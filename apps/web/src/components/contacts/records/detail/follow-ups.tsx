@@ -1,13 +1,11 @@
-import {
-  followUpFormSchema,
-  toFollowUpFields,
-} from "@substrate/contracts/contacts/follow-up-forms";
+import { followUpFormSchema } from "@substrate/contracts/contacts/follow-up-forms";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
+import { followUpFields } from "./follow-up-fields";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
@@ -21,6 +19,7 @@ import type { WorkspaceReference } from "@/components/messaging/references/entit
 import { PanelSection } from "@/components/records/panel/panel-section";
 import { RecordResourceBoundary } from "@/components/records/record-resource-state";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
+import { useTaskPreviewFields } from "@/components/tasks/task-preview-fields";
 import { DueDate } from "@/components/time/due-date";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldLabel } from "@/components/ui/field";
@@ -31,7 +30,8 @@ import { workLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useContactRecordMutation } from "@/queries/contact-records/mutations";
 import { followUpsOptions } from "@/queries/contact-records/options";
-import { projectsQueryOptions } from "@/queries/tasks/options";
+import { useFieldAvailability } from "@/queries/objects/availability";
+import { taskDestinationsOptions } from "@/queries/tasks/options";
 import { ListTodo } from "lucide-react";
 
 export function FollowUps({
@@ -47,6 +47,7 @@ export function FollowUps({
 }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(followUpsOptions(organizationId, entityId));
+  const display = useTaskPreviewFields();
   const [creating, setCreating] = useState(false);
   const askAgent = useAgentAction();
   const state = resourceState(query);
@@ -56,7 +57,8 @@ export function FollowUps({
       id="followUps"
       empty={tasks?.length === 0}
       create={
-        canCreate && {
+        canCreate &&
+        display.project && {
           label: "New follow-up",
           icon: ListTodo,
           onClick: () =>
@@ -66,7 +68,7 @@ export function FollowUps({
                 entityId,
                 name,
                 (token) =>
-                  `Create a follow-up task for ${token}, preserving it as the source record. Task, project, assignee and due date: `,
+                  `Create a follow-up task for ${token}, preserving it as the source record. ${display.assignee && display.dueDate ? "Task, project, assignee and due date" : "Task and project"}: `,
                 "tasks",
               ),
               () => setCreating(true),
@@ -80,7 +82,10 @@ export function FollowUps({
       title="Follow-ups"
       count={tasks?.length || undefined}
       description={
-        Boolean(tasks?.length) && !state.data?.nextAction && "None of these has a due date."
+        display.dueDate &&
+        Boolean(tasks?.length) &&
+        !state.data?.nextAction &&
+        "None of these has a due date."
       }
     >
       <RecordResourceBoundary
@@ -95,26 +100,33 @@ export function FollowUps({
             <ContentNotice variant="inline" title="No open follow-ups you can read" />
           ) : (
             <ul className={recordRows}>
-              {data.tasks.map((task) => (
+              {(display.dueDate
+                ? data.tasks
+                : data.tasks.toSorted((a, b) => a.title.localeCompare(b.title))
+              ).map((task) => (
                 <li key={task.entityId}>
                   <Item asChild size="xs">
                     <IntentLink
                       {...workLink(organizationId, task.projectEntityId, task.entityId)}
                       intent={{ organizationId, kind: "task", id: task.entityId }}
                     >
-                      <ItemMedia>
-                        <TaskStatusIcon status={task.status} />
-                      </ItemMedia>
+                      {display.status && (
+                        <ItemMedia>
+                          <TaskStatusIcon status={task.status} />
+                        </ItemMedia>
+                      )}
                       <ItemContent>
                         <span className="truncate">{task.title}</span>
                       </ItemContent>
-                      <ItemActions>
-                        {task.dueDate ? (
-                          <DueDate value={task.dueDate} />
-                        ) : (
-                          <span className="text-xs text-muted-foreground">Unscheduled</span>
-                        )}
-                      </ItemActions>
+                      {display.dueDate && (
+                        <ItemActions>
+                          {task.dueDate ? (
+                            <DueDate value={task.dueDate} />
+                          ) : (
+                            <span className="text-xs text-muted-foreground">Unscheduled</span>
+                          )}
+                        </ItemActions>
+                      )}
                     </IntentLink>
                   </Item>
                 </li>
@@ -128,40 +140,67 @@ export function FollowUps({
 }
 
 function FollowUpEditor({ entityId, onClose }: { entityId: string; onClose: () => void }) {
-  const { organizationId } = useWorkspaceScope();
-  const projects = useQuery(projectsQueryOptions(organizationId));
+  const { organizationId, userId } = useWorkspaceScope();
+  const fields = useFieldAvailability({ organizationId, userId, objectKey: "task" });
+  const writable = (id: string) =>
+    fields.status === "ready" && fields.supports(id) && fields.supports(id, "write");
+  const due = writable("dueDate");
+  const describe = writable("description");
+  const [draftError, setDraftError] = useState<Error>();
+  const project = fields.status === "ready" && fields.supports("projectEntityId");
+  const canCreate = project && writable("title");
+  const projects = useQuery({ ...taskDestinationsOptions(organizationId), enabled: project });
+  const ready = project && projects.isSuccess && projects.fetchStatus === "idle";
+  const destinations = ready ? projects.data : [];
+  const allowed = (id: string) => destinations.some((p) => p.entityId === id);
   const mutation = useContactRecordMutation(organizationId);
   const [requestId] = useState(() => crypto.randomUUID());
   const form = useForm({
     defaultValues: { title: "", projectId: "", dueDate: "", description: "", consent: false },
     validationLogic: revalidateLogic({ mode: "blur", modeAfterSubmission: "change" }),
     validators: { onDynamic: followUpFormSchema },
-    onSubmit: ({ value }) =>
+    onSubmit: ({ value }) => {
+      if (!canCreate || !allowed(value.projectId)) return;
+      const input = followUpFields(value, writable);
+      if (!input) {
+        setDraftError(new Error("A field you edited is unavailable. Your draft has been kept."));
+        return;
+      }
+      setDraftError(undefined);
       mutation.mutate(
         {
           action: "createFollowUp",
           organizationId,
           entityId,
           requestId,
-          ...toFollowUpFields(value),
+          ...input,
         },
         { onSuccess: onClose },
-      ),
+      );
+    },
   });
   return (
-    <form.Subscribe selector={(state) => !state.values.projectId || !state.values.consent}>
-      {(incomplete) => (
+    <form.Subscribe
+      selector={({ values }) => ({ projectId: values.projectId, consent: values.consent })}
+    >
+      {({ projectId, consent }) => (
         <FormDialog
           title="New follow-up"
           description="Create a task in an existing project. It links back to this customer record. No email or calendar invitation is sent."
           saveLabel="Create follow-up"
-          disabled={incomplete}
+          disabled={!consent || !canCreate || !allowed(projectId)}
           pending={mutation.isPending}
-          error={projects.error ?? mutation.error}
-          errorDescription="Couldn’t create this follow-up. Check your project access and try again."
+          error={draftError ?? projects.error ?? mutation.error}
+          errorDescription={
+            draftError?.message ??
+            "Couldn’t create this follow-up. Check your project access and try again."
+          }
           onClose={onClose}
           onSubmit={() => void form.handleSubmit()}
         >
+          {fields.status !== "loading" && !canCreate && (
+            <p role="alert">Task fields are unavailable. Your draft has been kept.</p>
+          )}
           <form.Field name="title">
             {(field) => (
               <FormTextField
@@ -173,66 +212,85 @@ function FollowUpEditor({ entityId, onClose }: { entityId: string; onClose: () =
               />
             )}
           </form.Field>
-          <form.Field name="projectId">
-            {(field) => (
-              <SelectField
-                label="Project"
-                value={field.state.value}
-                onChange={field.handleChange}
-                onBlur={field.handleBlur}
-                options={[
-                  { value: "", label: "None" },
-                  ...(resourceState(projects).data ?? []).map((p) => ({
-                    value: p.entityId,
-                    label: p.name,
-                  })),
-                ]}
-              />
-            )}
-          </form.Field>
-          <form.Field name="dueDate">
-            {(field) => (
-              <DateField
-                label="Due date"
-                value={field.state.value}
-                onChange={field.handleChange}
-                onBlur={field.handleBlur}
-                errors={field.state.meta.errors}
-                description="No date means unscheduled. Manage assignment and completion in the task."
-              />
-            )}
-          </form.Field>
-          <form.Field name="description">
-            {(field) => (
-              <FormTextField
-                field={field}
-                id="followup-description"
-                label="Description"
-                multiline
-                maxLength={20000}
-              />
-            )}
-          </form.Field>
-          <form.Field name="consent">
-            {(field) => (
-              <Field orientation="horizontal">
-                <Checkbox
-                  id="followup-consent"
-                  checked={field.state.value}
-                  onCheckedChange={(checked) => {
-                    field.handleChange(checked === true);
-                    field.handleBlur();
+          {project && (
+            <form.Field name="projectId">
+              {(field) => (
+                <SelectField
+                  label="Project"
+                  disabled={!destinations.length}
+                  value={allowed(field.state.value) ? field.state.value : ""}
+                  onChange={(id) => {
+                    form.setFieldValue("consent", false);
+                    field.handleChange(id);
                   }}
+                  onBlur={field.handleBlur}
+                  options={[
+                    { value: "", label: "None" },
+                    ...destinations.map((p) => ({
+                      value: p.entityId,
+                      label: p.name,
+                    })),
+                  ]}
                 />
-                <FieldContent>
-                  <FieldLabel htmlFor="followup-consent">
-                    I approve sharing this task’s title and description with the selected project’s
-                    readers, who may not have access to this customer record.
-                  </FieldLabel>
-                </FieldContent>
-              </Field>
-            )}
-          </form.Field>
+              )}
+            </form.Field>
+          )}
+          {ready && !destinations.length && (
+            <p role="status">You need edit access to an active project to create a follow-up.</p>
+          )}
+          {ready && projectId && !allowed(projectId) && destinations.length > 0 && (
+            <p role="alert">The selected project is unavailable. Choose another project.</p>
+          )}
+          {due && (
+            <form.Field name="dueDate">
+              {(field) => (
+                <DateField
+                  label="Due date"
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  onBlur={field.handleBlur}
+                  errors={field.state.meta.errors}
+                  description="No date means unscheduled."
+                />
+              )}
+            </form.Field>
+          )}
+          {describe && (
+            <form.Field name="description">
+              {(field) => (
+                <FormTextField
+                  field={field}
+                  id="followup-description"
+                  label="Description"
+                  multiline
+                  maxLength={20000}
+                />
+              )}
+            </form.Field>
+          )}
+          {project && (
+            <form.Field name="consent">
+              {(field) => (
+                <Field orientation="horizontal">
+                  <Checkbox
+                    id="followup-consent"
+                    disabled={!allowed(projectId)}
+                    checked={field.state.value}
+                    onCheckedChange={(checked) => {
+                      field.handleChange(checked === true);
+                      field.handleBlur();
+                    }}
+                  />
+                  <FieldContent>
+                    <FieldLabel htmlFor="followup-consent">
+                      I approve sharing this task and all its details with the selected project’s
+                      readers, who may not have access to this customer record.
+                    </FieldLabel>
+                  </FieldContent>
+                </Field>
+              )}
+            </form.Field>
+          )}
         </FormDialog>
       )}
     </form.Subscribe>

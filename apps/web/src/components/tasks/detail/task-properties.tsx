@@ -14,6 +14,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { ChevronDown } from "lucide-react";
 
 export function TaskProperties({
+  editable,
   task,
   detail,
   canEdit,
@@ -23,6 +24,7 @@ export function TaskProperties({
   items,
   status,
 }: {
+  editable: (id: string) => boolean;
   task: Task;
   detail: Pick<ProjectDetail, "actors" | "project">;
   canEdit: boolean;
@@ -44,7 +46,9 @@ export function TaskProperties({
                 label="Status"
                 value={task.status}
                 options={taskStatusOptions}
-                onChange={canEdit ? (status) => onChange({ status }) : undefined}
+                onChange={
+                  canEdit && editable("status") ? (status) => onChange({ status }) : undefined
+                }
               />
             </Property>
           ))}
@@ -54,7 +58,9 @@ export function TaskProperties({
             value={task.assigneeActorEntityId}
             actors={canEdit ? assignableActors(detail, task.assigneeActorEntityId) : detail.actors}
             onChange={
-              canEdit ? (assigneeActorEntityId) => onChange({ assigneeActorEntityId }) : undefined
+              canEdit && editable("assigneeActorEntityId")
+                ? (assigneeActorEntityId) => onChange({ assigneeActorEntityId })
+                : undefined
             }
             action={
               canEdit && currentActor?.assignable && !task.assigneeActorEntityId ? (
@@ -77,7 +83,9 @@ export function TaskProperties({
               label="Due date"
               value={task.dueDate}
               highlightOverdue
-              onChange={canEdit ? (dueDate) => onChange({ dueDate }) : undefined}
+              onChange={
+                canEdit && editable("dueDate") ? (dueDate) => onChange({ dueDate }) : undefined
+              }
             />
           </Property>
         )}
@@ -87,7 +95,9 @@ export function TaskProperties({
               label="Priority"
               value={task.priority}
               options={taskPriorityOptions}
-              onChange={canEdit ? (priority) => onChange({ priority }) : undefined}
+              onChange={
+                canEdit && editable("priority") ? (priority) => onChange({ priority }) : undefined
+              }
             />
           </Property>
         )}

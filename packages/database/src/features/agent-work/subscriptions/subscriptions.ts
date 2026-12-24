@@ -37,6 +37,7 @@ import { agentSessions } from "../queue/sessions.schema";
 import { sourceRefSql } from "../queue/source-ref-sql";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { changed, insertSubscription } from "./creation";
+import { claimResumedObjectFields } from "./object-bindings";
 import { subscriptionPolicySql } from "./policy-sql";
 import { agentSubscriptions } from "./subscriptions.schema";
 import { and, count, eq, isNull, or, sql, inArray } from "drizzle-orm";
@@ -526,6 +527,8 @@ export async function updateSubscription(
   if (revised) {
     values.revision = row.revision + 1;
     values.stopOnCompletion = false;
+  } else if (event === "resume" && row.scope !== "conversation" && row.scope !== "responsible") {
+    await claimResumedObjectFields(db, row);
   }
   const [updated] = await db
     .update(agentSubscriptions)

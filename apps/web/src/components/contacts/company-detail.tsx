@@ -2,6 +2,7 @@ import { contactRecordCapabilities } from "@substrate/contracts/access/capabilit
 
 import { useQuery } from "@tanstack/react-query";
 
+import { useRecordFields } from "./records/use-record-fields";
 import { RecordDetail } from "@/components/contacts/records/detail/record-detail";
 import {
   useRecordDetail,
@@ -17,6 +18,7 @@ import { companyOptions } from "@/queries/contacts/options";
 export function CompanyDetail({ entityId }: { entityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(companyOptions(organizationId, entityId));
+  const { read } = useRecordFields("company");
   const ready = useRollupReady(organizationId, entityId);
   const { data, fallback, detail } = useRecordDetail(
     "companies",
@@ -34,22 +36,26 @@ export function CompanyDetail({ entityId }: { entityId: string }) {
       {...detail}
       editor={{ kind: "companies", record: company }}
       name={company.name}
-      summary={company.summary}
+      summary={read("summary") ? company.summary : undefined}
       archived={archived}
       capabilities={capabilities}
       properties={
-        <>
-          <Property label="Domain">{company.domain || <NotSet />}</Property>
-          <Property label="Website">
-            {company.website ? (
-              <DomainLink variant="quiet" href={company.website} overflow="truncate">
-                {company.website}
-              </DomainLink>
-            ) : (
-              <NotSet />
+        (read("domain") || read("website")) && (
+          <>
+            {read("domain") && <Property label="Domain">{company.domain || <NotSet />}</Property>}
+            {read("website") && (
+              <Property label="Website">
+                {company.website ? (
+                  <DomainLink variant="quiet" href={company.website} overflow="truncate">
+                    {company.website}
+                  </DomainLink>
+                ) : (
+                  <NotSet />
+                )}
+              </Property>
             )}
-          </Property>
-        </>
+          </>
+        )
       }
     >
       <RelatedPanel

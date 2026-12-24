@@ -1,7 +1,48 @@
 import type { AnalyticsEffect } from "@substrate/database";
 
 import { createCommittedPublisher } from "./committed";
+import { withSecurityContext } from "./security/events";
 import { expect, test } from "bun:test";
+
+test("field availability audits reach the security log independently of realtime delivery", async () => {
+  const lines: string[] = [];
+  const publish = createCommittedPublisher({
+    publish: async () => {},
+    sharingMail: { trigger: () => {} },
+    push: { trigger: () => {}, queueAgentWork: () => {} },
+    routines: { wake: () => {} },
+    analytics: { track: () => {} },
+  });
+  await withSecurityContext(
+    { requestId: "request", method: "POST" },
+    () =>
+      publish({
+        result: { fieldId: "private-field", projectEntityId: "private-project" },
+        hints: [],
+        schemaAudits: [
+          {
+            action: "retire",
+            organizationId: "org",
+            actorEntityId: "actor",
+            objectKey: "task",
+            revision: 3,
+          },
+        ],
+      }),
+    (line) => lines.push(line),
+  );
+  expect(lines).toHaveLength(1);
+  expect(JSON.parse(lines[0]!)).toMatchObject({
+    event: "schema.field_availability",
+    operation: "retire",
+    outcome: "success",
+    organizationId: "org",
+    actorEntityId: "actor",
+    objectKey: "task",
+    revision: 3,
+  });
+  expect(lines[0]).not.toContain("private-");
+});
 
 test("committed effects enqueue analytics without waiting for realtime delivery", async () => {
   const realtime = Promise.withResolvers<void>();

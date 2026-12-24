@@ -6,9 +6,11 @@ import {
 import { entities } from "../../core/entities/schema";
 import { objectExtensionFields, objectExtensionValues } from "../../core/objects/extensions/schema";
 import { fieldColumnName } from "../../core/objects/storage/names";
+import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
+import { changeObjectFieldAvailability } from "../objects/field-availability";
 import { objectVariantCatalogs, objectVariantRecords } from "../objects/variants/schema";
 import { workspaceTasks } from "../tasks/tasks.schema";
 import { workspaceProjects } from "./schema";
@@ -212,6 +214,78 @@ test("layout-only publication persists assignments and positions but does not ac
   expect(saved.positions).toEqual(update.positions);
   expect(await f.db.select().from(objectVariantCatalogs)).toHaveLength(0);
   expect(await f.db.select().from(objectVariantRecords)).toHaveLength(0);
+});
+
+test("priority retirement invalidates saved and implicit layouts without clearing assignments", async () => {
+  const { repos, id, configuration } = await setup();
+  const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+  const task = await repos.tasks.create({
+    projectEntityId: id,
+    title: "Assigned",
+    priority: "high",
+    assigneeActorEntityId: f.alice,
+  });
+  const other = await repos.projects.create({ name: "Implicit" });
+  const implicit = await repos.projects.taskConfiguration(other.entityId);
+  const edit = input(configuration);
+  const section = edit.layouts[0]!.sections[0]!;
+  section.items = ["priority", "assignee", "description"];
+  const placement = { x: 3, y: 1, w: 4, h: 2 };
+  section.placements = { priority: placement };
+  const saved = await repos.projects.publishTaskConfiguration(id, edit);
+  const field = { objectKey: "task", fieldId: "priority" } as const;
+  await changeObjectFieldAvailability(ctx, {
+    ...field,
+    action: "retire",
+    expectedSchemaVersion: 0,
+  });
+  const active = await repos.projects.taskConfiguration(id);
+  const created = await repos.projects.create({ name: "While hidden" });
+  const filtered = await repos.projects.taskConfiguration(created.entityId);
+  expect(filtered.revision).toBeGreaterThan(0);
+  expect(filtered.layouts[0]!.sections[0]!.items).not.toContain("priority");
+  expect(active.revision).toBeGreaterThan(saved.revision);
+  expect(active.layouts[0]!.sections[0]!.items).toEqual(["assignee", "description"]);
+  expect(active.layouts[0]!.sections[0]!.placements?.priority).toBeUndefined();
+  expect(
+    (await repos.projects.taskConfiguration(other.entityId)).layouts[0]!.sections[0]!.items,
+  ).not.toContain("priority");
+  expect(
+    await rejection(repos.projects.publishTaskConfiguration(other.entityId, input(implicit))),
+  ).toBeInstanceOf(ConflictError);
+  expect(await rejection(repos.projects.publishTaskConfiguration(id, input(saved)))).toBeInstanceOf(
+    ConflictError,
+  );
+  expect(
+    await rejection(
+      repos.projects.publishTaskConfiguration(id, {
+        ...input(saved),
+        expectedRevision: active.revision,
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  const next = input(active);
+  next.layouts[0]!.sections[0]!.name = "Edited";
+  const published = await repos.projects.publishTaskConfiguration(id, next);
+  await changeObjectFieldAvailability(ctx, {
+    ...field,
+    action: "restore",
+    expectedSchemaVersion: 1,
+  });
+  expect(
+    await rejection(repos.projects.publishTaskConfiguration(created.entityId, input(filtered))),
+  ).toBeInstanceOf(ConflictError);
+  expect(
+    await rejection(repos.projects.publishTaskConfiguration(other.entityId, input(implicit))),
+  ).toBeInstanceOf(ConflictError);
+  expect(
+    await rejection(repos.projects.publishTaskConfiguration(id, input(published))),
+  ).toBeInstanceOf(ConflictError);
+  const restored = await repos.projects.taskConfiguration(id);
+  expect(restored.layouts[0]!.sections[0]).toEqual({ ...section, name: "Edited" });
+  expect(restored.catalogRevision).toBe(0);
+  expect((await repos.tasks.get(task.entityId)).assigneeActorEntityId).toBe(f.alice);
+  expect((await repos.tasks.get(task.entityId)).priority).toBe("high");
 });
 
 test("stale and racing editor publications cannot overwrite a configuration", async () => {

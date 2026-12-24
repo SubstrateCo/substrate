@@ -91,17 +91,19 @@ export function TaskListToolbar({
   filters,
   onChange,
   assignees,
-  labels,
+  labels = [],
   filtered,
   shown,
   total,
   viewControl,
   configurationFilters,
+  fields,
 }: {
+  fields?: Record<TaskFilterFieldId | TaskSort, boolean>;
   filters: TaskFilters;
   onChange: (filters: TaskFilters) => void;
   assignees: ProjectDetail["actors"];
-  labels: ProjectDetail["project"]["taskLabels"];
+  labels: ProjectDetail["project"]["taskLabels"] | undefined;
   filtered: boolean;
   shown: number;
   total: number;
@@ -143,7 +145,9 @@ export function TaskListToolbar({
       <div className="flex-1 py-0.5 @3xl:min-w-0 @3xl:flex-auto">
         <FilterBar<TaskFilterFieldId | "type" | "state">
           fields={[
-            ...taskFilterFields(assignees, filters.assignee, labels),
+            ...taskFilterFields(assignees, filters.assignee, labels).filter(
+              (field) => !fields || fields[field.id],
+            ),
             ...(configurationFilters?.fields ?? []),
           ]}
           value={{ ...taskFilterValue(filters), ...configurationFilters?.value }}
@@ -165,7 +169,7 @@ export function TaskListToolbar({
         )}
         <SortControl
           iconOnly={mobile}
-          options={sortOptions}
+          options={sortOptions.filter((option) => !fields || fields[option.value])}
           value={filters.sort}
           onValueChange={(sort) => set({ sort })}
         />

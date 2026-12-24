@@ -66,7 +66,7 @@ export function InteractionProfile({
 }) {
   const { organizationId } = useWorkspaceScope();
   const profile = useQuery(interactionProfileOptions(organizationId, entityId, type));
-  const { params, push } = useInteractionSearch();
+  const { params, push, fields } = useInteractionSearch();
   const scope = params.profileScope ?? "related";
   const kind = profileKinds[type];
   return (
@@ -141,7 +141,19 @@ export function InteractionProfile({
               />
             </TabsContent>
             <TabsContent value="map">
-              <RelationshipMap title={data.title} type={type} connections={data.connections} />
+              <RelationshipMap
+                title={data.title}
+                type={type}
+                connections={
+                  fields.summary
+                    ? data.connections
+                    : data.connections.map((connection) =>
+                        connection.entityType === "contact_interaction"
+                          ? { ...connection, title: "Interaction" }
+                          : connection,
+                      )
+                }
+              />
             </TabsContent>
           </PageView>
         </Tabs>

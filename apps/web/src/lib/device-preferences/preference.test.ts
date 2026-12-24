@@ -39,6 +39,14 @@ const collapsed = () =>
   });
 
 describe("device preferences", () => {
+  it("keeps board columns independent of list grouping and ignores obsolete keys", () => {
+    preferences.taskGrouping("board").write("priority");
+    preferences.taskGrouping("list").write("none");
+    expect(preferences.taskGrouping("board").read()).toBe("priority");
+    expect(preferences.taskGrouping("list").read()).toBe("none");
+    storage.items.set("substrate:tasks:list:grouping", "deleted-field");
+    expect(preferences.taskGrouping("list").read()).toBe("state");
+  });
   it("remembers the push prompt choice across launches without dismissing it for another account", () => {
     expect(preferences.pushPromptDismissed("ada").read()).toBe(false);
     preferences.pushPromptDismissed("ada").write(true);

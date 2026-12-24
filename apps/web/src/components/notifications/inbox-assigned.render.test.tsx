@@ -3,11 +3,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { ReactNode } from "react";
 
+import * as objects from "@/api/objects";
 import { queryKeys } from "@/queries/keys";
 import { act, render, waitFor } from "@testing-library/react";
-import { expect, mock, test } from "bun:test";
+import { expect, mock, spyOn, test } from "bun:test";
 
 let tasksEnabled = true;
+let refreshError = new Error("Refresh unavailable");
 await mock.module("@/components/workspace/workspace-scope-context", () => ({
   useWorkspaceScope: () => ({ organizationId: "org" }),
 }));
@@ -38,10 +40,12 @@ const tasks = { ...(await import("@/api/tasks/requests")) };
 await mock.module("@/api/tasks/requests", () => ({
   ...tasks,
   getAssignedTasks: async () => {
-    throw new Error("Refresh unavailable");
+    throw refreshError;
   },
 }));
 const { AssignedWork } = await import("./inbox-assigned");
+const { TaskPreviewProvider } = await import("@/components/tasks/task-preview-provider");
+const { fieldAvailabilityOptions } = await import("@/queries/objects/availability");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const tasksKey = [...queryKeys.responsible("org"), "tasks"];
 const task = {
@@ -53,19 +57,35 @@ const task = {
   dueDate: "2026-12-08",
 };
 
-function setup() {
+function setup(previews = false) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   client.setQueryData(tasksKey, {
-    items: [task, { ...task, entityId: "undated", title: "Undated task", dueDate: null }],
+    items: [
+      task,
+      {
+        ...task,
+        entityId: "undated",
+        projectEntityId: "shared",
+        projectName: "Shared project",
+        title: "Undated task",
+        dueDate: null,
+      },
+    ],
     hasMore: false,
   });
   function Content() {
     return (
       <QueryClientProvider client={client}>
         <TooltipProvider>
-          <AssignedWork today="2026-12-03" />
+          <TaskPreviewProvider
+            organizationId="org"
+            userId="user"
+            enabled={previews && tasksEnabled}
+          >
+            <AssignedWork today="2026-12-03" />
+          </TaskPreviewProvider>
         </TooltipProvider>
       </QueryClientProvider>
     );
@@ -73,6 +93,60 @@ function setup() {
   const view = render(<Content />);
   return { client, view, Content };
 }
+
+test("one workspace lookup covers private and shared assignments and retirement removes cached dates, groups and statuses", async () => {
+  const scope = { organizationId: "org", userId: "user", objectKey: "task" as const };
+  const catalog = {
+    objectKey: "task" as const,
+    schemaVersion: 1,
+    fields: ["projectEntityId", "dueDate", "status"].map((id) => ({
+      id,
+      operations: ["read" as const],
+    })),
+  };
+  const load = spyOn(objects, "loadFieldAvailability").mockResolvedValue(catalog);
+  const { client, view } = setup(true);
+  try {
+    await view.findByText("Next 7 days");
+    expect(view.getByText("No date")).toBeDefined();
+    expect(view.getAllByText("In progress").length).toBeGreaterThan(0);
+    expect(view.getByText("Shared project")).toBeDefined();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(load.mock.calls[0]![0].data.projectEntityId).toBeUndefined();
+    load.mockResolvedValue({ ...catalog, fields: [] });
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: fieldAvailabilityOptions(scope).queryKey });
+    });
+    expect(load).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(view.queryByText("Next 7 days")).toBeNull());
+    expect(view.queryByText("No date")).toBeNull();
+    expect(view.queryByText("No due date")).toBeNull();
+    expect(view.queryByText(/In progress|Shared project/)).toBeNull();
+    expect(view.getByText("Later task")).toBeDefined();
+    expect(view.getByText("Undated task")).toBeDefined();
+  } finally {
+    view.unmount();
+    client.clear();
+    load.mockRestore();
+  }
+});
+
+test("a denied assignment refresh removes cached private and shared rows", async () => {
+  const { client, view } = setup();
+  try {
+    expect(view.getByText("Later task")).toBeDefined();
+    refreshError = Object.assign(new Error("Denied"), { status: 403 });
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: queryKeys.responsible("org") });
+    });
+    await waitFor(() => expect(view.queryByText("Later task")).toBeNull());
+    expect(view.queryByText("Undated task")).toBeNull();
+  } finally {
+    refreshError = new Error("Refresh unavailable");
+    view.unmount();
+    client.clear();
+  }
+});
 
 test("failed assignment refreshes keep the loaded work instead of replacing it with a missing-work error", async () => {
   const { client, view } = setup();

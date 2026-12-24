@@ -3,6 +3,8 @@ import type { InteractionKind } from "@substrate/contracts/context/interactions"
 
 import { useId, type ReactNode } from "react";
 
+import { hasInteractionEdits } from "../interaction-availability";
+import { useInteractionFields } from "../use-interaction-fields";
 import {
   interactionKindOptions,
   useInteractionForm,
@@ -81,6 +83,10 @@ function InteractionEditor({
     !change ||
     (change.origin === "manual" && change.kind !== undefined && Boolean(change.occurredAt));
   const editsParticipants = manual && (!change || Boolean(change.participants));
+  const fields = useInteractionFields();
+  const canSave = !fields.loading && (change ? hasInteractionEdits(fields, change) : fields.create);
+  const times = manual && fields.when;
+  const ended = manual && fields.duration;
   const form = useInteractionForm({
     defaultValues: {
       participants: change?.participants ?? (contact ? [contact] : []),
@@ -89,43 +95,54 @@ function InteractionEditor({
       endedAt: localDateTime(change?.endedAt),
       summary: change?.summary ?? "",
     },
-    rules: { participants: editsParticipants, times: manual },
+    rules: { participants: editsParticipants, times },
+    ended,
+    summary: fields.editSummary,
     onSubmit: (values) => {
-      if (mutation.isPending) return;
-      const input = toInteractionInput(values);
+      if (mutation.isPending || !canSave) return;
+      const { endedAt, ...input } = toInteractionInput(values);
       if (!change) {
         mutation.mutate(
-          { action: "createInteraction", organizationId, ...input },
+          { action: "createInteraction", organizationId, ...input, ...(ended && { endedAt }) },
           { onSuccess: onDone },
         );
         return;
       }
-      const { participants, summary, ...times } = input;
+      const { participants, summary, kind, occurredAt } = input;
+      const before = change.participants ?? [];
+      const participantsChanged =
+        before.length !== participants.length ||
+        participants.some((id, i) => id !== before[i]?.contactEntityId);
+      const changes = {
+        ...(fields.editSummary && summary !== change.summary.trim() && { summary }),
+        ...(manual && fields.kind && kind !== change.kind && { kind }),
+        ...(times && values.occurredAt !== localDateTime(change.occurredAt) && { occurredAt }),
+        ...(ended && values.endedAt !== localDateTime(change.endedAt) && { endedAt }),
+        ...(editsParticipants && participantsChanged && { participants }),
+      };
+      if (!Object.keys(changes).length) return onDone();
       mutation.mutate(
         {
           action: "updateInteraction",
           organizationId,
           entityId: change.entityId,
-          summary,
-          ...(manual && times),
-          ...(editsParticipants && { participants }),
+          ...changes,
         },
         { onSuccess: onDone },
       );
     },
   });
+  const description = change
+    ? "The summary remains visible to everyone in the workspace."
+    : "Record a past customer touch with one or more contacts. Everyone in the workspace can read this summary.";
   return (
     <form.Subscribe selector={(state) => state.values.participants.length > 0}>
       {(hasParticipants) => (
         <FormDialog
           title={change ? "Edit interaction" : "New interaction"}
-          description={
-            change
-              ? "The summary remains visible to everyone in the workspace."
-              : "Record a past customer touch with one or more contacts. Everyone in the workspace can read this summary."
-          }
+          description={fields.editSummary ? description : undefined}
           saveLabel={change ? "Save" : "Create interaction"}
-          disabled={editsParticipants && !hasParticipants}
+          disabled={!canSave || (editsParticipants && !hasParticipants)}
           pending={mutation.isPending}
           error={mutation.error}
           errorDescription={
@@ -140,7 +157,10 @@ function InteractionEditor({
           <InteractionFormFields
             form={form}
             participants={editsParticipants}
-            times={manual}
+            times={times}
+            showKind={manual && fields.kind}
+            ended={ended}
+            showSummary={fields.editSummary}
             endedDescription={change ? undefined : "Used for recorded meeting and call duration."}
           />
         </FormDialog>
@@ -162,6 +182,8 @@ export function InteractionFormFields({
   form,
   participants = false,
   times = false,
+  showKind = times,
+  showSummary = true,
   ended = times,
   endedDescription,
   kinds = defaultKinds,
@@ -171,6 +193,8 @@ export function InteractionFormFields({
   form: InteractionForm;
   participants?: boolean;
   times?: boolean;
+  showKind?: boolean;
+  showSummary?: boolean;
   ended?: boolean;
   endedDescription?: ReactNode;
   kinds?: ReturnType<typeof interactionKindOptions>;
@@ -233,20 +257,22 @@ export function InteractionFormFields({
           }}
         </form.Field>
       )}
+      {showKind && (
+        <form.Field name="kind">
+          {(field) => (
+            <SelectField
+              label="Kind"
+              value={field.state.value}
+              onChange={(value) => changeField(field, value)}
+              onBlur={field.handleBlur}
+              errors={field.state.meta.errors}
+              options={kinds}
+            />
+          )}
+        </form.Field>
+      )}
       {times && (
         <>
-          <form.Field name="kind">
-            {(field) => (
-              <SelectField
-                label="Kind"
-                value={field.state.value}
-                onChange={(value) => changeField(field, value)}
-                onBlur={field.handleBlur}
-                errors={field.state.meta.errors}
-                options={kinds}
-              />
-            )}
-          </form.Field>
           <form.Field name="occurredAt">
             {(field) => (
               <FormTextField
@@ -273,19 +299,21 @@ export function InteractionFormFields({
           )}
         </>
       )}
-      <form.Field name="summary">
-        {(field) => (
-          <FormTextField
-            field={field}
-            id={`${id}-summary`}
-            label={summaryLabel}
-            multiline
-            aria-required
-            maxLength={10000}
-            description={summaryDescription}
-          />
-        )}
-      </form.Field>
+      {showSummary && (
+        <form.Field name="summary">
+          {(field) => (
+            <FormTextField
+              field={field}
+              id={`${id}-summary`}
+              label={summaryLabel}
+              multiline
+              aria-required
+              maxLength={10000}
+              description={summaryDescription}
+            />
+          )}
+        </form.Field>
+      )}
     </>
   );
 }

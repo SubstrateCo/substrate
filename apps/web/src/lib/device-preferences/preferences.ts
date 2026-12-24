@@ -71,6 +71,14 @@ export const preferences = {
     fallback: "none" as const,
     format: "text",
   }),
+  taskGrouping: defineScopedPreference(
+    (view: "board" | "list") => `substrate:tasks:${view}:grouping`,
+    {
+      schema: z.enum(["state", "type", "none", "priority", "assignee"]),
+      fallback: "state" as const,
+      format: "text",
+    },
+  ),
   taskDescriptionExpanded: definePreference("substrate:tasks:description-expanded", {
     schema: z.boolean(),
     fallback: false,

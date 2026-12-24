@@ -6,6 +6,7 @@ import type { LinkProps } from "@tanstack/react-router";
 import { useState, type Ref } from "react";
 
 import { useProjectRestore } from "../archive/archive-actions";
+import { projectName } from "../display-names";
 import { ProjectIcon } from "../projects/project-icon";
 import type { Project } from "../types";
 import { IconAction } from "@/components/feedback/actions/icon-action";
@@ -61,7 +62,7 @@ export function ProjectSidebar({
   const groupDialog = useRecordGroupDialog();
   const [search, setSearch] = useState("");
   const query = mobile ? search.trim().toLocaleLowerCase() : "";
-  const matches = (project: Project) => project.name.toLocaleLowerCase().includes(query);
+  const matches = (project: Project) => projectName(project).toLocaleLowerCase().includes(query);
   const archivedProjects =
     resourceState(useQuery(archivedProjectsQueryOptions(organizationId))).data ?? [];
   const restore = useProjectRestore(organizationId);
@@ -152,7 +153,7 @@ export function ProjectSidebar({
           search={query}
           items={projects.map((project) => ({
             id: project.entityId,
-            name: project.name,
+            name: projectName(project),
             icon: <ProjectIcon image={project.image} />,
             link: projectLink(project.entityId),
             intent: {
@@ -247,9 +248,9 @@ function ArchivedProjects({
                   fill
                 />
                 {projectCapabilities({ level: project.level, archived: true }).canArchive && (
-                  <RowActions label={`Actions for ${project.name}`}>
+                  <RowActions label={`Actions for ${projectName(project)}`}>
                     <RowAction
-                      label={`Restore ${project.name}`}
+                      label={`Restore ${projectName(project)}`}
                       disabled={restoringId === project.entityId}
                       onClick={() => onRestore(project.entityId)}
                     >
@@ -304,7 +305,7 @@ function ProjectNavItem({
           {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Inherit the Button size's row and column gaps while the native row owns start alignment. */}
           <span className="flex w-full min-w-0 items-center gap-[inherit]">
             <ProjectIcon image={project.image} />
-            <span className="min-w-0 flex-1 truncate">{project.name}</span>
+            <span className="min-w-0 flex-1 truncate">{projectName(project)}</span>
             <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground md:hidden" />
           </span>
         </IntentLink>

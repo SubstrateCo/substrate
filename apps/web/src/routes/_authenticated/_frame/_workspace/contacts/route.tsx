@@ -14,7 +14,7 @@ const sections = [
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/contacts")({
   component: ContactsLayout,
   validateSearch: z.object({
-    section: z.enum(contactsSections).optional(),
+    section: z.enum(contactsSections).optional().catch(undefined),
   }),
 });
 

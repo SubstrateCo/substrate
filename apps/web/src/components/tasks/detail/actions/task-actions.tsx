@@ -32,11 +32,13 @@ import { useLoadedProject } from "@/queries/tasks/use-project";
 import { Archive, FolderInput, RotateCcw, Trash2 } from "lucide-react";
 
 export function TaskActions({
+  canMove,
   task,
   archivePending,
   onArchive,
   embedded = false,
 }: {
+  canMove: boolean;
   task: Task;
   archivePending: boolean;
   onArchive: () => void;
@@ -81,6 +83,7 @@ export function TaskActions({
   const items = (
     <>
       {!archived &&
+        canMove &&
         actionItem(
           <>
             <FolderInput aria-hidden="true" />
@@ -120,7 +123,7 @@ export function TaskActions({
           <DropdownMenuContent align="end">{items}</DropdownMenuContent>
         </DropdownMenu>
       )}
-      {action === "move" && (
+      {canMove && action === "move" && (
         <TaskMoveDialog task={task} onClose={close} onRestoreFocus={restoreFocus} />
       )}
       {action === "delete" && (

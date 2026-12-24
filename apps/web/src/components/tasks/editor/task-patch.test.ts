@@ -1,5 +1,22 @@
-import { changedTaskFields } from "./task-patch";
+import { changedTaskFields, newTaskFields } from "./task-patch";
 import { expect, test } from "bun:test";
+
+test("creation omits retired defaults and blocks a newly unavailable edit without clearing it", () => {
+  const draft = {
+    title: "Task",
+    description: "",
+    status: "not_started" as const,
+    priority: "none" as const,
+    dueDate: null,
+    assigneeActorEntityId: null,
+    labelIds: ["bug"],
+  };
+  const allowed = (id: string) => id === "title";
+  expect(newTaskFields(draft, allowed)).toEqual({ title: "Task", labelIds: ["bug"] });
+  const edited = { ...draft, priority: "high" as const };
+  expect(newTaskFields(edited, allowed)).toBeUndefined();
+  expect(newTaskFields(edited, () => true)).toEqual(edited);
+});
 
 test("task saves send only edited fields, including explicit clears", () => {
   const current = {

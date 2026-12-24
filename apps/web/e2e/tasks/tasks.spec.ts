@@ -204,6 +204,41 @@ test("assignment notifies a project member, whose discussion message reaches the
   await expectChange(sender, ownerSince, "messaging", conversationId);
 });
 
+test("canceling removal keeps assignments until the owner confirms both changes", async ({
+  actors,
+  client,
+}) => {
+  const { entityId: projectEntityId } = await project(actors.sender);
+  await share(actors.sender, projectEntityId, actors.member.name, "view");
+  const read = () => detail(actors.sender, projectEntityId);
+  const assigneeActorEntityId = (await read()).actors.find(
+    (actor) => actor.name === actors.member.name,
+  )!.entityId;
+  await post(actors.sender, "tasks/mutations", {
+    organizationId: actors.sender.organizationId,
+    action: "createTask",
+    projectEntityId,
+    title: "Assigned work",
+    assigneeActorEntityId,
+  });
+  const sender = await client(actors.sender);
+  await visit(sender, undefined, "/tasks", { projectId: projectEntityId });
+  await selectProjectView(sender.page, "Settings");
+  await sender.page.getByRole("button", { name: "Share", exact: true }).click();
+  const remove = sender.page.getByRole("button", { name: `Remove ${actors.member.name}’s access` });
+  await remove.click();
+  const dialog = sender.page.getByRole("dialog", { name: "Remove direct access?" });
+  await expect(dialog).toContainText("unassign 1 task");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect((await read()).tasks[0]?.assigneeActorEntityId).toBe(assigneeActorEntityId);
+  await remove.click();
+  await dialog.getByRole("button", { name: "Remove access and unassign tasks" }).click();
+  await expect(remove).toHaveCount(0);
+  const after = await read();
+  expect(after.tasks[0]?.assigneeActorEntityId).toBeNull();
+  expect(after.members.map((member) => member.actorEntityId)).not.toContain(assigneeActorEntityId);
+});
+
 test("project sharing needs confirmation and revocation removes cached private content live", async ({
   actors,
   client,

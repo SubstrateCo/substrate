@@ -8,6 +8,7 @@ import { user } from "../../core/authentication/schema";
 import { connectionInvitations } from "../../core/connections/schema";
 import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
+import { fieldActive } from "../../core/objects/availability";
 import { invitation, organization } from "../../core/organizations/schema";
 import { pendingWorkspaceInvitations } from "../../core/organizations/user-invitations";
 import { workspacesDisabledEntityTypesQuery } from "../../core/permissions/app-visibility";
@@ -217,11 +218,14 @@ async function focusKeyQuery(db: DatabaseExecutor, userId: string) {
       AND req_entity.deleted_at IS NULL
     WHERE ${precomputedJoinedEntityReadable(wsAccess, accessEntityCols, accessEntityCols, "owner")}
   `;
+  // workspace_due_tasks is STRICT: a retired date skips the workspace lookup entirely.
   const dueTaskKeys = sql`
     SELECT w.organization_id, 'entity:' || t.entity_id::text AS key
     FROM workspaces w
     CROSS JOIN LATERAL public.workspace_due_tasks(
-      w.organization_id, w.actor_entity_id, (SELECT today FROM account_info)
+      w.organization_id, w.actor_entity_id,
+      CASE WHEN ${fieldActive(sql`w.organization_id`, "task", "dueDate")}
+        THEN (SELECT today FROM account_info) END
     ) t
     JOIN ${entities} pe ON pe.organization_id = w.organization_id
       AND pe.entity_id = t.project_entity_id

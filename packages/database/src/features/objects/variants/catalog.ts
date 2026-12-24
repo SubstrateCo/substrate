@@ -307,7 +307,13 @@ export async function validateVariantCatalogPublication(
         for (const variant of rebound) if (!ids.has(variant.id)) unassigned.add(variant.id);
       }
     }
-    validateRefresh(before, parsed.data, additions, unassigned, options.preserveTransitions);
+    validateRefresh(
+      activeVariantCatalog(before, schema.retiredFieldIds),
+      parsed.data,
+      additions,
+      unassigned,
+      options.preserveTransitions,
+    );
   }
   return { previous, schema, catalog: parsed.data };
 }
@@ -336,11 +342,23 @@ function publishCatalog(
     // Match native and direct-extension writers: extension schema → variant catalog.
     if (schema.revision > 0) await claimExtensionSchema(tx, schema, schema.revision);
     if (previous) {
+      // Only the server can carry retired memberships and their defaults into a new revision.
+      let stored = proposed;
+      if (schema.retiredFieldIds.length) {
+        stored = structuredClone(proposed);
+        for (const variant of stored.variants) {
+          const saved = previous.catalog.variants.find((item) => item.id === variant.id);
+          if (!saved) continue;
+          for (const [index, field] of saved.fields.entries())
+            if (schema.retiredFieldIds.includes(field.fieldId))
+              variant.fields.splice(index, 0, field);
+        }
+      }
       // Record writes claim writeRevision too. A racing write invalidates this publication.
       const [claimed] = await tx.db
         .update(objectVariantCatalogs)
         .set({
-          catalog: proposed,
+          catalog: stored,
           revision: previous.revision + 1,
           writeRevision: sql`${objectVariantCatalogs.writeRevision} + 1`,
         })

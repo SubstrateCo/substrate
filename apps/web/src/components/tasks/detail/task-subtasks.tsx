@@ -13,17 +13,19 @@ import { isArchivedTask, isClosedTask } from "@/lib/tasks/task-status";
 import { ChevronDown, ListTodo } from "lucide-react";
 
 export function TaskSubtasks({
+  showStatus,
   tasks,
   onSelect,
   onAdd,
 }: {
+  showStatus: boolean;
   tasks: readonly Task[];
   onSelect: (id: string) => void;
   onAdd?: () => void;
 }) {
   const [closedOpen, setClosedOpen] = useState(false);
-  const open = tasks.filter((task) => !isClosedTask(task));
-  const closed = tasks.filter(isClosedTask);
+  const open = showStatus ? tasks.filter((task) => !isClosedTask(task)) : tasks;
+  const closed = showStatus ? tasks.filter(isClosedTask) : [];
   const completed = tasks.filter((task) => task.status === "completed").length;
   return (
     <PanelSection
@@ -31,10 +33,10 @@ export function TaskSubtasks({
       empty={!tasks.length}
       title="Subtasks"
       aria-label="Subtasks"
-      count={tasks.length ? `${completed}/${tasks.length}` : undefined}
+      count={showStatus && tasks.length ? `${completed}/${tasks.length}` : undefined}
       create={onAdd && { label: "Add subtask", icon: ListTodo, onClick: onAdd }}
     >
-      {!!open.length && <SubtaskRows tasks={open} onSelect={onSelect} />}
+      {!!open.length && <SubtaskRows showStatus={showStatus} tasks={open} onSelect={onSelect} />}
       {!!closed.length && (
         <Collapsible open={closedOpen} onOpenChange={setClosedOpen} asChild>
           <div className="grid gap-2">
@@ -51,7 +53,7 @@ export function TaskSubtasks({
               </CollapsibleTrigger>
             </div>
             <CollapsibleContent>
-              <SubtaskRows tasks={closed} onSelect={onSelect} />
+              <SubtaskRows showStatus tasks={closed} onSelect={onSelect} />
             </CollapsibleContent>
           </div>
         </Collapsible>
@@ -61,9 +63,11 @@ export function TaskSubtasks({
 }
 
 function SubtaskRows({
+  showStatus,
   tasks,
   onSelect,
 }: {
+  showStatus: boolean;
   tasks: readonly Task[];
   onSelect: (id: string) => void;
 }) {
@@ -72,13 +76,13 @@ function SubtaskRows({
       {tasks.map((task) => (
         <li key={task.entityId}>
           <Button type="button" variant="row" size="row" onClick={() => onSelect(task.entityId)}>
-            <span className="sr-only">{taskStatusLabels[task.status]}: </span>
-            <TaskStatusIcon status={task.status} />
+            {showStatus && <span className="sr-only">{taskStatusLabels[task.status]}: </span>}
+            {showStatus && <TaskStatusIcon status={task.status} />}
             <span className="min-w-0 flex-1">
               <span className="flex min-w-0 items-start gap-2">
                 <span
                   className={
-                    isClosedTask(task) || isArchivedTask(task)
+                    (showStatus && isClosedTask(task)) || isArchivedTask(task)
                       ? "wrap-anywhere text-muted-foreground"
                       : "wrap-anywhere"
                   }

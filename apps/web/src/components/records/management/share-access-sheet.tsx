@@ -51,6 +51,7 @@ export function ShareAccessSheet({
   ownerNoun = "owner",
   accessNote = "Direct access · These people’s agents use the same access.",
   onSave,
+  onReviewRemoval,
   onClose,
   onRestoreFocus,
   loading = false,
@@ -70,6 +71,7 @@ export function ShareAccessSheet({
   ownerNoun?: string;
   accessNote?: ReactNode;
   onSave: (actorId: string, level: PermissionLevel | null) => Promise<void>;
+  onReviewRemoval?: (person: AccessPerson) => void;
   onClose: () => void;
   onRestoreFocus?: () => void;
   loading?: boolean;
@@ -153,7 +155,11 @@ export function ShareAccessSheet({
           labels={labels}
           ownerNoun={ownerNoun}
           onChange={canManage ? (person, level) => review({ people: [person], level }) : undefined}
-          onRemove={canManage ? (person) => review({ people: [person], level: null }) : undefined}
+          onRemove={
+            canManage
+              ? (onReviewRemoval ?? ((person) => review({ people: [person], level: null })))
+              : undefined
+          }
         />
         {canManage && members.filter((m) => m.level === "owner").length === 1 && (
           <div className="shrink-0">

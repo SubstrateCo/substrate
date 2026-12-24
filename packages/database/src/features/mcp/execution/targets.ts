@@ -9,6 +9,7 @@ import { contextEntityTypes } from "@substrate/contracts/context/input";
 import type { JsonValue } from "@substrate/contracts/json";
 import type { EntityType } from "@substrate/contracts/records";
 
+import { requireActiveFields } from "../../../core/objects/availability";
 import type { PermissionLevel, RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError } from "../../../errors";
@@ -155,4 +156,39 @@ export const requireReplayTargets = Effect.fn("requireReplayTargets")(function* 
       { ...target, field: `records[].detail.${target.field}` },
       output,
     );
+  // Receipts predate the current projections. Never return a retired value from a saved result.
+  const task = tool === "create_tasks" || tool === "update_tasks";
+  if (task || tool === "create_projects" || tool === "update_projects") {
+    const stored = (id: string, fallback = "") =>
+      fieldValues(output, `records[].detail.${id}`).find((value) => value !== fallback);
+    yield* step(() =>
+      requireActiveFields(ctx, task ? "task" : "project", {
+        description: stored("description"),
+        priority: task ? stored("priority", "none") : undefined,
+        dueDate: task ? stored("dueDate") : undefined,
+      }),
+    );
+  }
+  const contactBatch = tool === "create_contacts" || tool === "update_contacts";
+  const companyBatch = tool === "create_companies" || tool === "update_companies";
+  const detail =
+    tool === "change_contact_detail" ||
+    tool === "set_contact_affiliation" ||
+    tool === "remove_contact_affiliation";
+  if (contactBatch || companyBatch || detail) {
+    const record = detail ? "record" : "records[].detail.record";
+    const stored = (path: string) => fieldValues(output, `${record}.${path}`).find(Boolean);
+    if (!companyBatch)
+      yield* step(() =>
+        requireActiveFields(ctx, "contact", { notes: stored("notes") ?? stored("profile.notes") }),
+      );
+    const prefix = companyBatch ? "" : "affiliations[].company.";
+    yield* step(() =>
+      requireActiveFields(ctx, "company", {
+        website: stored(`${prefix}website`),
+        domain: stored(`${prefix}domain`),
+        summary: stored(`${prefix}summary`),
+      }),
+    );
+  }
 });

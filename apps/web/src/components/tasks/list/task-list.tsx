@@ -5,12 +5,13 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useId, type ReactNode } from "react";
 
 import { TaskBoard } from "../board/task-board";
-import { taskSwimlaneOptions } from "../board/task-swimlanes";
 import { ConfiguredTaskList } from "../configured/configured-task-list";
+import { configuredTask } from "../configured/task-runtime";
 import { TaskStatusDrag } from "../drag/task-status-drag";
 import { blockedTaskIds } from "../links/task-relations";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import type { ProjectDetail } from "../types";
+import { useTaskFields } from "../use-task-fields";
 import {
   clearedFilters,
   defaultTaskFilters,
@@ -24,11 +25,11 @@ import { TaskListItem, TaskListRowPreview, type TaskRowsProps } from "./task-lis
 import { TaskGroupHeaderLayout } from "./task-list-layout";
 import { TaskListToolbar } from "./task-list-toolbar";
 import { taskStatusGroups } from "./task-status-groups";
+import { useTaskViewOptions, type TaskGrouping } from "./task-view-options";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { ViewOptionControl } from "@/components/filters";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { PageBody, PageToolbar } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
@@ -45,7 +46,7 @@ import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { useTaskConfiguration } from "@/queries/tasks/use-task-configuration";
 import { useDndContext, useDroppable } from "@dnd-kit/core";
 import { cn } from "cn";
-import { Archive, ChevronRight, Columns3, ListTodo, Plus, Rows3, SearchX } from "lucide-react";
+import { Archive, ChevronRight, Columns3, ListTodo, Plus, SearchX } from "lucide-react";
 
 const viewOptions = [
   { value: "list", label: "List", icon: ListTodo },
@@ -94,9 +95,10 @@ function useTaskListSearch() {
   };
 }
 
-export function TaskList(props: Parameters<typeof NativeTaskList>[0]) {
+export function TaskList(props: Omit<Parameters<typeof NativeTaskList>[0], "display">) {
   const { organizationId } = useWorkspaceScope();
   const configuration = useTaskConfiguration(organizationId, props.detail.project.entityId);
+  const { display } = useTaskFields(props.detail.project.entityId);
   const hasConfiguredTasks = props.detail.tasks.some((task) => (task.variants?.revision ?? 0) > 0);
   if (!configuration.data && hasConfiguredTasks)
     return configuration.error ? (
@@ -108,13 +110,14 @@ export function TaskList(props: Parameters<typeof NativeTaskList>[0]) {
       <LoadingState label="Loading task configuration" />
     );
   return configuration.data && configuration.data.catalogRevision > 0 ? (
-    <ConfiguredTaskList {...props} configuration={configuration.data} />
+    <ConfiguredTaskList {...props} display={display} configuration={configuration.data} />
   ) : (
-    <NativeTaskList {...props} />
+    <NativeTaskList {...props} display={display} />
   );
 }
 
 function NativeTaskList({
+  display,
   detail,
   canEdit,
   selectedId,
@@ -122,6 +125,7 @@ function NativeTaskList({
   onCreate,
   onShowArchived,
 }: {
+  display: TaskRowsProps["display"];
   detail: ProjectDetail;
   canEdit: boolean;
   onShowArchived?: () => void;
@@ -130,24 +134,23 @@ function NativeTaskList({
   onCreate?: (status?: TaskStatus) => void;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const { view, filters, onViewChange, onFiltersChange } = useTaskListSearch();
-  const swimlane = usePreference(preferences.taskSwimlane);
+  const { view, filters: saved, onViewChange, onFiltersChange } = useTaskListSearch();
+  const liveTasks = detail.tasks.filter((task) => !isArchivedTask(task));
+  const { filters, fields, groupBy, swimlane, controls } = useTaskViewOptions(
+    view,
+    liveTasks,
+    detail.project.taskLabels,
+    saved,
+    display,
+  );
+  const grouping = groupBy === "type" ? "none" : groupBy;
   const update = useTaskUpdate(organizationId, detail.project.entityId, {
     errorMessage: "Couldn't change the status. It was set back.",
   });
   const mobile = !useMinWidth("md");
   const viewControl = (
     <>
-      {view === "board" && (
-        <ViewOptionControl
-          label="Swimlanes"
-          icon={Rows3}
-          options={taskSwimlaneOptions}
-          value={swimlane}
-          onValueChange={preferences.taskSwimlane.write}
-          iconOnly={mobile}
-        />
-      )}
+      {controls}
       <SegmentedControl
         aria-label="Task view"
         value={view}
@@ -158,11 +161,9 @@ function NativeTaskList({
     </>
   );
   const actorsById = new Map(detail.actors.map((actor) => [actor.entityId, actor] as const));
-  const taskIds = new Set(detail.tasks.map((task) => task.entityId));
   const parentTitles = new Map(
     [...detail.archivedParents, ...detail.tasks].map((task) => [task.entityId, task.title]),
   );
-  const liveTasks = detail.tasks.filter((task) => !isArchivedTask(task));
   const { archivedCount } = detail;
   const assignees = taskAssignees(detail.actors, liveTasks);
   const filtered = hasActiveFilters(filters);
@@ -175,16 +176,19 @@ function NativeTaskList({
     blocked: blocked.has(task.entityId),
   });
   const changeStatus = useLatestCallback((taskEntityId: string, status: TaskStatus) => {
-    if (!canEdit || !taskIds.has(taskEntityId)) return;
+    if (!canEdit || !display.status) return;
+    const task = tasks.find((row) => row.entityId === taskEntityId);
+    if (!task || configuredTask(task.variants)) return;
     update.mutate({ taskEntityId, status });
   });
   const rows: TaskRowsProps = {
+    display,
     tasks,
     cues,
     selectedId,
     onSelect: useLatestCallback(onSelect),
     onCreate,
-    onStatusChange: canEdit ? changeStatus : undefined,
+    onStatusChange: canEdit && display.status ? changeStatus : undefined,
     statusPending: update.isPending,
     pendingTaskId: update.isPending ? update.variables.taskEntityId : null,
   };
@@ -207,6 +211,7 @@ function NativeTaskList({
       <TaskBoard
         {...rows}
         swimlane={swimlane}
+        grouping={grouping}
         labels={detail.project.taskLabels}
         actors={detail.actors}
       />
@@ -246,9 +251,11 @@ function NativeTaskList({
     body = (
       <TaskStatusDrag
         {...rows}
+        onStatusChange={grouping === "state" ? rows.onStatusChange : undefined}
         vertical
         renderOverlay={(task) => (
           <TaskListRowPreview
+            display={display}
             task={task}
             status={task.status}
             assignee={cues(task).assignee}
@@ -256,7 +263,12 @@ function NativeTaskList({
           />
         )}
       >
-        <TaskStatusGroupRows {...rows} projectId={detail.project.entityId} />
+        <TaskStatusGroupRows
+          {...rows}
+          grouping={grouping}
+          actors={detail.actors}
+          projectId={detail.project.entityId}
+        />
       </TaskStatusDrag>
     );
   }
@@ -268,6 +280,7 @@ function NativeTaskList({
         header={
           liveTasks.length ? (
             <TaskListToolbar
+              fields={fields}
               filters={filters}
               onChange={onFiltersChange}
               assignees={assignees}
@@ -290,7 +303,13 @@ function NativeTaskList({
   );
 }
 
-function TaskStatusGroupRows(props: TaskRowsProps & { projectId: string }) {
+function TaskStatusGroupRows(
+  props: TaskRowsProps & {
+    projectId: string;
+    grouping: Exclude<TaskGrouping, "type">;
+    actors: ProjectDetail["actors"];
+  },
+) {
   const { tasks, cues, onCreate, onStatusChange, statusPending, projectId } = props;
   const sections = preferences.taskSections(projectId);
   const collapsed = usePreference(sections);
@@ -303,41 +322,57 @@ function TaskStatusGroupRows(props: TaskRowsProps & { projectId: string }) {
   );
   return (
     <div className="pb-6">
-      {taskStatusGroups(tasks, props, TaskListItem).map(({ status, rows }) => {
-        const open = !collapsed[status];
-        return (
-          <Collapsible key={status} open={!!rows.length || dragging}>
-            <CollapsibleContent onAnimationEnd={() => dnd.measureDroppableContainers([])}>
-              <TaskStatusGroup
-                id={`${listId}-${status}`}
-                status={status}
-                count={rows.length}
-                open={open}
-                onToggle={() => sections.write({ ...collapsed, [status]: open })}
-                onCreate={onCreate}
-                dropDisabled={!onStatusChange || statusPending}
-                source={status === dragged?.status}
-              >
-                {rows}
-                {dragged && (
-                  <li role="presentation">
-                    <Collapsible open={status === targetStatus}>
-                      <CollapsibleContent>
-                        <TaskListRowPreview
-                          task={dragged}
-                          status={status}
-                          assignee={cues(dragged).assignee}
-                          variant="slot"
-                        />
-                      </CollapsibleContent>
-                    </Collapsible>
-                  </li>
+      {taskStatusGroups(tasks, props, TaskListItem, props.grouping, props.actors).map(
+        ({ id, name, status, rows }) => {
+          if (!status)
+            return (
+              <section key={id} aria-label={name}>
+                {props.grouping !== "none" && (
+                  <TaskGroupHeaderLayout>
+                    <Heading level={2} variant="label">
+                      {name} ({rows.length})
+                    </Heading>
+                  </TaskGroupHeaderLayout>
                 )}
-              </TaskStatusGroup>
-            </CollapsibleContent>
-          </Collapsible>
-        );
-      })}
+                <ul className="divide-y divide-border/50">{rows}</ul>
+              </section>
+            );
+          const open = !collapsed[status];
+          return (
+            <Collapsible key={status} open={!!rows.length || dragging}>
+              <CollapsibleContent onAnimationEnd={() => dnd.measureDroppableContainers([])}>
+                <TaskStatusGroup
+                  id={`${listId}-${status}`}
+                  status={status}
+                  count={rows.length}
+                  open={open}
+                  onToggle={() => sections.write({ ...collapsed, [status]: open })}
+                  onCreate={onCreate}
+                  dropDisabled={!onStatusChange || statusPending}
+                  source={status === dragged?.status}
+                >
+                  {rows}
+                  {dragged && (
+                    <li role="presentation">
+                      <Collapsible open={status === targetStatus}>
+                        <CollapsibleContent>
+                          <TaskListRowPreview
+                            display={props.display}
+                            task={dragged}
+                            status={status}
+                            assignee={cues(dragged).assignee}
+                            variant="slot"
+                          />
+                        </CollapsibleContent>
+                      </Collapsible>
+                    </li>
+                  )}
+                </TaskStatusGroup>
+              </CollapsibleContent>
+            </Collapsible>
+          );
+        },
+      )}
     </div>
   );
 }

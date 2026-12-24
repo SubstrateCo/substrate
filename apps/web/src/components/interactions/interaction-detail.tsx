@@ -6,7 +6,9 @@ import type { ReactNode } from "react";
 
 import { InteractionChangeDialog, type InteractionChange } from "./editor/interaction-dialogs";
 import { editInteractionPrompt } from "./editor/interaction-prompt";
+import { hasInteractionEdits } from "./interaction-availability";
 import { interactionOrigins, interactionTypes, participantNames } from "./interaction-types";
+import { useInteractionFields } from "./use-interaction-fields";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
@@ -67,6 +69,7 @@ export function InteractionDetail({
   );
   const change = useStateDialog<InteractionChange>();
   const askAgent = useAgentAction();
+  const fields = useInteractionFields();
   const title = sheet?.label ?? "Interaction";
   if (!data && state.error)
     return (
@@ -90,10 +93,11 @@ export function InteractionDetail({
   const { canEdit } = entityCapabilities({ level: data.level, archived: false });
   const open = (action: InteractionChange["action"]) => {
     const fallback = () => change.open({ ...interaction, entityId, action });
-    if (action === "edit") askAgent(editInteractionPrompt({ ...interaction, entityId }), fallback);
+    if (action === "edit" && fields.create)
+      askAgent(editInteractionPrompt({ ...interaction, entityId }), fallback);
     else fallback();
   };
-  const kind = interactionTypes[interaction.kind].label;
+  const kind = fields.kind ? interactionTypes[interaction.kind].label : "Interaction";
   return (
     <div className={frameClass}>
       <RecordDetailLayout
@@ -107,7 +111,10 @@ export function InteractionDetail({
         }
         archived={false}
         tools={{
-          edit: canEdit ? { onEdit: () => open("edit"), disabled: false } : undefined,
+          edit:
+            canEdit && hasInteractionEdits(fields, interaction)
+              ? { onEdit: () => open("edit"), disabled: false }
+              : undefined,
           menu: interaction.canDelete && (
             <DropdownMenu>
               <MoreActionsTrigger />
@@ -122,7 +129,7 @@ export function InteractionDetail({
         }}
         summary={
           <div className="grid gap-2">
-            <RecordDescription description={interaction.summary} />
+            {fields.summary && <RecordDescription description={interaction.summary} />}
             <MeetingSourceLink source={sources[entityId]} />
           </div>
         }
@@ -137,19 +144,21 @@ export function InteractionDetail({
                 ))}
               </span>
             </Property>
-            <Property label="When">
-              <span className="flex flex-wrap items-center gap-1">
-                <Timestamp value={interaction.occurredAt} format="datetime" />
-                {interaction.endedAt && (
-                  <>
-                    <span>–</span>
-                    <Timestamp value={interaction.endedAt} format="time" />
-                  </>
-                )}
-              </span>
-            </Property>
-            <Property label="Logged by">{interaction.actor.displayName}</Property>
-            {interaction.origin !== "manual" && (
+            {fields.when && (
+              <Property label="When">
+                <span className="flex flex-wrap items-center gap-1">
+                  <Timestamp value={interaction.occurredAt} format="datetime" />
+                  {fields.duration && interaction.endedAt && (
+                    <>
+                      <span>–</span>
+                      <Timestamp value={interaction.endedAt} format="time" />
+                    </>
+                  )}
+                </span>
+              </Property>
+            )}
+            {fields.actor && <Property label="Logged by">{interaction.actor.displayName}</Property>}
+            {fields.origin && interaction.origin !== "manual" && (
               <Property label="Origin">
                 <Tag>{interactionOrigins[interaction.origin].tag}</Tag>
               </Property>
@@ -160,7 +169,7 @@ export function InteractionDetail({
         {followUps.enabled && (
           <FollowUps
             entityId={entityId}
-            name={interaction.summary}
+            name={fields.summary ? interaction.summary : "Interaction"}
             kind="contact_interaction"
             canCreate={canEdit}
           />

@@ -1,6 +1,7 @@
 import type { ActivityPageOptions } from "@substrate/contracts/activity";
 import { billingNotice } from "@substrate/contracts/billing";
 import type { ContactFromMessageInput } from "@substrate/contracts/contacts/from-message";
+import type { FieldAvailabilityInput } from "@substrate/contracts/objects/availability";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { requireBillingAccess } from "./core/billing/access";
@@ -70,6 +71,7 @@ import {
 } from "./features/notifications/preferences/preferences";
 import { pushSubscriptionRepository } from "./features/notifications/push/push";
 import { createFeedRepository } from "./features/notifications/service";
+import { readFieldAvailability } from "./features/objects/availability-read";
 import { projectRepository } from "./features/projects/repository";
 import { resourceRepository } from "./features/resources/repository";
 import { taskRepository } from "./features/tasks/repository";
@@ -422,6 +424,8 @@ function standalone(
       },
     },
     resources: domain("resources", ["list"]),
+    fieldAvailability: (input: FieldAvailabilityInput) =>
+      readFieldAvailability(resolved.context, input),
     recordSidebar: domain("recordSidebar", ["get"]),
     library: domain("library", ["list", "get", "content", "access"]),
     contacts: domain("contacts", [
@@ -456,12 +460,14 @@ function standalone(
     links: domain("links", ["list"]),
     permissions: domain("permissions", []),
     projects: domain("projects", [
+      "previewRevocation",
       "get",
       "getPicture",
       "assignableActors",
       "getDetail",
       "getTasks",
       "getTaskInspector",
+      "taskDestinations",
       "taskConfiguration",
       "archivedTasks",
       "list",

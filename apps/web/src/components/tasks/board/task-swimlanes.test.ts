@@ -66,6 +66,15 @@ test("assignee lanes keep unassigned and former members separate", () => {
   ]);
 });
 
+test("unknown priority values do not become lane names or hide tasks", () => {
+  const tasks = [task("missing"), task("invalid")];
+  Reflect.deleteProperty(tasks[0]!, "priority");
+  Reflect.set(tasks[1]!, "priority", "constructor");
+  expect(taskSwimlanes(tasks, "priority", [], [])).toEqual([
+    { id: "all", name: "All tasks", tasks },
+  ]);
+});
+
 test("priority lanes use urgency order, retain no-priority tasks, and omit empty lanes", () => {
   const tasks = [
     task("none"),

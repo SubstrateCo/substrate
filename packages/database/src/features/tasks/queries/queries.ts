@@ -8,6 +8,7 @@ import { headerAlias, headerOn } from "../../../core/entities/header";
 import { entities } from "../../../core/entities/schema";
 import { createdFromLink } from "../../../core/links/repository";
 import { entityLinks } from "../../../core/links/schema";
+import { fieldActive, requireActiveFields } from "../../../core/objects/availability";
 import { entityCursor, type RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
@@ -105,6 +106,8 @@ async function queryTaskRows<T extends SelectedFieldsFlat>(
   if (input.projectEntityId)
     await ctx.requireAccess(input.projectEntityId, "view", { type: "project" });
   if (input.createdFromEntityId) await ctx.requireAccess(input.createdFromEntityId, "view");
+  const due = input.dueBefore ?? input.dueFrom;
+  await requireActiveFields(ctx, "task", { priority: input.priorities, dueDate: due });
   // The readable active projects are read first: as a join, the planner estimates the access
   // check at one row and sorts every task instead of walking `entities_task_updated_idx`.
   const projectIds = input.projectEntityId
@@ -162,6 +165,8 @@ async function queryTaskRows<T extends SelectedFieldsFlat>(
         eq(entities.entityType, "task"),
         archiveFilter(entities, input.archived),
         input.statuses ? inArray(tasks.status, input.statuses) : undefined,
+        input.priorities ? fieldActive(ctx.scope.organizationId, "task", "priority") : undefined,
+        due ? fieldActive(ctx.scope.organizationId, "task", "dueDate") : undefined,
         input.priorities ? inArray(tasks.priority, input.priorities) : undefined,
         input.dueBefore ? lt(tasks.dueDate, input.dueBefore) : undefined,
         input.dueFrom ? gte(tasks.dueDate, input.dueFrom) : undefined,

@@ -7,6 +7,34 @@ import { searchRecords } from "../context/records/search";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
+test("follow-up destinations require active project edit access, including after a downgrade", async () => {
+  const owner = f.forActor(f.bob);
+  const viewer = f.forActor(f.alice);
+  const contact = await viewer.contacts.create({ displayName: "Buyer" });
+  const project = await owner.projects.create({ name: "Private sales" });
+  const grant = { entityId: project.entityId, actorEntityId: f.alice };
+  const list = () => viewer.projects.taskDestinations();
+  expect(await list()).toEqual([]);
+  await owner.permissions.grant({ ...grant, level: "edit" });
+  expect(await list()).toEqual([{ entityId: project.entityId, name: project.name }]);
+  await owner.permissions.grant({ ...grant, level: "view" });
+  expect(await list()).toEqual([]);
+  expect(
+    await rejection(
+      viewer.contactRecords.createFollowUp({
+        entityId: contact.entityId,
+        projectEntityId: project.entityId,
+        requestId: crypto.randomUUID(),
+        title: "Follow up",
+        consentToTaskAudience: true,
+      }),
+    ),
+  ).toMatchObject({ name: "AccessDeniedError" });
+  expect((await owner.projects.getDetail(project.entityId)).tasks).toEqual([]);
+  await owner.projects.archive(project.entityId);
+  expect(await owner.projects.taskDestinations()).toEqual([]);
+});
+
 test("workspace follow-ups respect view, edit and caller app settings in record search", async () => {
   const a = f.forActor(f.alice);
   const b = f.forActor(f.bob);
@@ -49,6 +77,7 @@ test("workspace follow-ups respect view, edit and caller app settings in record 
     expect(rows.map((r) => r.id).sort()).toEqual(disabledApps.length ? [] : visible);
   }
 });
+
 test("Follow-ups reject another owner's agent without creating a task", async () => {
   const agent = await ownedAgent(f, "bob");
   const a = f.forActor(f.alice);

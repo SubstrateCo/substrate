@@ -59,6 +59,14 @@ function fixture() {
   });
   const items = searchResultItems(
     [
+      {
+        id: "task",
+        title: "Call customer",
+        kind: "task" as const,
+        location: "first",
+        locationTitle: "Hidden project",
+        status: "completed" as const,
+      },
       { id: "first", title: "First project", kind: "project" as const },
       { id: "second", title: "Second project", kind: "project" as const },
       {
@@ -104,6 +112,12 @@ function fixture() {
   vi.useFakeTimers();
   return { client, view, input };
 }
+
+test("search keeps task navigation without unavailable project and status text", () => {
+  const { view } = fixture();
+  expect(view.getByText("Call customer").closest("a")?.href).toContain("record=task");
+  expect(view.queryByText(/Hidden project|Completed/)).toBeNull();
+});
 
 test("search keyboard intent warms only the sustained highlighted result while focus stays in the input", async () => {
   const f = fixture();

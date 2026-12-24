@@ -27,9 +27,11 @@ import { Link2, Unlink } from "lucide-react";
 const directRelations = taskLinkRelations.filter((value) => value !== "related_to");
 
 export function TaskLinks({
+  showStatus,
   task,
   detail,
 }: {
+  showStatus: boolean;
   task: Task;
   detail: Pick<ProjectDetail, "level" | "project" | "tasks" | "links">;
 }) {
@@ -74,7 +76,10 @@ export function TaskLinks({
       aria-label="Linked tasks"
       title="Linked tasks"
       count={visible.length || undefined}
-      cue={blockedTaskIds(detail.links, detail.tasks).has(task.entityId) && <TaskBlockedCue />}
+      cue={
+        showStatus &&
+        blockedTaskIds(detail.links, detail.tasks).has(task.entityId) && <TaskBlockedCue />
+      }
       overlay={
         <>
           {canEdit && open && (

@@ -11,6 +11,7 @@ import {
 
 import { useState, type ReactNode } from "react";
 
+import { taskDisplayFields } from "../task-fields";
 import type { Task } from "../types";
 import { renderCounter } from "@/components/test-support";
 import { act, fireEvent, render, within } from "@testing-library/react";
@@ -66,10 +67,20 @@ const tasks: Task[] = Array.from({ length: 28 }, (_, index) => ({
 const onSelect = () => {};
 const onStatusChange = () => {};
 
-function Board({ list, selectedId = null }: { list: Task[]; selectedId?: string | null }) {
+const visible = taskDisplayFields(() => true);
+function Board({
+  list,
+  selectedId = null,
+  display = visible,
+}: {
+  list: Task[];
+  selectedId?: string | null;
+  display?: typeof visible;
+}) {
   return (
     <BoardProviders>
       <TaskBoard
+        display={display}
         tasks={list}
         // A new cue object per task on every render, as the task list builds them.
         cues={() => ({ assignee: undefined, parentTitle: undefined, blocked: false })}
@@ -95,6 +106,31 @@ test("a patched task renders its own card, not all 28", () => {
   act(() => view.rerender(<Board list={patched} selectedId={tasks[3]!.entityId} />));
   expect(cards.counts()).toEqual({ [tasks[3]!.entityId]: 1 });
   view.unmount();
+});
+
+test("retiring card fields removes previous values and status actions while retaining the card", () => {
+  const list = [{ ...tasks[0]!, status: "completed" as const, priority: "high" as const }];
+  const view = render(<Board list={list} />);
+  expect(view.getByRole("button", { name: /Change status/ })).toBeDefined();
+  expect(view.getByText("High")).toBeDefined();
+  view.rerender(<Board list={list} display={taskDisplayFields(() => false)} />);
+  expect(view.getByRole("link", { name: `Open ${list[0]!.title}` })).toBeDefined();
+  expect(view.queryByRole("button", { name: /Change status/ })).toBeNull();
+  expect(view.queryByText("High")).toBeNull();
+  expect(view.queryByText("Completed")).toBeNull();
+  view.unmount();
+  cards.reset();
+});
+
+test("invalid status and priority keep the card visible without a status action", () => {
+  const invalid = { ...tasks[0]! };
+  Reflect.set(invalid, "status", "constructor");
+  Reflect.set(invalid, "priority", "constructor");
+  const view = render(<Board list={[invalid]} />);
+  expect(view.getByRole("link", { name: `Open ${invalid.title}` })).toBeDefined();
+  expect(view.queryByRole("button", { name: /Change status/ })).toBeNull();
+  view.unmount();
+  cards.reset();
 });
 
 test("board status columns avoid repeated full-lane filtering and keep task order", () => {
@@ -124,6 +160,7 @@ test("collapsing one assignee leaves the other lanes open and can be reversed", 
   const view = render(
     <BoardProviders>
       <TaskBoard
+        display={visible}
         tasks={[assigned, tasks[1]!]}
         swimlane="assignee"
         actors={[

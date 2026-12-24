@@ -6,8 +6,10 @@ import {
   TaskRowShell,
   taskRowContentClassName,
 } from "../list/task-list-layout";
+import type { TaskDisplayFields } from "../task-fields";
 import { TaskOpenLink } from "../task-open-link";
 import type { ProjectDetail, Task } from "../types";
+import { useTaskFields } from "../use-task-fields";
 import { archivedByName, useTaskArchive } from "./archive-actions";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { InlineNotice } from "@/components/feedback/inline-notice";
@@ -75,6 +77,7 @@ export function ArchivedTaskList({
 }) {
   const { organizationId } = useWorkspaceScope();
   const archive = useTaskArchive(organizationId);
+  const { display } = useTaskFields(detail.project.entityId);
   const archivedOptions = projectArchivedOptions(organizationId, detail.project.entityId);
   const archived = useInfiniteQuery(archivedOptions);
   useFirstPageOnLeave(archivedOptions.queryKey);
@@ -131,6 +134,7 @@ export function ArchivedTaskList({
                 <ul className="divide-y divide-border/50">
                   {rows.map((task) => (
                     <ArchivedTaskRow
+                      display={display}
                       key={task.entityId}
                       task={task}
                       assignee={
@@ -171,6 +175,7 @@ export function ArchivedTaskList({
 }
 
 function ArchivedTaskRow({
+  display,
   task,
   assignee,
   parentTitle,
@@ -180,6 +185,7 @@ function ArchivedTaskRow({
   onRestore,
   restorePending,
 }: {
+  display: TaskDisplayFields;
   task: Task;
   assignee?: ProjectDetail["actors"][number];
   parentTitle?: string;
@@ -192,7 +198,7 @@ function ArchivedTaskRow({
   return (
     <TaskRowShell
       selected={selected}
-      leading={<TaskStatusMenu task={task} />}
+      leading={display.status && <TaskStatusMenu task={task} />}
       meta={
         <>
           {task.archivedAt && (
@@ -221,7 +227,9 @@ function ArchivedTaskRow({
         </>
       }
       trailing={
-        <TaskAssigneeAvatar assignee={assignee} assigned={Boolean(task.assigneeActorEntityId)} />
+        display.assignee && (
+          <TaskAssigneeAvatar assignee={assignee} assigned={Boolean(task.assigneeActorEntityId)} />
+        )
       }
     >
       <TaskOpenLink
@@ -231,7 +239,7 @@ function ArchivedTaskRow({
         onClick={onSelect}
         className={cn(taskRowContentClassName, "text-left")}
       >
-        <TaskRowTitle task={task} parentTitle={parentTitle} selected={selected} />
+        <TaskRowTitle display={display} task={task} parentTitle={parentTitle} selected={selected} />
       </TaskOpenLink>
     </TaskRowShell>
   );

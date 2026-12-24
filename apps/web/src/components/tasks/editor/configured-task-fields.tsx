@@ -31,7 +31,7 @@ export function ConfiguredTaskFields({
           options={draft.variants.map((variant) => ({ value: variant.id, label: variant.name }))}
         />
       )}
-      {draft.lifecycle && (
+      {draft.editable("status") && draft.lifecycle && (
         <SelectField
           label="Status"
           value={draft.stateId ?? ""}
@@ -40,7 +40,7 @@ export function ConfiguredTaskFields({
         />
       )}
       {orderedTaskFields(configuration.fields, draft.variant?.fields)
-        .filter((field) => fieldIds.has(field.id))
+        .filter((field) => fieldIds.has(field.id) && draft.editable(field.id))
         .map((field) => {
           const id = `task-field-${field.id}`;
           const required =
