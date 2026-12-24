@@ -5,6 +5,7 @@ import { explainAnalyze, planNodes, rowsVisited } from "../../testing/plans";
 import { recordQueries } from "../../testing/queries";
 import { readBaseline } from "../../testing/read-baseline";
 import { rejection } from "../../testing/rejection";
+import { workspaceTasks } from "../tasks/tasks.schema";
 import { projectRepository } from "./repository";
 import { expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
@@ -16,7 +17,7 @@ async function addTasks(projectEntityId: string, count: number) {
       INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id, title)
       SELECT gen_random_uuid(), ${f.orgA}, 'task', ${projectEntityId}::uuid, 'Bulk ' || n
       FROM generate_series(1, ${count}::int) n RETURNING entity_id)
-    INSERT INTO tasks (organization_id, entity_id, project_entity_id)
+    INSERT INTO ${workspaceTasks(f.orgA)} (organization_id, entity_id, project_entity_id)
     SELECT ${f.orgA}, entity_id, ${projectEntityId}::uuid FROM made`);
 }
 
@@ -24,15 +25,14 @@ async function addTasks(projectEntityId: string, count: number) {
 async function addLinkedTasks(projectEntityId: string, count: number) {
   await addTasks(projectEntityId, count);
   await f.db.execute(sql`WITH ranked AS (
-      SELECT entity_id, row_number() OVER (ORDER BY entity_id) position FROM tasks
+      SELECT entity_id, row_number() OVER (ORDER BY entity_id) position FROM ${workspaceTasks(f.orgA)}
       WHERE organization_id = ${f.orgA} AND project_entity_id = ${projectEntityId}::uuid)
     INSERT INTO entity_links
       (organization_id, source_entity_id, target_entity_id, relation_type, created_by_actor_entity_id)
     SELECT ${f.orgA}, a.entity_id, b.entity_id, 'blocks', ${f.alice}::uuid
     FROM ranked a JOIN ranked b ON b.position = a.position + 1 WHERE a.position % 2 = 0
     ON CONFLICT DO NOTHING`);
-  for (const table of ["entities", "tasks", "entity_links"])
-    await f.db.execute(sql`ANALYZE ${sql.identifier(table)}`);
+  await f.db.execute(sql`ANALYZE entities, ${workspaceTasks(f.orgA)}, entity_links`);
 }
 
 test("project task items leave out their project and the optional fields they lack", async () => {

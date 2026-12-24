@@ -25,6 +25,7 @@ export * from "../core/requests/schema";
 export * from "../core/record-sidebar/schema";
 export * from "../core/storage/schema";
 export * from "../core/outbox/schema";
+export * from "../features/workspace-schema/schema";
 export * from "../features/files/schema";
 export * from "../features/files/library/library.schema";
 export * from "../features/messaging/sidebar/sidebar.schema";

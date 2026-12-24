@@ -15,7 +15,7 @@ import {
 import { validateVariantCatalog } from "../../../core/objects/variants/rules";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { tasks } from "../../tasks/tasks.schema";
+import { workspaceTasks } from "../../tasks/tasks.schema";
 import { claimExtensionSchema, readExtensionSchema } from "../extensions/catalog";
 import { objectVariantCatalogs, objectVariantRecords } from "./schema";
 import { and, eq, isNull, notExists, sql } from "drizzle-orm";
@@ -214,6 +214,7 @@ export async function validateVariantCatalogPublication(
   validateVariantCatalog(parsed.data, definition, taskStatusValues);
   const standard = standardTaskConfiguration(scope.scopeId).catalog;
   // Archived tasks also keep virtual memberships; only deleted tasks can be ignored.
+  const tasks = workspaceTasks(tx.scope.organizationId);
   const [virtual] = await tx.db
     .select({ entityId: tasks.entityId })
     .from(tasks)

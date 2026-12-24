@@ -6,7 +6,7 @@ import {
   agentRequests,
   desktopDevices,
   messagingMessages,
-  tasks,
+  workspaceTasks,
   userAgents,
 } from "../../../schema";
 import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
@@ -151,6 +151,7 @@ async function subscriptionTurn() {
         turn,
       )
     ).result;
+  const tasks = workspaceTasks(f.orgA);
   const projectTasks = () =>
     f.db.select().from(tasks).where(eq(tasks.projectEntityId, x.project.entityId));
   return { ...x, execute, projectTasks };

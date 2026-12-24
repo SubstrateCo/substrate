@@ -5,15 +5,28 @@ import {
 
 import { entities } from "../../core/entities/schema";
 import { objectExtensionFields, objectExtensionValues } from "../../core/objects/extensions/schema";
+import { fieldColumnName } from "../../core/objects/storage/names";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { objectVariantCatalogs, objectVariantRecords } from "../objects/variants/schema";
-import { projects } from "./schema";
+import { workspaceTasks } from "../tasks/tasks.schema";
+import { workspaceProjects } from "./schema";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
+async function taskField(taskId: string, fieldId: string) {
+  const tasks = workspaceTasks(f.orgA);
+  const [row] = await f.db
+    .select({
+      value: sql`${sql.identifier(fieldColumnName(fieldId))}`,
+      version: sql`extension_version`,
+    })
+    .from(tasks)
+    .where(eq(tasks.entityId, taskId));
+  return row;
+}
 const input = ({
   canEdit: _canEdit,
   extensionSchemaVersion: _extensionSchemaVersion,
@@ -40,7 +53,7 @@ test("new projects have implicit Standard without catalogs, backfills, or writes
   expect(configuration).toEqual({ ...standardTaskConfiguration(id), canEdit: true });
   expect(await f.db.select().from(objectVariantCatalogs)).toHaveLength(0);
   expect(await f.db.select().from(objectVariantRecords)).toHaveLength(0);
-  expect((await f.db.select().from(projects))[0]?.taskConfiguration).toBeNull();
+  expect((await f.db.select().from(workspaceProjects(f.orgA)))[0]?.taskConfiguration).toBeNull();
 });
 
 test("project UUID case does not change configuration identity, field ownership, or access", async () => {
@@ -141,9 +154,8 @@ test("an empty project creates its first configured scalar task with the respons
     },
   });
   expect((await repos.tasks.list(id)).map((task) => task.entityId)).toEqual([task.entityId]);
-  expect(await f.db.select().from(objectExtensionValues)).toMatchObject([
-    { entityId: task.entityId, values: { [fieldId]: 0 }, version: 1 },
-  ]);
+  expect(await taskField(task.entityId, fieldId)).toEqual({ value: 0, version: 1 });
+  expect(await f.db.select().from(objectExtensionValues)).toHaveLength(0);
 });
 
 test.each([false, true])(
@@ -184,9 +196,7 @@ test.each([false, true])(
     expect((await repos.tasks.list(id)).map((task) => task.entityId)).toEqual([task.entityId]);
     expect(task.status).toBe("not_started");
     if (configured)
-      expect(await f.db.select().from(objectExtensionValues)).toMatchObject([
-        { entityId: task.entityId, values: { [fieldId]: 0 } },
-      ]);
+      expect(await taskField(task.entityId, fieldId)).toEqual({ value: 0, version: 1 });
   },
 );
 
@@ -396,6 +406,8 @@ test("invalid catalog publication rolls back new shared field definitions and ed
   );
   expect(await f.db.select().from(objectExtensionFields)).toHaveLength(0);
   expect((await repos.projects.taskConfiguration(id)).revision).toBe(0);
+  update.catalog.variants[0]!.fields = [{ fieldId }];
+  expect((await repos.projects.publishTaskConfiguration(id, update)).fields).toEqual(update.fields);
 });
 
 test("first publication preserves implicit Standard bindings and requirements atomically", async () => {
@@ -515,11 +527,10 @@ test("optional fields preserve existing tasks and unrestricted reopening after p
       status: "not_started",
     });
   }
-  expect(await f.db.select().from(objectExtensionValues)).toHaveLength(0);
+  for (const task of [completed, canceled])
+    expect(await taskField(task.entityId, fieldId)).toEqual({ value: null, version: 0 });
   const created = await repos.tasks.create({ projectEntityId: id, title: "New default" });
-  expect(await f.db.select().from(objectExtensionValues)).toMatchObject([
-    { entityId: created.entityId, values: { [fieldId]: 5 } },
-  ]);
+  expect(await taskField(created.entityId, fieldId)).toEqual({ value: 5, version: 1 });
 });
 
 test("an unused Standard variant can be rebound without blocking workflow setup", async () => {
