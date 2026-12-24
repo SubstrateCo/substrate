@@ -29,6 +29,7 @@ import { createSharingRoutes } from "./v1/messaging/sharing/routes";
 import { createSidebarRoutes } from "./v1/messaging/sidebar-routes";
 import { createPushRoutes } from "./v1/notifications/push-routes";
 import { createNotificationPreferencesRoutes } from "./v1/notifications/routes";
+import { createObjectRoutes } from "./v1/objects/routes";
 import { createOrganizationRoutes } from "./v1/organizations/routes";
 import { createPresenceRoutes } from "./v1/presence/routes";
 import { createRecordSidebarRoutes } from "./v1/record-sidebar/routes";
@@ -51,6 +52,7 @@ export function createProductRoutes(services: Services, scopes: Scopes) {
     .route("/files", createFilesRoutes(services.files, scopes))
     .route("/file-library", createLibraryRoutes(services.library, scopes))
     .route("/tasks", createTasksRoutes(services.tasks, scopes))
+    .route("/objects", createObjectRoutes(scopes))
     .route("/record-sidebar", createRecordSidebarRoutes(services.recordSidebar, scopes))
     .route("/links", createLinkMetadataRoutes(services.linkMetadata, scopes))
     .route("/contacts", createContactsExportRoutes(services.contacts, scopes))

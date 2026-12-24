@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./record-sidebar": "./src/record-sidebar/index.ts",
+    "./objects/availability": "./src/objects/availability.ts",
     "./objects/fields": "./src/objects/fields.ts",
     "./objects/variants": "./src/objects/variants.ts",
     "./compatibility": "./src/compatibility.ts",
