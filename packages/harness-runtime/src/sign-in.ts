@@ -12,18 +12,14 @@ import {
   type AcpDiagnosticLog,
 } from "./acp/connection/diagnostics.ts";
 import { HarnessError } from "./errors.ts";
+import { readJob } from "./host/job-history.ts";
 import { runtimeLimits } from "./limits.ts";
 import { type Lifecycle } from "./native.ts";
 import { Effect, Exit, Fiber, Scope } from "effect";
 import { randomUUID } from "node:crypto";
 
-const {
-  outputMaxCharacters,
-  readMaxCharacters,
-  agentTimeoutMs,
-  signOutTimeoutMs,
-  verificationMessageMaxCharacters,
-} = runtimeLimits.auth;
+const { outputMaxCharacters, agentTimeoutMs, signOutTimeoutMs, verificationMessageMaxCharacters } =
+  runtimeLimits.auth;
 
 interface Login {
   id: string;
@@ -46,6 +42,7 @@ export interface SignInOptions {
   requireAgent: (harness: HarnessKind) => Lifecycle<AcpLaunch>;
   startTerminal?: typeof startTerminalLogin;
   onComplete?(harness: HarnessKind): void;
+  onJobChange?(job: HarnessSignInState): void;
 }
 
 export function createSignIns(options: SignInOptions) {
@@ -54,21 +51,20 @@ export function createSignIns(options: SignInOptions) {
   const scope = Scope.makeUnsafe();
   const startTerminal = options.startTerminal ?? startTerminalLogin;
 
-  function state(login: Login, cursor = 0): HarnessSignInState {
-    const end = login.dropped + login.output.length;
-    const start = Math.min(Math.max(cursor, login.dropped), end);
-    const output = login.output.slice(
-      start - login.dropped,
-      start - login.dropped + readMaxCharacters,
-    );
+  function snapshot(login: Login): HarnessSignInState {
     const result: HarnessSignInState = {
       loginId: login.id,
       harness: login.harness,
       type: login.type,
       status: login.status,
-      output,
-      cursor: start + output.length,
+      output: login.output,
+      cursor: login.dropped + login.output.length,
     };
+    return result;
+  }
+
+  function state(login: Login, cursor = 0) {
+    const result = readJob(snapshot(login), cursor);
     if (login.verification) result.verification = login.verification;
     return result;
   }
@@ -82,13 +78,17 @@ export function createSignIns(options: SignInOptions) {
     }
   }
 
+  function settle(login: Login, status: HarnessRunStatus) {
+    if (login.status !== "running") return false;
+    login.status = status;
+    login.verification = undefined;
+    login.verify = undefined;
+    options.onComplete?.(login.harness);
+    return true;
+  }
+
   function finish(login: Login, status: HarnessRunStatus) {
-    if (login.status === "running") {
-      login.status = status;
-      login.verification = undefined;
-      login.verify = undefined;
-      options.onComplete?.(login.harness);
-    }
+    if (settle(login, status)) options.onJobChange?.(snapshot(login));
   }
 
   function find(loginId: string) {
@@ -97,11 +97,17 @@ export function createSignIns(options: SignInOptions) {
   }
 
   const stop = Effect.fnUntraced(function* (login: Login) {
-    finish(login, "cancelled");
+    const cancelled = settle(login, "cancelled");
     login.abort.abort();
     const { terminal, task } = login;
     yield* (terminal ? terminal.cancel() : Effect.void).pipe(
       Effect.ensuring(task ? Fiber.interrupt(task) : Effect.void),
+      // The terminal can emit final output while cancellation drains the process.
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (cancelled) options.onJobChange?.(snapshot(login));
+        }),
+      ),
     );
   });
 
@@ -112,6 +118,7 @@ export function createSignIns(options: SignInOptions) {
   const register = Effect.fnUntraced(function* (login: Login) {
     const replaced = logins.get(login.harness);
     logins.set(login.harness, login);
+    options.onJobChange?.(snapshot(login));
     if (replaced && replaced !== login) yield* stop(replaced);
     if (disposed) yield* stop(login);
   });

@@ -9,6 +9,7 @@
     "./paths": "./src/paths.ts",
     "./loopback": "./src/mcp/loopback.ts",
     "./open-sessions": "./src/host/open-sessions.ts",
+    "./job-history": "./src/host/job-history.ts",
     "./skill-updates": "./src/agent-folder/skill-updates.ts"
   },
   "scripts": {

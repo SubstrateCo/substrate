@@ -1,4 +1,4 @@
-import type { HarnessKind } from "@substrate/contracts/harness-runtime";
+import type { HarnessInstallState, HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import type { AgentDetection } from "../acp/detect/detect.ts";
 import { runLifecycle } from "../native.ts";
@@ -27,9 +27,11 @@ function fixture(options: {
   spawnError?: boolean;
 }) {
   const detections = [...options.detections];
+  const changes: HarnessInstallState[] = [];
   const launches: { command: string; args: string[]; env: NodeJS.ProcessEnv | undefined }[] = [];
   let resets = 0;
   const installs = createInstalls({
+    onJobChange: (state) => changes.push(state),
     cwd: tmpdir(),
     searchPath: () => Effect.succeed("C:\\search"),
     resetSearchPath: () => {
@@ -58,7 +60,7 @@ function fixture(options: {
     }
     throw new Error("The job did not finish.");
   }
-  return { installs, launches, settled, resets: () => resets };
+  return { installs, launches, settled, changes, resets: () => resets };
 }
 
 test("an update runs the CLI's own command on the search PATH and succeeds once the new CLI is detected", async () => {
@@ -102,6 +104,7 @@ test("cancelling stops the command and ends the job cancelled", async () => {
   await runLifecycle(f.installs.cancel({ jobId: started.jobId }));
   expect((await f.settled(started.jobId)).status).toBe("cancelled");
   expect(f.installs.running("claude")).toBe(false);
+  expect(f.changes.map((state) => state.status)).toEqual(["running", "cancelled"]);
 });
 
 test("a second start while the harness updates returns the running job", async () => {
@@ -201,6 +204,7 @@ test("completed output can be drained in full and reports dropped output", async
   expect(last.hasMore).toBe(false);
   expect(last.output).toEndWith("\nFinal diagnostic\n");
   expect(first.output.length + last.output.length).toBe(64 * 1024);
+  expect(f.changes.at(-1)).toEqual({ ...last, output: first.output + last.output });
 });
 
 test("cancellation keeps the harness blocked until process cleanup finishes", async () => {

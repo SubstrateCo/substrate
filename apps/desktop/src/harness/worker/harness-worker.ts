@@ -200,6 +200,8 @@ port.on(
             log,
             onAuthChange: (harness) => port.postMessage({ authChanged: harness }),
             onStatusChange: (harness) => port.postMessage({ statusChanged: harness }),
+            signIn: { onJobChange: (job) => port.postMessage({ job }) },
+            install: { onJobChange: (job) => port.postMessage({ job }) },
             tools: agentToolProvider({
               workspace: workspaceProxy.request,
               local: localToolProxy.request,
