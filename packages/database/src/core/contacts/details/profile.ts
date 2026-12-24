@@ -2,15 +2,15 @@ import { AccessDeniedError } from "../../../errors";
 import type { RepositoryContext } from "../../repository-context";
 import { contactProjections } from "../objects";
 import { contactHeader, contactHeaderOn } from "../record";
-import { contactIdentifiers, contacts } from "../schema";
-import { contactAddresses, contactUrls } from "./details.schema";
+import { workspaceContacts } from "../workspace";
 import { and, asc, eq } from "drizzle-orm";
 
 export async function readContactProfile(ctx: RepositoryContext, contactId: string) {
+  const { contacts } = workspaceContacts(ctx.scope.organizationId);
   const [profile] = await ctx.db
     .select(contactProjections(ctx.scope.organizationId).full)
     .from(contacts)
-    .innerJoin(contactHeader, contactHeaderOn)
+    .innerJoin(contactHeader, contactHeaderOn(contacts))
     .where(
       and(
         eq(contacts.organizationId, ctx.scope.organizationId),
@@ -23,6 +23,9 @@ export async function readContactProfile(ctx: RepositoryContext, contactId: stri
 }
 
 export function contactDetailRows(ctx: RepositoryContext, contactId: string) {
+  const { contactIdentifiers, contactAddresses, contactUrls } = workspaceContacts(
+    ctx.scope.organizationId,
+  );
   const owned = (table: typeof contactIdentifiers | typeof contactAddresses | typeof contactUrls) =>
     and(eq(table.organizationId, ctx.scope.organizationId), eq(table.contactEntityId, contactId));
   return {
