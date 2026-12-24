@@ -15,13 +15,14 @@ import { recordQueries } from "../../testing/queries";
 import { recordFixtures } from "../../testing/records";
 import { rejection } from "../../testing/rejection";
 import { queryProjects } from "./queries";
-import { projects } from "./schema";
+import { workspaceProjects } from "./schema";
 import { expect, test } from "bun:test";
 import { eq, inArray } from "drizzle-orm";
 
 const f = setupDatabase();
 
 test("public project DTOs omit private task configuration storage", async () => {
+  const projects = workspaceProjects(f.orgA);
   const alice = f.forActor(f.alice);
   const created = await alice.projects.create({ name: "Public project" });
   const task = await alice.tasks.create({ projectEntityId: created.entityId, title: "Task" });
@@ -44,6 +45,7 @@ test("public project DTOs omit private task configuration storage", async () => 
     (await alice.projects.getTaskInspector(created.entityId, task.entityId)).project,
   ];
   for (const result of results) {
+    expect(result).not.toHaveProperty("extensionVersion");
     expect(result).not.toHaveProperty("taskConfiguration");
     expect(result).not.toHaveProperty("taskConfigurationRevision");
   }
@@ -115,6 +117,7 @@ test("project editors can update projects but viewers and organization admins ha
 });
 
 test("project references enforce entity type and organization alignment", async () => {
+  const projects = workspaceProjects(f.orgA);
   expect(
     await rejection(
       f.db.insert(projects).values({ entityId: f.alice, organizationId: f.orgA }).execute(),

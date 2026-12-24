@@ -3,10 +3,11 @@ import { objectProjection } from "../../core/objects/projection";
 import { fieldCodec, nullableCodec } from "../../core/objects/scalars";
 import { requiredText } from "../../core/validation";
 import { projectHeader } from "./record";
-import { projects } from "./schema";
+import { workspaceProjects } from "./schema";
 import { z } from "zod";
 
 export function projectObject(organizationId: string) {
+  const projects = workspaceProjects(organizationId);
   return defineObject({
     organizationId,
     identity: { kind: "builtin", key: "project" },
@@ -68,6 +69,7 @@ export function projectObject(organizationId: string) {
 
 /** Public project fields only. Join `projectHeader` to read them. */
 export function projectProjection(organizationId: string) {
+  const projects = workspaceProjects(organizationId);
   return {
     entityId: projects.entityId,
     organizationId: projects.organizationId,

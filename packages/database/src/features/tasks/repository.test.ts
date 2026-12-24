@@ -8,7 +8,7 @@ import { discardEffects } from "../../testing/database/connection";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { messagingConversations } from "../messaging/schema";
-import { tasks } from "./tasks.schema";
+import { workspaceTasks } from "./tasks.schema";
 import { describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -44,6 +44,8 @@ describe("projects and tasks", () => {
       priority: "high",
       assigneeActorEntityId: fixture.bob,
     });
+    expect(task).not.toHaveProperty("extensionVersion");
+    expect(updated).not.toHaveProperty("extensionVersion");
     expect(updated).toEqual(await alice.tasks.get(task.entityId));
     expect(await alice.tasks.list(project.entityId)).toEqual([updated]);
     expect(Object.keys(updated).sort()).toEqual(Object.keys(task).sort());
@@ -162,6 +164,7 @@ describe("projects and tasks", () => {
     const outsider = fixture.forActor(fixture.outsider, fixture.orgB);
     const project = await alice.projects.create({ name: "Private" });
     const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Secret" });
+    const tasks = workspaceTasks(fixture.orgA);
     expect(await outsider.projects.list()).toEqual([]);
     expect(await rejection(outsider.tasks.get(task.entityId))).toBeInstanceOf(AccessDeniedError);
     expect(
@@ -214,6 +217,7 @@ describe("projects and tasks", () => {
     ).toEqual([]);
     const project = await alice.projects.create({ name: "Real" });
     const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Real" });
+    const tasks = workspaceTasks(fixture.orgA);
     expect(
       await rejection(
         fixture.db
@@ -374,7 +378,7 @@ test("task writes deny non-project parents and mismatched projects without writi
     await rejection(alice.tasks.ensureDiscussion(task.entityId, other.entityId)),
   ).toBeInstanceOf(AccessDeniedError);
   const { title: _, assigneeActorEntityId: __, ...row } = task;
-  expect(await fixture.db.select().from(tasks)).toEqual([row]);
+  expect(await fixture.db.select().from(workspaceTasks(fixture.orgA))).toEqual([row]);
   expect((await alice.tasks.get(task.entityId)).title).toBe("Ship");
   expect(await fixture.db.select().from(messagingConversations)).toEqual([]);
   expect(
