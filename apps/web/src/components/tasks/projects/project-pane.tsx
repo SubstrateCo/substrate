@@ -41,6 +41,7 @@ import {
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMinWidth } from "@/hooks/media/use-media-query";
+import { useFieldAvailability } from "@/queries/objects/availability";
 import { useProject } from "@/queries/tasks/use-project";
 import { useProjectTask } from "@/queries/tasks/use-project-task";
 import { ChevronDown, Plus } from "lucide-react";
@@ -57,7 +58,8 @@ export function ProjectPane(props: ProjectPaneProps) {
 }
 
 function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) {
-  const { organizationId } = useWorkspaceScope();
+  const { userId, organizationId } = useWorkspaceScope();
+  const projectFields = useFieldAvailability({ userId, organizationId, objectKey: "project" });
   const { query: project, resource, capabilities } = useProject(organizationId, projectEntityId);
   const detail = resource.data;
   const restore = useProjectRestore(organizationId);
@@ -210,7 +212,12 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                   <ArchivedNotice
                     kind="project"
                     archivedAt={archivedAt}
-                    archivedBy={archivedByName(detail, detail.project.archivedByActorEntityId)}
+                    archivedBy={
+                      projectFields.status === "ready" &&
+                      projectFields.supports("archivedByActorEntityId")
+                        ? archivedByName(detail, detail.project.archivedByActorEntityId)
+                        : undefined
+                    }
                     restorePending={restore.pendingId === projectEntityId}
                     onRestore={
                       capabilities.canArchive ? () => restore.restore(projectEntityId) : undefined

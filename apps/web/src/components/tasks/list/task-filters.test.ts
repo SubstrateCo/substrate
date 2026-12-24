@@ -1,3 +1,4 @@
+import { taskDisplayFields } from "../task-fields";
 import type { Task } from "../types";
 import {
   defaultTaskFilters,
@@ -33,6 +34,31 @@ const tasks = [
   task("Plan beta", { priority: "high", dueDate: "2026-11-10" }),
 ];
 const titles = (list: Task[]) => list.map((item) => item.title);
+const visible = taskDisplayFields(() => true);
+
+test("retired fields override populated task projections without changing saved choices", () => {
+  const saved = {
+    ...defaultTaskFilters,
+    assignee: "a",
+    sort: "dueDate" as const,
+    scope: "active" as const,
+  };
+  const fields = taskDisplayFields((id) => id === "title");
+  const options = taskViewOptions(tasks, [], saved, "state", "priority", fields);
+  expect(options.groups.map((option) => option.value)).toEqual(["none"]);
+  expect(options.swimlane).toBe("none");
+  expect(options.filters).toEqual(defaultTaskFilters);
+  expect(filterTasks(tasks, options.filters)).toEqual(tasks);
+  expect(taskViewOptions(tasks, [], saved, "state", "priority", visible).filters).toEqual(saved);
+});
+
+test("empty values retain available grouping, sorting and unassigned filtering", () => {
+  const filters = { ...defaultTaskFilters, assignee: "unassigned", sort: "dueDate" as const };
+  const options = taskViewOptions([task("Empty")], [], filters, "assignee", "priority", visible);
+  expect(options.groupBy).toBe("assignee");
+  expect(options.swimlane).toBe("priority");
+  expect(options.filters).toEqual(filters);
+});
 
 test("unavailable saved fields and removed filter options leave tasks visible", () => {
   const partial = task("Partial");
@@ -46,7 +72,7 @@ test("unavailable saved fields and removed filter options leave tasks visible", 
     scope: "active" as const,
   };
   const list = [partial, ...tasks];
-  const options = taskViewOptions(list, [], saved, "state", "priority");
+  const options = taskViewOptions(list, [], saved, "state", "priority", visible);
   expect(options.groupBy).toBe("none");
   expect(options.swimlane).toBe("none");
   expect(options.groups.map((option) => option.value)).toEqual(["assignee", "none"]);
@@ -56,8 +82,10 @@ test("unavailable saved fields and removed filter options leave tasks visible", 
 });
 
 test("a saved type grouping falls back outside configured projects and columns exclude duplicate lanes", () => {
-  expect(taskViewOptions(tasks, [], defaultTaskFilters, "type", "label").groupBy).toBe("none");
-  const options = taskViewOptions(tasks, [], defaultTaskFilters, "priority", "priority");
+  expect(taskViewOptions(tasks, [], defaultTaskFilters, "type", "label", visible).groupBy).toBe(
+    "none",
+  );
+  const options = taskViewOptions(tasks, [], defaultTaskFilters, "priority", "priority", visible);
   expect(options.groupBy).toBe("priority");
   expect(options.swimlane).toBe("none");
   expect(options.lanes.some((option) => option.value === "priority")).toBe(false);

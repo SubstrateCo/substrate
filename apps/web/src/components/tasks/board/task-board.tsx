@@ -46,7 +46,7 @@ export function TaskBoard({
   return (
     <TaskStatusDrag
       {...props}
-      onStatusChange={grouping === "state" ? onStatusChange : undefined}
+      onStatusChange={props.display.status && grouping === "state" ? onStatusChange : undefined}
       renderOverlay={(task) => (
         <BoardCard overlay size="sm">
           <span className="truncate font-medium">{taskTitle(task)}</span>
@@ -192,6 +192,7 @@ function TaskBoardColumn({
 }
 
 const TaskBoardCard = memo(function TaskBoardCard({
+  display,
   task,
   assignee,
   parentTitle,
@@ -226,23 +227,27 @@ const TaskBoardCard = memo(function TaskBoardCard({
           {taskTitle(task)}
         </TaskOpenLink>
       </ActionTooltip>
-      {task.parentTaskEntityId && <TaskParentCue parentTitle={parentTitle} />}
+      {display.parent && task.parentTaskEntityId && <TaskParentCue parentTitle={parentTitle} />}
       <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <span className="relative z-10 shrink-0">
-          <TaskStatusMenu task={task} onChange={onStatusChange} disabled={statusPending} />
+          {display.status && (
+            <TaskStatusMenu task={task} onChange={onStatusChange} disabled={statusPending} />
+          )}
         </span>
-        {task.priority !== "none" && <TaskPriorityCue priority={task.priority} board />}
-        {blocked && <TaskBlockedCue />}
+        {display.priority && task.priority !== "none" && (
+          <TaskPriorityCue priority={task.priority} board />
+        )}
+        {display.status && blocked && <TaskBlockedCue />}
         <span className="min-w-0 flex-1">
           {!!selectedLabels.length && <CompactTaskLabels labels={selectedLabels} onOpen={open} />}
         </span>
-        {task.assigneeActorEntityId && (
+        {display.assignee && task.assigneeActorEntityId && (
           <span className="relative z-10 flex shrink-0">
             <TaskAssigneeAvatar assignee={assignee} assigned />
           </span>
         )}
       </div>
-      {task.dueDate && (
+      {display.dueDate && task.dueDate && (
         <span className="text-xs text-muted-foreground">
           <DueDate value={task.dueDate} />
         </span>

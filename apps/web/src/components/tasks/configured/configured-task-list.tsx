@@ -18,6 +18,7 @@ import {
 import { TaskListItem, TaskAssigneeAvatar, TaskPriorityCue } from "../list/task-list-item";
 import { TaskListToolbar } from "../list/task-list-toolbar";
 import { useTaskViewOptions } from "../list/task-view-options";
+import type { TaskDisplayFields } from "../task-fields";
 import { TaskOpenLink } from "../task-open-link";
 import type { ProjectDetail, Task } from "../types";
 import {
@@ -58,6 +59,7 @@ const views = [
 ] as const;
 
 export function ConfiguredTaskList({
+  display,
   detail,
   configuration,
   canEdit,
@@ -65,6 +67,7 @@ export function ConfiguredTaskList({
   onSelect,
   onCreate,
 }: {
+  display: TaskDisplayFields;
   detail: ProjectDetail;
   configuration: ProjectTaskConfiguration;
   canEdit: boolean;
@@ -96,6 +99,7 @@ export function ConfiguredTaskList({
     liveTasks,
     detail.project.taskLabels,
     saved,
+    display,
     configuration.catalog,
   );
   const stateGroups = configuredTaskGroups(configuration, liveTasks);
@@ -118,6 +122,7 @@ export function ConfiguredTaskList({
   );
   const active = tasks.find((task) => task.entityId === activeId);
   const changeState = (id: string, stateId: string) => {
+    if (!display.status) return;
     const task = tasks.find((candidate) => candidate.entityId === id);
     const variant = task && taskState(task) && taskStateWrite(task, stateId);
     if (canEdit && variant && !update.isPending) update.mutate({ taskEntityId: id, variant });
@@ -180,13 +185,14 @@ export function ConfiguredTaskList({
     });
   const board = view === "board";
   const item = (task: Task) => {
-    const onChange = canEdit && taskState(task) ? changeState : undefined;
+    const onChange = canEdit && display.status && taskState(task) ? changeState : undefined;
     const dragDisabled = groupBy !== "state" || update.isPending;
     const assignee = detail.actors.find((actor) => actor.entityId === task.assigneeActorEntityId);
     const pending = update.isPending && update.variables.taskEntityId === task.entityId;
     if (!board)
       return (
         <TaskListItem
+          display={display}
           key={task.entityId}
           task={task}
           assignee={assignee}
@@ -204,6 +210,7 @@ export function ConfiguredTaskList({
       );
     return (
       <ConfiguredBoardCard
+        display={display}
         key={task.entityId}
         task={task}
         selected={task.entityId === selectedId}
@@ -391,6 +398,7 @@ function ConfiguredGroup({
 }
 
 function ConfiguredBoardCard({
+  display,
   dragDisabled,
   task,
   selected,
@@ -399,6 +407,7 @@ function ConfiguredBoardCard({
   pending,
   assignee,
 }: {
+  display: TaskDisplayFields;
   dragDisabled: boolean;
   task: Task;
   selected: boolean;
@@ -413,7 +422,7 @@ function ConfiguredBoardCard({
     data: { taskId: task.entityId },
     disabled: dragDisabled || !onChange || pending,
   });
-  const completion = quickCompletion(task);
+  const completion = display.status && quickCompletion(task);
   return (
     <BoardCard ref={setNodeRef} size="sm" selected={selected} dragging={isDragging} {...listeners}>
       <TaskOpenLink
@@ -426,8 +435,8 @@ function ConfiguredBoardCard({
         {taskTitle(task)}
       </TaskOpenLink>
       <div className="relative z-10 flex items-center gap-2 text-xs text-muted-foreground">
-        <TaskStateMenu task={task} onChange={onChange} disabled={pending} />
-        <span className="min-w-0 flex-1 truncate">{taskState(task)?.name}</span>
+        {display.status && <TaskStateMenu task={task} onChange={onChange} disabled={pending} />}
+        {display.status && <span className="min-w-0 flex-1 truncate">{taskState(task)?.name}</span>}
         {completion && onChange && (
           <IconAction
             size="icon-xs"
@@ -438,10 +447,12 @@ function ConfiguredBoardCard({
             <Check aria-hidden />
           </IconAction>
         )}
-        <TaskPriorityCue priority={task.priority} board />
-        <TaskAssigneeAvatar assignee={assignee} assigned={!!task.assigneeActorEntityId} />
+        {display.priority && <TaskPriorityCue priority={task.priority} board />}
+        {display.assignee && (
+          <TaskAssigneeAvatar assignee={assignee} assigned={!!task.assigneeActorEntityId} />
+        )}
       </div>
-      {task.dueDate && (
+      {display.dueDate && task.dueDate && (
         <span className="text-xs text-muted-foreground">
           <DueDate value={task.dueDate} />
         </span>

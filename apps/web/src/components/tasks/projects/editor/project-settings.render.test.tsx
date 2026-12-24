@@ -4,7 +4,14 @@ import { expect, mock, test } from "bun:test";
 
 const { fireEvent, render, waitFor } = await import("@testing-library/react");
 await mock.module("@/components/workspace/workspace-scope-context", () => ({
-  useWorkspaceScope: () => ({ organizationId: "org" }),
+  useWorkspaceScope: () => ({ organizationId: "org", userId: "user" }),
+}));
+let descriptionAvailable = true;
+await mock.module("@/queries/objects/availability", () => ({
+  useFieldAvailability: () => ({
+    status: "ready",
+    supports: (id: string) => id === "name" || descriptionAvailable,
+  }),
 }));
 await mock.module("@/components/feedback/unsaved/unsaved-changes-guard", () => ({
   UnsavedChangesGuard: () => null,
@@ -23,6 +30,33 @@ const { ProjectForm } = await import("./project-settings");
 const { ProjectLabelSettings } = await import("../../labels/project-label-settings");
 const Providers = await appProviders();
 const project = { entityId: "project", name: "Launch", description: "Original", taskLabels: [] };
+
+test("a retired project description cannot be submitted and its draft returns on restore", async () => {
+  mutate.mockClear();
+  const editor = () => (
+    <Providers>
+      <ProjectForm project={project} />
+    </Providers>
+  );
+  const ui = render(editor());
+  try {
+    fireEvent.change(ui.getByRole("textbox", { name: "Project description" }), {
+      target: { value: "Unsent" },
+    });
+    descriptionAvailable = false;
+    ui.rerender(editor());
+    expect(ui.queryByRole("textbox", { name: "Project description" })).toBeNull();
+    fireEvent.submit(ui.getByRole("form", { name: "Project details" }));
+    await ui.findByText(/description is unavailable/);
+    expect(mutate).not.toHaveBeenCalled();
+    descriptionAvailable = true;
+    ui.rerender(editor());
+    expect(ui.getByDisplayValue("Unsent")).toBeDefined();
+  } finally {
+    descriptionAvailable = true;
+    ui.unmount();
+  }
+});
 
 test("clearing a project description preserves a concurrent rename", async () => {
   mutate.mockClear();

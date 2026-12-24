@@ -3,6 +3,7 @@ import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/config
 
 import { taskSwimlaneOptions, type TaskSwimlane } from "../board/task-swimlanes";
 import { taskPriorityOrder } from "../task-cues/task-options";
+import type { TaskDisplayFields } from "../task-fields";
 import type { ProjectDetail, Task } from "../types";
 import type { TaskFilters, TaskView } from "./task-filters";
 import { ViewOptionControl } from "@/components/filters";
@@ -25,17 +26,23 @@ export function taskViewOptions(
   filters: TaskFilters,
   grouping: TaskGrouping,
   lane: TaskSwimlane,
+  display: TaskDisplayFields,
   catalog?: ProjectTaskConfiguration["catalog"],
 ) {
-  const status = tasks.every((task) => task.status && taskStatusValues.includes(task.status));
+  const status =
+    display.status && tasks.every((task) => task.status && taskStatusValues.includes(task.status));
   const available = {
-    state: catalog ? catalog.lifecycles.some((lifecycle) => lifecycle.states.length > 0) : status,
+    state: catalog
+      ? display.status && catalog.lifecycles.some((lifecycle) => lifecycle.states.length > 0)
+      : status,
     type: (catalog?.variants.length ?? 0) > 1,
-    assignee: tasks.every((task) => task.assigneeActorEntityId !== undefined),
-    priority: tasks.every((task) => task.priority && taskPriorityOrder.includes(task.priority)),
+    assignee: display.assignee,
+    priority:
+      display.priority &&
+      tasks.every((task) => task.priority && taskPriorityOrder.includes(task.priority)),
     label: !!labels?.length,
     none: true,
-    dueDate: tasks.every((task) => task.dueDate !== undefined),
+    dueDate: display.dueDate,
     title: tasks.every((task) => !!task.title),
     default: true,
   };
@@ -70,6 +77,7 @@ export function useTaskViewOptions(
   tasks: Task[],
   labels: ProjectDetail["project"]["taskLabels"],
   filters: TaskFilters,
+  display: TaskDisplayFields,
   catalog?: ProjectTaskConfiguration["catalog"],
 ) {
   const preference = preferences.taskGrouping(view);
@@ -79,6 +87,7 @@ export function useTaskViewOptions(
     filters,
     usePreference(preference),
     usePreference(preferences.taskSwimlane),
+    display,
     catalog,
   );
   const mobile = !useMinWidth("md");

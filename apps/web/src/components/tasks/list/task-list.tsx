@@ -10,6 +10,7 @@ import { TaskStatusDrag } from "../drag/task-status-drag";
 import { blockedTaskIds } from "../links/task-relations";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import type { ProjectDetail } from "../types";
+import { useTaskFields } from "../use-task-fields";
 import {
   clearedFilters,
   defaultTaskFilters,
@@ -93,9 +94,10 @@ function useTaskListSearch() {
   };
 }
 
-export function TaskList(props: Parameters<typeof NativeTaskList>[0]) {
+export function TaskList(props: Omit<Parameters<typeof NativeTaskList>[0], "display">) {
   const { organizationId } = useWorkspaceScope();
   const configuration = useTaskConfiguration(organizationId, props.detail.project.entityId);
+  const { display } = useTaskFields(props.detail.project.entityId);
   const hasConfiguredTasks = props.detail.tasks.some((task) => (task.variants?.revision ?? 0) > 0);
   if (!configuration.data && hasConfiguredTasks)
     return configuration.error ? (
@@ -107,13 +109,14 @@ export function TaskList(props: Parameters<typeof NativeTaskList>[0]) {
       <LoadingState label="Loading task configuration" />
     );
   return configuration.data && configuration.data.catalogRevision > 0 ? (
-    <ConfiguredTaskList {...props} configuration={configuration.data} />
+    <ConfiguredTaskList {...props} display={display} configuration={configuration.data} />
   ) : (
-    <NativeTaskList {...props} />
+    <NativeTaskList {...props} display={display} />
   );
 }
 
 function NativeTaskList({
+  display,
   detail,
   canEdit,
   selectedId,
@@ -121,6 +124,7 @@ function NativeTaskList({
   onCreate,
   onShowArchived,
 }: {
+  display: TaskRowsProps["display"];
   detail: ProjectDetail;
   canEdit: boolean;
   onShowArchived?: () => void;
@@ -136,6 +140,7 @@ function NativeTaskList({
     liveTasks,
     detail.project.taskLabels,
     saved,
+    display,
   );
   const grouping = groupBy === "type" ? "none" : groupBy;
   const update = useTaskUpdate(organizationId, detail.project.entityId, {
@@ -171,16 +176,17 @@ function NativeTaskList({
     blocked: blocked.has(task.entityId),
   });
   const changeStatus = useLatestCallback((taskEntityId: string, status: TaskStatus) => {
-    if (!canEdit || !taskIds.has(taskEntityId)) return;
+    if (!canEdit || !display.status || !taskIds.has(taskEntityId)) return;
     update.mutate({ taskEntityId, status });
   });
   const rows: TaskRowsProps = {
+    display,
     tasks,
     cues,
     selectedId,
     onSelect: useLatestCallback(onSelect),
     onCreate,
-    onStatusChange: canEdit ? changeStatus : undefined,
+    onStatusChange: canEdit && display.status ? changeStatus : undefined,
     statusPending: update.isPending,
     pendingTaskId: update.isPending ? update.variables.taskEntityId : null,
   };
@@ -247,6 +253,7 @@ function NativeTaskList({
         vertical
         renderOverlay={(task) => (
           <TaskListRowPreview
+            display={display}
             task={task}
             status={task.status}
             assignee={cues(task).assignee}
@@ -348,6 +355,7 @@ function TaskStatusGroupRows(
                       <Collapsible open={status === targetStatus}>
                         <CollapsibleContent>
                           <TaskListRowPreview
+                            display={props.display}
                             task={dragged}
                             status={status}
                             assignee={cues(dragged).assignee}

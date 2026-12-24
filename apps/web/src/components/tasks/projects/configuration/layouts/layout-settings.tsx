@@ -1,8 +1,9 @@
 import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 import type { TaskLayout, TaskLayoutSection } from "@substrate/contracts/tasks/layouts";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 
+import { UnavailableTaskFields } from "../unavailable-fields";
 import {
   nativeLayoutItems,
   placeLayoutItem,
@@ -134,10 +135,11 @@ export function LayoutBlockSettings({
   onChange: (layout: TaskLayout) => void;
   onClose: () => void;
 }) {
-  const name =
-    configuration.fields.find((field) => field.id === item)?.name ??
-    nativeLayoutItems.find((block) => block.id === item)?.name ??
-    "Unavailable field";
+  const name = useContext(UnavailableTaskFields).has(item)
+    ? "Unavailable field"
+    : (configuration.fields.find((field) => field.id === item)?.name ??
+      nativeLayoutItems.find((block) => block.id === item)?.name ??
+      "Unavailable field");
   return (
     <div className="flex flex-wrap items-center gap-2" aria-label={`Settings for ${name}`}>
       <span className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">{name}</span>

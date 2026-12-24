@@ -12,6 +12,7 @@ import { TaskEditForm } from "../editor/task-form";
 import { TaskLinks } from "../links/task-links";
 import { ProjectIcon } from "../projects/project-icon";
 import type { ProjectDetail } from "../types";
+import { useTaskFields } from "../use-task-fields";
 import { TaskActions } from "./actions/task-actions";
 import { TaskBlockers } from "./task-blockers";
 import {
@@ -67,7 +68,7 @@ import { useTaskConfiguration } from "@/queries/tasks/use-task-configuration";
 import { ChevronRight, Pencil, Share2 } from "lucide-react";
 
 const TaskInspectorActive = createContext(true);
-const taskPropertyItems = ["status", "assignee", "dueDate", "priority", "labels"];
+const taskPropertyItems = ["status", "assignee", "dueDate", "priority", "labels"] as const;
 
 export function TaskSheet({
   open,
@@ -138,9 +139,10 @@ export function TaskDetailContent({
 }) {
   const { organizationId } = useWorkspaceScope();
   const configuration = useTaskConfiguration(organizationId, projectEntityId).data;
+  const { display, editable, read } = useTaskFields(projectEntityId);
   const archive = useTaskArchive(organizationId);
   const shareLink = useShareLink();
-  const parentId = task.parentTaskEntityId;
+  const parentId = display.parent ? task.parentTaskEntityId : null;
   const listedParent = parentId
     ? [...detail.tasks, ...(detail.archivedParents ?? [])].find((row) => row.entityId === parentId)
     : undefined;
@@ -171,7 +173,7 @@ export function TaskDetailContent({
     return <RecordDetailLoading label="task" />;
 
   const parent = listedParent ?? unlistedParent.data;
-  const description = taskRead.data?.description;
+  const description = display.description ? taskRead.data?.description : undefined;
   const archived = isArchivedTask(task);
   const { canEdit, canArchive } = taskCapabilities({
     level: detail.level,
@@ -192,7 +194,9 @@ export function TaskDetailContent({
         : button;
     });
   };
-  const startEditing = canEdit && description !== undefined ? () => setEditing(true) : undefined;
+  const textReady = !display.description || description !== undefined;
+  const startEditing =
+    canEdit && editable("title") && textReady ? () => setEditing(true) : undefined;
   const subtasks = detail.tasks.filter(
     (candidate) => candidate.parentTaskEntityId === task.entityId,
   );
@@ -206,7 +210,10 @@ export function TaskDetailContent({
       ? configuration.layouts.find((candidate) => candidate.id === layoutId)
       : undefined;
   const propertiesConfiguration =
-    configuration ??
+    (configuration && {
+      ...configuration,
+      fields: configuration.fields.filter((field) => read(field.id)),
+    }) ??
     (configuredTask.variants
       ? { catalog: configuredTask.variants.catalog, fields: [] }
       : undefined);
@@ -237,8 +244,10 @@ export function TaskDetailContent({
     configurationProps ? (
       <TaskWorkflowProperty {...configurationProps} />
     ) : undefined;
-  const properties = (items?: readonly string[]) => (
+  const visibleProperties = taskPropertyItems.filter((id) => id === "labels" || display[id]);
+  const properties = (items: readonly string[] = visibleProperties) => (
     <TaskProperties
+      editable={editable}
       task={task}
       detail={detail}
       canEdit={canEdit}
@@ -250,25 +259,33 @@ export function TaskDetailContent({
     />
   );
   const sections = {
-    blockers: (
+    blockers: display.status && (
       <TaskBlockers links={detail.links} taskId={task.entityId} organizationId={organizationId} />
     ),
-    description:
-      !editing &&
-      (taskRead.isError ? (
-        <ContentNotice variant="inline" title="Couldn't load the description" />
-      ) : (
-        <TaskDescription description={description} onEdit={startEditing} />
-      )),
-    subtasks: (
-      <TaskSubtasks
-        key={task.entityId}
-        tasks={subtasks}
-        onSelect={onSelectTask}
-        onAdd={canEdit ? onSubtask : undefined}
-      />
-    ),
-    links: <TaskLinks task={task} detail={detail} />,
+    ...(display.description && {
+      description:
+        !editing &&
+        (taskRead.isError ? (
+          <ContentNotice variant="inline" title="Couldn't load the description" />
+        ) : (
+          <TaskDescription
+            description={description}
+            onEdit={editable("description") ? startEditing : undefined}
+          />
+        )),
+    }),
+    ...(display.parent && {
+      subtasks: (
+        <TaskSubtasks
+          showStatus={display.status}
+          key={task.entityId}
+          tasks={subtasks}
+          onSelect={onSelectTask}
+          onAdd={canEdit ? onSubtask : undefined}
+        />
+      ),
+    }),
+    links: <TaskLinks showStatus={display.status} task={task} detail={detail} />,
     attachments: (
       <RecordAttachments
         key={`${organizationId}:${task.entityId}`}
@@ -323,6 +340,7 @@ export function TaskDetailContent({
           <TaskCustomField
             key={`${task.entityId}:${field.id}`}
             {...configurationProps}
+            canEdit={canEdit && editable(field.id)}
             field={field}
           />
         ),
@@ -358,11 +376,13 @@ export function TaskDetailContent({
               aria-label="Task location"
               className="flex min-w-0 flex-1 items-center gap-1 text-xs text-muted-foreground"
             >
-              <ProjectIcon image={detail.project.image} className="size-3.5" />
-              <span className="truncate" title={detail.project.name}>
-                {detail.project.name}
-              </span>
-              {task.parentTaskEntityId && (
+              {display.project && <ProjectIcon image={detail.project.image} className="size-3.5" />}
+              {display.project && (
+                <span className="truncate" title={detail.project.name}>
+                  {detail.project.name}
+                </span>
+              )}
+              {parentId && (
                 <>
                   <ChevronRight aria-hidden="true" className="size-3 shrink-0" />
                   {parent ? (
@@ -384,7 +404,9 @@ export function TaskDetailContent({
             menu: (
               <>
                 {startEditing && !editing && (
-                  <ActionTooltip label="Edit title and description">
+                  <ActionTooltip
+                    label={editable("description") ? "Edit title and description" : "Edit title"}
+                  >
                     <Button
                       id={editButtonId}
                       variant="ghost"
@@ -427,6 +449,7 @@ export function TaskDetailContent({
                 )}
                 {canArchive && (
                   <TaskActions
+                    canMove={display.project && display.parent}
                     task={task}
                     embedded={mobile}
                     archivePending={archivePending}
@@ -437,10 +460,11 @@ export function TaskDetailContent({
             ),
           }}
           title={
-            editing && startEditing ? (
+            editing && canEdit ? (
               <TaskEditForm
+                editable={editable}
                 detail={detail}
-                task={{ ...task, description: description ?? "" }}
+                task={{ ...task, description: taskRead.data?.description ?? "" }}
                 onDirtyChange={setEditDirty}
                 onDone={stopEditing}
               />
@@ -461,7 +485,7 @@ export function TaskDetailContent({
               key={`${task.entityId}:${layout.id}`}
               layout={layout}
               items={{
-                ...Object.fromEntries(taskPropertyItems.map((id) => [id, properties([id])])),
+                ...Object.fromEntries(visibleProperties.map((id) => [id, properties([id])])),
                 ...customFields,
                 ...sections,
               }}

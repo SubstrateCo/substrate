@@ -7,9 +7,9 @@ import {
 import type { ReactNode } from "react";
 
 import type { ProjectDetail, Task } from "../types";
-import { act, fireEvent, render } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
+const { act, fireEvent, render } = await import("@testing-library/react");
 const { Input } = await import("@/components/ui/input");
 const { Heading } = await import("@/components/ui/heading");
 
@@ -34,6 +34,13 @@ let detail: ProjectDetail;
 const loadedProject = mock(() => ({ resource: { data: detail } }));
 let sectionsPending = false;
 let configuration: ProjectTaskConfiguration | undefined;
+const retired = new Set<string>();
+await mock.module("@/queries/objects/availability", () => ({
+  useFieldAvailability: ({ projectEntityId }: { projectEntityId: string }) => ({
+    status: "ready",
+    supports: (id: string) => projectEntityId === "project" && !retired.has(id),
+  }),
+}));
 const parentReads: string[][] = [];
 const router = await import("@tanstack/react-router");
 await mock.module("@tanstack/react-router", () => ({
@@ -149,6 +156,7 @@ const { TaskDetail, TaskDetailContent } = await import("./task-detail");
 const { TaskLinks } = await import("../links/task-links");
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 function setup() {
+  retired.clear();
   loadedProject.mockClear();
   sectionsPending = false;
   configuration = undefined;
@@ -175,6 +183,40 @@ function setup() {
   );
   return { client, wrap };
 }
+
+test("retiring fields removes stale task detail values and controls from a configured layout", async () => {
+  const f = setup();
+  configuration = standardTaskConfiguration("01000000-0000-7000-8000-000000000000");
+  configuration.revision = 1;
+  configuration.fields = [{ id: "estimate", name: "Estimate", type: "number" }];
+  task.extensions = { schemaVersion: 1, version: 1, values: { estimate: 12 } };
+  const tree = () =>
+    f.wrap(<TaskDetail projectEntityId="project" taskId="child" visible onSelectTask={() => {}} />);
+  const ui = render(tree());
+  try {
+    await act(settle);
+    expect(ui.getByText("Instructions")).toBeDefined();
+    expect(ui.getByDisplayValue("12")).toBeDefined();
+    fireEvent.change(ui.getByLabelText("Estimate"), { target: { value: "24" } });
+    ui.rerender(tree());
+    expect(ui.getByDisplayValue("24")).toBeDefined();
+    expect(ui.getByText("Native task status")).toBeDefined();
+    for (const field of ["description", "estimate", "status", "parentTaskEntityId"])
+      retired.add(field);
+    ui.rerender(tree());
+    expect(ui.queryByText("Instructions")).toBeNull();
+    expect(ui.queryByLabelText("Estimate")).toBeNull();
+    expect(ui.queryByText("Native task status")).toBeNull();
+    expect(ui.queryByText("Archived parent")).toBeNull();
+    expect(ui.getByRole("heading", { name: "Child" })).toBeDefined();
+    retired.clear();
+    ui.rerender(tree());
+    expect(ui.getByDisplayValue("24")).toBeDefined();
+  } finally {
+    ui.unmount();
+    f.client.clear();
+  }
+});
 
 test("an unlisted archived parent loads independently and its breadcrumb opens that parent", async () => {
   const f = setup();
@@ -235,13 +277,13 @@ test("archived task links retain cached relations but offer no editing until res
     },
   ];
   const ui = render(
-    f.wrap(<TaskLinks task={{ ...task, archivedAt: "2026-12-01" }} detail={detail} />),
+    f.wrap(<TaskLinks showStatus task={{ ...task, archivedAt: "2026-12-01" }} detail={detail} />),
   );
   try {
     expect(ui.getByText("Dependency")).toBeDefined();
     expect(ui.queryByRole("button", { name: "Link a task" })).toBeNull();
     expect(ui.queryByRole("button", { name: "Unlink Dependency" })).toBeNull();
-    ui.rerender(f.wrap(<TaskLinks task={task} detail={detail} />));
+    ui.rerender(f.wrap(<TaskLinks showStatus task={task} detail={detail} />));
     expect(ui.getByText("Dependency")).toBeDefined();
     expect(ui.getAllByRole("button", { name: "Link a task" }).length).toBeGreaterThan(0);
     expect(ui.getByRole("button", { name: "Unlink Dependency" })).toBeDefined();

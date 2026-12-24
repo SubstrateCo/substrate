@@ -9,12 +9,23 @@ import type { TaskGrouping } from "./task-view-options";
 
 export function taskStatusGroups(
   tasks: Task[],
-  { cues, selectedId, onSelect, onStatusChange, statusPending, pendingTaskId }: TaskRowsProps,
+  {
+    display,
+    cues,
+    selectedId,
+    onSelect,
+    onStatusChange,
+    statusPending,
+    pendingTaskId,
+  }: TaskRowsProps,
   Item: ComponentType<TaskItemProps>,
   grouping: Exclude<TaskGrouping, "type"> = "state",
   actors: ProjectDetail["actors"] = [],
 ) {
-  const groups = grouping === "state" ? Object.groupBy(tasks, (task) => task.status) : undefined;
+  const groups =
+    display.status && grouping === "state"
+      ? Object.groupBy(tasks, (task) => task.status)
+      : undefined;
   const sections =
     groups && Object.keys(groups).every((key) => taskStatusValues.some((status) => status === key))
       ? taskStatusValues.map((status) => ({
@@ -35,10 +46,11 @@ export function taskStatusGroups(
       <Item
         key={task.entityId}
         task={task}
+        display={display}
         {...cues(task)}
         selected={task.entityId === selectedId}
         onSelect={onSelect}
-        onStatusChange={onStatusChange}
+        onStatusChange={display.status ? onStatusChange : undefined}
         dragDisabled={!status}
         statusPending={
           pendingTaskId !== undefined ? pendingTaskId === task.entityId : statusPending

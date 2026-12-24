@@ -1,5 +1,6 @@
 import { taskStatusValues } from "@substrate/contracts/tasks";
 
+import { taskDisplayFields } from "../task-fields";
 import type { Task } from "../types";
 import { taskStatusGroups } from "./task-status-groups";
 import { expect, test } from "bun:test";
@@ -26,6 +27,7 @@ test("a missing status keeps every task visible without offering a status drop",
     [missing, completed],
     {
       tasks: [],
+      display: taskDisplayFields(() => true),
       cues: () => ({}),
       selectedId: null,
       onSelect: () => {},
@@ -46,6 +48,7 @@ test("pendingTaskId marks only the changing task as statusPending so siblings st
     [task("t1"), task("t2"), task("t3")],
     {
       tasks: [],
+      display: taskDisplayFields(() => true),
       cues: () => ({}),
       selectedId: null,
       onSelect: () => {},
