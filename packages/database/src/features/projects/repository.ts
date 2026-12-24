@@ -10,6 +10,10 @@ import type { TaskStatus } from "@substrate/contracts/tasks";
 import type { PublishProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 import type { ProjectLabel, TaskLabelChanges } from "@substrate/contracts/tasks/labels";
 import { compactProjectLink } from "@substrate/contracts/tasks/links";
+import {
+  projectWorkspaceLevel,
+  type ProjectAudience,
+} from "@substrate/contracts/tasks/project-access";
 import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
 import {
@@ -469,7 +473,8 @@ export function projectRepository(context: RepositoryContext) {
       return context.transaction(async (ctx) => {
         const access = await ctx.requireStructuralAccess(entityId, "owner", { type: "project" });
         await requireUnarchived(ctx, [entityId]);
-        await requireUnassignedProjectActor(ctx, entityId, actorEntityId);
+        if (!access.entity.workspaceLevel)
+          await requireUnassignedProjectActor(ctx, entityId, actorEntityId);
         await changeResourceAccess(ctx, access, { actorEntityId });
       });
     },
@@ -624,6 +629,7 @@ export function projectRepository(context: RepositoryContext) {
       };
     },
     async create(input: {
+      audience?: ProjectAudience;
       name: string;
       description?: string;
       taskLabels?: Omit<ProjectLabel, "id">[];
@@ -636,7 +642,11 @@ export function projectRepository(context: RepositoryContext) {
       const taskLabels = initialTaskLabels(input.taskLabels);
       return context.transaction(async (ctx) => {
         const tx = ctx.db;
-        const entity = await ctx.createEntity("project", { title: name });
+        const audience = input.audience ?? "private";
+        const entity = await ctx.createEntity("project", {
+          title: name,
+          workspaceLevel: projectWorkspaceLevel[audience],
+        });
         const [project] = await tx
           .insert(projects)
           .values({
@@ -655,7 +665,7 @@ export function projectRepository(context: RepositoryContext) {
           });
         await recordActivity(ctx, { entityId: entity.entityId, action: "created" }, entity);
         ctx.effects.hint(workHint(scope.organizationId, entity.entityId));
-        return { ...project!, name, archivedAt: null, archivedByActorEntityId: null };
+        return { ...project!, name, audience, archivedAt: null, archivedByActorEntityId: null };
       });
     },
     /** Active projects unless `archived` asks for archived ones or all. */

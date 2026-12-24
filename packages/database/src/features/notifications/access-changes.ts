@@ -1,3 +1,4 @@
+import { atLeast } from "@substrate/contracts/access/levels";
 import { recordTypes } from "@substrate/contracts/records";
 
 import { changePermission } from "../../core/permissions/repository";
@@ -18,22 +19,27 @@ export async function changeResourceAccess(
 ) {
   const change = await changePermission(ctx, access, input);
   if (!change || !recordTypes[access.entity.entityType].share) return change;
+  const baseline = access.entity.workspaceLevel;
+  const effective = (level: PermissionLevel | null) =>
+    baseline && !atLeast(level, baseline) ? baseline : level;
+  const before = effective(change.before);
+  const after = effective(change.after);
   const event = activity
     ? await activity()
     : await recordActivity(
         ctx,
         {
           entityId: access.entity.entityId,
-          action: change.after ? "shared" : "unshared",
+          action: after ? "shared" : "unshared",
           changedFields: ["sharing"],
-          changes: { before: { level: change.before }, after: { level: change.after } },
+          changes: { before: { level: before }, after: { level: after } },
         },
         access,
       );
-  if (input.actorEntityId !== ctx.scope.actorEntityId) {
+  if (before !== after && input.actorEntityId !== ctx.scope.actorEntityId) {
     let kind: "access_removed" | "access_granted" | "access_changed" = "access_changed";
-    if (change.after === null) kind = "access_removed";
-    else if (change.before === null) kind = "access_granted";
+    if (after === null) kind = "access_removed";
+    else if (before === null) kind = "access_granted";
     await notify(
       ctx,
       [

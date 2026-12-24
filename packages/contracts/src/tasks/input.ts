@@ -6,6 +6,7 @@ import { variantWrite } from "../objects/variants.ts";
 import { exportFormat, recordListFields, workspaceInput } from "../workspace.ts";
 import { newProjectLabel, taskLabelChanges, taskLabelIds } from "./labels.ts";
 import { taskLinkRelations } from "./links.ts";
+import { projectAudiences } from "./project-access.ts";
 import { taskPriorityValues, taskStatusValues } from "./status.ts";
 import { z } from "zod";
 
@@ -44,6 +45,7 @@ export const createTaskFields = taskFields.partial().extend({ title });
 export const tasksWrite = z.discriminatedUnion("action", [
   workspaceInput.extend({
     action: z.literal("createProject"),
+    audience: z.enum(projectAudiences).optional(),
     name: projectName,
     description: description.optional(),
     taskLabels: z.array(newProjectLabel).max(100).optional(),
