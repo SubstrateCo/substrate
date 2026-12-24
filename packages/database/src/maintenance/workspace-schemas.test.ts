@@ -4,6 +4,7 @@ import { entities } from "../core/entities/schema";
 import type { Database } from "../core/executor";
 import { workspaceSchemaName } from "../core/objects/storage/names";
 import { organization } from "../core/organizations/schema";
+import { copyWorkspaceTables } from "../features/workspace-schema/copy";
 import { createTestDatabases } from "../testing/database/databases";
 import { rejection } from "../testing/rejection";
 import {
@@ -87,16 +88,50 @@ async function seedLegacy(db: Database) {
   return task.entityId;
 }
 
+async function seedContacts(db: Database) {
+  const contact = rootEntityValues(first.id, "contact");
+  const company = rootEntityValues(first.id, "company");
+  await db.insert(entities).values([contact, company]);
+  await db.execute(sql`INSERT INTO public.contacts (organization_id, entity_id, given_name)
+    VALUES (${first.id}, ${contact.entityId}, 'Ada')`);
+  await db.execute(sql`INSERT INTO public.companies (organization_id, entity_id, entity_type)
+    VALUES (${first.id}, ${company.entityId}, 'company')`);
+  await db.execute(sql`INSERT INTO public.contact_affiliations (id, organization_id, contact_entity_id, company_entity_id)
+    VALUES (${crypto.randomUUID()}, ${first.id}, ${contact.entityId}, ${company.entityId})`);
+  return contact.entityId;
+}
+
 test("inventory works with another connected session but apply refuses even an idle client", async () => {
   await using fixture = await isolatedDatabase();
   await fixture.connect(async (db) => {
     await db.insert(organization).values([first, second]);
     await seedLegacy(db);
+    await seedContacts(db);
     const result = await fixture.inspect();
     expect(result.applied).toBe(false);
     expect(result.organizations).toMatchObject([
-      { organizationId: first.id, legacy: { projects: 1, tasks: 1 }, status: "bound" },
-      { organizationId: second.id, legacy: { projects: 0, tasks: 0 }, status: "bound" },
+      {
+        organizationId: first.id,
+        legacy: { projects: 1, tasks: 1 },
+        status: "bound",
+        contactLegacy: {
+          contacts: 1,
+          companies: 1,
+          contact_affiliations: 1,
+          contact_identifiers: 0,
+          contact_addresses: 0,
+          contact_urls: 0,
+          contact_interactions: 0,
+          interaction_participants: 0,
+          payloads: 0,
+        },
+      },
+      {
+        organizationId: second.id,
+        legacy: { projects: 0, tasks: 0 },
+        status: "bound",
+        contactLegacy: { contacts: 0, companies: 0, contact_affiliations: 0 },
+      },
     ]);
     expect((await rejection(fixture.apply())).message).toContain("Other database sessions");
     expect(await fixture.inspect()).toEqual(result);
@@ -173,6 +208,19 @@ test("final inventory rejects residual rows, payloads, missing tables and organi
     legacy: { projects: 0, tasks: 0, payloads: 0 },
     destination: { projects: true, tasks: true },
     status: "bound" as const,
+    contactStatus: "bound" as const,
+    contactDestination: [],
+    contactLegacy: {
+      contacts: 0,
+      companies: 0,
+      contact_affiliations: 0,
+      contact_identifiers: 0,
+      contact_addresses: 0,
+      contact_urls: 0,
+      contact_interactions: 0,
+      interaction_participants: 0,
+      payloads: 0,
+    },
   };
   for (const key of ["projects", "tasks", "payloads"])
     expect(() =>
@@ -180,10 +228,104 @@ test("final inventory rejects residual rows, payloads, missing tables and organi
     ).toThrow("Incomplete cutover");
   for (const status of ["absent", "incomplete", "untrusted"] as const)
     expect(() => verifyFinalInventory([org], [{ ...org, status }])).toThrow("Incomplete cutover");
+  for (const key of Object.keys(org.contactLegacy))
+    expect(() =>
+      verifyFinalInventory([org], [{ ...org, contactLegacy: { ...org.contactLegacy, [key]: 1 } }]),
+    ).toThrow("Incomplete contact cutover");
+  for (const contactStatus of ["absent", "incomplete", "untrusted"] as const)
+    expect(() => verifyFinalInventory([org], [{ ...org, contactStatus }])).toThrow(
+      "Incomplete contact cutover",
+    );
   expect(() => verifyFinalInventory([org], [])).toThrow("Organizations changed");
   expect(() => verifyFinalInventory([org], [{ ...org, organizationId: second.id }])).toThrow(
     "Organizations changed",
   );
+});
+
+test("a task-only binding accepts an absent contact group but rejects an occupied relation", async () => {
+  await using fixture = await isolatedDatabase();
+  const name = workspaceSchemaName({ organizationId: first.id });
+  const schema = sql.identifier(name);
+  await fixture.connect(async (db) => {
+    await db.insert(organization).values(first);
+    await db.execute(sql`DELETE FROM public.workspace_schemas WHERE organization_id = ${first.id}`);
+    await db.execute(sql`SELECT public.provision_workspace_tables(${first.id}, ${name})`);
+    await seedContacts(db);
+  });
+  expect((await fixture.inspect()).organizations[0]).toMatchObject({
+    status: "bound",
+    contactStatus: "absent",
+    contactDestination: [],
+  });
+  await fixture.connect((db) => db.execute(sql`CREATE VIEW ${schema}.contacts AS SELECT 1 AS id`));
+  expect((await fixture.inspect()).organizations[0]).toMatchObject({
+    status: "bound",
+    contactStatus: "untrusted",
+  });
+  expect((await rejection(fixture.apply())).message).toContain("Contact destination is untrusted");
+  expect((await fixture.inspect()).organizations[0]?.contactLegacy.contacts).toBe(1);
+});
+
+test("contact cutover can follow task migration and recheck both groups without overwriting edits", async () => {
+  await using fixture = await isolatedDatabase();
+  await fixture.connect(async (db) => {
+    await db.insert(organization).values(first);
+    await db.execute(sql`DELETE FROM public.workspace_schemas WHERE organization_id = ${first.id}`);
+    await db.execute(
+      sql`SELECT public.provision_workspace_tables(${first.id}, public.workspace_schema_name(${first.id}))`,
+    );
+    await seedLegacy(db);
+    await copyWorkspaceTables(db, first.id);
+  });
+  const contactId = await fixture.connect(seedContacts);
+  expect((await fixture.inspect()).organizations[0]).toMatchObject({
+    status: "bound",
+    legacy: { projects: 0, tasks: 0 },
+    contactStatus: "absent",
+    contactLegacy: { contacts: 1 },
+  });
+  const result = await fixture.apply();
+  expect(result.organizations[0]).toMatchObject({
+    status: "bound",
+    contactStatus: "bound",
+    contactLegacy: { contacts: 0, companies: 0, contact_affiliations: 0 },
+  });
+  expect(result.organizations[0]?.contactDestination).toHaveLength(8);
+  const schema = sql.identifier(workspaceSchemaName({ organizationId: first.id }));
+  await fixture.connect((db) =>
+    db.execute(
+      sql`UPDATE ${schema}.contacts SET given_name = 'Edited' WHERE entity_id = ${contactId}`,
+    ),
+  );
+  await fixture.apply();
+  await fixture.connect(async (db) => {
+    const [contact] = await db.execute(
+      sql`SELECT given_name FROM ${schema}.contacts WHERE entity_id = ${contactId}`,
+    );
+    expect(contact?.given_name).toBe("Edited");
+    await db.execute(
+      sql`ALTER TABLE ${schema}.interaction_participants RENAME TO interrupted_participants`,
+    );
+  });
+  expect((await fixture.inspect()).organizations[0]).toMatchObject({
+    status: "bound",
+    contactStatus: "incomplete",
+  });
+  expect((await rejection(fixture.apply())).message).toContain("Contact destination is incomplete");
+});
+
+test("a contact copy failure rolls back task cleanup in the same organization", async () => {
+  await using fixture = await isolatedDatabase();
+  await fixture.connect(async (db) => {
+    await db.insert(organization).values(first);
+    await seedLegacy(db);
+    await db.insert(entities).values(rootEntityValues(first.id, "contact"));
+  });
+  expect((await rejection(fixture.apply())).message).toMatch(/organization "first".*retry/);
+  expect((await fixture.inspect()).organizations[0]?.legacy).toMatchObject({
+    projects: 1,
+    tasks: 1,
+  });
 });
 
 test("apply moves legacy rows into pre-provisioned tables and verifies retries without overwriting edits", async () => {
