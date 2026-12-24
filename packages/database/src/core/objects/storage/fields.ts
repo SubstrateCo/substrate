@@ -1,10 +1,8 @@
 import type { RowValues } from "@substrate/contracts/objects/fields";
 
-import { ValidationError } from "../../../errors";
 import type { ExtensionColumn } from "../extensions/types";
 import { scalarColumn } from "./columns";
-import { planWorkspaceFields, type WorkspaceObject } from "./migrations/plan";
-import { workspaceSchemaName } from "./names";
+import { planWorkspaceFields, workspaceObjectTable, type WorkspaceObject } from "./migrations/plan";
 import { sql, type SQL } from "drizzle-orm";
 
 /** The caller selects the workspace schema in FROM and leaves the table unaliased. */
@@ -13,11 +11,9 @@ export function workspaceValues(
   key: WorkspaceObject,
   fields: readonly ExtensionColumn[],
 ): SQL<RowValues> {
-  const schema = sql.identifier(workspaceSchemaName({ organizationId }));
-  if (!["task", "project"].includes(key)) throw new ValidationError("Invalid workspace object.");
-  const table = sql.identifier(key === "task" ? "tasks" : "projects");
+  const table = workspaceObjectTable(organizationId, key);
   const pairs = planWorkspaceFields(fields).map(({ field }) => {
-    const cell = sql`${schema}.${table}.${scalarColumn(field).name}`;
+    const cell = sql`${table}.${scalarColumn(field).name}`;
     const value =
       field.type === "datetime"
         ? sql`to_char(${cell} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`
