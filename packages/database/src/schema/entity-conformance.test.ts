@@ -156,6 +156,7 @@ const nonEntityOrgTables = {
   organization_billing: "auth_billing_ops",
   organization_connections: "auth_billing_ops",
   organization_storage: "auth_billing_ops",
+  workspace_schemas: "auth_billing_ops",
   // Feature settings, flags, preferences, and MCP integration config
   managed_mcp_assignments: "integration_or_setting",
   managed_mcp_connections: "integration_or_setting",

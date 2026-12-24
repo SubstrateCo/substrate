@@ -60,10 +60,23 @@ function databaseFixture() {
     ];
     // One statement saves round trips. Foreign keys are checked when the whole statement ends.
     const inserts = [
-      testDatabase.insert(schema.organization).values([
-        { id: fixture.orgA, name: "A", slug: "a" },
-        { id: fixture.orgB, name: "B", slug: "b" },
-      ]),
+      testDatabase
+        .insert(schema.organization)
+        .values([
+          { id: fixture.orgA, name: "A", slug: "a" },
+          { id: fixture.orgB, name: "B", slug: "b" },
+        ])
+        .onConflictDoUpdate({
+          target: schema.organization.id,
+          set: {
+            name: sql`excluded.name`,
+            slug: sql`excluded.slug`,
+            logo: null,
+            metadata: null,
+            taskDependencyVersion: 0,
+            createdAt: sql`excluded.created_at`,
+          },
+        }),
       testDatabase.insert(schema.organizationApps).values(
         [fixture.orgA, fixture.orgB].map((organizationId) => ({
           organizationId,
