@@ -1,6 +1,6 @@
 import { recordHint } from "@substrate/contracts/realtime";
 
-import { AccessDeniedError } from "../../errors";
+import { AccessDeniedError, ConflictError } from "../../errors";
 import { requireUnarchived } from "../entities/archive";
 import { entities } from "../entities/schema";
 import { normalizeObjectPatch } from "../objects";
@@ -17,7 +17,7 @@ import { contactProfileInput, parseInput, type ContactInput } from "./inputs";
 import { contactObject, contactProjections } from "./objects";
 import { contactHeader, contactHeaderOn } from "./record";
 import { workspaceContacts } from "./workspace";
-import { and, asc, eq, gt, or, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, gt, or, sql } from "drizzle-orm";
 
 export function contactRepository(context: RepositoryContext, checked?: AuthorizedAccess<"edit">) {
   const { db, scope } = context;
@@ -110,16 +110,23 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
       return context.transaction(async (ctx) => {
         const { displayName, ...profile } = value;
         const entity = await ctx.createEntity("contact", { title: displayName });
-        await requireActiveFields(ctx, "contact", { notes: profile.notes });
-        const [contact] = await ctx.db
+        const [inserted] = await ctx.db
           .insert(contacts)
           .values({
             entityId: entity.entityId,
             organizationId: scope.organizationId,
             ...profile,
           })
-          .returning();
-        return { ...contact!, displayName: entity.title, archivedAt: entity.archivedAt };
+          .returning({
+            ...getTableColumns(contacts),
+            writable:
+              profile.notes === undefined
+                ? sql`true`
+                : fieldActive(scope.organizationId, "contact", "notes"),
+          });
+        const { writable, ...contact } = inserted!;
+        if (!writable) throw new ConflictError("Contact notes were retired. Reload the record.");
+        return { ...contact, displayName: entity.title, archivedAt: entity.archivedAt };
       });
     },
 
