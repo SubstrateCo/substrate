@@ -1,6 +1,6 @@
 import type { InteractionCalendarFilter } from "@substrate/contracts/context/interactions";
 
-import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
+import { workspaceContacts } from "../../../core/contacts/workspace";
 import { createdFromLink } from "../../../core/links/repository";
 import { entityLinks } from "../../../core/links/schema";
 import { appEnabledCondition } from "../../../core/permissions/app-visibility";
@@ -25,6 +25,7 @@ export function interactionCalendarFilter(
 }
 
 function recordedFrom(context: RepositoryContext, calendarEntityIds: string[]) {
+  const { contactInteractions } = workspaceContacts(context.scope.organizationId);
   return and(
     eq(contactInteractions.origin, "calendar_event"),
     appEnabledCondition(context.scope.organizationId, "calendar"),

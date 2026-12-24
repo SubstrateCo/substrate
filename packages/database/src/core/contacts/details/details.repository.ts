@@ -17,8 +17,7 @@ import {
   type UrlInput,
 } from "../inputs";
 import { contactHeader, contactHeaderOn } from "../record";
-import { contactIdentifiers, contacts } from "../schema";
-import { contactAddresses, contactUrls } from "./details.schema";
+import { workspaceContacts } from "../workspace";
 import { contactDetailRows, readContactProfile } from "./profile";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 
@@ -45,6 +44,9 @@ export function contactDetailsRepository(
   checked?: AuthorizedAccess<"edit">,
 ) {
   const { db, scope } = context;
+  const { contacts, contactIdentifiers, contactAddresses, contactUrls } = workspaceContacts(
+    scope.organizationId,
+  );
   const target = (
     table: typeof contactIdentifiers | typeof contactAddresses | typeof contactUrls,
     contactId: string,
@@ -127,7 +129,7 @@ export function contactDetailsRepository(
           displayName: contactHeader.title,
         })
         .from(contacts)
-        .innerJoin(contactHeader, contactHeaderOn)
+        .innerJoin(contactHeader, contactHeaderOn(contacts))
         .innerJoin(
           contactIdentifiers,
           and(

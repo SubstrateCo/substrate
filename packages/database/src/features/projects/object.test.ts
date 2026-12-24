@@ -64,6 +64,7 @@ test("project projection preserves public keys and native storage bindings", () 
       "entityId",
       "organizationId",
       "entityType",
+      "audience",
       "description",
       "image",
       "taskLabels",

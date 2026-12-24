@@ -4,6 +4,7 @@ import {
   projectExport,
   projectList,
   projectRequest,
+  projectRevocationRequest,
   projectTasksRequest,
   taskLocationRequest,
   tasksWrite,
@@ -79,6 +80,12 @@ export function createTasksRoutes(services: TasksService, scopes: Scopes) {
         // oxlint-disable-next-line architecture/layer-syntax -- This endpoint's contract returns configuration directly, not a result envelope.
         return result.success ? c.json(result.data) : respond(c, result);
       },
+    )
+    .get(
+      "/project-revocation",
+      v("query", projectRevocationRequest),
+      scopes.workspace("query"),
+      async (c) => respond(c, await services.previewRevocation(c.var.scope, c.req.valid("query"))),
     )
     .get("/project", v("query", projectRequest), scopes.workspace("query"), async (c) =>
       respond(c, await services.getProject(c.var.scope, c.req.valid("query"))),

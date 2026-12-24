@@ -3,6 +3,7 @@ import type {
   projectArchivedRequest,
   projectList,
   projectRequest,
+  projectRevocationRequest,
   projectTasksRequest,
   taskLocationRequest,
   tasksWrite,
@@ -175,7 +176,11 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
             await repos.projects.share(input.projectEntityId, input.actorEntityId, input.level);
             break;
           case "revoke":
-            await repos.projects.revoke(input.projectEntityId, input.actorEntityId);
+            await repos.projects.revoke(input.projectEntityId, input.actorEntityId, {
+              expectedAccessVersion: input.expectedAccessVersion,
+              expectedArchivedTasks: input.expectedArchivedTasks,
+              unassignTasks: input.unassignTasks,
+            });
             break;
         }
         return { id: input.projectEntityId };
@@ -185,6 +190,11 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
   }
   return {
     export: exportProject,
+    previewRevocation(scope: WorkspaceScope, input: z.output<typeof projectRevocationRequest>) {
+      return serviceResult(() =>
+        scope.repositories.projects.previewRevocation(input.projectEntityId, input.actorEntityId),
+      );
+    },
     getAssigned,
     listProjects,
     taskDestinations,

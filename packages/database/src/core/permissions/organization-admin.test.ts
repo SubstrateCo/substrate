@@ -81,6 +81,7 @@ test("a stored owner grant cannot elevate a member on a workspace-wide contact",
     entityId: sql`c.entity_id`,
     entityType: sql`c.entity_type`,
     deletedAt: sql`c.deleted_at`,
+    workspaceLevel: sql`c.workspace_level`,
   };
   for (const minimum of ["view", "comment", "edit", "owner"] as const) {
     const [seen] = await f.db.execute<{

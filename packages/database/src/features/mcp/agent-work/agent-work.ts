@@ -1,7 +1,11 @@
 import { eventGroupMeanings, eventGroups, type EventGroup } from "@substrate/contracts/activity";
 import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
 import type { SubscriptionView } from "@substrate/contracts/agent-work";
+import { requiredAppsForEntityType } from "@substrate/contracts/apps";
 
+import { requireAppsEnabled } from "../../../core/apps/access";
+import { entities } from "../../../core/entities/schema";
+import { disabledEntityTypesQuery } from "../../../core/permissions/app-visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
@@ -33,7 +37,7 @@ import type { ServerTurn } from "../execution/turn";
 import { newest, newestFirstPagination, olderThan, position } from "../pagination";
 import { hasOwnerRequest } from "./owner-request";
 import { listMyWork } from "./work-log";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 
@@ -110,6 +114,10 @@ function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscript
   };
 }
 
+export function requireWatchTypes(ctx: RepositoryContext, types: readonly string[] = []) {
+  return requireAppsEnabled(ctx, types.flatMap(requiredAppsForEntityType));
+}
+
 async function subscribe(
   ctx: RepositoryContext,
   identity: SessionIdentity,
@@ -118,6 +126,9 @@ async function subscribe(
   input: McpInput<"subscribe">,
 ): Promise<McpOutput<"subscribe">> {
   const { requestId: _, events, ...watch } = input;
+  await requireWatchTypes(ctx, watch.recordTypes);
+  if (watch.recordId && ctx.scope.disabledApps?.length)
+    await ctx.requireAccess(watch.recordId, "view");
   const { subscription, created } = await createSubscription(
     ctx.db,
     {
@@ -221,6 +232,8 @@ export async function editableSubscription(
   );
   if (row.scope === "responsible")
     throw new ValidationError("Only your owner can change this protected subscription.");
+  await requireWatchTypes(ctx, row.entityTypes);
+  if (row.scopeEntityId) await ctx.requireAccess(row.scopeEntityId, "view");
   return row;
 }
 
@@ -295,6 +308,14 @@ export function subscriptionTools(
           and(
             eq(agentSubscriptions.organizationId, owner.organizationId),
             eq(agentSubscriptions.userAgentId, userAgentId),
+            sql`NOT EXISTS (
+              SELECT 1 FROM (${disabledEntityTypesQuery(owner.organizationId, ctx.scope.disabledApps)}) disabled
+              WHERE ${agentSubscriptions.entityTypes} ? disabled.entity_type::text
+                OR EXISTS (SELECT 1 FROM ${entities} e
+                  WHERE e.organization_id = ${agentSubscriptions.organizationId}
+                    AND e.entity_id = ${agentSubscriptions.scopeEntityId}
+                    AND e.entity_type = disabled.entity_type)
+            )`,
             unexpiredSubscription(),
             olderThan(p, createdAt, agentSubscriptions.id),
           ),

@@ -92,6 +92,7 @@ const relContainerColumns = {
   entityId: sql`rel_container.entity_id`,
   entityType: sql`rel_container.entity_type`,
   deletedAt: sql`rel_container.deleted_at`,
+  workspaceLevel: sql`rel_container.workspace_level`,
 };
 
 function relatedEntity(ctx: RepositoryContext, id: SQL) {

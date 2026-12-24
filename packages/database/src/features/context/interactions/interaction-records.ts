@@ -2,9 +2,8 @@ import type { ContextEntityType } from "@substrate/contracts/context/input";
 import type { InteractionProfileType } from "@substrate/contracts/context/interactions";
 
 import { requireInteraction } from "../../../core/contacts/access";
-import { companies } from "../../../core/contacts/companies.schema";
 import { companyProjections, contactProjections } from "../../../core/contacts/objects";
-import { contacts } from "../../../core/contacts/schema";
+import { workspaceContacts } from "../../../core/contacts/workspace";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError } from "../../../errors";
 import { visibleConversations } from "../../messaging/access";
@@ -82,6 +81,7 @@ export async function interactionProfileDetail(
 ) {
   const entityType = type === "person" ? "contact" : "company";
   const access = await context.requireAccess(entityId, "edit", { type: entityType });
+  const { contacts, companies } = workspaceContacts(context.scope.organizationId);
   const table = type === "person" ? contacts : companies;
   const [profile] = await context.db
     .select({

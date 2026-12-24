@@ -1,5 +1,13 @@
-import type { PermissionLevel } from "../access/levels";
-import type { ActorType } from "../records/registry";
+import type { PermissionLevel, ReadWriteLevel } from "../access/levels.ts";
+import type { ActorType } from "../records/registry.ts";
+
+export const projectAudiences = ["private", "workspace_view", "workspace_edit"] as const;
+export type ProjectAudience = (typeof projectAudiences)[number];
+export const projectWorkspaceLevel = {
+  private: null,
+  workspace_view: "view",
+  workspace_edit: "edit",
+} as const satisfies Record<ProjectAudience, ReadWriteLevel | null>;
 
 type ProjectActor = { entityId: string; type: ActorType; assignable: boolean };
 /** One actor's direct project access. */
@@ -7,7 +15,7 @@ export type ProjectGrant = { actorEntityId: string; level: PermissionLevel };
 type ProjectPeople<T> = { actors: readonly T[]; members: readonly ProjectGrant[] };
 
 /**
- * The server marks humans who can read the project through grants.
+ * The server marks humans who can read the project through grants or workspace access.
  * The current assignee stays in the list so the task keeps showing their name.
  */
 export function assignableActors<T extends ProjectActor>(

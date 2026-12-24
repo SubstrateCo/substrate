@@ -8,6 +8,7 @@ import type { z } from "zod";
 
 export const listProjects = get(api.tasks.projects.$get);
 export const listTaskDestinations = get(api.tasks["task-destinations"].$get);
+export const previewProjectRevocation = get(api.tasks["project-revocation"].$get);
 export const getAssignedTasks = get(api.tasks.assigned.$get);
 export async function getProject({ data, signal }: ApiInput<z.input<typeof projectRequest>>) {
   const detail = await readResult(api.tasks.project.$get({ query: data }, { init: { signal } }));

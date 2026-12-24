@@ -2,6 +2,7 @@ import { columnDefinition } from "@substrate/contracts/objects/fields";
 
 import { actors } from "../../core/actors/schema";
 import { organizationApps } from "../../core/apps/schema";
+import { member } from "../../core/organizations/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
 import { setupDatabase } from "../../testing/database/database";
@@ -68,13 +69,24 @@ test("task availability combines workspace fields with only the authorized proje
   expect((await read(bob)).fields).toEqual(global.fields);
 });
 
+test("workspace audience loses scoped field access immediately on membership revocation", async () => {
+  const project = await f
+    .forActor(f.alice)
+    .projects.create({ name: "Shared", audience: "workspace_view" });
+  const bob = context(f.bob);
+  const read = () =>
+    readFieldAvailability(bob, { objectKey: "task", projectEntityId: project.entityId });
+  expect((await read()).fields.map(({ id }) => id)).toContain("title");
+  await f.db.delete(member).where(eq(member.id, "bob-a"));
+  expect(await rejection(read())).toBeInstanceOf(AccessDeniedError);
+});
+
 test("native field retirement is scoped to the active workspace for each supported object", async () => {
   for (const [objectKey, fieldId] of [
     ["task", "priority"],
     ["project", "description"],
     ["contact", "notes"],
     ["company", "website"],
-    ["contact_interaction", "occurredAt"],
   ] as const) {
     await changeObjectFieldAvailability(context(f.alice), {
       objectKey,

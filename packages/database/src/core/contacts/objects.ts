@@ -2,10 +2,9 @@ import { companyFields } from "@substrate/contracts/contacts/input";
 
 import { defineObject, fieldCodec, objectProjection, scalarFieldBinding } from "../objects";
 import { fieldActive } from "../objects/availability";
-import { companies } from "./companies.schema";
 import { contactProfileInput, parseInput } from "./inputs";
 import { companyHeader, contactHeader } from "./record";
-import { contacts } from "./schema";
+import { workspaceContacts } from "./workspace";
 import { sql, type AnyColumn } from "drizzle-orm";
 import type { z } from "zod";
 
@@ -41,6 +40,7 @@ function textField<Schema extends z.ZodType, Column extends AnyColumn>(
 }
 
 export function companyObject(organizationId: string) {
+  const { companies } = workspaceContacts(organizationId);
   return defineObject({
     organizationId,
     identity: { kind: "builtin", key: "company" },
@@ -59,6 +59,7 @@ export function companyObject(organizationId: string) {
 }
 
 export function companyProjections(organizationId: string) {
+  const { companies } = workspaceContacts(organizationId);
   const definition = companyObject(organizationId);
   const domain = sql<
     string | null
@@ -88,6 +89,7 @@ export function companyProjections(organizationId: string) {
 }
 
 export function contactObject(organizationId: string) {
+  const { contacts } = workspaceContacts(organizationId);
   return defineObject({
     organizationId,
     identity: { kind: "builtin", key: "contact" },
@@ -145,6 +147,7 @@ export function contactObject(organizationId: string) {
 }
 
 export function contactProjections(organizationId: string) {
+  const { contacts } = workspaceContacts(organizationId);
   const definition = contactObject(organizationId);
   const notes = sql<
     string | null

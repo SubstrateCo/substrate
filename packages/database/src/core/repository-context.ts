@@ -1,4 +1,4 @@
-import { requiredAppsForEntityType } from "@substrate/contracts/apps";
+import { requiredAppsForEntityType, type OptionalAppId } from "@substrate/contracts/apps";
 import { newId } from "@substrate/contracts/ids";
 import type { ManagedResourceType } from "@substrate/contracts/organizations/resources";
 import { recordHint, type RecordAspect } from "@substrate/contracts/realtime";
@@ -14,7 +14,8 @@ import { rootEntityValues } from "./entities/identity";
 import { entities } from "./entities/schema";
 import type { DatabaseExecutor } from "./executor";
 import { entityAppsEnabled } from "./permissions/app-visibility";
-import { entityGrants, permissionLevel } from "./permissions/schema";
+import { permissionLevel } from "./permissions/level";
+import { entityGrants } from "./permissions/schema";
 import {
   activeScopeActorCondition,
   entityAccessLevel,
@@ -30,6 +31,8 @@ import { alias, PgTransaction } from "drizzle-orm/pg-core";
 export interface ActorScope {
   organizationId: string;
   actorEntityId: string;
+  /** Restrictions from the authenticated agent row, in addition to workspace settings. */
+  disabledApps?: readonly OptionalAppId[];
   /** The agent turn whose tool call runs in this context. Records it creates name the turn. */
   turnId?: string;
   /**
@@ -194,8 +197,8 @@ export class RepositoryContext {
           entityType: container.entityType,
           archivedAt: container.archivedAt,
         },
-        level: inlineContainerAccessLevel(this.scope, container.entityType, grant.level),
-        appsEnabled: sql<boolean>`${entityAppsEnabled(this.scope.organizationId, entities.entityType)}`,
+        level: inlineContainerAccessLevel(this.scope, container, grant.level),
+        appsEnabled: sql<boolean>`${entityAppsEnabled(this.scope.organizationId, entities.entityType, this.scope.disabledApps)}`,
         accessVersion: container.accessVersion,
       })
       .from(entities)
@@ -365,7 +368,10 @@ export class RepositoryContext {
     );
   }
 
-  async createEntity(entityType: EntityType, header: EntityHeader = {}) {
+  async createEntity(
+    entityType: EntityType,
+    header: EntityHeader & { workspaceLevel?: typeof entities.$inferSelect.workspaceLevel } = {},
+  ) {
     this.writeEffects();
     await requireAppsEnabled(this, requiredAppsForEntityType(entityType));
     await this.requireActiveActor();
@@ -373,6 +379,7 @@ export class RepositoryContext {
       .insert(entities)
       .values({
         ...rootEntityValues(this.scope.organizationId, entityType),
+        workspaceLevel: header.workspaceLevel,
         ...this.headerValues(header),
       })
       .returning();

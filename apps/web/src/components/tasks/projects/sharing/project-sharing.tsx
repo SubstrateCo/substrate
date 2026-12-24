@@ -1,10 +1,12 @@
-import { permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
+import type { PermissionLevel } from "@substrate/contracts/access/levels";
 
 import { useQuery } from "@tanstack/react-query";
 
 import { useRef, useState } from "react";
 
 import { ProjectDiscussionAgents } from "../editor/project-discussion-agents";
+import { projectAccessCopy } from "./project-access-copy";
+import { ProjectRevocation } from "./project-revocation";
 import { ResponsiveAction } from "@/components/feedback/actions/responsive-action";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 import type { AccessPerson } from "@/components/people/access-list";
@@ -17,9 +19,9 @@ import { UserPlus, Users } from "lucide-react";
 import { toast } from "sonner";
 
 const outcomes: Record<PermissionLevel, string> = {
-  view: "can now view this project",
-  comment: "can now comment on this project",
-  edit: "can now edit this project",
+  view: "has direct permission to view this project",
+  comment: "has direct permission to comment on this project",
+  edit: "has direct permission to edit this project",
   owner: "is now an owner",
 };
 
@@ -34,6 +36,7 @@ export function ProjectSharing({ projectEntityId }: { projectEntityId: string })
   const button = useRef<HTMLButtonElement>(null);
   const focus = useFocusReturn(button);
   const [open, setOpen] = useState(false);
+  const [removing, setRemoving] = useState<AccessPerson | null>(null);
   const agents = useQuery({
     ...discussionAgentsQueryOptions(organizationId, projectEntityId),
     enabled: open,
@@ -81,22 +84,17 @@ export function ProjectSharing({ projectEntityId }: { projectEntityId: string })
           name={project}
           canManage={canManage}
           idPrefix="project-sharing"
-          description="Share every task, subtask, and comment in this project. Linked messages keep their own access."
-          accessNote="Direct access · These people’s agents use the same access. Organization roles do not grant access to this project."
-          effect={(person, next) =>
-            next
-              ? `${person} will be able to ${permissionVerbs[next]} ${project} and all its tasks, subtasks, and comments. Their agents get the same access.`
-              : `${person} will lose direct access to ${project} and all its tasks, subtasks, and comments. Their agents also lose access. Linked messages keep their own access.`
-          }
+          {...projectAccessCopy(detail.project)}
           people={people}
           members={detail.members}
           pending={share.isPending || undo.isPending}
+          onReviewRemoval={(person) => {
+            share.reset();
+            setRemoving(person);
+          }}
           onSave={async (actorEntityId, next) => {
             const member = detail.members.find((item) => item.actorEntityId === actorEntityId);
-            if (next === null) {
-              await share.mutateAsync({ action: "revoke", ...scope, actorEntityId });
-              return;
-            }
+            if (next === null) return;
             await share.mutateAsync({ action: "share", ...scope, actorEntityId, level: next });
             const previous = member?.level;
             if (!member || !previous || previous === next) return;
@@ -106,6 +104,7 @@ export function ProjectSharing({ projectEntityId }: { projectEntityId: string })
           }}
           onClose={() => {
             share.reset();
+            setRemoving(null);
             setOpen(false);
           }}
           onRestoreFocus={focus.restore}
@@ -123,6 +122,27 @@ export function ProjectSharing({ projectEntityId }: { projectEntityId: string })
               content: <ProjectDiscussionAgents projectEntityId={projectEntityId} />,
             },
           ]}
+        />
+      )}
+      {open && canManage && removing && (
+        <ProjectRevocation
+          {...scope}
+          project={project}
+          person={removing}
+          pending={share.isPending}
+          error={share.error}
+          onClose={() => setRemoving(null)}
+          onConfirm={(options) =>
+            share.mutate(
+              { action: "revoke", ...scope, actorEntityId: removing.entityId, ...options },
+              {
+                onSuccess: () => {
+                  setRemoving(null);
+                  toast.success("Direct access removed.");
+                },
+              },
+            )
+          }
         />
       )}
     </>

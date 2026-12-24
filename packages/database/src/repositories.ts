@@ -460,6 +460,7 @@ function standalone(
     links: domain("links", ["list"]),
     permissions: domain("permissions", []),
     projects: domain("projects", [
+      "previewRevocation",
       "get",
       "getPicture",
       "assignableActors",

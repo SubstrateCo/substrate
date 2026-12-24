@@ -1,8 +1,10 @@
+import type { ReadWriteLevel } from "@substrate/contracts/access/levels";
 import { libraryRecordTypes } from "@substrate/contracts/files/library";
 
 import { actors } from "../actors/schema";
 import { idColumn } from "../ids";
 import { organization } from "../organizations/schema";
+import { permissionLevel } from "../permissions/level";
 import { trigramKey } from "../search/indexing";
 import { entityType } from "./type";
 import { sql } from "drizzle-orm";
@@ -33,6 +35,8 @@ export const entities = pgTable(
     entityType: entityType("entity_type").notNull(),
     accessEntityId: uuid("access_entity_id").notNull(),
     accessVersion: integer("access_version").default(0).notNull(),
+    /** Null means no workspace baseline. Children use the root's level. */
+    workspaceLevel: permissionLevel("workspace_level").$type<ReadWriteLevel>(),
     /** The record's label. Each type's input validation sets its own length rule. */
     title: text("title").default("").notNull(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
@@ -50,6 +54,12 @@ export const entities = pgTable(
   },
   // The return type is written out because `actors` also references `entities`.
   (table): PgTableExtraConfigValue[] => [
+    check(
+      "entities_project_workspace_level",
+      sql`${table.workspaceLevel} IS NULL OR
+      (${table.entityType} = 'project' AND ${table.accessEntityId} = ${table.entityId}
+       AND ${table.workspaceLevel} IN ('view', 'edit'))`,
+    ),
     unique("entities_organization_entity_unique").on(table.organizationId, table.entityId),
     unique("entities_organization_entity_type_unique").on(
       table.organizationId,

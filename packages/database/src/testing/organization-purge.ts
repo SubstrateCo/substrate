@@ -6,6 +6,7 @@ import { standardTaskConfiguration } from "@substrate/contracts/tasks/configurat
 import { session, user } from "../core/authentication/schema";
 import { operatorBillingAudit } from "../core/billing/operator-audit.schema";
 import { organizationBilling } from "../core/billing/schema";
+import { workspaceContacts } from "../core/contacts/workspace";
 import {
   featureFlags,
   organizationFlags,
@@ -241,18 +242,20 @@ async function fillRecordDetails(
   });
   await db.execute(sql`UPDATE user_agents SET is_default = true WHERE id = ${agentId}`);
   const day = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
+  const { contactAddresses, contactUrls, contactIdentifiers, contactAffiliations } =
+    workspaceContacts(org);
   await db.execute(sql`
     WITH contact_address AS (
-      INSERT INTO contact_addresses (organization_id, contact_entity_id, city)
+      INSERT INTO ${contactAddresses} (organization_id, contact_entity_id, city)
       VALUES (${org}, ${contact}, 'Oslo')
     ), contact_url AS (
-      INSERT INTO contact_urls (organization_id, contact_entity_id, url)
+      INSERT INTO ${contactUrls} (organization_id, contact_entity_id, url)
       VALUES (${org}, ${contact}, 'https://example.com')
     ), contact_identifier AS (
-      INSERT INTO contact_identifiers (organization_id, contact_entity_id, type, value)
+      INSERT INTO ${contactIdentifiers} (organization_id, contact_entity_id, type, value)
       VALUES (${org}, ${contact}, 'email', 'ada@example.com')
     ), affiliation AS (
-      INSERT INTO contact_affiliations (organization_id, contact_entity_id, company_entity_id)
+      INSERT INTO ${contactAffiliations} (organization_id, contact_entity_id, company_entity_id)
       VALUES (${org}, ${contact}, ${company})
     ), attendee AS (
       INSERT INTO calendar_event_attendees
@@ -446,6 +449,44 @@ async function fillPartnerState(
     )
     INSERT INTO meeting_demands (organization_id, receiver_endpoint_id, source_endpoint_id, kind)
     VALUES (${call!.organizationId}, ${call!.b}, ${call!.a}, 'audio')`);
+}
+
+/** Distinct records that still await the contact copy. The local records use the application writers. */
+async function fillPreCutoverContacts(ctx: RepositoryContext) {
+  const { organizationId, actorEntityId } = ctx.scope;
+  const contact = await ctx.createEntity("contact", { title: "Pre-cutover contact" });
+  const company = await ctx.createEntity("company", { title: "Pre-cutover company" });
+  const interaction = await ctx.createEntity("contact_interaction", { title: "Intro call" });
+  await ctx.db.execute(sql`
+    WITH person AS (
+      INSERT INTO public.contacts (organization_id, entity_id)
+      VALUES (${organizationId}, ${contact.entityId})
+    ), business AS (
+      INSERT INTO public.companies (organization_id, entity_id, entity_type)
+      VALUES (${organizationId}, ${company.entityId}, 'company')
+    ), address AS (
+      INSERT INTO public.contact_addresses (organization_id, contact_entity_id, city)
+      VALUES (${organizationId}, ${contact.entityId}, 'Bergen')
+    ), url AS (
+      INSERT INTO public.contact_urls (organization_id, contact_entity_id, url)
+      VALUES (${organizationId}, ${contact.entityId}, 'https://legacy.example.com')
+    ), identifier AS (
+      INSERT INTO public.contact_identifiers (organization_id, contact_entity_id, type, value)
+      VALUES (${organizationId}, ${contact.entityId}, 'email', 'legacy@example.com')
+    ), affiliation AS (
+      INSERT INTO public.contact_affiliations (organization_id, contact_entity_id, company_entity_id)
+      VALUES (${organizationId}, ${contact.entityId}, ${company.entityId})
+    ), recorded AS (
+      INSERT INTO public.contact_interactions
+        (organization_id, entity_id, entity_type, kind, occurred_at, summary, origin, created_by_actor_entity_id)
+      VALUES (${organizationId}, ${interaction.entityId}, 'contact_interaction', 'call', now(),
+        'Intro call', 'manual', ${actorEntityId})
+      RETURNING organization_id, entity_id, occurred_at
+    )
+    INSERT INTO public.interaction_participants
+      (organization_id, interaction_entity_id, contact_entity_id, occurred_at)
+    SELECT organization_id, entity_id, ${contact.entityId}, occurred_at FROM recorded
+  `);
 }
 
 /**
@@ -687,6 +728,7 @@ export async function organizationPurgeFixture(f: Fixture) {
 
   await fillBilling(f);
   await fillRecordDetails(f, { agent, hostedByA: hostedByA.id, rootInA: rootInA.id, fileA });
+  await fillPreCutoverContacts(ctx);
   await fillExternalConnections(f);
   await fillPartnerState(f, {
     hostedByB: hostedByB.id,

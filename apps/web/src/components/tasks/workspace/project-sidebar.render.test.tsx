@@ -52,6 +52,7 @@ test("grouped project navigation stays available without active projects and pre
       ...archived,
       organizationId: "org",
       entityType: "project",
+      audience: "private",
       image: null,
       archivedAt: archived.archivedAt ?? null,
       archivedByActorEntityId: null,

@@ -10,6 +10,10 @@ import type { TaskStatus } from "@substrate/contracts/tasks";
 import type { PublishProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 import type { ProjectLabel, TaskLabelChanges } from "@substrate/contracts/tasks/labels";
 import { compactProjectLink } from "@substrate/contracts/tasks/links";
+import {
+  projectWorkspaceLevel,
+  type ProjectAudience,
+} from "@substrate/contracts/tasks/project-access";
 import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
 import {
@@ -22,6 +26,7 @@ import { joinedActorName } from "../../core/actors/joined-profile";
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
+import { requireOpenAccess } from "../../core/entities/archive";
 import { entities } from "../../core/entities/schema";
 import { fieldActive, requireActiveFields } from "../../core/objects/availability";
 import { normalizeObjectPatch, prepareObjectPatch } from "../../core/objects/changes";
@@ -29,6 +34,7 @@ import { objectChanges } from "../../core/objects/events";
 import { objectExtensionSchemas } from "../../core/objects/extensions/schema";
 import { objectProjection } from "../../core/objects/projection";
 import { member } from "../../core/organizations/schema";
+import { accessWithoutGrant } from "../../core/permissions/repository";
 import { entityGrants } from "../../core/permissions/schema";
 import { entityReaders } from "../../core/permissions/visibility";
 import { RepositoryContext, type PermissionLevel } from "../../core/repository-context";
@@ -41,7 +47,7 @@ import { workHint } from "../realtime/routing";
 import { liveProjectTasks } from "../tasks/access";
 import { taskConfigurations } from "../tasks/configuration";
 import type { TaskConfigurationMetadata } from "../tasks/contracts";
-import { requireUnassignedProjectActor } from "../tasks/lifecycle/assignment";
+import { assignmentCounts, resolveRevokedAssignments } from "../tasks/lifecycle/assignment";
 import { namedTaskLinkRows, projectTaskLinkRows, toLinkView } from "../tasks/links";
 import { taskObject, taskScalars } from "../tasks/object";
 import { firstTaskExportPage } from "../tasks/queries/export-query";
@@ -467,12 +473,40 @@ export function projectRepository(context: RepositoryContext) {
         await changeResourceAccess(ctx, access, { actorEntityId, level });
       });
     },
-    async revoke(entityId: string, actorEntityId: string) {
+    async previewRevocation(entityId: string, actorEntityId: string) {
+      const access = await context.requireAccess(entityId, "owner", { type: "project" });
+      requireOpenAccess(access);
+      const remainingLevel = await accessWithoutGrant(context, access, actorEntityId);
+      const counts = remainingLevel
+        ? { assignedTasks: 0, archivedTasks: 0 }
+        : await assignmentCounts(context, entityId, actorEntityId);
+      return { accessVersion: access.entity.accessVersion, remainingLevel, ...counts };
+    },
+    async revoke(
+      entityId: string,
+      actorEntityId: string,
+      options: {
+        expectedAccessVersion?: number;
+        expectedArchivedTasks?: number;
+        unassignTasks?: true;
+      } = {},
+    ) {
       return context.transaction(async (ctx) => {
         const access = await ctx.requireStructuralAccess(entityId, "owner", { type: "project" });
-        await requireUnarchived(ctx, [entityId]);
-        await requireUnassignedProjectActor(ctx, entityId, actorEntityId);
-        await changeResourceAccess(ctx, access, { actorEntityId });
+        requireOpenAccess(access);
+        if (
+          (options.unassignTasks || options.expectedAccessVersion !== undefined) &&
+          options.expectedAccessVersion !== access.entity.accessVersion
+        )
+          throw new ConflictError("Project access or assignments changed. Review access again.");
+        const removed = await changeResourceAccess(ctx, access, { actorEntityId });
+        if (!removed || (await ctx.actorCanAccess(actorEntityId, entityId, "view"))) return;
+        await resolveRevokedAssignments(
+          ctx,
+          entityId,
+          actorEntityId,
+          options.unassignTasks === true ? (options.expectedArchivedTasks ?? 0) : undefined,
+        );
       });
     },
     async getPicture(entityId: string, minimum: ReadWriteLevel = "view") {
@@ -626,6 +660,7 @@ export function projectRepository(context: RepositoryContext) {
       };
     },
     async create(input: {
+      audience?: ProjectAudience;
       name: string;
       description?: string;
       taskLabels?: Omit<ProjectLabel, "id">[];
@@ -638,7 +673,11 @@ export function projectRepository(context: RepositoryContext) {
       const taskLabels = initialTaskLabels(input.taskLabels);
       return context.transaction(async (ctx) => {
         const tx = ctx.db;
-        const entity = await ctx.createEntity("project", { title: name });
+        const audience = input.audience ?? "private";
+        const entity = await ctx.createEntity("project", {
+          title: name,
+          workspaceLevel: projectWorkspaceLevel[audience],
+        });
         const [inserted] = await tx
           .insert(projects)
           .values({
@@ -663,7 +702,7 @@ export function projectRepository(context: RepositoryContext) {
         if (!writable) throw new ConflictError("The project description is retired.");
         await recordActivity(ctx, { entityId: entity.entityId, action: "created" }, entity);
         ctx.effects.hint(workHint(scope.organizationId, entity.entityId));
-        return { ...project, name, archivedAt: null, archivedByActorEntityId: null };
+        return { ...project, name, audience, archivedAt: null, archivedByActorEntityId: null };
       });
     },
     /** Active projects unless `archived` asks for archived ones or all. */

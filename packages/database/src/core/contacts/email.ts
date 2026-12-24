@@ -2,7 +2,7 @@ import { user } from "../authentication/schema";
 import { entities } from "../entities/schema";
 import { member } from "../organizations/schema";
 import type { RepositoryContext } from "../repository-context";
-import { contactIdentifiers, contacts } from "./schema";
+import { workspaceContacts } from "./workspace";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 /** The one email form used to store and match addresses: trimmed and lowercased. */
@@ -28,6 +28,7 @@ export async function matchPeopleByEmail(ctx: RepositoryContext, emails: string[
   const matches = new Map<string, EmailContactMatch>();
   if (!normalized.length) return { members, contacts: matches };
   const org = ctx.scope.organizationId;
+  const { contactIdentifiers, contacts } = workspaceContacts(org);
   const memberEmail = sql<string>`lower(${user.email})`;
   const memberRows = await ctx.db
     .selectDistinct({ email: memberEmail })

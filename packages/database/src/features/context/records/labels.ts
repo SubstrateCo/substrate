@@ -3,8 +3,7 @@ import type { RecordLabel } from "@substrate/contracts/context/input";
 import { activeActorCondition, visibleActorCondition } from "../../../core/actors/access";
 import { actorDisplayName } from "../../../core/actors/display-name";
 import { actors } from "../../../core/actors/schema";
-import { contactAddresses, contactUrls } from "../../../core/contacts/details/details.schema";
-import { contactIdentifiers } from "../../../core/contacts/schema";
+import { workspaceContacts } from "../../../core/contacts/workspace";
 import { entities } from "../../../core/entities/schema";
 import { entityLinks } from "../../../core/links/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
@@ -149,6 +148,7 @@ export async function recordLabels(
 
   if (missing().length) {
     const rest = missing();
+    const { contactIdentifiers, contactAddresses, contactUrls } = workspaceContacts(organizationId);
     const [identifiers, addresses, urls] = await Promise.all([
       ctx.db
         .select({

@@ -40,6 +40,9 @@ test("field availability refreshes mounted project fields and layout, then works
   ];
   const workspace = [
     key(scope),
+    queryKeys.attention("user"),
+    [...queryKeys.responsible("org"), "tasks"],
+    queryKeys.search("org"),
     key({ ...scope, projectEntityId: "b" }),
     queryKeys.taskConfiguration("org", "b"),
     queryKeys.project("org", "b"),
@@ -48,7 +51,9 @@ test("field availability refreshes mounted project fields and layout, then works
     key({ ...project, organizationId: "other" }),
     key({ ...project, userId: "other" }),
     key({ ...scope, objectKey: "project" }),
-    queryKeys.attention("user"),
+    queryKeys.attention("other"),
+    [...queryKeys.responsible("other"), "tasks"],
+    queryKeys.search("other"),
     queryKeys.attentionFocus("user", "other"),
   ];
   for (const queryKey of [...affected, ...workspace, ...untouched])

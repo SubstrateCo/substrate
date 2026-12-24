@@ -128,8 +128,16 @@ export function accessRequestRepository(context: RepositoryContext) {
               isNull(container.deletedAt),
               isNull(container.archivedAt),
               inArray(container.entityType, shareableTypes),
-              entityAppsEnabled(ctx.scope.organizationId, entities.entityType),
-              entityAppsEnabled(ctx.scope.organizationId, container.entityType),
+              entityAppsEnabled(
+                ctx.scope.organizationId,
+                entities.entityType,
+                ctx.scope.disabledApps,
+              ),
+              entityAppsEnabled(
+                ctx.scope.organizationId,
+                container.entityType,
+                ctx.scope.disabledApps,
+              ),
             ),
           );
         if (!resource) throw new AccessDeniedError();

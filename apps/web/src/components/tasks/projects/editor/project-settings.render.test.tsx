@@ -58,6 +58,41 @@ test("a retired project description cannot be submitted and its draft returns on
   }
 });
 
+for (const [audience, label] of [
+  ["private", /Private/],
+  ["workspace_view", /Workspace can view/],
+  ["workspace_edit", /Workspace can edit/],
+] as const) {
+  test(`project creation starts private and submits the selected audience: ${audience}`, async () => {
+    mutate.mockClear();
+    const view = render(
+      <Providers>
+        <ProjectForm onClose={() => {}} />
+      </Providers>,
+    );
+    try {
+      expect(view.getByRole("radio", { name: /Private/, checked: true })).toBeDefined();
+      fireEvent.change(view.getByRole("textbox", { name: "Project name" }), {
+        target: { value: "Launch" },
+      });
+      if (audience !== "private") fireEvent.click(view.getByRole("radio", { name: label }));
+      expect(mutate).not.toHaveBeenCalled();
+      const confirm = audience === "private" ? "Create project" : "Create and share with workspace";
+      fireEvent.click(view.getByRole("button", { name: confirm }));
+      await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+      expect(mutate.mock.calls[0]?.[0]).toEqual({
+        action: "createProject",
+        organizationId: "org",
+        name: "Launch",
+        description: "",
+        audience,
+      });
+    } finally {
+      view.unmount();
+    }
+  });
+}
+
 test("clearing a project description preserves a concurrent rename", async () => {
   mutate.mockClear();
   const editor = (name: string) => (
@@ -67,6 +102,7 @@ test("clearing a project description preserves a concurrent rename", async () =>
   );
   const view = render(editor(project.name));
   try {
+    expect(view.queryByRole("radiogroup", { name: "Project access" })).toBeNull();
     fireEvent.change(view.getByRole("textbox", { name: "Project name" }), {
       target: { value: " Launch " },
     });

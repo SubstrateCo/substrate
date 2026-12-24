@@ -1,11 +1,12 @@
 import { normalizeObjectPatch } from "../../objects";
-import { contactInteractions } from "./interactions.schema";
+import { workspaceSchemaName } from "../../objects/storage/names";
 import {
   interactionActivityProjection,
   interactionObject,
   interactionRecordProjection,
 } from "./objects";
 import { expect, test } from "bun:test";
+import { getTableUniqueName } from "drizzle-orm";
 
 test("record projection retains the native record shape without adding participant or header fields", () => {
   const projection = interactionRecordProjection("org");
@@ -21,9 +22,13 @@ test("record projection retains the native record shape without adding participa
     "sourceKey",
     "createdByActorEntityId",
   ]);
-  expect(projection.summary).toBe(contactInteractions.summary);
-  expect(projection.occurredAt).toBe(contactInteractions.occurredAt);
-  expect(projection.sourceKey).toBe(contactInteractions.sourceKey);
+  const schema = workspaceSchemaName({ organizationId: "org" });
+  for (const column of Object.values(projection)) {
+    expect(getTableUniqueName(column.table)).toBe(`${schema}.contact_interactions`);
+  }
+  expect(projection.summary.name).toBe("summary");
+  expect(projection.occurredAt.name).toBe("occurred_at");
+  expect(projection.sourceKey.name).toBe("source_key");
   expect(Object.keys(interactionActivityProjection("org"))).toEqual([
     "organizationId",
     "entityId",

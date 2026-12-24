@@ -111,9 +111,12 @@ async function validate(
   if (input.labelIds !== undefined) await requireTaskLabels(ctx, projectEntityId, input.labelIds);
   if (input.status !== undefined && !taskStatusValues.includes(input.status))
     throw new ValidationError("Select a standard task status.");
+  if (
+    input.assigneeActorEntityId !== undefined &&
+    input.assigneeActorEntityId !== currentAssigneeActorEntityId
+  )
+    await claimProjectChange(ctx, projectEntityId);
   if (input.assigneeActorEntityId) {
-    if (input.assigneeActorEntityId !== currentAssigneeActorEntityId)
-      await claimProjectChange(ctx, projectEntityId);
     await requireAssignee(
       ctx,
       projectEntityId,
@@ -321,7 +324,13 @@ export async function updateTaskFields(
   if (!row) throw new ConflictError("This record changed. Try again.");
   await ctx.updateHeader(
     entityId,
-    { title, responsibleActorEntityId: input.assigneeActorEntityId },
+    // A full form can echo an unchanged assignee after another transaction revoked access.
+    {
+      title,
+      responsibleActorEntityId: changes.includes("assignee_changed")
+        ? input.assigneeActorEntityId
+        : undefined,
+    },
     changes.length === 1 && changes[0] === "status_changed" ? [] : undefined,
   );
   const updated = {

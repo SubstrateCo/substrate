@@ -1,4 +1,5 @@
 import { projectFormSchema } from "@substrate/contracts/tasks/forms";
+import type { ProjectAudience } from "@substrate/contracts/tasks/project-access";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
@@ -6,6 +7,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
 
 import type { Project } from "../../types";
+import { ProjectAudienceField } from "./project-audience";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
@@ -44,6 +46,7 @@ export function ProjectForm({
   const editName = fields.status === "ready" && fields.supports("name", "write");
   const save = useTasksMutation(organizationId);
   const [draftError, setDraftError] = useState<Error>();
+  const [audience, setAudience] = useState<ProjectAudience>("private");
   const pictureMutations = usePictureMutations({
     kind: "project",
     organizationId,
@@ -76,6 +79,7 @@ export function ProjectForm({
               action: "createProject",
               organizationId,
               name: value.name,
+              audience,
               ...(editDescription && { description: value.description }),
             },
         { onSuccess: ({ id: savedId }) => onSaved?.(savedId) },
@@ -134,8 +138,8 @@ export function ProjectForm({
           error={save.error ?? draftError}
           onSubmit={submit}
           title="New project"
-          description="Share this project to give people access to its tasks. Organization owners and admins need access too."
-          saveLabel="Create project"
+          description="Choose who can access this project. You can share with individuals later, but workspace access is fixed."
+          saveLabel={audience === "private" ? "Create project" : "Create and share with workspace"}
           onClose={onClose}
           onRestoreFocus={onRestoreFocus}
         >
@@ -144,6 +148,7 @@ export function ProjectForm({
             <p role="alert">Project fields are unavailable.</p>
           )}
           {editDescription && descriptionField}
+          <ProjectAudienceField value={audience} onChange={setAudience} />
         </FormDialog>
       )
     );

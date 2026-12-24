@@ -2,7 +2,6 @@ import { companyFields } from "@substrate/contracts/contacts/input";
 import { recordHint } from "@substrate/contracts/realtime";
 import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
-import { companies, contactAffiliations } from "../../core/contacts/companies.schema";
 import { parseInput } from "../../core/contacts/inputs";
 import { companyObject, companyProjections, contactProjections } from "../../core/contacts/objects";
 import {
@@ -12,7 +11,7 @@ import {
   contactHeaderOn,
   type CompanyRow,
 } from "../../core/contacts/record";
-import { contacts } from "../../core/contacts/schema";
+import { workspaceContacts } from "../../core/contacts/workspace";
 import { archiveFilter, requireUnarchived, setArchived } from "../../core/entities/archive";
 import { normalizeObjectPatch, prepareObjectPatch, readObjectValues } from "../../core/objects";
 import { fieldActive, requireActiveFields } from "../../core/objects/availability";
@@ -38,6 +37,7 @@ export type RecordListOptions = {
 export function companiesRepository(context: RepositoryContext) {
   const { db, scope } = context;
   const org = scope.organizationId;
+  const { companies, contacts, contactAffiliations } = workspaceContacts(org);
   const definition = companyObject(org);
   const projection = companyProjections(org);
   const contactProjection = contactProjections(org);
@@ -59,7 +59,7 @@ export function companiesRepository(context: RepositoryContext) {
       return db
         .select(projection.full)
         .from(companies)
-        .innerJoin(companyHeader, companyHeaderOn)
+        .innerJoin(companyHeader, companyHeaderOn(companies))
         .where(listWhere(options))
         .orderBy(asc(companies.entityId))
         .limit(pageSize(options.limit));
@@ -69,7 +69,7 @@ export function companiesRepository(context: RepositoryContext) {
       return db
         .select(projection.picker)
         .from(companies)
-        .innerJoin(companyHeader, companyHeaderOn)
+        .innerJoin(companyHeader, companyHeaderOn(companies))
         .where(listWhere(options))
         .orderBy(asc(companies.entityId))
         .limit(pageSize(options.limit));
@@ -182,7 +182,7 @@ export function companiesRepository(context: RepositoryContext) {
               eq(contacts.entityId, contactAffiliations.contactEntityId),
             ),
           )
-          .innerJoin(contactHeader, contactHeaderOn)
+          .innerJoin(contactHeader, contactHeaderOn(contacts))
           .where(
             and(
               eq(contactAffiliations.organizationId, org),

@@ -1,11 +1,12 @@
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { entities } from "../../entities/schema";
-import { contactInteractions, interactionParticipants } from "./interactions.schema";
+import { workspaceContacts } from "../workspace";
 import { describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+const { contactInteractions, interactionParticipants } = workspaceContacts(f.orgA);
 
 describe("contact interaction constraints", () => {
   test("rejects mismatched organizations and actors", async () => {
@@ -18,11 +19,16 @@ describe("contact interaction constraints", () => {
       summary: "Note",
     });
     const where = eq(contactInteractions.entityId, entry.entityId);
-    for (const change of [{ organizationId: f.orgB }, { createdByActorEntityId: f.outsider }]) {
-      expect(
-        await rejection(f.db.update(contactInteractions).set(change).where(where)),
-      ).toMatchObject({ cause: { code: "23503" } });
-    }
+    expect(
+      await rejection(
+        f.db.update(contactInteractions).set({ organizationId: f.orgB }).where(where),
+      ),
+    ).toMatchObject({ cause: { code: "23514" } });
+    expect(
+      await rejection(
+        f.db.update(contactInteractions).set({ createdByActorEntityId: f.outsider }).where(where),
+      ),
+    ).toMatchObject({ cause: { code: "23503" } });
   });
 
   test("a participant is a contact of the interaction's organization, listed once", async () => {

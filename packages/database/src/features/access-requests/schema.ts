@@ -1,7 +1,7 @@
 import { actors } from "../../core/actors/schema";
 import { entities } from "../../core/entities/schema";
 import { idColumn } from "../../core/ids";
-import { permissionLevel } from "../../core/permissions/schema";
+import { permissionLevel } from "../../core/permissions/level";
 import { sql } from "drizzle-orm";
 import {
   foreignKey,

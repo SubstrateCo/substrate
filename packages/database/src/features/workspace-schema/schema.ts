@@ -1,5 +1,5 @@
 import { organization } from "../../core/organizations/schema";
-import { pgTable, text } from "drizzle-orm/pg-core";
+import { boolean, pgTable, text } from "drizzle-orm/pg-core";
 
 /** Only lifecycle code creates bindings. Deleting one removes the namespace in the same transaction. */
 export const workspaceSchemas = pgTable("workspace_schemas", {
@@ -7,4 +7,5 @@ export const workspaceSchemas = pgTable("workspace_schemas", {
     .primaryKey()
     .references(() => organization.id, { onDelete: "cascade" }),
   schemaName: text("schema_name").notNull().unique(),
+  contactsProvisioned: boolean("contacts_provisioned").notNull().default(false),
 });
