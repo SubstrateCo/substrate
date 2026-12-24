@@ -5,6 +5,7 @@ import { externalAssistants } from "../../core/actors/external-assistants.schema
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { commit, effectsFor, type Committed } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
+import { workspaceSchemaName } from "../../core/objects/storage/names";
 import { storageCandidates } from "../../core/storage/schema";
 import { endExternalConnection } from "../external-assistants/identity/repository";
 import { claimCall, reconcileCall, revokeMeetingParticipation } from "../meetings/repository";
@@ -139,7 +140,8 @@ async function recordObjects(db: DatabaseExecutor, organizationId: string) {
         ARRAY(SELECT object_key FROM stored_files WHERE organization_id = ${organizationId}) AS files,
         ARRAY(SELECT temporary_key FROM file_uploads WHERE organization_id = ${organizationId})
           AS uploads,
-        ARRAY(SELECT entity_id::text FROM projects WHERE organization_id = ${organizationId})
+        ARRAY(SELECT entity_id::text FROM entities
+          WHERE organization_id = ${organizationId} AND entity_type = 'project')
           AS projects`);
     const keys = [
       ...row!.files,
@@ -367,7 +369,7 @@ const leafTables = (organizationId: string): [string, SQL][] => [
  * checks: a container and its contents, a parent task or folder and its children, a project and
  * its tasks, a calendar and its events, a table and its rows. Actors go last, with the organization.
  */
-const leafEntities = (organizationId: string, limit: number) => sql`
+const leafEntities = (organizationId: string, limit: number, workspace: SQL) => sql`
   SELECT e.entity_id FROM entities e
   WHERE e.organization_id = ${organizationId} AND e.entity_type <> 'actor'
     AND NOT EXISTS (SELECT 1 FROM entities c
@@ -377,6 +379,7 @@ const leafEntities = (organizationId: string, limit: number) => sql`
       WHERE t.organization_id = e.organization_id AND t.parent_task_entity_id = e.entity_id)
     AND NOT EXISTS (SELECT 1 FROM tasks t
       WHERE t.organization_id = e.organization_id AND t.project_entity_id = e.entity_id)
+    ${workspace}
     AND NOT EXISTS (SELECT 1 FROM file_folders ff
       WHERE ff.organization_id = e.organization_id AND ff.parent_folder_entity_id = e.entity_id)
     AND NOT EXISTS (SELECT 1 FROM library_files lf
@@ -466,10 +469,18 @@ export const purgeSteps: ((run: PurgeRun) => Promise<void>)[] = [
   },
   // A batch frees the entities that depended only on it, so run until a batch finds none.
   async ({ db, organizationId, batchSize }) => {
+    // A retry after deletion or a pre-provisioning organization has no local tables.
+    const name = workspaceSchemaName({ organizationId });
+    const [bound] = await db.execute(sql`SELECT 1 FROM public.workspace_schemas
+      WHERE organization_id = ${organizationId} AND schema_name = ${name}`);
+    const workspace = bound
+      ? sql`AND NOT EXISTS (SELECT FROM ${sql.identifier(name)}.tasks t
+          WHERE t.organization_id = e.organization_id AND t.parent_task_entity_id = e.entity_id)`
+      : sql``;
     await drain(() =>
       count(
         db,
-        sql`DELETE FROM entities WHERE entity_id IN (${leafEntities(organizationId, batchSize)})`,
+        sql`DELETE FROM entities WHERE entity_id IN (${leafEntities(organizationId, batchSize, workspace)})`,
       ),
     );
   },
