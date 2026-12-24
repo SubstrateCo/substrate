@@ -56,6 +56,48 @@ test("an existing namespace blocks creation and rolls back the organization", as
   });
 });
 
+for (const [kind, create, verify, remove] of [
+  [
+    "external view",
+    sql`CREATE VIEW public.workspace_dependency AS SELECT entity_id FROM ${a}.tasks`,
+    sql`SELECT FROM public.workspace_dependency`,
+    sql`DROP VIEW public.workspace_dependency`,
+  ],
+  [
+    "external foreign key",
+    sql`CREATE TABLE ${b}.workspace_dependency (project uuid REFERENCES ${a}.projects (entity_id))`,
+    sql`SELECT FROM pg_constraint WHERE conrelid = ${`${name(f.orgB)}.workspace_dependency`}::regclass
+      AND confrelid = ${`${name(f.orgA)}.projects`}::regclass AND contype = 'f'`,
+    sql`DROP TABLE ${b}.workspace_dependency`,
+  ],
+  [
+    "unexpected workspace table",
+    sql`CREATE TABLE ${a}.workspace_dependency (id integer)`,
+    sql`SELECT FROM ${a}.workspace_dependency`,
+    sql`DROP TABLE ${a}.workspace_dependency`,
+  ],
+] as const) {
+  test(`cleanup preserves the binding and both tables on an ${kind}`, async () => {
+    await f.db.transaction(async (tx) => {
+      await tx.execute(create);
+      const removeBinding = sql`DELETE FROM public.workspace_schemas WHERE organization_id = ${f.orgA}`;
+      const error = await rejection(
+        tx.transaction((savepoint) => savepoint.execute(removeBinding)),
+      );
+      expect(error).toMatchObject({ cause: { code: "2BP01" } });
+      expect(await tx.execute(verify)).toHaveLength(kind === "external foreign key" ? 1 : 0);
+      expect(
+        await tx.execute(sql`SELECT FROM public.workspace_schemas
+        WHERE organization_id = ${f.orgA} AND schema_name = ${name(f.orgA)}`),
+      ).toHaveLength(1);
+      await tx.execute(sql`SELECT FROM ${a}.tasks, ${a}.projects LIMIT 0`);
+      await tx.execute(remove);
+      await tx.execute(removeBinding);
+    });
+    expect(await namespace(f.orgA)).toBeUndefined();
+  });
+}
+
 test("trusted provisioning binds an existing organization and rolls back with its caller", async () => {
   await f.db.execute(sql`DELETE FROM workspace_schemas WHERE organization_id = ${f.orgA}`);
   const error = await rejection(
