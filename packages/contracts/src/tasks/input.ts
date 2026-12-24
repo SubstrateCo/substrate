@@ -99,6 +99,7 @@ export const tasksWrite = z.discriminatedUnion("action", [
     .extend({
       action: z.literal("revoke"),
       expectedAccessVersion: z.int().nonnegative().optional(),
+      expectedArchivedTasks: z.int().nonnegative().optional(),
       unassignTasks: z.literal(true).optional(),
     })
     .refine(

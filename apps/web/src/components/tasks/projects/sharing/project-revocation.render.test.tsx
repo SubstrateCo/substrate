@@ -57,13 +57,16 @@ for (const level of ["view", "edit"] as const)
     }
   });
 
-test("an archived assignment blocks confirmation", () => {
-  const { ui, confirm, close } = review(null, 1);
+test("the owner reviews the archived subset before confirming assignment cleanup", () => {
+  const { ui, confirm } = review(null, 1);
   try {
-    expect(ui.queryByRole("button", { name: /Remove access/ })).toBeNull();
-    fireEvent.click(ui.getByText("Close", { selector: "button" }));
-    expect(close).toHaveBeenCalled();
-    expect(confirm).not.toHaveBeenCalled();
+    expect(ui.getByText(/Archived tasks: 1 of 2. They will stay archived/)).toBeDefined();
+    fireEvent.click(ui.getByRole("button", { name: "Remove access and unassign tasks" }));
+    expect(confirm).toHaveBeenCalledWith({
+      expectedAccessVersion: 7,
+      unassignTasks: true,
+      expectedArchivedTasks: 1,
+    });
   } finally {
     ui.unmount();
   }

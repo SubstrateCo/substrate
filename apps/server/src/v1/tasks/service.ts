@@ -175,6 +175,7 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
           case "revoke":
             await repos.projects.revoke(input.projectEntityId, input.actorEntityId, {
               expectedAccessVersion: input.expectedAccessVersion,
+              expectedArchivedTasks: input.expectedArchivedTasks,
               unassignTasks: input.unassignTasks,
             });
             break;

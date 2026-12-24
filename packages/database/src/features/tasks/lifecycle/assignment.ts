@@ -124,24 +124,25 @@ export async function resolveRevokedAssignments(
   ctx: RepositoryContext,
   projectId: string,
   actorId: string,
-  unassign: boolean,
+  expectedArchivedTasks: number | undefined,
 ) {
   const assigned = projectAssignments(ctx, projectId, actorId);
-  if (!unassign) {
+  if (expectedArchivedTasks === undefined) {
     if (!(await assigned.limit(1)).length) return;
     throw new ValidationError(
       "Reassign or unassign this person's and their agents' tasks before removing project access.",
     );
   }
   const rows = await assigned;
-  if (rows.some((row) => row.archivedAt))
-    throw new ValidationError(
-      "Restore archived tasks assigned to this person or their agents first.",
-    );
-  // The structural claim excludes new assignments, moves and deletes. A concurrent archive
-  // must still abort the entire removal. Bound each activity insert for large projects.
+  // Archive and restore do not claim the project version. Check the reviewed count and
+  // guard each batch against another transition while clearing only responsibility.
+  const archived = rows.filter((row) => row.archivedAt);
+  if (archived.length !== expectedArchivedTasks)
+    throw new ConflictError("Archived assignments changed. Review access again.");
   for (let start = 0; start < rows.length; start += 250) {
-    const ids = rows.slice(start, start + 250).map((row) => row.id);
+    const batch = rows.slice(start, start + 250);
+    const ids = batch.map((row) => row.id);
+    const archivedIds = batch.filter((row) => row.archivedAt).map((row) => row.id);
     const cleared = await ctx.db
       .update(entities)
       .set({ responsibleActorEntityId: null, updatedAt: new Date() })
@@ -151,7 +152,7 @@ export async function resolveRevokedAssignments(
           eq(entities.accessEntityId, projectId),
           eq(entities.entityType, "task"),
           inArray(entities.entityId, ids),
-          isNull(entities.archivedAt),
+          sql`(${entities.archivedAt} IS NOT NULL) = (${inArray(entities.entityId, archivedIds)})`,
           isNull(entities.deletedAt),
           isNotNull(entities.responsibleActorEntityId),
         ),

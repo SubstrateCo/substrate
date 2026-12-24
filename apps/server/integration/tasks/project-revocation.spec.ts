@@ -35,7 +35,9 @@ test("only a project owner with a current confirmation can revoke and clear assi
   await rejected(await preview(member));
   await rejected(await preview(actors.outsider));
   const review = () =>
-    preview(owner).then(result<{ accessVersion: number; assignedTasks: number }>);
+    preview(owner).then(
+      result<{ accessVersion: number; assignedTasks: number; archivedTasks: number }>,
+    );
   const first = await review();
   expect(first).toMatchObject({ assignedTasks: 1, archivedTasks: 0, remainingLevel: null });
   const revoke = { action: "revoke", ...target } as const;
@@ -44,14 +46,28 @@ test("only a project owner with a current confirmation can revoke and clear assi
   const confirm = (actor: WorkspaceClient, expectedAccessVersion: number) =>
     tasks.write(actor, { ...revoke, expectedAccessVersion, unassignTasks: true });
   await rejected(await confirm(member, first.accessVersion));
-  await assign();
+  const taskEntityId = await assign();
   expect((await confirm(owner, first.accessVersion)).status()).toBe(409);
   await result(await tasks.project(member, projectEntityId));
   expect((await detail()).tasks.map((task) => task.assigneeActorEntityId)).toEqual([
     actorEntityId,
     actorEntityId,
   ]);
-  await result(await confirm(owner, (await review()).accessVersion));
+  const beforeArchive = await review();
+  await result(await tasks.write(owner, { action: "archiveTask", projectEntityId, taskEntityId }));
+  expect((await confirm(owner, beforeArchive.accessVersion)).status()).toBe(409);
+  const plan = await review();
+  expect(plan).toMatchObject({ assignedTasks: 2, archivedTasks: 1 });
+  await result(
+    await tasks.write(owner, {
+      ...revoke,
+      expectedAccessVersion: plan.accessVersion,
+      unassignTasks: true,
+      expectedArchivedTasks: plan.archivedTasks,
+    }),
+  );
   await rejected(await tasks.project(member, projectEntityId), ["Private work"]);
+  expect((await detail()).tasks).toHaveLength(1);
+  await result(await tasks.write(owner, { action: "restoreTask", projectEntityId, taskEntityId }));
   expect((await detail()).tasks.map((task) => task.assigneeActorEntityId)).toEqual([null, null]);
 });

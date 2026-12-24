@@ -102,18 +102,67 @@ test("revocation, assignment activity and realtime effects commit together", asy
   );
 });
 
-test("archived assignments block removal and roll back the grant and activity", async () => {
+test("confirmed access cleanup preserves archived tasks and restoration keeps them unassigned", async () => {
   const { owner, member, id, task, create, preview, confirm } = await setup();
   const archived = await create(f.bob);
+  const agent = await ownedAgent(f, "bob");
+  const delegated = await member.tasks.create({
+    projectEntityId: id,
+    title: "Delegated",
+    assigneeActorEntityId: agent.actorId,
+  });
+  const stale = await preview();
   await owner.tasks.setArchived(archived.entityId, true);
+  await member.tasks.setArchived(delegated.entityId, true);
+  const header = async (entityId: string) => {
+    const [row] = await f.db
+      .select({
+        archivedAt: entities.archivedAt,
+        archivedBy: entities.archivedByActorEntityId,
+      })
+      .from(entities)
+      .where(eq(entities.entityId, entityId));
+    return row!;
+  };
+  const before = await header(delegated.entityId);
+  expect(before).toMatchObject({ archivedAt: expect.any(Date), archivedBy: f.bob });
   const plan = await preview();
-  expect(plan.archivedTasks).toBe(1);
-  expect(await rejection(confirm(plan.accessVersion))).toBeInstanceOf(ValidationError);
+  expect(plan).toMatchObject({ assignedTasks: 3, archivedTasks: 2 });
+  expect(await rejection(owner.projects.revoke(id, f.bob))).toBeInstanceOf(ValidationError);
+  expect(await rejection(confirm(stale.accessVersion))).toBeInstanceOf(ConflictError);
   expect((await member.tasks.get(task.entityId)).assigneeActorEntityId).toBe(f.bob);
   expect((await member.tasks.get(archived.entityId)).assigneeActorEntityId).toBe(f.bob);
   expect((await owner.activity.list(id)).items.map((item) => item.action)).not.toContain(
     "unshared",
   );
+  await owner.projects.revoke(id, f.bob, {
+    expectedAccessVersion: plan.accessVersion,
+    unassignTasks: true,
+    expectedArchivedTasks: plan.archivedTasks,
+  });
+  expect(await rejection(member.projects.get(id))).toBeInstanceOf(AccessDeniedError);
+  expect(await header(delegated.entityId)).toEqual(before);
+  for (const item of [archived, delegated]) {
+    expect((await owner.tasks.get(item.entityId)).assigneeActorEntityId).toBeNull();
+    expect((await owner.activity.list(item.entityId)).items.map((event) => event.action)).toEqual([
+      "assignee_changed",
+      "archived",
+      "created",
+    ]);
+    expect(
+      await rejection(owner.tasks.update(item.entityId, { assigneeActorEntityId: f.alice })),
+    ).toBeInstanceOf(ValidationError);
+    await owner.tasks.setArchived(item.entityId, false);
+    expect(await owner.tasks.get(item.entityId)).toMatchObject({
+      title: item.title,
+      assigneeActorEntityId: null,
+    });
+  }
+});
+
+test("an archived project cannot be changed through assignment cleanup", async () => {
+  const { owner, id, preview, confirm } = await setup();
+  const plan = await preview();
   await owner.projects.archive(id);
   expect(await rejection(preview())).toBeInstanceOf(ValidationError);
   expect(await rejection(confirm(plan.accessVersion))).toBeInstanceOf(ValidationError);

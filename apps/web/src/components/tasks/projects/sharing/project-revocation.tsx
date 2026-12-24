@@ -24,7 +24,11 @@ export function ProjectRevocation({
   pending: boolean;
   error: Error | null;
   onClose: () => void;
-  onConfirm: (options: { expectedAccessVersion: number; unassignTasks?: true }) => void;
+  onConfirm: (options: {
+    expectedAccessVersion: number;
+    unassignTasks?: true;
+    expectedArchivedTasks?: number;
+  }) => void;
 }) {
   const actorEntityId = person.entityId;
   const preview = useQuery({
@@ -41,15 +45,11 @@ export function ProjectRevocation({
   });
   const plan = preview.data;
   const failure = error ?? preview.error;
-  if (!plan || plan.archivedTasks || failure)
+  if (!plan || failure)
     return (
       <ConfirmDialog
-        title={plan?.archivedTasks ? "Restore archived tasks first" : "Remove direct access?"}
-        description={
-          plan?.archivedTasks
-            ? `${person.name} or their agents have ${plan.archivedTasks} archived ${plan.archivedTasks === 1 ? "task" : "tasks"} in ${project}. Restore those tasks before removing access.`
-            : `Review access and assignments for ${person.name} in ${project}.`
-        }
+        title="Remove direct access?"
+        description={`Review access and assignments for ${person.name} in ${project}.`}
         error={failure}
         errorDescription="Close this dialog and review access again."
         onClose={onClose}
@@ -72,6 +72,7 @@ export function ProjectRevocation({
         onConfirm({
           expectedAccessVersion: plan.accessVersion,
           ...(unassign && { unassignTasks: true as const }),
+          ...(unassign && plan.archivedTasks > 0 && { expectedArchivedTasks: plan.archivedTasks }),
         })
       }
       onClose={onClose}
@@ -79,8 +80,10 @@ export function ProjectRevocation({
       {unassign && (
         <p className="text-sm">
           This will unassign {plan.assignedTasks} {plan.assignedTasks === 1 ? "task" : "tasks"}{" "}
-          assigned to {person.name} or their agents. Restoring access won’t restore these
-          assignments.
+          assigned to {person.name} or their agents.{" "}
+          {plan.archivedTasks > 0 &&
+            `Archived tasks: ${plan.archivedTasks} of ${plan.assignedTasks}. They will stay archived. `}
+          Restoring access won’t restore these assignments.
         </p>
       )}
     </ConfirmDialog>

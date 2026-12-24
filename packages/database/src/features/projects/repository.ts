@@ -481,6 +481,7 @@ export function projectRepository(context: RepositoryContext) {
       actorEntityId: string,
       options: {
         expectedAccessVersion?: number;
+        expectedArchivedTasks?: number;
         unassignTasks?: true;
       } = {},
     ) {
@@ -498,7 +499,7 @@ export function projectRepository(context: RepositoryContext) {
           ctx,
           entityId,
           actorEntityId,
-          options.unassignTasks === true,
+          options.unassignTasks === true ? (options.expectedArchivedTasks ?? 0) : undefined,
         );
       });
     },
