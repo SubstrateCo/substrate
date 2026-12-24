@@ -123,6 +123,14 @@ export const requireReplayTargets = Effect.fn("requireReplayTargets")(function* 
   if (creates) yield* requireRecords(ctx, fieldValues(output, creates.field), "view", creates.type);
   for (const shown of definition.shows ?? [])
     yield* requireRecords(ctx, fieldValues(output, shown.field), "view", shown.type);
+  if (tool === "subscribe" || tool === "update_subscription") {
+    // Updates can omit the scope, and a container watch can show a different record than its input.
+    const { record, conversation, threadId } = mcpTools[tool].output.parse(output);
+    if (record) yield* requireRecords(ctx, [record.recordId], "view", record.type);
+    if (conversation)
+      yield* step(() => loadConversation(ctx.db, identity, conversation.conversationId));
+    if (threadId) yield* requireMessages(ctx, identity, [threadId]);
+  }
   for (const target of batchReplayTargets[tool] ?? [])
     yield* requireTarget(
       ctx,
