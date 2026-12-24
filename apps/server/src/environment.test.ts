@@ -46,6 +46,12 @@ const production = {
 };
 
 describe("server environment", () => {
+  test("only production requires the restricted workspace runtime role", () => {
+    expect(parse(production).production).toBe(true);
+    expect(parse({ NODE_ENV: "test" }).production).toBe(false);
+    expect(parse({ NODE_ENV: "development" }).production).toBe(false);
+  });
+
   test.each([
     "SERVER_PORT",
     "AI_GATEWAY_API_KEY",
