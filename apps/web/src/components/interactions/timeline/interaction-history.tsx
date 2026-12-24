@@ -11,12 +11,14 @@ import {
   interactionScopeValue,
   type InteractionScopeFieldId,
 } from "../filters/interaction-filters";
+import { hasInteractionEdits, type InteractionFields } from "../interaction-availability";
 import { RecordOverlayLink } from "../interaction-link";
 import {
   interactionTypes,
   type InteractionRow,
   type InteractionSources,
 } from "../interaction-types";
+import { useInteractionFields } from "../use-interaction-fields";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
 import { Pager, useCursorPages } from "@/components/data-table";
@@ -43,17 +45,20 @@ import { MessageSquare, Pencil, Trash2, Users } from "lucide-react";
 type HistoryEntry = Pick<InteractionRow, "entityId" | "kind" | "occurredAt" | "summary">;
 
 function HistoryRow({
+  fields,
   row,
   participants,
   actions,
   source,
 }: {
+  fields: InteractionFields;
   row: HistoryEntry;
   participants?: InteractionRow["participants"];
   actions?: ReactNode;
   source?: InteractionSources[string];
 }) {
-  const { label, icon: Icon } = interactionTypes[row.kind];
+  const { label, icon: Icon } = interactionTypes[fields.kind ? row.kind : "other"];
+  const summary = fields.summary ? row.summary : "Interaction";
   return (
     <Item asChild size="xs" alignment="start">
       <li className="group/row">
@@ -67,18 +72,18 @@ function HistoryRow({
             <RecordOverlayLink
               entityId={row.entityId}
               className="underline-offset-4 hover:underline"
-              aria-label={`Open interaction: ${row.summary}`}
+              aria-label={`Open interaction: ${summary}`}
             >
-              {row.summary}
+              {summary}
             </RecordOverlayLink>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
-            <span>{label}</span>
-            <span aria-hidden>·</span>
-            <Timestamp value={row.occurredAt} format="datetime" />
+            {fields.kind && <span>{label}</span>}
+            {fields.kind && fields.when && <span aria-hidden>·</span>}
+            {fields.when && <Timestamp value={row.occurredAt} format="datetime" />}
             {participants && (
               <>
-                <span aria-hidden>·</span>
+                {(fields.kind || fields.when) && <span aria-hidden>·</span>}
                 <span className="flex flex-wrap gap-x-2">
                   {participants.map(({ contactEntityId, name }) => (
                     <RecordOverlayLink
@@ -124,6 +129,7 @@ export function InteractionHistory({
   const sources = useInteractionSources(organizationId, state.data ?? [], apps.enabled("calendar"));
   const selected = useStateDialog<InteractionChange>();
   const askAgent = useAgentAction();
+  const fields = useInteractionFields();
   const change = selected.value?.action === "edit" && !canEdit ? undefined : selected.value;
   const [expanded, setExpanded] = useState(false);
   return (
@@ -157,40 +163,48 @@ export function InteractionHistory({
             <PanelList rows={interactions} expanded={expanded} onExpandedChange={setExpanded}>
               {(rows) => (
                 <ol className={recordRows}>
-                  {rows.map((interaction) => (
-                    <HistoryRow
-                      key={interaction.entityId}
-                      row={interaction}
-                      source={sources[interaction.entityId]}
-                      actions={
-                        (canEdit || interaction.canDelete) && (
-                          <RowActions label="Interaction actions">
-                            {canEdit && (
-                              <RowAction
-                                label="Edit interaction"
-                                onClick={() =>
-                                  askAgent(editInteractionPrompt(interaction), () =>
-                                    selected.open({ ...interaction, action: "edit" }),
-                                  )
-                                }
-                              >
-                                <Pencil aria-hidden />
-                              </RowAction>
-                            )}
-                            {interaction.canDelete && (
-                              <RowAction
-                                label="Delete interaction"
-                                destructive
-                                onClick={() => selected.open({ ...interaction, action: "delete" })}
-                              >
-                                <Trash2 aria-hidden />
-                              </RowAction>
-                            )}
-                          </RowActions>
-                        )
-                      }
-                    />
-                  ))}
+                  {rows.map((interaction) => {
+                    const editable = canEdit && hasInteractionEdits(fields, interaction);
+                    return (
+                      <HistoryRow
+                        fields={fields}
+                        key={interaction.entityId}
+                        row={interaction}
+                        source={sources[interaction.entityId]}
+                        actions={
+                          (editable || interaction.canDelete) && (
+                            <RowActions label="Interaction actions">
+                              {editable && (
+                                <RowAction
+                                  label="Edit interaction"
+                                  onClick={() => {
+                                    const edit = () =>
+                                      selected.open({ ...interaction, action: "edit" });
+                                    if (fields.create)
+                                      askAgent(editInteractionPrompt(interaction), edit);
+                                    else edit();
+                                  }}
+                                >
+                                  <Pencil aria-hidden />
+                                </RowAction>
+                              )}
+                              {interaction.canDelete && (
+                                <RowAction
+                                  label="Delete interaction"
+                                  destructive
+                                  onClick={() =>
+                                    selected.open({ ...interaction, action: "delete" })
+                                  }
+                                >
+                                  <Trash2 aria-hidden />
+                                </RowAction>
+                              )}
+                            </RowActions>
+                          )
+                        }
+                      />
+                    );
+                  })}
                 </ol>
               )}
             </PanelList>
@@ -224,6 +238,7 @@ export function InteractionRollup({
 }) {
   const { organizationId } = useWorkspaceScope();
   const [mode, setMode] = useState(initialMode);
+  const fields = useInteractionFields();
   const pages = useCursorPages<{ beforeOccurredAt: string; beforeEntityId: string }>();
   const options = contactTimelineOptions(organizationId, entityId, mode, pages.cursor ?? null);
   const query = useQuery({
@@ -286,6 +301,7 @@ export function InteractionRollup({
                 <ol className={recordRows}>
                   {visible.map((row) => (
                     <HistoryRow
+                      fields={fields}
                       key={row.entityId}
                       row={row}
                       participants={row.participants}

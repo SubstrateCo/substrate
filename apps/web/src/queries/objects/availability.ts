@@ -6,7 +6,7 @@ import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
-import { queryKeys } from "../keys";
+import { fieldAvailabilityPrefix } from "./keys";
 import { isAccessFailure } from "@/api/access-failure";
 import { loadFieldAvailability } from "@/api/objects";
 
@@ -23,26 +23,16 @@ export type FieldAvailabilityState =
       supports: (id: string, operation?: Operation) => boolean;
     };
 
-const families = {
-  task: queryKeys.tasks,
-  project: queryKeys.tasks,
-  contact: queryKeys.contacts,
-  company: queryKeys.contacts,
-  contact_interaction: queryKeys.contactInteractions,
-};
-
 export function fieldAvailabilityOptions({
   userId,
   organizationId,
   objectKey,
-  projectEntityId,
+  projectEntityId: project,
 }: Scope) {
+  const projectEntityId = project?.toLowerCase();
   return queryOptions<FieldAvailability | null>({
     queryKey: [
-      ...families[objectKey](organizationId),
-      "field-availability",
-      userId,
-      objectKey,
+      ...fieldAvailabilityPrefix({ organizationId, userId, objectKey }),
       projectEntityId ?? null,
     ],
     queryFn: ({ signal }) =>

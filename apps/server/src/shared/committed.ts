@@ -2,6 +2,7 @@ import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { Committed } from "@substrate/database";
 
 import type { Analytics } from "../integrations/posthog/analytics";
+import { securityEvent } from "./security/events";
 
 export function createCommittedPublisher(dependencies: {
   publish: (hints: RealtimeHint[], stored?: Committed<unknown>["outbox"]) => Promise<void>;
@@ -13,6 +14,16 @@ export function createCommittedPublisher(dependencies: {
   analytics: Pick<Analytics, "track">;
 }) {
   return async <T>(committed: Committed<T>): Promise<T> => {
+    for (const audit of committed.schemaAudits ?? [])
+      securityEvent({
+        event: "schema.field_availability",
+        outcome: "success",
+        operation: audit.action,
+        actorEntityId: audit.actorEntityId,
+        organizationId: audit.organizationId,
+        objectKey: audit.objectKey,
+        revision: audit.revision,
+      });
     if (committed.analytics) dependencies.analytics.track(committed.analytics);
     await dependencies.publish(committed.hints, committed.outbox);
     if (committed.mail?.includes("sharing")) dependencies.sharingMail.trigger();

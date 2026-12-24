@@ -1,13 +1,16 @@
 import { columnDefinition } from "@substrate/contracts/objects/fields";
 import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
+import { commit } from "../../core/effects";
 import { activeExtensionSchema } from "../../core/objects/extensions/definition";
 import { objectExtensionReferences } from "../../core/objects/extensions/schema";
+import { realtimeOutbox } from "../../core/outbox/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { ownedAgent } from "../../testing/agent-work/agents";
 import { subscriptionFixture } from "../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../testing/database/database";
+import { receivesChange } from "../../testing/realtime";
 import { recordFixtures } from "../../testing/records";
 import { rejection } from "../../testing/rejection";
 import { bindObjectFields } from "../agent-work/subscriptions/object-bindings";
@@ -30,6 +33,77 @@ const f = setupDatabase();
 const ctx = (actorEntityId = f.alice, organizationId = f.orgA) =>
   new RepositoryContext(f.db, { organizationId, actorEntityId });
 const retire = { action: "retire", expectedSchemaVersion: 0 } as const;
+
+test("field availability commits one workspace hint and audit per change and discards rolled back effects", async () => {
+  const input = { ...retire, objectKey: "task", fieldId: "priority" } as const;
+  const scope = ctx().scope;
+  const rolledBack = await commit(f.db, async (db) => {
+    const failure = new Error("abort");
+    const write = db.transaction(async (tx) => {
+      await changeObjectFieldAvailability(new RepositoryContext(tx, scope), input);
+      throw failure;
+    });
+    expect(await rejection(write)).toBe(failure);
+  });
+  expect(rolledBack.hints).toEqual([]);
+  expect(rolledBack.schemaAudits).toBeUndefined();
+  expect(await f.db.select().from(realtimeOutbox)).toEqual([]);
+  for (const [expectedSchemaVersion, action] of [
+    [0, "retire"],
+    [1, "restore"],
+  ] as const) {
+    const saved = await commit(f.db, (db) =>
+      changeObjectFieldAvailability(new RepositoryContext(db, scope), {
+        ...input,
+        action,
+        expectedSchemaVersion,
+      }),
+    );
+    const hint = {
+      domain: "records",
+      audience: ["organization", f.orgA],
+      availabilityObject: "task",
+    } as const;
+    expect(saved.hints).toEqual([hint]);
+    expect(saved.outbox?.changes).toEqual([{ ...hint, id: expect.any(String) }]);
+    expect(saved.schemaAudits).toEqual([
+      { ...scope, action, objectKey: "task", revision: expectedSchemaVersion + 1 },
+    ]);
+  }
+});
+
+test("field availability sends private changes only to project readers", async () => {
+  await f.verifyEmails();
+  const projectEntityId = (await f.forActor(f.alice).projects.create({ name: "Private" })).entityId;
+  const fieldId = crypto.randomUUID();
+  await provisionExtensionFields(ctx(), {
+    objectKey: "task",
+    owner: `project-task:${projectEntityId}`,
+    expectedSchemaVersion: 0,
+    fields: [columnDefinition.parse({ id: fieldId, type: "text", name: "Private" })],
+  });
+  const saved = await commit(f.db, (db) =>
+    changeObjectFieldAvailability(new RepositoryContext(db, ctx().scope), {
+      ...retire,
+      objectKey: "task",
+      projectEntityId,
+      fieldId,
+      expectedSchemaVersion: 1,
+    }),
+  );
+  expect(saved.hints).toEqual([
+    {
+      domain: "records",
+      availabilityObject: "task",
+      projectId: projectEntityId,
+      audience: ["entity", f.orgA, projectEntityId],
+    },
+  ]);
+  const receives = (userId: string) =>
+    receivesChange(f.db, { userId, organizationId: f.orgA }, saved.hints[0]!.audience);
+  expect(await receives("alice")).toBe(true);
+  expect(await receives("bob")).toBe(false);
+});
 
 test("primary IDs are protected while optional fields leave discovery until restored", async () => {
   for (const [objectKey, fieldId] of [

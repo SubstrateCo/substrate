@@ -11,11 +11,13 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useState, type ComponentProps } from "react";
 
 import { singularLabels, type ContactKind } from "../record-kinds";
+import { useRecordFields } from "../use-record-fields";
 import type { getCompany, getContact } from "@/api/contacts/requests";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useCompanyMutation, useContactMutation } from "@/queries/contacts/mutations";
+import { z } from "zod";
 
 type CompanyEditorRecord = Pick<
   Awaited<ReturnType<typeof getCompany>>["company"],
@@ -67,6 +69,10 @@ function CompanyEditor({
 }: EditorProps & { record?: CompanyEditorRecord }) {
   const { organizationId } = useWorkspaceScope();
   const mutation = useCompanyMutation(organizationId);
+  const { write, loading } = useRecordFields("company");
+  const website = write("website");
+  const domain = write("domain");
+  const summary = write("summary");
   const [record] = useState(opened);
   const [requestId] = useState(() => crypto.randomUUID());
   const defaultValues = {
@@ -75,13 +81,27 @@ function CompanyEditor({
     domain: record?.domain ?? "",
     summary: record?.summary ?? "",
   };
+  const visible = (value: typeof defaultValues) => ({
+    name: value.name,
+    website: website ? value.website : "",
+    domain: domain ? value.domain : "",
+    summary: summary ? value.summary : "",
+  });
   const form = useForm({
     defaultValues,
     validationLogic,
-    validators: { onDynamic: companyFormSchema },
+    validators: {
+      onDynamic: z.object({
+        name: companyFormSchema.shape.name,
+        website: website ? companyFormSchema.shape.website : z.string(),
+        domain: domain ? companyFormSchema.shape.domain : z.string(),
+        summary: summary ? companyFormSchema.shape.summary : z.string(),
+      }),
+    },
     onSubmit: ({ value }) => {
-      const fields = toCompanyFields(value);
-      const changes = changedFields(toCompanyFields(defaultValues), fields);
+      if (loading) return;
+      const fields = toCompanyFields(visible(value));
+      const changes = changedFields(toCompanyFields(visible(defaultValues)), fields);
       if (record && !Object.keys(changes).length) return onClose();
       const input = record
         ? {
@@ -104,7 +124,7 @@ function CompanyEditor({
     <RecordEditorDialog
       kind="companies"
       editing={Boolean(record)}
-      pending={mutation.isPending}
+      pending={mutation.isPending || loading}
       error={mutation.error}
       onClose={onClose}
       onSubmit={() => void form.handleSubmit()}
@@ -114,41 +134,49 @@ function CompanyEditor({
           <FormTextField field={field} id="contact-name" {...nameFields.companies} aria-required />
         )}
       </form.Field>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <form.Field name="website">
+      {(website || domain) && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {website && (
+            <form.Field name="website">
+              {(field) => (
+                <FormTextField
+                  field={field}
+                  id="contact-website"
+                  label="Website"
+                  type="url"
+                  placeholder="https://example.com"
+                />
+              )}
+            </form.Field>
+          )}
+          {domain && (
+            <form.Field name="domain">
+              {(field) => (
+                <FormTextField
+                  field={field}
+                  id="contact-domain"
+                  label="Domain"
+                  placeholder="example.com"
+                  maxLength={253}
+                />
+              )}
+            </form.Field>
+          )}
+        </div>
+      )}
+      {summary && (
+        <form.Field name="summary">
           {(field) => (
             <FormTextField
               field={field}
-              id="contact-website"
-              label="Website"
-              type="url"
-              placeholder="https://example.com"
+              id="contact-summary"
+              label="Summary"
+              multiline
+              maxLength={20000}
             />
           )}
         </form.Field>
-        <form.Field name="domain">
-          {(field) => (
-            <FormTextField
-              field={field}
-              id="contact-domain"
-              label="Domain"
-              placeholder="example.com"
-              maxLength={253}
-            />
-          )}
-        </form.Field>
-      </div>
-      <form.Field name="summary">
-        {(field) => (
-          <FormTextField
-            field={field}
-            id="contact-summary"
-            label="Summary"
-            multiline
-            maxLength={20000}
-          />
-        )}
-      </form.Field>
+      )}
     </RecordEditorDialog>
   );
 }
@@ -161,15 +189,21 @@ function ContactEditor({
 }: EditorProps & { record?: ContactEditorRecord }) {
   const { organizationId } = useWorkspaceScope();
   const mutation = useContactMutation(organizationId);
+  const { write, loading } = useRecordFields("contact");
+  const notes = write("notes");
   const [record] = useState(opened);
   const defaultValues = { name: record?.displayName ?? "", summary: record?.notes ?? "" };
   const form = useForm({
     defaultValues,
     validationLogic,
-    validators: { onDynamic: contactFormSchema },
+    validators: {
+      onDynamic: notes ? contactFormSchema : contactFormSchema.extend({ summary: z.string() }),
+    },
     onSubmit: ({ value }) => {
-      const fields = toContactFields(value);
+      if (loading) return;
+      const fields = toContactFields(notes ? value : { ...value, summary: "" });
       const changes = changedFields(toContactFields(defaultValues), fields);
+      if (!notes) delete changes.notes;
       if (record && !Object.keys(changes).length) return onClose();
       const input = record
         ? {
@@ -192,7 +226,7 @@ function ContactEditor({
     <RecordEditorDialog
       kind="contacts"
       editing={Boolean(record)}
-      pending={mutation.isPending}
+      pending={mutation.isPending || loading}
       error={mutation.error}
       onClose={onClose}
       onSubmit={() => void form.handleSubmit()}
@@ -202,17 +236,19 @@ function ContactEditor({
           <FormTextField field={field} id="contact-name" {...nameFields.contacts} aria-required />
         )}
       </form.Field>
-      <form.Field name="summary">
-        {(field) => (
-          <FormTextField
-            field={field}
-            id="contact-summary"
-            label="Notes"
-            multiline
-            maxLength={20000}
-          />
-        )}
-      </form.Field>
+      {notes && (
+        <form.Field name="summary">
+          {(field) => (
+            <FormTextField
+              field={field}
+              id="contact-summary"
+              label="Notes"
+              multiline
+              maxLength={20000}
+            />
+          )}
+        </form.Field>
+      )}
     </RecordEditorDialog>
   );
 }
