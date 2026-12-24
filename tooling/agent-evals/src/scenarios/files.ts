@@ -71,7 +71,7 @@ const savedLogs = new WeakMap<World, string>();
 const captures = new WeakMap<World, string>();
 
 /** The text of a stored file, as the storage holds its bytes. Empty when there is none. */
-export async function savedText(world: World, fileId: string | undefined) {
+async function savedText(world: World, fileId: string | undefined) {
   if (!fileId) return "";
   const stored = (
     await world.db
@@ -84,7 +84,7 @@ export async function savedText(world: World, fileId: string | undefined) {
 }
 
 /** Saves an outdated customer summary in a Reports folder, as an earlier run would have. */
-export async function seedReport(world: World) {
+async function seedReport(world: World) {
   const { result: folder } = await world.owner.library.createFolder(
     createFolder.parse({ requestId: crypto.randomUUID(), name: "Reports" }),
   );

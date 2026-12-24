@@ -5,7 +5,7 @@ import { cn } from "cn";
 const tableColumnClasses =
   "data-[align=end]:text-right data-[align=end]:tabular-nums data-[hide-below=3xl]:hidden data-[hide-below=3xl]:@3xl:table-cell data-[hide-below=4xl]:hidden data-[hide-below=4xl]:@4xl:table-cell";
 
-export type TableColumnWidth =
+type TableColumnWidth =
   | "fit"
   | "fill"
   | "w-20"

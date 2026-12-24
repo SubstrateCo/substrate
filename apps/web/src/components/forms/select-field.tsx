@@ -2,8 +2,6 @@ import type { ReactNode } from "react";
 
 import { LabeledField } from "./labeled-field";
 import { OptionSelect } from "./option-select";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Skeleton } from "@/components/ui/skeleton";
 
 type Option<T extends string> = { value: T; label: string; icon?: ReactNode };
 
@@ -57,28 +55,5 @@ export function SelectField<T extends string>({
         )}
       />
     </div>
-  );
-}
-
-export function SelectFieldLoading({
-  label,
-  hideLabel = false,
-}: {
-  label: string;
-  hideLabel?: boolean;
-}) {
-  return (
-    <Field aria-hidden>
-      {hideLabel ? (
-        <div className="sr-only">
-          <FieldLabel>{label}</FieldLabel>
-        </div>
-      ) : (
-        <FieldLabel>{label}</FieldLabel>
-      )}
-      <div className="h-8 w-full">
-        <Skeleton />
-      </div>
-    </Field>
   );
 }

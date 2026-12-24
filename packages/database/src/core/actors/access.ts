@@ -3,8 +3,7 @@ import { member } from "../organizations/schema";
 import type { ActorScope } from "../repository-context";
 import { actors } from "./schema";
 import { userAgents } from "./user-agents.schema";
-import { and, eq, isNull, sql, type SQLWrapper } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { and, isNull, sql, type SQLWrapper } from "drizzle-orm";
 
 export function activeActorCondition(
   actor: {
@@ -30,22 +29,6 @@ export function activeActorCondition(
       )
     )`,
   );
-}
-
-export function viewerActorJoins(scope: ActorScope, entityAlias: string) {
-  const entity = alias(entities, entityAlias);
-  return {
-    entity,
-    actorOn: and(
-      eq(actors.organizationId, scope.organizationId),
-      eq(actors.entityId, scope.actorEntityId),
-    ),
-    entityOn: and(
-      eq(entity.organizationId, actors.organizationId),
-      eq(entity.entityId, actors.entityId),
-      isNull(entity.deletedAt),
-    ),
-  };
 }
 
 export function permissionActorEntityId(scope: {

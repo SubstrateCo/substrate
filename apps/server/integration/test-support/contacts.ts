@@ -25,7 +25,7 @@ export function writeContactRecord(
   });
 }
 
-export function recordMutationPath(action: Input["action"]) {
+function recordMutationPath(action: Input["action"]) {
   switch (action) {
     case "archive":
     case "createContact":

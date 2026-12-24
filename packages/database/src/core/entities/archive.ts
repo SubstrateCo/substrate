@@ -8,7 +8,7 @@ import { entities } from "./schema";
 import { and, eq, isNotNull, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-export const archivedRecordMessage = "Restore the archived record first.";
+const archivedRecordMessage = "Restore the archived record first.";
 
 /** Rejects a change to an archived record. `entity` comes from an access check. */
 export function requireUnarchived(

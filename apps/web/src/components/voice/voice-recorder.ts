@@ -17,10 +17,12 @@ function keepScreenAwake(interrupt: () => void) {
   document.addEventListener("visibilitychange", visibilityChanged);
   window.addEventListener("pagehide", interrupt);
   // A phone can deny the lock or grant it after recording has already stopped.
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- Some browsers lack the Wake Lock API despite the DOM types.
   const lock = navigator.wakeLock?.request("screen").catch(() => undefined);
   return () => {
     document.removeEventListener("visibilitychange", visibilityChanged);
     window.removeEventListener("pagehide", interrupt);
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- No request exists when the browser lacks the Wake Lock API.
     void lock?.then((sentinel) => sentinel?.release()).catch(() => {});
   };
 }
