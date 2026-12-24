@@ -80,7 +80,7 @@ export function ProjectSharing({ projectEntityId }: { projectEntityId: string })
         <ShareAccessSheet
           name={project}
           canManage={canManage}
-          idPrefix="project-sharing"
+          recordType="project"
           description="Share every task, subtask, and comment in this project. Linked messages keep their own access."
           accessNote="Direct access · These people’s agents use the same access. Organization roles do not grant access to this project."
           effect={(person, next) =>

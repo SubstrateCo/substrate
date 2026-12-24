@@ -12,6 +12,7 @@ import { realtimeKeys, recordHint } from "@substrate/contracts/realtime";
 
 import { permissionActorEntityId } from "../../../core/actors/access";
 import { workspacePeople } from "../../../core/actors/people";
+import { requireOpenAccess } from "../../../core/entities/archive";
 import { accessContainerOn } from "../../../core/entities/header";
 import { entities } from "../../../core/entities/schema";
 import { recordCreatedFrom } from "../../../core/links/repository";
@@ -46,7 +47,7 @@ export function libraryRepository(ctx: RepositoryContext) {
     and(eq(table.organizationId, org), eq(table.entityId, id));
 
   async function get(recordId: string): Promise<LibraryRecord> {
-    const { entity, level } = await ctx.requireAccess(recordId, "view", { type: types });
+    const { entity, container, level } = await ctx.requireAccess(recordId, "view", { type: types });
     const folder = entity.entityType === "file_folder";
     const detail = objectProjection(fileObject(org, folder ? "file_folder" : "file"), [
       "parentFolderId",
@@ -68,7 +69,7 @@ export function libraryRepository(ctx: RepositoryContext) {
       parentFolderId: row.parentFolderId,
       accessEntityId: entity.accessEntityId,
       level,
-      archived: !!entity.archivedAt,
+      archived: !!entity.archivedAt || !!container.archivedAt,
       contentType: row.contentType,
       size: row.size,
       file: folder ? null : { type: "file_record", recordId },
@@ -116,7 +117,7 @@ export function libraryRepository(ctx: RepositoryContext) {
     // LATERAL + LIMIT 1 keeps Postgres driving from entities_library_idx instead of flipping to
     // entity_grants -> entities (which would scan non-library children of shared containers).
     const access = db
-      .select({ level: grant.level })
+      .select({ level: grant.level, rootArchivedAt: container.archivedAt })
       .from(container)
       .innerJoin(
         grant,
@@ -137,7 +138,7 @@ export function libraryRepository(ctx: RepositoryContext) {
         parentFolderId: parentId,
         accessEntityId: entities.accessEntityId,
         level: access.level,
-        archived: sql<boolean>`${entities.archivedAt} IS NOT NULL`,
+        archived: sql<boolean>`${entities.archivedAt} IS NOT NULL OR ${access.rootArchivedAt} IS NOT NULL`,
         createdAt: entities.createdAt,
         updatedAt: entities.updatedAt,
       })
@@ -378,7 +379,6 @@ export function libraryRepository(ctx: RepositoryContext) {
           "edit",
           { type: types },
         );
-        if (sourceAccess!.level !== "owner") throw new AccessDeniedError();
         if (destinationAccess!.entity.entityType !== "file_folder") throw new AccessDeniedError();
         access = sourceAccess!;
         destination = destinationAccess!;
@@ -387,6 +387,8 @@ export function libraryRepository(ctx: RepositoryContext) {
           type: types,
         });
       }
+      requireOpenAccess(access);
+      if (destination) requireOpenAccess(destination);
       if (input.parentFolderId !== undefined) {
         const current = await repo.get(input.recordId);
         if (
@@ -396,13 +398,14 @@ export function libraryRepository(ctx: RepositoryContext) {
           throw new ConflictError("This item moved. Reload it before moving again.");
       }
       if (moving) {
+        const container = destination?.entity.accessEntityId ?? input.recordId;
+        const accessChanges = container !== access.entity.accessEntityId;
+        if (accessChanges && access.level !== "owner") throw new AccessDeniedError();
         const ids = await folderSubtreeIds(tx, input.recordId);
         if (input.parentFolderId && ids.includes(input.parentFolderId))
           throw new ValidationError(
             "A folder cannot be moved into itself or one of its descendants.",
           );
-        const container = destination?.entity.accessEntityId ?? input.recordId;
-        const accessChanges = container !== before.accessEntityId;
         if (accessChanges && !input.confirmAccessChange)
           throw new ValidationError(
             "Moving changes who can open this item and its contents. Set confirmAccessChange after the owner asks for this move.",

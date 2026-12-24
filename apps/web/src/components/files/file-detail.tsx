@@ -107,7 +107,7 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
   });
   const { canManageAccess: owner, canEdit } = entityCapabilities({
     level: record.level,
-    archived: false,
+    archived: record.archived,
   });
   const file = record.entityType === "file";
   const directAccess = record.accessEntityId === record.entityId;
@@ -117,7 +117,7 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
     await mutations.update.mutateAsync({
       requestId: crypto.randomUUID(),
       recordId: record.entityId,
-      confirmAccessChange: "parentFolderId" in change,
+      confirmAccessChange: owner && "parentFolderId" in change,
       ...change,
     });
     close();
@@ -139,21 +139,26 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
     <>
       <RecordDetailLayout
         name={record.name}
-        archived={false}
+        archived={record.archived}
         tools={{
           edit: canEdit ? { onEdit: () => open("rename"), disabled: false } : undefined,
-          menu: owner ? (
-            <RecordActionsMenu
-              triggerRef={menuTrigger}
-              tools={tools}
-              finalAction={{
-                label: "Delete",
-                icon: <Trash2 aria-hidden="true" />,
-                variant: "destructive",
-                onSelect: () => open("delete"),
-              }}
-            />
-          ) : undefined,
+          menu:
+            owner || (canEdit && !directAccess) ? (
+              <RecordActionsMenu
+                triggerRef={menuTrigger}
+                tools={tools}
+                finalAction={
+                  owner
+                    ? {
+                        label: "Delete",
+                        icon: <Trash2 aria-hidden="true" />,
+                        variant: "destructive",
+                        onSelect: () => open("delete"),
+                      }
+                    : null
+                }
+              />
+            ) : undefined,
         }}
         properties={
           <PropertyList>
@@ -270,21 +275,32 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
           onSave={(name) => save({ name })}
         />
       )}
-      {dialog === "move" && (
+      {dialog === "move" && canEdit && (
         <FormDialog
           title={`Move ${record.name}`}
           saveLabel="Move item"
-          description="Choose a destination, or leave it empty for My files. This item and its contents will use the destination’s access. Moving to the root makes it private to you."
+          description={
+            owner
+              ? "Choose a destination, or leave it empty for My files. This item and its contents will use the destination’s access. Moving to the root makes it private to you."
+              : "Choose a destination in the same top-level folder. Access stays the same."
+          }
+          disabled={!moveFolder && (!owner || directAccess)}
           pending={mutations.update.isPending}
           error={mutations.update.error}
           onClose={close}
-          onSubmit={() => void save({ parentFolderId: moveFolder || null }).catch(() => {})}
+          onSubmit={() => {
+            if (!moveFolder && (!owner || directAccess)) return;
+            void save({ parentFolderId: moveFolder || null }).catch(() => {});
+          }}
         >
           <RecordPicker
             kinds={["file_folder"]}
             label="Destination folder"
             editable
-            excludeIds={[record.entityId]}
+            accessRootId={owner ? undefined : record.accessEntityId}
+            excludeIds={
+              record.parentFolderId ? [record.entityId, record.parentFolderId] : [record.entityId]
+            }
             value={moveFolder}
             onChange={setMoveFolder}
           />
@@ -310,7 +326,7 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
       {dialog === "share" && (
         <ShareAccessSheet
           name={record.name}
-          idPrefix="file-access"
+          recordType={record.entityType}
           description="Choose who can open this item. Folder access also applies to all its contents."
           effect={(person, level) =>
             level

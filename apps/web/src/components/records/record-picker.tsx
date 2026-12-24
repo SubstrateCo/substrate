@@ -37,6 +37,7 @@ export function RecordPicker(
     kinds: readonly ContextEntityType[];
     label: string;
     excludeIds?: readonly string[];
+    accessRootId?: string;
     disabled?: boolean;
     editable?: boolean;
     children?: ReactNode;
@@ -77,6 +78,7 @@ export function RecordPicker(
     if (unavailable) clearUnavailable();
   }, [unavailable]);
   const options: RecordChoice[] = (search.pending ? [] : (state.data ?? [])).flatMap((hit) => {
+    if (props.accessRootId && (hit.location ?? hit.id) !== props.accessRootId) return [];
     const kind = kinds.find((candidate) => candidate === hit.kind);
     return kind && !props.excludeIds?.includes(hit.id)
       ? [{ id: hit.id, kind, title: hit.title, location: hit.location ?? null }]
@@ -111,7 +113,7 @@ export function RecordPicker(
   let status: ReactNode = null;
   if (loading) status = <Spinner aria-label={`Searching ${noun}`} />;
   else if (state.error) status = "Couldn’t search records.";
-  else if (options.length === 30) status = "First matches. Refine your search.";
+  else if (state.data?.length === 30) status = "First matches. Refine your search.";
   return (
     <Field>
       <FieldLabel htmlFor={id}>{props.label}</FieldLabel>
