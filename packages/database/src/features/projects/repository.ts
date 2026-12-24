@@ -660,12 +660,8 @@ export function projectRepository(context: RepositoryContext) {
     },
     async update(
       entityId: string,
-      input: { name: string; description: string; taskLabelChanges?: TaskLabelChanges },
+      input: { name?: string; description?: string; taskLabelChanges?: TaskLabelChanges },
     ) {
-      const fields = normalizeObjectPatch(definition, {
-        name: input.name,
-        description: input.description,
-      });
       return context.transaction(async (ctx) => {
         const access = input.taskLabelChanges
           ? await ctx.requireStructuralAccess(entityId, "edit", { type: "project" })
@@ -678,14 +674,17 @@ export function projectRepository(context: RepositoryContext) {
         const plan = prepareObjectPatch(
           definition,
           { name: before.name, description: before.description },
-          fields,
+          { name: input.name, description: input.description },
         );
         if (!plan.changes.length) return { ...before, taskLabels };
-        await ctx.db
-          .update(projects)
-          .set({ description: fields.description })
-          .where(projectWhere(entityId));
-        await ctx.updateHeader(entityId, { title: fields.name });
+        if (plan.partitions.has("project"))
+          await ctx.db
+            .update(projects)
+            .set({ description: plan.normalized.description })
+            .where(projectWhere(entityId));
+        if (plan.partitions.has("header"))
+          await ctx.updateHeader(entityId, { title: plan.normalized.name });
+        else await ctx.touch(entityId);
         ctx.effects.hint(workHint(scope.organizationId, entityId));
         await recordActivities(
           ctx,
@@ -699,7 +698,7 @@ export function projectRepository(context: RepositoryContext) {
               objectChanges: objectChanges(
                 definition,
                 { name: before.name, description: before.description },
-                plan.after,
+                plan.normalized,
               ),
               objectOnly: true,
             },
@@ -707,7 +706,7 @@ export function projectRepository(context: RepositoryContext) {
           [access],
           () => [],
         );
-        return { ...before, ...fields, taskLabels };
+        return { ...before, ...plan.normalized, taskLabels };
       });
     },
   };
