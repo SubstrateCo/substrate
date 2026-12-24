@@ -13,6 +13,7 @@ import { detectObjectChanges, normalizeObjectPatch } from "../changes";
 import { extendObject, objectField } from "../definition";
 import { scalarFieldBinding } from "../query";
 import { scalarColumn } from "../storage/columns";
+import { isWorkspaceObject, workspaceObjectTable } from "../storage/migrations/plan";
 import { objectExtensionValues } from "./schema";
 import { extensionReference, type ExtensionColumn } from "./types";
 import { sql } from "drizzle-orm";
@@ -107,12 +108,13 @@ export function extensionDefinition(
   if (schema.organizationId !== organizationId)
     throw new ValidationError("The extension schema belongs to a different organization.");
   const fields: Record<string, ObjectFields[string]> = {};
-  const local = schema.objectKey === "task" || schema.objectKey === "project";
-  const table = schema.objectKey === "task" ? "tasks" : "projects";
+  const table = isWorkspaceObject(schema.objectKey)
+    ? workspaceObjectTable(organizationId, schema.objectKey)
+    : undefined;
   for (const { owner, definition: field } of schema.fields) {
     const reference = field.type === "record";
-    const column = local && !reference && field.type !== "actor" ? scalarColumn(field) : undefined;
-    const physical = column ? sql`${sql.identifier(table)}.${column.name}` : undefined;
+    const column = table && !reference ? scalarColumn(field) : undefined;
+    const physical = column ? sql`${table}.${column.name}` : undefined;
     const cell = physical ?? sql`${objectExtensionValues.values}->${field.id}`;
     let operations: ObjectFields[string]["operations"] = ["read", "write", "filter", "sort"];
     if (reference) operations = ["read", "write"];
