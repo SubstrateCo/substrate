@@ -51,6 +51,14 @@ export function RecordEditor(props: EditorProps & EditorRecord) {
   return <ContactEditor {...props} />;
 }
 
+function changedFields<T extends Record<string, string | null>>(before: T, after: T) {
+  const changes: Partial<T> = {};
+  for (const key in after) {
+    if (before[key] !== after[key]) changes[key] = after[key];
+  }
+  return changes;
+}
+
 function CompanyEditor({
   record: opened,
   onSaved,
@@ -61,29 +69,35 @@ function CompanyEditor({
   const mutation = useCompanyMutation(organizationId);
   const [record] = useState(opened);
   const [requestId] = useState(() => crypto.randomUUID());
+  const defaultValues = {
+    name: record?.name ?? "",
+    website: record?.website ?? "",
+    domain: record?.domain ?? "",
+    summary: record?.summary ?? "",
+  };
   const form = useForm({
-    defaultValues: {
-      name: record?.name ?? "",
-      website: record?.website ?? "",
-      domain: record?.domain ?? "",
-      summary: record?.summary ?? "",
-    },
+    defaultValues,
     validationLogic,
     validators: { onDynamic: companyFormSchema },
     onSubmit: ({ value }) => {
-      const fields = { organizationId, ...toCompanyFields(value) };
-      if (!record && onCreate) return onCreate({ action: "createCompany", requestId, ...fields });
-      mutation.mutate(
-        record
-          ? { action: "updateCompany", entityId: record.entityId, ...fields }
-          : { action: "createCompany", requestId, ...fields },
-        {
-          onSuccess: (result) => {
-            onClose();
-            if ("entityId" in result) onSaved?.(result.entityId);
-          },
+      const fields = toCompanyFields(value);
+      const changes = changedFields(toCompanyFields(defaultValues), fields);
+      if (record && !Object.keys(changes).length) return onClose();
+      const input = record
+        ? {
+            action: "updateCompany" as const,
+            organizationId,
+            entityId: record.entityId,
+            ...changes,
+          }
+        : { action: "createCompany" as const, organizationId, requestId, ...fields };
+      if (input.action === "createCompany" && onCreate) return onCreate(input);
+      mutation.mutate(input, {
+        onSuccess: (result) => {
+          onClose();
+          if ("entityId" in result) onSaved?.(result.entityId);
         },
-      );
+      });
     },
   });
   return (
@@ -148,24 +162,30 @@ function ContactEditor({
   const { organizationId } = useWorkspaceScope();
   const mutation = useContactMutation(organizationId);
   const [record] = useState(opened);
+  const defaultValues = { name: record?.displayName ?? "", summary: record?.notes ?? "" };
   const form = useForm({
-    defaultValues: { name: record?.displayName ?? "", summary: record?.notes ?? "" },
+    defaultValues,
     validationLogic,
     validators: { onDynamic: contactFormSchema },
     onSubmit: ({ value }) => {
-      const fields = { organizationId, ...toContactFields(value) };
-      if (!record && onCreate) return onCreate({ action: "createContact", ...fields });
-      mutation.mutate(
-        record
-          ? { action: "updateContact", entityId: record.entityId, ...fields }
-          : { action: "createContact", ...fields },
-        {
-          onSuccess: (result) => {
-            onClose();
-            if ("entityId" in result) onSaved?.(result.entityId);
-          },
+      const fields = toContactFields(value);
+      const changes = changedFields(toContactFields(defaultValues), fields);
+      if (record && !Object.keys(changes).length) return onClose();
+      const input = record
+        ? {
+            action: "updateContact" as const,
+            organizationId,
+            entityId: record.entityId,
+            ...changes,
+          }
+        : { action: "createContact" as const, organizationId, ...fields };
+      if (input.action === "createContact" && onCreate) return onCreate(input);
+      mutation.mutate(input, {
+        onSuccess: (result) => {
+          onClose();
+          if ("entityId" in result) onSaved?.(result.entityId);
         },
-      );
+      });
     },
   });
   return (
