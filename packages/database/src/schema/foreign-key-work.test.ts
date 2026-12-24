@@ -1,6 +1,6 @@
 import { ownedAgent } from "../testing/agent-work/agents";
 import { setupDatabase } from "../testing/database/database";
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import type postgres from "postgres";
 
 const f = setupDatabase();
@@ -191,8 +191,7 @@ async function deleteReads(
  */
 async function spreadActors(organizations: number, perOrganization: number) {
   const sql = f.db.$client;
-  await sql`INSERT INTO organization (id, name, slug)
-    SELECT 'spread-' || g, 'Spread', 'spread-' || g FROM generate_series(1, ${organizations}) g`;
+  await spreadOrganizations(organizations);
   return sql<{ organization_id: string; entity_id: string }[]>`
     WITH person AS (
       INSERT INTO "user" (id, name, email)
@@ -209,6 +208,24 @@ async function spreadActors(organizations: number, perOrganization: number) {
     SELECT entity_id, organization_id, 'human', user_id FROM placed
     RETURNING organization_id, entity_id`;
 }
+
+// Each organization provisions tables and indexes. Release their DDL locks between batches.
+async function spreadOrganizations(count: number) {
+  for (let start = 1; start <= count; start += 20) {
+    await f.db.$client`INSERT INTO organization (id, name, slug)
+      SELECT 'spread-' || g, 'Spread', 'spread-' || g
+      FROM generate_series(${start}::int, ${Math.min(start + 19, count)}::int) g`;
+  }
+}
+
+afterEach(async () => {
+  // Release the same locks in batches before the ordinary single-transaction fixture reset.
+  for (;;) {
+    const removed = await f.db.$client`DELETE FROM workspace_schemas WHERE organization_id IN (
+      SELECT organization_id FROM workspace_schemas WHERE organization_id LIKE 'spread-%' LIMIT 20)`;
+    if (removed.count < 20) return;
+  }
+});
 
 /** Calls, endpoints, rings and attachments of 2,000 actors in 200 organizations: 5 of each. */
 async function actorWork() {
@@ -364,8 +381,7 @@ test("deleting an agent checks for its actor through an index, not a scan", asyn
   // 2,000 agents of Alice in 200 organizations, each with its actor. With few organizations a
   // skip scan of the actors' (organization, agent) key finds the actor cheaply; with many it
   // reads the table.
-  await sql`INSERT INTO organization (id, name, slug)
-    SELECT 'spread-' || g, 'Spread', 'spread-' || g FROM generate_series(1, 200) g`;
+  await spreadOrganizations(200);
   await sql`WITH agent AS (
       INSERT INTO user_agents (user_id, organization_id, name, instructions, avatar_code, harness)
       SELECT 'alice', 'spread-' || (g % 200 + 1), 'Agent ' || g, '', '100000', 'claude'
