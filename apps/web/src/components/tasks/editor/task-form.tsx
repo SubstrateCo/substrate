@@ -10,9 +10,10 @@ import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { TaskLabelPicker } from "../labels/task-labels";
 import { taskPriorityOptions, taskStatusOptions } from "../task-cues/task-options";
 import type { ProjectDetail, Task, TaskDraft } from "../types";
+import { useTaskFields } from "../use-task-fields";
 import { ConfiguredTaskFields } from "./configured-task-fields";
 import { TaskDiscussionPicker } from "./task-discussion-picker";
-import { changedTaskFields } from "./task-patch";
+import { changedTaskFields, newTaskFields } from "./task-patch";
 import { useConfiguredTaskDraft } from "./use-configured-task-draft";
 import { AttachFilesButton, AttachmentDraftList } from "@/components/attachments/attachment-picker";
 import { FileDropZone } from "@/components/attachments/file-drop-zone";
@@ -41,6 +42,7 @@ type DescribedTask = Task & Pick<TaskDraft, "description">;
 const validationLogic = revalidateLogic({ mode: "blur", modeAfterSubmission: "change" });
 const errorDescription =
   "Couldn’t save this task. Check its fields and make sure the assignee still has project access.";
+const unavailableDraft = new Error("A field you edited is unavailable. Your draft has been kept.");
 
 function useTaskForm({
   task,
@@ -126,7 +128,7 @@ function useTaskSave(onSaved: (id: string) => void) {
   };
 }
 
-function TaskTextFields({ form }: { form: TaskEditorForm }) {
+function TaskTextFields({ form, description }: { form: TaskEditorForm; description: boolean }) {
   const id = useId();
   return (
     <>
@@ -142,18 +144,20 @@ function TaskTextFields({ form }: { form: TaskEditorForm }) {
           />
         )}
       </form.Field>
-      <form.Field name="description">
-        {(field) => (
-          <FormTextField
-            field={field}
-            id={`${id}-description`}
-            label="Task description"
-            description="Supports Markdown."
-            multiline
-            maxLength={20000}
-          />
-        )}
-      </form.Field>
+      {description && (
+        <form.Field name="description">
+          {(field) => (
+            <FormTextField
+              field={field}
+              id={`${id}-description`}
+              label="Task description"
+              description="Supports Markdown."
+              multiline
+              maxLength={20000}
+            />
+          )}
+        </form.Field>
+      )}
     </>
   );
 }
@@ -179,9 +183,12 @@ export function TaskCreateForm({
 }) {
   const id = useId();
   const { organizationId, save, mutate } = useTaskSave(onSaved);
+  const [draftError, setDraftError] = useState<Error>();
   const configuration = useTaskConfiguration(organizationId, detail.project.entityId);
+  const { display, editable, fields: availability } = useTaskFields(detail.project.entityId);
   const configuredDraft = useConfiguredTaskDraft(
     configuration.data,
+    editable,
     initialStateId,
     initialVariantId,
   );
@@ -194,18 +201,22 @@ export function TaskCreateForm({
   const assignees = assignableActors(detail);
   const { form, submit, onKeyDown } = useTaskForm({
     assignees,
-    pending: pending || !attachmentsReady || !configuration.data,
+    pending: pending || !attachmentsReady || !configuration.data || !editable("title"),
     initialStatus,
     onSubmit: (draft) => {
       const configured = configuredDraft.write();
       if (!configured) return;
-      const { status, ...fields } = draft;
+      const fields = newTaskFields(draft, editable, configuredDraft.enabled);
+      if (!fields || (parentTaskEntityId && !display.parent)) {
+        setDraftError(unavailableDraft);
+        return;
+      }
+      setDraftError(undefined);
       mutate({
         action: "createTask",
         organizationId,
         projectEntityId: detail.project.entityId,
         ...fields,
-        status: configuredDraft.enabled ? undefined : status,
         ...configured,
         parentTaskEntityId,
         attachmentFileIds: uploads.fileIds,
@@ -216,16 +227,20 @@ export function TaskCreateForm({
     },
   });
   const parentTitle = detail.tasks.find((task) => task.entityId === parentTaskEntityId)?.title;
-  const creationPlace = parentTaskEntityId
-    ? `In ${detail.project.name}, under ${parentTitle ?? hiddenTaskInline}`
-    : `In ${detail.project.name}`;
+  const creationPlace = [
+    display.project && `In ${detail.project.name}`,
+    display.parent && parentTaskEntityId && `Under ${parentTitle ?? hiddenTaskInline}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const unavailable = availability.status === "error" || availability.status === "unavailable";
   return (
     <FormDialog
       onKeyDown={onKeyDown}
       pending={pending}
-      disabled={!attachmentsReady || !configuration.data}
-      error={save.error ?? configuration.error ?? configuredDraft.error}
-      errorDescription={errorDescription}
+      disabled={!attachmentsReady || !configuration.data || !editable("title")}
+      error={save.error ?? configuration.error ?? configuredDraft.error ?? draftError}
+      errorDescription={draftError?.message ?? configuredDraft.error?.message ?? errorDescription}
       onSubmit={submit}
       title={parentTaskEntityId ? "New subtask" : "New task"}
       description={<span title={creationPlace}>{creationPlace}</span>}
@@ -235,7 +250,8 @@ export function TaskCreateForm({
       onRestoreFocus={onRestoreFocus}
     >
       <div className="@container min-w-0 space-y-4">
-        <TaskTextFields form={form} />
+        {unavailable && <p role="alert">Task fields are unavailable. Your draft has been kept.</p>}
+        <TaskTextFields form={form} description={editable("description")} />
         {configuredDraft.enabled && configuration.data && (
           <ConfiguredTaskFields
             configuration={configuration.data}
@@ -249,7 +265,7 @@ export function TaskCreateForm({
           disabled={pending}
         />
         <div className="grid min-w-0 gap-4 @sm:grid-cols-2">
-          {!configuredDraft.enabled && (
+          {display.status && !configuredDraft.enabled && (
             <form.Field name="status">
               {(field) => (
                 <SelectField
@@ -263,73 +279,79 @@ export function TaskCreateForm({
               )}
             </form.Field>
           )}
-          <form.Field name="priority">
-            {(field) => (
-              <SelectField
-                label="Priority"
-                value={field.state.value}
-                onChange={(value) => changeField(field, value)}
-                onBlur={field.handleBlur}
-                errors={field.state.meta.errors}
-                options={taskPriorityOptions}
-              />
-            )}
-          </form.Field>
-          <form.Field name="assignee">
-            {(field) => {
-              const value = field.state.value === "unassigned" ? null : field.state.value;
-              const actor = detail.actors.find((candidate) => candidate.entityId === value);
-              return (
-                <div className="min-w-0">
-                  <LabeledField
-                    id={`${id}-assignee`}
-                    label="Assignee"
-                    invalid={field.state.meta.errors.length > 0}
-                    errors={field.state.meta.errors}
-                    renderControl={({ id: controlId, invalid, describedBy }) => (
-                      <ActorSelect
-                        value={value}
-                        actors={assignees}
-                        onChange={(next) => {
-                          field.handleChange(next ?? "unassigned");
-                          void field.validate("blur");
-                        }}
-                        trigger={
-                          <Button
-                            id={controlId}
-                            type="button"
-                            role="combobox"
-                            variant="field"
-                            onBlur={field.handleBlur}
-                            aria-invalid={invalid}
-                            aria-describedby={describedBy}
-                          />
-                        }
-                      >
-                        <ActorAvatar actor={actor && actorIdentity(actor)} size="xs" />
-                        <span className="min-w-0 flex-1 truncate text-left">
-                          {value
-                            ? (actor?.name ?? "Former member. Choose someone else.")
-                            : "Unassigned"}
-                        </span>
-                      </ActorSelect>
-                    )}
-                  />
-                </div>
-              );
-            }}
-          </form.Field>
-          <form.Field name="dueDate">
-            {(field) => (
-              <DateField
-                label="Due date"
-                value={field.state.value}
-                onChange={field.handleChange}
-                onBlur={field.handleBlur}
-                errors={field.state.meta.errors}
-              />
-            )}
-          </form.Field>
+          {editable("priority") && (
+            <form.Field name="priority">
+              {(field) => (
+                <SelectField
+                  label="Priority"
+                  value={field.state.value}
+                  onChange={(value) => changeField(field, value)}
+                  onBlur={field.handleBlur}
+                  errors={field.state.meta.errors}
+                  options={taskPriorityOptions}
+                />
+              )}
+            </form.Field>
+          )}
+          {display.assignee && (
+            <form.Field name="assignee">
+              {(field) => {
+                const value = field.state.value === "unassigned" ? null : field.state.value;
+                const actor = detail.actors.find((candidate) => candidate.entityId === value);
+                return (
+                  <div className="min-w-0">
+                    <LabeledField
+                      id={`${id}-assignee`}
+                      label="Assignee"
+                      invalid={field.state.meta.errors.length > 0}
+                      errors={field.state.meta.errors}
+                      renderControl={({ id: controlId, invalid, describedBy }) => (
+                        <ActorSelect
+                          value={value}
+                          actors={assignees}
+                          onChange={(next) => {
+                            field.handleChange(next ?? "unassigned");
+                            void field.validate("blur");
+                          }}
+                          trigger={
+                            <Button
+                              id={controlId}
+                              type="button"
+                              role="combobox"
+                              variant="field"
+                              onBlur={field.handleBlur}
+                              aria-invalid={invalid}
+                              aria-describedby={describedBy}
+                            />
+                          }
+                        >
+                          <ActorAvatar actor={actor && actorIdentity(actor)} size="xs" />
+                          <span className="min-w-0 flex-1 truncate text-left">
+                            {value
+                              ? (actor?.name ?? "Former member. Choose someone else.")
+                              : "Unassigned"}
+                          </span>
+                        </ActorSelect>
+                      )}
+                    />
+                  </div>
+                );
+              }}
+            </form.Field>
+          )}
+          {editable("dueDate") && (
+            <form.Field name="dueDate">
+              {(field) => (
+                <DateField
+                  label="Due date"
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  onBlur={field.handleBlur}
+                  errors={field.state.meta.errors}
+                />
+              )}
+            </form.Field>
+          )}
         </div>
         {!!detail.project.taskLabels.length && (
           <Field>
@@ -363,11 +385,13 @@ export function TaskCreateForm({
 }
 
 export function TaskEditForm({
+  editable,
   detail,
   task,
   onDone,
   onDirtyChange,
 }: {
+  editable: (id: string) => boolean;
   detail: Pick<ProjectDetail, "actors" | "project">;
   task: DescribedTask;
   onDone: () => void;
@@ -377,16 +401,27 @@ export function TaskEditForm({
   const { organizationId, save, mutate } = useTaskSave(onDone);
   const pending = save.isPending;
   const initial = useRef(task);
+  const [draftError, setDraftError] = useState<Error>();
   const { form, submit, onKeyDown } = useTaskForm({
     task,
     assignees: assignableActors(detail, task.assigneeActorEntityId),
     pending,
     onSubmit: (draft) => {
+      if (
+        !editable("title") ||
+        (!editable("description") && draft.description !== initial.current.description)
+      ) {
+        setDraftError(unavailableDraft);
+        return;
+      }
+      setDraftError(undefined);
       const changes = changedTaskFields(task, {
         ...task,
         title: draft.title === initial.current.title ? task.title : draft.title,
         description:
-          draft.description === initial.current.description ? task.description : draft.description,
+          !editable("description") || draft.description === initial.current.description
+            ? task.description
+            : draft.description,
       });
       if (!Object.keys(changes).length) {
         onDone();
@@ -416,8 +451,11 @@ export function TaskEditForm({
       }}
     >
       <fieldset disabled={pending} className="min-w-0 space-y-4">
-        <TaskTextFields form={form} />
-        <FormMessage error={save.error} errorDescription={errorDescription} />
+        <TaskTextFields form={form} description={editable("description")} />
+        <FormMessage
+          error={save.error ?? draftError}
+          errorDescription={draftError?.message ?? errorDescription}
+        />
       </fieldset>
       <div className="flex justify-end gap-2">
         <Button

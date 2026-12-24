@@ -111,7 +111,7 @@ export function TaskWorkflowProperty({ task, configuration, canEdit, pending, on
         value: state.id,
         label:
           required.length && state.id !== currentId
-            ? `${state.name} · Requires ${required.map((id) => configuration.fields.find((field) => field.id === id)?.name ?? id).join(", ")}`
+            ? `${state.name} · Requires ${required.map((id) => configuration.fields.find((field) => field.id === id)?.name ?? "an unavailable field").join(", ")}`
             : state.name,
         disabled: state.id !== currentId && (state.retired || required.length > 0),
       };

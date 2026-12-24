@@ -2,12 +2,32 @@ import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
 import { archiveFilter } from "../../core/entities/archive";
 import { objectProjection } from "../../core/objects/projection";
+import { readableJoinedEntity } from "../../core/permissions/visibility";
 import type { PermissionLevel, RepositoryContext } from "../../core/repository-context";
 import { projectObject, projectProjection } from "./object";
 import { projectHeader, projectHeaderOn } from "./record";
 import { workspaceProjects } from "./schema";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { SelectedFieldsFlat } from "drizzle-orm/pg-core";
+
+export function editableProject(ctx: RepositoryContext) {
+  return and(
+    eq(projectHeader.organizationId, ctx.scope.organizationId),
+    eq(projectHeader.entityType, "project"),
+    isNull(projectHeader.archivedAt),
+    readableJoinedEntity(ctx.scope, projectHeader, projectHeader, "edit", ["project"]),
+  );
+}
+
+export function taskDestinations(ctx: RepositoryContext) {
+  const projects = workspaceProjects(ctx.scope.organizationId);
+  return ctx.db
+    .select({ entityId: projects.entityId, name: projectHeader.title })
+    .from(projects)
+    .innerJoin(projectHeader, projectHeaderOn(projects))
+    .where(and(eq(projects.organizationId, ctx.scope.organizationId), editableProject(ctx)))
+    .orderBy(asc(projectHeader.title), asc(projects.entityId));
+}
 
 export async function queryProjects(
   ctx: RepositoryContext,

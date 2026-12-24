@@ -134,14 +134,12 @@ test("group menu reorder leaves Ungrouped last and delete failures keep confirma
   remove.mockRejectedValueOnce(new Error("Cannot delete"));
   const view = render(<Sidebar />);
   fireEvent.keyDown(view.getByRole("button", { name: "Options for Work" }), { key: "Enter" });
-  await act(async () => {});
-  fireEvent.click(view.getByRole("menuitem", { name: "Move down" }));
+  fireEvent.click(await view.findByRole("menuitem", { name: "Move down" }));
   expect(reorder).toHaveBeenCalledWith(["other", "work"]);
   fireEvent.keyDown(view.getByRole("button", { name: "Options for Work" }), { key: "Enter" });
-  await act(async () => {});
-  fireEvent.click(view.getByRole("menuitem", { name: "Delete group…" }));
-  await act(async () => {});
-  await act(async () => fireEvent.click(view.getByRole("button", { name: "Delete group" })));
+  fireEvent.click(await view.findByRole("menuitem", { name: "Delete group…" }));
+  const confirm = await view.findByRole("button", { name: "Delete group" });
+  await act(async () => fireEvent.click(confirm));
   expect(remove).toHaveBeenCalledWith("work");
   expect(view.getByRole("dialog", { name: "Delete “Work”?" })).toBeDefined();
   expect(view.getByRole("alert")).toBeDefined();
@@ -151,31 +149,23 @@ test("group menu reorder leaves Ungrouped last and delete failures keep confirma
 test("moving to a new group passes the record identity and rename saves the existing group", async () => {
   const view = render(<Sidebar />);
   fireEvent.keyDown(view.getByRole("button", { name: "More options for Alpha" }), { key: "Enter" });
-  await act(async () => {});
-  fireEvent.click(view.getByRole("menuitem", { name: "Move to new group…" }));
-  await act(async () => {});
-  await act(async () =>
-    fireEvent.change(view.getByRole("textbox", { name: "Group name" }), {
-      target: { value: "Launch" },
-    }),
-  );
+  fireEvent.click(await view.findByRole("menuitem", { name: "Move to new group…" }));
+  const newName = await view.findByRole("textbox", { name: "Group name" });
+  await act(async () => fireEvent.change(newName, { target: { value: "Launch" } }));
   await act(async () =>
     fireEvent.submit(view.getByRole("button", { name: "Create group" }).closest("form")!),
   );
   expect(create).toHaveBeenCalledWith("Launch", "alpha");
   expect(view.queryByRole("dialog")).toBeNull();
   fireEvent.keyDown(view.getByRole("button", { name: "Options for Work" }), { key: "Enter" });
-  await act(async () => {});
-  fireEvent.click(view.getByRole("menuitem", { name: "Rename group…" }));
-  await act(async () => {});
-  await act(async () =>
-    fireEvent.change(view.getByRole("textbox", { name: "Group name" }), {
-      target: { value: "Personal" },
-    }),
-  );
+  fireEvent.click(await view.findByRole("menuitem", { name: "Rename group…" }));
+  const existingName = await view.findByRole("textbox", { name: "Group name" });
+  expect(existingName).toHaveProperty("value", "Work");
+  await act(async () => fireEvent.change(existingName, { target: { value: "Personal" } }));
   await act(async () =>
     fireEvent.submit(view.getByRole("button", { name: "Save" }).closest("form")!),
   );
   expect(rename).toHaveBeenCalledWith("work", "Personal");
+  expect(view.queryByRole("dialog")).toBeNull();
   view.unmount();
 });

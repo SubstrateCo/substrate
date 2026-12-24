@@ -215,6 +215,17 @@ test("changes forward their record identifiers, which the client contract accept
   const viewer = await f.connect();
   await f.hub.publish({
     id: crypto.randomUUID(),
+    audience: realtimeKeys.organization("org"),
+    domain: "records",
+    availabilityObject: "contact",
+  });
+  expect(realtimeEvent.parse(viewer.events.pop())).toMatchObject({
+    domain: "records",
+    availabilityObject: "contact",
+    organizationId: "org",
+  });
+  await f.hub.publish({
+    id: crypto.randomUUID(),
     audience: realtimeKeys.conversation("conversation"),
     domain: "messaging",
     scope: "reactions",

@@ -1,11 +1,13 @@
 import { projectFormSchema } from "@substrate/contracts/tasks/forms";
+import type { ProjectAudience } from "@substrate/contracts/tasks/project-access";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import type { Project } from "../../types";
+import { ProjectAudienceField } from "./project-audience";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
@@ -15,8 +17,17 @@ import { PictureSettings } from "@/components/settings/profile/picture-settings"
 import { pictureMutationProps } from "@/components/upload/picture-mutation-props";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { usePictureMutations } from "@/queries/files/mutations";
+import { useFieldAvailability } from "@/queries/objects/availability";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 import { Archive } from "lucide-react";
+
+function projectChanges(project: Project, value: Pick<Project, "name" | "description">) {
+  const name = value.name.trim();
+  return {
+    ...(name !== project.name && { name }),
+    ...(value.description !== project.description && { description: value.description }),
+  };
+}
 
 export function ProjectForm({
   project,
@@ -29,33 +40,63 @@ export function ProjectForm({
   onClose?: () => void;
   onRestoreFocus?: () => void;
 }) {
-  const { organizationId } = useWorkspaceScope();
+  const { userId, organizationId } = useWorkspaceScope();
+  const fields = useFieldAvailability({ userId, organizationId, objectKey: "project" });
+  const editDescription = fields.status === "ready" && fields.supports("description", "write");
+  const editName = fields.status === "ready" && fields.supports("name", "write");
   const save = useTasksMutation(organizationId);
+  const [draftError, setDraftError] = useState<Error>();
+  const [audience, setAudience] = useState<ProjectAudience>("private");
   const pictureMutations = usePictureMutations({
     kind: "project",
     organizationId,
     projectEntityId: project?.entityId ?? "",
   });
   const id = useId();
+  const previous = useRef(project);
   const form = useForm({
     defaultValues: { name: project?.name ?? "", description: project?.description ?? "" },
     validationLogic: revalidateLogic({ mode: "blur", modeAfterSubmission: "change" }),
     validators: { onDynamic: projectFormSchema },
     onSubmit: ({ value }) => {
-      if (save.isPending) return;
+      if (save.isPending || !editName) return;
+      const changes = project ? projectChanges(project, value) : { name: value.name };
+      if (!editDescription && value.description !== (project?.description ?? "")) {
+        setDraftError(new Error("The description is unavailable. Your draft has been kept."));
+        return;
+      }
+      setDraftError(undefined);
+      if (project && !Object.keys(changes).length) return;
       save.mutate(
         project
           ? {
               action: "updateProject",
               organizationId,
               projectEntityId: project.entityId,
-              ...value,
+              ...changes,
             }
-          : { action: "createProject", organizationId, ...value },
+          : {
+              action: "createProject",
+              organizationId,
+              name: value.name,
+              audience,
+              ...(editDescription && { description: value.description }),
+            },
         { onSuccess: ({ id: savedId }) => onSaved?.(savedId) },
       );
     },
   });
+  // Refresh untouched fields without replacing a draft in the other field.
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = project;
+    if (!project || !before) return;
+    const edits = projectChanges(before, form.state.values);
+    for (const key of ["name", "description"] as const) {
+      if (project[key] !== before[key] && edits[key] === undefined)
+        form.setFieldValue(key, project[key], { dontUpdateMeta: true });
+    }
+  }, [form, project]);
   const nameField = (
     <form.Field name="name">
       {(field) => (
@@ -86,23 +127,28 @@ export function ProjectForm({
     </form.Field>
   );
   const submit = () => {
-    if (!save.isPending) return form.handleSubmit();
+    if (!save.isPending && editName) return form.handleSubmit();
   };
   if (!project) {
     return (
       onClose && (
         <FormDialog
+          disabled={!editName}
           pending={save.isPending}
-          error={save.error}
+          error={save.error ?? draftError}
           onSubmit={submit}
           title="New project"
-          description="Share this project to give people access to its tasks. Organization owners and admins need access too."
-          saveLabel="Create project"
+          description="Choose who can access this project. You can share with individuals later, but workspace access is fixed."
+          saveLabel={audience === "private" ? "Create project" : "Create and share with workspace"}
           onClose={onClose}
           onRestoreFocus={onRestoreFocus}
         >
           {nameField}
-          {descriptionField}
+          {fields.status !== "loading" && !editName && (
+            <p role="alert">Project fields are unavailable.</p>
+          )}
+          {editDescription && descriptionField}
+          <ProjectAudienceField value={audience} onChange={setAudience} />
         </FormDialog>
       )
     );
@@ -112,10 +158,11 @@ export function ProjectForm({
       {(values) => (
         <SettingsFormCard
           label="Project details"
-          dirty={values.name !== project.name || values.description !== project.description}
+          dirty={Object.keys(projectChanges(project, values)).length > 0}
           pending={save.isPending}
           error={
-            save.error && actionErrorMessage(save.error, "Couldn’t save this project. Try again.")
+            draftError?.message ??
+            (save.error && actionErrorMessage(save.error, "Couldn’t save this project. Try again."))
           }
           guardName="Project details"
           guardDescription="Your project details aren’t saved."
@@ -128,7 +175,10 @@ export function ProjectForm({
             );
           }}
           onSubmit={() => void submit()}
-          onDiscard={() => form.reset({ name: project.name, description: project.description })}
+          onDiscard={() => {
+            setDraftError(undefined);
+            form.reset({ name: project.name, description: project.description });
+          }}
         >
           <PictureSettings
             layout="row"
@@ -141,11 +191,16 @@ export function ProjectForm({
             {...pictureMutationProps(pictureMutations)}
           />
           <SettingsDetail title="Name" description="The name everyone with access sees.">
-            {nameField}
+            <fieldset disabled={!editName}>{nameField}</fieldset>
+            {fields.status !== "loading" && !editName && (
+              <p role="alert">Project fields are unavailable.</p>
+            )}
           </SettingsDetail>
-          <SettingsDetail title="Description">
-            <div className="max-h-64 overflow-y-auto overscroll-contain">{descriptionField}</div>
-          </SettingsDetail>
+          {editDescription && (
+            <SettingsDetail title="Description">
+              <div className="max-h-64 overflow-y-auto overscroll-contain">{descriptionField}</div>
+            </SettingsDetail>
+          )}
         </SettingsFormCard>
       )}
     </form.Subscribe>

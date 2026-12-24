@@ -5,7 +5,9 @@ import {
   configuredTaskGroups,
   missingTaskFields,
   quickCompletion,
+  taskForView,
   taskStateWrite,
+  taskTypeGroups,
   variantDefaults,
 } from "./task-runtime";
 import { expect, test } from "bun:test";
@@ -39,6 +41,30 @@ function fixture() {
   };
   return { configuration, lifecycle, variant, initial, completed, task };
 }
+
+test("a stale workflow cannot supply names or actions while the task remains visible", () => {
+  const { task, configuration, completed } = fixture();
+  const stale = taskForView(task, configuration.catalogRevision + 1);
+  expect(stale.variants).toBeUndefined();
+  expect(taskStateWrite(stale, completed.id)).toBeUndefined();
+  expect(
+    configuredTaskGroups(configuration, [stale]).find((group) => group.id === "unconfigured")
+      ?.tasks,
+  ).toEqual([stale]);
+  expect(
+    taskStateWrite(taskForView(task, configuration.catalogRevision), completed.id)?.stateId,
+  ).toBe(completed.id);
+});
+
+test("type groups retain tasks whose variant is absent from the current catalog", () => {
+  const { configuration, task } = fixture();
+  const other = { ...task, entityId: "other", variants: undefined };
+  const groups = taskTypeGroups(configuration, [task, other]);
+  expect(groups.map((group) => [group.name, group.tasks.map((item) => item.entityId)])).toEqual([
+    ["Task", ["task"]],
+    ["Other tasks", ["other"]],
+  ]);
+});
 
 test("configured task transitions use record versions and reject unavailable and retired states", () => {
   const { task, completed, lifecycle } = fixture();

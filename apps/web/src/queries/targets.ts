@@ -36,6 +36,8 @@ export interface QueryTarget {
   /** Narrows `inConversation` to rows of this thread or its root. */
   inThread?: string;
   withId?: string;
+  /** Skip one subfamily directly under the target prefix. */
+  exceptChild?: string;
   /** The record ID immediately after a related-context or activity prefix. */
   recordIds?: ReadonlySet<unknown>;
   linksTo?: string[];
@@ -164,6 +166,7 @@ export function queryTargetFilter(
     inConversation,
     inThread,
     withId,
+    exceptChild,
     recordIds,
     linksTo,
     discussesWork: work,
@@ -183,6 +186,7 @@ export function queryTargetFilter(
       (!withReactionMessage || showsReactionMessage(query, withReactionMessage)) &&
       (!inConversation || showsConversation(query, inConversation, inThread)) &&
       (!withId || query.queryKey.slice(filter.queryKey.length).includes(withId)) &&
+      (!exceptChild || query.queryKey[filter.queryKey.length] !== exceptChild) &&
       (!recordIds || recordIds.has(query.queryKey[filter.queryKey.length])) &&
       (!matchesLink || linksWork(query, matchesLink)) &&
       (!work || discussesWork(query, work.projectId, matchesTask)) &&

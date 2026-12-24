@@ -27,6 +27,7 @@ import {
   type InteractionRow,
   type InteractionSources,
 } from "../interaction-types";
+import { useInteractionFields } from "../use-interaction-fields";
 import { cartesianAxis, cartesianYScale, chartTheme, chartTooltipBase } from "./chart-theme";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
 import {
@@ -67,6 +68,7 @@ export function InteractionDashboard({
 }) {
   const [selectedDay, setSelectedDay] = useState<string>();
   const activity = useQuery(interactionActivityOptions(period));
+  const fields = useInteractionFields();
   return (
     <ResourceBoundary
       state={resourceState(activity)}
@@ -94,13 +96,19 @@ export function InteractionDashboard({
           {
             label: "Meetings & calls",
             value: summary.meetingsAndCalls,
-            hint: `${Math.floor(minutes / 60)}h ${minutes % 60}m with recorded duration`,
+            hint: fields.duration
+              ? `${Math.floor(minutes / 60)}h ${minutes % 60}m with recorded duration`
+              : undefined,
           },
-          {
-            label: "Published from messages",
-            value: summary.published,
-            hint: "Other records logged manually",
-          },
+          ...(fields.origin
+            ? [
+                {
+                  label: "Published from messages",
+                  value: summary.published,
+                  hint: "Other records logged manually",
+                },
+              ]
+            : []),
         ];
         const empty =
           period.loggedBy === "me" ? (
@@ -309,7 +317,11 @@ function InteractionDay({ period }: { period: InteractionPeriod }) {
     query.data?.items ?? [],
     apps.enabled("calendar"),
   );
-  const columns = useMemo(() => interactionColumns(sources), [sources]);
+  const { summary, origin, actor } = useInteractionFields();
+  const columns = useMemo(
+    () => interactionColumns(sources, summary, origin, actor),
+    [sources, summary, origin, actor],
+  );
   return (
     <ResourceBoundary
       state={resourceState(query)}
@@ -340,7 +352,12 @@ function InteractionDay({ period }: { period: InteractionPeriod }) {
 
 const column = createAppColumnHelper<InteractionRow>();
 
-const interactionColumns = (sources: InteractionSources) =>
+const interactionColumns = (
+  sources: InteractionSources,
+  summary: boolean,
+  origin: boolean,
+  actor: boolean,
+) =>
   column.columns([
     column.accessor("occurredAt", {
       header: "Time",
@@ -364,18 +381,19 @@ const interactionColumns = (sources: InteractionSources) =>
         </span>
       ),
     }),
-    column.accessor("summary", {
-      header: "Summary",
+    column.accessor((row) => (summary ? row.summary : "Interaction"), {
+      id: "summary",
+      header: summary ? "Summary" : "Interaction",
       meta: { width: "fill" },
-      cell: ({ row }) => (
+      cell: ({ row, getValue }) => (
         <div className="w-0 min-w-full">
           <InteractionRecordLink
             entityId={row.original.entityId}
             className={tableLink}
-            aria-label={`Open interaction: ${row.original.summary}`}
-            title={row.original.summary}
+            aria-label={`Open interaction: ${getValue()}`}
+            title={getValue()}
           >
-            {row.original.summary}
+            {getValue()}
           </InteractionRecordLink>
           <MeetingSourceLink source={sources[row.original.entityId]} className="flex" />
         </div>
@@ -395,27 +413,35 @@ const interactionColumns = (sources: InteractionSources) =>
         );
       },
     }),
-    column.accessor((row) => interactionOrigins[row.origin].short, {
-      id: "origin",
-      header: "Origin",
-      meta: { width: "fit", hideBelow: "@3xl" },
-      cell: ({ row }) => (
-        <span
-          className="block truncate text-muted-foreground"
-          title={interactionOrigins[row.original.origin].long}
-        >
-          {interactionOrigins[row.original.origin].short}
-        </span>
-      ),
-    }),
-    column.accessor((row) => row.actor.displayName, {
-      id: "loggedBy",
-      header: "Logged by",
-      meta: { width: "fit", hideBelow: "@4xl" },
-      cell: ({ getValue }) => (
-        <span className="block truncate text-muted-foreground" title={getValue()}>
-          {getValue()}
-        </span>
-      ),
-    }),
+    ...(origin
+      ? [
+          column.accessor((row) => interactionOrigins[row.origin].short, {
+            id: "origin",
+            header: "Origin",
+            meta: { width: "fit", hideBelow: "@3xl" },
+            cell: ({ row }) => (
+              <span
+                className="block truncate text-muted-foreground"
+                title={interactionOrigins[row.original.origin].long}
+              >
+                {interactionOrigins[row.original.origin].short}
+              </span>
+            ),
+          }),
+        ]
+      : []),
+    ...(actor
+      ? [
+          column.accessor((row) => row.actor.displayName, {
+            id: "loggedBy",
+            header: "Logged by",
+            meta: { width: "fit", hideBelow: "@4xl" },
+            cell: ({ getValue }) => (
+              <span className="block truncate text-muted-foreground" title={getValue()}>
+                {getValue()}
+              </span>
+            ),
+          }),
+        ]
+      : []),
   ]);

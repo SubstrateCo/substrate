@@ -1,5 +1,6 @@
 import { compatibilityPolicySchema } from "../compatibility.ts";
 import { messagingLimits } from "../messaging/input.ts";
+import { fieldAvailabilityObject } from "../objects/fields.ts";
 import { presenceClientMessage, presenceEvent } from "../presence/index.ts";
 import { entityTypes, type EntityType } from "../records/registry.ts";
 import type { RealtimeMethods } from "./ipc.ts";
@@ -131,6 +132,7 @@ export const realtimeDetail = {
   actorId: identifier.optional(),
   emoji: z.string().min(1).max(messagingLimits.emoji).optional(),
   projectId: identifier.optional(),
+  availabilityObject: fieldAvailabilityObject.optional(),
   taskIds: z.array(identifier).min(1).max(realtimeTaskLimit).optional(),
   taskAspects: z.array(z.enum(taskChangeAspects)).min(1).max(taskChangeAspects.length).optional(),
   entityType: z.enum(entityTypes).optional(),
@@ -168,6 +170,14 @@ export type RealtimeHint =
   | (Audience & { domain: "tasks"; scope?: never; taskAspects?: TaskChangeAspect[] } & WorkDetail)
   | (Audience & { domain: "context"; scope?: never; messageId?: string } & WorkDetail)
   | (Audience & { domain: "records"; scope?: never } & RecordDetail)
+  | (Audience & {
+      domain: "records";
+      scope?: never;
+      availabilityObject: z.infer<typeof fieldAvailabilityObject>;
+      entityId?: never;
+      aspects?: never;
+      projectId?: string;
+    })
   | (Audience & {
       domain: "agent-work";
       scope?: (typeof agentWorkScopes)[number];
@@ -314,7 +324,7 @@ export function recordHint(
   organizationId: string,
   record: { entityId: string; entityType: EntityType; accessEntityId?: string },
   aspects: RecordAspect[],
-): Extract<RealtimeHint, { domain: "records" }> {
+): Extract<RealtimeHint, RecordDetail> {
   return {
     audience: realtimeKeys.entity(organizationId, record.entityId),
     domain: "records",

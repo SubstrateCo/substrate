@@ -1,7 +1,7 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
 
-import { ValidationError } from "../../errors";
+import { ConflictError, ValidationError } from "../../errors";
 import { activeActorCondition } from "../actors/access";
 import { actors } from "../actors/schema";
 import { entities } from "../entities/schema";
@@ -13,7 +13,7 @@ import {
 } from "../repository-context";
 import { permissionLevel } from "./level";
 import { entityGrants } from "./schema";
-import { isMemberEdited } from "./visibility";
+import { entityAccessLevel, isMemberEdited } from "./visibility";
 import { and, eq, sql } from "drizzle-orm";
 
 /** The grants set on an access container. The caller authorizes the container. */
@@ -24,6 +24,31 @@ export function containerGrants(db: DatabaseExecutor, organizationId: string, en
     .where(
       and(eq(entityGrants.organizationId, organizationId), eq(entityGrants.entityId, entityId)),
     );
+}
+
+/** Preview the same access calculation with only this person's direct grant omitted. */
+export async function accessWithoutGrant(
+  ctx: RepositoryContext,
+  access: AuthorizedAccess<"owner">,
+  actorEntityId: string,
+) {
+  const { organizationId } = ctx.scope;
+  const entityId = access.entity.entityId;
+  const level = entityAccessLevel({ organizationId, actorEntityId }, entityId, {
+    withoutGrant: true,
+  });
+  const [grant] = await ctx.db
+    .select({ remainingLevel: sql<PermissionLevel | null>`${level}` })
+    .from(entityGrants)
+    .where(
+      and(
+        eq(entityGrants.organizationId, organizationId),
+        eq(entityGrants.entityId, entityId),
+        eq(entityGrants.actorEntityId, actorEntityId),
+      ),
+    );
+  if (!grant) throw new ConflictError("Direct access changed. Review access again.");
+  return grant.remainingLevel;
 }
 
 function requirePermissionLevel(level: PermissionLevel) {

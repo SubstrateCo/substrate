@@ -26,16 +26,19 @@ import { joinedActorName } from "../../core/actors/joined-profile";
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
+import { requireOpenAccess } from "../../core/entities/archive";
 import { entities } from "../../core/entities/schema";
+import { fieldActive, requireActiveFields } from "../../core/objects/availability";
 import { normalizeObjectPatch, prepareObjectPatch } from "../../core/objects/changes";
 import { objectChanges } from "../../core/objects/events";
 import { objectExtensionSchemas } from "../../core/objects/extensions/schema";
 import { objectProjection } from "../../core/objects/projection";
 import { member } from "../../core/organizations/schema";
+import { accessWithoutGrant } from "../../core/permissions/repository";
 import { entityGrants } from "../../core/permissions/schema";
 import { entityReaders } from "../../core/permissions/visibility";
 import { RepositoryContext, type PermissionLevel } from "../../core/repository-context";
-import { AccessDeniedError, ValidationError } from "../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { recordActivities, recordActivity } from "../activity/activity";
 import { messagingConversations } from "../messaging/schema";
 import { changeResourceAccess } from "../notifications/access-changes";
@@ -44,9 +47,9 @@ import { workHint } from "../realtime/routing";
 import { liveProjectTasks } from "../tasks/access";
 import { taskConfigurations } from "../tasks/configuration";
 import type { TaskConfigurationMetadata } from "../tasks/contracts";
-import { requireUnassignedProjectActor } from "../tasks/lifecycle/assignment";
+import { assignmentCounts, resolveRevokedAssignments } from "../tasks/lifecycle/assignment";
 import { namedTaskLinkRows, projectTaskLinkRows, toLinkView } from "../tasks/links";
-import { taskObject } from "../tasks/object";
+import { taskObject, taskScalars } from "../tasks/object";
 import { firstTaskExportPage } from "../tasks/queries/export-query";
 import { taskHeader, taskHeaderOn, type TaskRow } from "../tasks/record";
 import { workspaceTasks } from "../tasks/tasks.schema";
@@ -54,7 +57,7 @@ import { requireUnarchived } from "./archive";
 import { changeTaskLabels, initialTaskLabels } from "./labels";
 import { deleteArchivedProject, setProjectArchived } from "./lifecycle";
 import { projectObject, projectProjection } from "./object";
-import { queryProjects } from "./queries";
+import { queryProjects, taskDestinations } from "./queries";
 import { projectHeader, projectHeaderOn } from "./record";
 import { type projects, workspaceProjects } from "./schema";
 import {
@@ -257,16 +260,17 @@ export function projectRepository(context: RepositoryContext) {
    * A project task without its description, which loads with that task alone. The item leaves
    * out its project, which the reader names, and the optional fields it lacks.
    */
+  const { priority, dueDate } = taskScalars(scope.organizationId);
   const taskItem = sql<ProjectTaskItem>`(jsonb_build_object(${jsonObject({
     entityId: tasks.entityId,
     parentTaskEntityId: tasks.parentTaskEntityId,
     ...objectProjection(taskObject(scope.organizationId), [
       "title",
       "status",
-      "priority",
       "assigneeActorEntityId",
-      "dueDate",
     ]),
+    priority,
+    dueDate,
   })}) || jsonb_strip_nulls(jsonb_build_object(${jsonObject({
     labelIds: sql`case when cardinality(${tasks.labelIds}) > 0 then ${tasks.labelIds} end`,
     discussionConversationId: messagingConversations.id,
@@ -469,13 +473,40 @@ export function projectRepository(context: RepositoryContext) {
         await changeResourceAccess(ctx, access, { actorEntityId, level });
       });
     },
-    async revoke(entityId: string, actorEntityId: string) {
+    async previewRevocation(entityId: string, actorEntityId: string) {
+      const access = await context.requireAccess(entityId, "owner", { type: "project" });
+      requireOpenAccess(access);
+      const remainingLevel = await accessWithoutGrant(context, access, actorEntityId);
+      const counts = remainingLevel
+        ? { assignedTasks: 0, archivedTasks: 0 }
+        : await assignmentCounts(context, entityId, actorEntityId);
+      return { accessVersion: access.entity.accessVersion, remainingLevel, ...counts };
+    },
+    async revoke(
+      entityId: string,
+      actorEntityId: string,
+      options: {
+        expectedAccessVersion?: number;
+        expectedArchivedTasks?: number;
+        unassignTasks?: true;
+      } = {},
+    ) {
       return context.transaction(async (ctx) => {
         const access = await ctx.requireStructuralAccess(entityId, "owner", { type: "project" });
-        await requireUnarchived(ctx, [entityId]);
-        if (!access.entity.workspaceLevel)
-          await requireUnassignedProjectActor(ctx, entityId, actorEntityId);
-        await changeResourceAccess(ctx, access, { actorEntityId });
+        requireOpenAccess(access);
+        if (
+          (options.unassignTasks || options.expectedAccessVersion !== undefined) &&
+          options.expectedAccessVersion !== access.entity.accessVersion
+        )
+          throw new ConflictError("Project access or assignments changed. Review access again.");
+        const removed = await changeResourceAccess(ctx, access, { actorEntityId });
+        if (!removed || (await ctx.actorCanAccess(actorEntityId, entityId, "view"))) return;
+        await resolveRevokedAssignments(
+          ctx,
+          entityId,
+          actorEntityId,
+          options.unassignTasks === true ? (options.expectedArchivedTasks ?? 0) : undefined,
+        );
       });
     },
     async getPicture(entityId: string, minimum: ReadWriteLevel = "view") {
@@ -647,7 +678,7 @@ export function projectRepository(context: RepositoryContext) {
           title: name,
           workspaceLevel: projectWorkspaceLevel[audience],
         });
-        const [project] = await tx
+        const [inserted] = await tx
           .insert(projects)
           .values({
             entityId: entity.entityId,
@@ -660,15 +691,24 @@ export function projectRepository(context: RepositoryContext) {
             organizationId: projects.organizationId,
             entityType: projects.entityType,
             description: projects.description,
+            writable:
+              input.description === undefined
+                ? sql`true`
+                : fieldActive(scope.organizationId, "project", "description"),
             image: projects.image,
             taskLabels: projects.taskLabels,
           });
+        const { writable, ...project } = inserted!;
+        if (!writable) throw new ConflictError("The project description is retired.");
         await recordActivity(ctx, { entityId: entity.entityId, action: "created" }, entity);
         ctx.effects.hint(workHint(scope.organizationId, entity.entityId));
-        return { ...project!, name, audience, archivedAt: null, archivedByActorEntityId: null };
+        return { ...project, name, audience, archivedAt: null, archivedByActorEntityId: null };
       });
     },
     /** Active projects unless `archived` asks for archived ones or all. */
+    async taskDestinations() {
+      return taskDestinations(context);
+    },
     async list(archived: RecordArchiveState = "active") {
       return queryProjects(context, {}, archived);
     },
@@ -690,12 +730,22 @@ export function projectRepository(context: RepositoryContext) {
           { name: before.name, description: before.description },
           { name: input.name, description: input.description },
         );
-        if (!plan.changes.length) return { ...before, taskLabels };
-        if (plan.partitions.has("project"))
-          await ctx.db
+        if (plan.partitions.has("project")) {
+          const [updated] = await ctx.db
             .update(projects)
             .set({ description: plan.normalized.description })
-            .where(projectWhere(entityId));
+            .where(
+              and(
+                projectWhere(entityId),
+                fieldActive(scope.organizationId, "project", "description"),
+              ),
+            )
+            .returning({ id: projects.entityId });
+          if (!updated) throw new ConflictError("The project description is unavailable.");
+        } else if (input.description !== undefined) {
+          await requireActiveFields(ctx, "project", { description: input.description });
+        }
+        if (!plan.changes.length) return { ...before, taskLabels };
         if (plan.partitions.has("header"))
           await ctx.updateHeader(entityId, { title: plan.normalized.name });
         else await ctx.touch(entityId);

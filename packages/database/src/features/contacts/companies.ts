@@ -14,13 +14,15 @@ import {
 import { workspaceContacts } from "../../core/contacts/workspace";
 import { archiveFilter, requireUnarchived, setArchived } from "../../core/entities/archive";
 import { normalizeObjectPatch, prepareObjectPatch, readObjectValues } from "../../core/objects";
+import { fieldActive, requireActiveFields } from "../../core/objects/availability";
 import { objectChanges } from "../../core/objects/events";
 import { pageSize, type RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { containsText } from "../../core/search/matching";
+import { ConflictError } from "../../errors";
 import { recordActivity } from "../activity/activity";
 import { companyPageWhere, readAuthorizedCompany } from "./company-queries";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 type CompanyInput = z.input<typeof companyFields>;
@@ -73,6 +75,8 @@ export function companiesRepository(context: RepositoryContext) {
         .limit(pageSize(options.limit));
     },
     async createCompany(input: CompanyInput & { requestId?: string }): Promise<CompanyRow> {
+      // Capture explicit clears before parsing fills in defaults for omitted fields.
+      const supplied = { website: input.website, domain: input.domain, summary: input.summary };
       const parsed = parseInput(companyFields, input);
       const value = { ...parsed, ...normalizeObjectPatch(definition, parsed) };
       if (input.requestId !== undefined) parseInput(z.uuid(), input.requestId);
@@ -83,12 +87,13 @@ export function companiesRepository(context: RepositoryContext) {
           : null;
         if (previous) {
           const access = await ctx.requireAccess(previous, "view", { type: "company" });
+          await requireActiveFields(ctx, "company", supplied);
           changed(ctx, previous);
           return readAuthorizedCompany(ctx, access);
         }
         const { name, ...fields } = value;
         const entity = await ctx.createEntity("company", { title: name });
-        const [row] = await ctx.db
+        const [inserted] = await ctx.db
           .insert(companies)
           .values({
             ...fields,
@@ -103,11 +108,19 @@ export function companiesRepository(context: RepositoryContext) {
             website: companies.website,
             domain: companies.domain,
             summary: companies.summary,
+            writable:
+              and(
+                ...Object.entries(supplied).map(([id, field]) =>
+                  field === undefined ? undefined : fieldActive(org, "company", id),
+                ),
+              ) ?? sql`true`,
           });
+        const { writable, ...row } = inserted!;
+        if (!writable) throw new ConflictError("A company field was retired. Reload the record.");
         changed(ctx, entity.entityId);
         await recordActivity(ctx, { entityId: entity.entityId, action: "created" }, entity);
         if (input.requestId) await recordRequest(ctx, "company", input.requestId, entity.entityId);
-        return { ...row!, name, archivedAt: null };
+        return { ...row, name, archivedAt: null };
       });
     },
     async updateCompany(id: string, input: Partial<CompanyInput>): Promise<CompanyRow> {
@@ -121,6 +134,7 @@ export function companiesRepository(context: RepositoryContext) {
       return context.transaction(async (ctx) => {
         const access = await ctx.requireAccess(id, "edit", { type: "company" });
         requireUnarchived(access.entity, "Restore the company first.");
+        await requireActiveFields(ctx, "company", value);
         const previous = await readAuthorizedCompany(ctx, access);
         const before = readObjectValues(definition, previous);
         const plan = prepareObjectPatch(definition, before, value);
@@ -135,10 +149,16 @@ export function companiesRepository(context: RepositoryContext) {
         else await ctx.touch(id);
         if (fields) {
           // SAFETY: Only normalized, code-bound company columns enter the domain partition.
-          await ctx.db
+          const patch = fields as Partial<typeof companies.$inferInsert>;
+          const [updated] = await ctx.db
             .update(companies)
-            .set(fields as Partial<typeof companies.$inferInsert>)
-            .where(target(id));
+            .set(patch)
+            .where(
+              and(target(id), ...Object.keys(fields).map((id) => fieldActive(org, "company", id))),
+            )
+            .returning({ entityId: companies.entityId });
+          if (!updated)
+            throw new ConflictError("Company fields changed. Reload the record and try again.");
         }
         changed(ctx, id);
         await recordActivity(

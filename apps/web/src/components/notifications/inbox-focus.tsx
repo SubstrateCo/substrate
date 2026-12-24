@@ -25,6 +25,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { PageBody } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { RecordSection } from "@/components/layout/record-section";
+import { useTaskPreviewFields } from "@/components/tasks/task-preview-fields";
 import { DueDate } from "@/components/time/due-date";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,7 @@ import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { attentionAgent, type AttentionEntry } from "@/lib/agent-work/attention/inbox";
 import { agentLink, messageLink, recordLink } from "@/lib/navigation/record-links";
+import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { cn } from "cn";
 import {
   ArrowLeft,
@@ -118,6 +120,8 @@ export function InboxFocus({
   onRetry,
 }: FocusProps) {
   const { organizationId } = useWorkspaceScope();
+  const display = useTaskPreviewFields();
+  const records = display.dueDate ? work : work.toSorted((a, b) => a.title.localeCompare(b.title));
   const decisions = entries.length + routines.length + accessRequests.length;
   const empty = !decisions && !messages.length && !work.length && !invitations.length;
   const row = (item: FocusItem, Icon: LucideIcon, subject: string, context: ReactNode) => {
@@ -200,7 +204,7 @@ export function InboxFocus({
         ))}
       </FocusSection>
       <FocusSection
-        title="Due & overdue"
+        title={display.dueDate ? "Due & overdue" : "Tasks"}
         count={work.length}
         listLabel="Work needing attention"
         actions={
@@ -211,20 +215,22 @@ export function InboxFocus({
           </Button>
         }
       >
-        {work.map((record) =>
+        {records.map((record) =>
           row(
             { kind: "work", work: record },
             ListTodo,
             record.title,
             <>
-              {record.context} ·{" "}
-              {record.dueDate === today ? (
-                "Due today"
-              ) : (
-                <>
-                  Overdue · <DueDate value={record.dueDate} />
-                </>
-              )}
+              {display.project && record.context}
+              {display.project && display.dueDate && " · "}
+              {display.dueDate &&
+                (record.dueDate === today ? (
+                  "Due today"
+                ) : (
+                  <>
+                    Overdue · <DueDate value={record.dueDate} />
+                  </>
+                ))}
             </>,
           ),
         )}
@@ -244,10 +250,28 @@ export function InboxFocus({
   );
 }
 
+function FocusCompletion({ work, onCompleted }: { work: FocusWork; onCompleted: () => void }) {
+  const { organizationId } = useWorkspaceScope();
+  const complete = useTaskUpdate(organizationId, work.location, {
+    errorMessage: "Couldn’t complete the task.",
+  });
+  if (!work.completion) return null;
+  const patch = { taskEntityId: work.entityId, ...work.completion };
+  return (
+    <PendingButton
+      size="sm"
+      pending={complete.isPending}
+      onClick={() => complete.mutate(patch, { onSuccess: onCompleted })}
+    >
+      <Check aria-hidden="true" />
+      Complete
+    </PendingButton>
+  );
+}
+
 type FocusDetailProps = {
   item: FocusItem;
-  completing: boolean;
-  onComplete: (work: FocusWork) => void;
+  onCompleted?: () => void;
   onBack: () => void;
   decidingAccess?: boolean;
   onAccessDecision?: (id: string, decision: AccessDecision) => void;
@@ -257,13 +281,13 @@ type DetailSpec = { title?: string; label: string; context?: ReactNode; body: Re
 
 export function FocusDetail({
   item,
-  completing,
-  onComplete,
+  onCompleted,
   onBack,
   decidingAccess,
   onAccessDecision,
 }: FocusDetailProps) {
   const { organizationId } = useWorkspaceScope();
+  const display = useTaskPreviewFields();
   let spec: DetailSpec;
   if (item.kind === "access") {
     const { request } = item;
@@ -302,18 +326,19 @@ export function FocusDetail({
     const { work } = item;
     spec = {
       title: work.title,
-      label: "Assigned to you",
-      context: work.context,
+      label: display.assignee ? "Assigned to you" : "Task",
+      context: display.project && work.context,
       body: (
         <>
-          <p className="text-sm text-muted-foreground">
-            Due <DueDate value={work.dueDate} />
-          </p>
+          {display.dueDate && (
+            <p className="text-sm text-muted-foreground">
+              Due <DueDate value={work.dueDate} />
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
-            <PendingButton size="sm" pending={completing} onClick={() => onComplete(work)}>
-              <Check aria-hidden="true" />
-              Complete
-            </PendingButton>
+            {display.status && onCompleted && (
+              <FocusCompletion work={work} onCompleted={onCompleted} />
+            )}
             <InboxLinkButton
               link={recordLink(organizationId, {
                 entityType: work.entityType,

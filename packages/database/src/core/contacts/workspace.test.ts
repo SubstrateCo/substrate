@@ -3,15 +3,24 @@ import { companyProjections, contactProjections } from "./objects";
 import { workspaceContacts } from "./workspace";
 import { expect, test } from "bun:test";
 import { getTableUniqueName } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 
 test("contact and company projections keep shared titles and select local profile data", () => {
   const schema = workspaceSchemaName({ organizationId: "org" });
   const contact = contactProjections("org");
   const company = companyProjections("org");
-  expect(getTableUniqueName(contact.full.notes.table)).toBe(`${schema}.contacts`);
+  const dialect = new PgDialect();
+  expect(dialect.sqlToQuery(contact.full.notes).sql).toContain(`"${schema}"."contacts"."notes"`);
   expect(getTableUniqueName(contact.picker.entityId.table)).toBe(`${schema}.contacts`);
-  expect(getTableUniqueName(company.full.summary.table)).toBe(`${schema}.companies`);
-  expect(getTableUniqueName(company.picker.domain.table)).toBe(`${schema}.companies`);
+  expect(dialect.sqlToQuery(company.full.summary).sql).toContain(
+    `"${schema}"."companies"."summary"`,
+  );
+  expect(dialect.sqlToQuery(company.full.website).sql).toContain(
+    `"${schema}"."companies"."website"`,
+  );
+  expect(dialect.sqlToQuery(company.picker.domain).sql).toContain(
+    `"${schema}"."companies"."domain"`,
+  );
   expect(getTableUniqueName(contact.full.displayName.table)).toBe("public.contact_header");
   expect(getTableUniqueName(company.full.name.table)).toBe("public.company_header");
 });

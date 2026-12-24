@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 
 import { singularLabels, type ContactKind } from "../record-kinds";
+import { useRecordFields } from "../use-record-fields";
 import {
   AppTable,
   createAppColumnHelper,
@@ -21,7 +22,7 @@ export type ContactListRow = {
 
 const column = createAppColumnHelper<ContactListRow>();
 
-function recordColumns(kind: ContactKind, organizationId: string) {
+function recordColumns(kind: ContactKind, organizationId: string, showDetail: boolean) {
   return column.columns([
     column.accessor("name", {
       header: "Name",
@@ -37,13 +38,17 @@ function recordColumns(kind: ContactKind, organizationId: string) {
         </IntentLink>
       ),
     }),
-    column.accessor((row) => row.description ?? "", {
-      id: "detail",
-      header: { companies: "Domain", contacts: "Notes" }[kind],
-      cell: ({ getValue }) => (
-        <span className="block max-w-80 truncate text-muted-foreground">{getValue()}</span>
-      ),
-    }),
+    ...(showDetail
+      ? [
+          column.accessor((row) => row.description ?? "", {
+            id: "detail",
+            header: { companies: "Domain", contacts: "Notes" }[kind],
+            cell: ({ getValue }) => (
+              <span className="block max-w-80 truncate text-muted-foreground">{getValue()}</span>
+            ),
+          }),
+        ]
+      : []),
   ]);
 }
 
@@ -65,7 +70,12 @@ export function RecordList({
   onCreate?: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const columns = useMemo(() => recordColumns(kind, organizationId), [kind, organizationId]);
+  const fields = useRecordFields(singularLabels[kind]);
+  const showDetail = fields.read(kind === "contacts" ? "notes" : "domain");
+  const columns = useMemo(
+    () => recordColumns(kind, organizationId, showDetail),
+    [kind, organizationId, showDetail],
+  );
   return (
     <AppTable
       name={kind}
@@ -99,7 +109,7 @@ export function RecordList({
             >
               {row.name}
             </IntentLink>
-            {detail && (
+            {showDetail && detail && (
               <p className="text-sm wrap-anywhere text-muted-foreground">{detail}</p>
             )}
           </div>

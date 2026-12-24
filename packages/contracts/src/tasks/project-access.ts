@@ -1,5 +1,5 @@
-import type { PermissionLevel, ReadWriteLevel } from "../access/levels";
-import type { ActorType } from "../records/registry";
+import type { PermissionLevel, ReadWriteLevel } from "../access/levels.ts";
+import type { ActorType } from "../records/registry.ts";
 
 export const projectAudiences = ["private", "workspace_view", "workspace_edit"] as const;
 export type ProjectAudience = (typeof projectAudiences)[number];

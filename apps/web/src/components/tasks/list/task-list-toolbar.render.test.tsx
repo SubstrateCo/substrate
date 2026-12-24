@@ -8,6 +8,7 @@ import {
   RouterContextProvider,
 } from "@tanstack/react-router";
 
+import { taskDisplayFields } from "../task-fields";
 import { defaultTaskFilters } from "./task-filters";
 import { appProviders } from "@/components/test-support";
 import { fireEvent, render } from "@testing-library/react";
@@ -34,11 +35,12 @@ test("configured task filters share one Filter popover with all native filter ch
     routeTree: createRootRoute(),
     history: createMemoryHistory({ initialEntries: ["/tasks"] }),
   });
-  const view = render(
+  const tree = (display: ReturnType<typeof taskDisplayFields>) => (
     <Providers>
       <RouterContextProvider router={router}>
         <WorkspaceScopeContext value={{ organizationId: "org", userId: "user" }}>
           <ConfiguredTaskList
+            display={display}
             configuration={configuration}
             detail={{
               project: { entityId: projectId, name: "Project", description: "", taskLabels: [] },
@@ -56,12 +58,17 @@ test("configured task filters share one Filter popover with all native filter ch
           />
         </WorkspaceScopeContext>
       </RouterContextProvider>
-    </Providers>,
+    </Providers>
   );
+  const view = render(tree(taskDisplayFields(() => true)));
   expect(view.getAllByRole("button", { name: "Filter" })).toHaveLength(1);
   fireEvent.click(view.getByRole("button", { name: "Filter" }));
   for (const name of ["Scope", "Labels", "Assignee", "Type", "Status"])
     expect(await view.findByRole("option", { name })).toBeDefined();
+  view.rerender(tree(taskDisplayFields(() => false)));
+  expect(view.getByRole("option", { name: "Type" })).toBeDefined();
+  for (const name of ["Scope", "Assignee", "Status"])
+    expect(view.queryByRole("option", { name })).toBeNull();
   view.unmount();
 });
 

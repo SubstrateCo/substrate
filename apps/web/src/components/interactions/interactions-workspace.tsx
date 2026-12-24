@@ -29,6 +29,7 @@ import type { InteractionProfileTab, InteractionSection } from "./interaction-ty
 import { InteractionTimeline } from "./timeline/interaction-timeline";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { LoadingState } from "@/components/feedback/states/loading-state";
 import { FilterBar } from "@/components/filters";
 import { PageSection, PageToolbar, PageView } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
@@ -68,12 +69,14 @@ export function InteractionsWorkspace({
   tab?: InteractionProfileTab;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const { push } = useInteractionSearch();
+  const { push, fields } = useInteractionSearch();
   const dismiss = usePanelReturn();
   const calendarFields = useSourceCalendarField();
   const [creating, setCreating] = useState(false);
   const askAgent = useAgentAction();
-  const activeDays = section === "dashboard" && days === "all" ? "30" : days;
+  const dashboard = section === "dashboard" && fields.when && fields.kind;
+  const selectedDays = fields.when ? days : "all";
+  const activeDays = dashboard && selectedDays === "all" ? "30" : selectedDays;
   const showsProfile = Boolean(profileId && (section === "person" || section === "company"));
   const createInteraction = () => {
     let prompt = newInteractionPrompt();
@@ -89,7 +92,7 @@ export function InteractionsWorkspace({
       );
     askAgent(prompt, () => setCreating(true));
   };
-  const createButton = (
+  const createButton = fields.create && (
     <Button size="sm" onClick={createInteraction}>
       <Plus aria-hidden />
       New interaction
@@ -101,17 +104,27 @@ export function InteractionsWorkspace({
   );
   const sourcePeriod = { ...period, ...sourceCalendars };
   const filter = { ...sourcePeriod, allTime: activeDays === "all" ? ("true" as const) : undefined };
-  const mine = loggedBy === "me" ? ("me" as const) : undefined;
+  const mine = fields.actor && loggedBy === "me" ? ("me" as const) : undefined;
   let content;
-  if (section === "dashboard") {
-    const current = { days: activeDays, loggedBy, sourceCalendars };
+  if (fields.loading) {
+    content = <LoadingState label="Loading interactions" rows={5} />;
+  } else if (dashboard) {
+    const current = {
+      days: activeDays,
+      loggedBy: fields.actor ? loggedBy : undefined,
+      sourceCalendars,
+    };
     content = (
       <PageSection>
         <PageToolbar
           filters={
             <FilterBar
               aria-label="Dashboard filters"
-              fields={[periodField({ allTime: false }), loggedByField, ...calendarFields]}
+              fields={[
+                periodField({ allTime: false }),
+                ...(fields.actor ? [loggedByField] : []),
+                ...calendarFields,
+              ]}
               value={interactionFilterValue(current)}
               onValueChange={(value) => {
                 const next = interactionFiltersFrom(value, current);
@@ -136,7 +149,7 @@ export function InteractionsWorkspace({
         />
       </PageSection>
     );
-  } else if (section === "timeline") {
+  } else if (section === "timeline" || section === "dashboard") {
     content = <InteractionTimeline period={{ ...filter, loggedBy: mine }} loggedBy={loggedBy} />;
   } else if (section === "people" || section === "companies") {
     content = <InteractionDirectory key={section} period={filter} type={section} />;

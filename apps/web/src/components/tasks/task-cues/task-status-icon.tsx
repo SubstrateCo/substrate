@@ -1,8 +1,11 @@
+import { taskStatusValues } from "@substrate/contracts/tasks";
+
 import type { Task } from "../types";
 import { cn } from "cn";
 import { Circle, Eye, CircleCheck, CircleDot, CircleX } from "lucide-react";
 
 export function TaskStatusIcon({ status }: { status: Task["status"] }) {
+  if (!taskStatusValues.includes(status)) return null;
   const Icon = {
     not_started: Circle,
     in_progress: CircleDot,

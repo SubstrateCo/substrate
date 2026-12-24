@@ -10,6 +10,7 @@ import { PersonCardTarget } from "@/components/messaging/people/person-card";
 import { useHasPersonCard } from "@/components/messaging/people/person-card-context";
 import { entityKinds } from "@/components/records/entity-kinds";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
+import { useTaskPreviewFields } from "@/components/tasks/task-preview-fields";
 import { Spinner } from "@/components/ui/spinner";
 import { plainReferenceText, referenceKey } from "@/lib/messaging/reference-token";
 import type { RecordLink } from "@/lib/navigation/record-links";
@@ -39,6 +40,7 @@ export function EntityReference({
   loading?: boolean;
 }) {
   const hasPersonCard = useHasPersonCard();
+  const display = useTaskPreviewFields();
   if (!reference) {
     if (loading)
       return (
@@ -57,7 +59,8 @@ export function EntityReference({
     );
   }
   const label = plainReferenceText(reference.label);
-  const { status, link } = reference;
+  const { link } = reference;
+  const status = display.status ? reference.status : undefined;
   const Icon = reference.kind === "person" ? AtSign : entityKinds[reference.kind].icon;
   const content = status ? (
     <>

@@ -10,6 +10,8 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
+import { contactAddressText } from "./contact-address";
+import { useRecordFields } from "./records/use-record-fields";
 import type { getContact } from "@/api/contacts/requests";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { formText } from "@/components/auth/form-values";
@@ -27,6 +29,7 @@ import { newInteractionPrompt } from "@/components/interactions/editor/interacti
 import { PublishInteraction } from "@/components/interactions/editor/publish-interaction";
 import { RecordOverlayLink } from "@/components/interactions/interaction-link";
 import { InteractionHistory } from "@/components/interactions/timeline/interaction-history";
+import { useInteractionFields } from "@/components/interactions/use-interaction-fields";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { Property, recordRows } from "@/components/layout/record-section";
 import { DomainLink } from "@/components/links/domain-link";
@@ -47,6 +50,8 @@ type Identifier = Awaited<ReturnType<typeof getContact>>["identifiers"][number];
 export function ContactDetail({ entityId }: { entityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(contactOptions(organizationId, entityId));
+  const { read } = useRecordFields("contact");
+  const interactions = useInteractionFields();
   const askAgent = useAgentAction();
   const history = useQuery({
     ...interactionsOptions(organizationId, entityId),
@@ -68,12 +73,21 @@ export function ContactDetail({ entityId }: { entityId: string }) {
   const contact = { contactEntityId: entityId, name: profile.displayName };
   const primary =
     affiliations.find(({ affiliation }) => affiliation.isPrimary) ?? affiliations.at(0);
+  const addresses = data.addresses
+    .map((address) => ({
+      id: address.id,
+      label: address.label || "Address",
+      text: contactAddressText(address),
+    }))
+    .filter((address) => address.text);
   return (
     <>
       <RecordDetail
         {...detail}
         editor={{ kind: "contacts", record: profile }}
-        discussionActions={canEdit && <PublishInteraction contact={contact} />}
+        discussionActions={
+          canEdit && <PublishInteraction contact={contact} available={interactions.create} />
+        }
         name={profile.displayName}
         subtitle={
           primary && (
@@ -88,18 +102,26 @@ export function ContactDetail({ entityId }: { entityId: string }) {
             </>
           )
         }
-        summary={profile.notes}
+        summary={read("notes") ? profile.notes : undefined}
         archived={archived}
         capabilities={capabilities}
         properties={
-          data.urls.length > 0 &&
-          data.urls.map((url) => (
-            <Property key={url.id} label={url.label || "Website"}>
-              <DomainLink variant="quiet" href={url.url} overflow="truncate">
-                {url.url}
-              </DomainLink>
-            </Property>
-          ))
+          (data.urls.length > 0 || addresses.length > 0) && (
+            <>
+              {data.urls.map((url) => (
+                <Property key={url.id} label={url.label || "Website"}>
+                  <DomainLink variant="quiet" href={url.url} overflow="truncate">
+                    {url.url}
+                  </DomainLink>
+                </Property>
+              ))}
+              {addresses.map((address) => (
+                <Property key={address.id} label={address.label}>
+                  <span className="wrap-anywhere whitespace-pre-line">{address.text}</span>
+                </Property>
+              ))}
+            </>
+          )
         }
       >
         <ContactMethods
@@ -134,7 +156,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
           contactEntityId={entityId}
           canEdit={canEdit}
           onCreate={
-            canEdit
+            canEdit && interactions.create
               ? () => askAgent(newInteractionPrompt(contact), () => open("interaction"))
               : undefined
           }

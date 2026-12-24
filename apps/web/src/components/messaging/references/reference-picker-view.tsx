@@ -20,6 +20,7 @@ import { FilterBar, type FilterField } from "@/components/filters";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
 import { entityKinds } from "@/components/records/entity-kinds";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
+import { taskPreview, useTaskPreviewFields } from "@/components/tasks/task-preview-fields";
 import { Command, CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
@@ -157,7 +158,12 @@ export function ReferencePickerView({
   const link = useContext(ReferencePickerLink);
   const ownListId = useId();
   const listId = link?.listId ?? ownListId;
-  const phase = listPhase({ items: results, loading, error });
+  const display = useTaskPreviewFields();
+  const phase = listPhase({
+    items: results.map((item) => taskPreview(item, display)),
+    loading,
+    error,
+  });
   const rows = phase.status === "ready" || phase.status === "stale" ? phase.items : [];
   const groups = kind === "all" ? [...Map.groupBy(rows, (row) => row.kind)] : undefined;
   const available = groups ? groups.flatMap(([, items]) => items) : rows;

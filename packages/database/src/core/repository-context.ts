@@ -25,7 +25,7 @@ import {
   readableCondition,
 } from "./permissions/visibility";
 import type { WorkspaceScope } from "./session/identity";
-import { and, eq, inArray, is, isNull, sql, type SQLWrapper } from "drizzle-orm";
+import { and, eq, exists, inArray, is, isNull, sql, type SQLWrapper } from "drizzle-orm";
 import { alias, PgTransaction } from "drizzle-orm/pg-core";
 
 export interface ActorScope {
@@ -168,6 +168,19 @@ export class RepositoryContext {
 
   async requireOrganizationAdmin({ human = false }: { human?: boolean } = {}) {
     if (!(await this.isOrganizationAdmin({ human }))) throw new AccessDeniedError();
+  }
+
+  activeHumanAdminCondition() {
+    const active = this.activeActor(this.scope.actorEntityId);
+    return exists(
+      this.db
+        .select({ id: activeActor.entityId })
+        .from(activeActor)
+        .innerJoin(activeActorEntity, active.entityOn)
+        .where(
+          and(active.where, eq(activeActor.type, "human"), organizationAdminCondition(this.scope)),
+        ),
+    );
   }
 
   async isOrganizationAdmin({ human = false }: { human?: boolean } = {}) {

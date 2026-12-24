@@ -683,6 +683,29 @@ test("a project is archived, restored, archived again and deleted on approval", 
     AccessDeniedError,
   );
 });
+test("share_record cannot silently unassign tasks when revoking project access", async () => {
+  const { call } = await tools();
+  const owner = f.forActor(f.alice);
+  const { entityId: recordId } = await owner.projects.create({ name: "Private" });
+  await owner.projects.share(recordId, f.bob, "view");
+  const task = await owner.tasks.create({
+    projectEntityId: recordId,
+    title: "Keep",
+    assigneeActorEntityId: f.bob,
+  });
+  expect(
+    await rejection(
+      call("share_record", {
+        requestId: requestId(),
+        recordId,
+        actorId: f.bob,
+        level: null,
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect((await f.forActor(f.bob).tasks.get(task.entityId)).assigneeActorEntityId).toBe(f.bob);
+});
+
 test("sharing grants and revokes a person's access, never an agent's", async () => {
   const { agent, call } = await tools();
   const project = await f.forActor(f.alice).projects.create({ name: "Work" });

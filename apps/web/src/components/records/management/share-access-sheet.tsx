@@ -40,7 +40,7 @@ class ShareAccessError extends Error {
 
 export function ShareAccessSheet({
   name,
-  idPrefix,
+  recordType,
   description,
   effect,
   people,
@@ -51,6 +51,7 @@ export function ShareAccessSheet({
   ownerNoun = "owner",
   accessNote = "Direct access · These people’s agents use the same access.",
   onSave,
+  onReviewRemoval,
   onClose,
   onRestoreFocus,
   loading = false,
@@ -59,7 +60,7 @@ export function ShareAccessSheet({
   tabs = [],
 }: {
   name: string;
-  idPrefix: string;
+  recordType: "file" | "file_folder" | "project";
   description: ReactNode;
   effect: (person: string, level: PermissionLevel | null) => string;
   people: readonly AccessPerson[];
@@ -70,6 +71,7 @@ export function ShareAccessSheet({
   ownerNoun?: string;
   accessNote?: ReactNode;
   onSave: (actorId: string, level: PermissionLevel | null) => Promise<void>;
+  onReviewRemoval?: (person: AccessPerson) => void;
   onClose: () => void;
   onRestoreFocus?: () => void;
   loading?: boolean;
@@ -117,7 +119,8 @@ export function ShareAccessSheet({
       {canManage && (
         <div className="shrink-0">
           <SharePeopleForm
-            id={`${idPrefix}-people`}
+            id={recordType === "project" ? "project-sharing-people" : "file-access-people"}
+            canComment={recordType === "project"}
             people={available}
             recipients={recipients}
             onRecipientsChange={setRecipients}
@@ -153,7 +156,11 @@ export function ShareAccessSheet({
           labels={labels}
           ownerNoun={ownerNoun}
           onChange={canManage ? (person, level) => review({ people: [person], level }) : undefined}
-          onRemove={canManage ? (person) => review({ people: [person], level: null }) : undefined}
+          onRemove={
+            canManage
+              ? (onReviewRemoval ?? ((person) => review({ people: [person], level: null })))
+              : undefined
+          }
         />
         {canManage && members.filter((m) => m.level === "owner").length === 1 && (
           <div className="shrink-0">
@@ -251,6 +258,7 @@ export function ShareAccessSheet({
 
 function SharePeopleForm({
   id,
+  canComment,
   people,
   recipients,
   onRecipientsChange,
@@ -259,6 +267,7 @@ function SharePeopleForm({
   onReview,
 }: {
   id: string;
+  canComment: boolean;
   people: readonly AccessPerson[];
   recipients: PickedRecipient[];
   onRecipientsChange: (recipients: PickedRecipient[]) => void;
@@ -297,7 +306,9 @@ function SharePeopleForm({
             label="Access"
             value={level}
             onChange={setLevel}
-            options={permissionLevels.map((value) => ({ value, label: labels[value] }))}
+            options={permissionLevels
+              .filter((value) => canComment || value !== "comment")
+              .map((value) => ({ value, label: labels[value] }))}
             disabled={pending}
           />
         </div>

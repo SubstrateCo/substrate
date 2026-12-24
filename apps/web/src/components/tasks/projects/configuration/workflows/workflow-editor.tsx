@@ -2,8 +2,9 @@ import type { Lifecycle, LifecycleState } from "@substrate/contracts/objects/var
 import { taskStatusLabels, taskStatusValues, type TaskStatus } from "@substrate/contracts/tasks";
 import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
-import { useId, useRef, useState } from "react";
+import { useContext, useId, useRef, useState } from "react";
 
+import { UnavailableTaskFields } from "../unavailable-fields";
 import { WorkflowCanvas, type WorkflowCanvasHandle } from "./workflow-canvas";
 import { statusColorStyle } from "./workflow-color";
 import { StatusInspector, TransitionInspector, WorkflowSelect } from "./workflow-inspector";
@@ -60,8 +61,9 @@ export function WorkflowEditor({
   const transition = workflow.transitions?.find(
     (edge) => edgeId(edge.from, edge.to) === selectedEdge,
   );
-  const issues = workflowIssues(workflow, value.fields);
-  const fields = orderedTaskFields(value.fields);
+  const unavailable = useContext(UnavailableTaskFields);
+  const fields = orderedTaskFields(value.fields).filter((field) => !unavailable.has(field.id));
+  const issues = workflowIssues(workflow, fields);
   const editWorkflow = (next: Lifecycle) => {
     if (!value.canEdit) return;
     onChange({

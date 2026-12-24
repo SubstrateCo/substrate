@@ -24,12 +24,12 @@ Use list_file_records to browse saved files and folders. list_files searches mes
 Upload a generated local file with upload_file, then save_file to keep it in Files. An upload alone is temporary.
 To update a saved file, such as a report you write again each week, call save_file with overwrite true and the same name and parentFolderId. The file keeps its ID, links and access, and takes the new content; the old content is gone. The name matches without case. If nothing has that name there, the call saves a new file. Without overwrite, a save always makes another file, so a repeated report would pile up copies. Use overwrite only when your owner wants the file replaced; to keep both versions, save under a new name.
 Use parentFolderId to choose a folder. Folders have one parent and cannot contain themselves.
-Use update_file_record to rename or move. Omitted fields stay unchanged. A move needs owner access on the item and edit access on the destination.
-When the owner asks to move an item between access containers, set confirmAccessChange true. Do not ask again for a move the owner already requested.
+Use update_file_record to rename or move. Omitted fields stay unchanged. Editors can move files and folders within the same top-level folder (matching accessEntityId). Any destination folder needs edit access.
+Moving to another access root or to My files (parentFolderId null) requires ownership of the item. Set confirmAccessChange true only when your owner requests that change. Do not ask again for a move the owner already requested.
 Use link_records to connect a saved file to a meeting, task or other record. Use list_related for backlinks.
 A contextual link does not share content. attach_file explicitly shares bytes with a record's readers; use it only when the owner asks for that sharing.
 Files and folders can be mentioned with @[file:<entityId>] and @[file_folder:<entityId>].
-Share a root with share_record. Nested items inherit access; share the returned accessEntityId instead.
+Share a root with share_record. Nested items inherit access; share the returned accessEntityId instead. For new file and folder shares use view, edit or owner. Files have no discussion. Keep existing comment grants unchanged unless asked.
 Use delete_records with recordType file or file_folder and recordIds for permanent deletion with owner approval. Empty a folder before deleting it. Deleting a saved file does not remove copies attached elsewhere.
 To clean up attachments in a discussion, use remove_message_attachments with the exact messageId, attachmentId and filename from the message or list_files. Authorized removals run immediately and detach only the selected references, leaving saved files and shared bytes intact. Keep the final version out of the selection and verify the remaining attachments in the result.
 Storage cleanup prunes unreferenced stored files older than 24 hours, then queues their objects for removal after a further 24-hour grace period. Other references keep their bytes; a detach does not promise physical deletion.

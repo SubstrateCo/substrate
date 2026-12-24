@@ -1,4 +1,8 @@
-import type { ContextSearchBatchKind } from "@substrate/contracts/context/input";
+import {
+  contextSearch as searchInput,
+  type ContextSearchBatchKind,
+} from "@substrate/contracts/context/input";
+import { createFolder } from "@substrate/contracts/files/library";
 import type { ChannelMembership } from "@substrate/contracts/messaging/input";
 
 import { user } from "../../core/authentication/schema";
@@ -11,12 +15,58 @@ import { setupDatabase } from "../../testing/database/database";
 import { createAcceptedMessagingService } from "../../testing/messaging";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
+import { libraryRepository } from "../files/library/library";
 import { messagingParticipants } from "../messaging/schema";
 import { contextSearch } from "./search";
 import { createContextService } from "./service";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 const f = setupDatabase();
+
+test("editor destinations filter by access root before the first 30 folder matches", async () => {
+  await f.verifyEmails();
+  const organizationId = f.orgA;
+  const library = libraryRepository(
+    new RepositoryContext(f.db, { organizationId, actorEntityId: f.alice }),
+  );
+  const folder = (name: string, parentFolderId?: string) =>
+    library.createFolder(
+      createFolder.parse({ requestId: crypto.randomUUID(), name, parentFolderId }),
+    );
+  const other = await folder("Other");
+  const shared = await folder("Shared");
+  for (const root of [other, shared])
+    await f
+      .forActor(f.alice)
+      .permissions.grant({ entityId: root.entityId, actorEntityId: f.bob, level: "edit" });
+  for (let i = 0; i < 30; i++) await folder(`Destination A${i}`, other.entityId);
+  const valid = await folder("Destination Z", shared.entityId);
+  const search = (userId: string, accessRootId?: string, query = "Destination") =>
+    createContextService(f.db, { userId, organizationId }).search(
+      searchInput.parse({
+        organizationId,
+        query,
+        kinds: ["file_folder"],
+        editable: true,
+        limit: 30,
+        accessRootId,
+      }),
+    );
+  const first = await search("bob");
+  expect(first).toHaveLength(30);
+  expect(first.every((row) => row.location === other.entityId)).toBe(true);
+  expect((await search("bob", shared.entityId)).map((row) => row.id)).toEqual([valid.entityId]);
+  expect((await search("bob", shared.entityId, "Shared")).map((row) => row.id)).toEqual([
+    shared.entityId,
+  ]);
+  expect((await search("alice", undefined, "Destination Z")).map((row) => row.id)).toEqual([
+    valid.entityId,
+  ]);
+  await f
+    .forActor(f.alice)
+    .permissions.grant({ entityId: shared.entityId, actorEntityId: f.bob, level: "view" });
+  expect(await search("bob", shared.entityId)).toEqual([]);
+});
 
 test("entity transfer is globally capped unless kinds request separate pages", async () => {
   await f.verifyEmails();

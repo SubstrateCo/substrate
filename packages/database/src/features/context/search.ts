@@ -112,6 +112,7 @@ export async function contextSearch(
     limit?: number;
     conversationId?: string;
     editable?: boolean;
+    accessRootId?: string;
     relatedToEntityId?: string;
     kinds?: readonly ContextSearchBatchKind[];
   },
@@ -257,6 +258,7 @@ export async function contextSearch(
         words,
         match: "either",
         minimum: input.editable ? "edit" : "view",
+        accessRootId: input.accessRootId,
         within: relatedEntities,
         exclude: anchorId,
         order: ranked ? { by: "rank" } : { by: "id", after: input.after },

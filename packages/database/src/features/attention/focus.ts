@@ -12,6 +12,7 @@ import { agentRoutines } from "../agent-work/routines/routines.schema";
 import { localToday } from "../notifications/preferences/preferences";
 import { createFeedRepository } from "../notifications/service";
 import { listDueTasks } from "../tasks/queries/attention";
+import { taskCompletions } from "./task-completions";
 import { desc } from "drizzle-orm";
 
 /** Each Focus section lists at most this many rows. */
@@ -64,7 +65,9 @@ export function createFocusRepository(
           .limit(listLimit),
         accessRequestRepository(ctx).list(),
       ]);
+      const completions = await taskCompletions(ctx, tasks);
       const work = tasks.map((task) => ({
+        completion: completions.get(task.entityId) ?? null,
         entityType: "task" as const,
         entityId: task.entityId,
         title: task.title,

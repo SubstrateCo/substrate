@@ -1,11 +1,12 @@
 import type { VariantField } from "@substrate/contracts/objects/variants";
 import type { ProjectTaskConfiguration, TaskField } from "@substrate/contracts/tasks/configuration";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 
 import { orderedTaskFields } from "../../configured/field-order";
 import { ConfigurationSelect } from "./configuration-select";
 import { addTaskField, changeTaskFieldType, taskFieldHasDefaults } from "./field-draft";
+import { UnavailableTaskFields } from "./unavailable-fields";
 import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { Tag } from "@/components/feedback/badges/tag";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
@@ -49,7 +50,8 @@ export function TaskFields({
   canManageFields,
   savedValue,
 }: Props & { canManageFields: boolean; savedValue?: ProjectTaskConfiguration }) {
-  const fields = orderedTaskFields(value.fields);
+  const unavailable = useContext(UnavailableTaskFields);
+  const fields = orderedTaskFields(value.fields).filter((field) => !unavailable.has(field.id));
   const [initial, setInitial] = useState(value);
   const [selectedId, setSelectedId] = useState<string | undefined>(fields.at(0)?.id);
   const [search, setSearch] = useState("");
