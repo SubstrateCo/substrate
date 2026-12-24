@@ -6,8 +6,24 @@ import { scalarColumn } from "../columns";
 import { fieldColumnName, workspaceSchemaName } from "../names";
 import { sql } from "drizzle-orm";
 
-const tables = { task: "tasks", project: "projects" };
+const tables = {
+  task: "tasks",
+  project: "projects",
+  contact: "contacts",
+  company: "companies",
+  contact_interaction: "contact_interactions",
+};
 export type WorkspaceObject = keyof typeof tables;
+
+export function isWorkspaceObject(key: string): key is WorkspaceObject {
+  return Object.hasOwn(tables, key);
+}
+
+export function workspaceObjectTable(organizationId: string, key: WorkspaceObject) {
+  if (!isWorkspaceObject(key)) throw new ValidationError("Invalid workspace object.");
+  const schema = sql.identifier(workspaceSchemaName({ organizationId }));
+  return sql`${schema}.${sql.identifier(tables[key])}`;
+}
 
 type AddColumn = {
   kind: "addNullableColumn";
@@ -34,13 +50,11 @@ export function workspaceFieldStatement(
   key: WorkspaceObject,
   fields: readonly ExtensionColumn[],
 ) {
-  if (!Object.hasOwn(tables, key)) throw new ValidationError("Invalid workspace object.");
-  const schema = sql.identifier(workspaceSchemaName({ organizationId }));
-  const table = sql.identifier(tables[key]);
+  const table = workspaceObjectTable(organizationId, key);
   const additions = planWorkspaceFields(fields).map(({ field }) => {
     const column = scalarColumn(field);
     return sql`ADD COLUMN ${column.name} ${column.type}`;
   });
   if (!additions.length) return;
-  return sql`ALTER TABLE ${schema}.${table} ${sql.join(additions, sql`, `)}`;
+  return sql`ALTER TABLE ${table} ${sql.join(additions, sql`, `)}`;
 }
