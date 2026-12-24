@@ -82,6 +82,19 @@ async function meetingRelease(db: DatabaseExecutor, organizationId: string) {
   return { providerSessionIds: row!.sessions, turnUsernames: row!.usernames };
 }
 
+// Both the service's external release and the resumable database purge start here.
+// A completed purge has no organization row and must still allow storage cleanup retries.
+async function requirePurgeWorkspace(db: DatabaseExecutor, organizationId: string) {
+  const [workspace] = await db.execute<{ ready: boolean }>(sql`
+    SELECT public.workspace_runtime_role(),
+      w.schema_name = public.workspace_schema_name(o.id) AND w.contacts_provisioned
+      AND has_table_privilege('public.organization', 'DELETE') AS ready
+    FROM public.organization o
+    LEFT JOIN public.workspace_schemas w ON w.organization_id = o.id
+    WHERE o.id = ${organizationId}`);
+  if (workspace && workspace.ready !== true) throw new Error("Workspace is not ready for purge.");
+}
+
 /**
  * Ends the organization's live calls and its people's participation in other calls, and returns
  * what the provider still holds for every call row the purge deletes. Release it before the purge
@@ -92,6 +105,7 @@ export function endOrganizationMeetings(
   organizationId: string,
 ): Promise<Committed<MeetingRelease>> {
   return commit(db, async (tx) => {
+    await requirePurgeWorkspace(tx, organizationId);
     const calls = await tx
       .select()
       .from(meetingCalls)
