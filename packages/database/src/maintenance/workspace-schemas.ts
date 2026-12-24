@@ -63,6 +63,7 @@ async function inventory(db: DatabaseExecutor, organizationId?: string) {
     id: string;
     schema: string;
     binding: Status;
+    contacts_provisioned: boolean | null;
     relations: Partial<Record<ContactTable | "tasks" | "projects" | "entity_keys", boolean>>;
     identity_valid: boolean;
     contact_counts: Record<ContactTable, number>;
@@ -71,7 +72,7 @@ async function inventory(db: DatabaseExecutor, organizationId?: string) {
     tasks: string;
     payloads: string;
   }>(sql`
-    SELECT o.id, o.expected AS schema,
+    SELECT o.id, o.expected AS schema, w.contacts_provisioned,
       CASE
         WHEN w.schema_name <> o.expected OR claimed.organization_id <> o.id THEN 'untrusted'
         WHEN w.schema_name IS NULL AND n.oid IS NULL THEN 'absent'
@@ -122,16 +123,15 @@ async function inventory(db: DatabaseExecutor, organizationId?: string) {
     const binding = schema === row.schema ? row.binding : "untrusted";
     function groupStatus(
       tables: readonly (ContactTable | "projects" | "tasks")[],
-      allowAbsent: boolean,
+      provisioned: boolean,
     ): Status {
       if (binding !== "bound") return binding;
+      if (!provisioned)
+        return tables.some((table) => row.relations[table] !== undefined) ? "untrusted" : "absent";
       if (tables.some((table) => row.relations[table] === false)) return "untrusted";
-      if (tables.every((table) => row.relations[table])) return "bound";
-      if (allowAbsent && tables.every((table) => row.relations[table] === undefined))
-        return "absent";
-      return "incomplete";
+      return tables.every((table) => row.relations[table]) ? "bound" : "incomplete";
     }
-    const contactStatus = groupStatus(contactTables, true);
+    const contactStatus = groupStatus(contactTables, row.contacts_provisioned === true);
     function identityStatus(): Status | "upgrade-required" {
       if (binding !== "bound") return binding;
       if (row.relations.entity_keys === false) return "untrusted";
@@ -143,7 +143,7 @@ async function inventory(db: DatabaseExecutor, organizationId?: string) {
       schema,
       legacy: { projects: Number(projects), tasks: Number(tasks), payloads: Number(payloads) },
       destination: { projects: !!row.relations.projects, tasks: !!row.relations.tasks },
-      status: groupStatus(["projects", "tasks"], false),
+      status: groupStatus(["projects", "tasks"], true),
       identityStatus: identityStatus(),
       contactLegacy: { ...row.contact_counts, payloads: Number(row.contact_payloads) },
       contactDestination: contactTables.filter((table) => row.relations[table]),
@@ -240,7 +240,7 @@ export async function runMaintenance(connectionString: string, args: string[]) {
     if (!apply) return { target, applied: false, organizations };
 
     const { copyWorkspaceTables } = await import("../features/workspace-schema/copy");
-    for (const { organizationId, legacy, contactLegacy } of organizations) {
+    for (const { organizationId, legacy, contactLegacy, contactStatus } of organizations) {
       try {
         // Release DDL locks between organizations. The helper checks existing rows on every retry.
         await db.transaction(
@@ -252,6 +252,8 @@ export async function runMaintenance(connectionString: string, args: string[]) {
               throw new MaintenanceError(`Destination is ${current?.status ?? "missing"}.`);
             if (current.contactStatus !== "absent" && current.contactStatus !== "bound")
               throw new MaintenanceError(`Contact destination is ${current.contactStatus}.`);
+            if (current.contactStatus !== contactStatus)
+              throw new MaintenanceError("Contact binding changed since the initial inventory.");
             if (current.identityStatus === "untrusted" || current.identityStatus === "incomplete")
               throw new MaintenanceError(`Workspace identity is ${current.identityStatus}.`);
             if (
