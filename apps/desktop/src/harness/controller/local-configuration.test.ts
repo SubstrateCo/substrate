@@ -163,6 +163,44 @@ describe("desktop harness local configuration", () => {
     }
   });
 
+  test("staggered skill changes keep next-tick freshness and share one hourly maintenance wake", async () => {
+    jest.useFakeTimers();
+    const minute = 60_000;
+    const scans: number[] = [];
+    const f = fixture(undefined, [], {
+      agents: [agent, { ...agent, id: "agent-2", organizationId: "org-2" }],
+      skillPackages: () => {
+        scans.push(Date.now());
+        return {
+          skills: [],
+          updates: { frequency: "manual", lastAttemptAt: null, lastSuccessAt: null, error: null },
+        };
+      },
+    });
+    try {
+      await f.controller.run("synchronize");
+      await advanceTimersAsync(15 * minute, minute);
+      expect(scans).toHaveLength(2);
+      await f.controller.run("installSkillPackage", {
+        agentId: agent.id,
+        harness: "opencode",
+        source: "owner/repository",
+        name: "review",
+      });
+      await advanceTimersAsync(minute, minute);
+      expect(scans).toHaveLength(3);
+      scans.length = 0;
+      await advanceTimersAsync(120 * minute, minute);
+      expect(scans).toHaveLength(4);
+      expect(new Set(scans).size).toBe(2);
+      expect(scans[2]! - scans[0]!).toBe(60 * minute);
+      expect(f.calls.filter((call) => call.method === "updateSkillPackages")).toHaveLength(0);
+    } finally {
+      f.controller.disconnect();
+      jest.useRealTimers();
+    }
+  });
+
   test("a skill change reads the skill files again on the next tick", async () => {
     jest.useFakeTimers();
     let skills: { name: string; description: string; source: string }[] = [];

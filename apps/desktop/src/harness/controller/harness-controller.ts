@@ -135,6 +135,7 @@ export function createHarnessController(options: {
   let updatesRunning = false;
   /** When each home agent's skill packages are next read for a scheduled update. */
   const nextSkillScan = new Map<string, number>();
+  let nextSkillSweep = 0;
   const localToolHandler = options.localToolHandler;
   authority.onChange(() => {
     syncing = undefined;
@@ -150,6 +151,7 @@ export function createHarnessController(options: {
     identity = undefined;
     configured.clear();
     nextSkillScan.clear();
+    nextSkillSweep = 0;
   }
 
   function capture() {
@@ -477,6 +479,8 @@ export function createHarnessController(options: {
   /** Home agents whose skill packages are due for a scheduled update, read from local files. */
   async function dueForUpdates(target: HarnessWorker, catalog: HarnessCatalog) {
     const now = Date.now();
+    // Share one hourly wake even when individual agents were refreshed between sweeps.
+    if (nextSkillSweep <= now) nextSkillSweep = now + skillScanBackstopMs;
     const due: HarnessCatalog["agents"] = [];
     for (const agent of homedAgents(catalog)) {
       if (!agent.enabled || (nextSkillScan.get(agent.id) ?? 0) > now) continue;
@@ -494,7 +498,7 @@ export function createHarnessController(options: {
         // Scan again on the next tick: the update changes the state, or a busy agent retries.
         nextSkillScan.delete(agent.id);
         due.push(agent);
-      } else nextSkillScan.set(agent.id, Math.min(next ?? Infinity, now + skillScanBackstopMs));
+      } else nextSkillScan.set(agent.id, Math.min(next ?? Infinity, nextSkillSweep));
     }
     return due;
   }
