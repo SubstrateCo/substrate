@@ -1,13 +1,17 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
+import { actors } from "../../core/actors/schema";
+import { organizationApps } from "../../core/apps/schema";
 import { entities } from "../../core/entities/schema";
-import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
+import { RepositoryContext } from "../../core/repository-context";
+import { AccessDeniedError, AppDisabledError, ConflictError, ValidationError } from "../../errors";
 import { ownedAgent } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { agentWorkItems } from "../agent-work/queue/work-items.schema";
+import { projectRepository } from "./repository";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -74,6 +78,40 @@ async function setup() {
     owner.projects.revoke(id, f.bob, { expectedAccessVersion, unassignTasks: true });
   return { owner, member, id, task, create, preview, confirm };
 }
+
+test("disabled Tasks access blocks grant removal without clearing assignments", async () => {
+  const { member, id, task, preview, confirm } = await setup();
+  const plan = await preview();
+  const agent = await ownedAgent(f);
+  const restricted = projectRepository(
+    new RepositoryContext(f.db, {
+      organizationId: f.orgA,
+      actorEntityId: agent.actorId,
+      disabledApps: ["tasks"],
+    }),
+  );
+  expect(await rejection(restricted.previewRevocation(id, f.bob))).toBeInstanceOf(AppDisabledError);
+  expect(await rejection(restricted.revoke(id, f.bob))).toBeInstanceOf(AppDisabledError);
+  const enableTasks = (enabled: boolean) =>
+    f.db
+      .update(organizationApps)
+      .set({ enabled })
+      .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "tasks")));
+  await enableTasks(false);
+  expect(await rejection(preview())).toBeInstanceOf(AppDisabledError);
+  expect(await rejection(confirm(plan.accessVersion))).toBeInstanceOf(AppDisabledError);
+  await enableTasks(true);
+  expect(await preview()).toEqual(plan);
+  expect((await member.tasks.get(task.entityId)).assigneeActorEntityId).toBe(f.bob);
+});
+
+test("a disabled owner cannot use a previously reviewed revocation", async () => {
+  const { member, task, preview, confirm } = await setup();
+  const plan = await preview();
+  await f.db.update(actors).set({ disabledAt: new Date() }).where(eq(actors.entityId, f.alice));
+  expect(await rejection(confirm(plan.accessVersion))).toBeInstanceOf(AccessDeniedError);
+  expect((await member.tasks.get(task.entityId)).assigneeActorEntityId).toBe(f.bob);
+});
 
 test("confirmed removal clears only the member's and their agents' live project assignments", async () => {
   const { owner, member, id, task, create, preview, confirm } = await setup();
