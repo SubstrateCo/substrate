@@ -2,11 +2,15 @@ import { createDatabase } from "../client";
 import { rootEntityValues } from "../core/entities/identity";
 import { entities } from "../core/entities/schema";
 import type { Database } from "../core/executor";
-import { workspaceSchemaName } from "../core/objects/storage/names";
+import { fieldColumnName, workspaceSchemaName } from "../core/objects/storage/names";
 import { organization } from "../core/organizations/schema";
 import { copyWorkspaceTables } from "../features/workspace-schema/copy";
+import { testDatabase } from "../testing/database/connection";
 import { createTestDatabases } from "../testing/database/databases";
+import { withMigrationUpgrade } from "../testing/database/migration-upgrade";
 import { rejection } from "../testing/rejection";
+import { grantRepository } from "../testing/workspace-runtime";
+import { assertWorkspaceRuntimeReady, verifyWorkspaceRuntime } from "../trusted";
 import {
   maintenanceOptions,
   requireShutdown,
@@ -47,14 +51,23 @@ test("apply requires every acknowledgement and the exact target", () => {
   expect(() => maintenanceOptions(url, [...flags, "--force"])).toThrow("Apply requires");
 });
 
-async function isolatedDatabase() {
+async function isolatedDatabase(configured = true) {
   const databases = await createTestDatabases(1);
   const connectionString = databases.connections[0]!;
   const { target } = maintenanceOptions(connectionString, []);
   const maintenanceURL = new URL(connectionString);
   maintenanceURL.searchParams.set("search_path", "pg_catalog");
-  return {
-    [Symbol.asyncDispose]: databases.close,
+  const name = `runtime_${crypto.randomUUID().replaceAll("-", "")}`;
+  const role = sql.identifier(name);
+  const other = sql.identifier(`${name}_old`);
+  const fixture = {
+    name,
+    role,
+    other,
+    async [Symbol.asyncDispose]() {
+      await databases.close();
+      await testDatabase.execute(sql`DROP ROLE IF EXISTS ${role}, ${other}`);
+    },
     inspect: () => runMaintenance(maintenanceURL.href, []),
     apply: () =>
       runMaintenance(maintenanceURL.href, [
@@ -64,7 +77,7 @@ async function isolatedDatabase() {
         `--confirm-target=${target}`,
       ]),
     async connect<T>(work: (db: Database) => Promise<T>) {
-      const { db, close } = createDatabase({ connectionString });
+      const { db, close } = createDatabase({ connectionString, maxConnections: 1 });
       try {
         return await work(db);
       } finally {
@@ -72,10 +85,288 @@ async function isolatedDatabase() {
       }
     },
   };
+  try {
+    await fixture.connect(async (db) => {
+      await db.execute(sql`CREATE ROLE ${role} NOLOGIN`);
+      if (configured) {
+        await grantRepository(db, role);
+        await db.execute(sql`GRANT EXECUTE ON FUNCTION public.workspace_runtime_role() TO ${role}`);
+      }
+    });
+    return fixture;
+  } catch (error) {
+    await fixture[Symbol.asyncDispose]();
+    throw error;
+  }
 }
 
 const first = { id: "first", name: "First", slug: "first" };
 const second = { id: "second", name: "Second", slug: "second" };
+
+test("0106 inventory and guarded apply still work without ACL helpers", async () => {
+  await withMigrationUpgrade(
+    async (client, upgrade) => {
+      await upgrade();
+      await client`INSERT INTO organization(id,name,slug) VALUES ('first','First','first')`;
+      await client`DELETE FROM public.workspace_schemas WHERE organization_id = 'first'`;
+    },
+    "0106_project_audience",
+    async (connection) => {
+      const result = await runMaintenance(connection, []);
+      expect(result.runtime.status).toBe("pre-0107");
+      expect(result.organizations[0]?.status).toBe("absent");
+      const applied = await runMaintenance(connection, [
+        "--apply",
+        "--writers-stopped",
+        "--backup-verified",
+        `--confirm-target=${result.target}`,
+      ]);
+      expect(applied.organizations[0]).toMatchObject({
+        status: "bound",
+        contactStatus: "bound",
+        runtimeAcl: "pre-0107",
+      });
+    },
+  );
+}, 180_000);
+
+test("0107 requires explicit owner configuration and repairs only missing workspace grants", async () => {
+  await using fixture = await isolatedDatabase(false);
+  const { role, name } = fixture;
+  expect((await fixture.inspect()).runtime.status).toBe("unconfigured");
+  expect((await rejection(fixture.apply())).message).toContain("unconfigured");
+  await fixture.connect(async (db) => {
+    await db.insert(organization).values(first);
+    await db.execute(sql`GRANT EXECUTE ON FUNCTION public.workspace_runtime_role() TO ${role}`);
+  });
+  expect((await fixture.inspect()).runtime.status).toBe("unsafe");
+  expect((await rejection(fixture.apply())).message).toContain("unsafe");
+  await fixture.connect((db) => grantRepository(db, role));
+  const before = await fixture.inspect();
+  expect(before.runtime).toMatchObject({ status: "configured", role: name });
+  expect(before.organizations[0]?.runtimeAcl).toBe("missing");
+  expect(await fixture.inspect()).toEqual(before);
+  const applied = await fixture.apply();
+  expect(applied.organizations[0]?.runtimeAcl).toBe("safe");
+  const schema = sql.identifier(applied.organizations[0]!.schema);
+  await fixture.connect(async (db) => {
+    expect((await verifyWorkspaceRuntime(db, first.id)).status).toBe("unsafe");
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL ROLE ${role}`);
+      expect(await verifyWorkspaceRuntime(tx, first.id)).toMatchObject({
+        status: "safe",
+        role: name,
+      });
+      expect((await verifyWorkspaceRuntime(tx, second.id)).status).toBe("absent");
+      await tx.execute(sql`SELECT FROM ${schema}.contacts LIMIT 0`);
+      await tx.execute(
+        sql`SELECT organization_id, parent_task_entity_id, project_entity_id FROM public.tasks LIMIT 0`,
+      );
+      await tx.execute(sql`UPDATE ${schema}.tasks SET description = NULL WHERE false`);
+      expect(
+        await rejection(tx.transaction((sp) => sp.execute(sql`SELECT FROM ${schema}.entity_keys`))),
+      ).toMatchObject({ cause: { code: "42501" } });
+    });
+    await db.execute(sql`REVOKE DELETE ON ${schema}.contact_urls FROM ${role}`);
+  });
+  const missing = await fixture.inspect();
+  expect(missing.organizations[0]?.runtimeAcl).toBe("missing");
+  expect(() => verifyFinalInventory(applied.organizations, missing.organizations)).toThrow("ACL");
+  expect(await fixture.apply()).toEqual(applied);
+});
+
+test("startup checks every workspace and purge distinguishes a missing binding from deletion", async () => {
+  await using fixture = await isolatedDatabase();
+  await fixture.connect(async (db) => {
+    await db.insert(organization).values([first, second]);
+    await db.execute(
+      sql`DELETE FROM public.workspace_schemas WHERE organization_id = ${second.id}`,
+    );
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL ROLE ${fixture.role}`);
+      expect((await verifyWorkspaceRuntime(tx, first.id)).status).toBe("safe");
+      expect((await verifyWorkspaceRuntime(tx, second.id)).status).toBe("missing");
+    });
+    await db.execute(sql`SET ROLE ${fixture.role}`);
+    expect((await rejection(assertWorkspaceRuntimeReady(db))).message).toContain("missing");
+  });
+  await fixture.apply();
+  await fixture.connect(async (db) => {
+    await db.execute(sql`REVOKE DELETE ON public.organization FROM ${fixture.role}`);
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL ROLE ${fixture.role}`);
+      expect((await verifyWorkspaceRuntime(tx, second.id)).status).toBe("unsafe");
+    });
+  });
+});
+
+test("startup rejects owner fallback, residual data, lost identity enforcement and missing runtime access", async () => {
+  await using fixture = await isolatedDatabase();
+  const schema = sql.identifier(workspaceSchemaName({ organizationId: first.id }));
+  const startup = () =>
+    fixture.connect(async (db) => {
+      await db.execute(sql`SET ROLE ${fixture.role}`);
+      await assertWorkspaceRuntimeReady(db);
+    });
+  await fixture.connect(async (db) => {
+    await db.insert(organization).values(first);
+    expect((await rejection(assertWorkspaceRuntimeReady(db))).message).toContain("not ready");
+    await seedLegacy(db);
+  });
+  expect((await rejection(startup())).message).toContain("not ready");
+  await fixture.apply();
+  await startup();
+  await fixture.connect((db) =>
+    db.execute(sql`ALTER TABLE ${schema}.entity_keys DISABLE TRIGGER protect_identity`),
+  );
+  expect((await rejection(startup())).message).toContain("not ready");
+  await fixture.connect(async (db) => {
+    await db.execute(sql`ALTER TABLE ${schema}.entity_keys ENABLE TRIGGER protect_identity`);
+    await db.execute(
+      sql`REVOKE UPDATE (write_revision) ON public.object_extension_schemas FROM ${fixture.role}`,
+    );
+  });
+  expect((await rejection(startup())).message).toContain("not ready");
+});
+
+test("startup rejects an activated workspace with a missing typed catalog column", async () => {
+  await using fixture = await isolatedDatabase();
+  await fixture.connect(async (db) => {
+    const id = crypto.randomUUID();
+    const schema = sql.identifier(workspaceSchemaName({ organizationId: first.id }));
+    await db.insert(organization).values(first);
+    await db.execute(
+      sql`INSERT INTO public.object_extension_schemas (organization_id,object_key) VALUES (${first.id},'contact')`,
+    );
+    await db.execute(sql`INSERT INTO public.object_extension_fields (organization_id,object_key,field_id,owner,definition)
+      VALUES (${first.id},'contact',${id},'workspace',jsonb_build_object('id',${id}::text,'type','date'))`);
+    await db.execute(sql`SET ROLE ${fixture.role}`);
+    await assertWorkspaceRuntimeReady(db);
+    await db.execute(sql`RESET ROLE`);
+    await db.execute(
+      sql`ALTER TABLE ${schema}.contacts DROP COLUMN ${sql.identifier(fieldColumnName(id))}`,
+    );
+    await db.execute(sql`SET ROLE ${fixture.role}`);
+    expect((await rejection(assertWorkspaceRuntimeReady(db))).message).toContain("not ready");
+  });
+});
+
+test("disabled lifecycle triggers and unsafe default privileges prevent new grants", async () => {
+  await using fixture = await isolatedDatabase();
+  await fixture.connect(async (db) => {
+    await db.insert(organization).values(first);
+    await db.execute(sql`ALTER TABLE public.organization DISABLE TRIGGER provision_workspace`);
+  });
+  expect((await fixture.inspect()).runtime.status).toBe("unsafe");
+  await fixture.connect(async (db) => {
+    await db.execute(sql`ALTER TABLE public.organization ENABLE TRIGGER provision_workspace`);
+    await db.execute(sql`ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO PUBLIC`);
+  });
+  expect((await fixture.inspect()).runtime.status).toBe("unsafe");
+  expect((await rejection(fixture.apply())).message).toContain("unsafe");
+});
+
+test("stale access in a later workspace blocks all new grants before cutover", async () => {
+  await using fixture = await isolatedDatabase(false);
+  const { role, other } = fixture;
+  const schema = sql.identifier(workspaceSchemaName({ organizationId: second.id }));
+  await fixture.connect(async (db) => {
+    await db.insert(organization).values([first, second]);
+    await db.execute(sql`CREATE ROLE ${other} NOLOGIN`);
+    await db.execute(sql`GRANT SELECT (description) ON ${schema}.tasks TO ${other}`);
+    await grantRepository(db, role);
+    await db.execute(sql`GRANT EXECUTE ON FUNCTION public.workspace_runtime_role() TO ${role}`);
+  });
+  const before = await fixture.inspect();
+  expect(before.organizations.map((o) => o.runtimeAcl)).toEqual(["missing", "unsafe"]);
+  expect((await rejection(fixture.apply())).message).toContain("unsafe");
+  expect(await fixture.inspect()).toEqual(before);
+});
+
+test("rotation, column leaks, delegation and unsafe role grants stop apply without revoking access", async () => {
+  await using fixture = await isolatedDatabase();
+  const { role, other } = fixture;
+  const schema = sql.identifier(workspaceSchemaName({ organizationId: first.id }));
+  await fixture.connect(async (db) => {
+    await db.insert(organization).values(first);
+    await db.execute(sql`GRANT SELECT (entity_id) ON ${schema}.entity_keys TO ${role}`);
+  });
+  expect((await fixture.inspect()).organizations[0]?.runtimeAcl).toBe("unsafe");
+  expect((await rejection(fixture.apply())).message).toContain("unsafe");
+  await fixture.connect(async (db) => {
+    await db.execute(sql`REVOKE SELECT (entity_id) ON ${schema}.entity_keys FROM ${role}`);
+    await db.execute(sql`GRANT UPDATE ON ${schema}.tasks TO ${role} WITH GRANT OPTION`);
+  });
+  expect((await fixture.inspect()).organizations[0]?.runtimeAcl).toBe("unsafe");
+  await fixture.connect(async (db) => {
+    await db.execute(sql`REVOKE GRANT OPTION FOR UPDATE ON ${schema}.tasks FROM ${role}`);
+    await db.execute(sql`CREATE ROLE ${other} NOLOGIN`);
+    await db.execute(sql`GRANT EXECUTE ON FUNCTION public.workspace_runtime_role() TO ${other}`);
+  });
+  expect((await fixture.inspect()).runtime.status).toBe("unsafe");
+  await fixture.connect(async (db) => {
+    await db.execute(sql`REVOKE EXECUTE ON FUNCTION public.workspace_runtime_role() FROM ${role}`);
+    await db.execute(sql`REVOKE ALL ON public.workspace_schemas, public.object_extension_schemas,
+      public.object_extension_fields, public.object_extension_values, public.object_extension_references,
+      public.organization, public.entities, public.actors, public.member, public.organization_apps, public.user_agents FROM ${role}`);
+    await grantRepository(db, other);
+    await db.execute(
+      sql`REVOKE SELECT (parent_task_entity_id, project_entity_id) ON public.tasks FROM ${role}`,
+    );
+  });
+  expect((await fixture.inspect()).runtime.status).toBe("unsafe");
+  await fixture.connect((db) =>
+    db.execute(sql`REVOKE SELECT (organization_id) ON public.projects,
+    public.tasks, public.contacts, public.companies, public.contact_interactions, public.contact_identifiers,
+    public.contact_urls, public.contact_addresses, public.contact_affiliations,
+    public.interaction_participants FROM ${role}`),
+  );
+  const rotated = await fixture.inspect();
+  expect(rotated.runtime.status).toBe("configured");
+  expect(rotated.organizations[0]?.runtimeAcl).toBe("unsafe");
+  expect((await rejection(fixture.apply())).message).toContain("unsafe");
+  expect(await fixture.inspect()).toEqual(rotated);
+  await fixture.connect(async (db) => {
+    const [row] =
+      await db.execute(sql`SELECT has_schema_privilege(${fixture.name}, ${rotated.organizations[0]!.schema}, 'USAGE') AS old_access,
+      has_schema_privilege(${fixture.name + "_old"}, ${rotated.organizations[0]!.schema}, 'USAGE') AS new_access`);
+    expect(row).toEqual({ old_access: true, new_access: false });
+    await db.execute(sql`DROP FUNCTION public.grant_workspace_runtime(text)`);
+  });
+  expect((await fixture.inspect()).runtime.status).toBe("unsafe");
+});
+
+test("catalog revision, registry, role membership and lifecycle ownership drift block reconciliation", async () => {
+  await using fixture = await isolatedDatabase();
+  const { role, other } = fixture;
+  await fixture.connect(async (db) => {
+    await db.insert(organization).values(first);
+    await db.execute(sql`CREATE ROLE ${other} NOLOGIN`);
+    await db.execute(sql`REVOKE UPDATE (revision) ON public.object_extension_schemas FROM ${role}`);
+  });
+  expect((await fixture.inspect()).runtime.status).toBe("unsafe");
+  await fixture.connect(async (db) => {
+    await db.execute(sql`GRANT UPDATE (revision) ON public.object_extension_schemas TO ${role}`);
+    await db.execute(sql`REVOKE SELECT ON public.workspace_schemas FROM ${role}`);
+  });
+  expect((await fixture.inspect()).runtime.status).toBe("unsafe");
+  await fixture.connect(async (db) => {
+    await db.execute(sql`GRANT SELECT ON public.workspace_schemas TO ${role}`);
+    await db.execute(sql`GRANT ${role} TO ${other}`);
+  });
+  expect((await fixture.inspect()).runtime.status).toBe("unsafe");
+  await fixture.connect(async (db) => {
+    await db.execute(sql`REVOKE ${role} FROM ${other}`);
+    await db.execute(sql`GRANT ${other} TO ${role}`);
+  });
+  expect((await fixture.inspect()).runtime.status).toBe("unsafe");
+  await fixture.connect(async (db) => {
+    await db.execute(sql`REVOKE ${other} FROM ${role}`);
+    await db.execute(sql`ALTER FUNCTION public.drop_workspace_contacts() OWNER TO ${other}`);
+  });
+  expect((await fixture.inspect()).runtime.status).toBe("unsafe");
+  expect((await rejection(fixture.apply())).message).toContain("unsafe");
+});
 
 async function seedLegacy(db: Database) {
   const project = rootEntityValues(first.id, "project");
@@ -232,6 +523,7 @@ test("final inventory rejects residual rows, payloads, missing tables and organi
     destination: { projects: true, tasks: true },
     status: "bound" as const,
     identityStatus: "bound" as const,
+    runtimeAcl: "safe" as const,
     contactStatus: "bound" as const,
     contactDestination: [],
     contactLegacy: {
@@ -408,6 +700,8 @@ test("cutover commits earlier organizations, stops at a partial destination and 
   const initial = await fixture.apply();
   const schema = sql.identifier(initial.organizations[0]!.schema);
   await fixture.connect(async (db) => {
+    // Isolate a structural interruption. A grant on an unexpected table blocks the whole run.
+    await db.execute(sql`REVOKE ALL ON ${schema}.tasks FROM ${fixture.role}`);
     await db.execute(sql`ALTER TABLE ${schema}.tasks RENAME TO interrupted_tasks`);
     await db.insert(organization).values(first);
     await db.execute(sql`DELETE FROM public.workspace_schemas WHERE organization_id = ${first.id}`);
