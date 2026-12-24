@@ -27,8 +27,8 @@ const types = {
   number: "double precision",
   text: "text",
   url: "text",
-  select: "uuid",
-  multi_select: "uuid[]",
+  select: "text",
+  multi_select: "text[]",
   record: null,
 };
 
