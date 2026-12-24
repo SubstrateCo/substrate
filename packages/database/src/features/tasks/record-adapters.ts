@@ -4,61 +4,79 @@ import { searchDocument } from "../../core/search/indexing";
 import { matchesWords } from "../../core/search/matching";
 import type { RecordAdapters } from "../context/records/adapter";
 import { messagingConversations } from "../messaging/schema";
-import { projects } from "../projects/schema";
+import { workspaceProjects } from "../projects/schema";
 import { liveProjectTasks } from "./access";
-import { tasks } from "./tasks.schema";
-import { and, eq, sql, type SQLWrapper } from "drizzle-orm";
+import { workspaceTasks } from "./tasks.schema";
+import { sql } from "drizzle-orm";
 
-const task = (organizationId: string, column: SQLWrapper, entityId: string) =>
-  and(eq(tasks.organizationId, organizationId), eq(column, entityId));
+function taskIds(
+  select: "projectEntityId" | "parentTaskEntityId" | "entityId",
+  match: "entityId" | "parentTaskEntityId",
+) {
+  return ({ organizationId, entityId }: { organizationId: string; entityId: string }) => {
+    const tasks = workspaceTasks(organizationId);
+    return sql`SELECT ${tasks[select]} AS id FROM ${tasks}
+      WHERE ${tasks.organizationId} = ${organizationId} AND ${tasks[match]} = ${entityId}`;
+  };
+}
+
+function projectTaskIds(record: { organizationId: string; entityId: string }) {
+  const tasks = workspaceTasks(record.organizationId);
+  return sql`SELECT ${tasks.entityId} AS id FROM ${tasks}
+    WHERE ${liveProjectTasks(tasks, record, record.entityId)}`;
+}
 
 export const taskRecordAdapters = {
   task: {
     structure: [
       {
         relation: "project",
-        ids: ({ organizationId, entityId }) =>
-          sql`SELECT ${tasks.projectEntityId} AS id FROM ${tasks} WHERE ${task(organizationId, tasks.entityId, entityId)}`,
+        ids: taskIds("projectEntityId", "entityId"),
       },
       {
         relation: "parent",
-        ids: ({ organizationId, entityId }) =>
-          sql`SELECT ${tasks.parentTaskEntityId} AS id FROM ${tasks} WHERE ${task(organizationId, tasks.entityId, entityId)}`,
+        ids: taskIds("parentTaskEntityId", "entityId"),
       },
       {
         relation: "subtask",
-        ids: ({ organizationId, entityId }) =>
-          sql`SELECT ${tasks.entityId} AS id FROM ${tasks} WHERE ${task(organizationId, tasks.parentTaskEntityId, entityId)}`,
+        ids: taskIds("entityId", "parentTaskEntityId"),
       },
     ],
-    contentSearch: ({ organizationId, entityId }, { words }) =>
-      sql`EXISTS (SELECT 1 FROM ${tasks} WHERE ${tasks.organizationId} = ${organizationId}
+    contentSearch: ({ organizationId, entityId }, { words }) => {
+      const tasks = workspaceTasks(organizationId);
+      return sql`EXISTS (SELECT 1 FROM ${tasks} WHERE ${tasks.organizationId} = ${organizationId}
         AND ${tasks.entityId} = ${entityId}
-        AND ${matchesWords(searchDocument(tasks.description), words)})`,
-    status: ({ organizationId, entityId }) =>
-      sql<TaskStatus | null>`(SELECT ${tasks.status}::text FROM ${tasks}
-        WHERE ${tasks.organizationId} = ${organizationId} AND ${tasks.entityId} = ${entityId})`,
+        AND ${matchesWords(searchDocument(tasks.description), words)})`;
+    },
+    status: ({ organizationId, entityId }) => {
+      const tasks = workspaceTasks(organizationId);
+      return sql<TaskStatus | null>`(SELECT ${tasks.status}::text FROM ${tasks}
+        WHERE ${tasks.organizationId} = ${organizationId} AND ${tasks.entityId} = ${entityId})`;
+    },
   },
   project: {
     structure: [
       {
         relation: "task",
-        ids: (record) => sql`SELECT ${tasks.entityId} AS id FROM ${tasks}
-          WHERE ${liveProjectTasks(record, record.entityId)}`,
+        ids: projectTaskIds,
       },
     ],
-    contentSearch: ({ organizationId, entityId }, { words }) =>
-      sql`EXISTS (SELECT 1 FROM ${projects} WHERE ${projects.organizationId} = ${organizationId}
+    contentSearch: ({ organizationId, entityId }, { words }) => {
+      const projects = workspaceProjects(organizationId);
+      return sql`EXISTS (SELECT 1 FROM ${projects} WHERE ${projects.organizationId} = ${organizationId}
         AND ${projects.entityId} = ${entityId}
-        AND ${matchesWords(searchDocument(projects.description), words)})`,
+        AND ${matchesWords(searchDocument(projects.description), words)})`;
+    },
     messages: {
-      referencedIds: (record) =>
-        sql`SELECT ${tasks.entityId} FROM ${tasks} WHERE ${liveProjectTasks(record, record.entityId)}`,
-      conversationIds: (record) => sql`SELECT ${messagingConversations.id}
+      referencedIds: projectTaskIds,
+      conversationIds: (record) => {
+        const tasks = workspaceTasks(record.organizationId);
+        return sql`SELECT ${messagingConversations.id}
         FROM ${messagingConversations} JOIN ${tasks}
           ON ${tasks.entityId} = ${messagingConversations.subjectEntityId}
         WHERE ${messagingConversations.organizationId} = ${record.organizationId}
-          AND ${liveProjectTasks(record, record.entityId)}`,
+          AND ${liveProjectTasks(tasks, record, record.entityId)}`;
+      },
     },
   },
 } as const satisfies Partial<RecordAdapters>;
