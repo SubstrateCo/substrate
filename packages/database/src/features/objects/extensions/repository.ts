@@ -22,6 +22,7 @@ import { recordActivity } from "../../activity/activity";
 import { nativeTaskSelection } from "../../tasks/configuration";
 import { prepareVariant } from "../variants/records";
 import { claimExtensionSchema, readExtensionSchema } from "./catalog";
+import { activeExtensionReference } from "./record-adapters";
 import {
   readExtensionReferences,
   storedExtensionReferences,
@@ -331,6 +332,7 @@ export function extensionBacklinks(ctx: RepositoryContext, referencedEntityId: s
         and(
           eq(objectExtensionReferences.organizationId, tx.scope.organizationId),
           eq(objectExtensionReferences.referencedEntityId, referencedEntityId),
+          activeExtensionReference,
           tx.readable(objectExtensionReferences.entityId),
         ),
       );

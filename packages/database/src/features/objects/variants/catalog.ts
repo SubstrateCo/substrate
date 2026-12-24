@@ -12,6 +12,7 @@ import {
   extensionDefinition,
   type ExtensionSchema,
 } from "../../../core/objects/extensions/definition";
+import { objectExtensionSchemas } from "../../../core/objects/extensions/schema";
 import { validateVariantCatalog } from "../../../core/objects/variants/rules";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
@@ -69,11 +70,43 @@ export async function readVariantCatalog(
   scope: VariantScope,
 ): Promise<{ catalog: VariantCatalog; revision: number } | undefined> {
   await authorizeVariantScope(ctx, scope);
+  return loadActiveVariantCatalog(ctx, scope);
+}
+
+/** Retirement rejects required fields. Omit optional memberships and their defaults on reads. */
+export function activeVariantCatalog(catalog: VariantCatalog, retiredFieldIds: readonly string[]) {
+  if (!retiredFieldIds.length) return catalog;
+  return {
+    ...catalog,
+    variants: catalog.variants.map((variant) => ({
+      ...variant,
+      fields: variant.fields.filter(({ fieldId }) => !retiredFieldIds.includes(fieldId)),
+    })),
+  };
+}
+
+/** Callers authorize the scope or its record before loading the catalog. */
+export async function loadActiveVariantCatalog(ctx: RepositoryContext, scope: VariantScope) {
   const [stored] = await ctx.db
-    .select({ catalog: objectVariantCatalogs.catalog, revision: objectVariantCatalogs.revision })
+    .select({
+      catalog: objectVariantCatalogs.catalog,
+      revision: objectVariantCatalogs.revision,
+      retired: objectExtensionSchemas.retiredFieldIds,
+    })
     .from(objectVariantCatalogs)
+    .leftJoin(
+      objectExtensionSchemas,
+      and(
+        eq(objectExtensionSchemas.organizationId, objectVariantCatalogs.organizationId),
+        eq(objectExtensionSchemas.objectKey, objectVariantCatalogs.objectKey),
+      ),
+    )
     .where(catalogWhere(ctx, scope));
-  return stored;
+  if (!stored) return;
+  return {
+    catalog: activeVariantCatalog(stored.catalog, stored.retired ?? []),
+    revision: stored.revision,
+  };
 }
 
 function validateRefresh(

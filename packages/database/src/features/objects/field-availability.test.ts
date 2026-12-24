@@ -2,10 +2,7 @@ import { columnDefinition } from "@substrate/contracts/tables/input";
 import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { activeExtensionSchema } from "../../core/objects/extensions/definition";
-import {
-  objectExtensionReferences,
-  objectExtensionValues,
-} from "../../core/objects/extensions/schema";
+import { objectExtensionReferences } from "../../core/objects/extensions/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { ownedAgent } from "../../testing/agent-work/agents";
@@ -14,8 +11,17 @@ import { setupDatabase } from "../../testing/database/database";
 import { recordFixtures } from "../../testing/records";
 import { rejection } from "../../testing/rejection";
 import { bindObjectFields } from "../agent-work/subscriptions/object-bindings";
+import { recordMetadata } from "../mcp/records/metadata";
+import { taskConfiguration } from "../tasks/configuration";
+import { objectsRepository } from "./discovery";
 import { provisionExtensionFields, readExtensionSchema } from "./extensions/catalog";
-import { patchObjectExtensions } from "./extensions/repository";
+import {
+  extensionBacklinks,
+  patchObjectExtensions,
+  queryObjectExtensions,
+  readObjectExtensions,
+  readScalarObjectExtensions,
+} from "./extensions/repository";
 import { changeObjectFieldAvailability } from "./field-availability";
 import { publishVariantCatalog } from "./variants/catalog";
 import { expect, test } from "bun:test";
@@ -25,7 +31,7 @@ const ctx = (actorEntityId = f.alice, organizationId = f.orgA) =>
   new RepositoryContext(f.db, { organizationId, actorEntityId });
 const retire = { action: "retire", expectedSchemaVersion: 0 } as const;
 
-test("primary IDs are protected while native status and time fields can be retired and restored", async () => {
+test("primary IDs are protected while optional fields leave discovery until restored", async () => {
   for (const [objectKey, fieldId] of [
     ["task", "title"],
     ["project", "name"],
@@ -39,12 +45,17 @@ test("primary IDs are protected while native status and time fields can be retir
   for (const [objectKey, fieldId] of [
     ["task", "status"],
     ["project", "description"],
-    ["company", "website"],
     ["contact", "notes"],
+    ["company", "website"],
     ["contact_interaction", "occurredAt"],
   ] as const) {
     const input = { ...retire, objectKey, fieldId };
+    const fields = async () =>
+      (await objectsRepository(ctx()).get({ kind: "builtin", key: objectKey })).fields.map(
+        (field) => field.id,
+      );
     await changeObjectFieldAvailability(ctx(), input);
+    expect(await fields()).not.toContain(fieldId);
     expect((await readExtensionSchema(ctx(), objectKey)).retiredFieldIds).toEqual([fieldId]);
     expect(await rejection(changeObjectFieldAvailability(ctx(), input))).toBeInstanceOf(
       ConflictError,
@@ -56,6 +67,7 @@ test("primary IDs are protected while native status and time fields can be retir
       expectedSchemaVersion: 1,
     });
     expect(restored.schemaVersion).toBe(2);
+    expect(await fields()).toContain(fieldId);
     expect((await readExtensionSchema(ctx(), objectKey)).retiredFieldIds).toEqual([]);
   }
 });
@@ -98,10 +110,10 @@ test("unknown IDs, non-admins and other projects cannot change availability", as
 });
 
 test("concurrent changes at the same revision cannot overwrite retired IDs", async () => {
-  const input = { ...retire, objectKey: "company" } as const;
-  await changeObjectFieldAvailability(ctx(), { ...input, fieldId: "domain" });
+  const input = { ...retire, objectKey: "task" } as const;
+  await changeObjectFieldAvailability(ctx(), { ...input, fieldId: "priority" });
   const results = await Promise.allSettled(
-    ["summary", "website"].map((fieldId) =>
+    ["description", "dueDate"].map((fieldId) =>
       changeObjectFieldAvailability(ctx(), { ...input, fieldId, expectedSchemaVersion: 1 }),
     ),
   );
@@ -109,16 +121,17 @@ test("concurrent changes at the same revision cannot overwrite retired IDs", asy
   expect(results.find((result) => result.status === "rejected")?.reason).toBeInstanceOf(
     ConflictError,
   );
-  expect(await readExtensionSchema(ctx(), "company")).toMatchObject({
+  expect(await readExtensionSchema(ctx(), "task")).toMatchObject({
     revision: 2,
-    retiredFieldIds: ["domain", winner?.value.fieldId],
+    retiredFieldIds: ["priority", winner?.value.fieldId],
   });
 });
 
 test("retirement keeps extension IDs, scalar values and references through owner refresh", async () => {
-  const company = await recordFixtures.company(ctx());
+  await f.verifyEmails();
+  const task = await recordFixtures.task(ctx());
   const project = await recordFixtures.project(ctx());
-  const text = columnDefinition.parse({ id: crypto.randomUUID(), name: "Name", type: "text" });
+  const text = columnDefinition.parse({ id: crypto.randomUUID(), name: "Title", type: "text" });
   const link = columnDefinition.parse({
     id: crypto.randomUUID(),
     name: "Project",
@@ -126,26 +139,33 @@ test("retirement keeps extension IDs, scalar values and references through owner
     types: ["project"],
     multiple: false,
   });
-  const owner = { objectKey: "company", owner: "workspace" } as const;
+  const owner = { objectKey: "task", owner: "workspace" } as const;
   await provisionExtensionFields(ctx(), {
     ...owner,
     expectedSchemaVersion: 0,
     fields: [text, link],
   });
   await patchObjectExtensions(ctx(), {
-    objectKey: "company",
-    entityId: company.entityId,
+    objectKey: "task",
+    entityId: task.entityId,
     expectedSchemaVersion: 1,
     expectedVersion: 0,
     set: { [text.id]: "Original", [link.id]: [project.entityId] },
   });
   const change = {
     ...retire,
-    objectKey: "company",
+    objectKey: "task",
     fieldId: link.id,
     expectedSchemaVersion: 1,
   } as const;
   await changeObjectFieldAvailability(ctx(), change);
+  const record = { objectKey: "task", entityId: task.entityId } as const;
+  expect((await readObjectExtensions(ctx(), record)).values).toEqual({ [text.id]: "Original" });
+  expect(await extensionBacklinks(ctx(), project.entityId)).toEqual([]);
+  const relations = async (id: string) =>
+    (await f.context().related(id)).structure!.items.map((item) => item.relation);
+  expect(await relations(task.entityId)).not.toContain("extension_reference");
+  expect(await relations(project.entityId)).not.toContain("referenced_by_extension");
   const refresh = { ...owner, expectedSchemaVersion: 2 };
   expect(
     await rejection(provisionExtensionFields(ctx(), { ...refresh, fields: [text, link] })),
@@ -162,17 +182,91 @@ test("retirement keeps extension IDs, scalar values and references through owner
     fieldId: text.id,
     expectedSchemaVersion: 3,
   });
-  expect((await f.db.select().from(objectExtensionValues))[0]!.values).toEqual({
-    [text.id]: "Original",
-  });
+  expect((await readObjectExtensions(ctx(), record)).values).toEqual({});
+  expect(
+    await rejection(
+      patchObjectExtensions(ctx(), {
+        ...record,
+        expectedSchemaVersion: 4,
+        expectedVersion: 1,
+        clear: [link.id],
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
   await changeObjectFieldAvailability(ctx(), {
     ...change,
     action: "restore",
     expectedSchemaVersion: 4,
   });
-  const restored = activeExtensionSchema(await readExtensionSchema(ctx(), "company"));
+  const restored = activeExtensionSchema(await readExtensionSchema(ctx(), "task"));
   expect(restored.fields.map((field) => field.definition.id)).toEqual([link.id]);
+  await changeObjectFieldAvailability(ctx(), {
+    ...change,
+    action: "restore",
+    fieldId: text.id,
+    expectedSchemaVersion: 5,
+  });
+  const restoredTask = await readObjectExtensions(ctx(), {
+    objectKey: "task",
+    entityId: task.entityId,
+  });
+  expect(restoredTask.values[text.id]).toBe("Original");
+  expect(restoredTask.values[link.id]).toMatchObject([{ entityId: project.entityId }]);
+  expect(await relations(task.entityId)).toContain("extension_reference");
+  expect(await relations(project.entityId)).toContain("referenced_by_extension");
 });
+
+test.each(["task", "project", "contact", "company", "contact_interaction"] as const)(
+  "%s retired cells cannot be queried or edited and survive unrelated updates",
+  async (objectKey) => {
+    const { entityId } = await recordFixtures[objectKey](ctx());
+    const record = { objectKey, entityId };
+    const [hidden, visible] = [crypto.randomUUID(), crypto.randomUUID()] as const;
+    await provisionExtensionFields(ctx(), {
+      objectKey,
+      owner: "workspace",
+      expectedSchemaVersion: 0,
+      fields: [hidden, visible].map((id) => columnDefinition.parse({ id, name: id, type: "text" })),
+    });
+    await patchObjectExtensions(ctx(), {
+      ...record,
+      expectedSchemaVersion: 1,
+      expectedVersion: 0,
+      set: { [hidden]: "Original" },
+    });
+    await changeObjectFieldAvailability(ctx(), {
+      ...retire,
+      objectKey,
+      fieldId: hidden,
+      expectedSchemaVersion: 1,
+    });
+    const schema = await readExtensionSchema(ctx(), objectKey);
+    expect((await readScalarObjectExtensions(ctx(), schema, entityId)).values).toEqual({});
+    const options = { objectKey, expectedSchemaVersion: schema.revision };
+    for (const query of [
+      { fieldIds: [hidden] },
+      { filters: [{ fieldId: hidden, operator: "eq" as const, value: "Original" }] },
+      { sort: { fieldId: hidden, direction: "asc" as const } },
+    ]) {
+      expect(
+        await rejection(queryObjectExtensions(ctx(), { ...options, ...query })),
+      ).toBeInstanceOf(ValidationError);
+    }
+    const patch = { ...options, entityId, expectedVersion: 1 };
+    for (const write of [{ set: { [hidden]: "Lost" } }, { clear: [hidden] }])
+      expect(await rejection(patchObjectExtensions(ctx(), { ...patch, ...write }))).toBeInstanceOf(
+        ValidationError,
+      );
+    expect(
+      (await patchObjectExtensions(ctx(), { ...patch, set: { [visible]: "Saved" } })).values,
+    ).toEqual({ [visible]: "Saved" });
+    await changeObjectFieldAvailability(ctx(), { ...options, fieldId: hidden, action: "restore" });
+    expect((await readObjectExtensions(ctx(), record)).values).toEqual({
+      [hidden]: "Original",
+      [visible]: "Saved",
+    });
+  },
+);
 
 test("a required workflow field blocks retirement and rolls back the schema revision", async () => {
   const project = await recordFixtures.project(ctx());
@@ -201,6 +295,64 @@ test("a required workflow field blocks retirement and rolls back the schema revi
   expect(await readExtensionSchema(ctx(), "task")).toMatchObject({
     revision: 1,
     retiredFieldIds: [],
+  });
+});
+
+test("retired optional defaults stay out of task writes, record metadata and task lists", async () => {
+  const repos = f.forActor(f.alice);
+  const project = await repos.projects.create({ name: "Release" });
+  const projectEntityId = project.entityId;
+  const fieldId = crypto.randomUUID();
+  await provisionExtensionFields(ctx(), {
+    objectKey: "task",
+    owner: `project-task:${projectEntityId}`,
+    expectedSchemaVersion: 0,
+    fields: [columnDefinition.parse({ id: fieldId, name: "Priority", type: "text" })],
+  });
+  const { catalog } = standardTaskConfiguration(projectEntityId);
+  catalog.variants[0]!.fields.push({ fieldId, defaultValue: "Default" });
+  await publishVariantCatalog(ctx(), { objectKey: "task", scopeId: projectEntityId }, 0, catalog);
+  const change = {
+    ...retire,
+    objectKey: "task",
+    fieldId,
+    projectEntityId,
+    expectedSchemaVersion: 1,
+  } as const;
+  await changeObjectFieldAvailability(ctx(), change);
+  const task = await repos.tasks.create({ projectEntityId, title: "Release" });
+  const configured = await taskConfiguration(ctx(), task);
+  expect(configured.variants.catalog.variants[0]!.fields).toEqual([]);
+  expect(configured.extensions.values).toEqual({});
+  const metadata = await recordMetadata(
+    ctx(),
+    (await ctx().requireAccess(task.entityId, "view")).entity,
+  );
+  expect(metadata.variants?.catalog.variants[0]!.fields).toEqual([]);
+  expect(metadata.project?.taskExtensions.fields).toEqual([]);
+  expect(metadata.extensions?.values).toEqual({});
+  expect(
+    await rejection(
+      repos.tasks.update(task.entityId, {
+        variantExtensions: {
+          expectedSchemaVersion: 2,
+          expectedVersion: 0,
+          set: { [fieldId]: "Hidden" },
+        },
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  await changeObjectFieldAvailability(ctx(), {
+    ...change,
+    action: "restore",
+    expectedSchemaVersion: 2,
+  });
+  expect(
+    (await readObjectExtensions(ctx(), { objectKey: "task", entityId: task.entityId })).values,
+  ).toEqual({});
+  const next = await repos.tasks.create({ projectEntityId, title: "Next release" });
+  expect((await taskConfiguration(ctx(), next)).extensions.values).toEqual({
+    [fieldId]: "Default",
   });
 });
 

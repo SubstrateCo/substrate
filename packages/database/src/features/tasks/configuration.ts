@@ -6,12 +6,14 @@ import type {
 import type { TaskStatus } from "@substrate/contracts/tasks";
 import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
+import { activeExtensionSchema } from "../../core/objects/extensions/definition";
 import { workspaceValues } from "../../core/objects/storage/fields";
 import { availableStateIds } from "../../core/objects/variants/rules";
 import type { RepositoryContext } from "../../core/repository-context";
 import { ConflictError, ValidationError } from "../../errors";
 import { loadExtensionSchemas } from "../objects/extensions/catalog";
 import { scopedExtensionSchema } from "../objects/extensions/scope";
+import { activeVariantCatalog } from "../objects/variants/catalog";
 import { objectVariantCatalogs, objectVariantRecords } from "../objects/variants/schema";
 import type { TaskConfigurationMetadata } from "./contracts";
 import { workspaceTasks } from "./tasks.schema";
@@ -82,7 +84,7 @@ export async function taskConfigurations<T extends TaskConfigurationRecord>(
         inArray(objectVariantRecords.entityId, ids),
       ),
     );
-  const schema = (await loadExtensionSchemas(ctx, ["task"])).get("task")!;
+  const schema = activeExtensionSchema((await loadExtensionSchemas(ctx, ["task"])).get("task")!);
   const table = workspaceTasks(organizationId);
   const fields = schema.fields
     .filter(
@@ -103,7 +105,12 @@ export async function taskConfigurations<T extends TaskConfigurationRecord>(
         .from(table)
         .where(and(eq(table.organizationId, organizationId), inArray(table.entityId, ids)))
     : [];
-  const byProject = new Map(catalogs.map((row) => [row.scopeId, row]));
+  const byProject = new Map(
+    catalogs.map((row) => [
+      row.scopeId,
+      { ...row, catalog: activeVariantCatalog(row.catalog, schema.retiredFieldIds) },
+    ]),
+  );
   const byTask = new Map(selections.map((row) => [row.entityId, row]));
   const extensionsByTask = new Map(values.map((row) => [row.entityId, row]));
   return tasks.map((task) => {

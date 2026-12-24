@@ -1,7 +1,6 @@
 import { enabledApps } from "../../core/apps/access";
 import type { ObjectDefinition, ObjectIdentity } from "../../core/objects";
 import {
-  activeExtensionSchema,
   extensionObjectKeys,
   mergeObjectExtensions,
 } from "../../core/objects/extensions/definition";
@@ -41,7 +40,7 @@ export async function resolveNativeDefinitions(
       name: key,
       revision: native.revision,
       extensionRevision: schema?.revision ?? 0,
-      extensionSchema: schema && activeExtensionSchema(schema),
+      extensionSchema: schema,
       variantsConfigured: schema?.variantsConfigured ?? false,
     };
   });
