@@ -151,6 +151,15 @@ export function HarnessAccount({
     );
   };
 
+  const cliSignIn =
+    harness === "antigravity" ? (
+      <p>
+        Run <code>agy acp --login</code> in a terminal on this desktop, then refresh.
+      </p>
+    ) : (
+      <p>Sign in with the {label} CLI, then refresh.</p>
+    );
+
   return (
     <>
       {children(desktop ? begin : undefined)}
@@ -200,11 +209,7 @@ export function HarnessAccount({
                 onSignIn={(method) => begin(harness, method)}
               />
             ) : (
-              harness === "antigravity" ? (
-                <p>Run <code>agy acp --login</code> in a terminal on this desktop, then refresh.</p>
-              ) : (
-                <p>Sign in with the {label} CLI, then refresh.</p>
-              )
+              cliSignIn
             )}
           </div>
         </SettingsNote>
