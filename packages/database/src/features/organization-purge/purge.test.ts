@@ -8,6 +8,7 @@ import { organizationStorage, storageCandidates } from "../../core/storage/schem
 import { measureDatabaseWork } from "../../measurement";
 import { setupDatabase } from "../../testing/database/database";
 import { organizationPurgeFixture } from "../../testing/organization-purge";
+import { setupPurgeRuntime } from "../../testing/purge-runtime";
 import { rejection } from "../../testing/rejection";
 import { meetingCalls, meetingEndpoints } from "../meetings/schema";
 import { messagingMessages } from "../messaging/schema";
@@ -17,6 +18,7 @@ import { expect, test } from "bun:test";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 
 const f = setupDatabase();
+const runtime = setupPurgeRuntime();
 const a = workspaceSchemaName({ organizationId: f.orgA });
 const b = workspaceSchemaName({ organizationId: f.orgB });
 /**
@@ -60,7 +62,7 @@ test("purging scoped variant catalogs removes their records and keeps another wo
     .select()
     .from(objectVariantCatalogs)
     .where(eq(objectVariantCatalogs.organizationId, f.orgB));
-  await purgeOrganization(f.db, f.orgA);
+  await purgeOrganization(runtime().db, f.orgA);
   expect(await f.db.select().from(objectVariantRecords)).toEqual([]);
   expect(await f.db.select().from(objectVariantCatalogs)).toEqual(kept);
 });
@@ -196,23 +198,31 @@ async function purgeScenario() {
   return { fixture, before, names, expectPurged };
 }
 
-test("unsafe runtime grants stop purge before any batch commits", async () => {
-  await organizationPurgeFixture(f);
-  const before = await allRows();
-  // Change only the designation ACL in this test database. A surrounding transaction
-  // would hide committed damage from earlier batches.
-  await f.db.execute(sql`GRANT EXECUTE ON FUNCTION public.workspace_runtime_role() TO PUBLIC`);
-  try {
-    await rejection(purgeOrganization(f.db, f.orgA, { batchSize: 2 }));
-    const after = await allRows();
-    const changed = [...before].flatMap(([table, rows]) =>
-      Bun.deepEquals(rows.sort(), after.get(table)?.sort()) ? [] : [table],
-    );
-    expect(changed).toEqual([]);
-  } finally {
-    await f.db.execute(sql`REVOKE EXECUTE ON FUNCTION public.workspace_runtime_role() FROM PUBLIC`);
-  }
-});
+test.each(["missing", "unsafe"] as const)(
+  "%s runtime grants stop purge before any batch commits",
+  async (status) => {
+    await organizationPurgeFixture(f);
+    const before = await allRows();
+    // A surrounding transaction would hide committed damage from earlier batches.
+    if (status === "missing")
+      await f.db.execute(sql`REVOKE SELECT ON ${sql.identifier(a)}.tasks FROM ${runtime().role}`);
+    else
+      await f.db.execute(sql`GRANT EXECUTE ON FUNCTION public.workspace_runtime_role() TO PUBLIC`);
+    try {
+      const error = await rejection(purgeOrganization(runtime().db, f.orgA, { batchSize: 2 }));
+      expect(error.message).toBe(`Workspace is not ready for purge: ${status}.`);
+      const after = await allRows();
+      const changed = [...before].flatMap(([table, rows]) =>
+        Bun.deepEquals(rows.sort(), after.get(table)?.sort()) ? [] : [table],
+      );
+      expect(changed).toEqual([]);
+    } finally {
+      await f.db.execute(
+        sql`REVOKE EXECUTE ON FUNCTION public.workspace_runtime_role() FROM PUBLIC`,
+      );
+    }
+  },
+);
 
 test("purging an organization removes every row that names it and keeps the other organization's data", async () => {
   const { fixture, before, names, expectPurged } = await purgeScenario();
@@ -224,12 +234,14 @@ test("purging an organization removes every row that names it and keeps the othe
     expect(before.get(`${b}.${table}`)?.length).toBeGreaterThan(0);
   }
 
-  const { result, statements } = await measureDatabaseWork(() => purgeOrganization(f.db, f.orgA));
-  // The 53 statements that end three live calls, then one statement per batch: every batch here
+  const { result, statements } = await measureDatabaseWork(() =>
+    purgeOrganization(runtime().db, f.orgA),
+  );
+  // The 55 statements that verify readiness and end three live calls, then one per batch: every batch here
   // is short, so each bounded delete takes one statement. The external connection adds eleven:
   // its transaction, one batch read, seven cleanup statements and its connection delete.
   // One additional batch clears direct reply targets before deleting messages.
-  expect(statements).toBeLessThanOrEqual(100);
+  expect(statements).toBeLessThanOrEqual(105);
   const hints = result.committed.flatMap((committed) => committed.hints);
   expect(hints).toContainEqual({
     audience: realtimeKeys.organization(f.orgA),
@@ -319,12 +331,12 @@ test("purging an organization removes every row that names it and keeps the othe
 test("ending the meetings first returns the media the purge will delete", async () => {
   const { fixture } = await purgeScenario();
   const { result: ended, statements } = await measureDatabaseWork(() =>
-    endOrganizationMeetings(f.db, f.orgA),
+    endOrganizationMeetings(runtime().db, f.orgA),
   );
-  // Three live calls: each is claimed and reconciled through the meeting repository's writes.
-  expect(statements).toBeLessThanOrEqual(53);
-  expect(ended.result.providerSessionIds.sort()).toEqual(fixture.providerSessionIds.sort());
-  expect(ended.result.turnUsernames.sort()).toEqual(fixture.turnUsernames.sort());
+  // One readiness transaction, then three live calls claimed and reconciled.
+  expect(statements).toBeLessThanOrEqual(55);
+  expect(ended?.result.providerSessionIds.sort()).toEqual(fixture.providerSessionIds.sort());
+  expect(ended?.result.turnUsernames.sort()).toEqual(fixture.turnUsernames.sort());
   // Every call A hosts or holds has ended, and none of A's people is still in a call.
   expect(
     await f.db
@@ -352,7 +364,7 @@ test.each(purgeSteps.slice(1).map((_, index) => index + 1))(
   async (completed) => {
     const { expectPurged } = await purgeScenario();
     const run = {
-      db: f.db,
+      db: runtime().db,
       organizationId: f.orgA,
       // Small batches make every bounded delete take several rounds.
       batchSize: 2,
@@ -364,7 +376,7 @@ test.each(purgeSteps.slice(1).map((_, index) => index + 1))(
     };
     for (const step of purgeSteps.slice(0, completed)) await step(run);
 
-    await purgeOrganization(f.db, f.orgA, { batchSize: 2 });
+    await purgeOrganization(runtime().db, f.orgA, { batchSize: 2 });
 
     await expectPurged();
   },
@@ -372,8 +384,9 @@ test.each(purgeSteps.slice(1).map((_, index) => index + 1))(
 
 test("purging an organization again finds nothing left to do", async () => {
   const { expectPurged } = await purgeScenario();
-  await purgeOrganization(f.db, f.orgA);
-  const again = await purgeOrganization(f.db, f.orgA);
+  await purgeOrganization(runtime().db, f.orgA);
+  const again = await purgeOrganization(runtime().db, f.orgA);
+  expect(again.committed).toEqual([]);
   expect(again.media).toEqual({ providerSessionIds: [], turnUsernames: [] });
   // Only the logo key is derived from the id alone; no row is left to name another object.
   expect(again.objects.keys).toEqual([pictureObjectKey("organization-logo", f.orgA)]);

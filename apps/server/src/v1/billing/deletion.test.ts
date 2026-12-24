@@ -11,6 +11,7 @@ import {
   user,
 } from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
+import { setupPurgeRuntime } from "../../../../../packages/database/src/testing/purge-runtime";
 import { MailDeliveryError } from "../../mail/errors";
 import type { WorkspaceDeletionNotice } from "../../mail/messages";
 import type { BillingMail } from "../../mail/service";
@@ -25,6 +26,7 @@ import { eq } from "drizzle-orm";
 import { Effect } from "effect";
 
 const f = setupDatabase();
+const runtime = setupPurgeRuntime();
 const minute = 60_000;
 const hour = 60 * minute;
 const day = 24 * hour;
@@ -70,7 +72,7 @@ async function harness(options: { enabled?: boolean; failPurge?: Set<string> } =
   const { mail, sent, state } = fakeMail(clock.now);
   const purged: string[] = [];
   const purgeService = createOrganizationPurgeService({
-    db: f.db,
+    db: runtime().db,
     publish: async (committed) => committed.result,
     storage: { removePrefix: async () => {}, removeMany: async (keys) => keys },
     candidates: createStorageRepository(f.db),

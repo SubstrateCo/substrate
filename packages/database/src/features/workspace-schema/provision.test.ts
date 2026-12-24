@@ -1,5 +1,6 @@
 import { fieldColumnName, workspaceSchemaName } from "../../core/objects/storage/names";
 import { freshDatabase, setupDatabase } from "../../testing/database/database";
+import { createPurgeRuntime } from "../../testing/purge-runtime";
 import { rejection } from "../../testing/rejection";
 import { purgeOrganization } from "../organization-purge/purge";
 import { provisionWorkspaceTables } from "./provision";
@@ -168,7 +169,12 @@ test("local tables enforce organization, identity, access container and project 
   await provisionWorkspaceTables(f.db, f.orgA);
   expect(await f.db.execute(sql`SELECT FROM ${a}.tasks`)).toHaveLength(2);
   const kept = await namespace(f.orgB);
-  await purgeOrganization(f.db, f.orgA, { batchSize: 1 });
+  const runtime = await createPurgeRuntime();
+  try {
+    await purgeOrganization(runtime.db, f.orgA, { batchSize: 1 });
+  } finally {
+    await runtime.close();
+  }
   expect(await namespace(f.orgA)).toBeUndefined();
   expect(await namespace(f.orgB)).toBe(kept);
 });
