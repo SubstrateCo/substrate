@@ -22,7 +22,7 @@ import { createE2eSeedService } from "./e2e/seed-service";
 import { environment } from "./environment";
 import { createReadOnlyServerDatabase, createServerDatabase } from "./infrastructure/database";
 import { runServer } from "./infrastructure/lifecycle";
-import { createReadinessProbe, pingDatabase } from "./infrastructure/readiness";
+import { databaseReadiness } from "./infrastructure/readiness";
 import { createMcpBrowserHandoff } from "./integrations/mcp/browser-handoff";
 import { startOAuth, completeOAuth } from "./integrations/mcp/oauth";
 import { createAnalytics } from "./integrations/posthog/analytics";
@@ -71,7 +71,7 @@ const program = runServer(
       const { db } = yield* Effect.acquireRelease(Effect.sync(createServerDatabase), (database) =>
         Effect.promise(() => database.close()),
       ).pipe(Effect.provideService(Scope.Scope, lifecycle.clients));
-      const ready = createReadinessProbe(() => pingDatabase(db));
+      const ready = yield* databaseReadiness(db, environment.production);
       const rateLimiter = yield* Effect.acquireRelease(
         Effect.sync(() =>
           createRateLimiter({
