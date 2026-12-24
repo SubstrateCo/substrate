@@ -75,6 +75,35 @@ test("project UUID case does not change configuration identity, field ownership,
   expect(await f.db.select().from(objectVariantRecords)).toHaveLength(0);
 });
 
+test("publication preserves saved field IDs independently of layout visibility", async () => {
+  const { repos, id, configuration } = await setup();
+  const update = input(configuration);
+  const fieldId = crypto.randomUUID();
+  update.fields.push({ id: fieldId, name: "Country", type: "text" });
+  update.catalog.variants[0]!.fields.push({ fieldId });
+  const saved = await repos.projects.publishTaskConfiguration(id, update);
+  const omitted = input(saved);
+  omitted.fields = [];
+  expect(await rejection(repos.projects.publishTaskConfiguration(id, omitted))).toBeInstanceOf(
+    ValidationError,
+  );
+  const replacement = input(saved);
+  const newId = crypto.randomUUID();
+  replacement.fields[0]!.id = newId;
+  replacement.catalog.variants[0]!.fields = [{ fieldId: newId }];
+  expect(await rejection(repos.projects.publishTaskConfiguration(id, replacement))).toBeInstanceOf(
+    ValidationError,
+  );
+  expect(await repos.projects.taskConfiguration(id)).toEqual(saved);
+  const edit = input(saved);
+  edit.fields[0]!.name = "Region";
+  edit.layouts[0]!.sections[0]!.items = ["priority", "description"];
+  expect(await repos.projects.publishTaskConfiguration(id, edit)).toMatchObject({
+    fields: edit.fields,
+    layouts: edit.layouts,
+  });
+});
+
 test("an empty project creates its first configured scalar task with the response schema version", async () => {
   const { repos, id, configuration } = await setup();
   const update = input(configuration);

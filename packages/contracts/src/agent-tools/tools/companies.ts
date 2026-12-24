@@ -1,4 +1,5 @@
 import {
+  companyChanges,
   companyKnowledge,
   companyWrite,
   contactsList,
@@ -15,7 +16,6 @@ const contactResult = z.object({
   record: contactDetail.describe("The full contact record after the affiliation change."),
 });
 const mutations = byAction([...companyWrite.options, ...contactWrite.options]);
-const company = mutations.updateCompany.shape;
 
 /** Companies and which company a contact works at. They are core: every workspace has them. */
 export const companyTools = {
@@ -88,10 +88,7 @@ export const companyTools = {
     destructive: true,
     input: recordUpdates(
       z.strictObject({
-        name: company.name.optional(),
-        website: company.website.unwrap().optional(),
-        domain: company.domain.unwrap().optional(),
-        summary: company.summary.unwrap().optional(),
+        ...companyChanges.shape,
         knowledge: companyKnowledge.optional(),
         extensions: scalarExtensionWrite.optional(),
       }),

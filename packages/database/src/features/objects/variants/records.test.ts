@@ -1,5 +1,5 @@
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 import type { VariantCatalog } from "@substrate/contracts/objects/variants";
-import { columnDefinition } from "@substrate/contracts/tables/input";
 
 import { objectExtensionValues } from "../../../core/objects/extensions/schema";
 import { RepositoryContext } from "../../../core/repository-context";

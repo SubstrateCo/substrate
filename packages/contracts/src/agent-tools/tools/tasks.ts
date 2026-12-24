@@ -1,6 +1,6 @@
 import { contextEntityTypes, discussionTarget } from "../../context/input.ts";
+import { rowValues } from "../../objects/fields.ts";
 import { variantWrite } from "../../objects/variants.ts";
-import { rowValues } from "../../tables/input.ts";
 import {
   newProjectLabel,
   projectLabel,

@@ -1,4 +1,4 @@
-import { columnDefinition } from "@substrate/contracts/tables/input";
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 
 import { setArchived } from "../../core/entities/archive";
 import { entities } from "../../core/entities/schema";
