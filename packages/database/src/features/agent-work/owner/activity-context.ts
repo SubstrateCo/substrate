@@ -10,6 +10,7 @@ import { actors } from "../../../core/actors/schema";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { entityReaders } from "../../../core/permissions/visibility";
+import type { ActorScope } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { entityActivity } from "../../activity/schema";
 import { messagingMessages } from "../../messaging/schema";
@@ -29,7 +30,7 @@ type SourceItem = Pick<ItemRow, "sourceRef" | "sessionId">;
 /** A private result DM does not confer access to the watched scope or matched evidence. */
 export async function sourceFacts(
   db: DatabaseExecutor,
-  identity: SessionIdentity,
+  identity: SessionIdentity & Pick<ActorScope, "disabledApps">,
   sessions: SessionRow[],
   items: SourceItem[],
   known?: ReadonlySet<string>,
@@ -107,7 +108,7 @@ export async function sourceFacts(
               eq(entities.organizationId, identity.organizationId),
               inArray(entities.entityId, [...recordIds]),
               isNull(entities.deletedAt),
-              sql`${actors.entityId} in (${entityReaders(identity.organizationId, entities.entityId)})`,
+              sql`${actors.entityId} in (${entityReaders(identity.organizationId, entities.entityId, identity.disabledApps)})`,
             ),
           )
       : Promise.resolve([]),
