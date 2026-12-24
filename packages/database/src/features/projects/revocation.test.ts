@@ -11,6 +11,43 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
+for (const level of ["view", "edit"] as const)
+  test(`inherited ${level} access preserves archived human and agent assignments even with cleanup requested`, async () => {
+    const owner = f.forActor(f.alice);
+    const member = f.forActor(f.bob);
+    const agent = await ownedAgent(f, "bob");
+    const { entityId: id } = await owner.projects.create({
+      name: "Shared",
+      audience: `workspace_${level}`,
+    });
+    await owner.projects.share(id, f.bob, "owner");
+    const tasks = [];
+    for (const assigneeActorEntityId of [f.bob, agent.actorId]) {
+      const task = await member.tasks.create({
+        projectEntityId: id,
+        title: "Keep assigned",
+        assigneeActorEntityId,
+      });
+      await owner.tasks.setArchived(task.entityId, true);
+      tasks.push(task);
+    }
+    const plan = await owner.projects.previewRevocation(id, f.bob);
+    expect(plan).toMatchObject({ remainingLevel: level, assignedTasks: 0, archivedTasks: 0 });
+    await owner.projects.revoke(id, f.bob, {
+      expectedAccessVersion: plan.accessVersion,
+      unassignTasks: true,
+      expectedArchivedTasks: 2,
+    });
+    expect(await f.accessLevel(f.bob, id)).toBe(level);
+    for (const task of tasks) {
+      expect((await member.activity.list(task.entityId)).items[0]?.action).toBe("archived");
+      await owner.tasks.setArchived(task.entityId, false);
+      expect((await member.tasks.get(task.entityId)).assigneeActorEntityId).toBe(
+        task.assigneeActorEntityId,
+      );
+    }
+  });
+
 async function setup() {
   const owner = f.forActor(f.alice);
   const member = f.forActor(f.bob);
