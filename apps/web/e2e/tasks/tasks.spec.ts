@@ -44,6 +44,9 @@ test("task drafts and the inspector keep unsaved work, explicit close checks edi
     await sender.page.getByLabel("Project name", { exact: true }).fill("Unsaved project name");
     await sender.page.getByRole("link", { name: second.name, exact: true }).click();
     await sender.page.getByRole("button", { name: "Discard changes" }).click();
+    await expect(
+      sender.page.getByRole("heading", { name: second.name, level: 1, exact: true }),
+    ).toBeVisible();
     await selectProjectView(sender.page, "Settings");
     await expect(sender.page.getByLabel("Project name", { exact: true })).toHaveValue(second.name);
   });

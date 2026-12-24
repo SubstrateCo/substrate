@@ -11,6 +11,7 @@ function runInElectron(source: string, flags: string[] = []) {
     cwd: new URL("../", import.meta.url),
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
     encoding: "utf8",
+    timeout: 20_000,
   });
   expect({ status: result.status, stderr: result.stderr }).toEqual({ status: 0, stderr: "" });
   return result.stdout;
@@ -35,5 +36,5 @@ for (const [entry, deferred] of [
       ["--experimental-transform-types", "--disable-warning=ExperimentalWarning"],
     );
     expect(loaded).toBe("");
-  });
+  }, 30_000);
 }
