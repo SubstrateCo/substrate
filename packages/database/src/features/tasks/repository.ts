@@ -3,6 +3,7 @@ import { taskActivityActionFields } from "@substrate/contracts/tasks/activity";
 import type { TaskLinkRelation } from "@substrate/contracts/tasks/links";
 
 import { requireOpenAccess, requireUnarchived } from "../../core/entities/archive";
+import { fieldActive, requireActiveFields } from "../../core/objects/availability";
 import { normalizeObjectPatch, prepareObjectPatch } from "../../core/objects/changes";
 import {
   RepositoryContext,
@@ -29,7 +30,7 @@ import { requireAssignee } from "./lifecycle/assignment";
 import { taskChanges, taskObjectChanges, taskUpdateFields } from "./lifecycle/changes";
 import { taskLifecycle } from "./lifecycle/lifecycle";
 import { addTaskLink, linksOfTask, removeTaskLink } from "./links";
-import { taskObject, taskProjection } from "./object";
+import { taskObject, taskProjection, taskScalars } from "./object";
 import { assignedTasks } from "./queries/attention";
 import { queryTasks } from "./queries/queries";
 import { taskHeader, taskHeaderOn, type TaskRow } from "./record";
@@ -122,6 +123,14 @@ async function validate(
   }
 }
 
+function writableFields(organizationId: string, input: Partial<TaskFields>) {
+  return and(
+    ...(["description", "priority", "dueDate"] as const).map((id) =>
+      input[id] === undefined ? undefined : fieldActive(organizationId, "task", id),
+    ),
+  );
+}
+
 export async function createTaskInProject(
   ctx: RepositoryContext,
   project: AuthorizedAccess<"edit">,
@@ -166,9 +175,11 @@ export async function createTaskInProject(
     })
     .returning({
       ...getTableColumns(tasks),
+      writable: writableFields(ctx.scope.organizationId, input) ?? sql`true`,
       hasVariantCatalog: hasVariantCatalog(ctx.scope.organizationId, input.projectEntityId),
     });
-  const { hasVariantCatalog: configured, ...row } = inserted!;
+  const { hasVariantCatalog: configured, writable, ...row } = inserted!;
+  if (!writable) throw new ConflictError("A task field was retired. Reload the task.");
   const nativeStatus =
     !configured && input.variant
       ? nativeTaskStatus(input.projectEntityId, row.status, input.variant)
@@ -277,6 +288,11 @@ export async function updateTaskFields(
   await validate(ctx, task.projectEntityId, input, task.assigneeActorEntityId);
   const changes = taskChanges(task, input, plan.changes);
   if (!changes.length && !prepared?.change) {
+    await requireActiveFields(ctx, "task", {
+      priority: input.priority,
+      description: input.description,
+      dueDate: input.dueDate,
+    });
     await prepared?.save();
     return task;
   }
@@ -298,9 +314,10 @@ export async function updateTaskFields(
         eq(tasks.organizationId, scope.organizationId),
         eq(tasks.entityId, entityId),
         eq(tasks.projectEntityId, task.projectEntityId),
+        writableFields(scope.organizationId, input),
       ),
     )
-    .returning();
+    .returning({ ...getTableColumns(tasks), ...taskScalars(scope.organizationId) });
   if (!row) throw new ConflictError("This record changed. Try again.");
   await ctx.updateHeader(
     entityId,

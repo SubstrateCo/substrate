@@ -31,7 +31,7 @@ await mock.module("@/api/contacts/requests", () => ({
 const { RecordEditor } = await import("./record-editor");
 const Providers = await appProviders();
 
-test("read-only notes hide the control and keep the create default in the message draft", async () => {
+test("read-only notes hide the control and stay out of the message draft", async () => {
   retired = "notes";
   const confirm = mock();
   const view = render(
@@ -48,7 +48,6 @@ test("read-only notes hide the control and keep the create default in the messag
         action: "createContact",
         organizationId: "org",
         displayName: "Ada",
-        notes: null,
       }),
     );
   } finally {
@@ -56,6 +55,34 @@ test("read-only notes hide the control and keep the create default in the messag
     view.unmount();
   }
 });
+
+test.each(["Website", "Domain", "Summary"])(
+  "creating a company omits retired %s",
+  async (label) => {
+    retired = label.toLowerCase();
+    const confirm = mock();
+    const view = render(
+      <Providers>
+        <RecordEditor kind="companies" onClose={mock()} onCreate={confirm} />
+      </Providers>,
+    );
+    try {
+      expect(view.queryByRole("textbox", { name: label })).toBeNull();
+      fireEvent.change(view.getByRole("textbox", { name: "Name" }), { target: { value: "Acme" } });
+      fireEvent.click(view.getByRole("button", { name: "Create company" }));
+      await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+      expect(confirm.mock.calls[0]?.[0]).toEqual({
+        action: "createCompany",
+        organizationId: "org",
+        name: "Acme",
+        requestId: expect.any(String),
+      });
+    } finally {
+      retired = undefined;
+      view.unmount();
+    }
+  },
+);
 
 test("retiring a website during editing drops the draft URL and keeps the rename", async () => {
   writeCompany.mockClear();
@@ -122,7 +149,7 @@ test("creating from a message returns a draft without saving or closing before c
   }
 });
 
-test("a contact edit saves the contact fields and closes only after success", async () => {
+test("a rename omits unchanged notes and closes only after success", async () => {
   writeContact.mockClear();
   const response = Promise.withResolvers<{ entityId: string }>();
   writeContact.mockImplementationOnce(() => response.promise);
@@ -158,6 +185,7 @@ test("a contact edit saves the contact fields and closes only after success", as
         displayName: "Ada Lovelace",
       },
     });
+    expect(writeContact.mock.calls[0]?.[0]).not.toHaveProperty("data.notes");
   } finally {
     view.unmount();
   }

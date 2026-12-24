@@ -110,7 +110,13 @@ function CompanyEditor({
             entityId: record.entityId,
             ...changes,
           }
-        : { action: "createCompany" as const, organizationId, requestId, ...fields };
+        : {
+            action: "createCompany" as const,
+            organizationId,
+            requestId,
+            name: fields.name,
+            ...changes,
+          };
       if (input.action === "createCompany" && onCreate) return onCreate(input);
       mutation.mutate(input, {
         onSuccess: (result) => {
@@ -212,7 +218,12 @@ function ContactEditor({
             entityId: record.entityId,
             ...changes,
           }
-        : { action: "createContact" as const, organizationId, ...fields };
+        : {
+            action: "createContact" as const,
+            organizationId,
+            displayName: fields.displayName,
+            ...changes,
+          };
       if (input.action === "createContact" && onCreate) return onCreate(input);
       mutation.mutate(input, {
         onSuccess: (result) => {

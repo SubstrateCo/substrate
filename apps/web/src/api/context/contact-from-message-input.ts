@@ -1,6 +1,6 @@
 import type { ContactFromMessage } from "@substrate/contracts/contacts/from-message";
 import {
-  companyFields,
+  companyCreate,
   contactFields,
   type CompanyWrite,
   type ContactWrite,
@@ -25,7 +25,7 @@ export function messageRecordInput(
   };
   switch (draft.action) {
     case "createCompany":
-      return { ...source, kind: "company", fields: companyFields.parse(draft) };
+      return { ...source, kind: "company", fields: companyCreate.strip().parse(draft) };
     case "createContact":
       return { ...source, kind: "contact", fields: contactFields.parse(draft) };
   }

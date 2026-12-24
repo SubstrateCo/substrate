@@ -95,9 +95,9 @@ test("agent preflight and approved publication reject omitted field definitions"
   expect(await readAgentObjectConfiguration(ctx, scope)).toEqual(saved);
 });
 
-test("agent layout edits preserve implicit native placements and reject retired assignments", async () => {
+test("agent layout edits preserve implicit native placements and reject retired due dates", async () => {
   const { ctx, scope } = await setup();
-  const field = { objectKey: "task", fieldId: "assigneeActorEntityId" } as const;
+  const field = { objectKey: "task", fieldId: "dueDate" } as const;
   await changeObjectFieldAvailability(context(f.alice), {
     ...field,
     action: "retire",
@@ -106,8 +106,8 @@ test("agent layout edits preserve implicit native placements and reject retired 
   const current = await readAgentObjectConfiguration(ctx, scope);
   const edit = configuration(current);
   const section = edit.layouts[0]!.sections[0]!;
-  expect(section.items).not.toContain("assignee");
-  section.items.push("assignee");
+  expect(section.items).not.toContain("dueDate");
+  section.items.push("dueDate");
   expect(
     await rejection(planAgentObjectConfiguration(ctx, { ...scope, configuration: edit })),
   ).toBeInstanceOf(ValidationError);

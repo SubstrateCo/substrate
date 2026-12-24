@@ -11,9 +11,11 @@ import { requireUnarchived } from "../../projects/archive";
 import { workHint } from "../../realtime/routing";
 import { archivedTaskMessage, liveTask } from "../access";
 import { nativeTaskSelection, releaseNativeTaskVariants } from "../configuration";
+import { taskScalars } from "../object";
 import { taskHeader, taskHeaderOn } from "../record";
 import { workspaceTasks } from "../tasks.schema";
 import { and, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 async function taskSubtree(
   ctx: RepositoryContext,
@@ -194,6 +196,7 @@ export function taskLifecycle(context: RepositoryContext) {
             destinationProjectId,
             live.map((row) => row.assignee),
           );
+          const scalars = taskScalars(scope.organizationId, alias(tasks, "moved_tasks"));
           const moved = await tx.execute<typeof tasks.$inferSelect>(sql`
             WITH moved_entities AS (
               UPDATE ${entities} SET access_entity_id = ${destinationProjectId}, updated_at = now()
@@ -207,9 +210,13 @@ export function taskLifecycle(context: RepositoryContext) {
             RETURNING *
             )
             SELECT ${sql.join(
-              Object.entries(getTableColumns(tasks)).map(
-                ([key, column]) => sql`${sql.identifier(column.name)} AS ${sql.identifier(key)}`,
-              ),
+              Object.entries(getTableColumns(tasks)).map(([key, column]) => {
+                const value =
+                  key === "priority" || key === "dueDate" || key === "description"
+                    ? scalars[key]
+                    : sql.identifier(column.name);
+                return sql`${value} AS ${sql.identifier(key)}`;
+              }),
               sql`, `,
             )}
             FROM moved_tasks WHERE entity_id = ${taskId}
@@ -220,7 +227,7 @@ export function taskLifecycle(context: RepositoryContext) {
             .update(tasks)
             .set({ parentTaskEntityId: parentTaskId })
             .where(and(eq(tasks.organizationId, scope.organizationId), eq(tasks.entityId, taskId)))
-            .returning();
+            .returning({ ...getTableColumns(tasks), ...taskScalars(scope.organizationId) });
           await ctx.touch(taskId);
         }
         if (!updated) throw new ConflictError("This record changed. Try again.");

@@ -74,7 +74,6 @@ test("native field retirement is scoped to the active workspace for each support
     ["project", "description"],
     ["contact", "notes"],
     ["company", "website"],
-    ["contact_interaction", "occurredAt"],
   ] as const) {
     await changeObjectFieldAvailability(context(f.alice), {
       objectKey,

@@ -101,11 +101,13 @@ export const companyChanges = z.strictObject({
   domain: companyFields.shape.domain.unwrap().optional(),
   summary: companyFields.shape.summary.unwrap().optional(),
 });
+// Preserve omission through validation so the writer can distinguish defaults from explicit clears.
+export const companyCreate = companyChanges.extend({ name: companyFields.shape.name });
 export const companyWrite = z.discriminatedUnion("action", [
   workspaceInput.extend({
     action: z.literal("createCompany"),
     requestId: z.uuid().optional(),
-    ...companyFields.shape,
+    ...companyCreate.shape,
   }),
   contactsRecord
     .extend({ action: z.literal("updateCompany"), ...companyChanges.shape })
