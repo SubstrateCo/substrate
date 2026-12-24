@@ -18,7 +18,7 @@ async function namespace(organizationId: string) {
   return row?.oid;
 }
 
-test("raw organization inserts provision both tables atomically, even for opaque IDs", async () => {
+test("raw organization inserts provision the workspace atomically, even for opaque IDs", async () => {
   const org = "会社'\"; --".repeat(12);
   const error = await rejection(
     f.db.transaction(async (tx) => {
@@ -28,10 +28,18 @@ test("raw organization inserts provision both tables atomically, even for opaque
       await provisionWorkspaceTables(tx, org);
       const tables = await tx.execute(sql`SELECT tablename FROM pg_tables
       WHERE schemaname = ${name(org)} ORDER BY tablename`);
-      expect([...tables]).toEqual([
-        { tablename: "entity_keys" },
-        { tablename: "projects" },
-        { tablename: "tasks" },
+      expect(tables.map((row) => row.tablename)).toEqual([
+        "companies",
+        "contact_addresses",
+        "contact_affiliations",
+        "contact_identifiers",
+        "contact_interactions",
+        "contact_urls",
+        "contacts",
+        "entity_keys",
+        "interaction_participants",
+        "projects",
+        "tasks",
       ]);
       throw new Error("roll back workspace");
     }),
@@ -81,7 +89,7 @@ for (const [kind, create, verify, remove] of [
     sql`DROP TABLE ${a}.workspace_dependency`,
   ],
 ] as const) {
-  test(`cleanup preserves the binding and both tables on an ${kind}`, async () => {
+  test(`cleanup preserves the binding and all tables on an ${kind}`, async () => {
     await f.db.transaction(async (tx) => {
       await tx.execute(create);
       const removeBinding = sql`DELETE FROM public.workspace_schemas WHERE organization_id = ${f.orgA}`;
@@ -94,7 +102,7 @@ for (const [kind, create, verify, remove] of [
         await tx.execute(sql`SELECT FROM public.workspace_schemas
         WHERE organization_id = ${f.orgA} AND schema_name = ${name(f.orgA)}`),
       ).toHaveLength(1);
-      await tx.execute(sql`SELECT FROM ${a}.tasks, ${a}.projects LIMIT 0`);
+      await tx.execute(sql`SELECT FROM ${a}.tasks, ${a}.projects, ${a}.contacts LIMIT 0`);
       await tx.execute(remove);
       await tx.execute(removeBinding);
     });
