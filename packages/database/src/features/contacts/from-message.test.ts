@@ -1,8 +1,8 @@
-import { companies } from "../../core/contacts/companies.schema";
+import { workspaceContacts } from "../../core/contacts/workspace";
 import { commit } from "../../core/effects";
 import { workspaceContext } from "../../core/session/workspace";
 import { AccessDeniedError, ConflictError } from "../../errors";
-import { entities, entityGrants, contacts, idempotentRequests, member } from "../../schema";
+import { entities, entityGrants, idempotentRequests, member } from "../../schema";
 import { ownedAgent } from "../../testing/agent-work/agents";
 import { contextConversation } from "../../testing/context";
 import { setupDatabase } from "../../testing/database/database";
@@ -15,6 +15,7 @@ import { expect, test } from "bun:test";
 import { and, eq, inArray } from "drizzle-orm";
 
 const f = setupDatabase();
+const { companies, contacts } = workspaceContacts(f.orgA);
 // The source's project and channel record their own creation separately.
 const contactActivity = () =>
   f.db

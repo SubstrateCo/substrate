@@ -73,6 +73,11 @@ test("every supported built-in stores extensions on its existing entity", async 
       [text.id]: record.objectKey,
     });
   }
+  const shared = await f.db.select().from(objectExtensionValues);
+  expect(shared.map((row) => row.objectKey).sort()).toEqual(["calendar_event", "file"]);
+  for (const row of shared) {
+    expect(row.values).toEqual({ [text.id]: row.objectKey });
+  }
 });
 
 test("workspace option filters preserve case, selection order and empty arrays", async () => {
@@ -282,9 +287,9 @@ test("references use join rows, hide private titles, and roll back invalid scala
     expectedVersion: 0,
     set: { [text.id]: "North", [reference.id]: [project.entityId] },
   });
-  expect((await f.db.select().from(objectExtensionValues))[0]!.values).toEqual({
-    [text.id]: "North",
-  });
+  expect(await f.db.select().from(objectExtensionValues)).toMatchObject([
+    { entityId: company.entityId, objectKey: "company", values: {}, version: 0 },
+  ]);
   expect((await readObjectExtensions(ctx(f.bob), base)).values[reference.id]).toEqual([
     { entityId: project.entityId, entityType: "project", title: null },
   ]);
@@ -366,6 +371,7 @@ test("archive and disabled-app checks also apply to internal extension operation
 test("database keys reject a wrong source type, scalar reference field, and foreign target", async () => {
   const company = await recordFixtures.company(ctx());
   const otherCompany = await recordFixtures.company(ctx());
+  const contact = await recordFixtures.contact(ctx());
   const text = field();
   const reference = field("record", { types: ["contact"], multiple: false });
   await provision("company", [text, reference]);
@@ -375,7 +381,7 @@ test("database keys reject a wrong source type, scalar reference field, and fore
     entityId: company.entityId,
     expectedSchemaVersion: 1,
     expectedVersion: 0,
-    set: { [text.id]: "North" },
+    set: { [text.id]: "North", [reference.id]: [contact.entityId] },
   });
   const wrongType = await rejection(
     f.db.insert(objectExtensionValues).values({

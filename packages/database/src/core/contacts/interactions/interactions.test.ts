@@ -4,12 +4,13 @@ import { rejection } from "../../../testing/rejection";
 import { entities } from "../../entities/schema";
 import { RepositoryContext } from "../../repository-context";
 import { requireInteraction } from "../access";
+import { workspaceContacts } from "../workspace";
 import { contactInteractionRepository } from "./interactions.repository";
-import { contactInteractions } from "./interactions.schema";
 import { describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+const { contactInteractions } = workspaceContacts(f.orgA);
 
 describe("contact interactions", () => {
   test("detail and both timelines retain the same native values through shared projections", async () => {

@@ -13,6 +13,7 @@ import {
   objectExtensionValues,
 } from "../../../core/objects/extensions/schema";
 import { extensionReferenceKind } from "../../../core/objects/extensions/types";
+import { isWorkspaceObject } from "../../../core/objects/storage/migrations/plan";
 import { entityAppsEnabled } from "../../../core/permissions/app-visibility";
 import { readableJoinedEntity } from "../../../core/permissions/visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
@@ -177,7 +178,7 @@ export async function writeExtensionReferences(
     }));
   });
   if (!rows.length) return;
-  if (schema.objectKey === "task" || schema.objectKey === "project") {
+  if (isWorkspaceObject(schema.objectKey)) {
     // Reference rows still require a shared FK parent. Scalars and versions stay local.
     await ctx.db
       .insert(objectExtensionValues)

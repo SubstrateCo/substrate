@@ -1,9 +1,8 @@
 import { companyKnowledge, type CompanyKnowledge } from "@substrate/contracts/contacts/input";
 import { recordHint } from "@substrate/contracts/realtime";
 
-import { companies } from "../../core/contacts/companies.schema";
-import { contactInteractions } from "../../core/contacts/interactions/interactions.schema";
 import { companyObject } from "../../core/contacts/objects";
+import { workspaceContacts } from "../../core/contacts/workspace";
 import { requireUnarchived } from "../../core/entities/archive";
 import { entities } from "../../core/entities/schema";
 import { relatedLink } from "../../core/links/repository";
@@ -27,6 +26,7 @@ export async function maintainCompanyKnowledge(
 ) {
   const value = companyKnowledge.parse(input);
   return context.transaction(async (ctx) => {
+    const { companies, contactInteractions } = workspaceContacts(ctx.scope.organizationId);
     const access = await ctx.requireAccess(entityId, "edit", { type: "company" });
     requireUnarchived(access.entity);
     const company = await readAuthorizedCompany(ctx, access);

@@ -1,4 +1,4 @@
-import { contactIdentifiers } from "../../../core/contacts/schema";
+import { workspaceContacts } from "../../../core/contacts/workspace";
 import { entityLinks } from "../../../core/links/schema";
 import { setupDatabase } from "../../../testing/database/database";
 import { beforeEach, expect, test } from "bun:test";
@@ -9,13 +9,14 @@ beforeEach(async () => {
   await f.verifyEmails();
 });
 
-const identifier = async (organizationId: string, contactEntityId: string, value: string) =>
-  (
-    await f.db
-      .insert(contactIdentifiers)
-      .values({ organizationId, contactEntityId, type: "email", value })
-      .returning({ id: contactIdentifiers.id })
-  )[0]!.id;
+async function identifier(organizationId: string, contactEntityId: string, value: string) {
+  const { contactIdentifiers } = workspaceContacts(organizationId);
+  const [row] = await f.db
+    .insert(contactIdentifiers)
+    .values({ organizationId, contactEntityId, type: "email", value })
+    .returning({ id: contactIdentifiers.id });
+  return row!.id;
+}
 
 async function linkBetween(sourceEntityId: string, targetEntityId: string) {
   const [row] = await f.db

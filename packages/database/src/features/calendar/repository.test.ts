@@ -1,14 +1,8 @@
 import type { AttendeeResponseStatus } from "@substrate/contracts/calendar";
 
+import { workspaceContacts } from "../../core/contacts/workspace";
 import { RepositoryContext } from "../../core/repository-context";
-import {
-  calendarEvents,
-  calendars,
-  contactIdentifiers,
-  entities,
-  entityLinks,
-  organizationApps,
-} from "../../schema";
+import { calendarEvents, calendars, entities, entityLinks, organizationApps } from "../../schema";
 import {
   connectCalendar,
   enableCalendarApp,
@@ -43,7 +37,7 @@ async function eventId(providerEventId: string) {
 
 async function contactWithEmail(name: string, email: string) {
   const contact = await f.forActor(f.alice).contacts.createContact({ displayName: name });
-  await f.db.insert(contactIdentifiers).values({
+  await f.db.insert(workspaceContacts(f.orgA).contactIdentifiers).values({
     organizationId: f.orgA,
     contactEntityId: contact.entityId,
     type: "email",

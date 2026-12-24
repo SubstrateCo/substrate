@@ -6,6 +6,7 @@ import { standardTaskConfiguration } from "@substrate/contracts/tasks/configurat
 import { session, user } from "../core/authentication/schema";
 import { operatorBillingAudit } from "../core/billing/operator-audit.schema";
 import { organizationBilling } from "../core/billing/schema";
+import { workspaceContacts } from "../core/contacts/workspace";
 import {
   featureFlags,
   organizationFlags,
@@ -41,8 +42,8 @@ import { createMeetingRepository } from "../features/meetings/repository";
 import { messagingMessages, messagingReactions } from "../features/messaging/schema";
 import { notifications } from "../features/notifications/schema";
 import { objectVariantCatalogs, objectVariantRecords } from "../features/objects/variants/schema";
-import { projects, workspaceProjects } from "../features/projects/schema";
-import { tasks } from "../features/tasks/tasks.schema";
+import { workspaceProjects } from "../features/projects/schema";
+import { workspaceTasks } from "../features/tasks/tasks.schema";
 import { ownedAgent } from "./agent-work/agents";
 import { dmTurn, insertTurn } from "./agent-work/turns";
 import type { setupDatabase } from "./database/database";
@@ -162,13 +163,6 @@ async function fillRecordDetails(
   const [taskScope] = await db.execute<{ id: string }>(sql`
     SELECT access_entity_id AS id FROM entities
     WHERE organization_id = ${org} AND entity_id = ${task}`);
-  // Workspace writes no longer populate the public tables that purge must also clear.
-  await db.insert(projects).values({ organizationId: org, entityId: taskScope!.id });
-  await db.insert(tasks).values({
-    organizationId: org,
-    entityId: task,
-    projectEntityId: taskScope!.id,
-  });
   for (const [objectKey, scopeId, entityId] of [["task", taskScope!.id, task]] as const) {
     const variantId = crypto.randomUUID();
     await db
@@ -248,18 +242,20 @@ async function fillRecordDetails(
   });
   await db.execute(sql`UPDATE user_agents SET is_default = true WHERE id = ${agentId}`);
   const day = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
+  const { contactAddresses, contactUrls, contactIdentifiers, contactAffiliations } =
+    workspaceContacts(org);
   await db.execute(sql`
     WITH contact_address AS (
-      INSERT INTO contact_addresses (organization_id, contact_entity_id, city)
+      INSERT INTO ${contactAddresses} (organization_id, contact_entity_id, city)
       VALUES (${org}, ${contact}, 'Oslo')
     ), contact_url AS (
-      INSERT INTO contact_urls (organization_id, contact_entity_id, url)
+      INSERT INTO ${contactUrls} (organization_id, contact_entity_id, url)
       VALUES (${org}, ${contact}, 'https://example.com')
     ), contact_identifier AS (
-      INSERT INTO contact_identifiers (organization_id, contact_entity_id, type, value)
+      INSERT INTO ${contactIdentifiers} (organization_id, contact_entity_id, type, value)
       VALUES (${org}, ${contact}, 'email', 'ada@example.com')
     ), affiliation AS (
-      INSERT INTO contact_affiliations (organization_id, contact_entity_id, company_entity_id)
+      INSERT INTO ${contactAffiliations} (organization_id, contact_entity_id, company_entity_id)
       VALUES (${org}, ${contact}, ${company})
     ), attendee AS (
       INSERT INTO calendar_event_attendees
@@ -273,7 +269,7 @@ async function fillRecordDetails(
         entity_id, entity_type, purpose, created_by_actor_entity_id)
        VALUES (${org}, ${x.hostedByA}, ${x.rootInA}, ${task}, 'task', 'source', ${f.alice})
     ), fixed_discussion AS (
-      UPDATE tasks SET source_thread_discussion = true WHERE entity_id = ${task}
+      UPDATE ${workspaceTasks(org)} SET source_thread_discussion = true WHERE entity_id = ${task}
     ), discussion_reference AS (
       INSERT INTO message_entity_references (organization_id, conversation_id, message_id,
         entity_id, entity_type, purpose, created_by_actor_entity_id)
@@ -455,6 +451,44 @@ async function fillPartnerState(
     VALUES (${call!.organizationId}, ${call!.b}, ${call!.a}, 'audio')`);
 }
 
+/** Distinct records that still await the contact copy. The local records use the application writers. */
+async function fillPreCutoverContacts(ctx: RepositoryContext) {
+  const { organizationId, actorEntityId } = ctx.scope;
+  const contact = await ctx.createEntity("contact", { title: "Pre-cutover contact" });
+  const company = await ctx.createEntity("company", { title: "Pre-cutover company" });
+  const interaction = await ctx.createEntity("contact_interaction", { title: "Intro call" });
+  await ctx.db.execute(sql`
+    WITH person AS (
+      INSERT INTO public.contacts (organization_id, entity_id)
+      VALUES (${organizationId}, ${contact.entityId})
+    ), business AS (
+      INSERT INTO public.companies (organization_id, entity_id, entity_type)
+      VALUES (${organizationId}, ${company.entityId}, 'company')
+    ), address AS (
+      INSERT INTO public.contact_addresses (organization_id, contact_entity_id, city)
+      VALUES (${organizationId}, ${contact.entityId}, 'Bergen')
+    ), url AS (
+      INSERT INTO public.contact_urls (organization_id, contact_entity_id, url)
+      VALUES (${organizationId}, ${contact.entityId}, 'https://legacy.example.com')
+    ), identifier AS (
+      INSERT INTO public.contact_identifiers (organization_id, contact_entity_id, type, value)
+      VALUES (${organizationId}, ${contact.entityId}, 'email', 'legacy@example.com')
+    ), affiliation AS (
+      INSERT INTO public.contact_affiliations (organization_id, contact_entity_id, company_entity_id)
+      VALUES (${organizationId}, ${contact.entityId}, ${company.entityId})
+    ), recorded AS (
+      INSERT INTO public.contact_interactions
+        (organization_id, entity_id, entity_type, kind, occurred_at, summary, origin, created_by_actor_entity_id)
+      VALUES (${organizationId}, ${interaction.entityId}, 'contact_interaction', 'call', now(),
+        'Intro call', 'manual', ${actorEntityId})
+      RETURNING organization_id, entity_id, occurred_at
+    )
+    INSERT INTO public.interaction_participants
+      (organization_id, interaction_entity_id, contact_entity_id, occurred_at)
+    SELECT organization_id, entity_id, ${contact.entityId}, occurred_at FROM recorded
+  `);
+}
+
 /**
  * Fills organization A with every kind of data a workspace holds, connects it to organization B,
  * and has each organization write into a conversation the other hosts. Organization B also keeps
@@ -475,11 +509,11 @@ export async function organizationPurgeFixture(f: Fixture) {
   await alice.links.create({ entityId: records[0]!, otherEntityId: records[1]! });
 
   // A project with an icon, and a task with a subtask.
+  const projects = workspaceProjects(f.orgA);
   const project = await alice.projects.create({ name: "Icons" });
-  const projectTable = workspaceProjects(f.orgA);
   const configuration = standardTaskConfiguration(project.entityId);
   await db
-    .update(projectTable)
+    .update(projects)
     .set({
       image: `/api/v1/files/pictures/project-icon/${project.entityId}?v=${crypto.randomUUID()}`,
       taskConfiguration: {
@@ -489,13 +523,25 @@ export async function organizationPurgeFixture(f: Fixture) {
       },
       taskConfigurationRevision: 1,
     })
-    .where(eq(projectTable.entityId, project.entityId));
+    .where(eq(projects.entityId, project.entityId));
   const parent = await alice.tasks.create({ projectEntityId: project.entityId, title: "Parent" });
   await alice.tasks.create({
     projectEntityId: project.entityId,
     title: "Child",
     parentTaskEntityId: parent.entityId,
   });
+  const other = f.forActor(f.outsider, f.orgB);
+  const keptProject = await other.projects.create({ name: "Keep" });
+  await other.tasks.create({ projectEntityId: keptProject.entityId, title: "Keep" });
+
+  // Purge must also remove distinct records still awaiting the workspace copy.
+  const original = await ctx.createEntity("project", { title: "Before cutover" });
+  const access = await ctx.requireAccess(original.entityId, "edit");
+  const originalTask = await ctx.createChildEntity("task", access);
+  await db.execute(sql`INSERT INTO public.projects (organization_id, entity_id)
+    VALUES (${f.orgA}, ${original.entityId})`);
+  await db.execute(sql`INSERT INTO public.tasks (organization_id, entity_id, project_entity_id)
+    VALUES (${f.orgA}, ${originalTask.entityId}, ${original.entityId})`);
 
   const agent = await ownedAgent(f);
 
@@ -682,6 +728,7 @@ export async function organizationPurgeFixture(f: Fixture) {
 
   await fillBilling(f);
   await fillRecordDetails(f, { agent, hostedByA: hostedByA.id, rootInA: rootInA.id, fileA });
+  await fillPreCutoverContacts(ctx);
   await fillExternalConnections(f);
   await fillPartnerState(f, {
     hostedByB: hostedByB.id,
@@ -714,9 +761,9 @@ export async function organizationPurgeFixture(f: Fixture) {
 
   const projectIds = (
     await db
-      .select({ entityId: projectTable.entityId })
-      .from(projectTable)
-      .where(eq(projectTable.organizationId, f.orgA))
+      .select({ entityId: projects.entityId })
+      .from(projects)
+      .where(eq(projects.organizationId, f.orgA))
   ).map((row) => row.entityId);
   return {
     agent,
@@ -726,6 +773,7 @@ export async function organizationPurgeFixture(f: Fixture) {
     /** The objects the purge of A must delete, apart from those under A's prefixes. */
     pictureKeys: [
       pictureObjectKey("organization-logo", f.orgA),
+      pictureObjectKey("project-icon", original.entityId),
       ...projectIds.map((id) => pictureObjectKey("project-icon", id)),
     ],
     temporaryKey: temporaryObjectKey(upload),

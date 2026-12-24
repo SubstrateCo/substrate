@@ -15,11 +15,12 @@ import { readContactProfile } from "./details/profile";
 import { contactProfileInput, parseInput, type ContactInput } from "./inputs";
 import { contactObject, contactProjections } from "./objects";
 import { contactHeader, contactHeaderOn } from "./record";
-import { contacts } from "./schema";
+import { workspaceContacts } from "./workspace";
 import { and, asc, eq, gt, or, sql } from "drizzle-orm";
 
 export function contactRepository(context: RepositoryContext, checked?: AuthorizedAccess<"edit">) {
   const { db, scope } = context;
+  const { contacts } = workspaceContacts(scope.organizationId);
   const definition = contactObject(scope.organizationId);
   const projection = contactProjections(scope.organizationId);
   async function write(
@@ -124,7 +125,7 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
       return db
         .select(projection.full)
         .from(contacts)
-        .innerJoin(contactHeader, contactHeaderOn)
+        .innerJoin(contactHeader, contactHeaderOn(contacts))
         .where(
           and(
             eq(contacts.organizationId, scope.organizationId),
