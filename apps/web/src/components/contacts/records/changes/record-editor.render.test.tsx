@@ -1,4 +1,6 @@
 import "@/components/test-support";
+import { useState } from "react";
+
 import { appProviders } from "@/components/test-support";
 import { expect, mock, test } from "bun:test";
 
@@ -7,11 +9,15 @@ await mock.module("@/components/workspace/workspace-scope-context", () => ({
   useWorkspaceScope: () => ({ organizationId: "org" }),
 }));
 const requests = await import("@/api/contacts/requests");
+const writeCompany = mock(async (_input: Parameters<typeof requests.mutateCompany>[0]) => ({
+  entityId: "company",
+}));
 const writeContact = mock(async (_input: Parameters<typeof requests.mutateContact>[0]) => ({
   entityId: "contact",
 }));
 await mock.module("@/api/contacts/requests", () => ({
   ...requests,
+  mutateCompany: writeCompany,
   mutateContact: writeContact,
 }));
 const { RecordEditor } = await import("./record-editor");
@@ -74,15 +80,73 @@ test("a contact edit saves the contact fields and closes only after success", as
       await response.promise;
     });
     await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
-    expect(writeContact.mock.calls[0]?.[0]).toMatchObject({
+    expect(writeContact.mock.calls[0]?.[0]).toEqual({
       data: {
         action: "updateContact",
         entityId: "contact",
         organizationId: "org",
         displayName: "Ada Lovelace",
-        notes: "Morning calls",
       },
     });
+  } finally {
+    view.unmount();
+  }
+});
+
+test("company edits send explicit clears without replaying untouched values after refresh", async () => {
+  const record = {
+    entityId: "company",
+    name: "Acme",
+    website: "https://acme.test",
+    domain: "acme.test",
+    summary: "Original",
+  };
+  const close = mock();
+  const editor = (name: string) => (
+    <Providers>
+      <RecordEditor kind="companies" record={{ ...record, name }} onClose={close} />
+    </Providers>
+  );
+  const view = render(editor("Acme"));
+  try {
+    for (const name of ["Website", "Summary"])
+      fireEvent.change(view.getByRole("textbox", { name }), { target: { value: "" } });
+    view.rerender(editor("Remote rename"));
+    fireEvent.click(view.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    expect(writeCompany.mock.calls[0]?.[0].data).toEqual({
+      action: "updateCompany",
+      entityId: "company",
+      organizationId: "org",
+      website: null,
+      summary: "",
+    });
+  } finally {
+    view.unmount();
+  }
+});
+
+test("saving unchanged contact text closes without trimming stored notes or writing", async () => {
+  writeContact.mockClear();
+  function Editor() {
+    const [open, setOpen] = useState(true);
+    return open ? (
+      <RecordEditor
+        kind="contacts"
+        record={{ entityId: "contact", displayName: "Ada", notes: "  Keep formatting  " }}
+        onClose={() => setOpen(false)}
+      />
+    ) : null;
+  }
+  const view = render(
+    <Providers>
+      <Editor />
+    </Providers>,
+  );
+  try {
+    fireEvent.click(view.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+    expect(writeContact).not.toHaveBeenCalled();
   } finally {
     view.unmount();
   }
