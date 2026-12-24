@@ -10,13 +10,14 @@ import {
 } from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { organizationPurgeFixture } from "../../../../../packages/database/src/testing/organization-purge";
+import { rejection } from "../../../../../packages/database/src/testing/rejection";
 import type { CommittedPublisher } from "../../shared/committed";
 import { createBillingAccountRelease } from "../billing/purge";
 import { createMeetingIce, type MeetingIce } from "../meetings/ice/turn";
 import { createCloudflareSfu, createDisabledMeetingSfu } from "../meetings/sfu/sfu";
 import { createOrganizationPurgeService } from "./purge-service";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -84,6 +85,52 @@ const prefixes = [
   `temporary/organizations/${f.orgA}/`,
   `previews/objects/organizations/${f.orgA}/`,
 ];
+
+test("an invalid workspace binding stops purge before meetings or external accounts change", async () => {
+  await organizationPurgeFixture(f);
+  const released: string[] = [];
+  const { state, service } = harness(async (org) => {
+    released.push(org);
+  });
+  const calls = () =>
+    f.db.execute(sql`SELECT id, ended_at, version FROM meeting_calls ORDER BY id`);
+  const before = await calls();
+  await f.db.execute(sql`UPDATE public.workspace_schemas SET contacts_provisioned = false
+    WHERE organization_id = ${f.orgA}`);
+  try {
+    await rejection(service.purge(f.orgA));
+    expect(released).toEqual([]);
+    expect(state.revoked).toEqual([]);
+    expect(state.closedSessions).toEqual([]);
+    expect(state.prefixes).toEqual([]);
+    expect(state.removed).toEqual([]);
+    expect([...(await calls())]).toEqual([...before]);
+  } finally {
+    await f.db.execute(sql`UPDATE public.workspace_schemas SET contacts_provisioned = true
+      WHERE organization_id = ${f.orgA}`);
+  }
+  expect(await service.purge(f.orgA)).toEqual({ objectsRemoved: true });
+  expect(released).toEqual([f.orgA]);
+});
+
+test("purge rechecks the binding after external cleanup before deleting records", async () => {
+  const { messages } = await organizationPurgeFixture(f);
+  const { service } = harness(async (org) => {
+    await f.db.execute(sql`UPDATE public.workspace_schemas SET contacts_provisioned = false
+      WHERE organization_id = ${org}`);
+  });
+  const before = await candidates();
+  try {
+    await rejection(service.purge(f.orgA));
+    expect(await candidates()).toEqual(before);
+    expect(
+      await f.db.execute(sql`SELECT FROM messaging_messages WHERE id = ${messages.rootOfAInB.id}`),
+    ).toHaveLength(1);
+  } finally {
+    await f.db.execute(sql`UPDATE public.workspace_schemas SET contacts_provisioned = true
+      WHERE organization_id = ${f.orgA}`);
+  }
+});
 
 test("a purge releases the call media, then deletes the rows and every object", async () => {
   const fixture = await organizationPurgeFixture(f);

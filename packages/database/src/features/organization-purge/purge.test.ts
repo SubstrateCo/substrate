@@ -8,6 +8,7 @@ import { organizationStorage, storageCandidates } from "../../core/storage/schem
 import { measureDatabaseWork } from "../../measurement";
 import { setupDatabase } from "../../testing/database/database";
 import { organizationPurgeFixture } from "../../testing/organization-purge";
+import { rejection } from "../../testing/rejection";
 import { meetingCalls, meetingEndpoints } from "../meetings/schema";
 import { messagingMessages } from "../messaging/schema";
 import { objectVariantCatalogs, objectVariantRecords } from "../objects/variants/schema";
@@ -192,6 +193,24 @@ async function purgeScenario() {
   }
   return { fixture, before, names, expectPurged };
 }
+
+test("unsafe runtime grants stop purge before any batch commits", async () => {
+  await organizationPurgeFixture(f);
+  const before = await allRows();
+  // Change only the designation ACL in this test database. A surrounding transaction
+  // would hide committed damage from earlier batches.
+  await f.db.execute(sql`GRANT EXECUTE ON FUNCTION public.workspace_runtime_role() TO PUBLIC`);
+  try {
+    await rejection(purgeOrganization(f.db, f.orgA, { batchSize: 2 }));
+    const after = await allRows();
+    const changed = [...before].flatMap(([table, rows]) =>
+      Bun.deepEquals(rows.sort(), after.get(table)?.sort()) ? [] : [table],
+    );
+    expect(changed).toEqual([]);
+  } finally {
+    await f.db.execute(sql`REVOKE EXECUTE ON FUNCTION public.workspace_runtime_role() FROM PUBLIC`);
+  }
+});
 
 test("purging an organization removes every row that names it and keeps the other organization's data", async () => {
   const { fixture, before, names, expectPurged } = await purgeScenario();
