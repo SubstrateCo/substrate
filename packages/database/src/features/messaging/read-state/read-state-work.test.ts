@@ -17,6 +17,10 @@ function totalSharedBuffers(root: PlanNode) {
 }
 
 test("unread replies scan messages once and look up thread read positions by actor without per-reply nested loops", async () => {
+  // The buffer budget measures this fixture, including its indexes, after other large workloads.
+  await f.db.execute(
+    sql`VACUUM FULL messaging_messages, messaging_conversations, messaging_participants`,
+  );
   await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
