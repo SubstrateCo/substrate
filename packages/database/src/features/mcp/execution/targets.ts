@@ -15,6 +15,7 @@ import { AccessDeniedError } from "../../../errors";
 import { step, failWork } from "../../agent-work/workflow";
 import { loadConversation, requireMessage } from "../../messaging/access";
 import { requireChannelRename } from "../../messaging/conversations/channel-names";
+import { requireWatchTypes } from "../agent-work/agent-work";
 import { Effect } from "effect";
 
 const requireRecords = Effect.fn("requireRecords")(function* (
@@ -103,6 +104,21 @@ export const requireProposalTargets = Effect.fn("requireProposalTargets")(functi
   for (const target of definition.targets ?? []) yield* requireTarget(ctx, identity, target, input);
 });
 
+/** A pending receipt has no output records. Its input can still name a disabled app. */
+export async function requirePendingRecordAccess(
+  ctx: RepositoryContext,
+  tool: ServerToolName,
+  input: JsonValue,
+) {
+  const definition: ToolDefinition = mcpTools[tool];
+  const ids = (definition.targets ?? []).flatMap((target) =>
+    "type" in target ? fieldValues(input, target.field) : [],
+  );
+  if (ids.length) await ctx.requireAccessAll(ids, "view");
+  if (tool === "subscribe")
+    await requireWatchTypes(ctx, mcpTools.subscribe.input.parse(input).recordTypes);
+}
+
 /**
  * Checks that the agent can still read what a stored call named before the call returns its
  * stored output again: the input's targets, the record the call created, and the records the
@@ -125,7 +141,8 @@ export const requireReplayTargets = Effect.fn("requireReplayTargets")(function* 
     yield* requireRecords(ctx, fieldValues(output, shown.field), "view", shown.type);
   if (tool === "subscribe" || tool === "update_subscription") {
     // Updates can omit the scope, and a container watch can show a different record than its input.
-    const { record, conversation, threadId } = mcpTools[tool].output.parse(output);
+    const { record, recordTypes, conversation, threadId } = mcpTools[tool].output.parse(output);
+    yield* step(() => requireWatchTypes(ctx, recordTypes));
     if (record) yield* requireRecords(ctx, [record.recordId], "view", record.type);
     if (conversation)
       yield* step(() => loadConversation(ctx.db, identity, conversation.conversationId));

@@ -13,12 +13,14 @@ import { entities } from "../entities/schema";
 import { adminRoleCondition } from "../organizations/roles";
 import { member } from "../organizations/schema";
 import type { ActorScope, PermissionLevel } from "../repository-context";
-import { entityAppsEnabled } from "./app-visibility";
+import { entityAppsEnabled, type DisabledApps } from "./app-visibility";
 import { entityGrants } from "./schema";
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-type ScopeExpression = Parameters<typeof permissionActorEntityId>[0];
+type ScopeExpression = Parameters<typeof permissionActorEntityId>[0] & {
+  disabledApps?: DisabledApps;
+};
 
 const permissionLevelLiterals = {
   view: "'view'::permission_level",
@@ -145,7 +147,7 @@ export function readableJoinedEntity(
   return sql`(${activeScopeActorCondition(scope)}
     AND ${entity.deletedAt} IS NULL
     AND ${container.deletedAt} IS NULL
-    AND ${entityAppsEnabled(scope.organizationId, entity.entityType)}
+    AND ${entityAppsEnabled(scope.organizationId, entity.entityType, scope.disabledApps)}
     AND (${sql.join(branches, sql` OR `)}))`;
 }
 
@@ -199,7 +201,7 @@ function grantReachesCondition(
       AND gg.level >= ${permissionLevelLiteral(minimum)}
     WHERE ge.organization_id = ${scope.organizationId} AND ge.entity_id = ${entityId}
       AND ge.deleted_at IS NULL ${type ? sql`AND ge.entity_type = ${type}` : sql``}
-      AND ${entityAppsEnabled(scope.organizationId, sql`ge.entity_type`)}
+      AND ${entityAppsEnabled(scope.organizationId, sql`ge.entity_type`, scope.disabledApps)}
   )`;
 }
 
@@ -216,7 +218,7 @@ function memberReachesCondition(
     WHERE re.organization_id = ${scope.organizationId} AND re.entity_id = ${entityId}
       AND re.deleted_at IS NULL AND rc.entity_type IN (${memberEditedTypes})
       ${type ? sql`AND re.entity_type = ${type}` : sql``}
-      AND ${entityAppsEnabled(scope.organizationId, sql`re.entity_type`)}
+      AND ${entityAppsEnabled(scope.organizationId, sql`re.entity_type`, scope.disabledApps)}
   ))`;
 }
 
@@ -242,14 +244,18 @@ export function readableCondition(
   ]);
 }
 
-export function entityReaders(organizationId: string | SQLWrapper, entityId: SQLWrapper | string) {
+export function entityReaders(
+  organizationId: string | SQLWrapper,
+  entityId: SQLWrapper | string,
+  disabledApps?: DisabledApps,
+) {
   return sql`WITH target AS (
     SELECT rc.entity_id, rc.entity_type IN (${memberEditedTypes}) AS is_member_edited
     FROM ${entities} re
     JOIN ${entities} rc ON rc.organization_id = re.organization_id AND rc.entity_id = re.access_entity_id
       AND rc.deleted_at IS NULL
     WHERE re.organization_id = ${organizationId} AND re.entity_id = ${entityId}
-      AND re.deleted_at IS NULL AND ${entityAppsEnabled(organizationId, sql`re.entity_type`)}
+      AND re.deleted_at IS NULL AND ${entityAppsEnabled(organizationId, sql`re.entity_type`, disabledApps)}
   )
   SELECT ra.entity_id FROM ${actors} ra
   JOIN ${member} rm ON rm.organization_id = ra.organization_id AND rm.user_id = ra.user_id
@@ -280,7 +286,7 @@ export function entityAccessLevel(
       AND g.actor_entity_id = ${permissionActorEntityId(scope)}
     WHERE e.organization_id = ${scope.organizationId} AND e.entity_id = ${entityId}
       AND e.deleted_at IS NULL AND ${activeScopeActorCondition(scope)}
-      ${apps ? sql`AND ${entityAppsEnabled(scope.organizationId, sql`e.entity_type`)}` : sql``})`;
+      ${apps ? sql`AND ${entityAppsEnabled(scope.organizationId, sql`e.entity_type`, scope.disabledApps)}` : sql``})`;
 }
 
 /**
