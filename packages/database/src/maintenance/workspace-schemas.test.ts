@@ -294,6 +294,26 @@ test("a task-only binding accepts an absent contact group but rejects an occupie
   expect((await fixture.inspect()).organizations[0]?.contactLegacy.contacts).toBe(1);
 });
 
+test("maintenance rejects a lost contact group and an unregistered set of existing tables", async () => {
+  await using fixture = await isolatedDatabase();
+  const schema = sql.identifier(workspaceSchemaName({ organizationId: first.id }));
+  await fixture.connect(async (db) => {
+    await db.insert(organization).values([first, second]);
+    await db.execute(sql`DROP TABLE ${schema}.contacts, ${schema}.companies,
+      ${schema}.contact_interactions, ${schema}.contact_affiliations, ${schema}.contact_urls,
+      ${schema}.contact_addresses, ${schema}.contact_identifiers, ${schema}.interaction_participants`);
+    await db.execute(sql`UPDATE public.workspace_schemas SET contacts_provisioned = false
+      WHERE organization_id = ${second.id}`);
+  });
+  const before = await fixture.inspect();
+  expect(before.organizations).toMatchObject([
+    { organizationId: first.id, contactStatus: "incomplete", contactDestination: [] },
+    { organizationId: second.id, contactStatus: "untrusted" },
+  ]);
+  expect((await rejection(fixture.apply())).message).toContain("Contact destination is incomplete");
+  expect(await fixture.inspect()).toEqual(before);
+});
+
 test("contact cutover can follow task migration and recheck both groups without overwriting edits", async () => {
   await using fixture = await isolatedDatabase();
   await fixture.connect(async (db) => {
