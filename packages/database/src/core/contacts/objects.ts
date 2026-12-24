@@ -1,7 +1,7 @@
 import { companyFields } from "@substrate/contracts/contacts/input";
 
 import { defineObject, fieldCodec, objectProjection, scalarFieldBinding } from "../objects";
-import { fieldActive } from "./availability";
+import { fieldActive } from "../objects/availability";
 import { companies } from "./companies.schema";
 import { contactProfileInput, parseInput } from "./inputs";
 import { companyHeader, contactHeader } from "./record";

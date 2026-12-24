@@ -2,7 +2,6 @@ import { companyFields } from "@substrate/contracts/contacts/input";
 import { recordHint } from "@substrate/contracts/realtime";
 import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
-import { fieldActive, requireActiveFields } from "../../core/contacts/availability";
 import { companies, contactAffiliations } from "../../core/contacts/companies.schema";
 import { parseInput } from "../../core/contacts/inputs";
 import { companyObject, companyProjections, contactProjections } from "../../core/contacts/objects";
@@ -16,6 +15,7 @@ import {
 import { contacts } from "../../core/contacts/schema";
 import { archiveFilter, requireUnarchived, setArchived } from "../../core/entities/archive";
 import { normalizeObjectPatch, prepareObjectPatch, readObjectValues } from "../../core/objects";
+import { fieldActive, requireActiveFields } from "../../core/objects/availability";
 import { objectChanges } from "../../core/objects/events";
 import { pageSize, type RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";

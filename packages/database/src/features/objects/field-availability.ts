@@ -15,6 +15,7 @@ import { workspaceProjects } from "../projects/schema";
 import { hasNativeLayoutItem } from "../projects/task-layout-availability";
 import { claimExtensionSchema, readExtensionSchema } from "./extensions/catalog";
 import { nativeObjectDefinition } from "./native";
+import { nativeFieldRetirementPolicy } from "./native-field-policy";
 import { authorizeVariantScope } from "./variants/catalog";
 import { objectVariantCatalogs } from "./variants/schema";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
@@ -136,6 +137,13 @@ export function changeObjectFieldAvailability(
       throw new ValidationError("The primary field cannot be retired.");
 
     const retired = action === "retire";
+    if (
+      retired &&
+      !extension &&
+      (native.fields[fieldId]?.protected ||
+        nativeFieldRetirementPolicy(objectKey, fieldId) !== "supported")
+    )
+      throw new ValidationError("This native field cannot be retired.");
     if (schema.retiredFieldIds.includes(fieldId) === retired)
       throw new ConflictError("The field already has this availability.");
     const retiredFieldIds = retired

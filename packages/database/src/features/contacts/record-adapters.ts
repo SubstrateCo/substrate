@@ -1,10 +1,10 @@
-import { fieldActive } from "../../core/contacts/availability";
 import { companies, contactAffiliations } from "../../core/contacts/companies.schema";
 import {
   contactInteractions,
   interactionParticipants,
 } from "../../core/contacts/interactions/interactions.schema";
 import { contactIdentifiers, contacts } from "../../core/contacts/schema";
+import { fieldActive } from "../../core/objects/availability";
 import { searchDocument } from "../../core/search/indexing";
 import { containsText, matchesWords } from "../../core/search/matching";
 import type { RecordAdapters } from "../context/records/adapter";
