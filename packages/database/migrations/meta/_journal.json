@@ -764,6 +764,13 @@
       "when": 1798142150672,
       "tag": "0107_workspace_runtime_privileges",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1798145521019,
+      "tag": "0108_workspace_lookup_fields",
+      "breakpoints": true
     }
   ]
 }
