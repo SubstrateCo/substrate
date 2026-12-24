@@ -5,12 +5,13 @@ import {
   type ServerToolName,
 } from "@substrate/contracts/agent-tools/tools";
 
-import { AccessDeniedError } from "../../../errors";
+import { AccessDeniedError, AppDisabledError } from "../../../errors";
 import {
   entities,
   entityActivity,
   messagingMessages,
   messagingParticipants,
+  organizationApps,
 } from "../../../schema";
 import { executionFixture } from "../../../testing/agent-work/execution";
 import { contextConversation } from "../../../testing/context";
@@ -53,6 +54,93 @@ async function leave(conversationId: string) {
 }
 
 for (const transport of transports) {
+  for (const scope of ["record", "container"] as const) {
+    test(`${transport} subscription replay checks the saved ${scope} after a move or revocation`, async () => {
+      const call = await tools(transport);
+      const bob = f.forActor(f.bob);
+      const project = await bob.projects.create({ name: "Original project" });
+      const grant = { entityId: project.entityId, actorEntityId: f.alice };
+      await bob.permissions.grant({ ...grant, level: "view" });
+      const task = await bob.tasks.create({
+        projectEntityId: project.entityId,
+        title: "Original task",
+      });
+      const input = {
+        requestId: crypto.randomUUID(),
+        scope,
+        recordId: task.entityId,
+        instructions: "Report progress.",
+      };
+      const watch = await call("subscribe", input);
+      const update = {
+        requestId: crypto.randomUUID(),
+        subscriptionId: watch.subscriptionId,
+        instructions: "Report blockers.",
+      };
+      const saved = await call("update_subscription", update);
+      expect(saved.record).toMatchObject(
+        scope === "container"
+          ? { recordId: project.entityId, title: "Original project" }
+          : { recordId: task.entityId, title: "Original task" },
+      );
+      expect(await call("subscribe", input)).toEqual(watch);
+      expect(await call("update_subscription", update)).toEqual(saved);
+      if (scope === "container") {
+        const destination = await bob.projects.create({ name: "Destination" });
+        await bob.permissions.grant({ ...grant, entityId: destination.entityId, level: "view" });
+        await bob.tasks.move(task.entityId, project.entityId, destination.entityId, null);
+      }
+      await bob.permissions.revoke(grant);
+      if (scope === "container")
+        expect((await f.forActor(f.alice).tasks.get(task.entityId)).title).toBe("Original task");
+      expect(await rejection(call("update_subscription", update))).toBeInstanceOf(AccessDeniedError);
+      expect(await rejection(call("subscribe", input))).toBeInstanceOf(AccessDeniedError);
+    });
+  }
+
+  test(`${transport} subscription update replay checks the watched record's app`, async () => {
+    const call = await tools(transport);
+    const { project } = await contextConversation(f);
+    const watch = await call("subscribe", {
+      requestId: crypto.randomUUID(),
+      scope: "record",
+      recordId: project.entityId,
+      instructions: "Report progress.",
+    });
+    const input = {
+      requestId: crypto.randomUUID(),
+      subscriptionId: watch.subscriptionId,
+      instructions: "Report blockers.",
+    };
+    expect((await call("update_subscription", input)).record?.title).toBe("Launch");
+    await f.db
+      .update(organizationApps)
+      .set({ enabled: false })
+      .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "tasks")));
+    expect(await rejection(call("update_subscription", input))).toBeInstanceOf(AppDisabledError);
+  });
+
+  test(`${transport} subscription update replay checks private channel membership`, async () => {
+    const call = await tools(transport);
+    const { conversation } = await contextConversation(f);
+    const watch = await call("subscribe", {
+      requestId: crypto.randomUUID(),
+      scope: "conversation",
+      conversationId: conversation.id,
+      instructions: "Report progress.",
+    });
+    const input = {
+      requestId: crypto.randomUUID(),
+      subscriptionId: watch.subscriptionId,
+      instructions: "Report blockers.",
+    };
+    const saved = await call("update_subscription", input);
+    expect(saved.conversation?.name).toBe("Private discussion");
+    expect(await call("update_subscription", input)).toEqual(saved);
+    await leave(conversation.id);
+    expect(await rejection(call("update_subscription", input))).toBeInstanceOf(AccessDeniedError);
+  });
+
   for (const kind of ["task", "project"] as const) {
     for (const target of ["message", "record"] as const) {
       test(`${transport} ${kind} batch replay rechecks the second detail's linked ${target}`, async () => {

@@ -46,6 +46,7 @@ import {
 import { messageChangeHints } from "../../realtime/routing";
 import type { FileContentReader } from "../files";
 import { serverToolHandlers } from "../handlers";
+import { requireTaskExtensionReplay } from "../record-extensions";
 import { proposeToolCallEffect } from "./proposals";
 import { requireReplayTargets } from "./targets";
 import { canReportAtLimit, decideToolCall, isPlainReply } from "./tool-policy";
@@ -268,6 +269,11 @@ const requireToolReplayEffect = Effect.fn("requireToolReplay")(function* (
   const { tool, input, result } = call;
   yield* requireReplayTargets(ctx, identity, tool, input, call.stored);
   // Checks that the targets metadata cannot state.
+  if (tool === "create_tasks" || tool === "update_tasks") {
+    // SAFETY: both transports parsed the receipt with the task batch output schema.
+    const tasks = result as McpOutput<typeof tool>;
+    yield* step(() => requireTaskExtensionReplay(ctx, tasks));
+  }
   if (tool === "publish_object_configuration") {
     const configuration = mcpTools.publish_object_configuration.input.parse(input);
     yield* step(() => readAgentObjectConfiguration(ctx, configuration));

@@ -7,6 +7,21 @@ import { expect, test } from "bun:test";
 
 const f = setupDatabase();
 
+test("a label-only edit preserves project content and records only label activity", async () => {
+  const r = f.forActor(f.alice);
+  const project = await r.projects.create({ name: "Launch", description: "Keep this" });
+  await r.projects.update(project.entityId, {
+    taskLabelChanges: { add: [{ name: "Bug", color: "#ef4444" }] },
+  });
+  expect(await r.projects.get(project.entityId)).toMatchObject({
+    name: "Launch",
+    description: "Keep this",
+    taskLabels: [{ name: "Bug" }],
+  });
+  const activity = await r.activity.list(project.entityId);
+  expect(activity.items.map((item) => item.action).sort()).toEqual(["created", "labels_changed"]);
+});
+
 test("project field updates with unchanged labels use one access boundary within seven queries", async () => {
   const r = f.forActor(f.alice);
   const project = await r.projects.create({

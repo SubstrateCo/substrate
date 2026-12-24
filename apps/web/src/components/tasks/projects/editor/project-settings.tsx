@@ -3,7 +3,7 @@ import { projectFormSchema } from "@substrate/contracts/tasks/forms";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 
 import type { Project } from "../../types";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -17,6 +17,14 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { usePictureMutations } from "@/queries/files/mutations";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 import { Archive } from "lucide-react";
+
+function projectChanges(project: Project, value: Pick<Project, "name" | "description">) {
+  const name = value.name.trim();
+  return {
+    ...(name !== project.name && { name }),
+    ...(value.description !== project.description && { description: value.description }),
+  };
+}
 
 export function ProjectForm({
   project,
@@ -37,25 +45,39 @@ export function ProjectForm({
     projectEntityId: project?.entityId ?? "",
   });
   const id = useId();
+  const previous = useRef(project);
   const form = useForm({
     defaultValues: { name: project?.name ?? "", description: project?.description ?? "" },
     validationLogic: revalidateLogic({ mode: "blur", modeAfterSubmission: "change" }),
     validators: { onDynamic: projectFormSchema },
     onSubmit: ({ value }) => {
       if (save.isPending) return;
+      const changes = project ? projectChanges(project, value) : value;
+      if (project && !Object.keys(changes).length) return;
       save.mutate(
         project
           ? {
               action: "updateProject",
               organizationId,
               projectEntityId: project.entityId,
-              ...value,
+              ...changes,
             }
           : { action: "createProject", organizationId, ...value },
         { onSuccess: ({ id: savedId }) => onSaved?.(savedId) },
       );
     },
   });
+  // Refresh untouched fields without replacing a draft in the other field.
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = project;
+    if (!project || !before) return;
+    const edits = projectChanges(before, form.state.values);
+    for (const key of ["name", "description"] as const) {
+      if (project[key] !== before[key] && edits[key] === undefined)
+        form.setFieldValue(key, project[key], { dontUpdateMeta: true });
+    }
+  }, [form, project]);
   const nameField = (
     <form.Field name="name">
       {(field) => (
@@ -112,7 +134,7 @@ export function ProjectForm({
       {(values) => (
         <SettingsFormCard
           label="Project details"
-          dirty={values.name !== project.name || values.description !== project.description}
+          dirty={Object.keys(projectChanges(project, values)).length > 0}
           pending={save.isPending}
           error={
             save.error && actionErrorMessage(save.error, "Couldn’t save this project. Try again.")

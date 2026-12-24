@@ -1,3 +1,4 @@
+import { fieldDeletion } from "../../objects/fields.ts";
 import { variantMetadata } from "../../objects/variants.ts";
 import { entityTypes } from "../../records/registry.ts";
 import { columnsSchema, rowValues } from "../../tables/input.ts";
@@ -37,6 +38,7 @@ const objectMetadata = z.object({
         )
         .optional(),
       protected: z.boolean(),
+      ...fieldDeletion.shape,
       reference: z
         .object({
           target: z.discriminatedUnion("type", [
