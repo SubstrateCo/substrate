@@ -1,4 +1,5 @@
 import type { DatabaseExecutor } from "../core/executor";
+import { contactTables } from "../features/workspace-schema/runtime-readiness";
 import { sql } from "drizzle-orm";
 
 /** Shared-table grants for disposable lifecycle and catalog tests only. */
@@ -27,4 +28,28 @@ export async function grantRepository(
   await db.execute(
     sql`GRANT SELECT, INSERT, DELETE ON public.object_extension_references TO ${role}`,
   );
+}
+
+/** Only for disposable databases. Preserve the catalog, registry and legacy ACLs. */
+export async function createPurgeRole(db: DatabaseExecutor, name: string) {
+  const role = sql.identifier(name);
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`CREATE ROLE ${role} NOLOGIN`);
+    await grantRepository(tx, role);
+    await tx.execute(sql`GRANT EXECUTE ON FUNCTION public.workspace_runtime_role() TO ${role}`);
+    await tx.execute(
+      sql`SELECT public.grant_workspace_runtime(organization_id) FROM public.workspace_schemas`,
+    );
+    const shared = await tx.execute<{ tablename: string }>(sql`
+      SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = 'public'
+        AND tablename NOT IN ('workspace_schemas', 'projects', 'tasks')
+        AND tablename <> ALL(${sql.param([...contactTables])}::text[])
+        AND NOT starts_with(tablename, 'object_extension_')`);
+    await tx.execute(sql`GRANT SELECT, INSERT, UPDATE, DELETE ON
+      ${sql.join(
+        shared.map(({ tablename }) => sql.identifier(tablename)),
+        sql`, `,
+      )} TO ${role}`);
+    await tx.execute(sql`GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO ${role}`);
+  });
 }

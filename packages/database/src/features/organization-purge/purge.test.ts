@@ -198,6 +198,20 @@ async function purgeScenario() {
   return { fixture, before, names, expectPurged };
 }
 
+test("a live organization without a binding cannot be treated as a completed retry", async () => {
+  await f.db.execute(sql`DELETE FROM public.workspace_schemas WHERE organization_id = ${f.orgA}`);
+  const error = await rejection(purgeOrganization(runtime().db, f.orgA));
+  expect(error.message).toBe("Workspace is not ready for purge: missing.");
+  expect(
+    await f.db.execute(sql`SELECT FROM public.organization WHERE id = ${f.orgA}`),
+  ).toHaveLength(1);
+});
+
+test("the fixture owner cannot bypass the restricted purge role", async () => {
+  const error = await rejection(purgeOrganization(f.db, f.orgA));
+  expect(error.message).toBe("Workspace is not ready for purge: unsafe.");
+});
+
 test.each(["missing", "unsafe"] as const)(
   "%s runtime grants stop purge before any batch commits",
   async (status) => {
