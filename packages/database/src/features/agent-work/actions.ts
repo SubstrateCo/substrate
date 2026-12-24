@@ -80,22 +80,14 @@ export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, 
     createProject({ name, description, taskLabels }: ProjectCreateInput) {
       return projects.create({ name, description, taskLabels });
     },
-    async updateProject({
+    updateProject({
       projectId,
       changes,
     }: {
       projectId: string;
       changes: ProjectUpdateInput["changes"];
     }) {
-      return ctx.transaction(async (tx) => {
-        const repository = projectRepository(tx);
-        const current = await repository.get(projectId);
-        return repository.update(projectId, {
-          name: changes.name ?? current.name,
-          description: changes.description ?? current.description,
-          taskLabelChanges: changes.taskLabelChanges,
-        });
-      });
+      return projects.update(projectId, changes);
     },
     postMessage(
       this: void,

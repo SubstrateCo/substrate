@@ -2,6 +2,24 @@ import { numberValueFormats } from "../formatting.ts";
 import { recordTypesWith, type EntityType } from "../records/registry.ts";
 import { z } from "zod";
 
+/** Definition deletion is independent of writing, clearing or hiding a value. */
+export const fieldDeletion = z.object({
+  requiredForIdentity: z.boolean(),
+  canDelete: z.literal(false),
+});
+export type FieldDeletion = z.infer<typeof fieldDeletion>;
+
+export function fieldDeletionPolicy(
+  definition: { readonly primaryFieldId?: string },
+  fieldId: string,
+): FieldDeletion {
+  return {
+    requiredForIdentity: definition.primaryFieldId === fieldId,
+    // No domain currently supports deleting saved field definitions.
+    canDelete: false,
+  };
+}
+
 const fieldLimit = 50;
 const unique = (values: readonly string[]) => new Set(values).size === values.length;
 const ids = z.array(z.uuid()).max(100).refine(unique, "Use each ID once.");
