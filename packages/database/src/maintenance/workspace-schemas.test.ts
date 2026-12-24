@@ -194,6 +194,29 @@ test("inventory distrusts occupied namespaces, incorrect registry bindings and f
   expect((await fixture.inspect()).organizations[0]?.status).toBe("untrusted");
 });
 
+test("readiness distinguishes a task-only identity upgrade from an untrusted key relation", async () => {
+  await using fixture = await isolatedDatabase();
+  const schema = sql.identifier(workspaceSchemaName({ organizationId: first.id }));
+  await fixture.connect(async (db) => {
+    await db.insert(organization).values(first);
+    await db.execute(sql`DELETE FROM public.workspace_schemas WHERE organization_id = ${first.id}`);
+    await db.execute(
+      sql`SELECT public.provision_workspace_tables(${first.id}, public.workspace_schema_name(${first.id}))`,
+    );
+    await db.execute(sql`ALTER TABLE IF EXISTS ${schema}.entity_keys RENAME TO previous_keys`);
+  });
+  expect((await fixture.inspect()).organizations[0]).toMatchObject({
+    status: "bound",
+    contactStatus: "absent",
+    identityStatus: "upgrade-required",
+  });
+  await fixture.connect((db) =>
+    db.execute(sql`CREATE VIEW ${schema}.entity_keys AS SELECT 1 AS id`),
+  );
+  expect((await fixture.inspect()).organizations[0]?.identityStatus).toBe("untrusted");
+  expect((await rejection(fixture.apply())).message).toContain("identity is untrusted");
+});
+
 test("maintenance rejects public schemas writable by arbitrary roles", async () => {
   await using fixture = await isolatedDatabase();
   await fixture.connect((db) => db.execute(sql`GRANT CREATE ON SCHEMA public TO PUBLIC`));
@@ -208,6 +231,7 @@ test("final inventory rejects residual rows, payloads, missing tables and organi
     legacy: { projects: 0, tasks: 0, payloads: 0 },
     destination: { projects: true, tasks: true },
     status: "bound" as const,
+    identityStatus: "bound" as const,
     contactStatus: "bound" as const,
     contactDestination: [],
     contactLegacy: {
@@ -228,6 +252,10 @@ test("final inventory rejects residual rows, payloads, missing tables and organi
     ).toThrow("Incomplete cutover");
   for (const status of ["absent", "incomplete", "untrusted"] as const)
     expect(() => verifyFinalInventory([org], [{ ...org, status }])).toThrow("Incomplete cutover");
+  for (const identityStatus of ["absent", "incomplete", "untrusted", "upgrade-required"] as const)
+    expect(() => verifyFinalInventory([org], [{ ...org, identityStatus }])).toThrow(
+      "Incomplete cutover",
+    );
   for (const key of Object.keys(org.contactLegacy))
     expect(() =>
       verifyFinalInventory([org], [{ ...org, contactLegacy: { ...org.contactLegacy, [key]: 1 } }]),
