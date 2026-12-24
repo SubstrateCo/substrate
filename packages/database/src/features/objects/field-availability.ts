@@ -1,12 +1,10 @@
-import { appIds } from "@substrate/contracts/apps";
+import type { FieldManagementResult } from "@substrate/contracts/objects/availability";
 import {
   changeObjectFieldAvailabilityInput,
-  fieldDeletionPolicy,
   type ChangeObjectFieldAvailability,
 } from "@substrate/contracts/objects/fields";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import type { ObjectDefinition } from "../../core/objects";
 import { objectExtensionSchemas } from "../../core/objects/extensions/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { ConflictError, ValidationError } from "../../errors";
@@ -14,10 +12,8 @@ import { agentObjectBindings } from "../agent-work/subscriptions/object-bindings
 import { agentSubscriptions } from "../agent-work/subscriptions/subscriptions.schema";
 import { workspaceProjects } from "../projects/schema";
 import { hasNativeLayoutItem } from "../projects/task-layout-availability";
-import { claimExtensionSchema, readExtensionSchema } from "./extensions/catalog";
-import { nativeObjectDefinition } from "./native";
-import { nativeFieldRetirementPolicy } from "./native-field-policy";
-import { authorizeVariantScope } from "./variants/catalog";
+import { claimExtensionSchema } from "./extensions/catalog";
+import { loadFieldManagement } from "./field-management";
 import { objectVariantCatalogs } from "./variants/schema";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 
@@ -110,42 +106,20 @@ async function invalidateTaskConfiguration(
 export function changeObjectFieldAvailability(
   ctx: RepositoryContext,
   supplied: ChangeObjectFieldAvailability,
-) {
+): Promise<FieldManagementResult> {
   return ctx.transaction(async (tx) => {
     void tx.effects;
-    await tx.requireOrganizationAdmin({ human: true });
     const parsed = changeObjectFieldAvailabilityInput.safeParse(supplied);
     if (!parsed.success) throw new ValidationError("Invalid field availability change.");
     const { objectKey, fieldId, projectEntityId, expectedSchemaVersion, action } = parsed.data;
-    if (projectEntityId)
-      await authorizeVariantScope(tx, { objectKey: "task", scopeId: projectEntityId }, true);
-    const schema = await readExtensionSchema(tx, objectKey);
+    const { schema, fields } = await loadFieldManagement(tx, parsed.data, true);
     if (schema.revision !== expectedSchemaVersion)
       throw new ConflictError("The object schema changed. Reload it and try again.");
-    // readExtensionSchema has already checked the actor and the object's required apps.
-    const native: ObjectDefinition | undefined = nativeObjectDefinition(
-      tx.scope.organizationId,
-      objectKey,
-      appIds,
-    );
-    const extension = schema.fields.find((field) => field.definition.id === fieldId);
-    const inScope = projectEntityId
-      ? extension?.owner === `project-task:${projectEntityId}`
-      : !extension?.owner.startsWith("project-task:");
-    if (!native || !inScope || (!extension && !Object.hasOwn(native.fields, fieldId)))
-      throw new ValidationError("Unknown field in this scope.");
-    if (fieldDeletionPolicy(native, fieldId).requiredForIdentity)
-      throw new ValidationError("The primary field cannot be retired.");
-
+    const field = fields.find(({ id }) => id === fieldId);
+    if (!field) throw new ValidationError("Unknown or unsupported field in this scope.");
+    const extension = field.kind === "extension";
     const retired = action === "retire";
-    if (
-      retired &&
-      !extension &&
-      (native.fields[fieldId]?.protected ||
-        nativeFieldRetirementPolicy(objectKey, fieldId) !== "supported")
-    )
-      throw new ValidationError("This native field cannot be retired.");
-    if (schema.retiredFieldIds.includes(fieldId) === retired)
+    if (field.retired === retired)
       throw new ConflictError("The field already has this availability.");
     const retiredFieldIds = retired
       ? [...schema.retiredFieldIds, fieldId]
@@ -170,8 +144,8 @@ export function changeObjectFieldAvailability(
           ),
         );
     }
-    if (retired) await requireUnusedField(tx, parsed.data, !!extension);
-    if (objectKey === "task") await invalidateTaskConfiguration(tx, fieldId, !!extension, retired);
+    if (retired) await requireUnusedField(tx, parsed.data, extension);
+    if (objectKey === "task") await invalidateTaskConfiguration(tx, fieldId, extension, retired);
     const schemaVersion = schema.revision + 1;
     tx.effects.hint({
       domain: "records",

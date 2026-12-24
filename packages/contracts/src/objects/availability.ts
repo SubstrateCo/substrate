@@ -1,5 +1,5 @@
 import { organizationId } from "../workspace";
-import { fieldAvailabilityObject } from "./fields";
+import { changeObjectFieldAvailabilityInput, fieldAvailabilityObject } from "./fields";
 import { z } from "zod";
 
 export const fieldAvailabilityRequest = z
@@ -20,4 +20,22 @@ export interface FieldAvailability {
   objectKey: FieldAvailabilityInput["objectKey"];
   schemaVersion: number;
   fields: { id: string; operations: readonly ("read" | "write" | "filter" | "sort")[] }[];
+}
+
+export const fieldManagementMutation = changeObjectFieldAvailabilityInput.safeExtend({
+  organizationId,
+});
+
+/** Supported targets in this exact scope. Live dependencies can still block retirement. */
+export interface FieldManagement {
+  objectKey: FieldAvailabilityInput["objectKey"];
+  schemaVersion: number;
+  fields: { id: string; label: string; kind: "native" | "extension"; retired: boolean }[];
+}
+
+export interface FieldManagementResult {
+  objectKey: FieldAvailabilityInput["objectKey"];
+  fieldId: string;
+  retired: boolean;
+  schemaVersion: number;
 }
