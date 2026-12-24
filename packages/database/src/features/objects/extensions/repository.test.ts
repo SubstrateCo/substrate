@@ -10,6 +10,7 @@ import {
   objectExtensionReferences,
   objectExtensionValues,
 } from "../../../core/objects/extensions/schema";
+import { fieldColumnName } from "../../../core/objects/storage/names";
 import { RepositoryContext } from "../../../core/repository-context";
 import {
   AccessDeniedError,
@@ -22,6 +23,7 @@ import { setupDatabase } from "../../../testing/database/database";
 import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
 import { companiesRepository } from "../../contacts/companies";
+import { workspaceProjects } from "../../projects/schema";
 import { provisionExtensionFields, readExtensionSchema } from "./catalog";
 import {
   extensionBacklinks,
@@ -30,7 +32,7 @@ import {
   readObjectExtensions,
 } from "./repository";
 import { expect, test } from "bun:test";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 const ctx = (actorEntityId = f.alice, organizationId = f.orgA) =>
@@ -67,6 +69,65 @@ test("every supported built-in stores extensions on its existing entity", async 
       [text.id]: record.objectKey,
     });
   }
+});
+
+test("project scalars survive rename and reference-only writes with an empty shared FK parent", async () => {
+  const project = await recordFixtures.project(ctx());
+  const target = await recordFixtures.project(ctx());
+  const option = crypto.randomUUID();
+  const tags = field("multi_select", { options: [{ id: option, name: "First" }] });
+  const reference = field("record", { types: ["project"], multiple: false });
+  await provision("project", [tags, reference]);
+  const base = { objectKey: "project" as const, entityId: project.entityId };
+  await patchObjectExtensions(ctx(), {
+    ...base,
+    expectedSchemaVersion: 1,
+    expectedVersion: 0,
+    set: { [tags.id]: [option] },
+  });
+  expect(await f.db.select().from(objectExtensionValues)).toEqual([]);
+  await provision("project", [{ ...tags, name: "Renamed" }, reference], 1);
+  await patchObjectExtensions(ctx(), {
+    ...base,
+    expectedSchemaVersion: 2,
+    expectedVersion: 1,
+    set: { [reference.id]: [target.entityId] },
+  });
+  const projects = workspaceProjects(f.orgA);
+  expect(
+    await f.db
+      .select({
+        tags: sql`${sql.identifier(fieldColumnName(tags.id))}`,
+        version: sql`extension_version`,
+      })
+      .from(projects)
+      .where(eq(projects.entityId, project.entityId)),
+  ).toEqual([{ tags: [option], version: 2 }]);
+  expect(await f.db.select().from(objectExtensionValues)).toMatchObject([{ ...base, values: {} }]);
+  const page = await queryObjectExtensions(ctx(), {
+    objectKey: "project",
+    expectedSchemaVersion: 2,
+    filters: [{ fieldId: tags.id, operator: "eq", value: [option] }],
+  });
+  expect(page.records).toMatchObject([
+    {
+      entityId: project.entityId,
+      version: 2,
+      values: { [tags.id]: [option], [reference.id]: [{ entityId: target.entityId }] },
+    },
+  ]);
+  expect(
+    await rejection(
+      patchObjectExtensions(ctx(), {
+        ...base,
+        expectedSchemaVersion: 2,
+        expectedVersion: 2,
+        set: { [reference.id]: [crypto.randomUUID()] },
+        clear: [tags.id],
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect(await readObjectExtensions(ctx(), base)).toMatchObject(page.records[0]!);
 });
 
 test("native company saves and owner refresh preserve extensions with optional apps off", async () => {

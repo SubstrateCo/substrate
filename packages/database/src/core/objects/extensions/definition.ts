@@ -12,6 +12,7 @@ import type { ObjectDefinition, ObjectFields } from "../api";
 import { detectObjectChanges, normalizeObjectPatch } from "../changes";
 import { extendObject, objectField } from "../definition";
 import { scalarFieldBinding } from "../query";
+import { scalarColumn } from "../storage/columns";
 import { objectExtensionValues } from "./schema";
 import { extensionReference, type ExtensionColumn } from "./types";
 import { sql } from "drizzle-orm";
@@ -106,8 +107,15 @@ export function extensionDefinition(
   if (schema.organizationId !== organizationId)
     throw new ValidationError("The extension schema belongs to a different organization.");
   const fields: Record<string, ObjectFields[string]> = {};
+  const local = schema.objectKey === "task" || schema.objectKey === "project";
+  const table = schema.objectKey === "task" ? "tasks" : "projects";
   for (const { owner, definition: field } of schema.fields) {
     const reference = field.type === "record";
+    const physical =
+      local && !reference && field.type !== "actor"
+        ? sql`${sql.identifier(table)}.${scalarColumn(field).name}`
+        : undefined;
+    const cell = physical ?? sql`${objectExtensionValues.values}->${field.id}`;
     let operations: ObjectFields[string]["operations"] = ["read", "write", "filter", "sort"];
     if (reference) operations = ["read", "write"];
     else if (field.type === "multi_select") operations = ["read", "write", "filter"];
@@ -133,18 +141,19 @@ export function extensionDefinition(
       binding: {
         key: field.id,
         partition: reference ? "references" : "extensions",
-        select: sql`${objectExtensionValues.values}->${field.id}`,
+        select: cell,
         read: (record) => record[field.id],
         predicate: reference
           ? undefined
           : (operator, value) => {
-              const cell = sql`${objectExtensionValues.values}->${field.id}`;
               if (operator === "is_empty") return sql`${cell} IS NULL`;
               if (operator === "is_not_empty") return sql`${cell} IS NOT NULL`;
               const parsed = fields[field.id]!.codec.parse(value);
-              if (operator === "eq") return sql`${cell} = ${JSON.stringify(parsed)}::jsonb`;
-              if (operator === "neq")
-                return sql`${cell} IS DISTINCT FROM ${JSON.stringify(parsed)}::jsonb`;
+              const operand = physical
+                ? sql`${sql.param(parsed)}::uuid[]`
+                : sql`${JSON.stringify(parsed)}::jsonb`;
+              if (operator === "eq") return sql`${cell} = ${operand}`;
+              if (operator === "neq") return sql`${cell} IS DISTINCT FROM ${operand}`;
               throw new ValidationError("Unsupported extension predicate.");
             },
       },
@@ -176,7 +185,7 @@ export function extensionDefinition(
         binding: scalarFieldBinding({
           key: field.id,
           partition: "extensions",
-          select: scalar,
+          select: physical ?? scalar,
           type: field.type,
           codec,
           read: (record) => record[field.id],

@@ -30,15 +30,14 @@ import {
 } from "../objects/variants/catalog";
 import { objectVariantCatalogs } from "../objects/variants/schema";
 import { workHint } from "../realtime/routing";
-import { projects } from "./schema";
+import { workspaceProjects } from "./schema";
 import { and, eq, sql } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
 
 const owner = (projectEntityId: string) => `project-task:${projectEntityId}`;
-const projectWhere = (ctx: RepositoryContext, id: string) =>
-  and(eq(projects.organizationId, ctx.scope.organizationId), eq(projects.entityId, id));
 
 async function load(ctx: RepositoryContext, id: string) {
+  const projects = workspaceProjects(ctx.scope.organizationId);
   const [row] = await ctx.db
     .select({
       editor: projects.taskConfiguration,
@@ -55,7 +54,7 @@ async function load(ctx: RepositoryContext, id: string) {
         eq(objectVariantCatalogs.scopeId, projects.entityId),
       ),
     )
-    .where(projectWhere(ctx, id));
+    .where(and(eq(projects.organizationId, ctx.scope.organizationId), eq(projects.entityId, id)));
   if (!row) throw new AccessDeniedError();
   return row;
 }
@@ -319,6 +318,7 @@ function publishConfiguration(
         input.catalog,
         agent,
       );
+    const projects = workspaceProjects(tx.scope.organizationId);
     const [updated] = await tx.db
       .update(projects)
       .set({
@@ -331,7 +331,8 @@ function publishConfiguration(
       })
       .where(
         and(
-          projectWhere(tx, projectEntityId),
+          eq(projects.organizationId, tx.scope.organizationId),
+          eq(projects.entityId, projectEntityId),
           eq(projects.taskConfigurationRevision, row.editorRevision),
         ),
       )

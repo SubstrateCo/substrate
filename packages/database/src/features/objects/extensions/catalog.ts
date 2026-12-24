@@ -15,6 +15,7 @@ import {
   objectExtensionSchemas,
 } from "../../../core/objects/extensions/schema";
 import type { ExtensionColumn } from "../../../core/objects/extensions/types";
+import { applyWorkspaceFields } from "../../../core/objects/storage/migrations/apply";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import type { VariantScope } from "../variants/catalog";
@@ -218,6 +219,12 @@ function provisionFields(
     if (schema.fields.filter((field) => field.owner !== input.owner).length + fields.length > 50)
       throw new ValidationError("An object may have at most 50 extension fields.");
     const rebound = await prepareExtensionReferenceRefresh(tx, schema, fields);
+    if (input.objectKey === "task" || input.objectKey === "project") {
+      const existing = new Set(schema.fields.map(({ definition }) => definition.id));
+      const added = fields.filter((field) => field.type !== "record" && !existing.has(field.id));
+      if (added.length)
+        await applyWorkspaceFields(tx.db, tx.scope.organizationId, input.objectKey, added);
+    }
     if (fields.length)
       await tx.db
         .insert(objectExtensionFields)

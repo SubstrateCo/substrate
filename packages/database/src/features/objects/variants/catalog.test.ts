@@ -5,7 +5,7 @@ import { standardTaskConfiguration } from "@substrate/contracts/tasks/configurat
 import { publishVariantCatalog, readVariantCatalog, type VariantScope } from "..";
 import { organizationApps } from "../../../core/apps/schema";
 import { entities } from "../../../core/entities/schema";
-import { objectExtensionValues } from "../../../core/objects/extensions/schema";
+import { fieldColumnName } from "../../../core/objects/storage/names";
 import { entityGrants } from "../../../core/permissions/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import {
@@ -18,6 +18,7 @@ import { ownedAgent } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
+import { workspaceTasks } from "../../tasks/tasks.schema";
 import { provisionExtensionFields } from "../extensions/catalog";
 import { objectVariantCatalogs, objectVariantRecords } from "./schema";
 import { expect, test } from "bun:test";
@@ -296,21 +297,22 @@ test("tightening requirements needs a migration and never backfills defaults or 
     ValidationError,
   );
   expect(await readVariantCatalog(ctx(), scope)).toEqual({ catalog, revision: 1 });
-  expect(await f.db.select().from(objectExtensionValues)).toHaveLength(0);
-  await f.db.insert(objectExtensionValues).values({
-    organizationId: f.orgA,
-    objectKey: "task",
-    entityId: task.entityId,
-    values: { [text.id]: "   " },
-    version: 4,
-  });
+  const tasks = workspaceTasks(f.orgA);
+  const column = sql.identifier(fieldColumnName(text.id));
+  const read = () =>
+    f.db
+      .select({ value: sql`${column}`, version: sql`extension_version` })
+      .from(tasks)
+      .where(eq(tasks.entityId, task.entityId));
+  expect(await read()).toEqual([{ value: null, version: 0 }]);
+  await f.db.execute(sql`UPDATE ${tasks} SET ${column} = '   ', extension_version = 4
+    WHERE entity_id = ${task.entityId}`);
   expect(await rejection(publishVariantCatalog(ctx(), scope, 1, required))).toBeInstanceOf(
     ValidationError,
   );
   const [selection] = await f.db.select().from(objectVariantRecords);
   expect(selection).toMatchObject({ revision: 1, version: 3, variantId: catalog.variants[0]!.id });
-  const [values] = await f.db.select().from(objectExtensionValues);
-  expect(values).toMatchObject({ values: { [text.id]: "   " }, version: 4 });
+  expect(await read()).toEqual([{ value: "   ", version: 4 }]);
   expect(await readVariantCatalog(ctx(), scope)).toEqual({ catalog, revision: 1 });
 });
 

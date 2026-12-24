@@ -1,12 +1,14 @@
 import type { PublishProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { objectExtensionValues } from "../../../core/objects/extensions/schema";
+import { fieldColumnName } from "../../../core/objects/storage/names";
 import { RepositoryContext } from "../../../core/repository-context";
 import { ValidationError } from "../../../errors";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { recordMetadata } from "../../mcp/records/metadata";
 import { taskConfiguration } from "../../tasks/configuration";
+import { workspaceTasks } from "../../tasks/tasks.schema";
 import { objectsRepository } from "../discovery";
 import { objectVariantRecords } from "../variants/schema";
 import { readExtensionSchema } from "./catalog";
@@ -17,7 +19,7 @@ import {
   readScalarObjectExtensions,
 } from "./repository";
 import { expect, test } from "bun:test";
-import { and, eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 const ctx = () =>
@@ -94,13 +96,20 @@ test("shared reads, task models, discovery and MCP metadata hide foreign project
   const a = await project("A");
   const b = await project("B");
   // A task moved between projects can retain old extension cells. They are not current authority.
-  await f.db.insert(objectExtensionValues).values({
-    organizationId: f.orgA,
-    objectKey: "task",
-    entityId: b.taskId,
-    values: { [a.fieldId]: "retained secret", [b.fieldId]: "visible" },
-    version: 1,
-  });
+  const tasks = workspaceTasks(f.orgA);
+  const retained = sql.identifier(fieldColumnName(a.fieldId));
+  const visible = sql.identifier(fieldColumnName(b.fieldId));
+  await f.db.execute(sql`UPDATE ${tasks} SET ${retained} = 'retained secret',
+    ${visible} = 'visible', extension_version = 1 WHERE entity_id = ${b.taskId}`);
+  const read = () =>
+    f.db
+      .select({
+        retained: sql`${retained}`,
+        visible: sql`${visible}`,
+        version: sql`extension_version`,
+      })
+      .from(tasks)
+      .where(eq(tasks.entityId, b.taskId));
   const schema = await readExtensionSchema(ctx(), "task");
   const expected = { [b.fieldId]: "visible" };
   expect(
@@ -158,16 +167,7 @@ test("shared reads, task models, discovery and MCP metadata hide foreign project
     set: { [b.fieldId]: "updated" },
   });
   expect(patched.values).toEqual({ [b.fieldId]: "updated" });
-  const [stored] = await f.db
-    .select()
-    .from(objectExtensionValues)
-    .where(
-      and(
-        eq(objectExtensionValues.organizationId, f.orgA),
-        eq(objectExtensionValues.entityId, b.taskId),
-      ),
-    );
-  expect(stored?.values).toEqual({ [a.fieldId]: "retained secret", [b.fieldId]: "updated" });
+  expect(await read()).toEqual([{ retained: "retained secret", visible: "updated", version: 2 }]);
   await f.forActor(f.alice).tasks.update(b.taskId, {
     variantExtensions: {
       expectedSchemaVersion: schema.revision,
@@ -178,11 +178,8 @@ test("shared reads, task models, discovery and MCP metadata hide foreign project
   expect(
     (await readObjectExtensions(ctx(), { objectKey: "task", entityId: b.taskId })).values,
   ).toEqual({});
-  const [cleared] = await f.db
-    .select()
-    .from(objectExtensionValues)
-    .where(eq(objectExtensionValues.entityId, b.taskId));
-  expect(cleared?.values).toEqual({ [a.fieldId]: "retained secret" });
+  expect(await read()).toEqual([{ retained: "retained secret", visible: null, version: 3 }]);
+  expect(await f.db.select().from(objectExtensionValues)).toHaveLength(0);
 });
 
 test("combined native task writes cannot set or clear fields owned by another project", async () => {
