@@ -4,13 +4,16 @@ import { related } from "../../features/context/records/related";
 import { contextSearch } from "../../features/context/search";
 import { ownedAgent } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
+import { connectOrganizations } from "../../testing/messaging";
 import { recordFixtures, type CreatedType } from "../../testing/records";
 import { rejection } from "../../testing/rejection";
+import { createActor } from "../actors/provisioning/provisioning";
 import { linkRepository } from "../links/repository";
+import { member } from "../organizations/schema";
 import { RepositoryContext, type PermissionLevel } from "../repository-context";
 import { readableCondition, readableSearchEntity } from "./visibility";
 import { expect, test } from "bun:test";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -67,15 +70,15 @@ for (const type of Object.keys(policies) as CreatedType[]) {
   test(`${type}: point, list and search access follow the expected container`, async () => {
     const ctx = owner();
     const { entityId } = await recordFixtures[type](ctx);
-    const { root, member } = policies[type];
+    const { root, member: memberLevel } = policies[type];
     const { container } = await ctx.requireAccess(entityId, "owner");
     expect(container.entityType).toBe(root);
     expect(container.entityId === entityId).toBe(root === type);
-    await checkAccess(f.bob, type, entityId, member);
+    await checkAccess(f.bob, type, entityId, memberLevel);
     await checkAccess(f.outsider, type, entityId, null);
     const agent = await ownedAgent(f, "bob");
-    if (member) {
-      await checkAccess(agent.actorId, type, entityId, member);
+    if (memberLevel) {
+      await checkAccess(agent.actorId, type, entityId, memberLevel);
       return;
     }
     const grant = { entityId: container.entityId, actorEntityId: f.bob };
@@ -84,6 +87,64 @@ for (const type of Object.keys(policies) as CreatedType[]) {
     await checkAccess(agent.actorId, type, entityId, "view");
     await permissions.revoke(grant);
     await checkAccess(agent.actorId, type, entityId, null);
+  });
+}
+
+for (const [audience, level] of [
+  ["workspace_view", "view"],
+  ["workspace_edit", "edit"],
+] as const) {
+  test(`${audience}: a later member and their agent inherit nested tasks only in the joined workspace`, async () => {
+    await f.verifyEmails();
+    await connectOrganizations(f.db, f.orgA, f.orgB);
+    const alice = f.forActor(f.alice);
+    const project = await alice.projects.create({ name: "Team", audience });
+    const projectEntityId = project.entityId;
+    const parent = await alice.tasks.create({ projectEntityId, title: "Parent" });
+    const child = await alice.tasks.create({
+      projectEntityId,
+      parentTaskEntityId: parent.entityId,
+      title: "Milestone",
+    });
+    const discussion = await alice.tasks.ensureDiscussion(child.entityId);
+    const note = await f.messaging("alice").sendMessage(discussion, "Team note");
+    const search = async (organizationId: string, actorEntityId: string) => {
+      const identity = { organizationId, userId: "outsider" };
+      const ctx = new RepositoryContext(f.db, { ...identity, actorEntityId });
+      const hits = await contextSearch(ctx, identity, { kind: "task", query: child.title });
+      return hits.map((hit) => hit.id);
+    };
+    // The partner's account joins after creation. Its two actors have distinct scopes.
+    const identity = { organizationId: f.orgA, userId: "outsider" };
+    const id = crypto.randomUUID();
+    await f.db.insert(member).values({ ...identity, id, role: "member" });
+    const local = await createActor(f.db, { ...identity, type: "human" });
+    const agent = await ownedAgent(f, identity.userId);
+    await checkAccess(local.entityId, "project", projectEntityId, level);
+    await checkAccess(agent.actorId, "task", child.entityId, level);
+    expect(await search(f.orgA, agent.actorId)).toEqual([child.entityId]);
+    expect(await search(f.orgB, f.outsider)).toEqual([]);
+    await checkAccess(f.outsider, "task", child.entityId, null);
+    const chat = f.messaging(identity.userId, f.orgA);
+    expect((await chat.listMessages(discussion)).map((row) => row.id)).toEqual([note.id]);
+    if (level === "edit") {
+      const reply = await chat.sendMessage(discussion, "Reviewed");
+      expect((await chat.listMessages(discussion)).map((row) => row.id)).toContain(reply.id);
+    } else {
+      expect(await rejection(chat.sendMessage(discussion, "Denied"))).toBeInstanceOf(
+        AccessDeniedError,
+      );
+    }
+
+    await f.db.update(member).set({ role: "admin" }).where(eq(member.id, id));
+    await checkAccess(local.entityId, "task", child.entityId, level);
+    await alice.projects.share(projectEntityId, local.entityId, "owner");
+    await checkAccess(agent.actorId, "task", child.entityId, "owner");
+    await f.db.delete(member).where(eq(member.id, id));
+    await checkAccess(local.entityId, "project", projectEntityId, null);
+    await checkAccess(agent.actorId, "task", child.entityId, null);
+    expect(await search(f.orgA, agent.actorId)).toEqual([]);
+    expect(await rejection(chat.listMessages(discussion))).toBeInstanceOf(AccessDeniedError);
   });
 }
 
