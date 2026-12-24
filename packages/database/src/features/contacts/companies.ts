@@ -22,7 +22,7 @@ import { containsText } from "../../core/search/matching";
 import { ConflictError } from "../../errors";
 import { recordActivity } from "../activity/activity";
 import { companyPageWhere, readAuthorizedCompany } from "./company-queries";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 type CompanyInput = z.input<typeof companyFields>;
@@ -75,27 +75,25 @@ export function companiesRepository(context: RepositoryContext) {
         .limit(pageSize(options.limit));
     },
     async createCompany(input: CompanyInput & { requestId?: string }): Promise<CompanyRow> {
+      // Capture explicit clears before parsing fills in defaults for omitted fields.
+      const supplied = { website: input.website, domain: input.domain, summary: input.summary };
       const parsed = parseInput(companyFields, input);
       const value = { ...parsed, ...normalizeObjectPatch(definition, parsed) };
       if (input.requestId !== undefined) parseInput(z.uuid(), input.requestId);
       return context.transaction(async (ctx) => {
-        await requireActiveFields(ctx, "company", {
-          website: input.website,
-          domain: input.domain,
-          summary: input.summary,
-        });
         const fingerprint = requestFingerprint(value);
         const previous = input.requestId
           ? await previousRequest(ctx, "company", input.requestId, fingerprint)
           : null;
         if (previous) {
           const access = await ctx.requireAccess(previous, "view", { type: "company" });
+          await requireActiveFields(ctx, "company", supplied);
           changed(ctx, previous);
           return readAuthorizedCompany(ctx, access);
         }
         const { name, ...fields } = value;
         const entity = await ctx.createEntity("company", { title: name });
-        const [row] = await ctx.db
+        const [inserted] = await ctx.db
           .insert(companies)
           .values({
             ...fields,
@@ -110,11 +108,19 @@ export function companiesRepository(context: RepositoryContext) {
             website: companies.website,
             domain: companies.domain,
             summary: companies.summary,
+            writable:
+              and(
+                ...Object.entries(supplied).map(([id, field]) =>
+                  field === undefined ? undefined : fieldActive(org, "company", id),
+                ),
+              ) ?? sql`true`,
           });
+        const { writable, ...row } = inserted!;
+        if (!writable) throw new ConflictError("A company field was retired. Reload the record.");
         changed(ctx, entity.entityId);
         await recordActivity(ctx, { entityId: entity.entityId, action: "created" }, entity);
         if (input.requestId) await recordRequest(ctx, "company", input.requestId, entity.entityId);
-        return { ...row!, name, archivedAt: null };
+        return { ...row, name, archivedAt: null };
       });
     },
     async updateCompany(id: string, input: Partial<CompanyInput>): Promise<CompanyRow> {
