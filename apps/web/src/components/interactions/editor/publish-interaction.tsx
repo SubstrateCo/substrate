@@ -31,23 +31,35 @@ const publicationKinds = interactionKindOptions([
   "other",
 ]);
 
-export function PublishInteraction({ contact }: { contact: ParticipantChoice }) {
+export function PublishInteraction({
+  contact,
+  available,
+}: {
+  contact: ParticipantChoice;
+  available: boolean;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <RecordSectionAction label="Record from discussion" onClick={() => setOpen(true)}>
-        <Plus aria-hidden="true" />
-      </RecordSectionAction>
-      {open && <PublicationEditor contact={contact} onClose={() => setOpen(false)} />}
+      {available && (
+        <RecordSectionAction label="Record from discussion" onClick={() => setOpen(true)}>
+          <Plus aria-hidden="true" />
+        </RecordSectionAction>
+      )}
+      {open && (
+        <PublicationEditor contact={contact} available={available} onClose={() => setOpen(false)} />
+      )}
     </>
   );
 }
 
 function PublicationEditor({
   contact,
+  available,
   onClose,
 }: {
   contact: ParticipantChoice;
+  available: boolean;
   onClose: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();
@@ -66,7 +78,8 @@ function PublicationEditor({
     rules: { publication: true },
     onSubmit: (values) => {
       const source = sourceOf(values.messageId);
-      if (!source || related.error || mutation.isPending) return;
+      if (!available || mutation.isPending) return;
+      if (!source || related.error) return;
       const { participants, kind, occurredAt, summary } = toInteractionInput(values);
       mutation.mutate(
         {
@@ -97,7 +110,9 @@ function PublicationEditor({
             description="Choose a linked message you can read. Confirm who this interaction was with; a message author is not automatically a customer identity."
             size="lg"
             saveLabel="Create interaction"
-            disabled={!source || !consent || participantCount === 0 || Boolean(related.error)}
+            disabled={
+              !available || !source || !consent || participantCount === 0 || Boolean(related.error)
+            }
             pending={mutation.isPending}
             error={mutation.error}
             errorDescription="Couldn’t publish this interaction. Check your source access, then try again."
@@ -109,37 +124,39 @@ function PublicationEditor({
               state={relatedState}
               onRetry={() => void related.refetch()}
             >
-              {() => (
-                <>
-                  <form.Field name="messageId">
-                    {(field) => (
-                      <SelectField
-                        label="Source message"
-                        value={field.state.value}
-                        onChange={field.handleChange}
-                        onBlur={field.handleBlur}
-                        errors={field.state.meta.errors}
-                        options={[
-                          { value: "", label: "None" },
-                          ...sources.map((row) => ({
-                            value: row.messageId,
-                            label: `${row.authorName} · ${row.conversationName ?? "Discussion"} · ${formatDateTime(row.createdAt)}`,
-                          })),
-                        ]}
-                      />
+              {() =>
+                available && (
+                  <>
+                    <form.Field name="messageId">
+                      {(field) => (
+                        <SelectField
+                          label="Source message"
+                          value={field.state.value}
+                          onChange={field.handleChange}
+                          onBlur={field.handleBlur}
+                          errors={field.state.meta.errors}
+                          options={[
+                            { value: "", label: "None" },
+                            ...sources.map((row) => ({
+                              value: row.messageId,
+                              label: `${row.authorName} · ${row.conversationName ?? "Discussion"} · ${formatDateTime(row.createdAt)}`,
+                            })),
+                          ]}
+                        />
+                      )}
+                    </form.Field>
+                    {source && (
+                      <Button variant="link" size="sm" asChild>
+                        <Link
+                          {...messageLink(organizationId, source.conversationId, source.messageId)}
+                        >
+                          Review source message
+                        </Link>
+                      </Button>
                     )}
-                  </form.Field>
-                  {source && (
-                    <Button variant="link" size="sm" asChild>
-                      <Link
-                        {...messageLink(organizationId, source.conversationId, source.messageId)}
-                      >
-                        Review source message
-                      </Link>
-                    </Button>
-                  )}
-                </>
-              )}
+                  </>
+                )
+              }
             </RecordResourceBoundary>
             <InteractionFormFields
               form={form}

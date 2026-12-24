@@ -5,6 +5,14 @@ import { appProviders } from "@/components/test-support";
 import { expect, mock, test } from "bun:test";
 
 const { act, fireEvent, render, waitFor } = await import("@testing-library/react");
+let retired: string | undefined;
+await mock.module("@/queries/objects/availability", () => ({
+  useFieldAvailability: () => ({
+    status: "ready",
+    supports: (id: string, operation: string) =>
+      id !== retired || (id === "notes" && operation === "read"),
+  }),
+}));
 await mock.module("@/components/workspace/workspace-scope-context", () => ({
   useWorkspaceScope: () => ({ organizationId: "org" }),
 }));
@@ -22,6 +30,68 @@ await mock.module("@/api/contacts/requests", () => ({
 }));
 const { RecordEditor } = await import("./record-editor");
 const Providers = await appProviders();
+
+test("read-only notes hide the control and keep the create default in the message draft", async () => {
+  retired = "notes";
+  const confirm = mock();
+  const view = render(
+    <Providers>
+      <RecordEditor kind="contacts" onClose={mock()} onCreate={confirm} />
+    </Providers>,
+  );
+  try {
+    expect(view.queryByRole("textbox", { name: "Notes" })).toBeNull();
+    fireEvent.change(view.getByRole("textbox", { name: "Name" }), { target: { value: "Ada" } });
+    fireEvent.click(view.getByRole("button", { name: "Create contact" }));
+    await waitFor(() =>
+      expect(confirm.mock.calls[0]?.[0]).toEqual({
+        action: "createContact",
+        organizationId: "org",
+        displayName: "Ada",
+        notes: null,
+      }),
+    );
+  } finally {
+    retired = undefined;
+    view.unmount();
+  }
+});
+
+test("retiring a website during editing drops the draft URL and keeps the rename", async () => {
+  writeCompany.mockClear();
+  const close = mock();
+  const editor = () => (
+    <Providers>
+      <RecordEditor
+        kind="companies"
+        record={{ entityId: "company", name: "Acme", website: null, domain: null, summary: "" }}
+        onClose={close}
+      />
+    </Providers>
+  );
+  const view = render(editor());
+  try {
+    fireEvent.change(view.getByRole("textbox", { name: "Website" }), {
+      target: { value: "invalid" },
+    });
+    retired = "website";
+    view.rerender(editor());
+    expect(view.queryByRole("textbox", { name: "Website" })).toBeNull();
+    fireEvent.change(view.getByRole("textbox", { name: "Name" }), { target: { value: "Launch" } });
+    fireEvent.click(view.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    expect(writeCompany.mock.calls[0]?.[0].data).toEqual({
+      action: "updateCompany",
+      organizationId: "org",
+      entityId: "company",
+      name: "Launch",
+    });
+  } finally {
+    retired = undefined;
+    writeCompany.mockClear();
+    view.unmount();
+  }
+});
 
 test("creating from a message returns a draft without saving or closing before consent", async () => {
   writeContact.mockClear();

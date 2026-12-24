@@ -11,6 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { contactAddressText } from "./contact-address";
+import { useRecordFields } from "./records/use-record-fields";
 import type { getContact } from "@/api/contacts/requests";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { formText } from "@/components/auth/form-values";
@@ -28,6 +29,7 @@ import { newInteractionPrompt } from "@/components/interactions/editor/interacti
 import { PublishInteraction } from "@/components/interactions/editor/publish-interaction";
 import { RecordOverlayLink } from "@/components/interactions/interaction-link";
 import { InteractionHistory } from "@/components/interactions/timeline/interaction-history";
+import { useInteractionFields } from "@/components/interactions/use-interaction-fields";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { Property, recordRows } from "@/components/layout/record-section";
 import { DomainLink } from "@/components/links/domain-link";
@@ -48,6 +50,8 @@ type Identifier = Awaited<ReturnType<typeof getContact>>["identifiers"][number];
 export function ContactDetail({ entityId }: { entityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(contactOptions(organizationId, entityId));
+  const { read } = useRecordFields("contact");
+  const interactions = useInteractionFields();
   const askAgent = useAgentAction();
   const history = useQuery({
     ...interactionsOptions(organizationId, entityId),
@@ -81,7 +85,9 @@ export function ContactDetail({ entityId }: { entityId: string }) {
       <RecordDetail
         {...detail}
         editor={{ kind: "contacts", record: profile }}
-        discussionActions={canEdit && <PublishInteraction contact={contact} />}
+        discussionActions={
+          canEdit && <PublishInteraction contact={contact} available={interactions.create} />
+        }
         name={profile.displayName}
         subtitle={
           primary && (
@@ -96,7 +102,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
             </>
           )
         }
-        summary={profile.notes}
+        summary={read("notes") ? profile.notes : undefined}
         archived={archived}
         capabilities={capabilities}
         properties={
@@ -150,7 +156,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
           contactEntityId={entityId}
           canEdit={canEdit}
           onCreate={
-            canEdit
+            canEdit && interactions.create
               ? () => askAgent(newInteractionPrompt(contact), () => open("interaction"))
               : undefined
           }

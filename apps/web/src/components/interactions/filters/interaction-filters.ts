@@ -14,7 +14,9 @@ import {
 
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
+import { interactionPreferences } from "../interaction-availability";
 import { interactionLoggedBy } from "../interaction-types";
+import { useInteractionFields } from "../use-interaction-fields";
 import { withClause, type FilterValue } from "@/components/filters";
 import { formatDateOnly, parseDateOnly } from "@/lib/format/date";
 
@@ -125,7 +127,9 @@ export function sameSourceCalendars(a?: InteractionCalendarFilter, b?: Interacti
 }
 
 export function useInteractionSearch() {
-  const params = useSearch({ from: "/_authenticated/_frame/_workspace/interactions/" });
+  const saved = useSearch({ from: "/_authenticated/_frame/_workspace/interactions/" });
+  const fields = useInteractionFields();
+  const params = interactionPreferences(saved, fields);
   const navigate = useNavigate({ from: "/interactions/" });
   const setParams = (next: Partial<typeof params>, replace = true) =>
     void navigate({ to: "/interactions", search: (prev) => ({ ...prev, ...next }), replace });
@@ -135,8 +139,11 @@ export function useInteractionSearch() {
     update: (next: InteractionFilters) => void,
   ) {
     const current = { days: params.days, sourceCalendars: params, ...local };
+    const value = interactionFilterValue(current);
+    if (!fields.when) delete value.period;
+    if (!fields.actor) delete value.loggedBy;
     return {
-      value: interactionFilterValue(current),
+      value,
       onValueChange(value: FilterValue<InteractionFilterId>) {
         const next = interactionFiltersFrom(value, current);
         update(next);
@@ -148,7 +155,7 @@ export function useInteractionSearch() {
       },
     };
   }
-  return { params, setParams, push, listFilters };
+  return { params, setParams, push, listFilters, fields };
 }
 
 export type InteractionScopeFieldId = "scope";

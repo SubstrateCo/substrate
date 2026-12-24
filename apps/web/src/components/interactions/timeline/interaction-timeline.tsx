@@ -20,6 +20,7 @@ import {
   type InteractionLoggedBy,
   type InteractionScope,
 } from "../filters/interaction-filters";
+import type { InteractionFields } from "../interaction-availability";
 import {
   InteractionRecordLink,
   OwnInteractionsNotice,
@@ -65,7 +66,7 @@ export function InteractionTimeline({
 }) {
   const apps = useOrganizationApps();
   const calendarFields = useSourceCalendarField();
-  const { params, setParams, push, listFilters } = useInteractionSearch();
+  const { params, setParams, push, listFilters, fields } = useInteractionSearch();
   const search = params.search ?? "";
   const { kind, origin } = params;
   const debounced = useSearchDebounce(search, `${kind}:${origin}`);
@@ -75,7 +76,7 @@ export function InteractionTimeline({
       <PageToolbar
         search={{
           label: "Search interactions",
-          placeholder: "Search contacts or summaries",
+          placeholder: fields.summary ? "Search contacts or summaries" : "Search contacts",
           value: search,
           onChange: (value) => setParams({ search: value || undefined }),
         }}
@@ -83,35 +84,38 @@ export function InteractionTimeline({
           <FilterBar
             aria-label="Interaction filters"
             fields={[
-              periodField({ allTime: true }),
-              ...(loggedBy ? [loggedByField] : []),
-              typeField,
-              originField({ calendar: apps.enabled("calendar") }),
+              ...(fields.when ? [periodField({ allTime: true })] : []),
+              ...(fields.actor && loggedBy ? [loggedByField] : []),
+              ...(fields.kind ? [typeField] : []),
+              ...(fields.origin ? [originField({ calendar: apps.enabled("calendar") })] : []),
               ...(scope ? [scopeField] : []),
               ...calendarFields,
             ]}
             {...listFilters({ loggedBy, kind, origin, scope }, ({ kind, origin }) =>
-              setParams({ kind, origin }),
+              setParams({ ...(fields.kind && { kind }), ...(fields.origin && { origin }) }),
             )}
           />
         }
       />
       <TimelinePage
+        fields={fields}
         input={input}
         filterKey={JSON.stringify(input)}
         pending={debounced.pending}
-        onShowEveryone={loggedBy && (() => push({ loggedBy: "anyone" }))}
+        onShowEveryone={fields.actor && loggedBy ? () => push({ loggedBy: "anyone" }) : undefined}
       />
     </div>
   );
 }
 
 function TimelinePage({
+  fields,
   input,
   filterKey,
   pending,
   onShowEveryone,
 }: {
+  fields: InteractionFields;
   input: TimelineInput;
   filterKey: string;
   pending: boolean;
@@ -167,11 +171,14 @@ function TimelinePage({
                   {items.length ? (
                     <ol aria-label="Interactions">
                       {items.map((row, index) => {
-                        const month = formatMonthYear(row.occurredAt);
+                        const month = fields.when ? formatMonthYear(row.occurredAt) : undefined;
                         const sameMonth =
-                          index > 0 && formatMonthYear(items[index - 1].occurredAt) === month;
+                          fields.when &&
+                          index > 0 &&
+                          formatMonthYear(items[index - 1].occurredAt) === month;
                         return (
                           <TimelineRow
+                            fields={fields}
                             key={row.entityId}
                             row={row}
                             source={sources[row.entityId]}
@@ -196,20 +203,24 @@ function TimelinePage({
 }
 
 function TimelineRow({
+  fields,
   row,
   source,
   month,
   first,
 }: {
+  fields: InteractionFields;
   row: InteractionRow;
   source: ReturnType<typeof useInteractionSources>[string] | undefined;
   month: string | undefined;
   first: boolean;
 }) {
-  const { icon: Icon, label, textClass } = interactionTypes[row.kind];
-  const minutes = row.endedAt
-    ? Math.round((Date.parse(row.endedAt) - Date.parse(row.occurredAt)) / 60000)
-    : null;
+  const { icon: Icon, label, textClass } = interactionTypes[fields.kind ? row.kind : "other"];
+  const summary = fields.summary ? row.summary : "Interaction";
+  const minutes =
+    fields.duration && row.endedAt
+      ? Math.round((Date.parse(row.endedAt) - Date.parse(row.occurredAt)) / 60000)
+      : null;
   const details = [
     <ParticipantLinks
       key="participants"
@@ -217,8 +228,8 @@ function TimelineRow({
       className="font-medium text-foreground underline-offset-4 hover:underline"
     />,
     ...(minutes === null ? [] : [<span key="minutes">{formatMinutes(minutes)}</span>]),
-    <span key="actor">Logged by {row.actor.displayName}</span>,
-    ...(source || row.origin === "manual"
+    ...(fields.actor ? [<span key="actor">Logged by {row.actor.displayName}</span>] : []),
+    ...(!fields.origin || source || row.origin === "manual"
       ? []
       : [<Tag key="origin">{interactionOrigins[row.origin].tag}</Tag>]),
   ];
@@ -235,7 +246,7 @@ function TimelineRow({
         <ItemMedia>
           <span className="flex size-8 items-center justify-center rounded-lg bg-muted">
             <Icon aria-hidden className={cn("size-4", textClass)} />
-            <span className="sr-only">{label}</span>
+            {fields.kind && <span className="sr-only">{label}</span>}
           </span>
         </ItemMedia>
         <ItemContent>
@@ -243,15 +254,17 @@ function TimelineRow({
             <InteractionRecordLink
               entityId={row.entityId}
               className="line-clamp-2 min-w-0 flex-1 font-medium wrap-anywhere underline-offset-4 hover:underline"
-              aria-label={`Open interaction: ${row.summary}`}
+              aria-label={`Open interaction: ${summary}`}
             >
-              {row.summary}
+              {summary}
             </InteractionRecordLink>
-            <Timestamp
-              value={row.occurredAt}
-              format="datetime"
-              className="shrink-0 text-xs text-muted-foreground"
-            />
+            {fields.when && (
+              <Timestamp
+                value={row.occurredAt}
+                format="datetime"
+                className="shrink-0 text-xs text-muted-foreground"
+              />
+            )}
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             {details.map((detail, index) => (
