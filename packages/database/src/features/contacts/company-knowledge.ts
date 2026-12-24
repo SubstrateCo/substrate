@@ -1,7 +1,7 @@
 import { companyKnowledge, type CompanyKnowledge } from "@substrate/contracts/contacts/input";
 import { recordHint } from "@substrate/contracts/realtime";
 
-import { requireActiveFields } from "../../core/contacts/availability";
+import { fieldActive, requireActiveFields } from "../../core/contacts/availability";
 import { companies } from "../../core/contacts/companies.schema";
 import { contactInteractions } from "../../core/contacts/interactions/interactions.schema";
 import { companyObject } from "../../core/contacts/objects";
@@ -133,6 +133,7 @@ export async function maintainCompanyKnowledge(
           eq(companies.organizationId, ctx.scope.organizationId),
           eq(companies.entityId, entityId),
           eq(companies.summary, value.expectedSummary),
+          fieldActive(ctx.scope.organizationId, "company", "summary"),
           ...evidence.map((source) =>
             exists(
               ctx.db
