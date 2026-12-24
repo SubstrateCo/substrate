@@ -1,6 +1,7 @@
 import { companyKnowledge, type CompanyKnowledge } from "@substrate/contracts/contacts/input";
 import { recordHint } from "@substrate/contracts/realtime";
 
+import { requireActiveFields } from "../../core/contacts/availability";
 import { companies } from "../../core/contacts/companies.schema";
 import { contactInteractions } from "../../core/contacts/interactions/interactions.schema";
 import { companyObject } from "../../core/contacts/objects";
@@ -29,6 +30,7 @@ export async function maintainCompanyKnowledge(
   return context.transaction(async (ctx) => {
     const access = await ctx.requireAccess(entityId, "edit", { type: "company" });
     requireUnarchived(access.entity);
+    await requireActiveFields(ctx, "company", { summary: value.expectedSummary });
     const company = await readAuthorizedCompany(ctx, access);
     if (company.summary !== value.expectedSummary)
       throw new ConflictError("Company summary changed. Read it again and preserve the edits.");
@@ -165,7 +167,7 @@ export async function maintainCompanyKnowledge(
           ),
         ),
       )
-      .returning();
+      .returning({ summary: companies.summary });
     if (!written)
       throw new ConflictError("Company summary or linked evidence changed. Read it again.");
     await ctx.updateHeader(entityId, {});
@@ -185,6 +187,6 @@ export async function maintainCompanyKnowledge(
     ctx.effects.hint(
       recordHint(ctx.scope.organizationId, access.entity, ["detail", "activity", "related"]),
     );
-    return { ...written, name: company.name, archivedAt: company.archivedAt };
+    return { ...company, ...written };
   });
 }

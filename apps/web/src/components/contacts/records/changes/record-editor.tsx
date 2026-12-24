@@ -71,7 +71,14 @@ function CompanyEditor({
     validationLogic,
     validators: { onDynamic: companyFormSchema },
     onSubmit: ({ value }) => {
-      const fields = { organizationId, ...toCompanyFields(value) };
+      const { name, website, domain, summary } = toCompanyFields(value);
+      const fields = {
+        organizationId,
+        name,
+        ...(website !== (record?.website ?? null) && { website }),
+        ...(domain !== (record?.domain ?? null) && { domain }),
+        ...(summary !== (record?.summary ?? "") && { summary }),
+      };
       if (!record && onCreate) return onCreate({ action: "createCompany", requestId, ...fields });
       mutation.mutate(
         record
@@ -153,7 +160,12 @@ function ContactEditor({
     validationLogic,
     validators: { onDynamic: contactFormSchema },
     onSubmit: ({ value }) => {
-      const fields = { organizationId, ...toContactFields(value) };
+      const { displayName, notes } = toContactFields(value);
+      const fields = {
+        organizationId,
+        displayName,
+        ...(notes !== (record?.notes ?? null) && { notes }),
+      };
       if (!record && onCreate) return onCreate({ action: "createContact", ...fields });
       mutation.mutate(
         record

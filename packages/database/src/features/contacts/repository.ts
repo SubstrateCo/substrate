@@ -1,5 +1,6 @@
 import { recordHint } from "@substrate/contracts/realtime";
 
+import { requireActiveFields } from "../../core/contacts/availability";
 import { companies, contactAffiliations } from "../../core/contacts/companies.schema";
 import { contactDetailRows } from "../../core/contacts/details/profile";
 import { contactProfileInput, parseInput, type ContactInput } from "../../core/contacts/inputs";
@@ -58,6 +59,7 @@ export function contactApplicationRepository(context: RepositoryContext) {
       // SAFETY: This definition contains exactly the native descriptive ContactInput fields.
       const changedFields = plan.changes.map((change) => change.fieldId as keyof typeof value);
       if (!changedFields.length) {
+        await requireActiveFields(ctx, "contact", { notes: value.notes });
         return previous;
       }
       const row = await repo.updateChanged(id, plan.normalized, previous);
