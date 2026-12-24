@@ -31,6 +31,8 @@ export async function resetDatabase(connectionString: string) {
     await db.execute(sql`
       DO $$ DECLARE tables text;
       BEGIN
+        -- TRUNCATE skips the row trigger that drops bound workspace schemas.
+        DELETE FROM public.workspace_schemas;
         SELECT string_agg(format('%I.%I', schemaname, tablename), ', ') INTO tables
         FROM pg_tables WHERE schemaname = 'public';
         IF tables IS NOT NULL THEN EXECUTE 'TRUNCATE ' || tables || ' CASCADE'; END IF;
