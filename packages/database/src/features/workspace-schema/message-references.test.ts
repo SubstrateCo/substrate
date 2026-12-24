@@ -115,10 +115,22 @@ test("copy and retry preserve message history, navigation and current access", a
     { entity_id: other.entityId },
   ]);
   expect(await f.db.execute(sql`SELECT FROM public.tasks`)).toHaveLength(0);
+  const schema = sql.identifier(workspaceSchemaName({ organizationId: f.orgA }));
+  const copied = await f.db.execute(sql`
+    SELECT entity_id, project_entity_id, status, source_thread_discussion FROM ${schema}.tasks
+  `);
+  expect([...copied]).toEqual([
+    {
+      entity_id: task.entityId,
+      project_entity_id: project.entityId,
+      status: "in_review",
+      source_thread_discussion: true,
+    },
+  ]);
 
   const bob = f.forActor(f.bob);
-  const { context } = await f.forSession("bob");
-  const page = () => f.context("bob").messagePage([root.id, reply.id, mention.id]);
+  const context = f.context("bob");
+  const page = () => context.messagePage([root.id, reply.id, mention.id]);
   const [discussion, source, mentions] = await page();
   expect(discussion!.links).toContainEqual(
     expect.objectContaining({
@@ -132,7 +144,6 @@ test("copy and retry preserve message history, navigation and current access", a
       entityId: task.entityId,
       purpose: "source",
       title: task.title,
-      status: "in_review",
       location: project.entityId,
       locationTitle: project.name,
     }),
@@ -143,28 +154,32 @@ test("copy and retry preserve message history, navigation and current access", a
       .map((link) => link.purpose)
       .sort(),
   ).toEqual(["association", "mention"]);
-  expect(await bob.projects.get(project.entityId)).toMatchObject({ name: project.name });
-  expect(await bob.tasks.get(task.entityId)).toMatchObject({
-    projectEntityId: project.entityId,
+  expect(await bob.entities.get(project.entityId)).toMatchObject({
+    entityType: "project",
+    title: project.name,
+  });
+  expect(await bob.entities.get(task.entityId)).toMatchObject({
+    entityType: "task",
+    accessEntityId: project.entityId,
     title: task.title,
-    sourceThreadDiscussion: true,
   });
-  expect(await context.findDiscussion(task.entityId)).toEqual({
-    kind: "thread",
+  const backlinks = (await context.related(task.entityId)).messages!.items;
+  const origin = backlinks.find((item) => item.purpose === "source")!;
+  expect(origin).toMatchObject({
     conversationId: conversation.id,
+    messageId: reply.id,
     threadId: root.id,
-    unavailable: false,
   });
-  for (const id of [task.entityId, project.entityId]) {
-    expect((await f.context("bob").related(id)).messages!.items).toContainEqual(
-      expect.objectContaining({
-        conversationId: conversation.id,
-        messageId: reply.id,
-        threadId: root.id,
-        purpose: "source",
-      }),
-    );
-  }
+  expect(await context.messageTarget(origin.conversationId, origin.messageId)).toMatchObject({
+    root: { id: root.id },
+    message: { id: reply.id },
+  });
+  expect(backlinks).toContainEqual(
+    expect.objectContaining({ messageId: root.id, purpose: "discussion" }),
+  );
+  expect((await context.related(project.entityId)).messages!.items).toContainEqual(
+    expect.objectContaining({ messageId: root.id, purpose: "association" }),
+  );
 
   await f.forActor(f.alice).permissions.revoke(grant);
   const revoked = await page();
@@ -173,9 +188,9 @@ test("copy and retry preserve message history, navigation and current access", a
   ]);
   expect(JSON.stringify(revoked)).not.toContain(project.name);
   expect(JSON.stringify(revoked)).not.toContain(task.title);
-  expect(await rejection(bob.projects.get(project.entityId))).toBeInstanceOf(AccessDeniedError);
-  expect(await rejection(bob.tasks.get(task.entityId))).toBeInstanceOf(AccessDeniedError);
-  expect(await rejection(context.findDiscussion(task.entityId))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(bob.entities.get(project.entityId))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(bob.entities.get(task.entityId))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(context.related(task.entityId))).toBeInstanceOf(AccessDeniedError);
 });
 
 test("failed task verification leaves legacy message references and provenance intact", async () => {
