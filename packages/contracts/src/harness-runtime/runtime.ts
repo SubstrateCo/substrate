@@ -42,8 +42,20 @@ const adapterCapabilitiesSchema = z.object({
 });
 export type AdapterCapabilities = z.infer<typeof adapterCapabilitiesSchema>;
 
+export const modelUsageSchema = z.strictObject({
+  model: z.string().trim().min(1).max(500),
+  totalTokens: z.number().min(0).optional(),
+  inputTokens: z.number().min(0).optional(),
+  outputTokens: z.number().min(0).optional(),
+  cachedInputTokens: z.number().min(0).optional(),
+  cachedWriteTokens: z.number().min(0).optional(),
+  reasoningTokens: z.number().min(0).optional(),
+});
+
 const usageSchema = z.object({
   model: z.string().min(1).max(500).optional(),
+  /** Native per-model counts can include work absent from the aggregate counters. */
+  modelUsage: z.array(modelUsageSchema).optional(),
   totalTokens: z.number().optional(),
   inputTokens: z.number().optional(),
   outputTokens: z.number().optional(),

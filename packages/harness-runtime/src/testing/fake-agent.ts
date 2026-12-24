@@ -100,6 +100,7 @@ export interface FakeAgentScript {
   defaultTurn?: FakeStep[];
   stopReason?: StopReason;
   promptUsage?: Usage;
+  promptMeta?: { [key: string]: JsonValue };
   /** v1 notifications emitted after the foreground prompt has returned. */
   afterPrompt?: V1Update[];
   /** v1: answer an injected steer only after the prompt response for its turn has gone out. */
@@ -429,6 +430,7 @@ function fakeAgentApp(
       return {
         stopReason: cancelled ? "cancelled" : (script.stopReason ?? "end_turn"),
         usage: script.promptUsage ?? null,
+        _meta: script.promptMeta,
       };
     })
     .onNotification("session/cancel", ({ params }) => {

@@ -317,6 +317,7 @@ export function fakeAgentAppV2(
         script.promptUsage,
       );
       if (options.idleBackground) idle.background = options.idleBackground;
+      if (script.promptMeta) idle._meta = script.promptMeta;
       await state(client, sessionId, idle);
       const next = options.honorCancelRequest ? undefined : held.shift();
       if (next) {

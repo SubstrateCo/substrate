@@ -1,4 +1,4 @@
-import { turnKinds } from "../../harness-runtime/runtime.ts";
+import { modelUsageSchema, turnKinds } from "../../harness-runtime/runtime.ts";
 import {
   agentSessionResetReasons,
   agentSessionStatuses,
@@ -15,6 +15,7 @@ const place = z.object({ conversationId: ref, threadId: ref.nullable() });
 /** Session model and token counts as the harness reported them. */
 export const turnUsageSchema = z.strictObject({
   model: z.string().trim().min(1).max(500).optional(),
+  modelUsage: z.array(modelUsageSchema).optional(),
   totalTokens: z.number().min(0).optional(),
   inputTokens: z.number().min(0).optional(),
   outputTokens: z.number().min(0).optional(),

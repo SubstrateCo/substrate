@@ -65,6 +65,27 @@ test("an auth error in the final idle state requires native sign-in", () => {
   });
 });
 
+test("final idle metadata supplies the actual model", () => {
+  expect(
+    stopResultV2({
+      stopReason: "end_turn",
+      _meta: {
+        quota: {
+          model_usage: [
+            { model: "claude-sonnet-5", token_count: { inputTokens: 10, outputTokens: 2 } },
+          ],
+        },
+      },
+    }),
+  ).toEqual({
+    stopReason: "end_turn",
+    usage: {
+      model: "claude-sonnet-5",
+      modelUsage: [{ model: "claude-sonnet-5", inputTokens: 10, outputTokens: 2 }],
+    },
+  });
+});
+
 test("other final-state errors keep their message and use the native request code", () => {
   const cause = { code: -32603, message: "Provider unavailable" };
   expect(stopResultV2({ stopReason: "error", error: cause })).toMatchObject({

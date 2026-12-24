@@ -155,7 +155,7 @@ class AcpAdapter {
     if (update.type === "usage") {
       this.contextUsage = { contextUsed: update.used, contextWindow: update.size };
       const model = this.client.currentModel;
-      if (model) this.contextUsage.model = model;
+      if (model && model !== "default") this.contextUsage.model = model;
       this.context.emit({ type: "usage.updated", usage: this.contextUsage }, this.scope());
       return;
     }
@@ -422,9 +422,12 @@ class AcpAdapter {
             consumedInputIds: turn.consumed,
           };
       if (response.duplicate) return result;
-      const usage = { ...response.usage, ...this.contextUsage };
-      const model = this.client.currentModel;
-      if (model) usage.model = model;
+      const usage = { ...this.contextUsage, ...response.usage };
+      const model =
+        response.usage?.model ??
+        (response.usage?.modelUsage?.length ? undefined : this.client.currentModel);
+      if (model && model !== "default") usage.model = model;
+      else delete usage.model;
       if (Object.keys(usage).length) result.usage = usage;
       return result;
     }).pipe(Effect.scoped);
