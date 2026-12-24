@@ -1,6 +1,6 @@
 import type { DatabaseExecutor } from "../core/executor";
 import { workspaceSchemaName } from "../core/objects/storage/names";
-import { sql, type SQL } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
@@ -48,11 +48,11 @@ const contactTables = [
 type ContactTable = (typeof contactTables)[number];
 type Status = "absent" | "bound" | "incomplete" | "untrusted";
 
-function contactCounts(schema: string, scope: SQL | string) {
+function contactCounts() {
   const counts = contactTables.map(
     (table) => sql`
-    ${table}::text, (SELECT count(*) FROM ${sql.identifier(schema)}.${sql.identifier(table)}
-      WHERE organization_id = ${scope})
+    ${table}::text, (SELECT count(*) FROM public.${sql.identifier(table)}
+      WHERE organization_id = o.id)
   `,
   );
   return sql`jsonb_build_object(${sql.join(counts, sql`, `)})`;
@@ -63,7 +63,8 @@ async function inventory(db: DatabaseExecutor, organizationId?: string) {
     id: string;
     schema: string;
     binding: Status;
-    relations: Partial<Record<ContactTable | "tasks" | "projects", boolean>>;
+    relations: Partial<Record<ContactTable | "tasks" | "projects" | "entity_keys", boolean>>;
+    identity_valid: boolean;
     contact_counts: Record<ContactTable, number>;
     contact_payloads: string;
     projects: string;
@@ -78,10 +79,27 @@ async function inventory(db: DatabaseExecutor, organizationId?: string) {
         WHEN n.oid IS NULL THEN 'incomplete'
         ELSE 'bound'
       END AS binding,
-      (SELECT coalesce(jsonb_object_agg(c.relname, c.relkind = 'r' AND c.relowner = current_user::regrole), '{}')
+      (SELECT coalesce(jsonb_object_agg(c.relname,
+         c.relkind = 'r' AND c.relpersistence = 'p' AND c.relowner = current_user::regrole
+         AND (c.relname IN ('projects', 'tasks', 'entity_keys') OR EXISTS (
+           SELECT FROM pg_catalog.pg_constraint k WHERE k.conrelid = c.oid
+             AND k.conname = 'workspace_contact_organization' AND k.contype = 'c' AND k.convalidated
+         ))), '{}')
        FROM pg_catalog.pg_class c WHERE c.relnamespace = n.oid
-         AND c.relname = ANY(${sql.param(["projects", "tasks", ...contactTables])}::text[])) AS relations,
-      ${contactCounts("public", sql`o.id`)} AS contact_counts,
+         AND c.relname = ANY(${sql.param(["projects", "tasks", "entity_keys", ...contactTables])}::text[])) AS relations,
+      EXISTS (
+        SELECT FROM pg_catalog.pg_trigger t
+        WHERE t.tgrelid = keys.oid AND t.tgenabled = 'O'
+          AND t.tgfoid = to_regprocedure('public.guard_workspace_keys()')
+      ) AND 2 = (
+        SELECT count(*) FROM pg_catalog.pg_constraint fk
+        JOIN pg_catalog.pg_class child ON child.oid = fk.conrelid
+        WHERE fk.confrelid = keys.oid AND fk.contype = 'f' AND fk.convalidated
+          AND child.relnamespace = n.oid AND (child.relname, fk.conname) IN (
+            ('projects', 'workspace_project_identity'), ('tasks', 'workspace_task_identity')
+          )
+      ) AS identity_valid,
+      ${contactCounts()} AS contact_counts,
       (SELECT count(*) FROM public.object_extension_values
        WHERE organization_id = o.id AND object_key IN ('contact', 'company', 'contact_interaction')
          AND values <> '{}'::jsonb) AS contact_payloads,
@@ -96,6 +114,7 @@ async function inventory(db: DatabaseExecutor, organizationId?: string) {
     LEFT JOIN public.workspace_schemas w ON w.organization_id = o.id
     LEFT JOIN public.workspace_schemas claimed ON claimed.schema_name = o.expected
     LEFT JOIN pg_catalog.pg_namespace n ON n.nspname = o.expected
+    LEFT JOIN pg_catalog.pg_class keys ON keys.relnamespace = n.oid AND keys.relname = 'entity_keys'
     ORDER BY o.id
   `);
   return organizations.map(({ id, projects, tasks, payloads, ...row }) => {
@@ -112,15 +131,23 @@ async function inventory(db: DatabaseExecutor, organizationId?: string) {
         return "absent";
       return "incomplete";
     }
+    const contactStatus = groupStatus(contactTables, true);
+    function identityStatus(): Status | "upgrade-required" {
+      if (binding !== "bound") return binding;
+      if (row.relations.entity_keys === false) return "untrusted";
+      if (row.relations.entity_keys) return row.identity_valid ? "bound" : "incomplete";
+      return contactStatus === "absent" ? "upgrade-required" : "incomplete";
+    }
     return {
       organizationId: id,
       schema,
       legacy: { projects: Number(projects), tasks: Number(tasks), payloads: Number(payloads) },
       destination: { projects: !!row.relations.projects, tasks: !!row.relations.tasks },
       status: groupStatus(["projects", "tasks"], false),
+      identityStatus: identityStatus(),
       contactLegacy: { ...row.contact_counts, payloads: Number(row.contact_payloads) },
       contactDestination: contactTables.filter((table) => row.relations[table]),
-      contactStatus: groupStatus(contactTables, true),
+      contactStatus,
     };
   });
 }
@@ -155,9 +182,16 @@ export function verifyFinalInventory(before: Inventory, after: Inventory) {
     throw new MaintenanceError(
       "Organizations changed. Keep writers stopped, inspect inventory and retry.",
     );
-  for (const { organizationId, legacy, status, contactLegacy, contactStatus } of after) {
+  for (const {
+    organizationId,
+    legacy,
+    status,
+    identityStatus,
+    contactLegacy,
+    contactStatus,
+  } of after) {
     const hasLegacyData = legacy.projects || legacy.tasks || legacy.payloads;
-    if (hasLegacyData || status !== "bound")
+    if (hasLegacyData || status !== "bound" || identityStatus !== "bound")
       throw new MaintenanceError(
         `Incomplete cutover for organization ${JSON.stringify(organizationId)}. Keep writers stopped, inspect inventory and retry.`,
       );
@@ -206,7 +240,7 @@ export async function runMaintenance(connectionString: string, args: string[]) {
     if (!apply) return { target, applied: false, organizations };
 
     const { copyWorkspaceTables } = await import("../features/workspace-schema/copy");
-    for (const { organizationId, legacy, contactLegacy, schema } of organizations) {
+    for (const { organizationId, legacy, contactLegacy } of organizations) {
       try {
         // Release DDL locks between organizations. The helper checks existing rows on every retry.
         await db.transaction(
@@ -218,6 +252,8 @@ export async function runMaintenance(connectionString: string, args: string[]) {
               throw new MaintenanceError(`Destination is ${current?.status ?? "missing"}.`);
             if (current.contactStatus !== "absent" && current.contactStatus !== "bound")
               throw new MaintenanceError(`Contact destination is ${current.contactStatus}.`);
+            if (current.identityStatus === "untrusted" || current.identityStatus === "incomplete")
+              throw new MaintenanceError(`Workspace identity is ${current.identityStatus}.`);
             if (
               current.contactLegacy.payloads !== contactLegacy.payloads ||
               contactTables.some((table) => current.contactLegacy[table] !== contactLegacy[table])
@@ -226,23 +262,14 @@ export async function runMaintenance(connectionString: string, args: string[]) {
             const copied = await copyWorkspaceTables(tx, organizationId);
             if (copied.projects !== legacy.projects || copied.tasks !== legacy.tasks)
               throw new MaintenanceError("Copied counts differ from the initial inventory.");
-            if (current.contactStatus === "absent") {
-              const { provisionWorkspaceContacts } =
-                await import("../features/workspace-schema/provision-contacts");
-              await provisionWorkspaceContacts(tx, organizationId);
-            }
+            // The helper must see whether the contact group existed before provisioning.
             const { copyWorkspaceContacts } =
               await import("../features/workspace-schema/contact-copy");
-            await copyWorkspaceContacts(tx, organizationId);
-            if (contactTables.some((table) => contactLegacy[table] > 0)) {
-              const [local] = await tx.execute<{ counts: Record<ContactTable, number> }>(
-                sql`SELECT ${contactCounts(schema, organizationId)} AS counts`,
+            const contacts = await copyWorkspaceContacts(tx, organizationId);
+            if (contactTables.some((table) => contacts[table] !== contactLegacy[table]))
+              throw new MaintenanceError(
+                "Copied contact counts differ from the initial inventory.",
               );
-              if (contactTables.some((table) => local?.counts[table] !== contactLegacy[table]))
-                throw new MaintenanceError(
-                  "Contact destination counts differ from the initial inventory.",
-                );
-            }
             verifyFinalInventory([current], await inventory(tx, organizationId));
             await requireShutdown(tx);
           },
