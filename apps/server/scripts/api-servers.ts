@@ -27,12 +27,17 @@ export async function resetDatabase(connectionString: string) {
       // Schema or migration table does not exist yet.
     }
     if (needsMigrate) await migrateDatabase(db);
+    // TRUNCATE skips the row trigger that drops bound schemas. Release DDL locks between batches.
+    for (;;) {
+      const removed =
+        await db.execute(sql`DELETE FROM public.workspace_schemas WHERE organization_id IN (
+        SELECT organization_id FROM public.workspace_schemas LIMIT 20)`);
+      if (removed.count < 20) break;
+    }
     // Reset only application tables; Drizzle keeps its migration history in its own schema.
     await db.execute(sql`
       DO $$ DECLARE tables text;
       BEGIN
-        -- TRUNCATE skips the row trigger that drops bound workspace schemas.
-        DELETE FROM public.workspace_schemas;
         SELECT string_agg(format('%I.%I', schemaname, tablename), ', ') INTO tables
         FROM pg_tables WHERE schemaname = 'public';
         IF tables IS NOT NULL THEN EXECUTE 'TRUNCATE ' || tables || ' CASCADE'; END IF;
