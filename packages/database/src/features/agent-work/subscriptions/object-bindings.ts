@@ -1,9 +1,12 @@
+import { appIds } from "@substrate/contracts/apps";
 import { variantObjectKeys } from "@substrate/contracts/records";
 
 import type { DatabaseExecutor } from "../../../core/executor";
+import type { ObjectDefinition } from "../../../core/objects";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { claimWatchedFields } from "../../objects/extensions/catalog";
+import { nativeObjectDefinition } from "../../objects/native";
 import { agentObjectBindings } from "./object-bindings.schema";
 import { bindingInput } from "./object-conditions";
 import {
@@ -14,7 +17,7 @@ import {
 } from "./object-definitions";
 import { agentSubscriptions } from "./subscriptions.schema";
 import { makeVariantWatch, validateVariantWatch } from "./variant-watch";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 /** Server-only provisioning. The authenticated human must be the consenting subscription owner. */
@@ -93,7 +96,8 @@ export async function bindObjectFields(
     if (!readerDefinition || !compatibleBinding(fields, conditions, readerDefinition))
       throw new AccessDeniedError();
     await claimWatchedFields(
-      ctx,
+      ctx.db,
+      ctx.scope.organizationId,
       definition.id,
       parsed.data.fields
         .map((field) => field.id)
@@ -161,6 +165,38 @@ export async function bindObjectFields(
     if (!created) throw new ConflictError("The binding changed.");
     return created;
   });
+}
+
+/** A pause leaves the binding revision intact. Resume must reclaim its fields before activation. */
+export async function claimResumedObjectFields(
+  db: DatabaseExecutor,
+  row: typeof agentSubscriptions.$inferSelect,
+) {
+  const [binding] = await db
+    .select({ definitionId: agentObjectBindings.definitionId, fields: agentObjectBindings.fields })
+    .from(agentObjectBindings)
+    .where(
+      and(
+        eq(agentObjectBindings.organizationId, row.organizationId),
+        eq(agentObjectBindings.subscriptionId, row.id),
+        eq(agentObjectBindings.subscriptionRevision, row.revision),
+        isNull(agentObjectBindings.disabledReason),
+      ),
+    );
+  if (!binding) return;
+  const native: ObjectDefinition | undefined = nativeObjectDefinition(
+    row.organizationId,
+    binding.definitionId,
+    appIds,
+  );
+  await claimWatchedFields(
+    db,
+    row.organizationId,
+    binding.definitionId,
+    binding.fields
+      .filter((field) => field.type !== "variant" && field.id !== native?.primaryFieldId)
+      .map((field) => field.id),
+  );
 }
 
 export async function disableObjectBinding(

@@ -52,9 +52,13 @@ test("project projection preserves public keys and native storage bindings", () 
   const projection = projectProjection("org");
   expect(dialect.sqlToQuery(sql`${projection.name}`).sql).toBe('"project_header"."title"');
   const schema = workspaceSchemaName({ organizationId: "org" });
-  expect(dialect.sqlToQuery(sql`${projection.description}`).sql).toBe(
-    `"${schema}"."projects"."description"`,
-  );
+  const column = `"${schema}"."projects"."description"`;
+  expect(
+    dialect.sqlToQuery(sql`${projectObject("org").fields.description.binding.select}`).sql,
+  ).toBe(column);
+  const masked = dialect.sqlToQuery(projection.description);
+  expect(masked.sql).toContain(`then ${column} else '' end`);
+  expect(masked.params).toEqual(["org", "project", "description"]);
   expect(Object.keys(projection).sort()).toEqual(
     [
       "entityId",

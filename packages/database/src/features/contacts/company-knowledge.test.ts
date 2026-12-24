@@ -3,6 +3,7 @@ import { entities } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries, selectsFrom } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
+import { changeObjectFieldAvailability } from "../objects/field-availability";
 import { maintainCompanyKnowledge } from "./company-knowledge";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -37,6 +38,27 @@ async function knowledgeFixture() {
   };
   return { repo, company, interaction, context, input };
 }
+
+test("retiring company summary blocks knowledge maintenance without changing its source", async () => {
+  const x = await knowledgeFixture();
+  await changeObjectFieldAvailability(x.context, {
+    objectKey: "company",
+    fieldId: "summary",
+    action: "retire",
+    expectedSchemaVersion: 0,
+  });
+  expect(
+    await rejection(
+      maintainCompanyKnowledge(x.context, x.company.entityId, {
+        ...x.input,
+        expectedSummary: "",
+      }),
+    ),
+  ).toMatchObject({ name: "ConflictError", message: expect.stringContaining("retired") });
+  expect((await x.repo.contactInteractions.get(x.interaction.entityId)).summary).toBe(
+    x.interaction.summary,
+  );
+});
 
 test("company knowledge preserves owner text and links sourced open and superseded conclusions", async () => {
   const x = await knowledgeFixture();

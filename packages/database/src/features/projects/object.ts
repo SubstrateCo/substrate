@@ -1,9 +1,11 @@
+import { fieldActive } from "../../core/objects/availability";
 import { defineObject } from "../../core/objects/definition";
 import { objectProjection } from "../../core/objects/projection";
 import { fieldCodec, nullableCodec } from "../../core/objects/scalars";
 import { requiredText } from "../../core/validation";
 import { projectHeader } from "./record";
 import { workspaceProjects } from "./schema";
+import { sql } from "drizzle-orm";
 import { z } from "zod";
 
 export function projectObject(organizationId: string) {
@@ -76,11 +78,8 @@ export function projectProjection(organizationId: string) {
     entityType: projects.entityType,
     image: projects.image,
     taskLabels: projects.taskLabels,
-    ...objectProjection(projectObject(organizationId), [
-      "name",
-      "description",
-      "archivedByActorEntityId",
-    ]),
+    description: sql<string>`case when ${fieldActive(organizationId, "project", "description")} then ${projects.description} else '' end`,
+    ...objectProjection(projectObject(organizationId), ["name", "archivedByActorEntityId"]),
     archivedAt: projectHeader.archivedAt,
   };
 }

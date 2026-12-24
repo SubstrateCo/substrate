@@ -23,6 +23,7 @@ import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
+import { fieldActive, requireActiveFields } from "../../core/objects/availability";
 import { normalizeObjectPatch, prepareObjectPatch } from "../../core/objects/changes";
 import { objectChanges } from "../../core/objects/events";
 import { objectExtensionSchemas } from "../../core/objects/extensions/schema";
@@ -31,7 +32,7 @@ import { member } from "../../core/organizations/schema";
 import { entityGrants } from "../../core/permissions/schema";
 import { entityReaders } from "../../core/permissions/visibility";
 import { RepositoryContext, type PermissionLevel } from "../../core/repository-context";
-import { AccessDeniedError, ValidationError } from "../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { recordActivities, recordActivity } from "../activity/activity";
 import { messagingConversations } from "../messaging/schema";
 import { changeResourceAccess } from "../notifications/access-changes";
@@ -42,7 +43,7 @@ import { taskConfigurations } from "../tasks/configuration";
 import type { TaskConfigurationMetadata } from "../tasks/contracts";
 import { requireUnassignedProjectActor } from "../tasks/lifecycle/assignment";
 import { namedTaskLinkRows, projectTaskLinkRows, toLinkView } from "../tasks/links";
-import { taskObject } from "../tasks/object";
+import { taskObject, taskScalars } from "../tasks/object";
 import { firstTaskExportPage } from "../tasks/queries/export-query";
 import { taskHeader, taskHeaderOn, type TaskRow } from "../tasks/record";
 import { workspaceTasks } from "../tasks/tasks.schema";
@@ -253,16 +254,17 @@ export function projectRepository(context: RepositoryContext) {
    * A project task without its description, which loads with that task alone. The item leaves
    * out its project, which the reader names, and the optional fields it lacks.
    */
+  const { priority, dueDate } = taskScalars(scope.organizationId);
   const taskItem = sql<ProjectTaskItem>`(jsonb_build_object(${jsonObject({
     entityId: tasks.entityId,
     parentTaskEntityId: tasks.parentTaskEntityId,
     ...objectProjection(taskObject(scope.organizationId), [
       "title",
       "status",
-      "priority",
       "assigneeActorEntityId",
-      "dueDate",
     ]),
+    priority,
+    dueDate,
   })}) || jsonb_strip_nulls(jsonb_build_object(${jsonObject({
     labelIds: sql`case when cardinality(${tasks.labelIds}) > 0 then ${tasks.labelIds} end`,
     discussionConversationId: messagingConversations.id,
@@ -637,7 +639,7 @@ export function projectRepository(context: RepositoryContext) {
       return context.transaction(async (ctx) => {
         const tx = ctx.db;
         const entity = await ctx.createEntity("project", { title: name });
-        const [project] = await tx
+        const [inserted] = await tx
           .insert(projects)
           .values({
             entityId: entity.entityId,
@@ -650,12 +652,18 @@ export function projectRepository(context: RepositoryContext) {
             organizationId: projects.organizationId,
             entityType: projects.entityType,
             description: projects.description,
+            writable:
+              input.description === undefined
+                ? sql`true`
+                : fieldActive(scope.organizationId, "project", "description"),
             image: projects.image,
             taskLabels: projects.taskLabels,
           });
+        const { writable, ...project } = inserted!;
+        if (!writable) throw new ConflictError("The project description is retired.");
         await recordActivity(ctx, { entityId: entity.entityId, action: "created" }, entity);
         ctx.effects.hint(workHint(scope.organizationId, entity.entityId));
-        return { ...project!, name, archivedAt: null, archivedByActorEntityId: null };
+        return { ...project, name, archivedAt: null, archivedByActorEntityId: null };
       });
     },
     /** Active projects unless `archived` asks for archived ones or all. */
@@ -680,12 +688,22 @@ export function projectRepository(context: RepositoryContext) {
           { name: before.name, description: before.description },
           { name: input.name, description: input.description },
         );
-        if (!plan.changes.length) return { ...before, taskLabels };
-        if (plan.partitions.has("project"))
-          await ctx.db
+        if (plan.partitions.has("project")) {
+          const [updated] = await ctx.db
             .update(projects)
             .set({ description: plan.normalized.description })
-            .where(projectWhere(entityId));
+            .where(
+              and(
+                projectWhere(entityId),
+                fieldActive(scope.organizationId, "project", "description"),
+              ),
+            )
+            .returning({ id: projects.entityId });
+          if (!updated) throw new ConflictError("The project description is unavailable.");
+        } else if (input.description !== undefined) {
+          await requireActiveFields(ctx, "project", { description: input.description });
+        }
+        if (!plan.changes.length) return { ...before, taskLabels };
         if (plan.partitions.has("header"))
           await ctx.updateHeader(entityId, { title: plan.normalized.name });
         else await ctx.touch(entityId);
