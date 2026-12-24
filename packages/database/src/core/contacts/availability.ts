@@ -28,8 +28,7 @@ export async function requireActiveFields(
   const [schema] = await ctx.db
     .select({ retired: objectExtensionSchemas.retiredFieldIds })
     .from(objectExtensionSchemas)
-    .where(scope(ctx.scope.organizationId, objectKey))
-    .for("share");
+    .where(scope(ctx.scope.organizationId, objectKey));
   if (schema && ids.some((id) => schema.retired.includes(id)))
     throw new ConflictError("A field was retired. Reload the record and try again.");
 }
