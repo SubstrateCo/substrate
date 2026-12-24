@@ -17,7 +17,12 @@ export function taskSwimlanes(
   labels: ProjectDetail["project"]["taskLabels"],
   actors: ProjectDetail["actors"],
 ): TaskLane[] {
-  if (grouping === "none") return [{ id: "all", name: "All tasks", tasks }];
+  if (
+    grouping === "none" ||
+    !tasks.length ||
+    (grouping === "priority" && !tasks.every((task) => taskPriorityOrder.includes(task.priority)))
+  )
+    return [{ id: "all", name: "All tasks", tasks }];
   const lanes = new Map<string, TaskLane>();
   const names = new Map(
     grouping === "label"
@@ -26,8 +31,10 @@ export function taskSwimlanes(
   );
   for (const task of tasks) {
     let keys: readonly string[];
-    if (grouping === "label") keys = task.labelIds?.length ? task.labelIds : ["unlabeled"];
-    else if (grouping === "assignee") keys = [task.assigneeActorEntityId ?? "unassigned"];
+    if (grouping === "label") {
+      const visible = task.labelIds?.filter((id) => names.has(id));
+      keys = visible?.length ? visible : ["unlabeled"];
+    } else if (grouping === "assignee") keys = [task.assigneeActorEntityId ?? "unassigned"];
     else keys = [task.priority];
     for (const id of new Set(keys)) {
       let lane = lanes.get(id);

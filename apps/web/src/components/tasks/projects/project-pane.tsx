@@ -9,6 +9,7 @@ import { archivedByName, useProjectRestore } from "../archive/archive-actions";
 import { ArchivedNotice, ArchivedTaskList } from "../archive/archived-task-list";
 import { TaskDetail, TaskSheet } from "../detail/task-detail";
 import { OpenedTaskState } from "../detail/task-record-sheet";
+import { projectName } from "../display-names";
 import { TaskCreateForm } from "../editor/task-form";
 import { ProjectLabelSettings } from "../labels/project-label-settings";
 import { TaskList } from "../list/task-list";
@@ -149,7 +150,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                         <Pressable variant="segment" focus="inset">
                           <span className="flex h-8 items-center gap-1">
                             <span className="flex min-w-0 items-baseline gap-1">
-                              <span className="truncate">{detail.project.name}</span>
+                              <span className="truncate">{projectName(detail.project)}</span>
                               {tab !== "tasks" && (
                                 <span className="shrink-0 text-sm font-normal text-muted-foreground">
                                   / {projectTabs.find((item) => item.value === tab)?.label}

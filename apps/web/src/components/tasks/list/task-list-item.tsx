@@ -1,12 +1,17 @@
-import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
+import { taskStatusLabels, taskStatusValues, type TaskStatus } from "@substrate/contracts/tasks";
 import type { ProjectLabel } from "@substrate/contracts/tasks/labels";
 
 import { memo } from "react";
 
 import { configuredTask, quickCompletion } from "../configured/task-runtime";
 import { TaskStateMenu } from "../configured/task-state-menu";
+import { taskTitle } from "../display-names";
 import { CompactTaskLabels } from "../labels/task-labels";
-import { taskPriorityLabels, taskStatusOptions } from "../task-cues/task-options";
+import {
+  taskPriorityLabels,
+  taskPriorityOrder,
+  taskStatusOptions,
+} from "../task-cues/task-options";
 import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import { TaskOpenLink } from "../task-open-link";
@@ -56,6 +61,7 @@ export type TaskRowsProps = {
 export type TaskItemProps = TaskCues &
   Pick<TaskRowsProps, "onSelect" | "onStatusChange" | "onStateChange" | "statusPending"> & {
     task: Task;
+    dragDisabled?: boolean;
     selected: boolean;
   };
 
@@ -76,6 +82,7 @@ export function TaskPriorityCue({
   priority: Task["priority"];
   board?: boolean;
 }) {
+  if (!taskPriorityOrder.includes(priority)) return null;
   return (
     <ActionTooltip label={taskPriorityLabels[priority]}>
       <span
@@ -143,7 +150,7 @@ export function TaskListRowPreview({
       }
     >
       <span className={taskRowContentClassName}>
-        <span className="min-w-0 flex-1 truncate">{task.title}</span>
+        <span className="min-w-0 flex-1 truncate">{taskTitle(task)}</span>
         <span className="flex size-5 shrink-0 items-center justify-center">
           <TaskPriorityIcon priority={task.priority} />
         </span>
@@ -164,6 +171,7 @@ export const TaskListItem = memo(function TaskListItem({
   onSelect,
   onStatusChange,
   onStateChange,
+  dragDisabled,
   statusPending,
   labels = [],
 }: TaskItemProps) {
@@ -171,7 +179,7 @@ export const TaskListItem = memo(function TaskListItem({
   const completion = onStateChange && quickCompletion(task);
   const { setNodeRef, listeners, isDragging } = useDraggable({
     id: task.entityId,
-    disabled: (!onStatusChange && !onStateChange) || statusPending,
+    disabled: dragDisabled || (!onStatusChange && !onStateChange) || statusPending,
   });
   return (
     <TaskRowShell
@@ -190,7 +198,7 @@ export const TaskListItem = memo(function TaskListItem({
           {completion && (
             <IconAction
               size="icon-xs"
-              label={`Complete ${task.title}`}
+              label={`Complete ${taskTitle(task)}`}
               disabled={statusPending}
               onClick={() => onStateChange(task.entityId, completion.id)}
             >
@@ -243,7 +251,9 @@ export function TaskRowTitle({
 }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col items-start gap-1 @md:flex-row @md:items-center @md:gap-2">
-      <span className="sr-only">{taskStatusLabels[task.status]}: </span>
+      {taskStatusValues.includes(task.status) && (
+        <span className="sr-only">{taskStatusLabels[task.status]}: </span>
+      )}
       <span
         className={cn(
           "line-clamp-2 wrap-anywhere @md:line-clamp-none @md:truncate",
@@ -251,7 +261,7 @@ export function TaskRowTitle({
         )}
         title={task.title}
       >
-        {task.title}
+        {taskTitle(task)}
       </span>
       {blocked && <TaskBlockedCue />}
       {task.parentTaskEntityId && <TaskParentCue parentTitle={parentTitle} inline />}
@@ -268,7 +278,7 @@ export function TaskStatusMenu({
   onChange?: TaskRowsProps["onStatusChange"];
   disabled?: boolean;
 }) {
-  if (!onChange) {
+  if (!onChange || !taskStatusValues.includes(status)) {
     return (
       <span className="flex size-6 shrink-0 items-center justify-center">
         <TaskStatusIcon status={status} />
@@ -284,7 +294,7 @@ export function TaskStatusMenu({
             size="icon-xs"
             variant="ghost"
             disabled={disabled}
-            aria-label={`Change status of ${title}: ${taskStatusLabels[status]}`}
+            aria-label={`Change status of ${taskTitle({ title })}: ${taskStatusLabels[status]}`}
           >
             <TaskStatusIcon status={status} />
           </Button>

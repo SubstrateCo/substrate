@@ -14,6 +14,12 @@ export function configuredTask(metadata?: VariantMetadata) {
   return !!metadata && metadata.revision > 0;
 }
 
+/** Project and task queries can refresh separately after a workflow edit. */
+export function taskForView(task: Task, catalogRevision: number): Task {
+  if (!task.variants || task.variants.revision === catalogRevision) return task;
+  return { ...task, variants: undefined };
+}
+
 export function taskVariant(task: Task) {
   const metadata = task.variants;
   return metadata?.catalog.variants.find(
@@ -136,5 +142,17 @@ export function configuredTaskGroups(configuration: ProjectTaskConfiguration, ta
       },
       tasks: ungrouped,
     });
+  return groups;
+}
+
+export function taskTypeGroups(configuration: ProjectTaskConfiguration, tasks: Task[]) {
+  const variants = configuration.catalog.variants;
+  const byType = Object.groupBy(tasks, (task) => {
+    const id = taskVariant(task)?.id;
+    return id && variants.some((variant) => variant.id === id) ? id : "unconfigured";
+  });
+  const groups = variants.map(({ id, name }) => ({ id, name, tasks: byType[id] ?? [] }));
+  if (byType.unconfigured)
+    groups.push({ id: "unconfigured", name: "Other tasks", tasks: byType.unconfigured });
   return groups;
 }

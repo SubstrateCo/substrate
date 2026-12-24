@@ -1,19 +1,37 @@
-import { taskStatusValues } from "@substrate/contracts/tasks";
+import { taskStatusLabels, taskStatusValues } from "@substrate/contracts/tasks";
 
 import type { ComponentType } from "react";
 
-import type { Task } from "../types";
+import { taskSwimlanes } from "../board/task-swimlanes";
+import type { ProjectDetail, Task } from "../types";
 import type { TaskItemProps, TaskRowsProps } from "./task-list-item";
+import type { TaskGrouping } from "./task-view-options";
 
 export function taskStatusGroups(
   tasks: Task[],
   { cues, selectedId, onSelect, onStatusChange, statusPending, pendingTaskId }: TaskRowsProps,
   Item: ComponentType<TaskItemProps>,
+  grouping: Exclude<TaskGrouping, "type"> = "state",
+  actors: ProjectDetail["actors"] = [],
 ) {
-  const groups = Object.groupBy(tasks, (task) => task.status);
-  return taskStatusValues.map((status) => ({
+  const groups = grouping === "state" ? Object.groupBy(tasks, (task) => task.status) : undefined;
+  const sections =
+    groups && Object.keys(groups).every((key) => taskStatusValues.some((status) => status === key))
+      ? taskStatusValues.map((status) => ({
+          id: status,
+          name: taskStatusLabels[status],
+          status,
+          tasks: groups[status] ?? [],
+        }))
+      : taskSwimlanes(tasks, grouping === "state" ? "none" : grouping, [], actors).map((group) => ({
+          ...group,
+          status: undefined,
+        }));
+  return sections.map(({ id, name, status, tasks }) => ({
+    id,
+    name,
     status,
-    rows: (groups[status] ?? []).map((task) => (
+    rows: tasks.map((task) => (
       <Item
         key={task.entityId}
         task={task}
@@ -21,6 +39,7 @@ export function taskStatusGroups(
         selected={task.entityId === selectedId}
         onSelect={onSelect}
         onStatusChange={onStatusChange}
+        dragDisabled={!status}
         statusPending={
           pendingTaskId !== undefined ? pendingTaskId === task.entityId : statusPending
         }

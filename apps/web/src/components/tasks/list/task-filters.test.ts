@@ -8,6 +8,7 @@ import {
   taskFilterValue,
   withTaskFilterValue,
 } from "./task-filters";
+import { taskViewOptions } from "./task-view-options";
 import { expect, spyOn, test } from "bun:test";
 
 const task = (title: string, fields: Partial<Task> = {}): Task => ({
@@ -32,6 +33,42 @@ const tasks = [
   task("Plan beta", { priority: "high", dueDate: "2026-11-10" }),
 ];
 const titles = (list: Task[]) => list.map((item) => item.title);
+
+test("unavailable saved fields and removed filter options leave tasks visible", () => {
+  const partial = task("Partial");
+  Reflect.deleteProperty(partial, "priority");
+  Reflect.deleteProperty(partial, "status");
+  const saved = {
+    ...defaultTaskFilters,
+    sort: "priority" as const,
+    assignee: "gone",
+    labelIds: ["removed"],
+    scope: "active" as const,
+  };
+  const list = [partial, ...tasks];
+  const options = taskViewOptions(list, [], saved, "state", "priority");
+  expect(options.groupBy).toBe("none");
+  expect(options.swimlane).toBe("none");
+  expect(options.groups.map((option) => option.value)).toEqual(["assignee", "none"]);
+  expect(options.lanes.map((option) => option.value)).toEqual(["none", "assignee"]);
+  expect(options.filters).toEqual(defaultTaskFilters);
+  expect(filterTasks(list, options.filters)).toEqual(list);
+});
+
+test("a saved type grouping falls back outside configured projects and columns exclude duplicate lanes", () => {
+  expect(taskViewOptions(tasks, [], defaultTaskFilters, "type", "label").groupBy).toBe("none");
+  const options = taskViewOptions(tasks, [], defaultTaskFilters, "priority", "priority");
+  expect(options.groupBy).toBe("priority");
+  expect(options.swimlane).toBe("none");
+  expect(options.lanes.some((option) => option.value === "priority")).toBe(false);
+});
+
+test("search uses the displayed fallback without filling in a missing title", () => {
+  const missing = task("missing");
+  Reflect.deleteProperty(missing, "title");
+  expect(filterTasks([missing], { ...defaultTaskFilters, query: "Untitled" })).toEqual([missing]);
+  expect(missing.title).toBeUndefined();
+});
 
 test("task assignee choices inspect each task once rather than once per workspace actor", () => {
   const actors = Array.from({ length: 1_000 }, (_, index) => ({ entityId: `actor-${index}` }));

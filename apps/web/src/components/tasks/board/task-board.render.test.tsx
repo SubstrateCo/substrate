@@ -97,6 +97,17 @@ test("a patched task renders its own card, not all 28", () => {
   view.unmount();
 });
 
+test("invalid status and priority keep the card visible without a status action", () => {
+  const invalid = { ...tasks[0]! };
+  Reflect.set(invalid, "status", "constructor");
+  Reflect.set(invalid, "priority", "constructor");
+  const view = render(<Board list={[invalid]} />);
+  expect(view.getByRole("link", { name: `Open ${invalid.title}` })).toBeDefined();
+  expect(view.queryByRole("button", { name: /Change status/ })).toBeNull();
+  view.unmount();
+  cards.reset();
+});
+
 test("board status columns avoid repeated full-lane filtering and keep task order", () => {
   let statusReads = 0;
   const list = tasks.map((task) => ({

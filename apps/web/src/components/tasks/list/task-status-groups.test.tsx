@@ -18,6 +18,29 @@ const task = (id: string): Task => ({
   labelIds: [],
 });
 
+test("a missing status keeps every task visible without offering a status drop", () => {
+  const missing = task("missing");
+  Reflect.deleteProperty(missing, "status");
+  const completed = { ...task("done"), status: "completed" as const };
+  const groups = taskStatusGroups(
+    [missing, completed],
+    {
+      tasks: [],
+      cues: () => ({}),
+      selectedId: null,
+      onSelect: () => {},
+      statusPending: false,
+    },
+    () => null,
+  );
+  expect(groups.map((group) => group.status)).toEqual([undefined]);
+  expect(groups.flatMap((group) => group.rows.map((row) => row.props.task))).toEqual([
+    missing,
+    completed,
+  ]);
+  expect(completed.status).toBe("completed");
+});
+
 test("pendingTaskId marks only the changing task as statusPending so siblings stay memoized", () => {
   const groups = taskStatusGroups(
     [task("t1"), task("t2"), task("t3")],
