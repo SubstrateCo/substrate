@@ -8,7 +8,7 @@ import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries, selectsFrom } from "../../../testing/queries";
 import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
-import { tasks } from "../../tasks/tasks.schema";
+import { workspaceTasks } from "../../tasks/tasks.schema";
 import { provisionExtensionFields } from "../extensions/catalog";
 import { patchObjectExtensions, readObjectExtensions } from "../extensions/repository";
 import type { VariantScope } from "./catalog";
@@ -27,7 +27,7 @@ async function fixture() {
   const record = await context.transaction(async (tx) => {
     const parent = await tx.requireAccess(project.entityId, "edit", { type: "project" });
     const entity = await tx.createChildEntity("task", parent, { title: "Variant test" });
-    await tx.db.insert(tasks).values({
+    await tx.db.insert(workspaceTasks(f.orgA)).values({
       organizationId: f.orgA,
       entityId: entity.entityId,
       projectEntityId: project.entityId,
@@ -211,7 +211,7 @@ test("preparation works before the native task row is inserted", async () => {
       entityId: entity.entityId,
       creating: true,
     });
-    await tx.db.insert(tasks).values({
+    await tx.db.insert(workspaceTasks(f.orgA)).values({
       organizationId: f.orgA,
       entityId: entity.entityId,
       projectEntityId: scope.scopeId,

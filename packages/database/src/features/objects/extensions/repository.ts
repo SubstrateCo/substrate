@@ -21,7 +21,7 @@ import { entityCursor, pageSize, type RepositoryContext } from "../../../core/re
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
 import { nativeTaskSelection } from "../../tasks/configuration";
-import { tasks } from "../../tasks/tasks.schema";
+import { workspaceTasks } from "../../tasks/tasks.schema";
 import { prepareVariant } from "../variants/records";
 import { claimExtensionSchema, readExtensionSchema } from "./catalog";
 import {
@@ -302,6 +302,7 @@ export function patchObjectExtensions(
     );
     let variantChange: VariantChange | undefined;
     if (input.objectKey === "task") {
+      const tasks = workspaceTasks(tx.scope.organizationId);
       const [task] = await tx.db
         .select({ status: tasks.status })
         .from(tasks)
