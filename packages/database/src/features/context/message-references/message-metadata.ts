@@ -34,7 +34,7 @@ export async function messageWorkLinks(ctx: RepositoryContext, messageIds: strin
   const container = alias(entities, "work_container");
   const grant = alias(entityGrants, "work_grant");
   const child = sql`${work.accessEntityId} <> ${work.entityId}`;
-  const workLevel = inlineContainerAccessLevel(ctx.scope, container.entityType, grant.level);
+  const workLevel = inlineContainerAccessLevel(ctx.scope, container, grant.level);
   const rows = await ctx.db
     .select({
       messageId: messageEntityReferences.messageId,

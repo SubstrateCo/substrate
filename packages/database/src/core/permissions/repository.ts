@@ -11,7 +11,8 @@ import {
   type AuthorizedAccess,
   type PermissionLevel,
 } from "../repository-context";
-import { entityGrants, permissionLevel } from "./schema";
+import { permissionLevel } from "./level";
+import { entityGrants } from "./schema";
 import { entityAccessLevel, isMemberEdited } from "./visibility";
 import { and, eq, sql } from "drizzle-orm";
 

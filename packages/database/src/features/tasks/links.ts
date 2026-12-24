@@ -64,6 +64,7 @@ const joinedCols = (prefix: string) => ({
   entityId: sql.raw(`${prefix}.entity_id`),
   entityType: sql.raw(`${prefix}.entity_type`),
   deletedAt: sql.raw(`${prefix}.deleted_at`),
+  workspaceLevel: sql.raw(`${prefix}.workspace_level`),
 });
 const srcHeaderCols = joinedCols("src_header");
 const srcProjectCols = joinedCols("src_project");
