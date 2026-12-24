@@ -129,7 +129,7 @@ test("copy and retry preserve message history, navigation and current access", a
   ]);
 
   const bob = f.forActor(f.bob);
-  const context = f.context("bob");
+  const { context } = await f.forSession("bob");
   const page = () => context.messagePage([root.id, reply.id, mention.id]);
   const [discussion, source, mentions] = await page();
   expect(discussion!.links).toContainEqual(
@@ -144,6 +144,8 @@ test("copy and retry preserve message history, navigation and current access", a
       entityId: task.entityId,
       purpose: "source",
       title: task.title,
+      status: "in_review",
+      statusName: "In review",
       location: project.entityId,
       locationTitle: project.name,
     }),
@@ -163,6 +165,23 @@ test("copy and retry preserve message history, navigation and current access", a
     accessEntityId: project.entityId,
     title: task.title,
   });
+  expect(await bob.projects.get(project.entityId)).toMatchObject({
+    entityId: project.entityId,
+    name: project.name,
+  });
+  expect(await bob.tasks.get(task.entityId)).toMatchObject({
+    entityId: task.entityId,
+    projectEntityId: project.entityId,
+    title: task.title,
+    status: "in_review",
+    sourceThreadDiscussion: true,
+  });
+  expect((await context.openDiscussion(task.entityId)).result).toEqual({
+    kind: "thread",
+    conversationId: conversation.id,
+    threadId: root.id,
+    unavailable: false,
+  });
   const backlinks = (await context.related(task.entityId)).messages!.items;
   const origin = backlinks.find((item) => item.purpose === "source")!;
   expect(origin).toMatchObject({
@@ -177,8 +196,12 @@ test("copy and retry preserve message history, navigation and current access", a
   expect(backlinks).toContainEqual(
     expect.objectContaining({ messageId: root.id, purpose: "discussion" }),
   );
-  expect((await context.related(project.entityId)).messages!.items).toContainEqual(
+  const projectMessages = (await context.related(project.entityId)).messages!.items;
+  expect(projectMessages).toContainEqual(
     expect.objectContaining({ messageId: root.id, purpose: "association" }),
+  );
+  expect(projectMessages).toContainEqual(
+    expect.objectContaining({ messageId: reply.id, threadId: root.id, purpose: "source" }),
   );
 
   await f.forActor(f.alice).permissions.revoke(grant);
@@ -191,7 +214,36 @@ test("copy and retry preserve message history, navigation and current access", a
   expect(revokedPage).not.toContain(task.title);
   expect(await rejection(bob.entities.get(project.entityId))).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(bob.entities.get(task.entityId))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(bob.projects.get(project.entityId))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(bob.tasks.get(task.entityId))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(context.openDiscussion(task.entityId))).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(context.related(task.entityId))).toBeInstanceOf(AccessDeniedError);
+});
+
+test("losing channel access hides the migrated thread while the task remains readable", async () => {
+  const { task, conversation, root, reply } = await seed();
+  await copyWorkspace();
+  const { context } = await f.forSession("bob");
+  expect(await context.findDiscussion(task.entityId)).toMatchObject({
+    conversationId: conversation.id,
+    threadId: root.id,
+  });
+  await f.messaging("bob").leaveConversation(conversation.id);
+  expect(await f.forActor(f.bob).tasks.get(task.entityId)).toMatchObject({
+    title: task.title,
+    sourceThreadDiscussion: true,
+  });
+  expect(await context.findDiscussion(task.entityId)).toEqual({
+    kind: "thread",
+    conversationId: null,
+    threadId: null,
+    unavailable: true,
+  });
+  expect(await rejection(context.openDiscussion(task.entityId))).toBeInstanceOf(AccessDeniedError);
+  expect((await context.related(task.entityId)).messages!.items).toEqual([]);
+  expect(await rejection(context.messageTarget(conversation.id, reply.id))).toBeInstanceOf(
+    AccessDeniedError,
+  );
 });
 
 test("failed task verification leaves legacy message references and provenance intact", async () => {
