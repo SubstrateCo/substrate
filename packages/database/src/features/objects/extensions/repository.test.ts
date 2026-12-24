@@ -71,6 +71,47 @@ test("every supported built-in stores extensions on its existing entity", async 
   }
 });
 
+test("workspace option filters preserve case, selection order and empty arrays", async () => {
+  const lower = "abcdefab-1234-4567-8901-abcdefabcdef";
+  const upper = lower.toUpperCase();
+  const options = [
+    { id: lower, name: "Lower" },
+    { id: upper, name: "Upper" },
+  ];
+  const choice = field("select", { options });
+  const tags = field("multi_select", { options });
+  await provision("project", [choice, tags]);
+  const create = async (selected: string, ordered: string[]) => {
+    const { entityId } = await recordFixtures.project(ctx());
+    await patchObjectExtensions(ctx(), {
+      objectKey: "project",
+      entityId,
+      expectedSchemaVersion: 1,
+      expectedVersion: 0,
+      set: { [choice.id]: selected, [tags.id]: ordered },
+    });
+    return entityId;
+  };
+  const first = await create(upper, [upper, lower]);
+  const reversed = await create(lower, [lower, upper]);
+  const empty = await create(lower, []);
+  const matches = async (fieldId: string, operator: "eq" | "neq", value: string | string[]) => {
+    const page = await queryObjectExtensions(ctx(), {
+      objectKey: "project",
+      expectedSchemaVersion: 1,
+      filters: [{ fieldId, operator, value }],
+    });
+    return page.records.map((row) => row.entityId).sort();
+  };
+  expect(await matches(choice.id, "eq", upper)).toEqual([first]);
+  expect(await matches(choice.id, "neq", upper)).toEqual([reversed, empty].sort());
+  expect(await matches(tags.id, "eq", [upper, lower])).toEqual([first]);
+  expect(await matches(tags.id, "neq", [upper, lower])).toEqual([reversed, empty].sort());
+  expect(await matches(tags.id, "eq", [lower, upper])).toEqual([reversed]);
+  expect(await matches(tags.id, "eq", [])).toEqual([empty]);
+  expect(await matches(tags.id, "neq", [])).toEqual([first, reversed].sort());
+});
+
 test("project scalars survive rename and reference-only writes with an empty shared FK parent", async () => {
   const project = await recordFixtures.project(ctx());
   const target = await recordFixtures.project(ctx());

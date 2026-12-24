@@ -111,10 +111,8 @@ export function extensionDefinition(
   const table = schema.objectKey === "task" ? "tasks" : "projects";
   for (const { owner, definition: field } of schema.fields) {
     const reference = field.type === "record";
-    const physical =
-      local && !reference && field.type !== "actor"
-        ? sql`${sql.identifier(table)}.${scalarColumn(field).name}`
-        : undefined;
+    const column = local && !reference && field.type !== "actor" ? scalarColumn(field) : undefined;
+    const physical = column ? sql`${sql.identifier(table)}.${column.name}` : undefined;
     const cell = physical ?? sql`${objectExtensionValues.values}->${field.id}`;
     let operations: ObjectFields[string]["operations"] = ["read", "write", "filter", "sort"];
     if (reference) operations = ["read", "write"];
@@ -149,8 +147,8 @@ export function extensionDefinition(
               if (operator === "is_empty") return sql`${cell} IS NULL`;
               if (operator === "is_not_empty") return sql`${cell} IS NOT NULL`;
               const parsed = fields[field.id]!.codec.parse(value);
-              const operand = physical
-                ? sql`${sql.param(parsed)}::uuid[]`
+              const operand = column
+                ? sql`${sql.param(parsed)}::${column.type}`
                 : sql`${JSON.stringify(parsed)}::jsonb`;
               if (operator === "eq") return sql`${cell} = ${operand}`;
               if (operator === "neq") return sql`${cell} IS DISTINCT FROM ${operand}`;
