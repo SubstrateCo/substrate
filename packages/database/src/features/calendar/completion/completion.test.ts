@@ -1,10 +1,6 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import {
-  contactInteractions,
-  interactionParticipants,
-} from "../../../core/contacts/interactions/interactions.schema";
-import { contactIdentifiers, contacts } from "../../../core/contacts/schema";
+import { workspaceContacts } from "../../../core/contacts/workspace";
 import { entities } from "../../../core/entities/schema";
 import { entityLinks } from "../../../core/links/schema";
 import {
@@ -22,6 +18,8 @@ import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
+const { contacts, contactIdentifiers, contactInteractions, interactionParticipants } =
+  workspaceContacts(f.orgA);
 const now = new Date("2026-11-20T12:00:00Z");
 
 const claimed = async () =>

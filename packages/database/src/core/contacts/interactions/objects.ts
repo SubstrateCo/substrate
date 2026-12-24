@@ -8,7 +8,7 @@ import {
   type FieldCodec,
   type ObjectField,
 } from "../../objects";
-import { contactInteractions } from "./interactions.schema";
+import { workspaceContacts } from "../workspace";
 import type { AnyColumn } from "drizzle-orm";
 import { z } from "zod";
 
@@ -55,6 +55,7 @@ function nativeField<Selection extends AnyColumn>(key: string, select: Selection
 }
 
 export function interactionObject(organizationId: string, origin: string) {
+  const { contactInteractions } = workspaceContacts(organizationId);
   const nativeEvent = origin !== "manual";
   return defineObject({
     organizationId,

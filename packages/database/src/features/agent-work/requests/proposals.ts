@@ -34,7 +34,7 @@ import { messageReferences } from "../../../core/text/references";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { resolveAgentAttachments } from "../../files/agent-attachments";
 import { folderSubtreeIds } from "../../files/library/folder-tree";
-import { editableSubscription } from "../../mcp/agent-work/agent-work";
+import { editableSubscription, requireWatchTypes } from "../../mcp/agent-work/agent-work";
 import { requireProposalTargets } from "../../mcp/execution/targets";
 import { serverToolHandlers } from "../../mcp/handlers";
 import { fixedReplyTarget } from "../../mcp/messaging/publishing";
@@ -218,14 +218,21 @@ const precheck = Effect.fn("precheck")(function* (
         mcpTools.publish_object_configuration.input.parse({ ...input, requestId }),
       ),
     );
-  if (tool === "subscribe" && input.stopOnCompletion) {
+  if (tool === "subscribe") {
     const watch = mcpTools.subscribe.input.parse({ ...input, requestId });
-    if (watch.scope !== "record" || !watch.recordId || watch.events?.includes("progress") === false)
-      return yield* failWork(new ValidationError("Choose one task and include progress events."));
-    const { recordId } = watch;
-    const { entity } = yield* step(() => ctx.requireAccess(recordId, "view"));
-    if (entity.entityType !== "task")
-      return yield* failWork(new ValidationError("Only a task watch can stop on completion."));
+    yield* step(() => requireWatchTypes(ctx, watch.recordTypes));
+    if (watch.stopOnCompletion) {
+      if (
+        watch.scope !== "record" ||
+        !watch.recordId ||
+        watch.events?.includes("progress") === false
+      )
+        return yield* failWork(new ValidationError("Choose one task and include progress events."));
+      const { recordId } = watch;
+      const { entity } = yield* step(() => ctx.requireAccess(recordId, "view"));
+      if (entity.entityType !== "task")
+        return yield* failWork(new ValidationError("Only a task watch can stop on completion."));
+    }
   }
   if (tool === "delete_records") {
     const batch = mcpTools.delete_records.input.parse({ ...input, requestId });

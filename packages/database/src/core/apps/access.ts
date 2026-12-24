@@ -21,7 +21,12 @@ export async function enabledApps(context: RepositoryContext): Promise<AppId[]> 
         inArray(organizationApps.appId, optionalAppIds),
       ),
     );
-  return [...coreAppIds, ...optionalAppIds.filter((app) => rows.some((row) => row.appId === app))];
+  return [
+    ...coreAppIds,
+    ...optionalAppIds.filter(
+      (app) => !context.scope.disabledApps?.includes(app) && rows.some((row) => row.appId === app),
+    ),
+  ];
 }
 
 export async function requireAppEnabled(context: RepositoryContext, app: OptionalAppId) {

@@ -5,8 +5,8 @@ import { entities } from "../../entities/schema";
 import { RepositoryContext, pageSize, type EntityAccess } from "../../repository-context";
 import { deletableAuthors, requireInteraction } from "../access";
 import { parseInput } from "../inputs";
+import { workspaceContacts } from "../workspace";
 import { interactionWorkspaceRepository } from "./interaction-workspace.repository";
-import { contactInteractions, interactionParticipants } from "./interactions.schema";
 import { interactionRecordProjection } from "./objects";
 import { moveParticipants, participantIds } from "./participants";
 import { interactionTitle } from "./title";
@@ -25,6 +25,7 @@ type CheckedInteraction = Awaited<ReturnType<typeof requireInteraction>>;
 
 export function contactInteractionRepository(context: RepositoryContext) {
   const { db, scope } = context;
+  const { contactInteractions, interactionParticipants } = workspaceContacts(scope.organizationId);
   const target = (entityId: string) =>
     and(
       eq(contactInteractions.organizationId, scope.organizationId),

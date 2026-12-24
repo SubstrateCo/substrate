@@ -12,6 +12,7 @@ import { RepositoryContext } from "../../../core/repository-context";
 import { createStorageRepository } from "../../../core/storage/repository";
 import { storedFiles } from "../../../core/storage/schema";
 import { AccessDeniedError, ValidationError } from "../../../errors";
+import { ownedAgent } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { related } from "../../context/records/related";
@@ -161,6 +162,9 @@ test("moving a subtree changes every descendant's access and never grants access
     level: "view",
   });
   await linkRepository(ctx()).create({ entityId: leaf.entityId, otherEntityId: root.entityId });
+  const agent = await ownedAgent(f, "bob");
+  const assistant = libraryRepository(ctx(agent.actorId));
+  expect((await assistant.get(leaf.entityId)).accessEntityId).toBe(root.entityId);
   expect((await libraryRepository(ctx(f.bob)).content(leaf.entityId)).filename).toBe(
     "transcript.txt",
   );
@@ -173,6 +177,7 @@ test("moving a subtree changes every descendant's access and never grants access
     }),
   );
   expect((await repo().get(leaf.entityId)).accessEntityId).toBe(nested.entityId);
+  expect(await rejection(assistant.get(leaf.entityId))).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(libraryRepository(ctx(f.bob)).content(leaf.entityId))).toBeInstanceOf(
     AccessDeniedError,
   );

@@ -1,13 +1,16 @@
 import { recordHint } from "@substrate/contracts/realtime";
 
-import { companies, contactAffiliations } from "../../core/contacts/companies.schema";
 import { contactDetailRows } from "../../core/contacts/details/profile";
 import { contactProfileInput, parseInput, type ContactInput } from "../../core/contacts/inputs";
 import { companyProjections, contactObject, contactProjections } from "../../core/contacts/objects";
-import { contactHeader, contactHeaderOn } from "../../core/contacts/record";
-import { companyHeader, companyHeaderOn } from "../../core/contacts/record";
+import {
+  companyHeader,
+  companyHeaderOn,
+  contactHeader,
+  contactHeaderOn,
+} from "../../core/contacts/record";
 import { contactRepository } from "../../core/contacts/repository";
-import { contacts } from "../../core/contacts/schema";
+import { workspaceContacts } from "../../core/contacts/workspace";
 import { archiveFilter, requireUnarchived, setArchived } from "../../core/entities/archive";
 import { prepareObjectPatch, readObjectValues } from "../../core/objects";
 import { objectChanges } from "../../core/objects/events";
@@ -28,6 +31,7 @@ import { and, asc, eq, gt, sql } from "drizzle-orm";
 export function contactApplicationRepository(context: RepositoryContext) {
   const { db, scope } = context;
   const org = scope.organizationId;
+  const { companies, contacts, contactAffiliations } = workspaceContacts(org);
   const definition = contactObject(org);
   const projection = contactProjections(org);
   const companyProjection = companyProjections(org);
@@ -101,7 +105,7 @@ export function contactApplicationRepository(context: RepositoryContext) {
       db
         .select({ contact: projection.full, archivedAt: contactHeader.archivedAt })
         .from(contacts)
-        .innerJoin(contactHeader, contactHeaderOn)
+        .innerJoin(contactHeader, contactHeaderOn(contacts))
         .where(listWhere(options))
         .orderBy(asc(contacts.entityId))
         .limit(pageSize(options.limit)),
@@ -113,7 +117,7 @@ export function contactApplicationRepository(context: RepositoryContext) {
           archivedAt: contactHeader.archivedAt,
         })
         .from(contacts)
-        .innerJoin(contactHeader, contactHeaderOn)
+        .innerJoin(contactHeader, contactHeaderOn(contacts))
         .where(listWhere(options))
         .orderBy(asc(contacts.entityId))
         .limit(pageSize(options.limit)),
@@ -125,7 +129,7 @@ export function contactApplicationRepository(context: RepositoryContext) {
           archivedAt: contactHeader.archivedAt,
         })
         .from(contacts)
-        .innerJoin(contactHeader, contactHeaderOn)
+        .innerJoin(contactHeader, contactHeaderOn(contacts))
         .where(
           and(
             eq(contacts.organizationId, org),
@@ -149,7 +153,7 @@ export function contactApplicationRepository(context: RepositoryContext) {
               eq(companies.entityId, contactAffiliations.companyEntityId),
             ),
           )
-          .innerJoin(companyHeader, companyHeaderOn)
+          .innerJoin(companyHeader, companyHeaderOn(companies))
           .where(
             and(
               eq(contactAffiliations.organizationId, org),

@@ -23,6 +23,7 @@ for (const authority of [
   "agent deleted",
   "agent switched off",
   "agent removed",
+  "agent tasks app",
   "container",
   "task",
   "app",
@@ -46,13 +47,18 @@ for (const authority of [
         .select({
           taskScope: currentTaskScope(agentSessions.id),
           readable: readableCondition(
-            { organizationId: f.orgA, actorEntityId: x.agent.actorId },
+            {
+              organizationId: f.orgA,
+              actorEntityId: x.agent.actorId,
+              disabledApps: userAgents.disabledApps,
+            },
             sql`${task.entityId}::uuid`,
             "view",
             "task",
           ),
         })
         .from(agentSessions)
+        .innerJoin(userAgents, eq(userAgents.id, agentSessions.userAgentId))
         .where(eq(agentSessions.key, `task:${task.entityId}`));
     expect(await access()).toEqual([{ taskScope: true, readable: true }]);
 
@@ -102,6 +108,12 @@ for (const authority of [
         await f.db
           .update(userAgents)
           .set({ deletedAt: new Date() })
+          .where(eq(userAgents.id, x.agent.agentId));
+        break;
+      case "agent tasks app":
+        await f.db
+          .update(userAgents)
+          .set({ disabledApps: ["tasks"] })
           .where(eq(userAgents.id, x.agent.agentId));
         break;
       case "app":

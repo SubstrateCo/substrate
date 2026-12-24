@@ -2,8 +2,8 @@ import { eventGroups } from "@substrate/contracts/activity";
 import { coreAppIds } from "@substrate/contracts/apps";
 import type { ExternalToolOutput } from "@substrate/contracts/external-assistants/tools";
 
-import { ValidationError } from "../../../errors";
-import { agentSubscriptions, idempotentRequests } from "../../../schema";
+import { AppDisabledError, ValidationError } from "../../../errors";
+import { agentSubscriptions, idempotentRequests, userAgents } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
@@ -12,10 +12,50 @@ import { externalToolCatalog } from "../execution/catalog";
 import { assistantSettings } from "../identity/test-support";
 import { callAs, subscribedAssistant } from "./test-support";
 import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
 const subscriptionTools = ["subscribe", "update_subscription", "unsubscribe", "list_subscriptions"];
+
+test("disabled Tasks blocks new and cached watches and stops task delivery", async () => {
+  const x = await subscribedAssistant(f);
+  const watch = { requestId: crypto.randomUUID(), scope: "type", recordTypes: ["task"] };
+  const created = await x.subscribe(watch);
+  const record = await x.subscribe({ scope: "record", recordId: x.task.entityId });
+  await f.db
+    .update(userAgents)
+    .set({ disabledApps: ["tasks"] })
+    .where(eq(userAgents.id, x.assistant.id));
+  await x.alice.tasks.update(x.task.entityId, { title: "Private" });
+  expect(await x.items()).toEqual([]);
+  expect(await rejection(x.subscribe(watch))).toBeInstanceOf(AppDisabledError);
+  expect(
+    await rejection(
+      callAs(f, x.assistant, "update_subscription", {
+        requestId: crypto.randomUUID(),
+        subscriptionId: record.subscriptionId,
+        instructions: "Changed",
+      }),
+    ),
+  ).toBeInstanceOf(AppDisabledError);
+  expect((await x.reload(record.subscriptionId)).instructions).toEqual(record.instructions);
+  expect(
+    await rejection(x.subscribe({ scope: "record", recordId: x.task.entityId })),
+  ).toBeInstanceOf(AppDisabledError);
+  expect(await rejection(x.subscribe({ scope: "type", recordTypes: ["project"] }))).toBeInstanceOf(
+    AppDisabledError,
+  );
+  const allowed = await x.subscribe({ scope: "type", recordTypes: ["contact"] });
+  expect(await callAs(f, x.assistant, "list_subscriptions", {})).toMatchObject({
+    items: [{ subscriptionId: allowed.subscriptionId }],
+  });
+  expect(
+    (await f.db.select({ id: agentSubscriptions.id }).from(agentSubscriptions))
+      .map((row) => row.id)
+      .sort(),
+  ).toEqual([created.subscriptionId, record.subscriptionId, allowed.subscriptionId].sort());
+});
 
 test("subscribe, list, update and unsubscribe round trip; a replay returns the first result", async () => {
   const x = await subscribedAssistant(f);

@@ -14,7 +14,7 @@ import { entities } from "../entities/schema";
 import type { DatabaseExecutor } from "../executor";
 import { adminRoleCondition } from "../organizations/roles";
 import { member, organization } from "../organizations/schema";
-import { RepositoryContext } from "../repository-context";
+import { RepositoryContext, type ActorScope } from "../repository-context";
 import type { SessionIdentity, WorkspaceScope } from "./identity";
 import { and, eq, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 
@@ -26,7 +26,12 @@ const adminSelection = sql<boolean>`${adminRoleCondition(member.role)}`;
  * `user`, with these joins and condition; `actor` names the agent's actor row.
  */
 export const agentWorkspace = {
-  selection: { userName: user.name, actor: actorSelection, admin: adminSelection },
+  selection: {
+    userName: user.name,
+    actor: actorSelection,
+    admin: adminSelection,
+    disabledApps: userAgents.disabledApps,
+  },
   member: eq(member.userId, user.id),
   actors: (actor: SQL | undefined) =>
     and(actor, eq(actors.organizationId, member.organizationId), eq(actors.type, "agent")),
@@ -49,18 +54,23 @@ export const agentWorkspace = {
 /** The workspace of an agent whose row `agentWorkspace` read. */
 export function resolvedAgentWorkspace(
   db: DatabaseExecutor,
-  scope: { userId: string; organizationId: string },
+  scope: SessionIdentity & Pick<ActorScope, "disabledApps">,
   row: {
     userName: string;
     actor: { entityId: string; name: string; type: ActorType };
     admin: boolean;
+    disabledApps: typeof userAgents.$inferSelect.disabledApps;
   },
 ) {
   const { actor, userName, admin } = row;
-  const resolved: WorkspaceScope = {
+  const resolved = {
     userId: scope.userId,
     organizationId: scope.organizationId,
     actorEntityId: actor.entityId,
+    // A setting can change between credential verification and execution. Honor both restrictions.
+    disabledApps: scope.disabledApps?.length
+      ? [...new Set([...scope.disabledApps, ...row.disabledApps])]
+      : row.disabledApps,
     admin,
   };
   return { context: RepositoryContext.forExecutor(db, resolved), actor, userName, admin };
@@ -157,7 +167,10 @@ const humanWorkspaceQueries = new WeakMap<
  * decide billing access; the request gates in `repositories.ts` do, so that internal callers and
  * the billing routes still resolve a locked workspace.
  */
-export async function workspaceContext(db: DatabaseExecutor, scope: SessionIdentity) {
+export async function workspaceContext(
+  db: DatabaseExecutor,
+  scope: SessionIdentity & Pick<ActorScope, "disabledApps">,
+) {
   let actor: { entityId: string; name: string; type: ActorType } | undefined;
   let userName: string;
   let admin: boolean;
@@ -178,8 +191,10 @@ export async function workspaceContext(db: DatabaseExecutor, scope: SessionIdent
       .leftJoin(organizationBilling, eq(organizationBilling.organizationId, member.organizationId))
       .where(agentWorkspace.where(scope));
     if (!row) throw new AccessDeniedError();
-    ({ actor, userName, admin } = row);
-    billing = billingFacts(row.billing, row.createdAt);
+    return {
+      ...resolvedAgentWorkspace(db, scope, row),
+      billing: billingFacts(row.billing, row.createdAt),
+    };
   } else {
     let query = humanWorkspaceQueries.get(db);
     if (!query) {

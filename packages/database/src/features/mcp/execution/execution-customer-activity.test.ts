@@ -1,15 +1,10 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
+import { workspaceContacts } from "../../../core/contacts/workspace";
 import { AccessDeniedError } from "../../../errors";
 import { measureDatabaseWork } from "../../../measurement";
-import {
-  member,
-  userAgents,
-  entityActivity,
-  contactInteractions,
-  agentRequests,
-} from "../../../schema";
+import { member, userAgents, entityActivity, agentRequests } from "../../../schema";
 import { executionFixture } from "../../../testing/agent-work/execution";
 import { detail } from "../../../testing/agent-work/mcp";
 import { setupDatabase } from "../../../testing/database/database";
@@ -18,6 +13,7 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+const { contactInteractions } = workspaceContacts(f.orgA);
 const { executeRaw, executeCommittedTool, executeAgentTool, turn, agentIdentity, fixture } =
   executionFixture(f);
 

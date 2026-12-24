@@ -30,9 +30,8 @@ export const interactionParticipantRole = pgEnum(
   interactionParticipantRoles,
 );
 
-export const contactInteractions = pgTable(
-  "contact_interactions",
-  {
+export function contactInteractionColumns() {
+  return {
     entityId: uuid("entity_id").primaryKey(),
     organizationId: text("organization_id").notNull(),
     // Check the type as text so enum expansion and table creation can share a migration transaction.
@@ -48,7 +47,12 @@ export const contactInteractions = pgTable(
      */
     sourceKey: text("source_key"),
     createdByActorEntityId: uuid("created_by_actor_entity_id").notNull(),
-  },
+  };
+}
+
+export const contactInteractions = pgTable(
+  "contact_interactions",
+  contactInteractionColumns(),
   (table) => [
     foreignKey({
       columns: [table.organizationId, table.entityId, table.entityType],
@@ -83,19 +87,23 @@ export const contactInteractions = pgTable(
   ],
 );
 
+export function interactionParticipantColumns() {
+  return {
+    organizationId: text("organization_id").notNull(),
+    interactionEntityId: uuid("interaction_entity_id").notNull(),
+    contactEntityId: uuid("contact_entity_id").notNull(),
+    role: interactionParticipantRole("role").default("participant").notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+  };
+}
+
 /**
  * The contacts an interaction was with. `occurred_at` copies the interaction's, so a contact's
  * timeline reads this table alone; the interaction's writer keeps them equal.
  */
 export const interactionParticipants = pgTable(
   "interaction_participants",
-  {
-    organizationId: text("organization_id").notNull(),
-    interactionEntityId: uuid("interaction_entity_id").notNull(),
-    contactEntityId: uuid("contact_entity_id").notNull(),
-    role: interactionParticipantRole("role").default("participant").notNull(),
-    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
-  },
+  interactionParticipantColumns(),
   (table) => [
     primaryKey({
       columns: [table.organizationId, table.interactionEntityId, table.contactEntityId],

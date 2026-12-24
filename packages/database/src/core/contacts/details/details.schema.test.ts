@@ -1,7 +1,6 @@
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
-import { contactIdentifiers } from "../schema";
-import { contactAddresses, contactUrls } from "./details.schema";
+import { workspaceContacts } from "../workspace";
 import { describe, expect, test } from "bun:test";
 
 const f = setupDatabase();
@@ -13,6 +12,7 @@ describe("contact detail constraints", () => {
       { organizationId: f.orgB, contactEntityId: contact.entityId },
       { organizationId: f.orgA, contactEntityId: f.alice },
     ]) {
+      const { contactAddresses, contactUrls } = workspaceContacts(reference.organizationId);
       expect(
         await rejection(f.db.insert(contactAddresses).values({ ...reference, city: "London" })),
       ).toMatchObject({ cause: { code: "23503" } });
@@ -25,6 +25,7 @@ describe("contact detail constraints", () => {
   });
 
   test("enforces primary uniqueness, normalized method uniqueness, and phone-only extensions", async () => {
+    const { contactIdentifiers, contactAddresses, contactUrls } = workspaceContacts(f.orgA);
     const contact = await f.forActor(f.alice).contacts.create({ displayName: "Jane" });
     const reference = { organizationId: f.orgA, contactEntityId: contact.entityId };
     const method = {

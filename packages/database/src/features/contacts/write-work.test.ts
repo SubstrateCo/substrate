@@ -1,5 +1,6 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
+import { workspaceContacts } from "../../core/contacts/workspace";
 import { measureDatabaseWork } from "../../measurement";
 import { ActorRepositories, createRepositories } from "../../repositories";
 import { entities, realtimeOutbox } from "../../schema";
@@ -11,6 +12,7 @@ import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 
 const f = setupDatabase();
+const { contacts, companies } = workspaceContacts(f.orgA);
 
 test("contact update work budgets", async () => {
   const a = f.forActor(f.alice);
@@ -19,7 +21,7 @@ test("contact update work budgets", async () => {
   const before = await version(row.entityId);
   const tuple = () =>
     f.db.execute(
-      sql`select xmin::text, ctid::text from contacts where entity_id = ${row.entityId}`,
+      sql`select xmin::text, ctid::text from ${contacts} where entity_id = ${row.entityId}`,
     );
   const profileBefore = await tuple();
   const events = await a.activity.list(row.entityId);
@@ -157,7 +159,7 @@ test("unchanged company update preserves tuples and activity without hints", asy
   });
   const tuple = () =>
     f.db.execute(
-      sql`select xmin::text, ctid::text from companies where entity_id = ${row.entityId}`,
+      sql`select xmin::text, ctid::text from ${companies} where entity_id = ${row.entityId}`,
     );
   const before = await version(row.entityId);
   const companyBefore = await tuple();
