@@ -61,6 +61,7 @@ export function RecordPicker(
             kinds,
             limit: 30,
             editable: props.editable,
+            accessRootId: props.accessRootId,
           }),
         ]
       : [];
@@ -78,7 +79,6 @@ export function RecordPicker(
     if (unavailable) clearUnavailable();
   }, [unavailable]);
   const options: RecordChoice[] = (search.pending ? [] : (state.data ?? [])).flatMap((hit) => {
-    if (props.accessRootId && (hit.location ?? hit.id) !== props.accessRootId) return [];
     const kind = kinds.find((candidate) => candidate === hit.kind);
     return kind && !props.excludeIds?.includes(hit.id)
       ? [{ id: hit.id, kind, title: hit.title, location: hit.location ?? null }]
