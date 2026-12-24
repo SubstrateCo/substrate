@@ -69,6 +69,7 @@ export const contextSearch = workspaceInput
     limit: z.number().int().min(1).max(100).optional(),
     conversationId: z.uuid().optional(),
     editable: z.boolean().optional(),
+    accessRootId: z.uuid().optional(),
     relatedToEntityId: z.uuid().optional(),
     kinds: z
       .array(contextSearchBatchKind)
@@ -80,7 +81,13 @@ export const contextSearch = workspaceInput
   .refine((input) => !input.kinds || (input.kind === undefined && input.after === undefined), {
     message: "Search several kinds without a kind or a cursor.",
     path: ["kinds"],
-  });
+  })
+  .refine(
+    ({ accessRootId, editable, kind, kinds }) =>
+      !accessRootId ||
+      (editable && (kind === "file_folder" || (kinds?.length === 1 && kinds[0] === "file_folder"))),
+    { message: "Use an access root only to find editable folders.", path: ["accessRootId"] },
+  );
 /** POST /context/record-labels: names for record IDs, such as those a proposal's input names. */
 export const contextRecordLabels = workspaceInput.extend({
   ids: z.array(z.uuid()).min(1).max(50),

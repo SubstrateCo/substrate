@@ -3,6 +3,7 @@ import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
 import { organizationApps } from "../../../core/apps/schema";
 import { entities } from "../../../core/entities/schema";
+import { permissionRepository } from "../../../core/permissions/repository";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../../errors";
 import { entityGrants } from "../../../schema";
@@ -185,6 +186,62 @@ test.each(["file_folder"] as const)(
     );
   },
 );
+
+test("update_file_record respects the agent owner's editor boundary", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const bob = new RepositoryContext(f.db, {
+    organizationId: f.orgA,
+    actorEntityId: f.bob,
+    userId: "bob",
+  });
+  const root = await recordFixtures.file_folder(bob);
+  await permissionRepository(bob).grant({
+    entityId: root.entityId,
+    actorEntityId: f.alice,
+    level: "edit",
+  });
+  const create = (name: string) =>
+    fixture.call(
+      "create_folder",
+      {
+        requestId: crypto.randomUUID(),
+        name,
+        parentFolderId: root.entityId,
+      },
+      turn,
+    );
+  const source = await create("Source");
+  const target = await create("Target");
+  const moved = await fixture.call(
+    "update_file_record",
+    {
+      requestId: crypto.randomUUID(),
+      recordId: source.entityId,
+      parentFolderId: target.entityId,
+    },
+    turn,
+  );
+  expect(moved).toMatchObject({
+    parentFolderId: target.entityId,
+    accessEntityId: root.entityId,
+    level: "edit",
+  });
+  expect(
+    await rejection(
+      fixture.call(
+        "update_file_record",
+        {
+          requestId: crypto.randomUUID(),
+          recordId: source.entityId,
+          parentFolderId: null,
+          confirmAccessChange: true,
+        },
+        turn,
+      ),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+});
 
 test("a folder deletion refuses non-empty folders before proposing", async () => {
   const fixture = await mcpFixture(f);

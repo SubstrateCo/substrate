@@ -40,7 +40,7 @@ class ShareAccessError extends Error {
 
 export function ShareAccessSheet({
   name,
-  idPrefix,
+  recordType,
   description,
   effect,
   people,
@@ -60,7 +60,7 @@ export function ShareAccessSheet({
   tabs = [],
 }: {
   name: string;
-  idPrefix: string;
+  recordType: "file" | "file_folder" | "project";
   description: ReactNode;
   effect: (person: string, level: PermissionLevel | null) => string;
   people: readonly AccessPerson[];
@@ -119,7 +119,8 @@ export function ShareAccessSheet({
       {canManage && (
         <div className="shrink-0">
           <SharePeopleForm
-            id={`${idPrefix}-people`}
+            id={recordType === "project" ? "project-sharing-people" : "file-access-people"}
+            canComment={recordType === "project"}
             people={available}
             recipients={recipients}
             onRecipientsChange={setRecipients}
@@ -257,6 +258,7 @@ export function ShareAccessSheet({
 
 function SharePeopleForm({
   id,
+  canComment,
   people,
   recipients,
   onRecipientsChange,
@@ -265,6 +267,7 @@ function SharePeopleForm({
   onReview,
 }: {
   id: string;
+  canComment: boolean;
   people: readonly AccessPerson[];
   recipients: PickedRecipient[];
   onRecipientsChange: (recipients: PickedRecipient[]) => void;
@@ -303,7 +306,9 @@ function SharePeopleForm({
             label="Access"
             value={level}
             onChange={setLevel}
-            options={permissionLevels.map((value) => ({ value, label: labels[value] }))}
+            options={permissionLevels
+              .filter((value) => canComment || value !== "comment")
+              .map((value) => ({ value, label: labels[value] }))}
             disabled={pending}
           />
         </div>

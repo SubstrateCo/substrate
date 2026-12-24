@@ -216,7 +216,11 @@ export const recordTools = {
       requestId,
       recordId: id,
       actorId: id.describe("A person's actor ID."),
-      level: level.nullable().describe("view | comment | edit | owner, or null to remove access."),
+      level: level
+        .nullable()
+        .describe(
+          "view | comment | edit | owner, or null to remove access. Omit comment from new file and folder shares; they have no discussions.",
+        ),
     }),
     output: z.object({ recordId: id, actorId: id, level: level.nullable() }),
   },

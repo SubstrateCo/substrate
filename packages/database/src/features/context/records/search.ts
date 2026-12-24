@@ -26,6 +26,7 @@ export interface RecordSearchInput {
   match: "name" | "content" | "either";
   /** `edit` finds only records the reader can edit that are not archived. */
   minimum?: ReadWriteLevel;
+  accessRootId?: string;
   /** A query of entity IDs, in its first column, that results must be in. */
   within?: SQL;
   /** A record that results leave out, such as the anchor of a related search. */
@@ -119,6 +120,7 @@ function branch(
     sql`rec.entity_type IN (${typeList(types)})`,
     sql`rec.deleted_at IS NULL`,
     readableSearchEntity(ctx.scope, types, input.minimum ?? "view"),
+    input.accessRootId ? sql`rec.access_entity_id = ${input.accessRootId}::uuid` : undefined,
     input.minimum === "edit" ? sql`rec.archived_at IS NULL AND loc.archived_at IS NULL` : undefined,
     input.query ? matchCondition(ctx, types, input) : undefined,
     input.within ? sql`rec.entity_id IN (${input.within})` : undefined,

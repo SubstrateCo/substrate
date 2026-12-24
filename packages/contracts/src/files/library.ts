@@ -42,7 +42,12 @@ export const updateFileRecord = z
     recordId: z.uuid(),
     name: fileEntryName.optional(),
     parentFolderId: z.uuid().nullable().optional(),
-    confirmAccessChange: z.boolean().default(false),
+    confirmAccessChange: z
+      .boolean()
+      .default(false)
+      .describe(
+        "Only for requested moves between access roots or to My files. Requires source ownership.",
+      ),
   })
   .refine(
     (input) => input.name !== undefined || input.parentFolderId !== undefined,

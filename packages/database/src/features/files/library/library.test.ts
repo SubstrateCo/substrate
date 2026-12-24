@@ -11,9 +11,10 @@ import { permissionRepository } from "../../../core/permissions/repository";
 import { RepositoryContext } from "../../../core/repository-context";
 import { createStorageRepository } from "../../../core/storage/repository";
 import { storedFiles } from "../../../core/storage/schema";
-import { AccessDeniedError, ValidationError } from "../../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
+import { backendOf, untilBlockedBy } from "../../../testing/locks";
 import { rejection } from "../../../testing/rejection";
 import { related } from "../../context/records/related";
 import { attachmentReferences, createAttachmentRepository } from "../repository";
@@ -98,19 +99,133 @@ test("private folders are not listed or readable across actors or organizations"
   ).toBeInstanceOf(AccessDeniedError);
 });
 
+const moveInput = (recordId: string, parentFolderId: string | null, confirmAccessChange = false) =>
+  updateFileRecord.parse({
+    requestId: crypto.randomUUID(),
+    recordId,
+    parentFolderId,
+    confirmAccessChange,
+  });
+
+test("editors can move files and subtrees inside one access root without changing grants", async () => {
+  const root = await folder("Shared");
+  const source = await folder("Source", root.entityId);
+  const target = await folder("Target", root.entityId);
+  const file = await savedFile(root.entityId);
+  await permissionRepository(ctx()).grant({
+    entityId: root.entityId,
+    actorEntityId: f.bob,
+    level: "edit",
+  });
+  const editor = libraryRepository(ctx(f.bob));
+  expect((await editor.update(moveInput(file.entityId, source.entityId))).parentFolderId).toBe(
+    source.entityId,
+  );
+  expect((await editor.update(moveInput(source.entityId, target.entityId))).parentFolderId).toBe(
+    target.entityId,
+  );
+  expect(await editor.get(file.entityId)).toMatchObject({
+    accessEntityId: root.entityId,
+    level: "edit",
+  });
+  expect((await repo().get(file.entityId)).level).toBe("owner");
+  expect(
+    await rejection(editor.update(moveInput(target.entityId, source.entityId))),
+  ).toBeInstanceOf(ValidationError);
+  expect(
+    await rejection(editor.update(moveInput(target.entityId, target.entityId))),
+  ).toBeInstanceOf(ValidationError);
+});
+
+test("confirmation cannot let an editor move to another editable root or My files", async () => {
+  const root = await folder("Shared");
+  const target = await folder("Other");
+  const file = await savedFile(root.entityId);
+  for (const entityId of [root.entityId, target.entityId])
+    await permissionRepository(ctx()).grant({ entityId, actorEntityId: f.bob, level: "edit" });
+  const editor = libraryRepository(ctx(f.bob));
+  const privateFolder = await editor.createFolder(
+    createFolder.parse({ requestId: crypto.randomUUID(), name: "Bob only" }),
+  );
+  for (const destination of [target.entityId, privateFolder.entityId, null])
+    expect(
+      await rejection(editor.update(moveInput(file.entityId, destination, true))),
+    ).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(repo().update(moveInput(file.entityId, null)))).toBeInstanceOf(
+    ValidationError,
+  );
+  expect((await editor.get(file.entityId)).parentFolderId).toBe(root.entityId);
+});
+
+test("moves require an editable destination and keep existing comment grants read-only", async () => {
+  const root = await folder("Shared");
+  const target = await folder("Target", root.entityId);
+  const file = await savedFile(root.entityId);
+  await permissionRepository(ctx()).grant({
+    entityId: root.entityId,
+    actorEntityId: f.bob,
+    level: "comment",
+  });
+  const reader = libraryRepository(ctx(f.bob));
+  const own = await reader.createFolder(
+    createFolder.parse({ requestId: crypto.randomUUID(), name: "Mine" }),
+  );
+  for (const id of [own.entityId, file.entityId])
+    expect(await rejection(reader.update(moveInput(id, target.entityId, true)))).toBeInstanceOf(
+      AccessDeniedError,
+    );
+  expect((await reader.get(file.entityId)).level).toBe("comment");
+});
+
+test("moves respect archived destinations, sources and access roots", async () => {
+  const root = await folder("Shared");
+  const target = await folder("Target", root.entityId);
+  const file = await savedFile(root.entityId);
+  for (const id of [target.entityId, file.entityId, root.entityId]) {
+    await f.db.update(entities).set({ archivedAt: new Date() }).where(eq(entities.entityId, id));
+    if (id === root.entityId) {
+      expect((await repo().get(file.entityId)).archived).toBe(true);
+      const page = await repo().list(listLibrary.parse({ parentFolderId: root.entityId }));
+      expect(page.items.find((item) => item.entityId === file.entityId)?.archived).toBe(true);
+    }
+    expect(
+      await rejection(repo().update(moveInput(file.entityId, target.entityId))),
+    ).toBeInstanceOf(ValidationError);
+    await f.db.update(entities).set({ archivedAt: null }).where(eq(entities.entityId, id));
+  }
+});
+
+test("a stale editor move cannot overwrite a concurrent move", async () => {
+  const root = await folder("Shared");
+  const target = await folder("Target", root.entityId);
+  const other = await folder("Other", root.entityId);
+  const file = await savedFile(root.entityId);
+  await permissionRepository(ctx()).grant({
+    entityId: root.entityId,
+    actorEntityId: f.bob,
+    level: "edit",
+  });
+  let stale: Promise<unknown> | undefined;
+  await f.db.transaction(async (tx) => {
+    const owner = libraryRepository(
+      new RepositoryContext(tx, { organizationId: f.orgA, actorEntityId: f.alice }),
+    );
+    await owner.update(moveInput(file.entityId, target.entityId));
+    stale = rejection(
+      libraryRepository(ctx(f.bob)).update(moveInput(file.entityId, other.entityId)),
+    );
+    await untilBlockedBy(await backendOf(tx), stale);
+  });
+  expect(await stale).toBeInstanceOf(ConflictError);
+  expect((await repo().get(file.entityId)).parentFolderId).toBe(target.entityId);
+});
+
 test("moving refuses cycles and requires confirmation when access changes", async () => {
   const root = await folder("Meetings");
   const child = await folder("Product sync", root.entityId);
   const target = await folder("Shared");
   const move = (recordId: string, parentFolderId: string, confirmAccessChange = false) =>
-    repo().update(
-      updateFileRecord.parse({
-        requestId: crypto.randomUUID(),
-        recordId,
-        parentFolderId,
-        confirmAccessChange,
-      }),
-    );
+    repo().update(moveInput(recordId, parentFolderId, confirmAccessChange));
   expect(await rejection(move(root.entityId, child.entityId, true))).toBeInstanceOf(
     ValidationError,
   );

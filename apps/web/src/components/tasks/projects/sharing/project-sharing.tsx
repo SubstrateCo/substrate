@@ -83,7 +83,7 @@ export function ProjectSharing({ projectEntityId }: { projectEntityId: string })
         <ShareAccessSheet
           name={project}
           canManage={canManage}
-          idPrefix="project-sharing"
+          recordType="project"
           {...projectAccessCopy(detail.project)}
           people={people}
           members={detail.members}
