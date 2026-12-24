@@ -1,3 +1,4 @@
+import "./integration-purge";
 import * as egress from "../src/integrations/mcp/egress";
 import { mock } from "bun:test";
 

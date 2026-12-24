@@ -1,5 +1,6 @@
 import { createDatabase, migrateDatabase } from "@substrate/database/trusted";
 
+import { createPurgeRole } from "../../../packages/database/src/testing/workspace-runtime";
 import { sql } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -15,6 +16,8 @@ function expectedMigrationCount() {
 
 /** Migrates a dedicated test database and empties its application tables. */
 export async function resetDatabase(connectionString: string) {
+  if (process.env.NODE_ENV !== "test" || !new URL(connectionString).pathname.endsWith("_e2e_test"))
+    throw new Error("Expected a disposable API test database.");
   const { db, close } = createDatabase({ connectionString, maxConnections: 1 });
   try {
     let needsMigrate = true;
@@ -43,6 +46,10 @@ export async function resetDatabase(connectionString: string) {
         IF tables IS NOT NULL THEN EXECUTE 'TRUNCATE ' || tables || ' CASCADE'; END IF;
       END $$;
     `);
+    // All API workers share one designation for the lifetime of this disposable database.
+    const [current] = await db.execute(sql`SELECT public.workspace_runtime_role() AS role`);
+    if (!current.role)
+      await createPurgeRole(db, `purge_${crypto.randomUUID().replaceAll("-", "")}`);
   } finally {
     await close();
   }

@@ -10,6 +10,7 @@ import { storageCandidates } from "../../core/storage/schema";
 import { endExternalConnection } from "../external-assistants/identity/repository";
 import { claimCall, reconcileCall, revokeMeetingParticipation } from "../meetings/repository";
 import { meetingCalls, meetingEndpoints } from "../meetings/schema";
+import { verifyWorkspaceRuntime } from "../workspace-schema/runtime-readiness";
 import { and, asc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
 /** Relay credentials and media sessions the provider still holds for the purged calls. */
@@ -87,10 +88,15 @@ async function meetingRelease(db: DatabaseExecutor, organizationId: string) {
  * what the provider still holds for every call row the purge deletes. Release it before the purge
  * deletes the rows; the purge ends calls again and returns what started meanwhile.
  */
-export function endOrganizationMeetings(
+export async function endOrganizationMeetings(
   db: DatabaseExecutor,
   organizationId: string,
-): Promise<Committed<MeetingRelease>> {
+): Promise<Committed<MeetingRelease> | null> {
+  // Both external release and the database batches start here. A deleted organization
+  // needs only storage cleanup; a live one with a missing binding must fail.
+  const { status } = await verifyWorkspaceRuntime(db, organizationId);
+  if (status === "absent") return null;
+  if (status !== "safe") throw new Error(`Workspace is not ready for purge: ${status}.`);
   return commit(db, async (tx) => {
     const calls = await tx
       .select()
@@ -396,9 +402,11 @@ interface PurgeRun {
 }
 
 /** The purge in order. Each step deletes by predicate, so any step may run again. */
-export const purgeSteps: ((run: PurgeRun) => Promise<void>)[] = [
+export const purgeSteps: ((run: PurgeRun) => Promise<void | "absent">)[] = [
   async ({ db, organizationId, result }) => {
-    result.committed.push(await endOrganizationMeetings(db, organizationId));
+    const ended = await endOrganizationMeetings(db, organizationId);
+    if (!ended) return "absent";
+    result.committed.push(ended);
   },
   async ({ db, organizationId, result }) => {
     result.objects.keys = await recordObjects(db, organizationId);
@@ -528,6 +536,11 @@ export async function purgeOrganization(
       objects: { keys: [], prefixes: organizationObjectPrefixes(organizationId) },
     },
   };
-  for (const step of purgeSteps) await step(run);
+  for (const step of purgeSteps) {
+    if ((await step(run)) === "absent") {
+      run.result.objects.keys.push(pictureObjectKey("organization-logo", organizationId));
+      break;
+    }
+  }
   return run.result;
 }
