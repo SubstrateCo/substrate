@@ -38,6 +38,7 @@ function fixture() {
         entityId: id,
         organizationId: "org",
         entityType: "project",
+        audience: "private",
         name: "Private project",
         description: "",
         image: null,

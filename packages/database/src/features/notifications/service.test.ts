@@ -1,9 +1,12 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
+import { organizationApps } from "../../core/apps/schema";
 import { user } from "../../core/authentication/schema";
 import { commit } from "../../core/effects";
 import { member } from "../../core/organizations/schema";
+import { entityGrants } from "../../core/permissions/schema";
+import { readableCondition } from "../../core/permissions/visibility";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
 import {
@@ -25,12 +28,35 @@ import { createContextService } from "../context/service";
 import { notifications } from "./schema";
 import { createFeedService } from "./service";
 import { expect, test } from "bun:test";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 const feed = (userId: string) => createFeedService(f.db, { userId, organizationId: f.orgA });
 const activity = async (userId: string, entityId: string, limit?: number) =>
   (await (await f.forSession(userId)).activity.list(entityId, { limit })).items;
+
+test("removing a project grant reports remaining workspace access and keeps task notifications visible", async () => {
+  await f.verifyEmails();
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Launch", audience: "workspace_view" });
+  const task = await alice.tasks.create({
+    projectEntityId: project.entityId,
+    title: "Plan",
+    assigneeActorEntityId: f.bob,
+  });
+  await alice.projects.share(project.entityId, f.bob, "edit");
+  await alice.projects.revoke(project.entityId, f.bob);
+  const items = await feed("bob").list();
+  expect(items[0]).toMatchObject({
+    kind: "access_changed",
+    accessLevel: "view",
+    entityId: project.entityId,
+  });
+  expect(items.some((item) => item.kind === "assignment" && item.entityId === task.entityId)).toBe(
+    true,
+  );
+  expect(items.some((item) => item.kind === "access_removed")).toBe(false);
+});
 
 test("type filters match underlying events before paging and show the matching preview", async () => {
   const { chat, channel } = await setup();
@@ -351,6 +377,74 @@ test("the unread indicator includes readable records outside tasks when the feed
   ]);
   expect(await service.hasUnread()).toBe(true);
 });
+
+for (const lost of ["grant", "app", "task", "container"] as const)
+  test(`feed visibility matches shared access after losing ${lost}, while member-shared records stay visible`, async () => {
+    const { alice, project } = await setup();
+    await alice.permissions.grant({
+      entityId: project.entityId,
+      actorEntityId: f.bob,
+      level: "view",
+    });
+    const task = await alice.tasks.create({
+      projectEntityId: project.entityId,
+      title: "Project task",
+    });
+    const contact = await alice.contacts.create({ displayName: "Workspace contact" });
+    await f.db.delete(notifications);
+    await f.db.insert(notifications).values(
+      [task, contact].map(({ entityId }) => ({
+        organizationId: f.orgA,
+        recipientActorEntityId: f.bob,
+        entityId,
+        kind: "mention" as const,
+        eventKey: `visibility-${entityId}`,
+      })),
+    );
+    const service = feed("bob");
+    expect(new Set((await service.list()).map((item) => item.entityId))).toEqual(
+      new Set([task.entityId, contact.entityId]),
+    );
+    if (lost === "grant")
+      await f.db
+        .delete(entityGrants)
+        .where(
+          and(eq(entityGrants.entityId, project.entityId), eq(entityGrants.actorEntityId, f.bob)),
+        );
+    else if (lost === "app")
+      await f.db
+        .update(organizationApps)
+        .set({ enabled: false })
+        .where(
+          and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "tasks")),
+        );
+    else
+      await f.db
+        .update(entities)
+        .set({ deletedAt: new Date() })
+        .where(eq(entities.entityId, lost === "task" ? task.entityId : project.entityId));
+
+    const shared = await f.db
+      .select({ id: entities.entityId })
+      .from(entities)
+      .where(
+        and(
+          sql`${entities.entityId} IN (${task.entityId}::uuid, ${contact.entityId}::uuid)`,
+          readableCondition({ organizationId: f.orgA, actorEntityId: f.bob }, entities.entityId),
+        ),
+      );
+    expect(shared).toEqual([{ id: contact.entityId }]);
+    expect((await service.list()).map((item) => item.entityId)).toEqual([contact.entityId]);
+    expect(
+      (await service.groups({ limit: 20, filter: "unread" })).items.map((item) => item.entityId),
+    ).toEqual([contact.entityId]);
+    expect(
+      (await service.groupEvents({ groupKey: `entity:${task.entityId}`, limit: 20 })).items,
+    ).toEqual([]);
+    expect(await service.hasUnread()).toBe(true);
+    await service.markEntityRead(contact.entityId);
+    expect(await service.hasUnread()).toBe(false);
+  });
 
 test("groups retain microsecond boundaries and mixed read history and do not enrich the unread indicator", async () => {
   const { chat, channel } = await setup();

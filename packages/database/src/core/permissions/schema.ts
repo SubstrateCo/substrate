@@ -1,11 +1,8 @@
-import { permissionLevels } from "@substrate/contracts/access/levels";
-
 import { actors, actorType } from "../actors/schema";
 import { entities } from "../entities/schema";
+import { permissionLevel } from "./level";
 import { sql } from "drizzle-orm";
-import { foreignKey, index, pgEnum, pgTable, primaryKey, text, uuid } from "drizzle-orm/pg-core";
-
-export const permissionLevel = pgEnum("permission_level", permissionLevels);
+import { foreignKey, index, pgTable, primaryKey, text, uuid } from "drizzle-orm/pg-core";
 
 export const entityGrants = pgTable(
   "entity_grants",

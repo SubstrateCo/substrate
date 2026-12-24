@@ -30,8 +30,8 @@ test("purging scoped variant catalogs removes their records and keeps another wo
     [task, "task", project],
   ] as const)
     await f.db.execute(sql`INSERT INTO entities
-      (organization_id, entity_id, entity_type, access_entity_id)
-      VALUES (${f.orgA}, ${id}, ${type}, ${container})`);
+      (organization_id, entity_id, entity_type, access_entity_id, workspace_level)
+      VALUES (${f.orgA}, ${id}, ${type}, ${container}, ${type === "project" ? "edit" : null})`);
   for (const [objectKey, scopeId, entityId] of [["task", project, task]] as const) {
     await f.db.execute(sql`INSERT INTO ${objectVariantCatalogs}
       (organization_id, object_key, scope_id, catalog)
