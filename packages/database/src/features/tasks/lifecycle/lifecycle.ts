@@ -5,10 +5,10 @@ import { entities } from "../../../core/entities/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
+import { applicationEvents } from "../../events";
 import { objectVariantCatalogs, objectVariantRecords } from "../../objects/variants/schema";
 import { requireUnarchived } from "../../projects/archive";
 import { workHint } from "../../realtime/routing";
-import { releaseDeletedRecords } from "../../resources/deleted-records";
 import { archivedTaskMessage, liveTask } from "../access";
 import { nativeTaskSelection, releaseNativeTaskVariants } from "../configuration";
 import { taskHeader, taskHeaderOn } from "../record";
@@ -119,10 +119,12 @@ export function taskLifecycle(context: RepositoryContext) {
             ),
           )
           .returning({ entityId: entities.entityId });
-        await releaseDeletedRecords(
-          ctx,
-          deleted.map((row) => row.entityId),
-        );
+        if (deleted.length)
+          await applicationEvents.emit("task.deleted", {
+            context: ctx,
+            projectId,
+            taskIds: deleted.map((row) => row.entityId),
+          });
       });
     },
     async move(

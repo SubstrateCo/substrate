@@ -1,1 +1,1 @@
-export { createEventBus } from "./bus";
+export { createEventBus, type EventArgs } from "./dispatch/bus";

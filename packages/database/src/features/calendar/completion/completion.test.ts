@@ -15,6 +15,7 @@ import {
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { entityActivity } from "../../activity/schema";
+import { applicationEvents } from "../../events";
 import { calendarEvents, calendars } from "../schema";
 import { claimEndedMeetings, recordMeetingInteractions } from "./completion";
 import { expect, test } from "bun:test";
@@ -57,6 +58,32 @@ const participantsOf = async () =>
       .select({ contact: interactionParticipants.contactEntityId })
       .from(interactionParticipants)
   ).map((row) => row.contact);
+
+test("a failed interaction listener leaves the meeting eligible for retry without partial contacts", async () => {
+  await enableCalendar(f);
+  const calendar = await insertCalendar(f);
+  const meeting = await insertMeeting(f, calendar, {
+    title: "Review",
+    startsAt: new Date("2026-11-10T10:00:00Z"),
+    endsAt: new Date("2026-11-10T10:30:00Z"),
+    attendees: [{ email: "review@client.com" }],
+  });
+  const failure = new Error("Reject interaction");
+  const stop = applicationEvents.on("interaction.created", async () => {
+    throw failure;
+  });
+  try {
+    expect(await rejection(record(meeting))).toBe(failure);
+  } finally {
+    stop();
+  }
+  expect(await recordedAt(meeting)).toBeNull();
+  expect(await f.db.select().from(contacts)).toHaveLength(0);
+  expect(await f.db.select().from(contactInteractions)).toHaveLength(0);
+  const { result } = await record(meeting);
+  expect(result.interactionEntityIds).toHaveLength(1);
+  expect(result.createdContactEntityIds).toHaveLength(1);
+});
 
 test("an ended meeting records contacts, provenance and hints once, then is no longer claimed", async () => {
   await enableCalendar(f);

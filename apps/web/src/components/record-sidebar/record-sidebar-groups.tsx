@@ -34,6 +34,7 @@ import { useMinWidth } from "@/hooks/media/use-media-query";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import type { NavigationIntent } from "@/queries/navigation/intent-prefetch";
 import { useRecordSidebar } from "@/queries/record-sidebar";
+import type { RecordSidebarGroup } from "@/queries/record-sidebar-order";
 import { useDraggable } from "@dnd-kit/core";
 import { cn } from "cn";
 import {
@@ -55,7 +56,6 @@ type SidebarItem = {
   link: LinkProps;
   intent?: NavigationIntent;
 };
-type Section = { id: string | null; name: string; itemIds: string[] };
 
 const nameSchema = z.object({ name: z.string().trim().min(1, "Enter a group name.").max(80) });
 const groupDragId = (id: string) => `group:${id}`;
@@ -92,7 +92,7 @@ export function RecordSidebarGroups({
   const query = search.trim().toLocaleLowerCase();
   const menu = (
     item: SidebarItem,
-    section: Section,
+    section: RecordSidebarGroup,
     kit: MenuKit,
     later: (action: () => void) => void,
   ) => {
@@ -156,7 +156,7 @@ export function RecordSidebarGroups({
       </>
     );
   };
-  const row = (item: SidebarItem, section: Section) => (
+  const row = (item: SidebarItem, section: RecordSidebarGroup) => (
     <RecordRow
       key={item.id}
       item={item}
@@ -354,7 +354,7 @@ function RecordRow({
   menu,
 }: {
   item: SidebarItem;
-  section: Section;
+  section: RecordSidebarGroup;
   selected: boolean;
   mobile: boolean;
   pending: boolean;

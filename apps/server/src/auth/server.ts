@@ -6,13 +6,13 @@ import {
   externalMcpAssistantId,
 } from "@substrate/contracts/external-assistants";
 import { managedPicture } from "@substrate/contracts/files/pictures";
+import { processMembershipChange } from "@substrate/database";
 import {
   getRememberedOrganization,
   rememberOrganization,
 } from "@substrate/database/authentication";
 import { resumeRelinkedCalendars } from "@substrate/database/calendar";
 import { ensureExternalOAuthResource } from "@substrate/database/external-assistants";
-import { clearMembershipSharing } from "@substrate/database/messaging";
 import * as schema from "@substrate/database/schema";
 import {
   ensureHumanActor,
@@ -141,7 +141,9 @@ export function createAuth(deps: {
     organization: { id: string };
     user: { id: string; name: string };
   }) => {
-    await publishCommitted(await clearMembershipSharing(db, input.user.id, input.organization.id));
+    await publishCommitted(
+      await processMembershipChange(db, "membership.created", input.user.id, input.organization.id),
+    );
     await ensureHumanActor(db, {
       organizationId: input.organization.id,
       userId: input.user.id,
@@ -150,8 +152,10 @@ export function createAuth(deps: {
   };
 
   const handleOrganizationLifecycle = createOrganizationLifecycle({
-    clearMembershipSharing: async (userId, organizationId) => {
-      await publishCommitted(await clearMembershipSharing(db, userId, organizationId));
+    membershipDeleted: async (userId, organizationId) => {
+      await publishCommitted(
+        await processMembershipChange(db, "membership.deleted", userId, organizationId),
+      );
     },
     publishMembershipChange,
     publishInvitationChange,
@@ -432,7 +436,12 @@ export function createAuth(deps: {
           afterRemoveMember: async (input) => {
             authMembershipChanged("member_removed", input);
             await publishCommitted(
-              await clearMembershipSharing(db, input.user.id, input.organization.id),
+              await processMembershipChange(
+                db,
+                "membership.deleted",
+                input.user.id,
+                input.organization.id,
+              ),
             );
             await publishMembershipChange(input);
           },

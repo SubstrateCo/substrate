@@ -12,7 +12,7 @@ import { acceptConnectionInvitation } from "./invitations";
 import { connectionRepository } from "./repository";
 import { connectionInvitations, organizationConnections } from "./schema";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 const scope = (userId = "alice", organizationId = f.orgA) => ({ userId, organizationId });
@@ -259,6 +259,22 @@ test("disconnecting from either side is atomic with message access", async () =>
   expect(await rejection(messages("outsider", f.orgB).listMessages(channel.id))).toBeInstanceOf(
     AccessDeniedError,
   );
+});
+
+test("a new invitation can reconnect within the same millisecond as a disconnect", async () => {
+  const connection = await connect();
+  await connections().disconnect(connection.id);
+  const invite = await connections().invite("outside@example.com");
+  await f.db
+    .update(organizationConnections)
+    .set({ disconnectedAt: sql`timestamp with time zone '2026-01-01 00:00:00.000100+00'` })
+    .where(eq(organizationConnections.id, connection.id));
+  await f.db
+    .update(connectionInvitations)
+    .set({ createdAt: sql`timestamp with time zone '2026-01-01 00:00:00.000200+00'` })
+    .where(eq(connectionInvitations.id, invite.id));
+  await acceptConnectionInvitation(f.db, scope("outsider", f.orgB), invite.id);
+  expect((await connections().list()).connections[0]!.disconnectedAt).toBeNull();
 });
 
 test("an invitation to a previously unknown email cannot bypass a later global disconnect", async () => {

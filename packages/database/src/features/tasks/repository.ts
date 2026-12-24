@@ -11,12 +11,11 @@ import {
   type PermissionLevel,
 } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
-import { recordActivities, recordActivity } from "../activity/activity";
+import { recordActivities } from "../activity/activity";
 import { applicationEvents } from "../events";
 import { createAttachmentFiles } from "../files/library/attachment-files";
 import { insertRecordAttachments } from "../files/metadata";
 import { publishFiles } from "../files/publication";
-import { notifyRecordUpdate, readAssignmentAlerts } from "../notifications/effects";
 import { prepareVariant } from "../objects/variants/records";
 import { objectVariantCatalogs } from "../objects/variants/schema";
 import { archivedProjectMessage, inArchivedProject } from "../projects/archive";
@@ -203,11 +202,11 @@ export async function createTaskInProject(
   }
   const task: TaskRow = { ...row, title, assigneeActorEntityId };
   await prepared?.save();
-  await recordActivity(
-    ctx,
-    { entityId: entity.entityId, action: "created", variantChange: prepared?.change },
-    entity,
-  );
+  await applicationEvents.emit("task.created", {
+    context: ctx,
+    after: task,
+    variantChange: prepared?.change,
+  });
   const fileIds = input.attachmentFileIds ?? [];
   if (fileIds.length) {
     await publishFiles(ctx, project, fileIds);
@@ -352,21 +351,9 @@ export async function updateTaskFields(
     })),
     [{ entityId, entityType: "task", accessEntityId: task.projectEntityId }],
   );
-  const eventOf = (action: string) => events.find((event) => event.action === action)!.id;
-  const closed =
-    updated.status !== task.status &&
-    (updated.status === "completed" || updated.status === "canceled");
-  const unassigned =
-    task.assigneeActorEntityId && updated.assigneeActorEntityId !== task.assigneeActorEntityId
-      ? task.assigneeActorEntityId
-      : null;
-  if (closed) await readAssignmentAlerts(ctx, entityId);
-  else if (unassigned) await readAssignmentAlerts(ctx, entityId, unassigned);
-  if (closed) await notifyRecordUpdate(ctx, entityId, eventOf("status_changed"));
-  if (unassigned)
-    await notifyRecordUpdate(ctx, entityId, eventOf("assignee_changed"), [unassigned]);
   await applicationEvents.emit("task.updated", {
     context: ctx,
+    activities: events,
     before: task,
     after: updated,
     changedFields: [

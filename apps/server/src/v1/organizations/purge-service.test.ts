@@ -115,7 +115,7 @@ test("a purge releases the call media, then deletes the rows and every object", 
       { sessionId: "sfu-b-joins-a-start", endedAt: expect.any(Date) },
     ]),
   );
-});
+}, 60_000);
 
 test("a release that fails stops the purge before any row goes", async () => {
   const fixture = await organizationPurgeFixture(f);

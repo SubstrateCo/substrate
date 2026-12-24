@@ -5,7 +5,7 @@ import {
   type RecordSidebarAction,
 } from "@substrate/contracts/record-sidebar";
 
-type Group = { id: string | null; name: string; itemIds: string[] };
+export type RecordSidebarGroup = { id: string | null; name: string; itemIds: string[] };
 
 /** Only the workspace list can supply visible records. Preferences may outlive access. */
 export function recordSidebarGroups(
@@ -13,8 +13,8 @@ export function recordSidebarGroups(
   sidebar: RecordSidebar = { sections: [], items: [] },
   pending: RecordSidebarAction[] = [],
 ) {
-  const ungrouped: Group = { id: null, name: "Ungrouped", itemIds: [] };
-  const groups = new Map<string | null, Group>();
+  const ungrouped: RecordSidebarGroup = { id: null, name: "Ungrouped", itemIds: [] };
+  const groups = new Map<string | null, RecordSidebarGroup>();
   for (const section of sidebar.sections) groups.set(section.id, { ...section, itemIds: [] });
   groups.set(null, ungrouped);
   const placements = new Map(sidebar.items.map((item) => [item.id, item]));
@@ -25,7 +25,7 @@ export function recordSidebarGroups(
   for (const action of pending) {
     if (action.action === "reorder") {
       const positions = new Map(action.sectionIds.map((id, index) => [id, index]));
-      const rank = (group: Group) =>
+      const rank = (group: RecordSidebarGroup) =>
         group.id === null ? Infinity : (positions.get(group.id) ?? positions.size);
       ordered.sort((a, b) => rank(a) - rank(b));
     }

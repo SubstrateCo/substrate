@@ -10,9 +10,8 @@ import {
 import { appIds } from "@substrate/contracts/apps";
 import { managedPicture } from "@substrate/contracts/files/pictures";
 import { newId } from "@substrate/contracts/ids";
-import { attentionHint, recordHint, type RecordAspect } from "@substrate/contracts/realtime";
+import { recordHint, type RecordAspect } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
-import { recordTypes, type RecordType } from "@substrate/contracts/records";
 
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
@@ -27,8 +26,8 @@ import {
 import { member } from "../../core/organizations/schema";
 import { entityCursor, type RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
-import { admitResponsibleChanges, responsibleColumns } from "../agent-work/admission/record-events";
-import { hasTaskWork, taskWorkChanged } from "../agent-work/admission/task-scope";
+import { responsibleColumns } from "../agent-work/admission/record-events";
+import { hasTaskWork } from "../agent-work/admission/task-scope";
 import { subscriptionColumns } from "../agent-work/subscriptions/events/activity-match";
 import { revalidateObjectDefinitions } from "../agent-work/subscriptions/object-bindings";
 import { applicationEvents } from "../events";
@@ -39,7 +38,6 @@ import { objectEventColumns } from "../objects/events/columns";
 import { nativeObjectDefinition } from "../objects/native";
 import { workChangeHints, workHint } from "../realtime/routing";
 import { activityActorView, joinActivityActorPerson } from "./actor-views";
-import { notifyAssignment } from "./events";
 import { entityActivity } from "./schema";
 import { and, asc, desc, eq, exists, gte, isNull, lt, or, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -58,18 +56,6 @@ type NativeActivityInput = ActivityInput & {
   variantChange?: VariantChange;
   objectOnly?: boolean;
 };
-
-/** Actions that can move a task into or out of its assignee's Focus. */
-const focusActions = new Set<string>([
-  "created",
-  "created_from_message",
-  "archived",
-  "restored",
-  "status_changed",
-  "assignee_changed",
-  "due_date_changed",
-  "project_changed",
-]);
 
 /** Records one change by the scope's actor. See `recordActivities`. */
 export async function recordActivity(
@@ -221,9 +207,7 @@ export async function recordActivities(
   for (const event of written)
     if (event.accessEntityId && !containers.has(event.entityId))
       containers.set(event.entityId, event.accessEntityId);
-  const { items: woken, delivered } = await admitResponsibleChanges(ctx, written);
-  await applicationEvents.emit("activity.recorded", { context: ctx, written, woken, delivered });
-  await taskWorkChanged(ctx, written);
+  await applicationEvents.emit("activity.recorded", { context: ctx, written });
   const statusOnlyTasks = new Map<string, boolean>();
   for (const row of rows)
     if (row.entityType === "task")
@@ -249,20 +233,6 @@ export async function recordActivities(
           named,
         ),
       );
-  }
-  // Self-edits are visible here; the person's other workspaces refresh at the backstop.
-  for (const event of written) {
-    if (event.entityType !== "task" || !focusActions.has(event.action)) continue;
-    if (event.responsibleUserId && event.responsibleActorEntityId !== ctx.scope.actorEntityId)
-      ctx.effects.hint(attentionHint(event.responsibleUserId, ctx.scope.organizationId));
-  }
-  for (const event of written) {
-    const record: RecordType = recordTypes[event.entityType];
-    if (
-      record.responsible &&
-      (event.action === "created" || event.action === record.responsible.changed)
-    )
-      await notifyAssignment(ctx, event.entityId, event.responsibleActorEntityId, event.id);
   }
   const tasks = new Set(rows.flatMap((row) => (row.entityType === "task" ? [row.entityId] : [])));
   const projects = new Map<string, string[]>();

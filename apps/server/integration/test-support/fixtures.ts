@@ -3,7 +3,6 @@ import { apiProtocol, apiProtocolHeader } from "@substrate/contracts/compatibili
 import { provisionVerifiedAccount } from "./auth";
 import { testClientHeaders } from "./client-ip";
 import { appOrigin } from "./environment";
-import { image } from "./files";
 import { Mailpit } from "./mailpit";
 import { provisionWorkspaceSession, type WorkspaceAccount } from "./organizations";
 import { expect, test as base, type APIRequestContext } from "@playwright/test";
@@ -23,15 +22,6 @@ async function activate(actor: Actor, organizationId: string) {
   expect(response.ok(), `${actor.name} activates the fixture workspace`).toBe(true);
 }
 
-async function logo(owner: Actor) {
-  const response = await owner.request.get("/api/auth/organization/get-full-organization", {
-    params: { organizationId: owner.organizationId },
-  });
-  expect(response.ok()).toBe(true);
-  const organization: { logo?: string | null } = await response.json();
-  return organization.logo ?? null;
-}
-
 async function join(owner: Actor, member: Actor, organizationId: string) {
   const invited = await owner.request.post("/api/auth/organization/invite-member", {
     headers: { origin },
@@ -49,8 +39,6 @@ async function join(owner: Actor, member: Actor, organizationId: string) {
 
 export const test = base.extend<
   {
-    /** Set with `test.use` in specs that change the owner's avatar or the shared workspace logo. */
-    restoresOwnerPictures: boolean;
     actors: Actors;
     account: Actor;
     workspace: {
@@ -58,7 +46,7 @@ export const test = base.extend<
       (owner: Actor, member: Actor): Promise<[Actor, Actor]>;
     };
   },
-  { apiURL: string; workerActors: Actors }
+  { apiURL: string }
 >({
   // The integration start script runs several API servers and lists them here; otherwise every
   // worker uses the configured base URL.
@@ -94,7 +82,8 @@ export const test = base.extend<
     }
   },
 
-  workerActors: [
+  // Keep each test's write quota and account state independent of worker scheduling.
+  actors: [
     async ({ playwright, apiURL }, use) => {
       const contexts: APIRequestContext[] = [];
       const account = async (name: string, ownsWorkspace: boolean): Promise<Actor> => {
@@ -129,44 +118,15 @@ export const test = base.extend<
         await Promise.all(contexts.map((context) => context.dispose()));
       }
     },
-    { scope: "worker", timeout: 60_000 },
+    { timeout: 60_000 },
   ],
 
-  restoresOwnerPictures: [false, { option: true }],
-
-  actors: async ({ workerActors, restoresOwnerPictures }, use) => {
-    if (!restoresOwnerPictures) return use(workerActors);
-    const { owner } = workerActors;
-    const [beforeImage, beforeLogo] = await Promise.all([image(owner), logo(owner)]);
-    const before = { image: beforeImage, logo: beforeLogo };
-    await use(workerActors);
-    const [afterImage, afterLogo] = await Promise.all([image(owner), logo(owner)]);
-    if (afterImage !== before.image) {
-      const restored = await owner.request.post("/api/auth/update-user", {
-        headers: { origin },
-        data: { image: before.image },
-      });
-      expect(restored.ok(), "The owner's avatar is restored").toBe(true);
-    }
-    if (afterLogo !== before.logo) {
-      const restored = await owner.request.post("/api/auth/organization/update", {
-        headers: { origin },
-        data: { organizationId: owner.organizationId, data: { logo: before.logo } },
-      });
-      expect(restored.ok(), "The owner's workspace logo is restored").toBe(true);
-    }
-  },
-
-  workspace: async ({ actors }, use) => {
-    // Restore each signed-in account to its worker workspace. A scoped actor from an earlier
-    // call carries the temporary workspace id, so it cannot name the one to restore.
-    const home = new Map(Object.values(actors).map((actor) => [actor.request, actor]));
-    const switched = new Set<Actor>();
+  // oxlint-disable-next-line no-empty-pattern -- Playwright requires an object pattern for fixtures.
+  workspace: async ({}, use) => {
     function create(owner: Actor): Promise<[Actor]>;
     function create(owner: Actor, member: Actor): Promise<[Actor, Actor]>;
     async function create(owner: Actor, member?: Actor): Promise<[Actor] | [Actor, Actor]> {
       const suffix = randomUUID();
-      switched.add(home.get(owner.request) ?? owner);
       const { id } = await provisionWorkspaceSession(
         owner.request,
         `Workspace ${suffix}`,
@@ -174,14 +134,9 @@ export const test = base.extend<
       );
       const scopedOwner = { ...owner, organizationId: id };
       if (!member) return [scopedOwner];
-      switched.add(home.get(member.request) ?? member);
       await join(owner, member, id);
       return [scopedOwner, { ...member, organizationId: id }];
     }
-    try {
-      await use(create);
-    } finally {
-      await Promise.all([...switched].map((actor) => activate(actor, actor.organizationId)));
-    }
+    await use(create);
   },
 });

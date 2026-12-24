@@ -19,7 +19,8 @@ import { workspaceContext } from "../../../core/session/workspace";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { contactApplicationRepository } from "../../contacts/repository";
 import { createInteraction } from "../../context/interactions/create-interaction";
-import { recordParticipantActivity } from "../../context/interactions/interaction-activity";
+import { hintInteraction } from "../../context/interactions/interaction-activity";
+import { applicationEvents } from "../../events";
 import { belongsToAnotherMember, eventAttendees } from "../ownership";
 import { eventHeader, eventHeaderOn, eventRecord, type EventRow } from "../record";
 import { calendarEvents, calendars } from "../schema";
@@ -109,17 +110,46 @@ export function recordMeetingInteractions(
         ),
       )
       .returning({ entityId: calendarEvents.entityId });
-    if (!marked || qualification.state === "skipped") return nothing();
-
-    const { people, contacts } = await outsidePeople(owner, attendees);
-    if (!people.length) return nothing();
-    const { participants, created } = await resolveContacts(owner, people, contacts);
-    if (!participants.length) return { interactionEntityIds: [], createdContactEntityIds: created };
-    return {
-      interactionEntityIds: await recordMeeting(owner, event, participants),
-      createdContactEntityIds: created,
-    };
+    if (!marked) return nothing();
+    const recorded = nothing();
+    await applicationEvents.emit("meeting.updated", {
+      context: owner,
+      before: event,
+      after: { ...event, interactionsRecordedAt: now },
+      changedFields: ["interactionsRecordedAt"],
+      attendees,
+      qualification,
+      recorded,
+    });
+    return recorded;
   });
+}
+
+export type MeetingUpdated = {
+  context: RepositoryContext;
+  before: EventRow;
+  after: EventRow;
+  changedFields: readonly ["interactionsRecordedAt"];
+  attendees: Attendee[];
+  qualification: ReturnType<typeof qualifyMeeting>;
+  /** IDs collected for the caller of recordMeetingInteractions, within this transaction. */
+  recorded: Recorded;
+};
+
+export async function recordMeetingContacts({
+  context,
+  after,
+  attendees,
+  qualification,
+  recorded,
+}: MeetingUpdated) {
+  if (qualification.state === "skipped" || qualification.state === "upcoming") return;
+  const { people, contacts } = await outsidePeople(context, attendees);
+  if (!people.length) return;
+  const { participants, created } = await resolveContacts(context, people, contacts);
+  recorded.createdContactEntityIds = created;
+  if (participants.length)
+    recorded.interactionEntityIds = await recordMeeting(context, after, participants);
 }
 
 async function ownerContext(db: DatabaseExecutor, calendar: typeof calendars.$inferSelect) {
@@ -286,6 +316,14 @@ async function recordMeeting(ctx: RepositoryContext, event: EventRow, people: Pa
   );
   const added = await writeParticipants(ctx, existing, missing);
   await recordCreatedFrom(ctx, existing.entityId, event.entityId);
-  await recordParticipantActivity(ctx, existing.entityId, added, "interaction_created");
+  if (added.length)
+    await applicationEvents.emit("interaction.updated", {
+      context: ctx,
+      interactionId: existing.entityId,
+      before: { participants: [...known] },
+      after: { participants: [...known, ...added] },
+      changedFields: ["participants"],
+    });
+  else hintInteraction(ctx, existing.entityId);
   return [];
 }

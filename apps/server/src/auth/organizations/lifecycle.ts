@@ -16,7 +16,7 @@ const createdInvitation = z.object({
 });
 
 export function createOrganizationLifecycle(deps: {
-  clearMembershipSharing(userId: string, organizationId: string): Promise<void>;
+  membershipDeleted(userId: string, organizationId: string): Promise<void>;
   publishMembershipChange(input: {
     user: { id: string };
     organization: { id: string };
@@ -43,7 +43,7 @@ export function createOrganizationLifecycle(deps: {
         return;
       const userId = input.session.user.id;
       const organizationId = body.data.organizationId;
-      await deps.clearMembershipSharing(userId, organizationId);
+      await deps.membershipDeleted(userId, organizationId);
       await deps.publishMembershipChange({
         user: { id: userId },
         organization: { id: organizationId },

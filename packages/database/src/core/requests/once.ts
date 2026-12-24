@@ -70,23 +70,32 @@ function verifyPrevious<T extends { fingerprint: string }>(
   return previous;
 }
 
+type Receipt = RequestKey & { fingerprint: string };
+const { organizationId, actorEntityId, operation, requestId, fingerprint } = idempotentRequests;
+const receiptColumns = { organizationId, actorEntityId, operation, requestId, fingerprint };
+
+function insertReceipts(db: DatabaseExecutor, batch: Receipt[]) {
+  return db
+    .insert(idempotentRequests)
+    .values(batch)
+    .onConflictDoNothing()
+    .returning(receiptColumns);
+}
+
 /** Claim receipts in input order. Only the first occurrence of a new key wins. */
 export async function claimReceipts(
   db: DatabaseExecutor,
-  receipts: (RequestKey & { fingerprint: string })[],
+  receipts: Receipt[],
+  execute: (insert: ReturnType<typeof insertReceipts>, batch: Receipt[]) => Promise<Receipt[]> = (
+    insert,
+  ) => insert,
 ) {
   const claimed = new Set<number>();
-  const { organizationId, actorEntityId, operation, requestId, fingerprint } = idempotentRequests;
-  const columns = { organizationId, actorEntityId, operation, requestId, fingerprint };
   const key = (row: RequestKey) =>
     JSON.stringify([row.organizationId, row.actorEntityId, row.operation, row.requestId]);
   for (let start = 0; start < receipts.length; start += 256) {
     const batch = receipts.slice(start, start + 256);
-    const inserted = await db
-      .insert(idempotentRequests)
-      .values(batch)
-      .onConflictDoNothing()
-      .returning(columns);
+    const inserted = await execute(insertReceipts(db, batch), batch);
     if (inserted.length === batch.length) {
       for (let i = 0; i < batch.length; i++) claimed.add(start + i);
       continue;
@@ -96,7 +105,7 @@ export async function claimReceipts(
     // A separate statement sees concurrent winners after ON CONFLICT has waited for them.
     const prior = retries.length
       ? await db
-          .select(columns)
+          .select(receiptColumns)
           .from(idempotentRequests)
           .where(or(...retries.map(keyIs)))
       : [];

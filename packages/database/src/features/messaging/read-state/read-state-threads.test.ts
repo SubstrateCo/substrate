@@ -2,7 +2,7 @@ import { commit } from "../../../core/effects";
 import { workspaceContext } from "../../../core/session/workspace";
 import { AccessDeniedError } from "../../../errors";
 import { setupDatabase } from "../../../testing/database/database";
-import { explainAnalyze, rowsVisited } from "../../../testing/plans";
+import { explainAnalyze, planNodes, rowsVisited } from "../../../testing/plans";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { notifications } from "../../notifications/schema";
@@ -126,8 +126,8 @@ test("unread replies check whether the reader follows each thread once, not once
         threadId: busy.id,
       })),
     );
-  const measure = async () => {
-    await f.db.execute(sql`analyze ${messagingMessages}`);
+  const measure = async (replyCount: number) => {
+    await f.db.execute(sql`vacuum analyze ${messagingMessages}`);
     const scope = { userId: "bob", organizationId: f.orgA };
     const recorded = recordQueries();
     const reader = createMessagingRepository(
@@ -137,18 +137,23 @@ test("unread replies check whether the reader follows each thread once, not once
     );
     const [counts, ids] = [await reader.unreadCounts(), await reader.unreadMessageIds()];
     let visited = 0;
-    for (const [index, query] of recorded.queries.entries())
-      visited += rowsVisited(
-        await explainAnalyze(query, recorded.parameters[index]!),
-        (node) => node["Relation Name"] === "messaging_messages",
-      );
-    return { counts, ids, visited };
+    let probes = 0;
+    for (const [index, query] of recorded.queries.entries()) {
+      const plan = await explainAnalyze(query, recorded.parameters[index]!);
+      for (const node of planNodes(plan))
+        if (node.Alias === "followed_in_thread") probes += node["Actual Loops"];
+      visited += rowsVisited(plan, (node) => node["Relation Name"] === "messaging_messages");
+    }
+    // Each of the two reads checks two candidate threads, regardless of reply count.
+    expect(probes).toBe(4);
+    // Allow each read one pass over replies and one per candidate, plus fixed root lookups.
+    expect(visited).toBeLessThan(6 * replyCount + 50);
+    return { counts, ids };
   };
   await replies(100);
-  const small = await measure();
+  const small = await measure(100);
   await replies(400);
-  const large = await measure();
-  console.log(JSON.stringify({ replies: { small: small.visited, large: large.visited } }));
+  const large = await measure(500);
   for (const { counts, ids } of [small, large]) {
     expect(counts).toEqual([
       {
@@ -162,8 +167,6 @@ test("unread replies check whether the reader follows each thread once, not once
     ]);
     expect(ids).toEqual([answer.id]);
   }
-  expect(large.visited).toBeLessThan(small.visited * 6);
-  expect(large.visited).toBeLessThan(20_000);
 });
 
 const follow = (conversationId: string, threadId: string, following: boolean) =>

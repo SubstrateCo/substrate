@@ -1,7 +1,8 @@
 export type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 export type { Database, Transaction } from "./core/executor";
 export { createRepositories } from "./repositories";
-export { applicationEvents } from "./features/events";
+export { applicationEvents, type ApplicationEvents } from "./features/events";
+export { processMembershipChange } from "./features/organizations/membership-events";
 export { managedMcp } from "./features/mcp-connections/repository";
 export { BillingRequiredError } from "./core/billing/access";
 export type { PermissionLevel } from "./core/repository-context";

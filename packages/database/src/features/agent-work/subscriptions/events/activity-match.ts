@@ -31,7 +31,7 @@ import { and, eq, getTableName, sql } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
 /** A written activity event, as the activity writer returns it. */
-type MatchedActivity = ObjectActivity & {
+export type MatchedActivity = ObjectActivity & {
   id: string;
   action: ActivityAction;
   changedFields: ActivityField[];

@@ -176,7 +176,10 @@ export async function acceptConnectionInvitation(
         recipientUserId: invite.recipientUserId ?? person.id,
       })
       .where(pending)
-      .returning();
+      .returning({
+        invitation: connectionInvitations,
+        createdAtExact: sql<string>`${connectionInvitations.createdAt}::text`,
+      });
     if (!accepted) throw new ValidationError("This invitation changed. Try again.");
     const [connected] = await tx
       .insert(organizationConnections)
@@ -196,13 +199,14 @@ export async function acceptConnectionInvitation(
         },
         setWhere: or(
           isNull(organizationConnections.disconnectedAt),
-          lt(organizationConnections.disconnectedAt, invite.createdAt),
+          // Keep both timestamps on the database clock and preserve microsecond precision.
+          lt(organizationConnections.disconnectedAt, sql`${accepted.createdAtExact}::timestamptz`),
         ),
       })
       .returning();
     if (!connected)
       throw new ValidationError("A new connection invitation is required after disconnecting.");
-    await connectionInvitationHints(tx, accepted, { connected: true });
+    await connectionInvitationHints(tx, accepted.invitation, { connected: true });
     return {
       status: "accepted" as const,
       organizationId: scope.organizationId,

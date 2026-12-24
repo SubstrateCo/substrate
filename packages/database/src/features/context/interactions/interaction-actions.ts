@@ -16,8 +16,8 @@ import { objectChanges } from "../../../core/objects/events";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
+import { applicationEvents } from "../../events";
 import { releaseDeletedRecords } from "../../resources/deleted-records";
-import { recordParticipantActivity } from "./interaction-activity";
 import { interactionObject } from "./objects";
 import { presentInteraction } from "./present";
 import { z } from "zod";
@@ -105,15 +105,13 @@ function updateInteractionRecord(
       );
       after = value.participants;
     }
-    const added = after.filter((id) => !before.includes(id));
-    const removed = before.filter((id) => !after.includes(id));
-    const kept = after.filter((id) => before.includes(id));
-    await recordParticipantActivity(ctx, entityId, added, "interaction_created");
-    await recordParticipantActivity(ctx, entityId, removed, "interaction_deleted");
-    if (changed.length)
-      await recordParticipantActivity(ctx, entityId, kept, "interaction_updated", {
-        changedFields: changed,
-      });
+    await applicationEvents.emit("interaction.updated", {
+      context: ctx,
+      interactionId: entityId,
+      before: { participants: before },
+      after: { participants: after },
+      changedFields: moved ? [...changed, "participants"] : changed,
+    });
     return interaction;
   });
 }
@@ -138,12 +136,11 @@ export function contextInteractionActions(context: RepositoryContext) {
       return context.transaction(async (ctx) => {
         const previous = await contactInteractionRepository(ctx).softDelete(entityId);
         await releaseDeletedRecords(ctx, [entityId]);
-        await recordParticipantActivity(
-          ctx,
-          entityId,
-          previous.participants,
-          "interaction_deleted",
-        );
+        await applicationEvents.emit("interaction.deleted", {
+          context: ctx,
+          interactionId: entityId,
+          participants: previous.participants,
+        });
         return { entityId };
       });
     },

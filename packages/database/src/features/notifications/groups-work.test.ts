@@ -41,8 +41,9 @@ test("unread and first-page all group reads stay bounded as read history grows",
     FROM numbered
   `);
 
+  // Fixture resets use DELETE. Clear earlier tests' dead index entries before measuring the plan.
   for (const table of ["notifications", "messaging_messages"])
-    await f.db.execute(sql`ANALYZE ${sql.identifier(table)}`);
+    await f.db.execute(sql`VACUUM ANALYZE ${sql.identifier(table)}`);
 
   // 1. Unread filter uses notification_unread_idx and does not scan read history.
   const unreadRecorded = recordQueries();

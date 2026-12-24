@@ -25,20 +25,15 @@ import { member, organization } from "../../core/organizations/schema";
 import { AccessDeniedError, mapPostgresError, ValidationError } from "../../errors";
 import { discardInferredReplies, discardObservations } from "../agent-work/admission/activity";
 import { endMovedLeasesEffect } from "../agent-work/host/leases/lease";
-import { refreshLimitWarnings } from "../agent-work/owner/execution-limits";
-import { cancelAgentRequests } from "../agent-work/requests/decisions";
-import { endAgentTurns, endDeletedAgentWork } from "../agent-work/turns/stop";
 import { failWork, runWorkflow, step } from "../agent-work/workflow";
+import { applicationEvents } from "../events";
 import {
   createExternalAssistantRepository,
-  endExternalConnection,
   externalAgentView,
   externalConnectionColumns,
   joinExternalConnection,
   updateExternalConnection,
 } from "../external-assistants/identity/repository";
-import { endAgentParticipations } from "../messaging/conversations/agent-memberships";
-import { deleteAgentDirectMessages } from "../messaging/conversations/direct-messages/agent-dms";
 import { agentRefreshHints } from "../realtime/routing";
 import { and, desc, eq, exists, getTableColumns, isNull, sql, type SQL } from "drizzle-orm";
 import { Effect } from "effect";
@@ -119,26 +114,23 @@ async function writeOwnAgent(
     .catch(agentSaveError);
   if (!updated) throw new AccessDeniedError();
   const { previousName, previousEnabled, previousAvatar, limitsChanged, ...row } = updated;
-  if (limitsChanged) {
-    effectsFor(db).hint({
-      audience: realtimeKeys.user(row.userId),
-      domain: "agent-work",
-      workOrganizationId: row.organizationId,
-    });
-    await refreshLimitWarnings(db, row.id);
-  }
   const shown =
     previousName !== row.name ||
     previousEnabled !== row.enabled ||
     previousAvatar !== row.avatarCode;
-  if (previousEnabled !== row.enabled && !row.deletedAt)
-    effectsFor(db).track({
-      event: row.enabled ? "agent_enabled" : "agent_disabled",
-      id: crypto.randomUUID(),
-      timestamp: new Date(),
-      userId: row.userId,
-      organizationId: row.organizationId,
-      properties: { agent_id: row.id },
+  if (!row.deletedAt)
+    await applicationEvents.emit("agent.updated", {
+      db,
+      before: { enabled: previousEnabled },
+      after: {
+        id: row.id,
+        userId: row.userId,
+        organizationId: row.organizationId,
+        kind: row.kind,
+        enabled: row.enabled,
+      },
+      enabledSupplied: values.enabled !== undefined,
+      limitsChanged,
     });
   return { row, shown };
 }
@@ -201,16 +193,16 @@ async function removeOwnAgent(tx: DatabaseExecutor, owner: AgentOwner, id: strin
     organizationId: row.organizationId,
     properties: { agent_id: row.id },
   });
-  await endDeletedAgentWork(tx, row.id);
-  // Its owner can no longer decide what it asked: nothing would receive the result.
-  await cancelAgentRequests(tx, {
-    userAgentId: row.id,
-    userId: row.userId,
-    organizationId: row.organizationId,
+  await applicationEvents.emit("agent.deleted", {
+    db: tx,
+    agent: {
+      id: row.id,
+      userId: row.userId,
+      organizationId: row.organizationId,
+      kind: row.kind,
+      enabled: row.enabled,
+    },
   });
-  await deleteAgentDirectMessages(tx, owner.userId, row.id);
-  await endAgentParticipations(tx, row.id);
-  return row;
 }
 
 /**
@@ -516,16 +508,13 @@ export function createAgentRepository(
       if (forExternal && kind !== "external")
         throw new ValidationError("Only an external agent has an account label.");
       if (kind === "external") await updateExternalConnection(db, input.id, input);
-      else if (input.enabled === false) await endAgentTurns(db, input.id);
-      else if (input.enabled) effectsFor(db).routinesChanged();
       await changed(db, shown);
       return read(db, input.id);
     },
     /** Removes an agent of either kind; an external agent's connection ends with it. */
     async deleteAgent(id: string): Promise<null> {
       return db.transaction(async (tx) => {
-        const row = await removeOwnAgent(tx, anyOwner, id);
-        if (row.kind === "external") await endExternalConnection(tx, row);
+        await removeOwnAgent(tx, anyOwner, id);
         await changed(tx);
         return null;
       });
