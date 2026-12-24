@@ -93,6 +93,7 @@ function fixture() {
     oauth: gateway,
   });
   const app = createClientApp({
+    ready: async () => true,
     rateLimiter: allowRateLimiter,
     auth,
     services: {
