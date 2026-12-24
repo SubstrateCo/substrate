@@ -240,6 +240,9 @@ test("empty workspaces provision catalog columns only when a new binding is crea
     owner: "workspace",
     definition: choices,
   });
+  await f.db.execute(
+    sql`ALTER TABLE ${schema}.tasks DROP COLUMN ${sql.identifier(fieldColumnName(choices.id))}`,
+  );
   expect((await rejection(copyWorkspaceTables(f.db, f.orgA))).message).toContain(
     fieldColumnName(choices.id),
   );
@@ -302,6 +305,11 @@ test("a timestamp that would lose precision stays in the source", async () => {
 test("reject wrong field types before copying, roll back new columns, then retry after repair", async () => {
   await seed();
   const name = sql.identifier(fieldColumnName(choices.id));
+  // Simulate pre-trigger catalog rows with missing or incompatible physical columns.
+  await f.db.execute(
+    sql`ALTER TABLE ${schema}.projects DROP COLUMN ${sql.identifier(fieldColumnName(stamp.id))}`,
+  );
+  await f.db.execute(sql`ALTER TABLE ${schema}.tasks DROP COLUMN ${name}`);
   await f.db.execute(sql`ALTER TABLE ${schema}.tasks ADD COLUMN ${name} uuid[]`);
   expect((await rejection(copyWorkspaceTables(f.db, f.orgA))).message).toBe(
     `Unexpected workspace task column: ${fieldColumnName(choices.id)}`,

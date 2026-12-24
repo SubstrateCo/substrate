@@ -1,14 +1,66 @@
 import { columnDefinition } from "@substrate/contracts/objects/fields";
 
+import { fieldColumnName, workspaceSchemaName } from "../../../core/objects/storage/names";
 import { RepositoryContext } from "../../../core/repository-context";
 import { measureDatabaseWork } from "../../../measurement";
 import { setupDatabase } from "../../../testing/database/database";
+import { rejection } from "../../../testing/rejection";
 import { loadExtensionSchemas, provisionExtensionFields, readExtensionSchema } from "./catalog";
 import { expect, test } from "bun:test";
+import { sql } from "drizzle-orm";
 
 const f = setupDatabase();
 const ctx = (organizationId = f.orgA, actorEntityId = f.alice) =>
   new RepositoryContext(f.db, { organizationId, actorEntityId, userId: "alice" });
+
+test("restricted catalog creates and refreshes typed columns for all workspace roots", async () => {
+  const role = sql.identifier(`catalog_${crypto.randomUUID()}`);
+  const ns = workspaceSchemaName({ organizationId: f.orgA });
+  const rollback = new Error("discard test role");
+  const result = await rejection(
+    f.db.transaction(async (tx) => {
+      await tx.execute(sql`CREATE ROLE ${role} NOLOGIN`);
+      await tx.execute(sql`GRANT SELECT ON public.actors, public.entities, public.member,
+      public.user_agents, public.organization_apps, public.workspace_schemas TO ${role}`);
+      await tx.execute(sql`GRANT SELECT, INSERT, UPDATE (revision, write_revision)
+      ON public.object_extension_schemas TO ${role}`);
+      await tx.execute(sql`GRANT SELECT, INSERT, UPDATE (definition)
+      ON public.object_extension_fields TO ${role}`);
+      await tx.execute(sql`GRANT EXECUTE ON FUNCTION public.workspace_runtime_role() TO ${role}`);
+      await tx.execute(sql`SELECT public.grant_workspace_runtime(${f.orgA})`);
+      await tx.execute(sql`SET LOCAL ROLE ${role}`);
+      const admin = new RepositoryContext(tx, ctx().scope);
+      for (const [objectKey, table] of [
+        ["project", "projects"],
+        ["task", "tasks"],
+        ["contact", "contacts"],
+        ["company", "companies"],
+        ["contact_interaction", "contact_interactions"],
+      ] as const) {
+        const field = columnDefinition.parse({
+          id: crypto.randomUUID(),
+          name: "Due",
+          type: "date",
+        });
+        const input = { objectKey, owner: "workspace", expectedSchemaVersion: 0, fields: [field] };
+        await provisionExtensionFields(admin, input);
+        const updated = await provisionExtensionFields(admin, {
+          ...input,
+          expectedSchemaVersion: 1,
+          fields: [{ ...field, name: "Updated" }],
+        });
+        expect(updated.revision).toBe(2);
+        expect(updated.fields[0]?.definition.name).toBe("Updated");
+        const columns =
+          await tx.execute(sql`SELECT table_name, data_type FROM information_schema.columns
+        WHERE table_schema = ${ns} AND column_name = ${fieldColumnName(field.id)}`);
+        expect([...columns]).toEqual([{ table_name: table, data_type: "date" }]);
+      }
+      throw rollback;
+    }),
+  );
+  expect(result).toBe(rollback);
+});
 
 test("batched catalog keeps field order, organization and empty revisions in one statement", async () => {
   const fields = [

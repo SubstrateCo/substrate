@@ -17,7 +17,7 @@ import {
   objectExtensionSchemas,
 } from "../../../core/objects/extensions/schema";
 import type { ExtensionColumn } from "../../../core/objects/extensions/types";
-import { applyWorkspaceFields } from "../../../core/objects/storage/migrations/apply";
+import { withWorkspaceDdlTimeouts } from "../../../core/objects/storage/migrations/apply";
 import { isWorkspaceObject } from "../../../core/objects/storage/migrations/plan";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
@@ -245,36 +245,37 @@ function provisionFields(
         .where(schemaScope(tx, input.objectKey));
     }
     const savedIds = new Set(schema.fields.map((field) => field.definition.id));
+    const addsColumns =
+      isWorkspaceObject(input.objectKey) &&
+      fields.some((field) => field.type !== "record" && !savedIds.has(field.id));
     for (const field of fields) savedIds.add(field.id);
     if (savedIds.size > 50)
       throw new ValidationError("An object may have at most 50 extension fields.");
     const rebound = await prepareExtensionReferenceRefresh(tx, schema, fields);
-    if (isWorkspaceObject(input.objectKey)) {
-      const existing = new Set(schema.fields.map(({ definition }) => definition.id));
-      const added = fields.filter((field) => field.type !== "record" && !existing.has(field.id));
-      if (added.length)
-        await applyWorkspaceFields(tx.db, tx.scope.organizationId, input.objectKey, added);
+    if (fields.length) {
+      const write = () =>
+        tx.db
+          .insert(objectExtensionFields)
+          .values(
+            fields.map((definition) => ({
+              organizationId: tx.scope.organizationId,
+              objectKey: input.objectKey,
+              fieldId: definition.id,
+              owner: input.owner,
+              definition,
+            })),
+          )
+          .onConflictDoUpdate({
+            target: [
+              objectExtensionFields.organizationId,
+              objectExtensionFields.objectKey,
+              objectExtensionFields.fieldId,
+            ],
+            set: { definition: sql`excluded.definition` },
+          });
+      if (addsColumns) await withWorkspaceDdlTimeouts(tx.db, write);
+      else await write();
     }
-    if (fields.length)
-      await tx.db
-        .insert(objectExtensionFields)
-        .values(
-          fields.map((definition) => ({
-            organizationId: tx.scope.organizationId,
-            objectKey: input.objectKey,
-            fieldId: definition.id,
-            owner: input.owner,
-            definition,
-          })),
-        )
-        .onConflictDoUpdate({
-          target: [
-            objectExtensionFields.organizationId,
-            objectExtensionFields.objectKey,
-            objectExtensionFields.fieldId,
-          ],
-          set: { definition: sql`excluded.definition` },
-        });
     if (rebound.length) await tx.db.insert(objectExtensionReferences).values(rebound);
     return readExtensionSchema(tx, input.objectKey);
   });
