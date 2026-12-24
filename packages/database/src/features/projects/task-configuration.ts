@@ -194,6 +194,8 @@ async function provisionFields(
       throw new ValidationError("This field belongs to another project.");
   }
   const allowed = new Set(input.fields.map((field) => field.id));
+  if (scopedFields(schema, previous).some((field) => !allowed.has(field.id)))
+    throw new ValidationError("Removing saved task fields is not supported.");
   const scoped = new Set(
     previous.variants.flatMap((variant) => variant.fields.map((field) => field.fieldId)),
   );

@@ -43,8 +43,6 @@ export function ProjectLabelSettings({ project }: { project: Project }) {
         action: "updateProject",
         organizationId,
         projectEntityId: project.entityId,
-        name: project.name,
-        description: project.description,
         taskLabelChanges,
       },
       { onSuccess: close },
@@ -114,11 +112,15 @@ export function ProjectLabelSettings({ project }: { project: Project }) {
           label={editing === "new" ? undefined : editing}
           labels={project.taskLabels}
           {...dialog}
-          onSave={(value) =>
-            saveChanges(
-              editing === "new" ? { add: [value] } : { update: [{ id: editing.id, ...value }] },
-            )
-          }
+          onSave={(value) => {
+            if (editing === "new") return saveChanges({ add: [value] });
+            const changes = {
+              ...(value.name !== editing.name && { name: value.name }),
+              ...(value.color !== editing.color && { color: value.color }),
+            };
+            if (!Object.keys(changes).length) return close();
+            saveChanges({ update: [{ id: editing.id, ...changes }] });
+          }}
         />
       )}
       {removing && (
