@@ -736,6 +736,27 @@
       "when": 1798140186938,
       "tag": "0103_field_availability",
       "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1798140186939,
+      "tag": "0104_workspace_entity_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1798141544232,
+      "tag": "0105_workspace_contacts",
+      "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1798141792985,
+      "tag": "0106_project_audience",
+      "breakpoints": true
     }
   ]
 }

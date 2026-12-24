@@ -89,6 +89,7 @@ function joinedEntityColumns(tableAlias: string) {
     entityId: sql.raw(`${tableAlias}.entity_id`),
     entityType: sql.raw(`${tableAlias}.entity_type`),
     deletedAt: sql.raw(`${tableAlias}.deleted_at`),
+    workspaceLevel: sql.raw(`${tableAlias}.workspace_level`),
   };
 }
 

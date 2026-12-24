@@ -3,6 +3,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { session, user } from "../../core/authentication/schema";
 import { organizationBilling } from "../../core/billing/schema";
+import { workspaceSchemaName } from "../../core/objects/storage/names";
 import { organizationStorage, storageCandidates } from "../../core/storage/schema";
 import { measureDatabaseWork } from "../../measurement";
 import { setupDatabase } from "../../testing/database/database";
@@ -15,6 +16,8 @@ import { expect, test } from "bun:test";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 
 const f = setupDatabase();
+const a = workspaceSchemaName({ organizationId: f.orgA });
+const b = workspaceSchemaName({ organizationId: f.orgB });
 /**
  * Hints may name the purged organization until the relay prunes them. Storage candidates record
  * the objects left to delete; the test checks them below.
@@ -30,8 +33,8 @@ test("purging scoped variant catalogs removes their records and keeps another wo
     [task, "task", project],
   ] as const)
     await f.db.execute(sql`INSERT INTO entities
-      (organization_id, entity_id, entity_type, access_entity_id)
-      VALUES (${f.orgA}, ${id}, ${type}, ${container})`);
+      (organization_id, entity_id, entity_type, access_entity_id, workspace_level)
+      VALUES (${f.orgA}, ${id}, ${type}, ${container}, ${type === "project" ? "edit" : null})`);
   for (const [objectKey, scopeId, entityId] of [["task", project, task]] as const) {
     await f.db.execute(sql`INSERT INTO ${objectVariantCatalogs}
       (organization_id, object_key, scope_id, catalog)
@@ -63,16 +66,17 @@ test("purging scoped variant catalogs removes their records and keeps another wo
 
 /** Every row of every table, as JSON text, so a table added later is covered without a change. */
 async function allRows() {
-  const tables = await f.db.execute<{ name: string }>(
-    sql`SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`,
+  const tables = await f.db.execute<{ namespace: string; name: string }>(
+    sql`SELECT schemaname AS namespace, tablename AS name FROM pg_tables
+      WHERE schemaname IN ('public', ${a}, ${b}) ORDER BY schemaname, tablename`,
   );
   const rows = new Map<string, string[]>();
-  for (const { name } of tables)
+  for (const { namespace, name } of tables)
     rows.set(
-      name,
+      namespace === "public" ? name : `${namespace}.${name}`,
       (
         await f.db.execute<{ row: string }>(
-          sql`SELECT row_to_json(t)::text AS row FROM ${sql.identifier(name)} t`,
+          sql`SELECT row_to_json(t)::text AS row FROM ${sql.identifier(namespace)}.${sql.identifier(name)} t`,
         )
       ).map((row) => row.row),
     );
@@ -82,10 +86,11 @@ async function allRows() {
 /** The column of each table whose primary key is a single uuid. */
 async function uuidKeys() {
   const keys = await f.db.execute<{ table: string; key: string }>(sql`
-    SELECT c.relname AS table, a.attname AS key
+    SELECT CASE WHEN n.nspname = 'public' THEN c.relname::text
+      ELSE n.nspname || '.' || c.relname END AS table, a.attname AS key
     FROM pg_index i
     JOIN pg_class c ON c.oid = i.indrelid
-    JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
+    JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname IN ('public', ${a}, ${b})
     JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = i.indkey[0]
     WHERE i.indisprimary AND i.indnatts = 1 AND a.atttypid = 'uuid'::regtype`);
   return new Map(keys.map((row) => [row.table, row.key]));
@@ -138,10 +143,11 @@ function select(rows: Map<string, string[]>, keep: (table: string, row: string) 
 /** Tables with a column that holds an organization id. */
 async function organizationTables() {
   const rows = await f.db.execute<{ table: string }>(sql`
-    SELECT DISTINCT c.table_name AS table FROM information_schema.columns c
+    SELECT DISTINCT CASE WHEN c.table_schema = 'public' THEN c.table_name::text
+      ELSE c.table_schema || '.' || c.table_name END AS table FROM information_schema.columns c
     JOIN information_schema.tables t
       ON t.table_schema = c.table_schema AND t.table_name = c.table_name
-    WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
+    WHERE c.table_schema IN ('public', ${a}) AND t.table_type = 'BASE TABLE'
       AND c.column_name LIKE '%organization\_id'
     ORDER BY 1`);
   return rows.map((row) => row.table);
@@ -158,6 +164,7 @@ async function purgeScenario() {
   const names = naming(f.orgA, ids);
   const kept = select(before, (_, row) => !names(row));
   async function expectPurged() {
+    expect(await f.db.execute(sql`SELECT FROM pg_namespace WHERE nspname = ${a}`)).toHaveLength(0);
     const after = await allRows();
     // A kept row may have named A in a column the purge cleared, such as who settled a thread,
     // so its own key does not count.

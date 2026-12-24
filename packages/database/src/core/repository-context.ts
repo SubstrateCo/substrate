@@ -14,7 +14,8 @@ import { rootEntityValues } from "./entities/identity";
 import { entities } from "./entities/schema";
 import type { DatabaseExecutor } from "./executor";
 import { entityAppsEnabled } from "./permissions/app-visibility";
-import { entityGrants, permissionLevel } from "./permissions/schema";
+import { permissionLevel } from "./permissions/level";
+import { entityGrants } from "./permissions/schema";
 import {
   activeScopeActorCondition,
   entityAccessLevel,
@@ -194,7 +195,7 @@ export class RepositoryContext {
           entityType: container.entityType,
           archivedAt: container.archivedAt,
         },
-        level: inlineContainerAccessLevel(this.scope, container.entityType, grant.level),
+        level: inlineContainerAccessLevel(this.scope, container, grant.level),
         appsEnabled: sql<boolean>`${entityAppsEnabled(this.scope.organizationId, entities.entityType)}`,
         accessVersion: container.accessVersion,
       })
@@ -365,7 +366,10 @@ export class RepositoryContext {
     );
   }
 
-  async createEntity(entityType: EntityType, header: EntityHeader = {}) {
+  async createEntity(
+    entityType: EntityType,
+    header: EntityHeader & { workspaceLevel?: typeof entities.$inferSelect.workspaceLevel } = {},
+  ) {
     this.writeEffects();
     await requireAppsEnabled(this, requiredAppsForEntityType(entityType));
     await this.requireActiveActor();
@@ -373,6 +377,7 @@ export class RepositoryContext {
       .insert(entities)
       .values({
         ...rootEntityValues(this.scope.organizationId, entityType),
+        workspaceLevel: header.workspaceLevel,
         ...this.headerValues(header),
       })
       .returning();
