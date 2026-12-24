@@ -1,0 +1,1 @@
+ALTER TABLE "object_extension_schemas" ADD COLUMN "retired_field_ids" text[] DEFAULT '{}' NOT NULL;
