@@ -19,8 +19,11 @@ export async function applyWorkspaceFields(
   const [previous] = await db.execute<{ lock: string; statement: string }>(sql`
     SELECT current_setting('lock_timeout') AS lock, current_setting('statement_timeout') AS statement
   `);
+  // pg_settings reports both limits in milliseconds. Zero disables the caller's limit.
   await db.execute(sql`
-    SELECT set_config('lock_timeout', '1s', true), set_config('statement_timeout', '5s', true)
+    SELECT set_config(name, least(nullif(setting::integer, 0), cap.ms)::text, true)
+    FROM pg_catalog.pg_settings
+    JOIN (VALUES ('lock_timeout', 1000), ('statement_timeout', 5000)) AS cap(name, ms) USING (name)
   `);
   await db.execute(statement);
   await db.execute(sql`
