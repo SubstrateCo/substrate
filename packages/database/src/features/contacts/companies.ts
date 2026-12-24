@@ -2,6 +2,7 @@ import { companyFields } from "@substrate/contracts/contacts/input";
 import { recordHint } from "@substrate/contracts/realtime";
 import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
+import { requireActiveFields } from "../../core/contacts/availability";
 import { companies, contactAffiliations } from "../../core/contacts/companies.schema";
 import { parseInput } from "../../core/contacts/inputs";
 import { companyObject, companyProjections, contactProjections } from "../../core/contacts/objects";
@@ -77,6 +78,11 @@ export function companiesRepository(context: RepositoryContext) {
       const value = { ...parsed, ...normalizeObjectPatch(definition, parsed) };
       if (input.requestId !== undefined) parseInput(z.uuid(), input.requestId);
       return context.transaction(async (ctx) => {
+        await requireActiveFields(ctx, "company", {
+          website: input.website,
+          domain: input.domain,
+          summary: input.summary,
+        });
         const fingerprint = requestFingerprint(value);
         const previous = input.requestId
           ? await previousRequest(ctx, "company", input.requestId, fingerprint)
@@ -121,6 +127,7 @@ export function companiesRepository(context: RepositoryContext) {
       return context.transaction(async (ctx) => {
         const access = await ctx.requireAccess(id, "edit", { type: "company" });
         requireUnarchived(access.entity, "Restore the company first.");
+        await requireActiveFields(ctx, "company", value);
         const previous = await readAuthorizedCompany(ctx, access);
         const before = readObjectValues(definition, previous);
         const plan = prepareObjectPatch(definition, before, value);

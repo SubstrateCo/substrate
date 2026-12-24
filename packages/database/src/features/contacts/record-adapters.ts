@@ -1,3 +1,4 @@
+import { fieldActive } from "../../core/contacts/availability";
 import { companies, contactAffiliations } from "../../core/contacts/companies.schema";
 import {
   contactInteractions,
@@ -37,7 +38,8 @@ export const contactRecordAdapters = {
         WHERE ${contacts.organizationId} = ${organizationId}
           AND ${contacts.entityId} = ${entityId}
           AND (${containsText(sql`coalesce(${contacts.nickname}, '')`, text)}
-            OR ${matchesWords(searchDocument(sql`coalesce(${contacts.notes}, '')`), words)}))
+            OR (${fieldActive(organizationId, "contact", "notes")}
+              AND ${matchesWords(searchDocument(sql`coalesce(${contacts.notes}, '')`), words)})))
         OR EXISTS (SELECT 1 FROM ${contactIdentifiers}
           WHERE ${contactIdentifiers.organizationId} = ${organizationId}
             AND ${contactIdentifiers.contactEntityId} = ${entityId}
@@ -59,9 +61,12 @@ export const contactRecordAdapters = {
       sql`EXISTS (SELECT 1 FROM ${companies}
         WHERE ${companies.organizationId} = ${organizationId}
           AND ${companies.entityId} = ${entityId}
-          AND (${containsText(sql`coalesce(${companies.domain}, '')`, text)}
-            OR ${containsText(sql`coalesce(${companies.website}, '')`, text)}
-            OR ${matchesWords(searchDocument(companies.summary), words)}))`,
+          AND ((${fieldActive(organizationId, "company", "domain")}
+              AND ${containsText(sql`coalesce(${companies.domain}, '')`, text)})
+            OR (${fieldActive(organizationId, "company", "website")}
+              AND ${containsText(sql`coalesce(${companies.website}, '')`, text)})
+            OR (${fieldActive(organizationId, "company", "summary")}
+              AND ${matchesWords(searchDocument(companies.summary), words)})))`,
   },
   contact_interaction: {
     structure: [
