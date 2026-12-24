@@ -193,7 +193,7 @@ describe("projects and tasks", () => {
           .where(eq(tasks.entityId, task.entityId))
           .execute(),
       ),
-    ).toMatchObject({ cause: { code: "23503" } });
+    ).toMatchObject({ cause: { code: "23514" } });
   });
 
   test("creation rolls back with its caller and invalid references cannot be stored", async () => {

@@ -132,7 +132,7 @@ test("project references enforce entity type and organization alignment", async 
         .where(eq(projects.entityId, project.entityId))
         .execute(),
     ),
-  ).toMatchObject({ cause: { code: "23503" } });
+  ).toMatchObject({ cause: { code: "23514" } });
   await f
     .forActor(f.alice)
     .permissions.revoke({ entityId: project.entityId, actorEntityId: f.bob });

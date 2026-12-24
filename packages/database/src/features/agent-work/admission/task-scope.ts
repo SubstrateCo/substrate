@@ -180,7 +180,7 @@ export function currentTaskScope(sessionId: SQLWrapper) {
             on bh.organization_id = l.organization_id and bh.entity_id = l.source_entity_id
           where l.organization_id = s.organization_id and l.target_entity_id = h.entity_id
             and l.relation_type = 'blocks' and bh.deleted_at is null
-            and public.workspace_task_status(l.organization_id, l.source_entity_id) not in ('completed','canceled')
+            and (public.workspace_task_status(l.organization_id, l.source_entity_id) in ('completed','canceled')) is not true
         )
     )
   )`;
