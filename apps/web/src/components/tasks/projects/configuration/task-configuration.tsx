@@ -17,6 +17,7 @@ import { ResourceBoundary } from "@/components/feedback/states/resource-boundary
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { PageBody } from "@/components/layout/page-layout";
 import { SettingsFooter } from "@/components/layout/settings";
+import { ProjectFieldSettings } from "@/components/objects/field-settings";
 import { Button } from "@/components/ui/button";
 import { resourceState } from "@/lib/resource-state";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
@@ -39,7 +40,9 @@ export function TaskConfiguration({
   const query = useTaskConfiguration(organizationId, projectEntityId);
   const organization = useQuery(currentOrganizationQueryOptions(organizationId));
   const canManageFields =
-    !organization.error && organizationSettingsAccess(organization.data?.role).allowed;
+    !organization.error &&
+    organization.data?.id === organizationId &&
+    organizationSettingsAccess(organization.data.role).allowed;
   return (
     <ResourceBoundary
       state={resourceState(query)}
@@ -52,7 +55,7 @@ export function TaskConfiguration({
           organizationId={organizationId}
           projectEntityId={projectEntityId}
           section={section}
-          canManageFields={canManageFields}
+          canManageFields={canManageFields && !query.error}
           onRefresh={() => void query.refetch()}
         />
       )}
@@ -188,6 +191,13 @@ function ConfigurationEditor({
                 savedValue={latest}
                 onChange={onChange}
                 canManageFields={canManageFields}
+              />
+            )}
+            {section === "fields" && canManageFields && latest.canEdit && (
+              <ProjectFieldSettings
+                projectEntityId={projectEntityId}
+                dirty={dirty}
+                disabled={save.isPending || fields.status !== "ready"}
               />
             )}
             {section === "layouts" && <TaskLayouts value={value} onChange={onChange} />}
