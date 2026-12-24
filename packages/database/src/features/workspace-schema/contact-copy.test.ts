@@ -25,6 +25,7 @@ import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { copyWorkspaceContacts } from "./contact-copy";
 import type { ContactKey } from "./contact-copy-schema";
+import { provisionWorkspaceTables } from "./provision";
 import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
@@ -288,7 +289,11 @@ test("an empty workspace can provision a retired field once but a retry cannot r
     owner: "workspace",
   });
   await f.db.execute(sql`DELETE FROM public.workspace_schemas WHERE organization_id = ${org}`);
+  await provisionWorkspaceTables(f.db, org);
   await copyWorkspaceContacts(f.db, org);
+  const [binding] = await f.db.execute(sql`SELECT contacts_provisioned FROM public.workspace_schemas
+    WHERE organization_id = ${org}`);
+  expect(binding?.contacts_provisioned).toBe(true);
   const column = fieldColumnName(tags.id);
   await f.db.execute(sql`ALTER TABLE ${local}.contacts DROP COLUMN ${sql.identifier(column)}`);
   const error = await rejection(copyWorkspaceContacts(f.db, org));
