@@ -33,12 +33,12 @@ import { taskObject, taskProjection } from "./object";
 import { assignedTasks } from "./queries/attention";
 import { queryTasks } from "./queries/queries";
 import { taskHeader, taskHeaderOn, type TaskRow } from "./record";
-import { tasks } from "./tasks.schema";
+import { workspaceTasks } from "./tasks.schema";
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
 
 const hasVariantCatalog = (
   organizationId: string,
-  projectId: string | typeof tasks.projectEntityId,
+  projectId: string | ReturnType<typeof workspaceTasks>["projectEntityId"],
 ) =>
   sql<boolean>`EXISTS (SELECT 1 FROM ${objectVariantCatalogs}
       WHERE ${objectVariantCatalogs.organizationId} = ${organizationId}
@@ -71,6 +71,7 @@ async function readTask(
   level: PermissionLevel,
   variantProbe = false,
 ) {
+  const tasks = workspaceTasks(context.scope.organizationId);
   const { db, scope } = context;
   const [row] = await db
     .select({
@@ -82,7 +83,7 @@ async function readTask(
         : sql<boolean>`false`,
     })
     .from(tasks)
-    .innerJoin(taskHeader, taskHeaderOn)
+    .innerJoin(taskHeader, taskHeaderOn(tasks))
     .where(
       and(
         eq(tasks.organizationId, scope.organizationId),
@@ -126,6 +127,7 @@ export async function createTaskInProject(
   project: AuthorizedAccess<"edit">,
   input: CreateTaskInput,
 ): Promise<TaskRow> {
+  const tasks = workspaceTasks(ctx.scope.organizationId);
   if (project.entity.entityType !== "project" || project.entity.entityId !== input.projectEntityId)
     throw new AccessDeniedError();
   requireOpenAccess(project, archivedProjectMessage);
@@ -230,6 +232,7 @@ export async function updateTaskFields(
   { task, hasVariantCatalog: configured }: TaskWriteProbe,
   input: Partial<TaskFields>,
 ): Promise<Authorized<TaskRow, "edit">> {
+  const tasks = workspaceTasks(ctx.scope.organizationId);
   const { scope, db: tx } = ctx;
   const entityId = task.entityId;
   if (configured === false && input.variant) {
@@ -366,6 +369,7 @@ export async function updateTaskFields(
 }
 
 export function taskRepository(context: RepositoryContext) {
+  const tasks = workspaceTasks(context.scope.organizationId);
   const { db, scope } = context;
   const taskWhere = (id: string) =>
     and(eq(tasks.organizationId, scope.organizationId), eq(tasks.entityId, id));

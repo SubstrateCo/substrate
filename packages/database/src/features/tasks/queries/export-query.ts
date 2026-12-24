@@ -7,7 +7,7 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import { liveProjectTasks } from "../access";
 import { taskProjection } from "../object";
 import type { TaskRow } from "../record";
-import { tasks } from "../tasks.schema";
+import { workspaceTasks } from "../tasks.schema";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -29,6 +29,7 @@ export interface TaskExportRow {
 }
 
 export function firstTaskExportPage(ctx: RepositoryContext, projectEntityId: string) {
+  const tasks = workspaceTasks(ctx.scope.organizationId);
   const assignee = alias(actors, "export_assignee");
   const fields = taskProjection(ctx.scope.organizationId, entities);
   const page = joinActorAccount(
@@ -64,7 +65,7 @@ export function firstTaskExportPage(ctx: RepositoryContext, projectEntityId: str
       .$dynamic(),
     assignee,
   )
-    .where(liveProjectTasks(ctx.scope, projectEntityId))
+    .where(liveProjectTasks(tasks, ctx.scope, projectEntityId))
     .orderBy(asc(tasks.entityId))
     .limit(100)
     .as("export_page");

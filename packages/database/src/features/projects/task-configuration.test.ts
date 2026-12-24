@@ -9,7 +9,7 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../errors"
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { objectVariantCatalogs, objectVariantRecords } from "../objects/variants/schema";
-import { projects } from "./schema";
+import { workspaceProjects } from "./schema";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -40,7 +40,7 @@ test("new projects have implicit Standard without catalogs, backfills, or writes
   expect(configuration).toEqual({ ...standardTaskConfiguration(id), canEdit: true });
   expect(await f.db.select().from(objectVariantCatalogs)).toHaveLength(0);
   expect(await f.db.select().from(objectVariantRecords)).toHaveLength(0);
-  expect((await f.db.select().from(projects))[0]?.taskConfiguration).toBeNull();
+  expect((await f.db.select().from(workspaceProjects(f.orgA)))[0]?.taskConfiguration).toBeNull();
 });
 
 test("project UUID case does not change configuration identity, field ownership, or access", async () => {

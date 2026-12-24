@@ -12,7 +12,7 @@ import { workHint } from "../../realtime/routing";
 import { archivedTaskMessage, liveTask } from "../access";
 import { nativeTaskSelection, releaseNativeTaskVariants } from "../configuration";
 import { taskHeader, taskHeaderOn } from "../record";
-import { tasks } from "../tasks.schema";
+import { workspaceTasks } from "../tasks.schema";
 import { and, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 
 async function taskSubtree(
@@ -21,6 +21,7 @@ async function taskSubtree(
   taskId: string,
   checkVariants = false,
 ) {
+  const tasks = workspaceTasks(ctx.scope.organizationId);
   return ctx.db.execute<{ entityId: string; hasVariant: boolean }>(sql`
     WITH RECURSIVE subtree AS (
       SELECT entity_id FROM ${tasks}
@@ -51,6 +52,7 @@ async function taskSubtree(
 }
 
 export function taskLifecycle(context: RepositoryContext) {
+  const tasks = workspaceTasks(context.scope.organizationId);
   const { scope } = context;
   async function requireTask(ctx: RepositoryContext, taskId: string, projectId: string) {
     const [task] = await ctx.db
@@ -64,7 +66,7 @@ export function taskLifecycle(context: RepositoryContext) {
           eq(tasks.organizationId, scope.organizationId),
           eq(tasks.entityId, taskId),
           eq(tasks.projectEntityId, projectId),
-          liveTask(),
+          liveTask(tasks),
         ),
       );
     if (!task) throw new AccessDeniedError();
@@ -168,7 +170,7 @@ export function taskLifecycle(context: RepositoryContext) {
                 eq(tasks.organizationId, scope.organizationId),
                 eq(tasks.entityId, parentTaskId),
                 eq(tasks.projectEntityId, destinationProjectId),
-                liveTask(),
+                liveTask(tasks),
               ),
             );
           if (!parent) throw new ValidationError("Select a parent in the destination project.");
@@ -179,12 +181,12 @@ export function taskLifecycle(context: RepositoryContext) {
           const live = await tx
             .select({ assignee: taskHeader.responsibleActorEntityId })
             .from(tasks)
-            .innerJoin(taskHeader, taskHeaderOn)
+            .innerJoin(taskHeader, taskHeaderOn(tasks))
             .where(
               and(
                 eq(tasks.organizationId, scope.organizationId),
                 inArray(tasks.entityId, ids),
-                liveTask(),
+                liveTask(tasks),
               ),
             );
           await requireMovingAssignees(

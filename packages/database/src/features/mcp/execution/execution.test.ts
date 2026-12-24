@@ -4,7 +4,7 @@ import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 import { organizationApps } from "../../../core/apps/schema";
 import { requestFingerprint } from "../../../core/requests/once";
 import { AccessDeniedError, AppDisabledError } from "../../../errors";
-import { tasks, messagingConversations, messagingMessages } from "../../../schema";
+import { workspaceTasks, messagingConversations, messagingMessages } from "../../../schema";
 import { idempotentRequests } from "../../../schema";
 import { executionFixture } from "../../../testing/agent-work/execution";
 import { setupDatabase } from "../../../testing/database/database";
@@ -124,7 +124,7 @@ test("concurrent identical MCP requests commit one task and one receipt", async 
     executeCommittedTool(f.db, identity, "create_tasks", input, turn),
   ]);
   expect(results[0]!.result.output).toEqual(results[1]!.result.output);
-  expect(await f.db.select().from(tasks)).toHaveLength(1);
+  expect(await f.db.select().from(workspaceTasks(f.orgA))).toHaveLength(1);
   const receipts = await f.db.select().from(idempotentRequests);
   expect(receipts).toHaveLength(1);
   expect(receipts[0]).toMatchObject({
@@ -144,7 +144,7 @@ test("cached tool output must still pass its output schema", async () => {
   expect(
     await rejection(executeCommittedTool(f.db, identity, "create_tasks", input, turn)),
   ).toBeInstanceOf(Error);
-  expect(await f.db.select().from(tasks)).toHaveLength(1);
+  expect(await f.db.select().from(workspaceTasks(f.orgA))).toHaveLength(1);
 });
 
 test("get_me returns the agent, its owner's actor and the organization", async () => {

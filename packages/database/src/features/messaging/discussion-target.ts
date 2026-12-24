@@ -5,7 +5,7 @@ import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { messageEntityReferences } from "../context/schema";
 import type { ReadMessage } from "../context/source";
-import { tasks } from "../tasks/tasks.schema";
+import { workspaceTasks } from "../tasks/tasks.schema";
 import { requireMessage, visibleConversationIds } from "./access";
 import { requireActiveChannel } from "./channel-record";
 import { messagingMessages } from "./schema";
@@ -20,6 +20,7 @@ export async function sourceThreadDiscussion(
   identity: SessionIdentity,
   entityId: string,
 ): Promise<DiscussionTarget | undefined> {
+  const tasks = workspaceTasks(ctx.scope.organizationId);
   const [task] = await ctx.db
     .select({ fixed: tasks.sourceThreadDiscussion })
     .from(tasks)
@@ -76,6 +77,7 @@ export async function bindSourceThread(
     throw new ValidationError(
       "The source thread is no longer available. Choose a live channel message.",
     );
+  const tasks = workspaceTasks(ctx.scope.organizationId);
   const [changed] = await ctx.db
     .update(tasks)
     .set({ sourceThreadDiscussion: true })

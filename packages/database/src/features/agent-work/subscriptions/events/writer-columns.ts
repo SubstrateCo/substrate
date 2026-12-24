@@ -3,7 +3,7 @@ import type { TaskStatus } from "@substrate/contracts/tasks";
 import { entities } from "../../../../core/entities/schema";
 import type { entityActivity } from "../../../activity/schema";
 import { messagingConversations } from "../../../messaging/schema";
-import { tasks } from "../../../tasks/tasks.schema";
+import { workspaceTasks } from "../../../tasks/tasks.schema";
 import { agentSubscriptions } from "../subscriptions.schema";
 import { getTableName, sql } from "drizzle-orm";
 
@@ -11,7 +11,8 @@ import { getTableName, sql } from "drizzle-orm";
  * A column for the activity insert's RETURNING: whether any active subscription may cover the
  * written record. It is read in the insert itself, so a write that matches nothing costs no query.
  */
-export function subscriptionColumns(activity: typeof entityActivity) {
+export function subscriptionColumns(activity: typeof entityActivity, organizationId: string) {
+  const tasks = workspaceTasks(organizationId);
   // Drizzle leaves column references unqualified in an insert's RETURNING; see responsibleColumns.
   const row = (column: string) => sql.raw(`"${getTableName(activity)}"."${column}"`);
   return {
