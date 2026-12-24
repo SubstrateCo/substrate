@@ -34,6 +34,7 @@ import { secureHeaders } from "hono/secure-headers";
 import type { ExtractSchema } from "hono/types";
 
 export interface AppDependencies {
+  ready: () => Promise<boolean>;
   auth: Pick<Auth, "handler">;
   services: Services;
   scopes: Scopes;
@@ -48,6 +49,7 @@ export interface AppDependencies {
 }
 
 export function createApp({
+  ready,
   auth,
   services,
   scopes,
@@ -99,6 +101,11 @@ export function createApp({
   const wired = app.use(secureHeaders()).get("/health", (c) => {
     c.header("Cache-Control", "no-store");
     return c.json({ status: "ok" });
+  });
+  wired.get("/ready", async (c) => {
+    c.header("Cache-Control", "no-store");
+    if (await ready().catch(() => false)) return c.json({ status: "ok" });
+    return c.json({ status: "unavailable" }, 503);
   });
   // External assistants authenticate with an API key, never a cookie, so their MCP endpoint is
   // outside /api and its CORS, cookie and trusted-origin middleware. The renderer never calls it,

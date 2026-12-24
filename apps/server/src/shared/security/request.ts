@@ -30,7 +30,11 @@ export function securityRequests(source: IpSource, log?: SecurityLog) {
         // Bun's successful upgrade response can have no status.
         const status = Number.isFinite(c.res.status) ? c.res.status : 101;
         if (status !== 101) c.header("X-Request-Id", requestId);
-        if ((c.req.path === "/health" || c.req.method === "OPTIONS") && status < 400) return;
+        if (
+          (c.req.path === "/health" || c.req.path === "/ready" || c.req.method === "OPTIONS") &&
+          status < 400
+        )
+          return;
         let outcome: "error" | "failure" | "success" = "success";
         if (status >= 500) outcome = "error";
         else if (status >= 400) outcome = "failure";
