@@ -1,11 +1,11 @@
-import { recordTypesWith } from "@substrate/contracts/records";
 import {
   columnsSchema,
   rowValues,
   validateCellValue,
   referenceableTypes,
   type RowValues,
-} from "@substrate/contracts/tables/input";
+} from "@substrate/contracts/objects/fields";
+import { recordTypesWith } from "@substrate/contracts/records";
 
 import { ValidationError } from "../../../errors";
 import type { ObjectDefinition, ObjectFields } from "../api";

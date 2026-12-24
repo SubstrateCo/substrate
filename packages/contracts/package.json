@@ -73,7 +73,6 @@
     "./files/transcription": "./src/files/transcription.ts",
     "./files/pictures": "./src/files/pictures.ts",
     "./tasks": "./src/tasks/status.ts",
-    "./tables/input": "./src/tables/input.ts",
     "./tasks/input": "./src/tasks/input.ts",
     "./tasks/configuration": "./src/tasks/configuration.ts",
     "./tasks/layouts": "./src/tasks/layouts.ts",

@@ -1,5 +1,5 @@
 import { requiredAppsForEntityType } from "@substrate/contracts/apps";
-import { columnDefinition } from "@substrate/contracts/tables/input";
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 import {
   publishProjectTaskConfiguration as configurationInput,
   standardTaskConfiguration,

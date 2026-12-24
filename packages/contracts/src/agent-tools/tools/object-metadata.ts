@@ -1,7 +1,6 @@
-import { fieldDeletion } from "../../objects/fields.ts";
+import { columnsSchema, fieldDeletion, rowValues } from "../../objects/fields.ts";
 import { variantMetadata } from "../../objects/variants.ts";
 import { entityTypes } from "../../records/registry.ts";
-import { columnsSchema, rowValues } from "../../tables/input.ts";
 import { projectLabels } from "../../tasks/labels.ts";
 import { id } from "./shared.ts";
 import { z } from "zod";

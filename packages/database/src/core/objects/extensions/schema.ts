@@ -1,4 +1,4 @@
-import type { RowValues } from "@substrate/contracts/tables/input";
+import type { RowValues } from "@substrate/contracts/objects/fields";
 
 import { entities } from "../../entities/schema";
 import { entityType } from "../../entities/type";

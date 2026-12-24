@@ -1,4 +1,4 @@
-import { columnDefinition } from "@substrate/contracts/tables/input";
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { activeExtensionSchema } from "../../core/objects/extensions/definition";

@@ -1,4 +1,4 @@
-import type { RowValues, RowCells } from "@substrate/contracts/tables/input";
+import type { RowValues, RowCells } from "@substrate/contracts/objects/fields";
 
 import { requireOpenAccess } from "../../../core/entities/archive";
 import { entities } from "../../../core/entities/schema";

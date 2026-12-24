@@ -53,7 +53,7 @@ test("a typed readable check finds exactly the readable records of that type", a
   made.set(folder.entityId, "file_folder").set(inner.entityId, "file_folder");
   const alice = f.forActor(f.alice);
   for (const [entityId, type] of made)
-    if (["project", "file_folder", "table"].includes(type) && entityId !== inner.entityId)
+    if (["project", "file_folder"].includes(type) && entityId !== inner.entityId)
       await alice.permissions.grant({ entityId, actorEntityId: f.bob, level: "view" });
   const agent = await ownedAgent(f, "bob");
 

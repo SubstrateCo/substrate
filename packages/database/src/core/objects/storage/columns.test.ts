@@ -1,4 +1,4 @@
-import { columnDefinition, type CellValue } from "@substrate/contracts/tables/input";
+import { columnDefinition, type CellValue } from "@substrate/contracts/objects/fields";
 
 import { ValidationError } from "../../../errors";
 import { testDatabase } from "../../../testing/database/connection";
