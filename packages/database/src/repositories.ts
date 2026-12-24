@@ -2,6 +2,7 @@ import type { ActivityPageOptions } from "@substrate/contracts/activity";
 import { billingNotice } from "@substrate/contracts/billing";
 import type { ContactFromMessageInput } from "@substrate/contracts/contacts/from-message";
 import type { FieldAvailabilityInput } from "@substrate/contracts/objects/availability";
+import type { ChangeObjectFieldAvailability } from "@substrate/contracts/objects/fields";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { requireBillingAccess } from "./core/billing/access";
@@ -72,6 +73,8 @@ import {
 import { pushSubscriptionRepository } from "./features/notifications/push/push";
 import { createFeedRepository } from "./features/notifications/service";
 import { readFieldAvailability } from "./features/objects/availability-read";
+import { changeObjectFieldAvailability } from "./features/objects/field-availability";
+import { readFieldManagement } from "./features/objects/field-management";
 import { projectRepository } from "./features/projects/repository";
 import { resourceRepository } from "./features/resources/repository";
 import { taskRepository } from "./features/tasks/repository";
@@ -296,6 +299,13 @@ class WorkspaceRepositories extends ActorRepositories {
   get resources() {
     return (this._resources ??= resourceRepository(this.workspaceContext));
   }
+  get fieldManagement() {
+    return {
+      get: (input: FieldAvailabilityInput) => readFieldManagement(this.workspaceContext, input),
+      change: (input: ChangeObjectFieldAvailability) =>
+        changeObjectFieldAvailability(this.workspaceContext, input),
+    };
+  }
   get context() {
     return (this._context ??= createContextRepository(this.workspaceContext, this.identity));
   }
@@ -426,6 +436,7 @@ function standalone(
     resources: domain("resources", ["list"]),
     fieldAvailability: (input: FieldAvailabilityInput) =>
       readFieldAvailability(resolved.context, input),
+    fieldManagement: domain("fieldManagement", ["get"]),
     recordSidebar: domain("recordSidebar", ["get"]),
     library: domain("library", ["list", "get", "content", "access"]),
     contacts: domain("contacts", [

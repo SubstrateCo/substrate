@@ -1,5 +1,3 @@
-import type { TaskStatus } from "@substrate/contracts/tasks";
-
 import { objectExtensionSchemas } from "../../core/objects/extensions/schema";
 import { planVariant } from "../../core/objects/variants/rules";
 import type { RepositoryContext } from "../../core/repository-context";
@@ -7,11 +5,9 @@ import { ValidationError } from "../../errors";
 import { objectVariantCatalogs } from "../objects/variants/schema";
 import { editableProject } from "../projects/queries";
 import { projectHeader } from "../projects/record";
-import { taskConfigurations } from "../tasks/configuration";
+import { taskConfigurations, type TaskConfigurationRecord } from "../tasks/configuration";
 import type { TaskConfigurationMetadata } from "../tasks/contracts";
 import { and, eq, inArray, sql } from "drizzle-orm";
-
-type DueTask = { entityId: string; projectEntityId: string; status: TaskStatus };
 
 function workflowCompletion({ variants, extensions }: TaskConfigurationMetadata) {
   const { selection: current, catalog, revision, availableStateIds } = variants;
@@ -49,7 +45,7 @@ function workflowCompletion({ variants, extensions }: TaskConfigurationMetadata)
 }
 
 // Only called for the authorized, open tasks assigned to this viewer by listDueTasks.
-export async function taskCompletions(ctx: RepositoryContext, tasks: DueTask[]) {
+export async function taskCompletions(ctx: RepositoryContext, tasks: TaskConfigurationRecord[]) {
   const completions = new Map<
     string,
     { status: "completed" } | NonNullable<ReturnType<typeof workflowCompletion>>
@@ -77,7 +73,7 @@ export async function taskCompletions(ctx: RepositoryContext, tasks: DueTask[]) 
       ),
     );
   const revisions = new Map(projects.map((project) => [project.id, project.revision]));
-  const configured: DueTask[] = [];
+  const configured: TaskConfigurationRecord[] = [];
   for (const task of tasks) {
     const revision = revisions.get(task.projectEntityId);
     if (revision === null) completions.set(task.entityId, { status: "completed" });

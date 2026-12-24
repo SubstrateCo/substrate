@@ -7,10 +7,11 @@ export const Route = createFileRoute("/_authenticated/_frame/settings/organizati
 });
 
 function Section() {
-  const { organizationSettings } = Route.useRouteContext();
+  const { organizationSettings, session } = Route.useRouteContext();
   return (
     <OrganizationGeneral
       organizationId={organizationSettings.organizationId}
+      userId={session.user.id}
       isOwner={organizationSettings.isOwner}
     />
   );

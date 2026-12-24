@@ -49,7 +49,7 @@ export function nativeTaskStatus(
   return state.category as TaskStatus;
 }
 
-type TaskConfigurationRecord = {
+export type TaskConfigurationRecord = {
   entityId: string;
   projectEntityId: string;
   status: TaskStatus;

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { OrganizationDangerZone } from "./organization-danger-zone";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { SettingsCard, SettingsDetail, SettingsPanel } from "@/components/layout/settings";
+import { WorkspaceFieldSettings } from "@/components/objects/field-settings";
 import { NameSettingsCard } from "@/components/settings/name-settings-card";
 import { PictureSettings } from "@/components/settings/profile/picture-settings";
 import { pictureMutationProps } from "@/components/upload/picture-mutation-props";
@@ -13,9 +14,11 @@ import { organizationQueryOptions } from "@/queries/organizations/options";
 
 export function OrganizationGeneral({
   organizationId,
+  userId,
   isOwner,
 }: {
   organizationId: string;
+  userId: string;
   isOwner: boolean;
 }) {
   const organization = useQuery(organizationQueryOptions(organizationId));
@@ -67,6 +70,11 @@ export function OrganizationGeneral({
           {...pictureMutationProps(pictureMutations)}
         />
       </SettingsCard>
+      <WorkspaceFieldSettings
+        key={organizationId}
+        organizationId={organizationId}
+        userId={userId}
+      />
       {isOwner && <OrganizationDangerZone organizationId={organizationId} />}
     </SettingsPanel>
   );
