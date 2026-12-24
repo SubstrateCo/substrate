@@ -24,6 +24,7 @@ export const objectExtensionSchemas = pgTable(
     organizationId: text("organization_id").notNull(),
     objectKey: entityType("object_key").notNull(),
     revision: integer("revision").default(1).notNull(),
+    retiredFieldIds: text("retired_field_ids").array().default([]).notNull(),
     /** Serializes definition validation against value writes without changing its revision. */
     writeRevision: integer("write_revision").default(0).notNull(),
   },

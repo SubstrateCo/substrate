@@ -127,7 +127,11 @@ async function fillRecordDetails(
     sectionId: sidebarSection!.id,
     sidebarSortKey: "V",
   });
-  await db.insert(objectExtensionSchemas).values({ organizationId: org, objectKey: "company" });
+  await db.insert(objectExtensionSchemas).values({
+    organizationId: org,
+    objectKey: "company",
+    retiredFieldIds: ["website"],
+  });
   await db.insert(objectExtensionFields).values({
     organizationId: org,
     objectKey: "company",

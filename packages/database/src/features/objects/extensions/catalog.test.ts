@@ -42,6 +42,7 @@ test("batched catalog keeps field order, organization and empty revisions in one
     objectKey: "task",
     revision: 0,
     writeRevision: 0,
+    retiredFieldIds: [],
     fields: [],
   });
   // The schema revision and fields must come from one statement snapshot for the entire batch.

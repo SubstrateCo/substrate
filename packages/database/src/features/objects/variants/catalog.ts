@@ -8,6 +8,7 @@ import { requireAppsEnabled } from "../../../core/apps/access";
 import { requireOpenAccess } from "../../../core/entities/archive";
 import { entities } from "../../../core/entities/schema";
 import {
+  activeExtensionSchema,
   extensionDefinition,
   type ExtensionSchema,
 } from "../../../core/objects/extensions/definition";
@@ -155,12 +156,6 @@ function validateRefresh(
   }
 }
 
-async function publicationDefinition(ctx: RepositoryContext, scope: VariantScope) {
-  const schema = await readExtensionSchema(ctx, scope.objectKey);
-  // Never merge native fields: lifecycle categories bind to native commands, not field writes.
-  return { definition: extensionDefinition(ctx.scope.organizationId, schema), schema };
-}
-
 /** Trusted server entry point. Publication never migrates or rewrites record values. */
 export function publishVariantCatalog(
   ctx: RepositoryContext,
@@ -213,12 +208,9 @@ export async function validateVariantCatalogPublication(
     .where(catalogWhere(tx, scope));
   if ((previous?.revision ?? 0) !== expectedRevision)
     throw new ConflictError("The variant catalog changed. Reload it and try again.");
-  const { definition, schema } = options.schema
-    ? {
-        definition: extensionDefinition(ctx.scope.organizationId, options.schema),
-        schema: options.schema,
-      }
-    : await publicationDefinition(tx, scope);
+  // Never merge native fields: lifecycle categories bind to native commands, not field writes.
+  const schema = options.schema ?? (await readExtensionSchema(tx, scope.objectKey));
+  const definition = extensionDefinition(ctx.scope.organizationId, activeExtensionSchema(schema));
   validateVariantCatalog(parsed.data, definition, taskStatusValues);
   const standard = standardTaskConfiguration(scope.scopeId).catalog;
   // Archived tasks also keep virtual memberships; only deleted tasks can be ignored.
