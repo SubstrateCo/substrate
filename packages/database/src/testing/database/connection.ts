@@ -76,11 +76,19 @@ const fastReset = [
   ...deletes,
   "SET LOCAL session_replication_role = origin;",
 ].join("\n");
-const checkedReset = [...clearCycleKeys, ...deletes].join("\n");
+// Cleanup tests can leave shared actors behind after removing the whole workspace.
+const checkedReset = [
+  `SELECT public.provision_workspace_tables(o.id, public.workspace_schema_name(o.id))
+   FROM public.organization o WHERE NOT EXISTS (
+     SELECT FROM public.workspace_schemas w WHERE w.organization_id = o.id
+   ) AND EXISTS (SELECT FROM public.entities e WHERE e.organization_id = o.id);`,
+  ...clearCycleKeys,
+  ...deletes,
+].join("\n");
 let resetStatements: Promise<string> | undefined;
 
-// Run before disabling triggers. Rebuild only customized fixtures, so neither dynamic columns
-// nor object tables survive a reset. Clear local children before deleting public entities.
+// Rebuild customized fixtures. Checked resets delete shared rows with their bindings intact;
+// fast resets must also clear the projection because they skip the shared triggers.
 const resetWorkspaceTables = `
 DO $reset$
 DECLARE w record;
@@ -90,12 +98,15 @@ BEGIN
       SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       JOIN pg_attribute a ON a.attrelid = c.oid
       WHERE n.nspname = w.schema_name AND c.relkind = 'r'
-        AND (c.relname NOT IN ('projects', 'tasks') OR a.attname ~ '^f_[0-9a-f]{32}$')
+        AND (c.relname NOT IN ('projects', 'tasks', 'entity_keys') OR a.attname ~ '^f_[0-9a-f]{32}$')
     ) THEN
       DELETE FROM public.workspace_schemas WHERE organization_id = w.organization_id;
-    ELSE
+    ELSIF current_setting('is_superuser') = 'on' THEN
+      SET LOCAL session_replication_role = replica;
       EXECUTE format('DELETE FROM %I.tasks', w.schema_name);
       EXECUTE format('DELETE FROM %I.projects', w.schema_name);
+      EXECUTE format('DELETE FROM %I.entity_keys', w.schema_name);
+      SET LOCAL session_replication_role = origin;
     END IF;
   END LOOP;
 END $reset$;`;
@@ -113,6 +124,6 @@ export const resetTestData = async (then = "") => {
     ? `DELETE FROM public.organization WHERE id NOT IN (SELECT organization_id FROM public.workspace_schemas);`
     : `DELETE FROM public.organization;`;
   return testDatabase.$client
-    .unsafe(`${resetWorkspaceTables}\n${await resetStatements}\n${organizations}\n${then}`)
+    .unsafe(`${await resetStatements}\n${resetWorkspaceTables}\n${organizations}\n${then}`)
     .simple();
 };

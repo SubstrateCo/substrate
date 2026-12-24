@@ -28,7 +28,11 @@ test("raw organization inserts provision both tables atomically, even for opaque
       await provisionWorkspaceTables(tx, org);
       const tables = await tx.execute(sql`SELECT tablename FROM pg_tables
       WHERE schemaname = ${name(org)} ORDER BY tablename`);
-      expect([...tables]).toEqual([{ tablename: "projects" }, { tablename: "tasks" }]);
+      expect([...tables]).toEqual([
+        { tablename: "entity_keys" },
+        { tablename: "projects" },
+        { tablename: "tasks" },
+      ]);
       throw new Error("roll back workspace");
     }),
   );
