@@ -1,4 +1,7 @@
-import type { ExtensionSchema } from "../../../core/objects/extensions/definition";
+import {
+  activeExtensionSchema,
+  type ExtensionSchema,
+} from "../../../core/objects/extensions/definition";
 
 /** A workspace schema revision is shared; project-owned definitions are not. */
 export function scopedExtensionSchema<T extends ExtensionSchema>(
@@ -7,7 +10,7 @@ export function scopedExtensionSchema<T extends ExtensionSchema>(
 ): T {
   return {
     ...schema,
-    fields: schema.fields.filter(
+    fields: activeExtensionSchema(schema).fields.filter(
       ({ owner }) =>
         !owner.startsWith("project-task:") ||
         (schema.objectKey === "task" &&

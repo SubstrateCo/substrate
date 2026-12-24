@@ -11,7 +11,7 @@ import {
   releaseDeletedMessages,
 } from "../messaging/messages/editing/message-release";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
-import { projects } from "../projects/schema";
+import { workspaceProjects } from "../projects/schema";
 import { referenceChangeHints } from "../realtime/routing";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 
@@ -68,6 +68,7 @@ export async function releaseDeletedRecords(ctx: RepositoryContext, entityIds: s
     for (const hint of referenceChangeHints(organizationId, referenced)) ctx.effects.hint(hint);
   }
 
+  const projects = workspaceProjects(organizationId);
   const icons = await db
     .select({ entityId: projects.entityId })
     .from(projects)

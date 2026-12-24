@@ -1,4 +1,4 @@
-import { columnDefinition } from "@substrate/contracts/tables/input";
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 import { objectExtensionValues } from "@substrate/database/schema";
 
 import { calls, check, type Scenario } from "../scenario.ts";

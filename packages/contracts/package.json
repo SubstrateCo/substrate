@@ -4,6 +4,8 @@
   "type": "module",
   "exports": {
     "./record-sidebar": "./src/record-sidebar/index.ts",
+    "./objects/availability": "./src/objects/availability.ts",
+    "./objects/fields": "./src/objects/fields.ts",
     "./objects/variants": "./src/objects/variants.ts",
     "./compatibility": "./src/compatibility.ts",
     "./workspace-cache": "./src/workspace-cache.ts",
@@ -72,7 +74,6 @@
     "./files/transcription": "./src/files/transcription.ts",
     "./files/pictures": "./src/files/pictures.ts",
     "./tasks": "./src/tasks/status.ts",
-    "./tables/input": "./src/tables/input.ts",
     "./tasks/input": "./src/tasks/input.ts",
     "./tasks/configuration": "./src/tasks/configuration.ts",
     "./tasks/layouts": "./src/tasks/layouts.ts",

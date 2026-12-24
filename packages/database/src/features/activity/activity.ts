@@ -186,7 +186,7 @@ export async function recordActivities(
       )`,
       ...responsibleColumns(entityActivity),
       ...objectEventColumns(entityActivity),
-      ...subscriptionColumns(entityActivity),
+      ...subscriptionColumns(entityActivity, ctx.scope.organizationId),
     });
   const insertedById = new Map(inserted.map((row) => [row.id, row]));
   const written = rows.map(({ id }) => {

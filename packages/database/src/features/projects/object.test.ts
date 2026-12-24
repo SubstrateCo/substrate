@@ -1,4 +1,5 @@
 import { prepareObjectPatch } from "../../core/objects/changes";
+import { workspaceSchemaName } from "../../core/objects/storage/names";
 import { ValidationError } from "../../errors";
 import { projectObject, projectProjection } from "./object";
 import { expect, test } from "bun:test";
@@ -50,7 +51,10 @@ test("project archive attribution is a native protected actor reference", () => 
 test("project projection preserves public keys and native storage bindings", () => {
   const projection = projectProjection("org");
   expect(dialect.sqlToQuery(sql`${projection.name}`).sql).toBe('"project_header"."title"');
-  expect(dialect.sqlToQuery(sql`${projection.description}`).sql).toBe('"projects"."description"');
+  const schema = workspaceSchemaName({ organizationId: "org" });
+  expect(dialect.sqlToQuery(sql`${projection.description}`).sql).toBe(
+    `"${schema}"."projects"."description"`,
+  );
   expect(Object.keys(projection).sort()).toEqual(
     [
       "entityId",

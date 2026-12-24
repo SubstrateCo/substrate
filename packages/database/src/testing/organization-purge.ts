@@ -41,7 +41,8 @@ import { createMeetingRepository } from "../features/meetings/repository";
 import { messagingMessages, messagingReactions } from "../features/messaging/schema";
 import { notifications } from "../features/notifications/schema";
 import { objectVariantCatalogs, objectVariantRecords } from "../features/objects/variants/schema";
-import { projects } from "../features/projects/schema";
+import { projects, workspaceProjects } from "../features/projects/schema";
+import { tasks } from "../features/tasks/tasks.schema";
 import { ownedAgent } from "./agent-work/agents";
 import { dmTurn, insertTurn } from "./agent-work/turns";
 import type { setupDatabase } from "./database/database";
@@ -127,7 +128,11 @@ async function fillRecordDetails(
     sectionId: sidebarSection!.id,
     sidebarSortKey: "V",
   });
-  await db.insert(objectExtensionSchemas).values({ organizationId: org, objectKey: "company" });
+  await db.insert(objectExtensionSchemas).values({
+    organizationId: org,
+    objectKey: "company",
+    retiredFieldIds: ["website"],
+  });
   await db.insert(objectExtensionFields).values({
     organizationId: org,
     objectKey: "company",
@@ -157,6 +162,13 @@ async function fillRecordDetails(
   const [taskScope] = await db.execute<{ id: string }>(sql`
     SELECT access_entity_id AS id FROM entities
     WHERE organization_id = ${org} AND entity_id = ${task}`);
+  // Workspace writes no longer populate the public tables that purge must also clear.
+  await db.insert(projects).values({ organizationId: org, entityId: taskScope!.id });
+  await db.insert(tasks).values({
+    organizationId: org,
+    entityId: task,
+    projectEntityId: taskScope!.id,
+  });
   for (const [objectKey, scopeId, entityId] of [["task", taskScope!.id, task]] as const) {
     const variantId = crypto.randomUUID();
     await db
@@ -464,9 +476,10 @@ export async function organizationPurgeFixture(f: Fixture) {
 
   // A project with an icon, and a task with a subtask.
   const project = await alice.projects.create({ name: "Icons" });
+  const projectTable = workspaceProjects(f.orgA);
   const configuration = standardTaskConfiguration(project.entityId);
   await db
-    .update(projects)
+    .update(projectTable)
     .set({
       image: `/api/v1/files/pictures/project-icon/${project.entityId}?v=${crypto.randomUUID()}`,
       taskConfiguration: {
@@ -476,7 +489,7 @@ export async function organizationPurgeFixture(f: Fixture) {
       },
       taskConfigurationRevision: 1,
     })
-    .where(eq(projects.entityId, project.entityId));
+    .where(eq(projectTable.entityId, project.entityId));
   const parent = await alice.tasks.create({ projectEntityId: project.entityId, title: "Parent" });
   await alice.tasks.create({
     projectEntityId: project.entityId,
@@ -701,9 +714,9 @@ export async function organizationPurgeFixture(f: Fixture) {
 
   const projectIds = (
     await db
-      .select({ entityId: projects.entityId })
-      .from(projects)
-      .where(eq(projects.organizationId, f.orgA))
+      .select({ entityId: projectTable.entityId })
+      .from(projectTable)
+      .where(eq(projectTable.organizationId, f.orgA))
   ).map((row) => row.entityId);
   return {
     agent,

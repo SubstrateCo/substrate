@@ -1,14 +1,14 @@
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 import type { VariantCatalog } from "@substrate/contracts/objects/variants";
-import { columnDefinition } from "@substrate/contracts/tables/input";
 
 import { objectExtensionValues } from "../../../core/objects/extensions/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { setupDatabase } from "../../../testing/database/database";
-import { recordQueries, selectsFrom } from "../../../testing/queries";
+import { recordQueries } from "../../../testing/queries";
 import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
-import { tasks } from "../../tasks/tasks.schema";
+import { workspaceTasks } from "../../tasks/tasks.schema";
 import { provisionExtensionFields } from "../extensions/catalog";
 import { patchObjectExtensions, readObjectExtensions } from "../extensions/repository";
 import type { VariantScope } from "./catalog";
@@ -27,7 +27,7 @@ async function fixture() {
   const record = await context.transaction(async (tx) => {
     const parent = await tx.requireAccess(project.entityId, "edit", { type: "project" });
     const entity = await tx.createChildEntity("task", parent, { title: "Variant test" });
-    await tx.db.insert(tasks).values({
+    await tx.db.insert(workspaceTasks(f.orgA)).values({
       organizationId: f.orgA,
       entityId: entity.entityId,
       projectEntityId: project.entityId,
@@ -211,7 +211,7 @@ test("preparation works before the native task row is inserted", async () => {
       entityId: entity.entityId,
       creating: true,
     });
-    await tx.db.insert(tasks).values({
+    await tx.db.insert(workspaceTasks(f.orgA)).values({
       organizationId: f.orgA,
       entityId: entity.entityId,
       projectEntityId: scope.scopeId,
@@ -316,11 +316,13 @@ test("direct variant extension writes reuse the value snapshot and claim the sch
   expect((await readVariantMetadata(context, scope, entityId))?.selection?.version).toBe(2);
   // One value read, one actual value write, and one schema CAS per completed patch.
   expect(
-    recorded.queries.filter((query) => selectsFrom(query, "object_extension_values")),
+    recorded.queries.filter((query) =>
+      /^select .*extension_version.*from "ws_\w+"\."tasks"/is.test(query),
+    ),
   ).toHaveLength(1);
   expect(
     recorded.queries.filter((query) =>
-      /^(insert into|update) "object_extension_values"/i.test(query),
+      /^update "ws_\w+"\."tasks"\s+set .*extension_version/is.test(query),
     ),
   ).toHaveLength(1);
   expect(
@@ -340,7 +342,7 @@ test("native validation and no-op scalar patches do not rewrite extension values
   });
   expect(
     recorded.queries.filter((query) =>
-      /^(insert into|update) "object_extension_values"/i.test(query),
+      /^update "ws_\w+"\."tasks"\s+set .*extension_version/is.test(query),
     ),
   ).toEqual([]);
   recorded.queries.length = 0;
@@ -354,7 +356,7 @@ test("native validation and no-op scalar patches do not rewrite extension values
   expect(result).toMatchObject({ version: 1, values: { [field.id]: "Initial" } });
   expect(
     recorded.queries.filter((query) =>
-      /^(insert into|update) "object_extension_values"/i.test(query),
+      /^update "ws_\w+"\."tasks"\s+set .*extension_version/is.test(query),
     ),
   ).toEqual([]);
   expect((await readVariantMetadata(context, scope, entityId))?.selection?.version).toBe(1);

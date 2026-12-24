@@ -1,7 +1,8 @@
 import { AccessDeniedError, ValidationError } from "../../errors";
-import { entities, projects } from "../../schema";
+import { entities } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
+import { workspaceProjects } from "./schema";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -37,6 +38,7 @@ test("project editors can set, replace and clear the project icon, and existing 
 });
 
 test("the database rejects project icons belonging to a different project, and picture writes roll back", async () => {
+  const projects = workspaceProjects(f.orgA);
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Picture constraints" });
   const other = await alice.projects.create({ name: "Other project" });

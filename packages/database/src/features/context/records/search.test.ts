@@ -4,6 +4,8 @@ import { setupDatabase } from "../../../testing/database/database";
 import { explainAnalyze, planNodes, rowsVisited } from "../../../testing/plans";
 import { recordQueries } from "../../../testing/queries";
 import { recordFixtures } from "../../../testing/records";
+import { workspaceProjects } from "../../projects/schema";
+import { workspaceTasks } from "../../tasks/tasks.schema";
 import { searchRecords } from "./search";
 import { expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
@@ -71,10 +73,12 @@ test("task and project content search match the GIN description indexes instead 
       INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id, title)
       SELECT gen_random_uuid(), ${f.orgA}, 'task', ${project.entityId}::uuid, 'Noise ' || g
       FROM generate_series(1, 1500) g RETURNING entity_id)
-    INSERT INTO tasks (organization_id, entity_id, project_entity_id, description)
+    INSERT INTO ${workspaceTasks(f.orgA)} (organization_id, entity_id, project_entity_id, description)
     SELECT ${f.orgA}, entity_id, ${project.entityId}::uuid, 'Generic task body ' || entity_id::text
     FROM made`);
-  await f.db.execute(sql`ANALYZE entities, tasks, projects`);
+  await f.db.execute(
+    sql`ANALYZE entities, ${workspaceTasks(f.orgA)}, ${workspaceProjects(f.orgA)}`,
+  );
 
   const recorded = recordQueries();
   const ctx = new RepositoryContext(recorded.db, {

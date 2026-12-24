@@ -1,4 +1,4 @@
-import { columnDefinition } from "@substrate/contracts/tables/input";
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError } from "../../../errors";
@@ -54,6 +54,8 @@ for (const objectKey of ["company", "contact"] as const) {
       label: "Region",
       type: "select",
       owner: "workspace",
+      requiredForIdentity: false,
+      canDelete: false,
     });
     expect(JSON.stringify(metadata)).not.toMatch(/"(binding|writeRevision|organizationId)"\s*:/);
   });
