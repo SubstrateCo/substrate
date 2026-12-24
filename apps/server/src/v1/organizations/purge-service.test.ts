@@ -10,6 +10,7 @@ import {
 } from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { organizationPurgeFixture } from "../../../../../packages/database/src/testing/organization-purge";
+import { setupPurgeRuntime } from "../../../../../packages/database/src/testing/purge-runtime";
 import { rejection } from "../../../../../packages/database/src/testing/rejection";
 import type { CommittedPublisher } from "../../shared/committed";
 import { createBillingAccountRelease } from "../billing/purge";
@@ -20,6 +21,7 @@ import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
+const runtime = setupPurgeRuntime();
 
 function harness(
   releaseExternalAccounts?: (organizationId: string) => Promise<void>,
@@ -56,7 +58,7 @@ function harness(
   });
   const publish: CommittedPublisher = async (committed) => committed.result;
   const service = createOrganizationPurgeService({
-    db: f.db,
+    db: runtime().db,
     publish,
     storage: {
       async removePrefix(prefix) {
@@ -86,30 +88,53 @@ const prefixes = [
   `previews/objects/organizations/${f.orgA}/`,
 ];
 
-test("an invalid workspace binding stops purge before meetings or external accounts change", async () => {
-  await organizationPurgeFixture(f);
+test.each(["binding", "permission"])(
+  "an invalid workspace %s stops purge before meetings or external accounts change",
+  async (failure) => {
+    await organizationPurgeFixture(f);
+    const released: string[] = [];
+    const { state, service } = harness(async (org) => {
+      released.push(org);
+    });
+    const calls = () =>
+      f.db.execute(sql`SELECT id, ended_at, version FROM meeting_calls ORDER BY id`);
+    const before = await calls();
+    if (failure === "binding")
+      await f.db.execute(sql`UPDATE public.workspace_schemas SET contacts_provisioned = false
+      WHERE organization_id = ${f.orgA}`);
+    else await f.db.execute(sql`REVOKE DELETE ON public.organization FROM ${runtime().role}`);
+    try {
+      expect((await rejection(service.purge(f.orgA))).message).toBe(
+        "Workspace is not ready for purge: unsafe.",
+      );
+      expect(released).toEqual([]);
+      expect(state.revoked).toEqual([]);
+      expect(state.closedSessions).toEqual([]);
+      expect(state.prefixes).toEqual([]);
+      expect(state.removed).toEqual([]);
+      expect([...(await calls())]).toEqual([...before]);
+    } finally {
+      if (failure === "binding")
+        await f.db.execute(sql`UPDATE public.workspace_schemas SET contacts_provisioned = true
+        WHERE organization_id = ${f.orgA}`);
+      else await f.db.execute(sql`GRANT DELETE ON public.organization TO ${runtime().role}`);
+    }
+    expect(await service.purge(f.orgA)).toEqual({ objectsRemoved: true });
+    expect(released).toEqual([f.orgA]);
+  },
+);
+
+test("a completed purge retries storage without releasing accounts again", async () => {
   const released: string[] = [];
-  const { state, service } = harness(async (org) => {
+  const { service, state } = harness(async (org) => {
     released.push(org);
   });
-  const calls = () =>
-    f.db.execute(sql`SELECT id, ended_at, version FROM meeting_calls ORDER BY id`);
-  const before = await calls();
-  await f.db.execute(sql`UPDATE public.workspace_schemas SET contacts_provisioned = false
-    WHERE organization_id = ${f.orgA}`);
-  try {
-    await rejection(service.purge(f.orgA));
-    expect(released).toEqual([]);
-    expect(state.revoked).toEqual([]);
-    expect(state.closedSessions).toEqual([]);
-    expect(state.prefixes).toEqual([]);
-    expect(state.removed).toEqual([]);
-    expect([...(await calls())]).toEqual([...before]);
-  } finally {
-    await f.db.execute(sql`UPDATE public.workspace_schemas SET contacts_provisioned = true
-      WHERE organization_id = ${f.orgA}`);
-  }
+  state.failPrefix = true;
+  expect(await service.purge(f.orgA)).toEqual({ objectsRemoved: false });
+  expect(await organizationExists()).toBe(false);
+  state.failPrefix = false;
   expect(await service.purge(f.orgA)).toEqual({ objectsRemoved: true });
+  expect(state.prefixes).toEqual(prefixes);
   expect(released).toEqual([f.orgA]);
 });
 
@@ -272,7 +297,7 @@ test("disabled billing cannot discard an organization's stored Stripe references
 test("disabled providers permit purging an organization without external resources", async () => {
   const removedPrefixes: string[] = [];
   const service = createOrganizationPurgeService({
-    db: f.db,
+    db: runtime().db,
     publish: async (committed) => committed.result,
     candidates: createStorageRepository(f.db),
     storage: {
