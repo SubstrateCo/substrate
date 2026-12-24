@@ -11,7 +11,7 @@ export async function checkCopyColumns(
   organizationId: string,
   key: "project" | "task",
   fields: readonly ExtensionColumn[],
-  populated: boolean,
+  initialize: boolean,
 ) {
   const template = `public.${key}s`;
   const target = `${workspaceSchemaName({ organizationId })}.${key}s`;
@@ -50,7 +50,7 @@ export async function checkCopyColumns(
   const missing = [];
   for (const difference of differences) {
     const field = fields.find((candidate) => fieldColumnName(candidate.id) === difference.name);
-    if (!field || !difference.missing || populated)
+    if (!field || !difference.missing || !initialize)
       throw new Error(`Unexpected workspace ${key} column: ${difference.name}`);
     missing.push(field);
   }
