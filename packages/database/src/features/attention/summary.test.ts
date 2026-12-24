@@ -157,6 +157,7 @@ test("totals include other memberships but not private messages or former worksp
 });
 
 test("due tasks use each membership's workspace and actor and disappear on removal", async () => {
+  await f.verifyEmails();
   await f.db.insert(member).values({
     id: "bob-b",
     userId: "bob",

@@ -715,6 +715,13 @@
       "when": 1798138660621,
       "tag": "0101_workspace_provisioning",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1798139486356,
+      "tag": "0102_workspace_task_reads",
+      "breakpoints": true
     }
   ]
 }
