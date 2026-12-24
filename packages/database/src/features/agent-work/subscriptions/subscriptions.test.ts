@@ -1,6 +1,7 @@
 import {
   conversationFilterRefused,
   conversationKindRefused,
+  policyForSubscription,
   subscriptionLimits,
 } from "@substrate/contracts/agent-work";
 
@@ -15,8 +16,11 @@ import { backendOf, untilBlockedBy } from "../../../testing/locks";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { endDeletedAgentWork } from "../turns/stop";
+import { ensureThreadFollow } from "./automatic";
+import { subscriptionPolicySql } from "./policy-sql";
 import {
   createSubscription,
+  ensureResponsibleSubscription,
   updateSubscription,
   type NewSubscription,
   type SubscriptionChanges,
@@ -25,6 +29,57 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("stored watches follow the same limit, review and pause rules as live matches", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  await f.messaging("alice").addAgent(x.channel.id, x.agent.agentId);
+  const root = await x.post({ userId: "alice" }, "Launch");
+  await x.run((tx) => ensureThreadFollow(tx, x.agentRef, x.channel.id, root.id));
+  await x.run((tx) =>
+    ensureResponsibleSubscription(
+      tx,
+      { ...x.agentRef, kind: "harness" },
+      { conversationId: x.dm.id, threadId: null },
+    ),
+  );
+  await x.subscribeTo();
+  await x.subscribe({
+    scope: "container",
+    recordId: x.project.entityId,
+    standing: true,
+    groups: ["progress"],
+    instructions: "Report changes.",
+  });
+  await x.subscribe({
+    scope: "record",
+    recordId: x.task.entityId,
+    stopOnCompletion: true,
+    groups: ["progress"],
+    instructions: "Report completion.",
+  });
+  const rows = await f.db
+    .select({
+      scope: agentSubscriptions.scope,
+      standing: agentSubscriptions.standing,
+      automaticSlot: agentSubscriptions.automaticSlot,
+      stopOnCompletion: agentSubscriptions.stopOnCompletion,
+      countsTowardManualLimit: subscriptionPolicySql("countsTowardManualLimit"),
+      includedInWeeklyReview: subscriptionPolicySql("includedInWeeklyReview"),
+      optionalObservation: subscriptionPolicySql("optionalObservation"),
+    })
+    .from(agentSubscriptions)
+    .where(eq(agentSubscriptions.userAgentId, x.agent.agentId));
+  expect(rows).toHaveLength(5);
+  for (const row of rows) {
+    const { countsTowardManualLimit, includedInWeeklyReview, optionalObservation } =
+      policyForSubscription(row);
+    expect(row).toMatchObject({
+      countsTowardManualLimit,
+      includedInWeeklyReview,
+      optionalObservation,
+    });
+  }
+});
 
 test("an existing record watch checks access and finds the watch in two reads", async () => {
   const x = await subscriptionFixture(f);

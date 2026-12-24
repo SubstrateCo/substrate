@@ -14,6 +14,7 @@ import { agentSessions } from "../queue/sessions.schema";
 import { sourceRefSql } from "../queue/source-ref-sql";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { objectBindingLive } from "../subscriptions/object-binding-live";
+import { subscriptionPolicySql } from "../subscriptions/policy-sql";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { runWorkflow, step } from "../workflow";
@@ -36,15 +37,6 @@ import { Effect } from "effect";
 
 type DeliveryPhase = "claim" | "start";
 
-/** Matches `subscriptionPolicy` kinds with `optionalObservation: true` (`observation`, `completion_watch`). */
-function optionalWatchPredicate() {
-  return and(
-    ne(agentSubscriptions.scope, "responsible"),
-    eq(agentSubscriptions.standing, false),
-    sql`${agentSubscriptions.automaticSlot} is null`,
-  );
-}
-
 /** Discard only unsent observations. Never erase an obligation or ambiguous delivery. */
 const discardObservationsEffect = Effect.fn("discardObservationsEffect")(function* (
   db: DatabaseExecutor,
@@ -61,7 +53,13 @@ const discardObservationsEffect = Effect.fn("discardObservationsEffect")(functio
         eq(agentSubscriptions.id, sourceRefSql.subscriptionIdUuid),
       ),
     )
-    .where(and(where, eq(agentWorkItems.source, "subscription_event"), optionalWatchPredicate()));
+    .where(
+      and(
+        where,
+        eq(agentWorkItems.source, "subscription_event"),
+        subscriptionPolicySql("optionalObservation"),
+      ),
+    );
   yield* step(() =>
     invalidateUnstarted(db, inArray(agentWorkItems.id, rows), "observation_suppressed"),
   );

@@ -1,4 +1,4 @@
-import { eventGroups, type ActivityField, type EventGroup } from "@substrate/contracts/activity";
+import type { ActivityField, EventGroup } from "@substrate/contracts/activity";
 import type { TurnPlace } from "@substrate/contracts/agent-tools";
 import {
   conversationFilterRefused,
@@ -16,12 +16,10 @@ import {
   type AgentWorkCaller,
 } from "@substrate/contracts/agent-work";
 import type { AgentKind } from "@substrate/contracts/agents";
-import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 
-import { effectsFor } from "../../../core/effects";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { RepositoryContext } from "../../../core/repository-context";
@@ -38,8 +36,10 @@ import type { AgentOwner, AgentRef } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
 import { sourceRefSql } from "../queue/source-ref-sql";
 import { agentWorkItems } from "../queue/work-items.schema";
+import { changed, insertSubscription } from "./creation";
+import { subscriptionPolicySql } from "./policy-sql";
 import { agentSubscriptions } from "./subscriptions.schema";
-import { and, count, eq, isNull, ne, or, sql, inArray } from "drizzle-orm";
+import { and, count, eq, isNull, or, sql, inArray } from "drizzle-orm";
 
 export type SubscriptionRow = typeof agentSubscriptions.$inferSelect;
 
@@ -95,14 +95,6 @@ const ownerOf = (agent: AgentOwner): WorkspaceIdentity => ({
 
 const sameSet = (left: readonly string[], right: readonly string[]) =>
   left.length === right.length && left.every((value) => right.includes(value));
-
-function changed(db: DatabaseExecutor, row: AgentOwner) {
-  effectsFor(db).hint({
-    audience: realtimeKeys.user(row.ownerUserId),
-    domain: "agent-work",
-    workOrganizationId: row.organizationId,
-  });
-}
 
 function checkText(input: { instructions?: string }) {
   if (
@@ -286,7 +278,6 @@ export async function createSubscription(
   if (issue) throw new ValidationError(issue.message);
   if (input.standing && !input.instructions.trim())
     throw new ValidationError("Supply a standing instruction.");
-  const conversation = input.scope === "conversation";
   const inbox = agent.kind === "external";
   if (inbox && input.destination) throw new ValidationError(noDestination);
   const target = await targetOf(db, agent, input);
@@ -300,8 +291,7 @@ export async function createSubscription(
     .where(
       and(
         eq(agentSubscriptions.userAgentId, agent.userAgentId),
-        ne(agentSubscriptions.scope, "responsible"),
-        isNull(agentSubscriptions.automaticSlot),
+        subscriptionPolicySql("countsTowardManualLimit"),
       ),
     );
   if ((held?.count ?? 0) >= subscriptionLimits.perAgent)
@@ -334,52 +324,32 @@ export async function createSubscription(
     changed(db, promoted);
     return { subscription: promoted, created: false };
   }
-  // The one branch by kind: turns post to a destination, inbox items number themselves.
-  const delivery = inbox
-    ? { itemSequence: 0 }
-    : await destinationOf(db, agent, input.destination).then((place) => ({
-        destinationConversationId: place.conversationId,
-        destinationThreadId: place.threadId,
-      }));
-  const [row] = await db
-    .insert(agentSubscriptions)
-    .values({
-      organizationId: agent.organizationId,
-      userAgentId: agent.userAgentId,
-      agentActorEntityId: agent.agentActorEntityId,
-      ownerUserId: agent.ownerUserId,
+  const row = await insertSubscription(
+    db,
+    agent,
+    {
       scope: input.scope,
       scopeEntityId: target.scopeEntityId,
       scopeConversationId: target.scopeConversationId,
       scopeThreadId: target.scopeThreadId,
       entityTypes: target.recordTypes,
-      // A conversation scope has no group filter; the column needs one group.
-      groups: conversation ? ["comments"] : [...new Set(input.groups ?? eventGroups)],
+      groups: input.groups,
       changedFields: [...new Set(input.changedFields ?? [])],
       taskStatus: input.taskStatus,
       stopOnCompletion: input.stopOnCompletion ?? false,
       standing: caller === "owner" && input.standing === true,
-      status: "active",
       createdBy: caller,
       instructions: input.instructions,
-      ...delivery,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .onConflictDoNothing()
-    .returning();
+    },
+    inbox ? undefined : await destinationOf(db, agent, input.destination),
+    now,
+  );
   if (!row) {
     const raced = await existingSubscription(db, agent, input.scope, target);
     if (!raced) throw new Error("The subscription was not saved.");
     return { subscription: raced, created: false };
   }
-  changed(db, row);
   return { subscription: row, created: true };
-}
-
-function requireDestination(destination: TurnPlace | undefined) {
-  if (!destination) throw new Error("A harness agent's subscription needs a destination.");
-  return destination;
 }
 
 /**
@@ -393,25 +363,13 @@ export async function ensureResponsibleSubscription(
   destination: TurnPlace | undefined,
   now = new Date(),
 ) {
-  const { kind, ...ref } = agent;
-  const place = kind === "harness" ? requireDestination(destination) : null;
-  const delivery = place
-    ? { destinationConversationId: place.conversationId, destinationThreadId: place.threadId }
-    : { itemSequence: 0 };
-  const [created] = await db
-    .insert(agentSubscriptions)
-    .values({
-      ...ref,
-      scope: "responsible",
-      groups: [...eventGroups],
-      status: "active",
-      createdBy: "system",
-      ...delivery,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .onConflictDoNothing()
-    .returning();
+  const created = await insertSubscription(
+    db,
+    agent,
+    { scope: "responsible", createdBy: "system" },
+    destination,
+    now,
+  );
   if (created) return created;
   const [row] = await db
     .select()

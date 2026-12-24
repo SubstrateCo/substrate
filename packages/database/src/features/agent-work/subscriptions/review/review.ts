@@ -11,6 +11,7 @@ import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentTurns } from "../../turns/turns.schema";
 import { runWorkflow, step, type WorkFailure } from "../../workflow";
 import { scopeLine } from "../events/delivery";
+import { subscriptionPolicySql } from "../policy-sql";
 import type { SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
 import { reviewCheckpoint } from "./checkpoint";
@@ -129,7 +130,7 @@ export const currentWeeklyBodyEffect = Effect.fn("currentWeeklyBodyEffect")(func
         and(
           eq(agentSubscriptions.organizationId, agent.organizationId),
           eq(agentSubscriptions.userAgentId, agent.userAgentId),
-          isNull(agentSubscriptions.automaticSlot),
+          subscriptionPolicySql("includedInWeeklyReview"),
           noOtherReview(
             db,
             and(
@@ -245,7 +246,7 @@ const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
         harnessAgent,
         eq(userAgents.enabled, true),
         isNull(userAgents.deletedAt),
-        isNull(agentSubscriptions.automaticSlot),
+        subscriptionPolicySql("includedInWeeklyReview"),
         dueForReview,
         lte(agentSubscriptions.lastEventAt, now),
         noOtherReview(
@@ -314,7 +315,7 @@ const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
       .from(agentSubscriptions)
       .where(
         and(
-          isNull(agentSubscriptions.automaticSlot),
+          subscriptionPolicySql("includedInWeeklyReview"),
           or(
             ...due.map(({ agent }) =>
               and(
@@ -376,7 +377,7 @@ const scheduleReviews = Effect.fn("scheduleReviews")(function* (
           harnessAgent,
           eq(userAgents.enabled, true),
           isNull(userAgents.deletedAt),
-          isNull(agentSubscriptions.automaticSlot),
+          subscriptionPolicySql("includedInWeeklyReview"),
           lte(agentSubscriptions.lastEventAt, now),
         ),
       )
