@@ -32,13 +32,6 @@ const commands = {
     create: "create_interactions",
     update: "update_interactions",
   },
-  table: { list: "list_tables", create: "create_table", update: "update_table" },
-  table_row: {
-    list: "query_table_rows",
-    create: "mutate_table_rows",
-    update: "mutate_table_rows",
-    delete: "delete_table_rows",
-  },
   file: { list: "list_file_records", create: "save_file", update: "update_file_record" },
   file_folder: { list: "list_file_records", create: "create_folder", update: "update_file_record" },
   calendar: { list: "list_calendars" },
@@ -96,8 +89,7 @@ export function operationCatalog(names: readonly string[]): DiscoveryCatalog {
     const operations = [...actions].flatMap(([action, name]) => {
       if (!enabled || !available.has(name)) return [];
       const tool: ToolDefinition = mcpTools[name];
-      const batch =
-        isRecordBatch(name) || name === "mutate_table_rows" || name === "delete_table_rows";
+      const batch = isRecordBatch(name);
       return [
         {
           action,

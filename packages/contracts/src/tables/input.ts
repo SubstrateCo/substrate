@@ -1,7 +1,5 @@
-import { permissionLevels } from "../access/levels.ts";
 import { numberValueFormats } from "../formatting.ts";
 import { recordTypesWith, type EntityType } from "../records/registry.ts";
-import { organizationId, workspaceInput } from "../workspace.ts";
 import { z } from "zod";
 
 const tableColumnLimit = 50;
@@ -26,19 +24,6 @@ export const columnTypes = [
   "url",
   "record",
 ] as const;
-/**
- * Column types whose cell can title a row. Text and URLs name things; numbers and dates are
- * common row keys, such as an invoice number or a day; a select titles a row by its option name.
- * Checkboxes, date-times (their text depends on a time zone) and cells with several values or
- * other records' names cannot.
- */
-export const primaryColumnTypes = ["text", "number", "url", "select", "date"] as const;
-type PrimaryColumnType = (typeof primaryColumnTypes)[number];
-export function canTitleRows(
-  column: TableColumn,
-): column is Extract<TableColumn, { type: PrimaryColumnType }> {
-  return primaryColumnTypes.some((type) => type === column.type);
-}
 /** Record types that a record column can reference: the types people link to messages. */
 export const referenceableTypes = recordTypesWith("context", true);
 export type ReferenceableType = (typeof referenceableTypes)[number];
@@ -170,113 +155,3 @@ export function validateCellValue(column: TableColumn, value: CellValue): CellVa
         .parse(value);
   }
 }
-
-const tableFilter = z.strictObject({
-  fieldId: z.uuid(),
-  operator: z.enum([
-    "eq",
-    "neq",
-    "contains",
-    "gt",
-    "gte",
-    "lt",
-    "lte",
-    "is_empty",
-    "is_not_empty",
-    "any_of",
-    "none_of",
-  ]),
-  value: cellValue.optional(),
-});
-export type TableFilter = z.output<typeof tableFilter>;
-const tableSort = z.strictObject({ fieldId: z.uuid(), direction: z.enum(["asc", "desc"]) });
-const filters = z.array(tableFilter).max(tableColumnLimit).default([]);
-const sort = tableSort.nullable().default(null);
-const columnIds = z.array(z.uuid()).max(tableColumnLimit).refine(unique);
-export const viewDefinition = z.strictObject({
-  id: z.uuid(),
-  name,
-  filters,
-  sort,
-  visibleColumnIds: columnIds.default([]),
-});
-export type TableView = z.output<typeof viewDefinition>;
-export const tableRequest = workspaceInput.extend({ tableId: z.uuid() });
-export const tableRowRequest = workspaceInput.extend({ rowId: z.uuid() });
-/** The people who can be assigned in a table's actor cells. */
-export const tablePeopleRequest = workspaceInput.extend({ tableEntityId: z.uuid() });
-const tableQueryFields = {
-  tableId: z.uuid(),
-  filters,
-  sort,
-  columnIds: columnIds.optional(),
-  cursor: z.string().max(100_000).optional(),
-  limit: z.number().int().min(1).max(100).default(50),
-};
-export const queryRows = z.strictObject(tableQueryFields);
-export type QueryRows = z.output<typeof queryRows>;
-const tableName = z.string().trim().min(1).max(200);
-const version = z.number().int().positive();
-export const createTable = z.strictObject({
-  requestId: z.uuid(),
-  name: tableName,
-  columns: columnsSchema.default([]),
-  /** The column whose cell titles each row. Omitted: the first text column. Null: no titles. */
-  primaryColumnId: z.uuid().nullable().optional(),
-});
-export type CreateTable = z.output<typeof createTable>;
-export const updateTable = z.strictObject({
-  requestId: z.uuid(),
-  tableId: z.uuid(),
-  expectedSchemaVersion: version,
-  name: tableName.optional(),
-  columns: columnsSchema.optional(),
-  views: z.array(viewDefinition).max(20).optional(),
-  /** Omitted: unchanged. Null: rows have no titles. */
-  primaryColumnId: z.uuid().nullable().optional(),
-});
-export type UpdateTable = z.output<typeof updateTable>;
-export const rowMutation = z.discriminatedUnion("action", [
-  z.strictObject({
-    action: z.literal("create"),
-    values: rowValues.default({}),
-    sourceMessageId: z.uuid().optional(),
-  }),
-  z.strictObject({
-    action: z.literal("update"),
-    rowId: z.uuid(),
-    expectedVersion: version,
-    set: rowValues.default({}),
-    clear: columnIds.default([]),
-  }),
-  z.strictObject({
-    action: z.literal("delete"),
-    rowId: z.uuid(),
-    expectedVersion: version,
-  }),
-]);
-export const mutateRows = z.strictObject({
-  requestId: z.uuid(),
-  tableId: z.uuid(),
-  expectedSchemaVersion: version,
-  mutations: z.array(rowMutation).min(1).max(100),
-});
-export type MutateRows = z.output<typeof mutateRows>;
-export const shareTable = z.strictObject({
-  requestId: z.uuid(),
-  tableId: z.uuid(),
-  actorEntityId: z.uuid(),
-  level: z.enum(permissionLevels).nullable(),
-});
-export type ShareTable = z.output<typeof shareTable>;
-/** Deletes a table and every row in it for good. Needs owner access. */
-export const deleteTable = z.strictObject({ tableId: z.uuid() });
-export const tablesMutation = z.discriminatedUnion("action", [
-  createTable.extend({ organizationId, action: z.literal("createTable") }),
-  updateTable.extend({ organizationId, action: z.literal("updateTable") }),
-  mutateRows.extend({ organizationId, action: z.literal("mutateRows") }),
-  shareTable.extend({ organizationId, action: z.literal("shareTable") }),
-  deleteTable.extend({ organizationId, action: z.literal("deleteTable") }),
-]);
-export const tablesQuery = queryRows.extend({ organizationId });
-export type TablesWrite = z.input<typeof tablesMutation>;

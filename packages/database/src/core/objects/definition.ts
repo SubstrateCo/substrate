@@ -11,8 +11,7 @@ export function defineObject<const Definition extends ObjectDefinition>(
   )
     throw new ValidationError("An object needs an organization and a positive schema revision.");
   const identity = definition.identity;
-  if (!(identity.kind === "builtin" ? identity.key : identity.tableId))
-    throw new ValidationError("An object needs a stable definition identity.");
+  if (!identity.key) throw new ValidationError("An object needs a stable definition identity.");
   for (const [id, field] of Object.entries(definition.fields)) {
     if (!id || !field.owner || !field.binding.key)
       throw new ValidationError("Fields need a stable ID, owner and code-owned binding.");

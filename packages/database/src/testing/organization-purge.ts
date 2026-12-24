@@ -154,17 +154,10 @@ async function fillRecordDetails(
     referencedEntityId: contact,
     position: 0,
   });
-  const [cell] = await db.execute<{ table: string; row: string; column: string }>(sql`
-    SELECT r.table_entity_id AS table, r.entity_id AS row, c.id AS column FROM table_rows r
-    JOIN table_columns c ON c.table_entity_id = r.table_entity_id
-     WHERE r.organization_id = ${org} LIMIT 1`);
   const [taskScope] = await db.execute<{ id: string }>(sql`
     SELECT access_entity_id AS id FROM entities
     WHERE organization_id = ${org} AND entity_id = ${task}`);
-  for (const [objectKey, scopeId, entityId] of [
-    ["task", taskScope!.id, task],
-    ["table_row", cell!.table, cell!.row],
-  ] as const) {
+  for (const [objectKey, scopeId, entityId] of [["task", taskScope!.id, task]] as const) {
     const variantId = crypto.randomUUID();
     await db
       .insert(objectVariantCatalogs)
@@ -260,14 +253,6 @@ async function fillRecordDetails(
       INSERT INTO calendar_event_attendees
         (organization_id, event_entity_id, email, normalized_email, response_status)
       VALUES (${org}, ${event}, 'Ada@example.com', 'ada@example.com', 'accepted')
-    ), row_actor AS (
-      INSERT INTO table_row_actors
-        (organization_id, table_entity_id, row_entity_id, column_id, actor_entity_id)
-      VALUES (${org}, ${cell!.table}, ${cell!.row}, ${cell!.column}, ${f.alice})
-    ), row_reference AS (
-      INSERT INTO table_row_references
-        (organization_id, table_entity_id, row_entity_id, column_id, referenced_entity_id, position)
-      VALUES (${org}, ${cell!.table}, ${cell!.row}, ${cell!.column}, ${contact}, 0)
     ), discussion_default AS (
       INSERT INTO discussion_agent_defaults (organization_id, container_entity_id, agent_actor_entity_id)
       VALUES (${org}, ${project}, ${actorId})

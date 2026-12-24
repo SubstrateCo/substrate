@@ -49,8 +49,7 @@ export function parseExtensionFields(input: ExtensionColumn[]): ExtensionColumn[
       throw new ValidationError("Invalid extension reference metadata.");
     const reference = result.data;
     if (reference.target.type === "table") {
-      if (field.types.length !== 1 || field.types[0] !== "table_row")
-        throw new ValidationError("An exact table target requires a table-row record field.");
+      throw new ValidationError("Table reference targets are not supported.");
     } else if (
       reference.target.types.length !== field.types.length ||
       !field.types.every(
@@ -198,7 +197,7 @@ export function mergeObjectExtensions(
   native: ObjectDefinition,
   schema: ExtensionSchema,
 ): ObjectDefinition {
-  if (native.identity.kind !== "builtin" || native.identity.key !== schema.objectKey)
+  if (native.identity.key !== schema.objectKey)
     throw new ValidationError("The extension schema belongs to a different object.");
   const extensions = extensionDefinition(native.organizationId, schema);
   return extendObject(

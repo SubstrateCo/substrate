@@ -208,7 +208,7 @@ test("Interfaces removal deletes watches and queued deliveries without waking ag
     expect(await sql`SELECT 1 FROM agent_work_items`).toHaveLength(4);
     expect(await sql`SELECT 1 FROM entity_activity`).toHaveLength(2);
     expect(await sql`SELECT 1 FROM realtime_outbox`).toHaveLength(0);
-  });
+  }, "0099_remove_interfaces");
 }, 60_000);
 
 test.each(["table", "extension"] as const)(
@@ -269,7 +269,7 @@ test.each(["table", "extension"] as const)(
           ? await sql`SELECT definition FROM table_columns WHERE id=${field}`
           : await sql`SELECT definition FROM object_extension_fields WHERE field_id=${field}`;
       expect(fields[0]!.definition).toEqual(definition);
-    });
+    }, "0099_remove_interfaces");
   },
   60_000,
 );

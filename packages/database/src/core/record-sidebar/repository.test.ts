@@ -40,7 +40,7 @@ const ordered = (sidebar: RecordSidebar, sectionId: string | null = null) =>
     .sort(compareSidebarOrder)
     .map((row) => row.id);
 
-for (const type of ["table", "project"] as const) {
+for (const type of ["project"] as const) {
   test(`${type}: personal groups support rename, reorder, placement and deletion without changing records`, async () => {
     const a = await recordFixtures[type](context());
     const b = await recordFixtures[type](context());
@@ -105,6 +105,7 @@ test("moving after an unkeyed record preserves the visible default order and onl
 test("sections and placements reject another owner, organization, type, hidden or archived records", async () => {
   const project = await recordFixtures.project(context());
   const outside = await recordFixtures.project(context(f.outsider, f.orgB));
+  const wrongType = await recordFixtures.contact(context());
   const section = (await write("project", { action: "create", name: "Mine" })).result.sections[0]!
     .id;
   for (const action of [
@@ -114,7 +115,7 @@ test("sections and placements reject another owner, organization, type, hidden o
   ] satisfies RecordSidebarAction[])
     expect(await rejection(write("project", action, f.bob))).toBeInstanceOf(AccessDeniedError);
   for (const [type, id] of [
-    ["table", project.entityId],
+    ["project", wrongType.entityId],
     ["project", outside.entityId],
   ] as const)
     expect(
@@ -128,7 +129,6 @@ test("sections and placements reject another owner, organization, type, hidden o
       ),
     ).toBeInstanceOf(AccessDeniedError);
   expect((await read("project", f.bob)).items).toEqual([]);
-  expect((await read("table")).sections).toEqual([]);
   await f.db
     .update(entities)
     .set({ archivedAt: new Date() })
@@ -256,16 +256,5 @@ test("database references prevent cross-owner sections, cross-organization recor
     );
     expect(failure).toHaveProperty("cause.code", "23503");
   }
-  await write("table", { action: "create", name: "Tables" });
-  expect(
-    await rejection(
-      f.db.insert(recordSidebarItems).values({
-        organizationId: f.orgA,
-        actorEntityId: f.alice,
-        entityType: "table",
-        recordEntityId: project.entityId,
-      }),
-    ),
-  ).toHaveProperty("cause.code", "23503");
   expect(await f.db.select().from(recordSidebarItems)).toEqual([]);
 });

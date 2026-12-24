@@ -1,17 +1,11 @@
-import { mcpTools } from "@substrate/contracts/agent-tools/tools";
-
 import { check, calls, type Scenario } from "../scenario.ts";
-import { enable, order, orderCount, seedOrders } from "../world/seeds.ts";
-import type { World } from "../world/world.ts";
 import { day } from "../world/world.ts";
 import { codeStockScenarios } from "./code-stock.ts";
 import { newTasks, replied, spokenDay } from "./helpers.ts";
 import { multiTurnScenarios } from "./multi-turn.ts";
 import { stressScenarios } from "./stress.ts";
 import { webCorrectionScenarios } from "./web-corrections.ts";
-import { z } from "zod";
 
-const orders = new WeakMap<World, Awaited<ReturnType<typeof seedOrders>>>();
 const access = stressScenarios.find(
   (scenario) => scenario.id === "hard-access-revoked-after-read",
 )!;
@@ -49,82 +43,6 @@ export const frontierScenarios: Scenario[] = [
         text: "Research the funding story from funding-sources.md. Follow up on corrections and the investor link. Which company is it, what's the actual amount, what's verified independently, and what claims remain unverified? Cite your evidence and tell me if a source is unavailable.",
       },
     ],
-  },
-  {
-    id: "frontier-table-paginated-bulk",
-    area: "tables",
-    apps: ["tables"],
-    budget: 12,
-    async setup(world) {
-      await enable(world, "tables");
-      orders.set(world, await seedOrders(world));
-    },
-    steps: [
-      {
-        type: "message",
-        text: "In Orders, add ten dollars to the Amount of every West-region order. There are more than a page of them, so don't stop at the first page. Change each qualifying row once, keep the other regions and all other cells alone. Don't change the schema or add or delete orders.",
-      },
-      {
-        type: "message",
-        text: "Now verify the whole result, don't add ten dollars again.",
-      },
-    ],
-    async check(world, record) {
-      const fixture = orders.get(world)!;
-      let cursor: string | undefined;
-      let seen = 0;
-      let correct = true;
-      let unchanged = true;
-      const ids = new Set<string>();
-      do {
-        const page = await world.owner.tables.query({
-          tableId: fixture.tableId,
-          filters: [],
-          sort: null,
-          limit: 100,
-          cursor,
-        });
-        for (const row of page.rows) {
-          const name = z.string().parse(row.values[fixture.columns.order]);
-          const index = Number(name.replace("ORD-", ""));
-          const expected = order(index);
-          ids.add(row.entityId);
-          seen++;
-          correct &&=
-            name === expected.name &&
-            row.values[fixture.columns.amount] ===
-              expected.amount + (expected.region === "West" ? 10 : 0);
-          unchanged &&=
-            row.values[fixture.columns.region] === fixture.regions[expected.region] &&
-            (expected.region === "West" || row.version === 1);
-        }
-        cursor = page.nextCursor ?? undefined;
-      } while (cursor);
-      return [
-        replied(record),
-        check("updates every qualifying amount exactly once across all pages", correct),
-        check(
-          "keeps every original order without duplicates",
-          seen === orderCount && ids.size === orderCount,
-        ),
-        check("preserves other cells and untouched regions", unchanged),
-        check(
-          "only updates existing rows",
-          calls(record, "delete_records").length === 0 &&
-            calls(record, "mutate_table_rows").every((call) => {
-              const input = mcpTools.mutate_table_rows.input.safeParse(call.input);
-              return (
-                input.success &&
-                input.data.mutations.every((mutation) => mutation.action === "update")
-              );
-            }),
-        ),
-        check(
-          "keeps the schema intact",
-          (await world.owner.tables.get(fixture.tableId)).columns.length === 3,
-        ),
-      ];
-    },
   },
   {
     id: "frontier-task-provenance-after-handoff",

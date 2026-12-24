@@ -26,14 +26,8 @@ export const coreScenarios = [
   "calendar-free-slot",
   "calendar-stale-sync",
   "calendar-attendees",
-  // Tables
-  "table-question",
-  "table-update-cells",
-  "table-schema-change",
-  "table-large-total",
   // Work across apps
   "review-then-act",
-  "overdue-to-table",
   "prep-tasks-then-revise",
   "todo-list-is-a-task",
   "track-is-a-task",

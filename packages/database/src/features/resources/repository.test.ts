@@ -1,7 +1,5 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
-import { createTable, mutateRows } from "@substrate/contracts/tables/input";
 
-import { organizationApps } from "../../core/apps/schema";
 import { commit } from "../../core/effects";
 import { member } from "../../core/organizations/schema";
 import { RepositoryContext } from "../../core/repository-context";
@@ -72,43 +70,6 @@ test("cleanup hints the resource's readers and the admins, not every member", as
   expect(hints.some((hint) => hint.audience[0] === "organization")).toBe(false);
 });
 
-test("table cleanup removes its container without granting content access or touching linked resources", async () => {
-  await f.db
-    .insert(organizationApps)
-    .values([{ organizationId: f.orgA, appId: "tables", enabled: true }]);
-  const bob = f.forActor(f.bob);
-  const table = await bob.tables.create(
-    createTable.parse({ requestId: crypto.randomUUID(), name: "Private tracker" }),
-  );
-  const written = await bob.tables.mutate(
-    mutateRows.parse({
-      requestId: crypto.randomUUID(),
-      tableId: table.entityId,
-      expectedSchemaVersion: 1,
-      mutations: [{ action: "create" }],
-    }),
-  );
-  const project = await bob.projects.create({ name: "Private project" });
-  await bob.links.create({ entityId: table.entityId, otherEntityId: project.entityId });
-  const alice = f.forActor(f.alice);
-  expect(await rejection(alice.tables.get(table.entityId))).toBeInstanceOf(AccessDeniedError);
-  expect(await rejection(alice.projects.get(project.entityId))).toBeInstanceOf(AccessDeniedError);
-  const admin = resources();
-  expect((await admin.list()).map((row) => row.entityId).sort()).toEqual(
-    [project.entityId, table.entityId].sort(),
-  );
-  const input = { organizationId: f.orgA, entityId: table.entityId, type: "table" as const };
-  expect(await rejection(admin.manage({ ...input, action: "archive" }))).toBeInstanceOf(
-    ValidationError,
-  );
-  await admin.manage({ ...input, action: "delete" });
-  expect(
-    await rejection(bob.tables.getRow(table.entityId, written.rows[0]!.entityId)),
-  ).toBeInstanceOf(AccessDeniedError);
-  expect((await bob.projects.get(project.entityId)).name).toBe("Private project");
-  expect((await admin.list()).map((row) => row.entityId)).toEqual([project.entityId]);
-});
-
 test("cleanup checks live human admin authority, organization, root and type", async () => {
   const bob = f.forActor(f.bob);
   const project = await bob.projects.create({ name: "Private" });
@@ -127,7 +88,7 @@ test("cleanup checks live human admin authority, organization, root and type", a
   expect(await rejection(resources().manage({ ...input, entityId: task.entityId }))).toBeInstanceOf(
     AccessDeniedError,
   );
-  expect(await rejection(resources().manage({ ...input, type: "table" }))).toBeInstanceOf(
+  expect(await rejection(resources().manage({ ...input, type: "channel" }))).toBeInstanceOf(
     AccessDeniedError,
   );
   const agent = await ownedAgent(f);

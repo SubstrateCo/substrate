@@ -79,36 +79,6 @@ test("sparse extension audits preserve clears, revisions and original receipt ID
   ).toBeNull();
 });
 
-test("table audits retain row subject, table lineage and one audit identity", () => {
-  const field = crypto.randomUUID();
-  const row = crypto.randomUUID();
-  for (const action of ["row_created", "row_updated"] as const) {
-    const event = activity({
-      entityType: "table",
-      action,
-      relatedEntityId: row,
-      schemaRevision: 4,
-      changes: { before: null, after: { [field]: "Review" } },
-    });
-    expect(objectCandidate(event)).toMatchObject({
-      activityId: event.id,
-      entityId: row,
-      entityType: "table_row",
-      accessEntityId: event.entityId,
-      definitionId: event.entityId,
-      schemaRevision: 4,
-      changedFieldIds: [field],
-    });
-    expect(objectCandidate({ ...event, schemaRevision: null })).toBeNull();
-    expect(objectCandidate({ ...event, relatedEntityId: null })).toBeNull();
-    expect(objectCandidate({ ...event, changes: { before: {}, after: {} } })).toBeNull();
-    expect(objectCandidate({ ...event, changes: { before: "invalid", after: {} } })).toBeNull();
-    expect(
-      objectCandidate({ ...event, entityType: "table_row", entityId: row, action: "created" }),
-    ).toBeNull();
-  }
-});
-
 test("private native scalar patches preserve aliases, revisions and historical names without mutating audits", () => {
   const event = activity({
     entityType: "file",
@@ -159,39 +129,4 @@ test("only explicit private variants normalize empty updates, creation and progr
     });
     expect(event.changes).toBeUndefined();
   }
-});
-
-test("variant-only table edits keep the canonical table audit and do not duplicate the row lifecycle audit", () => {
-  const scopeId = crypto.randomUUID();
-  const row = crypto.randomUUID();
-  const event = activity({
-    entityType: "table",
-    entityId: scopeId,
-    relatedEntityId: row,
-    action: "row_updated",
-    schemaRevision: 3,
-    changes: { before: {}, after: {} },
-    variantChange: {
-      objectKey: "table_row",
-      scopeId,
-      revision: 1,
-      after: {
-        variantId: crypto.randomUUID(),
-        stateId: crypto.randomUUID(),
-        revision: 1,
-        version: 1,
-      },
-    },
-  });
-  expect(objectCandidate(event)).toMatchObject({
-    activityId: event.id,
-    definitionId: scopeId,
-    entityId: row,
-    entityType: "table_row",
-    changedFieldIds: [],
-    variantChange: event.variantChange,
-  });
-  expect(
-    objectCandidate({ ...event, entityType: "table_row", entityId: row, action: "created" }),
-  ).toBeNull();
 });

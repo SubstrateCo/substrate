@@ -58,7 +58,6 @@ const deleteEffects = {
   contact_interaction: "Permanently deletes these interactions.",
   file: "Permanently deletes these saved files. Copies attached elsewhere remain.",
   file_folder: "Permanently deletes these empty folders.",
-  table: "Permanently deletes these tables and all their rows.",
 };
 
 type TaskChanges = Extract<

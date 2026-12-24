@@ -32,46 +32,13 @@ function matched(event: Change, entries: [QueryKey, unknown][]) {
 test("a person's new name or picture refreshes every read that shows it, and no other", () => {
   const showsNames: QueryKey[] = [
     queryKeys.organizationPeople("org"),
-    [...queryKeys.tables("org"), "people", "table"],
-    [...queryKeys.tables("org"), "rows", { tableId: "table" }],
     [...queryKeys.contactRecords("org"), "timeline", "company", "participants", ""],
     [...queryKeys.fileLibrary("org"), "access", "file"],
     queryKeys.meeting("org", "conversation"),
   ];
-  const showsIds: QueryKey[] = [
-    [...queryKeys.tables("org"), "list"],
-    [...queryKeys.fileLibrary("org"), "list"],
-  ];
+  const showsIds: QueryKey[] = [[...queryKeys.fileLibrary("org"), "list"]];
   const entries = [...showsNames, ...showsIds].map((key): [QueryKey, unknown] => [key, {}]);
   expect(matched(testChange({ domain: "profile" }), entries)).toEqual(showsNames);
-});
-
-test("a renamed record refreshes only the table rows whose record cells name it", () => {
-  const contact = crypto.randomUUID();
-  const row = (id: string, references: string[]) => ({
-    entityId: id,
-    tableEntityId: "table",
-    title: id,
-    version: 1,
-    values: {
-      customer: references.map((entityId) => ({ entityType: "contact", entityId, title: "Old" })),
-    },
-  });
-  const naming: QueryKey = [...queryKeys.tables("org"), "rows", { tableId: "naming" }];
-  const other: QueryKey = [...queryKeys.tables("org"), "rows", { tableId: "other" }];
-  const openRow: QueryKey = [...queryKeys.tables("org"), "row", "open"];
-  const hint = recordHint(
-    "org",
-    { entityId: contact, entityType: "contact", accessEntityId: contact },
-    ["detail"],
-  );
-  const { audience: _audience, ...detail } = hint;
-  const keys = matched(testChange(detail), [
-    [naming, { rows: [row("a", [contact])] }],
-    [other, { rows: [row("b", [crypto.randomUUID()])] }],
-    [openRow, row("open", [contact])],
-  ]);
-  expect(keys).toEqual([naming, openRow]);
 });
 
 test("a renamed contact refreshes the calendar events that name it", () => {

@@ -156,28 +156,19 @@ for (const objectKey of ["company", "contact"] as const) {
   });
 }
 
-test("creation discovery redacts private exact targets and excludes reference schemas", async () => {
+test("creation discovery excludes record reference fields from writable scalar schemas", async () => {
   await mcpFixture(f);
-  const target = await recordFixtures.table(context());
   const field = columnDefinition.parse({
     id: crypto.randomUUID(),
-    name: "Private contracts",
+    name: "Related projects",
     type: "record",
-    types: ["table_row"],
+    types: ["project"],
   });
   await provisionExtensionFields(context(), {
     objectKey: "company",
     owner: "workspace",
     expectedSchemaVersion: 0,
-    fields: [
-      {
-        ...field,
-        reference: {
-          target: { type: "table", tableId: target.entityId },
-          inverse: "referenced_by_extension",
-        },
-      },
-    ],
+    fields: [field],
   });
   const bob = new RepositoryContext(f.db, {
     organizationId: f.orgA,
@@ -187,8 +178,7 @@ test("creation discovery redacts private exact targets and excludes reference sc
   const metadata = await creationMetadata(bob, "company");
   expect(metadata.extensions).toEqual({ schemaVersion: 1, fields: [] });
   expect(metadata.objects[0]?.fields.find((entry) => entry.id === field.id)?.reference).toEqual({
-    target: { type: "unavailable" },
+    target: { type: "entities", types: ["project"] },
     inverse: "referenced_by_extension",
   });
-  expect(JSON.stringify(metadata)).not.toContain(target.entityId);
 });

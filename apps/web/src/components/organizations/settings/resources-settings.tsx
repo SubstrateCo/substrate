@@ -264,9 +264,7 @@ function resourceActionDescription(action: ResourceAction, type: ManagedResource
     return "The resource becomes active again. Existing access stays unchanged.";
   if (type === "project")
     return "The project and its tasks become read-only. Members keep their access. This does not give you access to its content.";
-  if (type === "channel")
-    return "History and access stay unchanged. Existing calls and agent work can finish. New activity is disabled. This does not give you access to its messages.";
-  return "The resource moves to the archive. This does not give you access to its content.";
+  return "History and access stay unchanged. Existing calls and agent work can finish. New activity is disabled. This does not give you access to its messages.";
 }
 
 function ManagedResources({ organizationId }: { organizationId: string }) {
@@ -294,14 +292,14 @@ function ManagedResources({ organizationId }: { organizationId: string }) {
       columns={resourceColumns}
       getRowId={(row) => row.entityId}
       getName={(row) => row.name}
-      description="Archive, restore or delete projects, tables and channels."
+      description="Archive, restore or delete projects and channels."
       singular="resource"
       plural="resources"
       unavailable="Organization admin access is required."
       icon={Blocks}
       tableName="Organization resources"
       emptyTitle="No resources"
-      emptyDescription="Projects, tables and channels appear here."
+      emptyDescription="Projects and channels appear here."
       filteredDescription="Try another search or clear your filters."
       renderActions={(row) =>
         managedResourceActions(row).map((action) => {

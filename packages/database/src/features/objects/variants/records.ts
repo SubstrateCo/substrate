@@ -91,8 +91,6 @@ export async function prepareVariant(
   const configured = await loadCatalog(ctx, scope);
   if (!configured && input.write) throw new ValidationError("This scope has no variant catalog.");
   if (!configured && !input.extensions) return undefined;
-  if (scope.objectKey === "table_row" && input.extensions)
-    throw new ValidationError("Table rows use table values, not scalar extensions.");
 
   const storedSelection = configured ? await readSelection(ctx, scope, entityId) : undefined;
   const native = input.nativeSelection;
@@ -130,16 +128,11 @@ export async function prepareVariant(
   }
   // Native variants bind extension fields. Load their final values without reauthorizing
   // a record that may not have been inserted yet.
-  // A supplied final snapshot is owned and guarded by its writer (table or direct
-  // extension patch). Do not load, claim, or persist that same extension state again.
-  const key =
-    scope.objectKey === "table_row" || (input.values && !input.extensions)
-      ? undefined
-      : scope.objectKey;
+  // A supplied final snapshot is owned and guarded by its direct extension writer.
+  // Do not load, claim, or persist that same extension state again.
+  const key = input.values && !input.extensions ? undefined : scope.objectKey;
   const loadedSchema = key ? (await loadExtensionSchemas(ctx, [key])).get(key)! : undefined;
-  const schema = loadedSchema
-    ? scopedExtensionSchema(loadedSchema, scope.objectKey === "task" ? scope.scopeId : undefined)
-    : undefined;
+  const schema = loadedSchema ? scopedExtensionSchema(loadedSchema, scope.scopeId) : undefined;
   const extensionWhere = key
     ? and(
         eq(objectExtensionValues.organizationId, ctx.scope.organizationId),

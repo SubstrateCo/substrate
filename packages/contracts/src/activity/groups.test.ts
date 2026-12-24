@@ -1,4 +1,3 @@
-import { tableActivityActions } from "../tables/activity.ts";
 import {
   activityActionField,
   activityActions,
@@ -19,8 +18,8 @@ test("access changes are never subscribable", () => {
 });
 
 test("a changed-field filter can name the field of every content action that changes one field", () => {
-  // `updated` stores its changed fields; a table row action changes a row, not a field.
-  const storesOrHasNone = new Set<string>(["updated", ...tableActivityActions]);
+  // `updated` stores its changed fields.
+  const storesOrHasNone = new Set<string>(["updated"]);
   const unnamed = activityActions.filter(
     (action) =>
       activityEventGroup[action] === "content" &&

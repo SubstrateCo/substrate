@@ -63,13 +63,13 @@ describe("shared object definitions", () => {
   test("field IDs are local to an organization and definition, never labels", () => {
     const first = defineObject({
       organizationId: "org-a",
-      identity: { kind: "table", tableId: "customers" },
+      identity: { kind: "builtin", key: "contact" },
       revision: 2,
       fields: { shared: name },
     });
     const second = defineObject({
       organizationId: "org-b",
-      identity: { kind: "table", tableId: "orders" },
+      identity: { kind: "builtin", key: "project" },
       revision: 1,
       fields: { shared: summary },
     });

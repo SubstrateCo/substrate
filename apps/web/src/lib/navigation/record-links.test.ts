@@ -7,7 +7,6 @@ import {
   interactionLink,
   messageLink,
   recordLink,
-  tableLink,
   taskLink,
   workLink,
 } from "./record-links";
@@ -20,7 +19,6 @@ test("temporary records open the exact record over the current app and preserve 
     "contact",
     "contact_interaction",
     "calendar_event",
-    "table_row",
   ];
   for (const entityType of kinds) {
     const link = recordLink("team", { entityType, entityId: "record", location: "parent" });
@@ -50,9 +48,6 @@ test("containers still open their own app", () => {
   expect(recordLink("team", { entityType: "project", entityId: "project" })).toEqual(
     workLink("team", "project"),
   );
-  expect(recordLink("team", { entityType: "table", entityId: "table" })).toEqual(
-    tableLink("team", "table"),
-  );
 });
 
 test("app deep links preserve their original workspace and exact targets", () => {
@@ -70,11 +65,6 @@ test("app deep links preserve their original workspace and exact targets", () =>
     workspaceId: "team",
     eventId: "meeting",
     date: "2026-09-28",
-  });
-  expect(tableLink("team", "table", "row").search).toEqual({
-    workspaceId: "team",
-    tableId: "table",
-    rowId: "row",
   });
   expect(messageLink("team", "conversation", "reply")).toEqual({
     to: "/messages",

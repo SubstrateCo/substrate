@@ -389,13 +389,13 @@ test("a resync reads the app settings only through the current workspace, which 
     await advanceTimersAsync(100);
     reads.workspace = 0;
     reads.apps = 0;
-    enabledApps = ["tables"];
+    enabledApps = ["calendar"];
     await cache.receive(coveredReady());
     await advanceTimersAsync(100);
     expect(reads).toEqual({ workspace: 1, apps: 0 });
     expect(client.getQueryData<AppSettings>(queryKeys.organizationApps("org", "user"))).toEqual({
       organizationId: "org",
-      enabledApps: ["tables"],
+      enabledApps: ["calendar"],
     });
   } finally {
     cache.dispose();
@@ -409,7 +409,7 @@ test("a denied current-workspace read also clears the app settings it carries", 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const cache = testRealtimeCache(client);
   const appsKey = queryKeys.organizationApps("org", "user");
-  client.setQueryData<AppSettings>(appsKey, { organizationId: "org", enabledApps: ["tables"] });
+  client.setQueryData<AppSettings>(appsKey, { organizationId: "org", enabledApps: ["calendar"] });
   const denied = async () => {
     throw new ApiError("FORBIDDEN", "No access.", 403);
   };

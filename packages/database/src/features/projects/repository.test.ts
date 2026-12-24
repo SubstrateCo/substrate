@@ -143,7 +143,7 @@ test("project sharing claims the project once and keeps grant rules", async () =
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Shared" });
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Child" });
-  const account = await recordFixtures.table(
+  const account = await recordFixtures.file_folder(
     new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice }),
   );
   const { db, queries } = recordQueries();

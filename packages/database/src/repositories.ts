@@ -72,7 +72,6 @@ import { pushSubscriptionRepository } from "./features/notifications/push/push";
 import { createFeedRepository } from "./features/notifications/service";
 import { projectRepository } from "./features/projects/repository";
 import { resourceRepository } from "./features/resources/repository";
-import { tablesRepository } from "./features/tables/repository";
 import { taskRepository } from "./features/tasks/repository";
 
 /** Reads any record's activity. Message events show to the scope's person when it has one. */
@@ -162,7 +161,6 @@ export class ActorRepositories {
   private _tasks?: ReturnType<typeof taskRepository>;
   private _contactRecords?: ReturnType<typeof contactRecordsRepository>;
   private _calendar?: ReturnType<typeof calendarRepository>;
-  private _tables?: ReturnType<typeof tablesRepository>;
   private _library?: ReturnType<typeof libraryRepository>;
   private _activity?: ReturnType<typeof activityRepository>;
   private _recordSidebar?: ReturnType<typeof recordSidebarRepository>;
@@ -209,9 +207,6 @@ export class ActorRepositories {
   }
   get calendar() {
     return (this._calendar ??= calendarRepository(this.repositoryContext));
-  }
-  get tables() {
-    return (this._tables ??= tablesRepository(this.repositoryContext));
   }
   get library() {
     return (this._library ??= libraryRepository(this.repositoryContext));
@@ -428,16 +423,6 @@ function standalone(
     },
     resources: domain("resources", ["list"]),
     recordSidebar: domain("recordSidebar", ["get"]),
-    tables: domain("tables", [
-      "list",
-      "columnsOfTables",
-      "get",
-      "query",
-      "getRow",
-      "row",
-      "availableActors",
-      "workspaceActors",
-    ]),
     library: domain("library", ["list", "get", "content", "access"]),
     contacts: domain("contacts", [
       "get",

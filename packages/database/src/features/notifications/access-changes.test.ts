@@ -7,7 +7,7 @@ import { expect, test } from "bun:test";
 
 const f = setupDatabase();
 
-test.each(["table", "file", "file_folder"] as const)(
+test.each(["file", "file_folder"] as const)(
   "%s access changes reach the affected person's Inbox through the domain write path",
   async (type) => {
     await f.verifyEmails();
@@ -21,13 +21,6 @@ test.each(["table", "file", "file_folder"] as const)(
     const alice = await f.forSession("alice");
     const bob = await f.forSession("bob");
     const change = (level: PermissionLevel | null) => {
-      if (type === "table")
-        return alice.tables.share({
-          requestId: crypto.randomUUID(),
-          tableId: record.entityId,
-          actorEntityId: f.bob,
-          level,
-        });
       return level
         ? alice.permissions.grant({ entityId: record.entityId, actorEntityId: f.bob, level })
         : alice.permissions.revoke({ entityId: record.entityId, actorEntityId: f.bob });

@@ -109,7 +109,6 @@ export const recordAspects = [
   "discussion",
   "attachments",
   /** A table's rows changed: their cells, but not the table itself. */
-  "rows",
   /** A table gained or lost rows, which changes its row count. */
   "count",
 ] as const;
@@ -120,7 +119,6 @@ export interface RecordDetail {
   location: string | null;
   aspects: RecordAspect[];
   /** With `rows`: the only rows whose cells changed; no row came or went. */
-  rowIds?: string[];
 }
 
 export const realtimeDetail = {
@@ -135,7 +133,6 @@ export const realtimeDetail = {
   projectId: identifier.optional(),
   taskIds: z.array(identifier).min(1).max(realtimeTaskLimit).optional(),
   taskAspects: z.array(z.enum(taskChangeAspects)).min(1).max(taskChangeAspects.length).optional(),
-  rowIds: z.array(identifier).min(1).max(realtimeTaskLimit).optional(),
   entityType: z.enum(entityTypes).optional(),
   entityId: identifier.optional(),
   location: identifier.nullable().optional(),

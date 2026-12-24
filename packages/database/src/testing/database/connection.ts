@@ -20,17 +20,12 @@ const connection = createDatabase({ connectionString: testDatabaseURL().href, ma
 export const testDatabase = discardEffects(connection.db);
 export const closeTestDatabase = () => connection.db.$client.end({ timeout: 5 });
 
-// Some foreign keys form cycles: an entity's header names actors, and actors are entities; a table
-// names its primary column, and columns belong to tables. Each such key ends in one nullable
+// Some foreign keys form cycles: an entity's header names actors, and actors are entities.
+// Each such key ends in one nullable
 // column. Reset clears those columns first, so the delete order can ignore these keys.
-const cycleKeys = [
-  ...getTableConfig(schema.entities).foreignKeys.filter(
-    (key) => key.reference().foreignTable === schema.actors,
-  ),
-  ...getTableConfig(schema.dataTables).foreignKeys.filter(
-    (key) => key.reference().foreignTable === schema.tableColumns,
-  ),
-];
+const cycleKeys = getTableConfig(schema.entities).foreignKeys.filter(
+  (key) => key.reference().foreignTable === schema.actors,
+);
 const clearCycleKeys = cycleKeys.map(
   (key) =>
     `UPDATE "${getTableConfig(key.table).name}" SET "${key.reference().columns.at(-1)!.name}" = NULL;`,

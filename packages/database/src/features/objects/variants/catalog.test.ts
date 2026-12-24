@@ -1,5 +1,5 @@
 import type { VariantCatalog } from "@substrate/contracts/objects/variants";
-import { columnDefinition, createTable, mutateRows } from "@substrate/contracts/tables/input";
+import { columnDefinition } from "@substrate/contracts/tables/input";
 import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { publishVariantCatalog, readVariantCatalog, type VariantScope } from "..";
@@ -16,10 +16,8 @@ import {
 } from "../../../errors";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
-import { recordQueries, selectsFrom } from "../../../testing/queries";
 import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
-import { tablesRepository } from "../../tables/repository";
 import { provisionExtensionFields } from "../extensions/catalog";
 import { objectVariantCatalogs, objectVariantRecords } from "./schema";
 import { expect, test } from "bun:test";
@@ -369,105 +367,4 @@ test("retirement preserves existing selections and is not deletion or reactivati
   expect(
     await rejection(publishVariantCatalog(ctx(), setup.scope, 2, setup.catalog)),
   ).toBeInstanceOf(ValidationError);
-});
-
-test("rename and retirement read no record contents and use constant statements with active and deleted row assignments", async () => {
-  const table = await recordFixtures.table(ctx());
-  const scope: VariantScope = { objectKey: "table_row", scopeId: table.entityId };
-  const { rows } = await tablesRepository(ctx()).mutate(
-    mutateRows.parse({
-      requestId: crypto.randomUUID(),
-      tableId: table.entityId,
-      expectedSchemaVersion: 1,
-      mutations: Array.from({ length: 9 }, () => ({ action: "create", values: {} })),
-    }),
-  );
-  const catalog = empty();
-  await publishVariantCatalog(ctx(), scope, 0, catalog);
-  const renamed = structuredClone(catalog);
-  renamed.variants[0]!.name = "Renamed";
-  let revision = 1;
-  const counts: number[] = [];
-  for (const size of [1, 8]) {
-    for (let index = 0; index < size; index++) {
-      const { entityId } = rows.pop()!;
-      await f.db.insert(objectVariantRecords).values({
-        organizationId: f.orgA,
-        ...scope,
-        entityId,
-        variantId: catalog.variants[0]!.id,
-        revision: 1,
-        version: 5,
-      });
-      if (index % 2 === 1)
-        await f.db
-          .update(entities)
-          .set({ deletedAt: new Date() })
-          .where(eq(entities.entityId, entityId));
-    }
-    const recorded = recordQueries();
-    const publisher = new RepositoryContext(recorded.db, {
-      organizationId: f.orgA,
-      actorEntityId: f.alice,
-    });
-    renamed.variants[0]!.name = `Rename ${size}`;
-    expect((await publishVariantCatalog(publisher, scope, revision++, renamed)).revision).toBe(
-      revision,
-    );
-    renamed.variants[0]!.retired = true;
-    expect((await publishVariantCatalog(publisher, scope, revision++, renamed)).revision).toBe(
-      revision,
-    );
-    // Budget: no assignment/content reads, and no per-record growth for both publications.
-    for (const table of ["object_variant_records", "object_extension_values", "table_rows"])
-      expect(recorded.queries.some((query) => selectsFrom(query, table))).toBe(false);
-    counts.push(recorded.queries.length);
-  }
-  expect(counts[1]).toBe(counts[0]);
-  expect(await readVariantCatalog(ctx(), scope)).toEqual({
-    catalog: renamed,
-    revision: 5,
-  });
-  expect(
-    (await f.db.select().from(objectVariantRecords)).every(
-      (record) => record.revision === 1 && record.version === 5,
-    ),
-  ).toBe(true);
-});
-
-test("table catalogs use actual columns and generic lifecycle categories", async () => {
-  await f.db.insert(organizationApps).values({
-    organizationId: f.orgA,
-    appId: "tables",
-    enabled: true,
-  });
-  const text = field();
-  const table = await tablesRepository(ctx()).create(
-    createTable.parse({
-      requestId: crypto.randomUUID(),
-      name: "Tracker",
-      columns: [text],
-    }),
-  );
-  const scope: VariantScope = { objectKey: "table_row", scopeId: table.entityId };
-  const catalog = empty();
-  const stateId = crypto.randomUUID();
-  const lifecycleId = crypto.randomUUID();
-  catalog.variants[0]!.fields = [{ fieldId: text.id, defaultValue: "Draft" }];
-  catalog.variants[0]!.lifecycleId = lifecycleId;
-  catalog.lifecycles = [
-    {
-      id: lifecycleId,
-      name: "Workflow",
-      initialStateId: stateId,
-      states: [{ id: stateId, name: "Open", category: "open" }],
-    },
-  ];
-  expect((await publishVariantCatalog(ctx(), scope, 0, catalog)).revision).toBe(1);
-  const invalid = structuredClone(catalog);
-  invalid.variants[0]!.fields = [{ fieldId: crypto.randomUUID() }];
-  expect(await rejection(publishVariantCatalog(ctx(), scope, 1, invalid))).toBeInstanceOf(
-    ValidationError,
-  );
-  expect(await readVariantCatalog(ctx(), scope)).toEqual({ catalog, revision: 1 });
 });

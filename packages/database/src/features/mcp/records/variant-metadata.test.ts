@@ -28,7 +28,7 @@ const catalog = (): VariantCatalog => {
   };
 };
 
-for (const type of ["project", "task", "table", "table_row"] as const) {
+for (const type of ["project", "task"] as const) {
   test(`unconfigured ${type} metadata issues no separate variant catalog reads`, async () => {
     await mcpFixture(f);
     const made = await recordFixtures[type](context());
@@ -99,48 +99,9 @@ test("project metadata supplies a task catalog and task metadata supplies its se
   );
 });
 
-test("table record metadata exposes only configured catalogs", async () => {
+test("variant metadata does not expose a private project catalog", async () => {
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);
-  const table = await recordFixtures.table(context());
-  expect(
-    (await fixture.call("get_record", { recordId: table.entityId, includeMetadata: true }, turn))
-      .metadata,
-  ).not.toHaveProperty("variants");
-  const tableCatalog = catalog();
-  await publishVariantCatalog(
-    context(),
-    { objectKey: "table_row", scopeId: table.entityId },
-    0,
-    tableCatalog,
-  );
-  expect(
-    (await fixture.call("get_record", { recordId: table.entityId, includeMetadata: true }, turn))
-      .metadata?.variants,
-  ).toEqual({ catalog: tableCatalog, revision: 1, availableStateIds: [] });
-  const rows = await fixture.call(
-    "mutate_table_rows",
-    {
-      requestId: crypto.randomUUID(),
-      tableId: table.entityId,
-      expectedSchemaVersion: 1,
-      mutations: [{ action: "create", values: {} }],
-    },
-    turn,
-  );
-  expect(
-    (
-      await fixture.call(
-        "get_record",
-        { recordId: rows.rows[0]!.entityId, includeMetadata: true },
-        turn,
-      )
-    ).metadata?.variants,
-  ).toMatchObject({
-    catalog: tableCatalog,
-    revision: 1,
-    selection: { variantId: tableCatalog.defaultVariantId, revision: 1, version: 1 },
-  });
   const bob = f.forActor(f.bob);
   const privateProject = await bob.projects.create({ name: "Private catalog" });
   expect(

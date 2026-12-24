@@ -21,7 +21,6 @@ type Keys = { organizationId: SQLWrapper; entityId: SQLWrapper };
  */
 const untitled: Partial<Record<EntityType, string>> = {
   calendar_event: "Untitled meeting",
-  table_row: "Untitled row",
 };
 
 /** The label that views show for an entity row: its title, or its type's stand-in when blank. */

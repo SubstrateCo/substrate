@@ -16,7 +16,7 @@ test("the harder suite names existing challenges exactly once", () => {
   const known = new Set(scenarios.map((scenario) => scenario.id));
   expect(new Set(stressScenarios).size).toBe(stressScenarios.length);
   expect(stressScenarios.filter((id) => !known.has(id))).toEqual([]);
-  expect(stressScenarios.filter((id) => id.startsWith("hard-"))).toHaveLength(5);
+  expect(stressScenarios.filter((id) => id.startsWith("hard-"))).toHaveLength(4);
 });
 
 test("the frontier suite names existing challenges exactly once", () => {

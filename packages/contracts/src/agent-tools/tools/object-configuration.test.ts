@@ -13,14 +13,14 @@ const nativeConfiguration = { ...taskConfiguration, expectedRevision: 0 };
 test("configuration tools remain available to agents and assistants", () => {
   for (const name of ["read_object_configuration", "publish_object_configuration"] as const) {
     expect(leaseTools("main", ["tasks"])).toContain(name);
-    expect(externalServerTools(["tables"])).toContain(name);
+    expect(externalServerTools(["tasks"])).toContain(name);
     expect(toolCallPolicy(name, "agent")).toBe("allow");
     expect(toolCallPolicy(name, "external")).toBe("allow");
   }
 });
 
-test("configuration scope uses a project or table, never a guessed default", () => {
-  for (const objectKey of ["task", "table_row"] as const) {
+test("configuration scope uses a project, never a guessed default", () => {
+  for (const objectKey of ["task"] as const) {
     expect(readObjectConfiguration.parse({ objectKey, scopeId })).toEqual({ objectKey, scopeId });
     expect(
       readObjectConfiguration.safeParse({
@@ -55,14 +55,14 @@ test("task publication preserves the complete native fields and layouts contract
   ).toBe(false);
 });
 
-test("other scoped catalogs require a revision and reject native task configuration", () => {
+test("removed table configuration is rejected", () => {
   const input = {
     requestId,
     objectKey: "table_row" as const,
     scopeId,
     configuration: { expectedRevision: 0, catalog },
   };
-  expect(publishObjectConfiguration.parse(input)).toEqual(input);
+  expect(publishObjectConfiguration.safeParse(input).success).toBe(false);
   expect(
     publishObjectConfiguration.safeParse({ ...input, configuration: nativeConfiguration }).success,
   ).toBe(false);

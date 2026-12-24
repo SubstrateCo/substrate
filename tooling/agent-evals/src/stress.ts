@@ -1,7 +1,6 @@
 /** Multi-app, long-context and state-change challenges beyond the representative priority suite. */
 export const stressScenarios = [
   "hard-task-reconcile-exceptions",
-  "hard-table-reconcile-current-state",
   "hard-access-revoked-after-read",
   "hard-web-corrected-evidence",
   "hard-code-stock-regression",
@@ -11,8 +10,6 @@ export const stressScenarios = [
   "thread-meeting-task",
   "calendar-busy-month",
   "calendar-ambiguous",
-  "table-fill-empty",
-  "table-saved-view",
   "file-library-organize",
   "contact-duplicate-cleanup",
   "thread-reply-mid-turn",

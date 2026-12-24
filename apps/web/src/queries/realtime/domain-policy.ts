@@ -4,7 +4,6 @@ import type { QueryFilters } from "@tanstack/react-query";
 
 import { isPresencePreferencesKey, queryKeys } from "../keys";
 import { recordTargets } from "../records/targets";
-import { tablePeopleKey } from "../tables/options";
 import { domainTargets, searchTargets, type QueryTarget } from "../targets";
 
 export type Change = Extract<RealtimeEvent, { type: "change" }>;
@@ -55,8 +54,6 @@ export function profileTargets(organizationId: string): RealtimeQueryTarget[] {
     { queryKey: queryKeys.context(organizationId) },
     { queryKey: queryKeys.tasks(organizationId) },
     { queryKey: queryKeys.organizationPeople(organizationId) },
-    { queryKey: tablePeopleKey(organizationId) },
-    { queryKey: [...queryKeys.tables(organizationId), "rows"] },
     { queryKey: [...queryKeys.contactRecords(organizationId), "timeline"] },
     { queryKey: [...queryKeys.fileLibrary(organizationId), "access"] },
     { queryKey: queryKeys.meetings(organizationId) },
@@ -229,14 +226,13 @@ const domainPolicy = {
     lane: batched,
   },
   records: {
-    targets: ({ organizationId, entityType, entityId, location, aspects, rowIds }) =>
+    targets: ({ organizationId, entityType, entityId, location, aspects }) =>
       organizationId && entityType && entityId && aspects
         ? recordTargets(organizationId, {
             entityType,
             entityId,
             location: location ?? null,
             aspects,
-            rowIds,
           })
         : [],
     attention: quiet,

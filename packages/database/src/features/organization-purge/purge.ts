@@ -383,8 +383,6 @@ const leafEntities = (organizationId: string, limit: number) => sql`
       WHERE lf.organization_id = e.organization_id AND lf.parent_folder_entity_id = e.entity_id)
     AND NOT EXISTS (SELECT 1 FROM calendar_events ev
       WHERE ev.organization_id = e.organization_id AND ev.calendar_entity_id = e.entity_id)
-    AND NOT EXISTS (SELECT 1 FROM table_rows r
-      WHERE r.organization_id = e.organization_id AND r.table_entity_id = e.entity_id)
   LIMIT ${limit}`;
 
 interface PurgeRun {

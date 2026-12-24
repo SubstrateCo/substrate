@@ -11,13 +11,7 @@ import {
   readProjectTaskConfiguration,
   validateAgentProjectTaskConfiguration,
 } from "../../projects/task-configuration";
-import {
-  authorizeVariantScope,
-  publishAgentVariantCatalog,
-  readVariantCatalog,
-  validateVariantCatalogPublication,
-  type VariantScope,
-} from "./catalog";
+import { authorizeVariantScope, type VariantScope } from "./catalog";
 import { isDeepStrictEqual } from "node:util";
 
 export type AgentObjectConfigurationInput = VariantScope & {
@@ -100,17 +94,9 @@ function destructiveCatalog(before: VariantCatalog, after: VariantCatalog) {
 export async function readAgentObjectConfiguration(ctx: RepositoryContext, scope: VariantScope) {
   const actor = await ctx.requireActiveActor();
   if (actor.type !== "agent") throw new AccessDeniedError();
-  if (scope.objectKey === "task") {
-    // Validate the scope before entering the project-specific reader.
-    await authorizeVariantScope(ctx, scope);
-    return readProjectTaskConfiguration(ctx, scope.scopeId);
-  }
-  return (
-    (await readVariantCatalog(ctx, scope)) ?? {
-      revision: 0,
-      catalog: { variants: [], lifecycles: [] },
-    }
-  );
+  // Validate the scope before entering the project-specific reader.
+  await authorizeVariantScope(ctx, scope);
+  return readProjectTaskConfiguration(ctx, scope.scopeId);
 }
 
 /** Read-only compatibility and risk preflight. Publication repeats it in its transaction. */
@@ -128,30 +114,28 @@ export async function planAgentObjectConfiguration(
   if (revision !== current.revision)
     throw new ConflictError("Object configuration changed. Reload it and try again.");
   let destructive = destructiveCatalog(current.catalog, parsed.data);
-  if (input.objectKey === "task") {
-    const task = publishProjectTaskConfiguration.safeParse(input.configuration);
-    if (!task.success) throw new ValidationError("Invalid project task configuration.");
-    await validateAgentProjectTaskConfiguration(ctx, input.scopeId, task.data);
-    const previous = await readProjectTaskConfiguration(ctx, input.scopeId);
-    for (const field of previous.fields) {
-      const next = task.data.fields.find((item) => item.id === field.id);
-      if (!next || !isDeepStrictEqual(withoutName(field), withoutName(next))) destructive = true;
+  const task = publishProjectTaskConfiguration.safeParse(input.configuration);
+  if (!task.success) throw new ValidationError("Invalid project task configuration.");
+  await validateAgentProjectTaskConfiguration(ctx, input.scopeId, task.data);
+  const previous = await readProjectTaskConfiguration(ctx, input.scopeId);
+  for (const field of previous.fields) {
+    const next = task.data.fields.find((item) => item.id === field.id);
+    if (!next || !isDeepStrictEqual(withoutName(field), withoutName(next))) destructive = true;
+  }
+  for (const layout of previous.layouts) {
+    const next = task.data.layouts.find((item) => item.id === layout.id);
+    if (!next) {
+      destructive = true;
+      continue;
     }
-    for (const layout of previous.layouts) {
-      const next = task.data.layouts.find((item) => item.id === layout.id);
-      if (!next) {
+    for (const section of layout.sections) {
+      const proposed = next.sections.find((item) => item.id === section.id);
+      if (!proposed || section.items.some((item) => !proposed.items.includes(item)))
         destructive = true;
-        continue;
-      }
-      for (const section of layout.sections) {
-        const proposed = next.sections.find((item) => item.id === section.id);
-        if (!proposed || section.items.some((item) => !proposed.items.includes(item)))
-          destructive = true;
-      }
     }
-    for (const [variantId, layoutId] of Object.entries(previous.layoutByVariant))
-      if (task.data.layoutByVariant[variantId] !== layoutId) destructive = true;
-  } else await validateVariantCatalogPublication(ctx, input, revision, parsed.data);
+  }
+  for (const [variantId, layoutId] of Object.entries(previous.layoutByVariant))
+    if (task.data.layoutByVariant[variantId] !== layoutId) destructive = true;
   return { destructive, revision: current.revision };
 }
 
@@ -165,16 +149,8 @@ export function publishAgentObjectConfiguration(
     void tx.effects;
     const plan = await planAgentObjectConfiguration(tx, input);
     if (plan.destructive && approved !== true) throw new AccessDeniedError();
-    if (input.objectKey === "task") {
-      const parsed = publishProjectTaskConfiguration.safeParse(input.configuration);
-      if (!parsed.success) throw new ValidationError("Invalid project task configuration.");
-      return publishAgentProjectTaskConfiguration(tx, input.scopeId, parsed.data);
-    }
-    return publishAgentVariantCatalog(
-      tx,
-      input,
-      input.configuration.expectedRevision,
-      input.configuration.catalog,
-    );
+    const parsed = publishProjectTaskConfiguration.safeParse(input.configuration);
+    if (!parsed.success) throw new ValidationError("Invalid project task configuration.");
+    return publishAgentProjectTaskConfiguration(tx, input.scopeId, parsed.data);
   });
 }

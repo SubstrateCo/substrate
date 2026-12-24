@@ -1,4 +1,3 @@
-import { requireOpenAccess } from "../../../core/entities/archive";
 import type { ExtensionSchema } from "../../../core/objects/extensions/definition";
 import { objectExtensionReferences } from "../../../core/objects/extensions/schema";
 import {
@@ -8,7 +7,6 @@ import {
 } from "../../../core/objects/extensions/types";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { ValidationError } from "../../../errors";
-import { dataTables, tableRows } from "../../tables/schema";
 import { and, eq, inArray } from "drizzle-orm";
 
 /** Actual domain membership, not an entity label or a caller-supplied table ID. */
@@ -22,22 +20,7 @@ export async function requireExtensionTargetMembership(
       ? [{ tableId: reference.target.tableId, entityIds }]
       : [];
   });
-  const ids = [...new Set(constrained.flatMap((cell) => cell.entityIds))];
-  if (!ids.length) return;
-  const rows = await ctx.db
-    .select({
-      entityId: tableRows.entityId,
-      tableId: tableRows.tableEntityId,
-    })
-    .from(tableRows)
-    .where(
-      and(eq(tableRows.organizationId, ctx.scope.organizationId), inArray(tableRows.entityId, ids)),
-    );
-  const membership = new Map(rows.map((row) => [row.entityId, row.tableId]));
-  if (constrained.some((cell) => cell.entityIds.some((id) => membership.get(id) !== cell.tableId)))
-    throw new ValidationError(
-      "A referenced record does not belong to the configured target table.",
-    );
+  if (constrained.length) throw new ValidationError("Table reference targets are not supported.");
 }
 
 /** Runs after the shared schema claim, so a concurrent cell write cannot bypass narrowing. */
@@ -55,19 +38,7 @@ export async function prepareExtensionReferenceRefresh(
     ),
   ];
   if (tableIds.length) {
-    const accesses = await ctx.requireAccessAll(tableIds, "view", { type: "table" });
-    for (const access of accesses) requireOpenAccess(access);
-    const tables = await ctx.db
-      .select({ entityId: dataTables.entityId })
-      .from(dataTables)
-      .where(
-        and(
-          eq(dataTables.organizationId, ctx.scope.organizationId),
-          inArray(dataTables.entityId, tableIds),
-        ),
-      );
-    if (tables.length !== tableIds.length)
-      throw new ValidationError("An extension target table is unavailable.");
+    throw new ValidationError("Table reference targets are not supported.");
   }
   const changed = proposed.filter((field) => {
     const previous = schema.fields.find((item) => item.definition.id === field.id);

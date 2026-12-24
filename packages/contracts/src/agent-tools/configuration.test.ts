@@ -80,7 +80,6 @@ test("all apps fit in 7,500 startup characters with routing and write reminders"
   const { instructions } = runtimeAgent({ instructions: "" }, [...appIds]);
   expect(instructions).toContain("sourceMessageId");
   expect(instructions).toContain("read_conversation");
-  expect(instructions).toContain("expectedSchemaVersion");
   expect(instructions.length).toBeLessThanOrEqual(7500);
 });
 

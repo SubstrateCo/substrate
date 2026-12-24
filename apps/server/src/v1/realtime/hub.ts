@@ -156,7 +156,6 @@ function changeEvent(identity: RealtimeReceiver, change: Change): ChangeEvent {
   if (change.projectId) event.projectId = change.projectId;
   if (change.taskIds) event.taskIds = change.taskIds;
   if (change.taskAspects) event.taskAspects = change.taskAspects;
-  if (change.rowIds) event.rowIds = change.rowIds;
   if (change.entityType) event.entityType = change.entityType;
   if (change.entityId) event.entityId = change.entityId;
   if (change.location !== undefined) event.location = change.location;

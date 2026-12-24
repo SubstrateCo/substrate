@@ -22,9 +22,9 @@ test("owner enables independent apps, confirms disable, and restores preserved p
   await visit(user, undefined, "/settings/organization/apps");
   const apps = page.getByRole("region", { name: "Workspace apps", exact: true });
   const tasksSwitch = apps.getByRole("switch", { name: "Tasks", exact: true });
-  const tablesSwitch = page.getByRole("switch", { name: "Tables", exact: true });
+  const calendarSwitch = page.getByRole("switch", { name: "Calendar", exact: true });
   await expect(tasksSwitch).not.toBeChecked();
-  await expect(tablesSwitch).not.toBeChecked();
+  await expect(calendarSwitch).not.toBeChecked();
   await expect(page.getByRole("region", { name: "Personal apps", exact: true })).toHaveCount(0);
   // The retired local mail app is gone; the only Inbox link is the notifications Inbox.
   await expect(
@@ -52,8 +52,8 @@ test("owner enables independent apps, confirms disable, and restores preserved p
   await expect(page).toHaveURL(/\/contacts/);
 
   await visit(user, undefined, "/settings/organization/apps");
-  await tablesSwitch.click();
-  await expect(tablesSwitch).toBeChecked();
+  await calendarSwitch.click();
+  await expect(calendarSwitch).toBeChecked();
   await expect(tasksSwitch).not.toBeChecked();
   await visit(user, undefined, "/tasks");
   await expect(page.getByRole("heading", { name: "Tasks is disabled", exact: true })).toBeVisible();
@@ -69,8 +69,10 @@ test("owner enables independent apps, confirms disable, and restores preserved p
   await expect(page.getByRole("tab", { name: "Tasks", exact: true })).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "Projects", exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await visit(user, undefined, "/tables");
-  await expect(page.getByRole("button", { name: "New table", exact: true }).first()).toBeVisible();
+  await visit(user, undefined, "/calendar");
+  await expect(
+    page.getByRole("heading", { name: "Calendar is disabled", exact: true }),
+  ).toHaveCount(0);
   await visit(user, undefined, "/contacts", { recordId: contact.entityId });
   await expect(page.getByRole("button", { name: "Link company", exact: true })).toBeVisible();
 

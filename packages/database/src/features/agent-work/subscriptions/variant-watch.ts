@@ -37,9 +37,7 @@ export async function validateVariantWatch(
   watch: VariantWatch,
   binding = false,
 ) {
-  const objectKey = variantObjectKeys.find(
-    (key) => key === definitionId || (key === "table_row" && definitionId === watch.scopeId),
-  );
+  const objectKey = variantObjectKeys.find((key) => key === definitionId);
   if (!objectKey) throw new ValidationError("The variant is outside the object definition.");
   const configured = await readVariantCatalog(ctx, { objectKey, scopeId: watch.scopeId });
   if (!configured || !compatibleVariant(watch, configured.catalog, configured.revision, binding))
@@ -80,8 +78,7 @@ export function matchesVariant(
     change.before?.variantId === change.after.variantId &&
     change.before.stateId === change.after.stateId;
   if (requireTransition && unchanged) return false;
-  if (change.objectKey === "task" && event.accessEntityId !== change.scopeId) return false;
-  if (change.objectKey === "table_row" && event.definitionId !== change.scopeId) return false;
+  if (event.accessEntityId !== change.scopeId) return false;
   return (
     (watch.fromStateId === undefined ||
       (change.before?.variantId === watch.variantId &&

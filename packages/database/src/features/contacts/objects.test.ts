@@ -52,7 +52,9 @@ test("company native projections stay identical in list, detail, writes and affi
   await f.db
     .update(organizationApps)
     .set({ enabled: false })
-    .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "tables")));
+    .where(
+      and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "calendar")),
+    );
   const updated = await f.forActor(f.bob).companies.updateCompany(company.entityId, {
     name: "Changed",
     domain: company.domain,

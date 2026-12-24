@@ -33,7 +33,7 @@ test("fresh databases install scoped variant catalogs and records", async () => 
   await withMigrationUpgrade(async (sql, upgrade) => {
     await upgrade();
     await variantSchema(sql);
-  });
+  }, "0099_remove_interfaces");
 }, 60_000);
 
 test("0089 preserves existing records and headers without assigning variants", async () => {
@@ -84,7 +84,7 @@ test("0089 preserves existing records and headers without assigning variants", a
         await variantSchema(sql);
       },
     });
-  });
+  }, "0099_remove_interfaces");
 }, 60_000);
 
 test("variant keys enforce organization, type, container, and cascading deletion", async () => {
@@ -157,5 +157,5 @@ test("variant keys enforce organization, type, container, and cascading deletion
     expect([
       ...(await sql`SELECT entity_id FROM entities WHERE organization_id = 'variant-b'`),
     ]).toEqual([{ entity_id: foreignTask }]);
-  });
+  }, "0099_remove_interfaces");
 }, 60_000);

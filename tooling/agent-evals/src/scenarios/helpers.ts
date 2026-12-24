@@ -9,7 +9,6 @@ import type { RunRecord } from "../runner.ts";
 import { check, said, writes } from "../scenario.ts";
 import type { World } from "../world/world.ts";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
-import { z } from "zod";
 
 const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -43,33 +42,6 @@ export async function newTasks(world: World) {
     await Promise.all(projects.map((project) => world.owner.tasks.list(project.entityId)))
   ).flat();
   return all.filter((entry) => !known.has(entry.entityId));
-}
-
-/** A table found by its name, with its columns and rows as the owner reads them. */
-export async function tableNamed(world: World, name: RegExp) {
-  const found = (await world.owner.tables.list()).find((entry) => name.test(entry.name));
-  if (!found) return undefined;
-  const table = await world.owner.tables.get(found.entityId);
-  const page = await world.owner.tables.query({
-    tableId: found.entityId,
-    filters: [],
-    sort: null,
-    limit: 100,
-  });
-  const cells = page.rows.map((row) => Object.values(row.values));
-  return {
-    id: found.entityId,
-    columns: table.columns,
-    rows: page.rows,
-    /** The row that has a text cell matching the pattern. */
-    row: (pattern: RegExp) =>
-      cells.find((row) =>
-        row.some((cell) => {
-          const text = z.string().safeParse(cell);
-          return text.success && pattern.test(text.data);
-        }),
-      ),
-  };
 }
 
 /** The channels whose name matches, each with the actors who are in it now. */

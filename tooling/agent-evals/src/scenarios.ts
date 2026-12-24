@@ -12,10 +12,7 @@ import { codeStockScenarios } from "./scenarios/code-stock.ts";
 import { codeScenarios } from "./scenarios/code.ts";
 import { companyScenarios } from "./scenarios/company.ts";
 import { contactScenarios } from "./scenarios/contacts.ts";
-import {
-  customSubscriptionScenarios,
-  customTableDiscoveryScenarios,
-} from "./scenarios/custom-subscriptions.ts";
+import { customSubscriptionScenarios } from "./scenarios/custom-subscriptions.ts";
 import { customerCustomDataScenarios } from "./scenarios/customer-custom-data.ts";
 import { dynamicScenarios } from "./scenarios/dynamic.ts";
 import { everydayScenarios } from "./scenarios/everyday.ts";
@@ -43,7 +40,6 @@ import { multiAppScenarios } from "./scenarios/multi-app.ts";
 import { recordScenarios } from "./scenarios/records.ts";
 import { recoveryScenarios } from "./scenarios/recovery.ts";
 import { stressScenarios } from "./scenarios/stress.ts";
-import { tableScenarios } from "./scenarios/tables.ts";
 import { taskCustomDataScenarios } from "./scenarios/task-custom-data.ts";
 import { taskSourceDiscussionScenarios } from "./scenarios/task-source-discussion.ts";
 import { taskVariantScenarios } from "./scenarios/task-variants.ts";
@@ -77,7 +73,6 @@ export const scenarios: Scenario[] = [
   ...taskVariantScenarios,
   ...customerCustomDataScenarios,
   ...customSubscriptionScenarios,
-  ...customTableDiscoveryScenarios,
   ...automaticThreadFollowScenarios,
   ...marketplaceScenarios,
   {
@@ -237,74 +232,6 @@ export const scenarios: Scenario[] = [
           calls(record, "update_sidebar_section").length >= 1 &&
             calls(record, "update_sidebar_section").length <= 2,
         ),
-        replied(record),
-      ];
-    },
-  },
-  {
-    id: "table-number-formats",
-    area: "tables",
-    apps: ["tables"],
-    budget: 6,
-    setup: async (world) => {
-      await world.owner.organizations.updateApps([
-        "messages",
-        "contacts",
-        "interactions",
-        "agents",
-        "files",
-        "tasks",
-        "tables",
-      ]);
-    },
-    steps: [
-      {
-        type: "message",
-        text: "Make a table called Trial budget. Just four optional columns: Budget in USD, Conversion as a percentage, Assignees allowing people with multiple selections, and Approved as a checkbox. Do not add a name or title column. Add two rows: $1234.567 with 25.5% conversion and unchecked; $500 with 10% conversion and checked. Leave assignees empty.",
-      },
-    ],
-    check: async (world, record) => {
-      const tables = await world.owner.tables.list();
-      const table = tables.find((table) => table.name === "Trial budget");
-      if (!table) return [check("creates the requested table", false)];
-      const detail = await world.owner.tables.get(table.entityId);
-      const budget = detail.columns.find(
-        (column) =>
-          column.type === "number" && column.format === "currency" && column.currency === "USD",
-      );
-      const conversion = detail.columns.find(
-        (column) => column.type === "number" && column.format === "percent",
-      );
-      const approved = detail.columns.find((column) => column.type === "checkbox");
-      const actor = detail.columns.find((column) => column.type === "actor" && column.multiple);
-      const page = await world.owner.tables.query({
-        tableId: table.entityId,
-        filters: [],
-        sort: null,
-        limit: 50,
-      });
-      const values = page.rows.map((row) => [
-        budget && row.values[budget.id],
-        conversion && row.values[conversion.id],
-        approved && row.values[approved.id],
-      ]);
-      return [
-        check(
-          "creates the four requested column types",
-          !!budget && !!conversion && !!approved && !!actor,
-        ),
-        check(
-          "adds no required name or title column",
-          detail.columns.length === 4 && !detail.columns.some((column) => column.type === "text"),
-        ),
-        check(
-          "stores currency precision and percentage fractions",
-          values.some(
-            ([amount, rate, flag]) => amount === 1234.567 && rate === 0.255 && flag === false,
-          ) &&
-            values.some(([amount, rate, flag]) => amount === 500 && rate === 0.1 && flag === true),
-        ),
-        check("creates exactly two rows", page.rows.length === 2),
         replied(record),
       ];
     },
@@ -1731,7 +1658,6 @@ export const scenarios: Scenario[] = [
   ...dynamicScenarios,
   ...fileScenarios,
   ...calendarScenarios,
-  ...tableScenarios,
   ...contactScenarios,
   ...workflowScenarios,
   ...multiAppScenarios,

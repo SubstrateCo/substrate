@@ -56,8 +56,6 @@ export function recordSheetPrefetch(client: QueryClient, organizationId: string,
       case "conversation":
       case "message":
       case "project":
-      case "table":
-      case "table_row":
       case "task_link":
         return;
     }

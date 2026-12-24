@@ -6,9 +6,7 @@ import {
   discussionTypes,
   recordTypes,
 } from "@substrate/contracts/records";
-import { createTable, mutateRows } from "@substrate/contracts/tables/input";
 
-import { organizationApps } from "./core/apps/schema";
 import { commit } from "./core/effects";
 import { requireUnarchived, setArchived } from "./core/entities/archive";
 import { entities } from "./core/entities/schema";
@@ -29,7 +27,6 @@ import { createAttachmentRepository } from "./features/files/repository";
 import { ensureDiscussion } from "./features/messaging/discussions";
 import { notifications } from "./features/notifications/schema";
 import { createFeedService } from "./features/notifications/service";
-import { tablesRepository } from "./features/tables/repository";
 import { setupDatabase } from "./testing/database/database";
 import { createAcceptedMessagingService } from "./testing/messaging";
 import {
@@ -248,7 +245,7 @@ for (const type of contextEntityTypes) {
 }
 
 for (const type of contextEntityTypes.filter((value) => recordTypes[value].archive)) {
-  test(`archiving a ${type} blocks message detach, canRemove, links, and table record cells`, async () => {
+  test(`archiving a ${type} blocks message detach, canRemove, and links`, async () => {
     await f.verifyEmails();
     const ctx = context();
     const made = await recordFixtures[type](ctx);
@@ -258,27 +255,6 @@ for (const type of contextEntityTypes.filter((value) => recordTypes[value].archi
     const message = await chat.sendMessage(channel.id, "Attached before archive");
     await ctx.transaction((tx) =>
       attachReference(tx, identity, { messageId: message.id }, { id: made.entityId, type }),
-    );
-    await f.db
-      .insert(organizationApps)
-      .values({ organizationId: f.orgA, appId: "tables", enabled: true })
-      .onConflictDoUpdate({
-        target: [organizationApps.organizationId, organizationApps.appId],
-        set: { enabled: true },
-      });
-    const refColumn = {
-      id: crypto.randomUUID(),
-      name: "Ref",
-      type: "record" as const,
-      types: [type],
-      multiple: false,
-    };
-    const table = await tablesRepository(ctx).create(
-      createTable.parse({
-        requestId: crypto.randomUUID(),
-        name: `Refs ${type}`,
-        columns: [refColumn],
-      }),
     );
 
     await setArchived(ctx, await ctx.requireAccess(made.entityId, "edit"), true);
@@ -299,60 +275,8 @@ for (const type of contextEntityTypes.filter((value) => recordTypes[value].archi
         linkRepository(ctx).create({ entityId: made.entityId, otherEntityId: other.entityId }),
       ),
     ).toBeInstanceOf(ValidationError);
-    expect(
-      await rejection(
-        tablesRepository(ctx).mutate(
-          mutateRows.parse({
-            requestId: crypto.randomUUID(),
-            tableId: table.entityId,
-            expectedSchemaVersion: 1,
-            mutations: [{ action: "create", values: { [refColumn.id]: [made.entityId] } }],
-          }),
-        ),
-      ),
-    ).toBeInstanceOf(ValidationError);
   });
 }
-
-test("archiving a container blocks referencing its child record in a table cell", async () => {
-  const ctx = context();
-  const task = await recordFixtures.task(ctx);
-  const projectId = (await header(task.entityId)).accessEntityId;
-  await f.db
-    .insert(organizationApps)
-    .values({ organizationId: f.orgA, appId: "tables", enabled: true })
-    .onConflictDoUpdate({
-      target: [organizationApps.organizationId, organizationApps.appId],
-      set: { enabled: true },
-    });
-  const refColumn = {
-    id: crypto.randomUUID(),
-    name: "Task",
-    type: "record" as const,
-    types: ["task" as const],
-    multiple: false,
-  };
-  const table = await tablesRepository(ctx).create(
-    createTable.parse({
-      requestId: crypto.randomUUID(),
-      name: "Container archive check",
-      columns: [refColumn],
-    }),
-  );
-  await setArchived(ctx, await ctx.requireAccess(projectId, "edit"), true);
-  expect(
-    await rejection(
-      tablesRepository(ctx).mutate(
-        mutateRows.parse({
-          requestId: crypto.randomUUID(),
-          tableId: table.entityId,
-          expectedSchemaVersion: 1,
-          mutations: [{ action: "create", values: { [refColumn.id]: [task.entityId] } }],
-        }),
-      ),
-    ),
-  ).toBeInstanceOf(ValidationError);
-});
 
 const outsider = { userId: "outsider", organizationId: f.orgB };
 const bob = { userId: "bob", organizationId: f.orgA };

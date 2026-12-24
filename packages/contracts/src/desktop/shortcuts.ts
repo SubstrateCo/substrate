@@ -7,7 +7,6 @@ import { z } from "zod";
 export const defaultShortcuts = {
   "app.messages": ["G", "M"],
   "app.tasks": ["G", "T"],
-  "app.tables": ["G", "B"],
   "app.files": ["G", "F"],
 
   "app.interactions": ["G", "I"],

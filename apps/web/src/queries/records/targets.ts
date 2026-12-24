@@ -1,20 +1,12 @@
 import type { RecordDetail } from "@substrate/contracts/realtime";
 
 import { queryKeys } from "../keys";
-import {
-  type QueryTarget,
-  referencingRowTargets,
-  searchTargets,
-  tableDataTargets,
-} from "../targets";
+import { type QueryTarget, searchTargets } from "../targets";
 import { recordAspectKey, recordListKey } from "./keys";
 
 /** Only the named record's aspects; detail changes also stale its visible labels. */
 export function recordTargets(organizationId: string, record: RecordDetail): QueryTarget[] {
-  const viewed = record.aspects.filter(
-    (aspect) => aspect !== "rows" && !(record.entityType === "table" && aspect === "count"),
-  );
-  const targets: QueryTarget[] = viewed.map((aspect) => {
+  const targets: QueryTarget[] = record.aspects.map((aspect) => {
     const target: QueryTarget = {
       queryKey: recordAspectKey(
         organizationId,
@@ -47,21 +39,15 @@ export function recordTargets(organizationId: string, record: RecordDetail): Que
     targets.push({
       queryKey: [...queryKeys.fileLibrary(organizationId), "preview", record.entityId],
     });
-  if (record.entityType === "table" && record.aspects.includes("detail"))
-    targets.push(...tableDataTargets(organizationId, record.entityId));
-  if (record.entityType === "table" && record.aspects.includes("rows"))
-    targets.push(...tableDataTargets(organizationId, record.entityId, record.rowIds));
   if (record.aspects.includes("count"))
     targets.push({ queryKey: recordListKey(organizationId, record.entityType, record.location) });
   if (record.aspects.includes("detail")) {
     const list: QueryTarget = {
       queryKey: recordListKey(organizationId, record.entityType, record.location),
     };
-    if (record.entityType === "table_row") list.withRows = [record.entityId];
     targets.push(
       list,
       { queryKey: queryKeys.messagePages(organizationId), linksTo: [record.entityId] },
-      ...referencingRowTargets(organizationId, [record.entityId]),
       { queryKey: [...queryKeys.calendar(organizationId), "event"], linksTo: [record.entityId] },
       { queryKey: queryKeys.contacts(organizationId), linksTo: [record.entityId] },
       { queryKey: queryKeys.notificationGroupLists(organizationId) },

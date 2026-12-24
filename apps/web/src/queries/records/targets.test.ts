@@ -116,11 +116,6 @@ test("child details use their actual container", () => {
   expect(recordAspectKey("org", "task", "task", "detail", "project")).toEqual(
     queryKeys.project("org", "project"),
   );
-  expect(recordAspectKey("org", "table_row", "row", "detail", "table")).toEqual([
-    ...queryKeys.tables("org"),
-    "row",
-    "row",
-  ]);
 });
 
 test("company hints reach the core company queries", () => {
@@ -167,7 +162,7 @@ test("related hints refresh both paged record groups and the message context", a
   const keys = [related, [...related, "structure"], [...related, "links"]];
   for (const key of keys) client.setQueryData(key, []);
   try {
-    await invalidateRecord(client, "org", "table_row", "row", ["related"], "table");
+    await invalidateRecord(client, "org", "contact", "row", ["related"]);
     for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
   } finally {
     client.clear();
@@ -214,21 +209,6 @@ test("calendar record hints never read the provider's calendar list", async () =
     reset();
     await invalidateRecord(client, "org", "calendar", "calendar", ["detail"]);
     expect(invalidated()).toEqual([true, true, true, false, true, false]);
-  } finally {
-    client.clear();
-  }
-});
-
-test("table activity alone does not invalidate row data", async () => {
-  const client = new QueryClient();
-  const keys = [
-    [...queryKeys.tables("org"), "rows", { tableId: "table" }],
-    [...queryKeys.tables("org"), "row", "row"],
-  ];
-  for (const key of keys) client.setQueryData(key, { tableEntityId: "table" });
-  try {
-    await invalidateRecord(client, "org", "table", "table", ["activity"]);
-    for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
   } finally {
     client.clear();
   }

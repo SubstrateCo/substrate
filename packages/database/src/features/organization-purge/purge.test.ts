@@ -24,22 +24,15 @@ const exempt = new Set(["realtime_outbox", "storage_candidates"]);
 test("purging scoped variant catalogs removes their records and keeps another workspace's catalog", async () => {
   const project = crypto.randomUUID();
   const task = crypto.randomUUID();
-  const table = crypto.randomUUID();
-  const row = crypto.randomUUID();
   const otherProject = crypto.randomUUID();
   for (const [id, type, container] of [
     [project, "project", project],
     [task, "task", project],
-    [table, "table", table],
-    [row, "table_row", table],
   ] as const)
     await f.db.execute(sql`INSERT INTO entities
       (organization_id, entity_id, entity_type, access_entity_id)
       VALUES (${f.orgA}, ${id}, ${type}, ${container})`);
-  for (const [objectKey, scopeId, entityId] of [
-    ["task", project, task],
-    ["table_row", table, row],
-  ] as const) {
+  for (const [objectKey, scopeId, entityId] of [["task", project, task]] as const) {
     await f.db.execute(sql`INSERT INTO ${objectVariantCatalogs}
       (organization_id, object_key, scope_id, catalog)
       VALUES (${f.orgA}, ${objectKey}, ${scopeId}, '{"variants":[]}')`);
@@ -58,7 +51,7 @@ test("purging scoped variant catalogs removes their records and keeps another wo
   await f.db.execute(sql`INSERT INTO ${objectVariantCatalogs}
     (organization_id, object_key, scope_id, catalog)
     VALUES (${f.orgB}, 'task', ${otherProject}, '{"variants":[]}')`);
-  expect(await f.db.select().from(objectVariantRecords)).toHaveLength(2);
+  expect(await f.db.select().from(objectVariantRecords)).toHaveLength(1);
   const kept = await f.db
     .select()
     .from(objectVariantCatalogs)

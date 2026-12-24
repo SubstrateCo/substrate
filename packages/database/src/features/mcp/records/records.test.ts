@@ -63,7 +63,7 @@ test("generic record reads and archive actions use a channel's shared identity",
   }
 });
 
-test.each(["table"] as const)(
+test.each(["file_folder"] as const)(
   "get_record of a %s checks its access once in get_record and once in the domain read",
   async (recordType) => {
     await f.verifyEmails();
@@ -123,7 +123,7 @@ test("get_record reuses authorized container archive state without extra archive
   }
 });
 
-test.each(["file", "file_folder", "table"] as const)(
+test.each(["file", "file_folder"] as const)(
   "a %s batch waits for approval and deletes every selected record",
   async (recordType) => {
     const fixture = await mcpFixture(f);
@@ -154,7 +154,7 @@ test.each(["file", "file_folder", "table"] as const)(
   },
 );
 
-test.each(["table"] as const)(
+test.each(["file_folder"] as const)(
   "a %s deletion needs owner access, not edit access",
   async (recordType) => {
     const fixture = await mcpFixture(f);
@@ -248,17 +248,21 @@ for (const type of recordTypesWith("context", true)) {
 
 test("generic reads and search respect disabled apps", async () => {
   const fixture = await mcpFixture(f);
-  const made = await recordFixtures.table(ownerContext());
+  const made = await recordFixtures.project(ownerContext());
   await f.db
     .update(organizationApps)
     .set({ enabled: false })
-    .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "tables")));
+    .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "tasks")));
   const turn = dmTurn(fixture.dm.id);
   expect(
     await rejection(fixture.call("get_record", { recordId: made.entityId }, turn)),
   ).toBeInstanceOf(AppDisabledError);
   for (const match of ["name", "content"] as const) {
-    const result = await fixture.call("search", { query: made.title, match, type: "table" }, turn);
+    const result = await fixture.call(
+      "search",
+      { query: made.title, match, type: "project" },
+      turn,
+    );
     expect(result.items).toEqual([]);
   }
 });
@@ -374,7 +378,7 @@ test("generic verbs reject a record type they do not cover and name the types th
     ],
     [
       () => tools.share({ requestId, recordId: contact.entityId, actorId: f.bob, level: "view" }),
-      "share_record does not work for a contact. It works for project, table, file, file_folder.",
+      "share_record does not work for a contact. It works for project, file, file_folder.",
     ],
   ] as const;
   for (const [call, message] of cases) {

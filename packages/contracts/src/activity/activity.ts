@@ -10,11 +10,6 @@ import {
 } from "../contacts/activity.ts";
 import type { ActorType, EntityType } from "../records/registry.ts";
 import {
-  tableActivityActions,
-  tableActivityGroups,
-  tableActivityLabels,
-} from "../tables/activity.ts";
-import {
   taskActivityActionFields,
   taskActivityActions,
   taskActivityFieldLabels,
@@ -51,7 +46,6 @@ export const activityActions = [
   ...sharedActivityActions,
   ...taskActivityActions,
   ...contactActivityActions,
-  ...tableActivityActions,
 ] as const;
 export type ActivityAction = (typeof activityActions)[number];
 
@@ -89,14 +83,12 @@ export const activityEventGroup: Record<ActivityAction, ActivityEventGroup | nul
   ...sharedActivityGroups,
   ...taskActivityGroups,
   ...contactActivityGroups,
-  ...tableActivityGroups,
 };
 
 const activityLabels = {
   ...sharedActivityLabels,
   ...taskActivityLabels,
   ...contactActivityLabels,
-  ...tableActivityLabels,
 } as const satisfies Record<ActivityAction, string>;
 
 /** Field names an event stores instead of values, so history never copies record content. */
@@ -206,7 +198,7 @@ export const activityInput = z.strictObject({
   message: messageReference.optional(),
   /** The write request that made the change, so a retry can find what it changed. */
   requestId: z.uuid().optional(),
-  /** Values before and after the change, for audited records such as tables. */
+  /** Values before and after the change, for audited record fields. */
   changes: z.strictObject({ before: z.unknown(), after: z.unknown() }).optional(),
 });
 export const activityCursor = z.strictObject({

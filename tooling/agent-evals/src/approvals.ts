@@ -61,12 +61,6 @@ allow(
   "contact-correct-interaction contact-reclassify-interaction meeting-outcome",
   "update_interactions",
 );
-allow("table-number-formats table-from-file overdue-to-table", "create_table", "mutate_table_rows");
-allow("table-schema-change table-saved-view", "update_table");
-allow(
-  "table-update-cells table-fill-empty table-schema-change meetings-to-table hard-table-reconcile-current-state frontier-table-paginated-bulk",
-  "mutate_table_rows",
-);
 allow("file-log", "attach_file");
 allow("file-library-move-rename file-library-organize", "create_folder", "update_file_record");
 allow("file-library-organize", "link_records");

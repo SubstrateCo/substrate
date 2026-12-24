@@ -37,9 +37,7 @@ function tableEntityType(table: (typeof tables)[number]) {
  * Child entities are referenced with their parent, so their unique key names the parent too.
  * Each entry gives the reason.
  */
-const childKeys = {
-  table_rows: "Referenced with its table: unique(organization_id, table_entity_id, entity_id).",
-} satisfies Record<string, string>;
+const childKeys = {} satisfies Record<string, string>;
 
 /** `*_entity_id` columns whose organization column has another name. Each entry gives the reason. */
 const otherOrganizationColumns = {
@@ -114,9 +112,6 @@ const nonEntityOrgTables = {
   contact_urls: "join_or_child_attribute",
   discussion_agent_defaults: "join_or_child_attribute",
   interaction_participants: "join_or_child_attribute",
-  table_columns: "join_or_child_attribute",
-  table_row_actors: "join_or_child_attribute",
-  table_row_references: "join_or_child_attribute",
   object_extension_schemas: "integration_or_setting",
   object_extension_fields: "join_or_child_attribute",
   object_extension_values: "join_or_child_attribute",

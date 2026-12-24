@@ -72,7 +72,7 @@ beforeEach(() => {
   rename.mockClear();
   remove.mockClear();
   preferences
-    .recordSidebarSections({ userId: "viewer", organizationId: "org", entityType: "table" })
+    .recordSidebarSections({ userId: "viewer", organizationId: "org", entityType: "project" })
     .write({});
 });
 
@@ -82,7 +82,7 @@ function Sidebar(props: Partial<ComponentProps<typeof RecordSidebarGroups>>) {
   return (
     <Providers>
       {!desktop && dialog.mobileAction}
-      <RecordSidebarGroups dialog={dialog} entityType="table" items={items} {...props} />
+      <RecordSidebarGroups dialog={dialog} entityType="project" items={items} {...props} />
     </Providers>
   );
 }

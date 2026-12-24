@@ -35,7 +35,6 @@ import { agentWrites } from "./projects/writes";
 import { creationMetadata } from "./records/metadata";
 import { mcpRecordTools } from "./records/records";
 import { mcpSearchQueries } from "./records/search";
-import { mcpTableTools } from "./tables/tables";
 
 type Agent = Parameters<typeof agentActions>[2];
 
@@ -74,7 +73,6 @@ export function serverToolHandlers(
   const search = mcpSearchQueries(ctx, identity);
   const contacts = () => mcpContactTools(ctx, identity);
   const companies = () => mcpCompanyTools(ctx, identity);
-  const tables = mcpTableTools(ctx, identity);
   const calendar = mcpCalendarTools(ctx);
   const records = mcpRecordTools(ctx, identity);
   const own = () => {
@@ -158,12 +156,6 @@ export function serverToolHandlers(
     share_record: (value) => records.share(value),
     list_responsible_records: ({ cursor, ...value }) =>
       responsibleRecords(ctx, { ...value, after: cursor }),
-    list_tables: (value) => tables.list(value),
-    query_table_rows: (value) => tables.query(value),
-    create_table: (value) => tables.create(value),
-    update_table: (value) => tables.update(value),
-    mutate_table_rows: (value) => tables.mutate(value),
-    delete_table_rows: (value) => tables.mutate(value),
     list_calendars: () => calendar.list(),
     list_calendar_events: (value) => calendar.events(value),
     list_activity: (value) => records.activity(value),

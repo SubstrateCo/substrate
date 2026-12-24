@@ -2,8 +2,6 @@ import {
   columnsSchema,
   cellReferences,
   columnDefinition,
-  mutateRows,
-  queryRows,
   validateCellValue,
   writtenCellValue,
   type TableColumn,
@@ -13,23 +11,6 @@ import { expect, test } from "bun:test";
 const id = crypto.randomUUID();
 const column = (type: TableColumn["type"], extra = {}) =>
   columnDefinition.parse({ id, name: "Field", type, ...extra });
-
-test("row batches and query pages remain bounded independently of table size", () => {
-  const write = {
-    requestId: crypto.randomUUID(),
-    tableId: crypto.randomUUID(),
-    expectedSchemaVersion: 1,
-    mutations: Array.from({ length: 100 }, () => ({ action: "create" as const })),
-  };
-  expect(mutateRows.parse(write).mutations).toHaveLength(100);
-  expect(() => mutateRows.parse({ ...write, mutations: [] })).toThrow();
-  expect(() =>
-    mutateRows.parse({ ...write, mutations: [...write.mutations, { action: "create" }] }),
-  ).toThrow();
-  expect(queryRows.parse({ tableId: write.tableId, limit: 100 }).limit).toBe(100);
-  for (const limit of [0, 101])
-    expect(() => queryRows.parse({ tableId: write.tableId, limit })).toThrow();
-});
 
 test("column formats require explicit currency and preserve percentage fractions", () => {
   expect(() => column("number", { format: "currency" })).toThrow();

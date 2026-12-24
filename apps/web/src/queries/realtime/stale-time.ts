@@ -53,7 +53,6 @@ function hintCovered(queryKey: QueryKey, organizationId: string) {
     case "detail":
     case "apps":
     case "invitations":
-    case "tables":
     case "contacts":
     case "file-library":
       return true;

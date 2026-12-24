@@ -10,7 +10,6 @@ import {
   extensionReferencesEdge,
   referencingExtensionsEdge,
 } from "../../objects/extensions/record-adapters";
-import { referencingRowsEdge, tableRecordAdapters } from "../../tables/record-adapters";
 import { taskRecordAdapters } from "../../tasks/record-adapters";
 import type {
   RecordAdapter,
@@ -28,18 +27,13 @@ const recordAdapters = {
   ...taskRecordAdapters,
   ...contactRecordAdapters,
   ...calendarRecordAdapters,
-  ...tableRecordAdapters,
   ...fileRecordAdapters,
   ...messagingRecordAdapters,
 } as const satisfies RecordAdapters;
 
 export function recordAdapter(type: RecordAdapterType): RecordAdapter {
   const adapter: RecordAdapter = recordAdapters[type];
-  const structure: StructureEdge[] = [
-    ...adapter.structure,
-    referencingRowsEdge,
-    referencingExtensionsEdge,
-  ];
+  const structure: StructureEdge[] = [...adapter.structure, referencingExtensionsEdge];
   const extensionKey = extensionObjectKeys.find((key) => key === type);
   if (extensionKey) structure.push(extensionReferencesEdge(extensionKey));
   if (recordTypes[type].attach) structure.push(attachedFilesEdge);

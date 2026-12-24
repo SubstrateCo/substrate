@@ -45,6 +45,6 @@ test("every linkable record type can be found by search, which the link dialog u
   expect(contextEntityTypes.filter((type) => !kinds.includes(type))).toEqual([]);
 });
 
-test("only tasks and table rows opt into variants, in registry order", () => {
-  expect(variantObjectKeys).toEqual(["task", "table_row"]);
+test("only tasks opt into variants", () => {
+  expect(variantObjectKeys).toEqual(["task"]);
 });

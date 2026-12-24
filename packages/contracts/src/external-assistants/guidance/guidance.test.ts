@@ -141,10 +141,7 @@ const internalOnly = [
 ];
 
 /** Phrases that use a term as an ordinary word, not as an internal tool. */
-const allowed = [
-  // The tables guide's purpose: "One thing to do or remember is not" a table.
-  "to do or remember",
-];
+const allowed = ["to do or remember"];
 
 test("no external text uses terms that exist only for internal agents", () => {
   const texts = {

@@ -85,17 +85,17 @@ test("a domain write inside an agent tool call records on the tool's row, not a 
   const tool = {
     organizationId: f.orgA,
     actorEntityId: f.alice,
-    operation: "create_table",
+    operation: "create_folder",
     requestId,
   };
   expect(await claimRequest(f.db, tool, "tool input")).toBeNull();
   const plain = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
-  const ctx = plain.forTurn(crypto.randomUUID(), { tool: "create_table", requestId });
-  expect(await previousRequest(ctx, "create_table", requestId, "domain input")).toBeNull();
-  await recordRequest(ctx, "create_table", requestId, project.entityId);
+  const ctx = plain.forTurn(crypto.randomUUID(), { tool: "create_folder", requestId });
+  expect(await previousRequest(ctx, "create_folder", requestId, "domain input")).toBeNull();
+  await recordRequest(ctx, "create_folder", requestId, project.entityId);
   expect(await f.db.select().from(idempotentRequests)).toEqual([
     expect.objectContaining({
-      operation: "create_table",
+      operation: "create_folder",
       fingerprint: "tool input",
       entityId: project.entityId,
     }),

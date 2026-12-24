@@ -21,7 +21,6 @@ import {
 import type { SearchInput } from "./context/search";
 import { queryKeys } from "./keys";
 import { conversationListCache, messageHistoryCache } from "./messaging/options";
-import { tableRowCache, tableRowsCache } from "./tables/options";
 
 export interface QueryTarget {
   queryKey: QueryKey;
@@ -39,13 +38,6 @@ export interface QueryTarget {
   withId?: string;
   /** The record ID immediately after a related-context or activity prefix. */
   recordIds?: ReadonlySet<unknown>;
-  /** Row details whose cached parent is this table, including details not loaded yet. */
-  inTable?: string;
-  /**
-   * Table rows pages and row details that can show one of these rows: a page in the default
-   * order that lists one, any filtered or sorted page, and the details of these rows.
-   */
-  withRows?: string[];
   linksTo?: string[];
   discussesWork?: { projectId: string; taskIds?: string[] };
   searchesMessages?: true;
@@ -67,20 +59,10 @@ const cachedQueries = [
   conversationListCache,
   messageHistoryCache,
   messageTargetCache,
-  tableRowsCache,
-  tableRowCache,
   calendarEventCache,
   contactRecordCache,
   companyRecordCache,
 ];
-
-/** Table rows and open rows whose record cells name one of `ids`, which show their titles. */
-export function referencingRowTargets(organizationId: string, ids: string[]): QueryTarget[] {
-  return [
-    { queryKey: [...queryKeys.tables(organizationId), "rows"], linksTo: ids },
-    { queryKey: [...queryKeys.tables(organizationId), "row"], linksTo: ids },
-  ];
-}
 
 const cachedShowsMemo = new WeakMap<object, CachedShows>();
 
@@ -164,22 +146,6 @@ function showsReactionMessage(query: Query, messageId: string) {
   return !!cachedShows(query).messages?.includes(messageId);
 }
 
-/**
- * Whether a rows page or row detail can show a changed row. Only cells changed, so a page in the
- * default (ID) order keeps its rows; a filtered or sorted page may gain or lose one.
- */
-function showsRows(query: Query, rowIds: readonly string[]) {
-  if (!loaded(query)) return true;
-  const detail = tableRowCache.read(query);
-  if (detail) return rowIds.includes(detail.entityId);
-  const page = tableRowsCache.read(query);
-  if (!page) return true;
-  // SAFETY: rows page keys end with their query input.
-  const input = query.queryKey.at(-1) as { filters?: unknown[]; sort?: unknown } | undefined;
-  if (input?.filters?.length || input?.sort) return true;
-  return page.rows.some((row) => rowIds.includes(row.entityId));
-}
-
 /** A joined call session marks its snapshot observer with `meetingParticipant`. */
 function observedInCall(query: Query) {
   return query.observers.some((observer) => !!observer.options.meta?.meetingParticipant);
@@ -199,8 +165,6 @@ export function queryTargetFilter(
     inThread,
     withId,
     recordIds,
-    inTable,
-    withRows,
     linksTo,
     discussesWork: work,
     searchesMessages: messagesOnly,
@@ -220,8 +184,6 @@ export function queryTargetFilter(
       (!inConversation || showsConversation(query, inConversation, inThread)) &&
       (!withId || query.queryKey.slice(filter.queryKey.length).includes(withId)) &&
       (!recordIds || recordIds.has(query.queryKey[filter.queryKey.length])) &&
-      (!inTable || !loaded(query) || tableRowCache.read(query)?.tableEntityId === inTable) &&
-      (!withRows || showsRows(query, withRows)) &&
       (!matchesLink || linksWork(query, matchesLink)) &&
       (!work || discussesWork(query, work.projectId, matchesTask)) &&
       (!messagesOnly || searchesMessages(query, filter.queryKey.length)) &&
@@ -360,7 +322,6 @@ function workTargets(
       { queryKey: queryKeys.activity(organizationId, projectId) },
       { queryKey: queryKeys.messagePages(organizationId), linksTo: [projectId] },
       { queryKey: queryKeys.recordLabels(organizationId), linksTo: [projectId] },
-      ...referencingRowTargets(organizationId, [projectId]),
       { queryKey: queryKeys.notifications(organizationId) },
       ...shared,
     ];
@@ -384,7 +345,6 @@ function workTargets(
     ]),
     { queryKey: queryKeys.messagePages(organizationId), linksTo: taskIds },
     { queryKey: queryKeys.recordLabels(organizationId), linksTo: taskIds },
-    ...referencingRowTargets(organizationId, taskIds),
     { queryKey: queryKeys.notificationGroupLists(organizationId) },
     { queryKey: queryKeys.notificationEvents(organizationId) },
     ...shared,
@@ -426,58 +386,6 @@ export function searchTargets(organizationId: string): QueryTarget[] {
     queryKey,
     refetchType: "none",
   }));
-}
-
-export function tableDataTargets(
-  organizationId: string,
-  tableId: string,
-  /** Only these rows changed, and no row came or went. */
-  rowIds?: string[],
-): QueryTarget[] {
-  const targets: QueryTarget[] = [
-    { queryKey: [...queryKeys.tables(organizationId), "rows", { tableId }] },
-    { queryKey: [...queryKeys.tables(organizationId), "row"], inTable: tableId },
-  ];
-  if (rowIds) for (const target of targets) target.withRows = rowIds;
-  return targets;
-}
-
-export function invalidateTableViews(
-  client: QueryClient,
-  organizationId: string,
-  tableId: string,
-  changedRowIds: string[] = [],
-) {
-  const cache = client.getQueryCache();
-  const tables = queryKeys.tables(organizationId);
-  const recordIds = new Set([tableId, ...changedRowIds]);
-  const details = queryTargetFilter({ queryKey: [...tables, "row"], inTable: tableId });
-  for (const { queryKey } of cache.findAll(details)) {
-    // SAFETY: row detail keys end with the row ID, including during their first load.
-    const id = queryKey[details.queryKey.length] as string | undefined;
-    if (id) recordIds.add(id);
-  }
-  for (const page of cache.findAll({ queryKey: [...tables, "rows", { tableId }] }))
-    for (const row of tableRowsCache.read(page)?.rows ?? []) recordIds.add(row.entityId);
-  const prefix = queryKeys.recordLabels(organizationId);
-  const cached = cache.findAll({ queryKey: prefix });
-  for (const query of cached)
-    for (const label of recordLabelsCache.read(query) ?? [])
-      if (label.location === tableId) recordIds.add(label.id);
-  const labels = cached.filter(({ queryKey }) => {
-    const requested = queryKey[prefix.length];
-    return !Array.isArray(requested) || requested.some((id) => recordIds.has(id));
-  });
-  return invalidateTargets(client, [
-    { queryKey: [...tables, "list"] },
-    { queryKey: [...tables, "table", tableId] },
-    ...tableDataTargets(organizationId, tableId),
-    ...labels.map(({ queryKey }) => ({ queryKey, exact: true })),
-    { queryKey: queryKeys.related(organizationId), recordIds },
-    { queryKey: queryKeys.activity(organizationId), recordIds },
-    { queryKey: queryKeys.messagePages(organizationId), linksTo: [...recordIds] },
-    ...searchTargets(organizationId),
-  ]);
 }
 
 /**

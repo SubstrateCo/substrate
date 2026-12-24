@@ -1,20 +1,14 @@
-import type { TableColumn } from "@substrate/contracts/tables/input";
-
 import type { ObjectDefinition, ObjectIdentity, ObjectReference } from "../../core/objects";
 import type { ExtensionObjectKey, ExtensionSchema } from "../../core/objects/extensions/definition";
-import { entityCursor, pageSize, type RepositoryContext } from "../../core/repository-context";
-import { dataTables } from "../tables/schema";
+import type { RepositoryContext } from "../../core/repository-context";
 import type { DiscoveredField, DiscoveredObject, ObjectDiscoveryPage } from "./api";
 import {
   authorizedObjectDefinition,
   authorizeObjectDefinitions,
-  objectTableSelection,
   resolveNativeDefinitions,
-  resolveTableDefinition,
 } from "./definitions";
 import { nativeObjectDefinition, nativeObjectDefinitions } from "./native";
 import type { VariantScope } from "./variants/catalog";
-import { and, asc, eq, gt, inArray } from "drizzle-orm";
 
 function describe(
   definition: ObjectDefinition,
@@ -51,51 +45,13 @@ async function describeNative(ctx: RepositoryContext, definitions: readonly Obje
   );
 }
 
-function describeTables(
-  ctx: RepositoryContext,
-  tables: {
-    entityId: string;
-    name: string;
-    schemaVersion: number;
-    primaryColumnId: string | null;
-    columns: { definition: TableColumn; targetTableId: string | null }[];
-  }[],
-) {
-  return tables.map((table) => {
-    const definition = resolveTableDefinition(ctx, table);
-    return describe(definition, table.name, 0, definition.references);
-  });
-}
-
-/** Redact hidden exact targets, never reinterpret them as a broad table_row relationship. */
+/** Fail closed for retired exact-table targets rather than broadening their relationship. */
 async function readableTargets(ctx: RepositoryContext, objects: readonly DiscoveredObject[]) {
-  const targetIds = [
-    ...new Set(
-      objects.flatMap((object) =>
-        object.fields.flatMap((field) =>
-          field.reference?.target.type === "table" ? [field.reference.target.tableId] : [],
-        ),
-      ),
-    ),
-  ];
-  if (!targetIds.length) return objects;
-  const visible = await ctx.db
-    .select({ id: dataTables.entityId })
-    .from(dataTables)
-    .where(
-      and(
-        eq(dataTables.organizationId, ctx.scope.organizationId),
-        inArray(dataTables.entityId, targetIds),
-        ctx.readable(dataTables.entityId, "view", "table"),
-      ),
-    );
-  const readable = new Set(visible.map((table) => table.id));
   return objects.map((object) => ({
     ...object,
     fields: object.fields.map((field): DiscoveredField => {
       const reference = field.reference;
-      if (reference?.target.type !== "table" || readable.has(reference.target.tableId))
-        return field;
+      if (reference?.target.type !== "table") return field;
       return {
         ...field,
         reference: { inverse: reference.inverse, target: { type: "unavailable" } },
@@ -142,8 +98,8 @@ export async function readNativeMetadata(
 
 /** For the existing human/interface or agent context. This returns no record values or SQL bindings. */
 export function objectsRepository(ctx: RepositoryContext) {
-  async function read(identity: ObjectIdentity, includeVariantConfiguration = false) {
-    const resolved = await authorizedObjectDefinition(ctx, identity, includeVariantConfiguration);
+  async function read(identity: ObjectIdentity) {
+    const resolved = await authorizedObjectDefinition(ctx, identity);
     const { definition, name, revision, extensionRevision, references } = resolved;
     const [object] = await readableTargets(ctx, [
       { ...describe(definition, name, extensionRevision, references), revision },
@@ -155,34 +111,15 @@ export function objectsRepository(ctx: RepositoryContext) {
     };
   }
   return {
-    async discover(
-      input: { afterTableId?: string; limit?: number } = {},
-    ): Promise<ObjectDiscoveryPage> {
-      const after = entityCursor(input.afterTableId);
-      const limit = pageSize(input.limit);
+    async discover(): Promise<ObjectDiscoveryPage> {
       const enabled = await authorizeObjectDefinitions(ctx);
-      const [builtins, rows] = await Promise.all([
-        describeNative(ctx, nativeObjectDefinitions(ctx.scope.organizationId, enabled)),
-        enabled.includes("tables")
-          ? objectTableSelection(ctx)
-              .where(
-                and(
-                  eq(dataTables.organizationId, ctx.scope.organizationId),
-                  ctx.readable(dataTables.entityId, "view", "table"),
-                  after ? gt(dataTables.entityId, after) : undefined,
-                ),
-              )
-              .orderBy(asc(dataTables.entityId))
-              .limit(limit + 1)
-          : Promise.resolve([]),
-      ]);
-      const page = rows.slice(0, limit);
-      const tables = describeTables(ctx, page);
-      const visible = await readableTargets(ctx, [...builtins, ...tables]);
+      const builtins = await describeNative(
+        ctx,
+        nativeObjectDefinitions(ctx.scope.organizationId, enabled),
+      );
+      const visible = await readableTargets(ctx, builtins);
       return {
-        builtins: visible.slice(0, builtins.length),
-        tables: visible.slice(builtins.length),
-        afterTableId: rows.length > limit ? page.at(-1)!.entityId : null,
+        builtins: visible,
       };
     },
 
@@ -191,7 +128,7 @@ export function objectsRepository(ctx: RepositoryContext) {
     },
 
     async getWithVariantConfiguration(identity: ObjectIdentity) {
-      const { object, variantsConfigured } = await read(identity, true);
+      const { object, variantsConfigured } = await read(identity);
       return { object, variantsConfigured };
     },
 

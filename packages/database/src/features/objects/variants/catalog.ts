@@ -15,7 +15,6 @@ import { validateVariantCatalog } from "../../../core/objects/variants/rules";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { tasks } from "../../tasks/tasks.schema";
-import { authorizedObjectDefinition } from "../definitions";
 import { claimExtensionSchema, readExtensionSchema } from "../extensions/catalog";
 import { objectVariantCatalogs, objectVariantRecords } from "./schema";
 import { and, eq, isNull, notExists, sql } from "drizzle-orm";
@@ -55,7 +54,7 @@ export async function authorizeVariantScope(
   await requireAppsEnabled(ctx, requiredAppsForEntityType(scope.objectKey));
   if (write && actor.type !== (agent ? "agent" : "human")) throw new AccessDeniedError();
   const access = await ctx.requireAccess(scope.scopeId, write ? "owner" : "view", {
-    type: scope.objectKey === "task" ? "project" : "table",
+    type: "project",
   });
   if (write) {
     requireOpenAccess(access);
@@ -157,12 +156,6 @@ function validateRefresh(
 }
 
 async function publicationDefinition(ctx: RepositoryContext, scope: VariantScope) {
-  if (scope.objectKey === "table_row")
-    return {
-      definition: (await authorizedObjectDefinition(ctx, { kind: "table", tableId: scope.scopeId }))
-        .definition,
-      schema: undefined,
-    };
   const schema = await readExtensionSchema(ctx, scope.objectKey);
   // Never merge native fields: lifecycle categories bind to native commands, not field writes.
   return { definition: extensionDefinition(ctx.scope.organizationId, schema), schema };
@@ -176,16 +169,6 @@ export function publishVariantCatalog(
   catalog: VariantCatalog,
 ) {
   return publishCatalog(ctx, scope, expectedRevision, catalog);
-}
-
-/** Internal writer. Agent configuration publication owns approval classification. */
-export function publishAgentVariantCatalog(
-  ctx: RepositoryContext,
-  scope: VariantScope,
-  expectedRevision: number,
-  catalog: VariantCatalog,
-) {
-  return publishCatalog(ctx, scope, expectedRevision, catalog, false, true);
 }
 
 /** Project editor additions cannot reinterpret existing records or scope another owner's fields. */
@@ -236,46 +219,36 @@ export async function validateVariantCatalogPublication(
         schema: options.schema,
       }
     : await publicationDefinition(tx, scope);
-  validateVariantCatalog(
-    parsed.data,
-    definition,
-    scope.objectKey === "task" ? taskStatusValues : ["open", "completed", "canceled"],
-  );
-  const standard =
-    scope.objectKey === "task" ? standardTaskConfiguration(scope.scopeId).catalog : undefined;
+  validateVariantCatalog(parsed.data, definition, taskStatusValues);
+  const standard = standardTaskConfiguration(scope.scopeId).catalog;
   // Archived tasks also keep virtual memberships; only deleted tasks can be ignored.
-  const [virtual] = standard
-    ? await tx.db
-        .select({ entityId: tasks.entityId })
-        .from(tasks)
-        .innerJoin(
-          entities,
-          and(
-            eq(entities.organizationId, tasks.organizationId),
-            eq(entities.entityId, tasks.entityId),
-          ),
-        )
-        .where(
-          and(
-            eq(tasks.organizationId, tx.scope.organizationId),
-            eq(tasks.projectEntityId, scope.scopeId),
-            isNull(entities.deletedAt),
-            notExists(
-              tx.db
-                .select({ entityId: objectVariantRecords.entityId })
-                .from(objectVariantRecords)
-                .where(
-                  and(
-                    eq(objectVariantRecords.organizationId, tasks.organizationId),
-                    eq(objectVariantRecords.objectKey, "task"),
-                    eq(objectVariantRecords.entityId, tasks.entityId),
-                  ),
-                ),
+  const [virtual] = await tx.db
+    .select({ entityId: tasks.entityId })
+    .from(tasks)
+    .innerJoin(
+      entities,
+      and(eq(entities.organizationId, tasks.organizationId), eq(entities.entityId, tasks.entityId)),
+    )
+    .where(
+      and(
+        eq(tasks.organizationId, tx.scope.organizationId),
+        eq(tasks.projectEntityId, scope.scopeId),
+        isNull(entities.deletedAt),
+        notExists(
+          tx.db
+            .select({ entityId: objectVariantRecords.entityId })
+            .from(objectVariantRecords)
+            .where(
+              and(
+                eq(objectVariantRecords.organizationId, tasks.organizationId),
+                eq(objectVariantRecords.objectKey, "task"),
+                eq(objectVariantRecords.entityId, tasks.entityId),
+              ),
             ),
-          ),
-        )
-        .limit(1)
-    : [];
+        ),
+      ),
+    )
+    .limit(1);
   const before = previous?.catalog ?? (projectEditor || virtual ? standard : undefined);
   if (before) {
     const additions = new Set<string>();
@@ -283,7 +256,7 @@ export async function validateVariantCatalogPublication(
     if (!previous && !projectEditor)
       for (const variant of parsed.data.variants)
         for (const field of variant.fields) additions.add(field.fieldId);
-    if (projectEditor && schema) {
+    if (projectEditor) {
       for (const field of schema.fields)
         if (field.owner === `project-task:${scope.scopeId}`) additions.add(field.definition.id);
       const rebound = before.variants.filter(
@@ -304,7 +277,7 @@ export async function validateVariantCatalogPublication(
           )
           .groupBy(objectVariantRecords.variantId);
         const ids = new Set(assigned.map((row) => row.variantId));
-        if (virtual && standard) ids.add(standard.defaultVariantId!);
+        if (virtual) ids.add(standard.defaultVariantId!);
         for (const variant of rebound) if (!ids.has(variant.id)) unassigned.add(variant.id);
       }
     }
@@ -335,7 +308,7 @@ function publishCatalog(
       preserveTransitions: agent || projectEditor,
     });
     // Match native and direct-extension writers: extension schema → variant catalog.
-    if (schema && schema.revision > 0) await claimExtensionSchema(tx, schema, schema.revision);
+    if (schema.revision > 0) await claimExtensionSchema(tx, schema, schema.revision);
     if (previous) {
       // Record writes claim writeRevision too. A racing write invalidates this publication.
       const [claimed] = await tx.db

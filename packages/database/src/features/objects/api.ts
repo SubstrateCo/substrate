@@ -29,6 +29,4 @@ export interface DiscoveredObject {
 
 export interface ObjectDiscoveryPage {
   readonly builtins: readonly DiscoveredObject[];
-  readonly tables: readonly DiscoveredObject[];
-  readonly afterTableId: string | null;
 }

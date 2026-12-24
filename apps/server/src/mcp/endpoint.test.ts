@@ -273,10 +273,10 @@ test("execute runs an allowed write, publishes its hints, and refuses a denied t
 
 test("a tool of a disabled app reports the app before any input check", async () => {
   const { app, key } = await connected();
-  // The fixture workspace has the tables app off; this input would also fail validation.
+  // The fixture workspace has the calendar app off; this input would also fail validation.
   const result = await callTool(app, key, "execute", {
-    name: "create_table",
-    input: { name: 42 },
+    name: "list_calendar_events",
+    input: { from: 42 },
   });
   expect(JSON.parse(errorText(result))).toMatchObject({ code: "APP_DISABLED" });
 });

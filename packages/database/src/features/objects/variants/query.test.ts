@@ -1,5 +1,4 @@
 import type { VariantCatalog } from "@substrate/contracts/objects/variants";
-import { mutateRows } from "@substrate/contracts/tables/input";
 
 import { queryVariantRecordIds, type VariantScope } from "..";
 import { organizationApps } from "../../../core/apps/schema";
@@ -15,14 +14,13 @@ import {
 import { setupDatabase } from "../../../testing/database/database";
 import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
-import { tablesRepository } from "../../tables/repository";
 import { taskRepository } from "../../tasks/repository";
 import { objectVariantCatalogs, objectVariantRecords } from "./schema";
 import { expect, test } from "bun:test";
 import { and, eq, inArray } from "drizzle-orm";
 
 const f = setupDatabase();
-const apps = { task: "tasks", table_row: "tables" } as const;
+const apps = { task: "tasks" } as const;
 const ctx = (actorEntityId = f.alice, organizationId = f.orgA) => {
   let userId = "alice";
   if (actorEntityId === f.bob) userId = "bob";
@@ -104,28 +102,16 @@ async function records(objectKey: VariantScope["objectKey"], count: number) {
   const scope: VariantScope = { objectKey, scopeId: header!.accessEntityId };
   const ids = [first.entityId];
   for (let index = 1; index < count; index++) {
-    if (objectKey === "task") {
-      const task = await taskRepository(ctx()).create({
-        projectEntityId: scope.scopeId,
-        title: "Private work",
-      });
-      ids.push(task.entityId);
-    } else {
-      const { rows } = await tablesRepository(ctx()).mutate(
-        mutateRows.parse({
-          requestId: crypto.randomUUID(),
-          tableId: scope.scopeId,
-          expectedSchemaVersion: 1,
-          mutations: [{ action: "create", values: {} }],
-        }),
-      );
-      ids.push(rows[0]!.entityId);
-    }
+    const task = await taskRepository(ctx()).create({
+      projectEntityId: scope.scopeId,
+      title: "Private work",
+    });
+    ids.push(task.entityId);
   }
   return { scope, ids: ids.sort() };
 }
 
-for (const objectKey of ["task", "table_row"] as const) {
+for (const objectKey of ["task"] as const) {
   test(`${objectKey} variant/state IDs use bounded keyset pages and stable catalog IDs`, async () => {
     const { scope, ids } = await records(objectKey, 4);
     const selection = catalog();
@@ -172,12 +158,6 @@ for (const objectKey of ["task", "table_row"] as const) {
     await enroll(scope, [privateRecord.entityId], selection);
     const input = { scope, variantId: selection.variantId, limit: 1 };
     expect(await rejection(queryVariantRecordIds(ctx(), input))).toBeInstanceOf(AccessDeniedError);
-    if (objectKey === "table_row")
-      await f.db.insert(organizationApps).values({
-        organizationId: f.orgB,
-        appId: "tables",
-        enabled: true,
-      });
     const foreign = queryVariantRecordIds(ctx(f.outsider, f.orgB), input);
     expect(await rejection(foreign)).toBeInstanceOf(AccessDeniedError);
     expect((await queryVariantRecordIds(ctx(f.bob), input)).entityIds).toEqual([

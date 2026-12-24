@@ -44,7 +44,6 @@ import { checkMessageMove } from "../../messaging/messages/editing/message-moves
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { planAgentObjectConfiguration } from "../../objects/variants/agent-configuration";
 import { projectRepository } from "../../projects/repository";
-import { tablesRepository } from "../../tables/repository";
 import { liveParent } from "../admission/activity";
 import { currentTaskScope } from "../admission/task-scope";
 import { requirePlace } from "../place";
@@ -196,8 +195,6 @@ const requireDeletable = Effect.fn("requireDeletable")(function* (
       (yield* step(() => folderSubtreeIds(ctx, recordId))).length > 1
     )
       return yield* failWork(new ValidationError("Move or delete this folder's contents first."));
-  } else if (entity.entityType === "table") {
-    yield* step(() => ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType }));
   } else
     return yield* failWork(
       new ValidationError(
@@ -275,10 +272,6 @@ const precheck = Effect.fn("precheck")(function* (
     yield* step(() =>
       checkMessageMove(ctx, identity, mcpTools.move_messages.input.parse({ ...input, requestId })),
     );
-  } else if (tool === "delete_table_rows") {
-    const value = mcpTools.delete_table_rows.input.parse({ ...input, requestId });
-    for (const mutation of value.mutations)
-      yield* step(() => tablesRepository(ctx).getRow(value.tableId, mutation.rowId));
   }
 });
 export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (

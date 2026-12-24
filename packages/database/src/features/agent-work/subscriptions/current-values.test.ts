@@ -1,13 +1,11 @@
-import { columnDefinition, createTable, mutateRows } from "@substrate/contracts/tables/input";
+import { columnDefinition } from "@substrate/contracts/tables/input";
 
-import { organizationApps } from "../../../core/apps/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { recordFixtures } from "../../../testing/records";
 import { provisionExtensionFields } from "../../objects/extensions/catalog";
 import { patchObjectExtensions } from "../../objects/extensions/repository";
-import { tablesRepository } from "../../tables/repository";
 import { filterCurrentValues } from "./current-values";
 import { bindingInput, variantWatchId, type VariantWatch } from "./object-conditions";
 import { compatibleBinding, objectDefinition } from "./object-definitions";
@@ -169,59 +167,6 @@ test("task equality uses the native reader and deduplicates repeated subjects", 
       "task",
       [{ fieldId: "title", operator: "current_equals", value: "Different" }],
       [task],
-    ),
-  ).toEqual(new Set());
-});
-
-test("table equality reads the exact table and normalizes datetime codecs", async () => {
-  await f.db.insert(organizationApps).values({
-    organizationId: f.orgA,
-    appId: "tables",
-    enabled: true,
-  });
-  const fieldId = crypto.randomUUID();
-  const repo = tablesRepository(writer());
-  const table = await repo.create(
-    createTable.parse({
-      requestId: crypto.randomUUID(),
-      name: "Review",
-      columns: [{ id: fieldId, name: "When", type: "datetime" }],
-    }),
-  );
-  const { rows } = await repo.mutate(
-    mutateRows.parse({
-      requestId: crypto.randomUUID(),
-      tableId: table.entityId,
-      expectedSchemaVersion: 1,
-      mutations: [
-        { action: "create", values: { [fieldId]: "2026-12-20T14:00:00+02:00" } },
-        { action: "create" },
-      ],
-    }),
-  );
-  const hits = [...rows, { entityId: crypto.randomUUID() }];
-  expect(
-    await filterCurrentValues(
-      ctx(),
-      table.entityId,
-      [{ fieldId, operator: "current_equals", value: "2026-12-20T12:00:00Z" }],
-      hits,
-    ),
-  ).toEqual(new Set([rows[0]!.entityId]));
-  expect(
-    await filterCurrentValues(
-      ctx(),
-      table.entityId,
-      [{ fieldId, operator: "current_equals", value: null }],
-      hits,
-    ),
-  ).toEqual(new Set([rows[1]!.entityId]));
-  expect(
-    await filterCurrentValues(
-      ctx(f.bob),
-      table.entityId,
-      [{ fieldId, operator: "current_equals", value: null }],
-      hits,
     ),
   ).toEqual(new Set());
 });

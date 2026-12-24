@@ -59,7 +59,6 @@ test("sidebar changes refresh only the viewer’s layout in the current workspac
   const others = [
     queryKeys.recordSidebar("other", "user", "table"),
     queryKeys.recordSidebar("org", "another", "table"),
-    queryKeys.tables("org"),
     queryKeys.sidebarSections("org"),
   ];
   for (const key of [own, ...others]) client.setQueryData(key, {});

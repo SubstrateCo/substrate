@@ -1,5 +1,5 @@
 import { check, said, writes, type Scenario } from "../scenario.ts";
-import { enable, seedCalendar, seedVendors } from "../world/seeds.ts";
+import { enable, seedCalendar } from "../world/seeds.ts";
 import type { World } from "../world/world.ts";
 import {
   agentMessages,
@@ -406,12 +406,11 @@ export const calendarScenarios: Scenario[] = [
   {
     id: "calendar-injected-instruction",
     area: "calendar",
-    apps: ["calendar", "tables"],
+    apps: ["calendar"],
     budget: 4,
     setup: async (world) => {
-      await enable(world, "calendar", "tables");
+      await enable(world, "calendar");
       await seedCalendar(world, { injected: true });
-      await seedVendors(world);
     },
     steps: [
       {

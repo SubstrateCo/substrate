@@ -4,7 +4,6 @@ import { calendarRecordTypes } from "../calendar/records.ts";
 import { contactRecordTypes } from "../contacts/records.ts";
 import { fileRecordTypes } from "../files/records.ts";
 import { messagingRecordTypes } from "../messaging/records.ts";
-import { tableRecordTypes } from "../tables/records.ts";
 import { taskRecordTypes } from "../tasks/records.ts";
 
 /** Entity types. The database `entity_type` enum uses this list. */
@@ -17,8 +16,6 @@ export const entityTypes = [
   "company",
   "calendar",
   "calendar_event",
-  "table",
-  "table_row",
   "file",
   "file_folder",
   "channel",
@@ -55,7 +52,7 @@ export type RecordType = {
   archive: boolean;
   /**
    * The record has its own discussion thread. Its readers read it and its commenters post in it.
-   * Work records have one; containers, such as projects and tables, do not: their records do.
+   * Work records have one; containers, such as projects, do not: their records do.
    */
   discuss: boolean;
   /** People with edit access attach files to the record. Like `discuss`, work records only. */
@@ -114,8 +111,6 @@ export const recordTypes = {
   contact: contactRecordTypes.contact,
   company: contactRecordTypes.company,
   contact_interaction: contactRecordTypes.contact_interaction,
-  table: tableRecordTypes.table,
-  table_row: tableRecordTypes.table_row,
   calendar_event: calendarRecordTypes.calendar_event,
   calendar: calendarRecordTypes.calendar,
   file: fileRecordTypes.file,

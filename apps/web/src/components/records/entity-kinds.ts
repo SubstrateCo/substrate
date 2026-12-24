@@ -15,7 +15,6 @@ import {
   MessageSquareText,
   MessagesSquare,
   UserRound,
-  Table2,
   type LucideIcon,
 } from "lucide-react";
 
@@ -27,8 +26,6 @@ const record = (type: ContextEntityType, icon: LucideIcon) => ({
 /** Every linkable record type and conversation kind. A new linkable type needs an icon here. */
 export const entityKinds = {
   task: record("task", ListTodo),
-  table: record("table", Table2),
-  table_row: record("table_row", Table2),
   project: record("project", FolderKanban),
   contact: record("contact", Contact),
   company: record("company", Building2),

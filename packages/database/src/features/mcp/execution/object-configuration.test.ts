@@ -4,7 +4,6 @@ import {
   type ProjectTaskConfiguration,
 } from "@substrate/contracts/tasks/configuration";
 
-import { organizationApps } from "../../../core/apps/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
@@ -14,7 +13,6 @@ import { rejection } from "../../../testing/rejection";
 import { agentRequests } from "../../agent-work/requests/requests.schema";
 import { executeExternalTool } from "../../external-assistants/execution/execution";
 import { externalAssistant } from "../../external-assistants/inbox/test-support";
-import { objectVariantCatalogs } from "../../objects/variants/schema";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
@@ -268,41 +266,4 @@ test("an incompatible existing workflow migration fails before an approval propo
   ).toBeInstanceOf(ValidationError);
   expect(await f.db.select({ id: agentRequests.id }).from(agentRequests)).toEqual([]);
   expect(await x.read()).toEqual(before);
-});
-
-test("unconfigured table scopes return validated empty catalogs without creating catalogs", async () => {
-  const x = await mcpFixture(f);
-  const assistant = await externalAssistant(f);
-  const turn = dmTurn(x.dm.id, "unattended");
-  await f.db
-    .insert(organizationApps)
-    .values({
-      organizationId: f.orgA,
-      appId: "tables",
-      enabled: true,
-    })
-    .onConflictDoNothing();
-  const table = await x.call(
-    "create_table",
-    {
-      requestId: crypto.randomUUID(),
-      name: "Empty tracker",
-      columns: [],
-    },
-    turn,
-  );
-  const scope = { objectKey: "table_row" as const, scopeId: table.entityId };
-  const read = await x.call("read_object_configuration", scope, turn);
-  expect(read).toEqual({
-    ...scope,
-    configuration: { revision: 0, catalog: { variants: [], lifecycles: [] } },
-  });
-  const external = await executeExternalTool(
-    f.db,
-    assistant.identity,
-    { name: "read_object_configuration", input: scope },
-    { serverUrl: "https://api.example.test" },
-  );
-  expect(external.result).toEqual(read);
-  expect(await f.db.select().from(objectVariantCatalogs)).toEqual([]);
 });

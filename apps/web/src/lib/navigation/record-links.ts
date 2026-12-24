@@ -30,8 +30,6 @@ const recordLinks = {
   contact_interaction: (organizationId, { entityId }) =>
     recordOverlayLink(organizationId, entityId),
   company: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
-  table: (organizationId, { entityId }) => tableLink(organizationId, entityId),
-  table_row: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
   calendar_event: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
   file: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
   file_folder: (organizationId, { entityId }) => filesLink(organizationId, entityId),
@@ -53,10 +51,8 @@ export function recordIntent(organizationId: string, record: RecordTarget) {
     case "contact_interaction":
     case "calendar_event":
     case "file":
-    case "table_row":
       return { organizationId, kind: "record" as const, id: record.entityId };
     case "file_folder":
-    case "table":
       return undefined;
   }
 }
@@ -159,7 +155,6 @@ export function calendarSettingsLink(organizationId: string) {
 
 export type RecordLink =
   | ReturnType<typeof recordOverlayLink>
-  | ReturnType<typeof tableLink>
   | ReturnType<typeof filesLink>
   | ReturnType<typeof taskLink>
   | ReturnType<typeof calendarLink>
@@ -173,10 +168,6 @@ export type RecordLink =
 
 export function interactionLink(organizationId: string, recordId: string) {
   return linkOptions({ to: "/interactions", search: { workspaceId: organizationId, recordId } });
-}
-
-export function tableLink(organizationId: string, tableId?: string, rowId?: string) {
-  return linkOptions({ to: "/tables", search: { workspaceId: organizationId, tableId, rowId } });
 }
 
 export function filesLink(organizationId: string, folderId?: string) {

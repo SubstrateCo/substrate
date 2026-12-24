@@ -1,8 +1,6 @@
 import type { VariantCatalog } from "@substrate/contracts/objects/variants";
-import { createTable } from "@substrate/contracts/tables/input";
 import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
-import { organizationApps } from "../../../core/apps/schema";
 import {
   objectExtensionFields,
   objectExtensionValues,
@@ -13,7 +11,6 @@ import { ownedAgent } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { readProjectTaskConfiguration } from "../../projects/task-configuration";
-import { tablesRepository } from "../../tables/repository";
 import {
   planAgentObjectConfiguration,
   publishAgentObjectConfiguration,
@@ -159,72 +156,6 @@ test("approval never permits category rebinding or requirement migrations", asyn
     ),
   ).toBeInstanceOf(ValidationError);
   expect((await readProjectTaskConfiguration(ctx, scope.scopeId)).revision).toBe(0);
-});
-
-test("table management agents use existing catalogs and preserve human-only APIs", async () => {
-  const agent = await ownedAgent(f);
-  const unauthorizedAgent = await ownedAgent(f, "bob", "Bob configuration");
-  const ctx = context(agent.actorId);
-  const unauthorized = context(unauthorizedAgent.actorId);
-  const human = context(f.alice);
-  await f.db.insert(organizationApps).values({
-    organizationId: f.orgA,
-    appId: "tables",
-    enabled: true,
-  });
-  const table = await tablesRepository(human).create(
-    createTable.parse({
-      requestId: crypto.randomUUID(),
-      name: "Tracker",
-      columns: [],
-    }),
-  );
-  const scope = { objectKey: "table_row" as const, scopeId: table.entityId };
-  const catalog: VariantCatalog = {
-    variants: [{ id: crypto.randomUUID(), name: "Standard", fields: [] }],
-    lifecycles: [],
-  };
-  const input = { ...scope, configuration: { expectedRevision: 0, catalog } };
-  expect(await readAgentObjectConfiguration(ctx, scope)).toEqual({
-    revision: 0,
-    catalog: { variants: [], lifecycles: [] },
-  });
-  expect(await rejection(planAgentObjectConfiguration(unauthorized, input))).toBeInstanceOf(
-    AccessDeniedError,
-  );
-  expect(
-    await rejection(publishAgentObjectConfiguration(unauthorized, input, true)),
-  ).toBeInstanceOf(AccessDeniedError);
-  expect(
-    await planAgentObjectConfiguration(RepositoryContext.forRead(ctx.db, ctx.scope), input),
-  ).toMatchObject({ destructive: false });
-  const invalid = structuredClone(input);
-  invalid.configuration.catalog.variants[0]!.fields.push({ fieldId: "unknown" });
-  expect(await rejection(planAgentObjectConfiguration(ctx, invalid))).toBeInstanceOf(
-    ValidationError,
-  );
-  expect(await publishAgentObjectConfiguration(ctx, input, false)).toEqual({
-    revision: 1,
-    catalog,
-  });
-  const retire = structuredClone(input);
-  retire.configuration.expectedRevision = 1;
-  const retired = { ...catalog.variants[0]!, retired: true };
-  retire.configuration.catalog.variants = [retired];
-  expect(await rejection(publishAgentObjectConfiguration(ctx, retire, false))).toBeInstanceOf(
-    AccessDeniedError,
-  );
-  expect(await publishAgentObjectConfiguration(ctx, retire, true)).toMatchObject({
-    revision: 2,
-    catalog: { variants: [{ retired: true }] },
-  });
-  expect(await rejection(planAgentObjectConfiguration(ctx, retire))).toBeInstanceOf(ConflictError);
-  expect(await rejection(publishAgentObjectConfiguration(ctx, retire, true))).toBeInstanceOf(
-    ConflictError,
-  );
-  expect(await rejection(publishVariantCatalog(ctx, scope, 2, catalog))).toBeInstanceOf(
-    AccessDeniedError,
-  );
 });
 
 test("display edits and equivalent workflow ordering need no approval", async () => {

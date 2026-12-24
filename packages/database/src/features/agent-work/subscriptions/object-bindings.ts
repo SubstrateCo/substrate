@@ -13,7 +13,7 @@ import {
 } from "./object-definitions";
 import { agentSubscriptions } from "./subscriptions.schema";
 import { makeVariantWatch, validateVariantWatch } from "./variant-watch";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 /** Server-only provisioning. The authenticated human must be the consenting subscription owner. */
@@ -57,32 +57,17 @@ export async function bindObjectFields(
     if (subscription.scopeEntityId) {
       const target = await ctx.requireAccess(subscription.scopeEntityId, "view");
       await reader.requireAccess(subscription.scopeEntityId, "view");
-      if (
-        definition.entityId
-          ? target.entity.entityId !== definition.entityId &&
-            target.entity.accessEntityId !== definition.entityId
-          : subscription.scope === "record" && target.entity.entityType !== definition.id
-      )
+      if (subscription.scope === "record" && target.entity.entityType !== definition.id)
         throw new ValidationError("The definition is outside the authorized subscription scope.");
     }
     if (
       subscription.scope === "type" &&
-      !subscription.entityTypes.some((type) =>
-        definition.entityId ? type === "table" || type === "table_row" : type === definition.id,
-      )
+      !subscription.entityTypes.some((type) => type === definition.id)
     )
       throw new ValidationError("The definition is outside the authorized subscription scope.");
-    if (definition.entityId) {
-      await ctx.requireAccess(definition.entityId, "view");
-      await reader.requireAccess(definition.entityId, "view");
-    }
     let variant = parsed.data.variant && makeVariantWatch(parsed.data.variant);
     if (variant) {
-      if (
-        !variantObjectKeys.some(
-          (key) => key === definition.id || (key === "table_row" && !!definition.entityId),
-        )
-      )
+      if (!variantObjectKeys.some((key) => key === definition.id))
         throw new ValidationError("This definition does not support variants.");
       variant = (await validateVariantWatch(ctx, definition.id, variant, true)).watch;
       await validateVariantWatch(reader, definition.id, variant);
@@ -139,7 +124,7 @@ export async function bindObjectFields(
       subscriptionRevision: revised.revision,
       activatedAt: sql`statement_timestamp()`,
       definitionId: definition.id,
-      definitionOrganizationId: definition.entityId ? ctx.scope.organizationId : null,
+      definitionOrganizationId: null,
       definitionEntityId: definition.entityId,
       fields,
       conditions,
@@ -185,24 +170,4 @@ export async function disableObjectBinding(
         eq(agentObjectBindings.revision, binding.revision),
       ),
     );
-}
-
-/** Definition edits retire incompatible watches in the same transaction, even without a row edit. */
-export async function revalidateObjectDefinitions(ctx: RepositoryContext, definitionIds: string[]) {
-  if (!definitionIds.length) return;
-  const bindings = await ctx.db
-    .select()
-    .from(agentObjectBindings)
-    .where(
-      and(
-        eq(agentObjectBindings.definitionOrganizationId, ctx.scope.organizationId),
-        inArray(agentObjectBindings.definitionEntityId, definitionIds),
-      ),
-    );
-  for (const id of new Set(definitionIds)) {
-    const definition = await objectDefinition(ctx, id);
-    for (const binding of bindings.filter((binding) => binding.definitionEntityId === id))
-      if (!definition || !compatibleBinding(binding.fields, binding.conditions, definition))
-        await disableObjectBinding(ctx.db, binding, "incompatible_definition");
-  }
 }

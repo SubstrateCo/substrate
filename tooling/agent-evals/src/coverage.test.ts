@@ -59,10 +59,6 @@ const coverage = {
   "batch-archive-projects": "archive_records",
   "delete-with-approval": "delete_records",
   "share-project": "share_record list_assignees",
-  "table-question": "list_tables query_table_rows",
-  "table-number-formats": "create_table mutate_table_rows",
-  "table-schema-change": "update_table",
-  "table-delete-row": "delete_table_rows",
   "project-setup": "list_projects create_projects create_tasks",
   "add-bug-type": "read_object_configuration publish_object_configuration",
   "move-and-rename": "update_projects",
@@ -99,7 +95,6 @@ test("read-only grading catches mutations and pending proposals but not ordinary
           "reply",
           "list_tasks",
           "edit_message",
-          "mutate_table_rows",
           "settle_thread",
           "subscribe",
           "unsubscribe",
@@ -118,7 +113,6 @@ test("read-only grading catches mutations and pending proposals but not ordinary
   };
   expect(writes(record).map((call) => call.tool)).toEqual([
     "edit_message",
-    "mutate_table_rows",
     "settle_thread",
     "subscribe",
     "unsubscribe",

@@ -1,5 +1,4 @@
 import { createEvalDatabase } from "./database.ts";
-import { enable, seedVendors } from "./seeds.ts";
 import { seedWorld } from "./world.ts";
 import { expect, test } from "bun:test";
 import { readdir, readFile } from "node:fs/promises";
@@ -52,10 +51,6 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
             expect(identifier.value.replace(/\D/g, "")).toMatch(/55501\d\d$/);
         }
       }
-      await enable(world, "tables");
-      const vendors = await seedVendors(world);
-      expect(Object.keys(vendors.rows)).toHaveLength(5);
-      for (const name of Object.keys(vendors.rows)) expect(name.startsWith("Example ")).toBe(true);
     } finally {
       await database.close();
     }

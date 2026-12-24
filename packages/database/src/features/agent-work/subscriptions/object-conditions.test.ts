@@ -1,7 +1,7 @@
 import type { TableColumn } from "@substrate/contracts/tables/input";
 
+import { extensionDefinition } from "../../../core/objects/extensions/definition";
 import { objectCandidate } from "../../objects/events/normalize";
-import { resolveDefinition } from "../../tables/query/query";
 import { matchesObjectChange, validCondition, type FieldWatch } from "./object-conditions";
 import {
   compatibleBinding,
@@ -11,11 +11,17 @@ import {
 } from "./object-definitions";
 import { expect, test } from "bun:test";
 
-const stage: FieldWatch = { id: "stage-id", type: "select" };
+const stage: FieldWatch = { id: crypto.randomUUID(), type: "select" };
 const condition = { fieldId: stage.id, operator: "equals", value: "review-id" } as const;
 const definitionFor = (columns: TableColumn[]) =>
   workflowDefinition(
-    resolveDefinition(columns, 8, { organizationId: "org", actorEntityId: "actor" }, "table-id"),
+    extensionDefinition("org", {
+      objectKey: "company",
+      revision: 8,
+      writeRevision: 0,
+      organizationId: "org",
+      fields: columns.map((definition) => ({ owner: "workspace", definition })),
+    }),
   );
 
 test("a stable field and option ID matches a transition, not another field or an empty diff", () => {
@@ -111,29 +117,28 @@ test("reference watches detect ID changes without evaluating unread target value
   ).toBe(false);
 });
 
-test("the table audit produces one row candidate with the original activity and union of cell keys", () => {
+test("a native audit retains the original activity and union of changed field keys", () => {
   const event = {
     id: "activity-id",
-    entityId: "table-id",
-    entityType: "table" as const,
-    action: "row_updated" as const,
-    relatedEntityId: "row-id",
+    entityId: "company-id",
+    entityType: "company" as const,
+    action: "updated" as const,
+    relatedEntityId: null,
     schemaRevision: 7,
-    accessEntityId: "table-id",
+    accessEntityId: "company-id",
     responsibleActorEntityId: null,
     changedFields: [],
     changes: { before: { cleared: 2, stage: "draft" }, after: { stage: "review" } },
   };
   expect(objectCandidate(event)).toMatchObject({
     activityId: "activity-id",
-    definitionId: "table-id",
-    entityId: "row-id",
-    entityType: "table_row",
+    definitionId: "company",
+    entityId: "company-id",
+    entityType: "company",
     schemaRevision: 7,
     changedFieldIds: ["cleared", "stage"],
   });
   expect(objectCandidate({ ...event, changes: { before: {}, after: {} } })).toBeNull();
-  expect(objectCandidate({ ...event, entityType: "table_row", action: "created" })).toBeNull();
 });
 
 test("renaming a field preserves watches; retyping and removing a watched option invalidate them", () => {
@@ -168,9 +173,10 @@ test("renaming a field preserves watches; retyping and removing a watched option
 });
 
 test("shared codecs normalize typed conditions and audit values; filter-denied fields cannot be bound", () => {
-  const definition = definitionFor([{ id: "when", name: "When", type: "datetime" }]);
+  const when = crypto.randomUUID();
+  const definition = definitionFor([{ id: when, name: "When", type: "datetime" }]);
   const condition = normalizeWorkflowCondition(definition, {
-    fieldId: "when",
+    fieldId: when,
     operator: "equals",
     value: "2026-12-20T14:00:00+02:00",
   });
@@ -180,13 +186,13 @@ test("shared codecs normalize typed conditions and audit values; filter-denied f
       definition,
       definition.fields,
       [condition],
-      { when: "2026-12-19T12:00:00.000Z" },
-      { when: "2026-12-20T14:00:00+02:00" },
+      { [when]: "2026-12-19T12:00:00.000Z" },
+      { [when]: "2026-12-20T14:00:00+02:00" },
     ),
   ).toBe(true);
   const readOnly = workflowDefinition({
     ...definition.object,
-    fields: { when: { ...definition.object.fields.when!, operations: ["read"] } },
+    fields: { [when]: { ...definition.object.fields[when]!, operations: ["read"] } },
   });
   expect(compatibleBinding(readOnly.fields, [condition], readOnly)).toBe(false);
 });

@@ -1,13 +1,7 @@
 import { matchQuery, QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query";
 
 import { queryKeys } from "./keys";
-import {
-  domainTargets,
-  invalidateTargets,
-  invalidateTableViews,
-  queryTargetFilter,
-  type QueryTarget,
-} from "./targets";
+import { domainTargets, invalidateTargets, queryTargetFilter, type QueryTarget } from "./targets";
 import { queryAt } from "./test-support";
 import { expect, test, vi } from "bun:test";
 
@@ -201,68 +195,6 @@ test("reset and remove targets drop data and win over refreshing targets for the
     expect(client.getQueryState(unobservedKey)?.fetchStatus).toBe("idle");
   } finally {
     mounted.stop();
-    client.clear();
-  }
-});
-
-test("table edits refresh their rows and labels, leaving other tables and context quiet", async () => {
-  const client = new QueryClient();
-  const affected = [
-    { key: [...queryKeys.tables("org"), "list"], data: [] },
-    { key: [...queryKeys.tables("org"), "table", "table"], data: {} },
-    {
-      key: [...queryKeys.tables("org"), "rows", { tableId: "table", limit: 100 }],
-      data: { rows: Array.from({ length: 100 }, (_, i) => ({ entityId: `page-${i}` })) },
-    },
-    { key: [...queryKeys.tables("org"), "row", "row"], data: { tableEntityId: "table" } },
-    { key: queryKeys.related("org", "page-99"), data: [] },
-    { key: queryKeys.activity("org", "table"), data: [] },
-    { key: queryKeys.recordLabels("org", ["row"]), data: [{ id: "row", location: "table" }] },
-    {
-      key: queryKeys.messagePage("org", "conversation", ["message"]),
-      data: [{ links: [{ entityId: "row", location: "table" }] }],
-    },
-  ];
-  const quiet = [
-    { key: [...queryKeys.tables("org"), "table", "other"], data: {} },
-    { key: [...queryKeys.tables("org"), "rows", { tableId: "other" }], data: { rows: [] } },
-    { key: [...queryKeys.tables("org"), "row", "other"], data: { tableEntityId: "other" } },
-    { key: queryKeys.notifications("org"), data: [] },
-    { key: queryKeys.contactInteractions("org"), data: [] },
-    { key: queryKeys.related("org", "other"), data: [] },
-    { key: queryKeys.recordLabels("org", ["other"]), data: [{ id: "other", location: "other" }] },
-    { key: queryKeys.tables("other-org"), data: [] },
-  ];
-  const reads = [...affected, ...quiet].map(() => 0);
-  const stops = [...affected, ...quiet].map(({ key: queryKey, data }, i) => {
-    const read = async () => {
-      reads[i]++;
-      return data;
-    };
-    return new QueryObserver(client, {
-      queryKey,
-      initialData: data,
-      staleTime: Infinity,
-      queryFn: () => read(),
-    }).subscribe(() => {});
-  });
-  try {
-    await Promise.all([
-      client.invalidateQueries({ queryKey: queryKeys.tables("org") }),
-      client.invalidateQueries({ queryKey: queryKeys.context("org") }),
-    ]);
-    expect(reads.reduce((sum, count) => sum + count, 0)).toBe(15);
-    reads.fill(0);
-    const related = vi.spyOn(queryKeys, "related");
-    try {
-      await invalidateTableViews(client, "org", "table", ["row"]);
-      expect(reads).toEqual([...affected.map(() => 1), ...quiet.map(() => 0)]);
-      expect(related.mock.calls.length).toBeLessThanOrEqual(1);
-    } finally {
-      related.mockRestore();
-    }
-  } finally {
-    stops.forEach((stop) => stop());
     client.clear();
   }
 });

@@ -122,8 +122,9 @@ export const objectExtensionReferences = pgTable(
     /** The source-field discriminator fixes these values; a caller cannot omit the target. */
     referencedTableEntityId: uuid("referenced_table_entity_id").generatedAlwaysAs(sql`CASE
       WHEN kind = 'record' THEN NULL ELSE substring(kind from 8)::uuid END`),
-    referencedEntityType: entityType("referenced_entity_type").generatedAlwaysAs(sql`CASE
-      WHEN kind = 'record' THEN NULL::entity_type ELSE 'table_row'::entity_type END`),
+    referencedEntityType: entityType("referenced_entity_type").generatedAlwaysAs(
+      sql`NULL::entity_type`,
+    ),
     position: integer("position").notNull(),
   },
   (table) => [

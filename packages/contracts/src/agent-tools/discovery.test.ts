@@ -72,7 +72,7 @@ test("discovery keeps requested paging schemas, preview counts and subject actio
   });
 });
 
-test("subject discovery distinguishes lifecycle, approval, configuration and row commands", () => {
+test("subject discovery distinguishes lifecycle, approval and configuration commands", () => {
   const actions = (subject: string) =>
     searchOperations(operations, { subject }, undefined, catalog).operations!;
   expect(actions("Tasks")).toContainEqual({
@@ -87,11 +87,10 @@ test("subject discovery distinguishes lifecycle, approval, configuration and row
     approval: "owner",
   });
   expect(actions("companies").some(({ action }) => action === "delete")).toBe(false);
-  expect(actions("table rows")).toEqual(actions("table_row"));
-  expect(actions("table_row").map(({ name }) => name)).toEqual(
-    expect.arrayContaining(["delete_table_rows", "read_object_configuration"]),
-  );
-  expect(actions("table").some(({ action }) => action === "archive")).toBe(false);
+  expect(actions("task").map(({ name }) => name)).toContain("read_object_configuration");
+  expect(actions("table rows")).toEqual([]);
+  expect(actions("table_row")).toEqual([]);
+  expect(actions("table")).toEqual([]);
 });
 
 test("disabled objects and unavailable operations stay out of both catalogs", () => {

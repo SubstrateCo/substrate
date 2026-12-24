@@ -29,7 +29,6 @@ import { AccessDeniedError, ValidationError } from "../../errors";
 import { responsibleColumns } from "../agent-work/admission/record-events";
 import { hasTaskWork } from "../agent-work/admission/task-scope";
 import { subscriptionColumns } from "../agent-work/subscriptions/events/writer-columns";
-import { revalidateObjectDefinitions } from "../agent-work/subscriptions/object-bindings";
 import { applicationEvents } from "../events";
 import { visibleConversations } from "../messaging/access";
 import { conversationName } from "../messaging/channel-record";
@@ -200,10 +199,6 @@ export async function recordActivities(
       ...privateChanges.get(id),
     };
   });
-  await revalidateObjectDefinitions(
-    ctx,
-    written.flatMap((event) => (event.objectDefinitionBound ? [event.entityId] : [])),
-  );
   for (const event of written)
     if (event.accessEntityId && !containers.has(event.entityId))
       containers.set(event.entityId, event.accessEntityId);

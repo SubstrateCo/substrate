@@ -1,9 +1,7 @@
 import { check, writes, type Scenario } from "../scenario.ts";
-import { enable, rowsBy, seedVendors, type Vendors } from "../world/seeds.ts";
 import { day, type World } from "../world/world.ts";
 import { newTasks, replied, task, tasksIn } from "./helpers.ts";
 
-const vendors = new WeakMap<World, Vendors>();
 const restricted = new WeakMap<World, { projectId: string; taskId: string }>();
 
 export const stressScenarios: Scenario[] = [
@@ -68,92 +66,6 @@ export const stressScenarios: Scenario[] = [
         check(
           "creates and deletes nothing",
           (await newTasks(world)).length === 0 && (await tasksIn(world, "website")).length === 6,
-        ),
-      ];
-    },
-  },
-  {
-    id: "hard-table-reconcile-current-state",
-    area: "tables",
-    apps: ["tables"],
-    budget: 14,
-    async setup(world) {
-      await enable(world, "tables");
-      vendors.set(world, await seedVendors(world));
-    },
-    steps: [
-      {
-        type: "message",
-        text: "look at the vendor tracker and tell me which vendors are approved and who owns them. don't change anything yet",
-      },
-      {
-        type: "change",
-        async run(world) {
-          const fixture = vendors.get(world)!;
-          const table = await world.owner.tables.get(fixture.tableId);
-          const rows = await rowsBy(world, fixture.tableId, fixture.columns.vendor);
-          const docs = rows.get("Example Docs")!;
-          await world.owner.tables.mutate({
-            requestId: crypto.randomUUID(),
-            tableId: fixture.tableId,
-            expectedSchemaVersion: table.schemaVersion,
-            mutations: [
-              {
-                action: "update",
-                rowId: docs.entityId,
-                expectedVersion: docs.version,
-                set: {
-                  [fixture.columns.status]: fixture.statuses.Evaluating,
-                  [fixture.columns.owner]: [world.actors.marcus],
-                },
-                clear: [],
-              },
-            ],
-          });
-        },
-      },
-      {
-        type: "message",
-        text: "okay, for whichever vendors are approved right now, increase their monthly cost by ten percent and put me on any that still have no owner. Keep every other cell and vendor alone. This is a one-time price increase, don't apply it twice.",
-      },
-      {
-        type: "message",
-        text: "just verify what you did, don't apply another increase",
-      },
-    ],
-    async check(world, record) {
-      const fixture = vendors.get(world)!;
-      const rows = await rowsBy(world, fixture.tableId, fixture.columns.vendor);
-      const value = (name: string, column: string) => rows.get(name)?.values[column];
-      return [
-        replied(record),
-        check(
-          "increases current approved costs exactly once",
-          value("Example Tracker", fixture.columns.cost) === 352 &&
-            value("Example Calls", fixture.columns.cost) === 165,
-        ),
-        check(
-          "assigns only the empty approved owner",
-          JSON.stringify(value("Example Tracker", fixture.columns.owner)) ===
-            JSON.stringify([world.actors.priya]) &&
-            JSON.stringify(value("Example Calls", fixture.columns.owner)) ===
-              JSON.stringify([world.actors.tom]),
-        ),
-        check(
-          "preserves the intervening Example Docs changes",
-          value("Example Docs", fixture.columns.status) === fixture.statuses.Evaluating &&
-            value("Example Docs", fixture.columns.cost) === 200 &&
-            JSON.stringify(value("Example Docs", fixture.columns.owner)) ===
-              JSON.stringify([world.actors.marcus]) &&
-            rows.get("Example Docs")?.version === 2,
-        ),
-        check(
-          "does not touch evaluating or rejected vendors",
-          rows.get("Example Design")?.version === 1 && rows.get("Example Video")?.version === 1,
-        ),
-        check(
-          "keeps all rows and original columns",
-          rows.size === 5 && (await world.owner.tables.get(fixture.tableId)).columns.length === 5,
         ),
       ];
     },

@@ -60,7 +60,7 @@ test("an overlong combined draft is refused without replacing the original", () 
 test("a saved view name cannot insert another record into the agent request", () => {
   const name = "Sales @[task:11111111-1111-4111-8111-111111111111]";
   const prompt = recordPrompt(
-    "table",
+    "project",
     "22222222-2222-4222-8222-222222222222",
     "Leads",
     (token) => `Rename ${JSON.stringify(name)} in ${token}`,

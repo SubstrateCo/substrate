@@ -8,10 +8,9 @@ Apply these steps in order:
 
 1. **Use a built-in record when its meaning fits.** Work with the domain's repository and tools, not a second table of tasks or contacts. A built-in object is a code-owned definition of native storage, for example [`taskObject`](../packages/database/src/features/tasks/object.ts).
 2. **Use extension fields for extra facts on an existing record**, where its record type enables `extensions`. Keep the entity ID and access container. [`provisionExtensionFields`](../packages/database/src/features/objects/extensions/catalog.ts) requires a human workspace admin and remains server-only. Internal [`extension read/query/patch functions`](../packages/database/src/features/objects/extensions/repository.ts) are not generic public endpoints; supported domain tools expose scalar patches explicitly.
-3. **Use a custom table for a new collection of typed rows** that needs no special domain command. Use `create_table`, `query_table_rows` and `mutate_table_rows`, or the existing Tables HTTP service. Rows already have entities, table-contained access, references, activity and versions. Do not add another permission or event system.
-4. **Add a native domain only when these cannot express its rules.** Examples are a lifecycle, provider ownership, membership, structural moves or side effects that need a dedicated command. Native behavior stays in that domain even when its fields appear in shared metadata.
+3. **Add a native domain only when these cannot express its rules.** Examples are a lifecycle, provider ownership, membership, structural moves or side effects that need a dedicated command. Native behavior stays in that domain even when its fields appear in shared metadata.
 
-“Built-in” is the object's identity kind; “native” describes its code-owned storage and commands. These are not separate copies of the same record. A custom table has identity `{ kind: "table", tableId }`; a native task has `{ kind: "builtin", key: "task" }`.
+“Built-in” is the object's identity kind; “native” describes its code-owned storage and commands. These are not separate copies of the same record. A native task has identity `{ kind: "builtin", key: "task" }`.
 
 ## Authorized request paths
 
@@ -34,7 +33,7 @@ flowchart TD
   Commit --> Publish["Publish committed hints; readers fetch authorized state"]
 ```
 
-- **HTTP:** services use `scope.repositories`, not caller-supplied identity as authority. [`createTablesService`](../apps/server/src/v1/tables/service.ts) shows `tables.get/query/row` and `repositories.transaction(...)` → `deps.publish(...)`. [`createTasksService`](../apps/server/src/v1/tasks/service.ts) shows native commands such as `repos.tasks.move(...)`.
+- **HTTP:** services use `scope.repositories`, not caller-supplied identity as authority. [`createTasksService`](../apps/server/src/v1/tasks/service.ts) shows native commands such as `repos.tasks.move(...)`.
 - **MCP:** [`createMcpService`](../apps/server/src/v1/mcp/service.ts) calls `executeUserAgentTool`. Its [transaction executor](../packages/database/src/features/mcp/execution/tool-execution.ts) checks the turn, apps, policy and request ledger before calling [`serverToolHandlers`](../packages/database/src/features/mcp/handlers.ts). Every home-agent call needs the live turn ID, attempt and leased home installation. Required owner approval stores a proposal instead of executing the command.
 - **Other tool callers:** [`toolCallPolicy`](../packages/contracts/src/agent-tools/tools/registry.ts) governs external assistants. They use their own execution/inbox context, without a desktop lease.
 - **Trusted server code:** use [`RepositoryContext`](../packages/database/src/core/repository-context.ts) with resolved actor scope and [`ActorRepositories.transaction`](../packages/database/src/repositories.ts) or [`commit`](../packages/database/src/core/effects.ts) for writes. Read contexts cannot write. Never expose raw SQL access or actor provisioning as agent tools.
@@ -49,9 +48,9 @@ Root entities are their own `access_entity_id`; children use their parent's cont
 
 Use [`normalizeObjectPatch` / `prepareObjectPatch`](../packages/database/src/core/objects/changes.ts) to validate supplied fields, preserve omitted fields and detect real changes. `partitionObjectChanges` separates storage writes. A protected field requires its native command: task status, assignment, project and parent cannot be changed through a general field patch.
 
-Use [`objectProjection`](../packages/database/src/core/objects/projection.ts) and [`compileObjectQuery`](../packages/database/src/core/objects/query.ts) for supported selections, filters and sorts. They compile field capabilities; the repository still adds organization, visibility, lifecycle, paging and storage constraints. Tables uses [`resolveDefinition` / `compileQuery`](../packages/database/src/features/tables/query/query.ts) with typed storage bindings. Do not invent a universal query endpoint or assume every field supports every operator.
+Use [`objectProjection`](../packages/database/src/core/objects/projection.ts) and [`compileObjectQuery`](../packages/database/src/core/objects/query.ts) for supported selections, filters and sorts. They compile field capabilities; the repository still adds organization, visibility, lifecycle, paging and storage constraints. Do not invent a universal query endpoint or assume every field supports every operator.
 
-[`Object discovery`](../packages/database/src/features/objects/discovery.ts) describes enabled built-ins and readable tables. It omits protected write capabilities and redacts inaccessible exact reference targets as unavailable. Discovery is not a record grant. The MCP `get_record` path adds metadata with `includeMetadata`; its domain reader still authorizes the record.
+[`Object discovery`](../packages/database/src/features/objects/discovery.ts) describes enabled built-ins. It omits protected write capabilities and redacts unavailable reference targets. Discovery is not a record grant. The MCP `get_record` path adds metadata with `includeMetadata`; its domain reader still authorizes the record.
 
 For existing records, `get_record({ recordId, includeMetadata: true })` supplies object definitions in `metadata.objects` and, for supported types, scalar extension fields, values and versions in `metadata.extensions`. Before creation, use `includeMetadata` on `list_companies` or `list_contacts`; project/task metadata supplies `metadata.project.taskExtensions` and `taskLabels`.
 
@@ -66,10 +65,10 @@ Supported company, contact and task tools accept [`scalarExtensionWrite`](../pac
 
 ## IDs, revisions and retries
 
-- A record's `recordId` in general tools is its entity UUID, not its title or object-definition key. Tables and rows each have their own `entityId`; row `tableEntityId` identifies the parent table. Messages are not entities: use message IDs through messaging/reference APIs.
-- Keep field, column and option IDs stable across renames. Native IDs such as `title` are code-owned; custom columns use the UUIDs in the table schema. Do not substitute display labels.
-- Keep revisions distinct: native definition `revision`, discovery `extensionRevision`, table `schemaVersion`, and row/value `version` describe different state. Table mutations require `expectedSchemaVersion`; row updates/deletes also require `expectedVersion`. Extension patches require both schema and extension-value versions. There is no universal record revision to send to every command.
-- On conflict, reread the relevant schema and values, then reconsider the intended patch. Do not retry a stale write with a guessed higher version. Table batches fail atomically.
+- A record's `recordId` in general tools is its entity UUID, not its title or object-definition key. Messages are not entities: use message IDs through messaging/reference APIs.
+- Keep field and option IDs stable across renames. Native IDs such as `title` are code-owned; extension fields use schema UUIDs. Do not substitute display labels.
+- Keep revisions distinct: native definition `revision`, discovery `extensionRevision`, extension `schemaVersion`, and value `version` describe different state. Extension patches require both schema and extension-value versions. There is no universal record revision to send to every command.
+- On conflict, reread the relevant schema and values, then reconsider the intended patch. Do not retry a stale write with a guessed higher version.
 - Use the existing [`request ledger`](../packages/database/src/core/requests/once.ts) for supported idempotent writes. MCP write contracts carry `requestId`; reuse it for a transport retry of the same intent. Do not reuse it for changed input. Replay checks current target access through the tool's `targets`, `creates` and `shows` declarations; a stored response is not permanent authority.
 
 ## Relationships and provenance
@@ -82,7 +81,7 @@ Choose one storage mechanism per relationship:
 | Context between independent records                        | `entity_links` through the link repository       |
 | Context involving a message                                | `message_entity_references` through context APIs |
 
-Do not mirror a structural edge in `entity_links`. Typed table and extension reference cells use their existing domain reference storage and expose inverse edges through record adapters; do not duplicate those edges as generic links. A reference's inverse name describes navigation, not a second write.
+Do not mirror a structural edge in `entity_links`. Typed extension reference cells use their existing domain reference storage and expose inverse edges through record adapters; do not duplicate those edges as generic links. A reference's inverse name describes navigation, not a second write.
 
 For new records derived from messages, use [`recordSource` / `recordSources`](../packages/database/src/features/context/source.ts), which checks the source message and writes structured source references plus activity in the transaction. For records derived from records, use [`recordCreatedFrom`](../packages/database/src/core/links/repository.ts) and its `created_from` link. Keep `createdByActorEntityId` and `originTurnId` from the server context; copied prose is not provenance.
 
@@ -96,7 +95,7 @@ Native [`objectChanges(...)`](../packages/database/src/core/objects/events.ts) i
 
 Declare event support on [`FieldBinding.events`](../packages/database/src/core/objects/api.ts): use `"scalar"` only when the native writer supplies validated scalar patches, enabling supported value conditions. Use `"changed"` when it reports a field change without scalar values, as in [calendar fields](../packages/database/src/features/calendar/objects.ts); this supports change watches, not scalar conditions. Neither grants write access. Use transaction-local `objectOnly` when new object-event coverage must not also match ordinary subscriptions; it does not suppress the stored audit.
 
-[Normalization](../packages/database/src/features/objects/events/normalize.ts) combines audit vocabulary with these private patches into stable definition/field identities. Do not assume old activity rows can reconstruct native scalar conditions. Table row events can use the table as audit entity and the related row as subject. Keep the activity ID as receipt identity; do not add an app-specific event stream.
+[Normalization](../packages/database/src/features/objects/events/normalize.ts) combines audit vocabulary with these private patches into stable definition/field identities. Do not assume old activity rows can reconstruct native scalar conditions. Keep the activity ID as receipt identity; do not add an app-specific event stream.
 
 `ctx.effects.hint(...)` collects invalidation hints. `commit` stores outbox delivery with the write; [`createCommittedPublisher`](../apps/server/src/shared/committed.ts) publishes after commit. A hint tells a reader to fetch current authorized state. It is neither record content nor a durable audit row, notification, permission grant or substitute for activity. Rollback must discard both writes and their collected effects.
 
@@ -124,6 +123,6 @@ Field-bound workflows use [`bindObjectFields`](../packages/database/src/features
 | Retry, proposal replay, duplicate activity or revoked access                    | Recheck current authority and prevent duplicate effects                                                             |
 | Failed transaction or dropped hint                                              | No ghost audit/work on rollback; clients recover state by authorized reads, not hint contents                       |
 
-Start with the owning domain's colocated tests. Useful examples are [object helpers](../packages/database/src/core/objects/objects.test.ts), [discovery](../packages/database/src/features/objects/discovery.test.ts), [extension writes](../packages/database/src/features/objects/extensions/repository.test.ts), [table mutations](../packages/database/src/features/tables/repository.test.ts), [table references](../packages/database/src/features/tables/references.test.ts) and [entity conformance](../packages/database/src/schema/entity-conformance.test.ts).
+Start with the owning domain's colocated tests. Useful examples are [object helpers](../packages/database/src/core/objects/objects.test.ts), [discovery](../packages/database/src/features/objects/discovery.test.ts), [extension writes](../packages/database/src/features/objects/extensions/repository.test.ts), [extension backlinks](../packages/database/src/features/objects/extensions/record-adapters.test.ts) and [entity conformance](../packages/database/src/schema/entity-conformance.test.ts).
 
 Cover grants, workspace isolation, hidden backlinks, stable IDs, sparse patches, schema/value conflicts, provenance, atomic rollback, replay after revocation and one intended subscription delivery. Test behavior and work budgets, not third-party internals. Run the smallest relevant root `bun run test` filter; use `bun run test:integration` for HTTP boundaries and `bun run test:e2e` for renderer workflows. Native session, permission and cache-removal behavior needs Electron checks. Tool or workflow evals require explicit consent; no build is needed for documentation changes.

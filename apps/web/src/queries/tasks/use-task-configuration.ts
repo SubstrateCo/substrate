@@ -32,7 +32,6 @@ export function usePublishTaskConfiguration(organizationId: string, projectEntit
           queryKey: queryKeys.tasks(organizationId),
           predicate: (query) => query.queryKey[3] !== "configuration",
         }),
-        client.invalidateQueries({ queryKey: queryKeys.tables(organizationId) }),
         client.invalidateQueries({
           queryKey: [...queryKeys.contactRecords(organizationId), "follow-ups"],
         }),

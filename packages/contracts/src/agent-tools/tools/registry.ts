@@ -14,7 +14,6 @@ import { messagingTools } from "./messaging.ts";
 import { objectConfigurationTools } from "./object-configuration.ts";
 import { recordTools } from "./records.ts";
 import type { ToolDefinition } from "./shared.ts";
-import { tableTools } from "./tables.ts";
 import { taskTools } from "./tasks.ts";
 import { z } from "zod";
 
@@ -28,7 +27,6 @@ const serverTools = {
   ...recordTools,
   ...objectConfigurationTools,
   ...required(taskTools, ["tasks"]),
-  ...required(tableTools, ["tables"]),
   ...required(calendarTools, ["calendar"]),
   ...messagingTools,
   ...fileTools,

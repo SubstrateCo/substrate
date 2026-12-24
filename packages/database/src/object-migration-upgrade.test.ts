@@ -1,11 +1,8 @@
-import { createTable, mutateRows } from "@substrate/contracts/tables/input";
-
 import journal from "../migrations/meta/_journal.json";
 import { createDatabase } from "./client";
 import { commit } from "./core/effects";
 import { RepositoryContext } from "./core/repository-context";
 import { projectRepository } from "./features/projects/repository";
-import { tablesRepository } from "./features/tables/repository";
 import { taskRepository } from "./features/tasks/repository";
 import { testDatabaseURL } from "./testing/database/environment";
 import { withMigrationUpgrade } from "./testing/database/migration-upgrade";
@@ -92,7 +89,7 @@ async function triggers(sql: postgres.Sql) {
   ];
 }
 
-test("0088 databases preserve populated tables and ordered references through the latest migration", async () => {
+test("0088 databases preserve populated tables and ordered references through 0099", async () => {
   await withMigrationUpgrade(async (sql, upgrade) => {
     let before: Record<string, postgres.JSONValue[]> = {};
     let beforeTriggers: Awaited<ReturnType<typeof triggers>> = [];
@@ -197,7 +194,9 @@ test("0088 databases preserve populated tables and ordered references through th
     expect(await triggers(sql)).toEqual(beforeTriggers);
     const [history] =
       await sql`SELECT count(*)::integer AS count FROM drizzle.__drizzle_migrations`;
-    expect(history!.count).toBe(journal.entries.length);
+    expect(history!.count).toBe(
+      journal.entries.findIndex((entry) => entry.tag === "0099_remove_interfaces") + 1,
+    );
     const sort = (rows: object[]) =>
       rows
         .map((row) =>
@@ -245,7 +244,7 @@ test("0088 databases preserve populated tables and ordered references through th
     expect(sort([...(await sql`SELECT * FROM table_row_references`)])).toEqual(
       sort(expectedReferences),
     );
-  });
+  }, "0099_remove_interfaces");
 }, 60_000);
 
 test("the combined schema stores extension values and broad references while enforcing table targets", async () => {
@@ -406,7 +405,7 @@ test("the combined schema stores extension values and broad references while enf
         >`SELECT * FROM object_extension_references`),
       ].sort(byReference),
     ).toEqual(expectedReferences);
-  });
+  }, "0099_remove_interfaces");
 }, 60_000);
 
 test("fresh databases install the complete object extension and reference schema", async () => {
@@ -420,7 +419,7 @@ test("fresh databases install the complete object extension and reference schema
         AND table_name = 'table_columns' AND is_generated = 'ALWAYS'
         AND column_name IN ('reference_target_key', 'reference_multiple')`,
     ).toHaveLength(2);
-  });
+  }, "0099_remove_interfaces");
 }, 60_000);
 
 test("0088 subscriptions and records survive the combined migration and ordinary writes still work", async () => {
@@ -526,39 +525,6 @@ test("0088 subscriptions and records survive the combined migration and ordinary
           });
           await taskRepository(context).update(task.entityId, { title: "Updated task" });
           expect((await taskRepository(context).get(task.entityId)).title).toBe("Updated task");
-          const field = crypto.randomUUID();
-          const tables = tablesRepository(context);
-          const table = await tables.create(
-            createTable.parse({
-              requestId: crypto.randomUUID(),
-              name: "Ordinary table",
-              columns: [{ id: field, name: "Name", type: "text" }],
-            }),
-          );
-          const created = await tables.mutate(
-            mutateRows.parse({
-              requestId: crypto.randomUUID(),
-              tableId: table.entityId,
-              expectedSchemaVersion: 1,
-              mutations: [{ action: "create", values: { [field]: "Original" } }],
-            }),
-          );
-          const edited = await tables.mutate(
-            mutateRows.parse({
-              requestId: crypto.randomUUID(),
-              tableId: table.entityId,
-              expectedSchemaVersion: 1,
-              mutations: [
-                {
-                  action: "update",
-                  rowId: created.rows[0]!.entityId,
-                  expectedVersion: 1,
-                  set: { [field]: "Updated" },
-                },
-              ],
-            }),
-          );
-          expect(edited.rows[0]!.values[field]).toBe("Updated");
           return task.entityId;
         });
         expect(
@@ -572,5 +538,5 @@ test("0088 subscriptions and records survive the combined migration and ordinary
     const subscriptions = (await legacyData(sql)).agent_subscriptions!;
     for (const subscription of before.agent_subscriptions!)
       expect(subscriptions).toContainEqual(subscription);
-  });
+  }, "0099_remove_interfaces");
 }, 60_000);

@@ -1,6 +1,5 @@
 import { columnDefinition } from "@substrate/contracts/tables/input";
 
-import { organizationApps } from "../../core/apps/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
@@ -30,14 +29,7 @@ const activity = (entityId: string) =>
     .where(eq(entityActivity.entityId, entityId))
     .orderBy(entityActivity.id);
 
-test("company extensions drive live mixed projections, filters, writes and exact diffs with Tables disabled", async () => {
-  await f.db
-    .insert(organizationApps)
-    .values([{ organizationId: f.orgA, appId: "tables", enabled: false }])
-    .onConflictDoUpdate({
-      target: [organizationApps.organizationId, organizationApps.appId],
-      set: { enabled: false },
-    });
+test("company extensions drive live mixed projections, filters, writes and exact diffs", async () => {
   const region = columnDefinition.parse({
     id: crypto.randomUUID(),
     name: "Region",

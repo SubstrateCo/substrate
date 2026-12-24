@@ -90,35 +90,25 @@ test("a catalog snapshot is not a record grant and cannot bypass revocation, app
   ).toBeInstanceOf(AppDisabledError);
 });
 
-test("record metadata redacts exact extension targets without broadening them", async () => {
+test("record metadata excludes record references from writable scalar fields", async () => {
   const company = await recordFixtures.company(ctx());
-  const target = await recordFixtures.table(ctx());
   const field = columnDefinition.parse({
     id: crypto.randomUUID(),
-    name: "Contracts",
+    name: "Projects",
     type: "record",
-    types: ["table_row"],
+    types: ["project"],
   });
   await provisionExtensionFields(ctx(), {
     objectKey: "company",
     owner: "workspace",
     expectedSchemaVersion: 0,
-    fields: [
-      {
-        ...field,
-        reference: {
-          target: { type: "table", tableId: target.entityId },
-          inverse: "referenced_by_extension",
-        },
-      },
-    ],
+    fields: [field],
   });
   const { entity } = await ctx(f.bob).requireAccess(company.entityId, "view", { type: "company" });
   const metadata = await recordMetadata(ctx(f.bob), entity);
   expect(metadata.objects[0]?.fields.find((entry) => entry.id === field.id)?.reference).toEqual({
-    target: { type: "unavailable" },
+    target: { type: "entities", types: ["project"] },
     inverse: "referenced_by_extension",
   });
   expect(metadata.extensions?.fields).toEqual([]);
-  expect(JSON.stringify(metadata)).not.toContain(target.entityId);
 });

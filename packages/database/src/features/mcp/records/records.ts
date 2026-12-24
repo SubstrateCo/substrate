@@ -26,7 +26,6 @@ import { loadConversation } from "../../messaging/access";
 import { archiveChannel } from "../../messaging/channels";
 import { requireChannelRename } from "../../messaging/conversations/channel-names";
 import { projectRepository } from "../../projects/repository";
-import { tablesRepository } from "../../tables/repository";
 import { linksOfTask } from "../../tasks/links";
 import { taskRepository } from "../../tasks/repository";
 import { mcpCalendarTools } from "../calendar";
@@ -36,7 +35,6 @@ import { recordFiles } from "../files";
 import { iso, messageRef } from "../formatting";
 import { jsonCursor } from "../pagination";
 import { mcpTaskQueries } from "../projects/tasks";
-import { mcpTableTools } from "../tables/tables";
 import { recordMetadata } from "./metadata";
 
 /** The other end of a link: exactly one of a record and a message. */
@@ -97,12 +95,6 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         contact: () => mcpContactTools(ctx, identity).get({ entityId: recordId }),
         company: () => mcpCompanyTools(ctx, identity).get({ entityId: recordId }),
         contact_interaction: () => mcpContactTools(ctx, identity).getInteraction(recordId),
-        table: () => mcpTableTools(ctx, identity).get({ tableId: recordId }),
-        table_row: () =>
-          mcpTableTools(ctx, identity).row({
-            tableId: entity.accessEntityId,
-            rowId: recordId,
-          }),
         file: () => libraryRepository(ctx).get(recordId),
         file_folder: () => libraryRepository(ctx).get(recordId),
         calendar_event: () => mcpCalendarTools(ctx).event({ eventId: recordId }),
@@ -230,17 +222,14 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
             await libraryRepository(tx).delete(recordId);
           if (recordType === "contact_interaction")
             await contextContactInteractionRepository(tx).deleteInteraction(recordId);
-          if (recordType === "table") await tablesRepository(tx).delete(recordId);
         }
         return { deleted: true as const, recordType, recordIds };
       });
     },
-    async share({ requestId, recordId, actorId, level }: McpInput<"share_record">) {
+    async share({ recordId, actorId, level }: McpInput<"share_record">) {
       const type = await typeOf(ctx, recordId, shareableTypes, "share_record");
-      const change = { requestId, actorEntityId: actorId, level };
       if (type === "project" && level) await projectRepository(ctx).share(recordId, actorId, level);
       if (type === "project" && !level) await projectRepository(ctx).revoke(recordId, actorId);
-      if (type === "table") await tablesRepository(ctx).share({ ...change, tableId: recordId });
       if (type === "file" || type === "file_folder") {
         const permissions = permissionRepository(ctx);
         if (level) await permissions.grant({ entityId: recordId, actorEntityId: actorId, level });

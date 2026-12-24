@@ -70,8 +70,6 @@ export function noticeURL(target: NoticeTarget, rendererURL: string) {
       contact: ["/contacts", "recordId"],
       contact_interaction: ["/interactions", "recordId"],
       company: ["/contacts", "recordId"],
-      table: ["/tables", "tableId"],
-      table_row: ["/tables", "rowId"],
       calendar_event: ["/calendar", "eventId"],
       file: ["/files", "record"],
       file_folder: ["/files", "folderId"],
@@ -80,8 +78,6 @@ export function noticeURL(target: NoticeTarget, rendererURL: string) {
     destination.pathname = path;
     if (target.entityType === "task" && target.location)
       destination.searchParams.set("projectId", target.location);
-    if (target.entityType === "table_row" && target.location)
-      destination.searchParams.set("tableId", target.location);
     if (target.entityType === "company") destination.searchParams.set("section", "companies");
     destination.searchParams.set(key, target.entityId);
   }

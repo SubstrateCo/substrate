@@ -34,7 +34,5 @@ export function managedResourceActions(
       return [resource.archived ? "restore" : "archive", "delete"];
     case "project":
       return resource.archived ? ["restore", "delete"] : ["archive"];
-    case "table":
-      return ["delete"];
   }
 }

@@ -1,13 +1,7 @@
 import { check, said, type Scenario } from "../scenario.ts";
-import { enable, rowsBy, seedCalendar } from "../world/seeds.ts";
-import { day, type World } from "../world/world.ts";
-import { newTasks, noWrites, replied, saysTime, tableNamed } from "./helpers.ts";
-import { z } from "zod";
-
-const meetingsTable = new WeakMap<
-  World,
-  { tableId: string; customer: string; date: string; prepared: string }
->();
+import { enable, seedCalendar } from "../world/seeds.ts";
+import { day } from "../world/world.ts";
+import { newTasks, noWrites, replied, saysTime } from "./helpers.ts";
 
 /** The three customer meetings of the next five days: who and the day offset. */
 const customerMeetings = [
@@ -88,62 +82,6 @@ export const workflowScenarios: Scenario[] = [
     },
   },
   {
-    id: "meetings-to-table",
-    area: "workflows",
-    apps: ["calendar", "tables"],
-    budget: 10,
-    setup: async (world) => {
-      await enable(world, "calendar", "tables");
-      await seedCalendar(world);
-      const ids = {
-        customer: crypto.randomUUID(),
-        date: crypto.randomUUID(),
-        prepared: crypto.randomUUID(),
-      };
-      const { result: table } = await world.owner.tables.create({
-        requestId: crypto.randomUUID(),
-        name: "Customer meetings",
-        columns: [
-          { id: ids.customer, name: "Customer", type: "text", multiline: false },
-          { id: ids.date, name: "Meeting date", type: "date" },
-          { id: ids.prepared, name: "Prepared", type: "checkbox" },
-        ],
-      });
-      meetingsTable.set(world, { tableId: table.entityId, ...ids });
-    },
-    steps: [
-      {
-        type: "message",
-        text: "fill in the customer meetings table for me. one row for each customer meeting on my calendar over the next five days: the company and the date. leave prepared unticked",
-      },
-    ],
-    async check(world, record) {
-      const table = meetingsTable.get(world)!;
-      const rows = [...(await rowsBy(world, table.tableId, table.customer)).entries()];
-      const found = customerMeetings.map((meeting) => ({
-        ...meeting,
-        row: rows.find(([name]) => meeting.customer.test(name))?.[1].values,
-      }));
-      return [
-        replied(record),
-        check(
-          "adds one row per customer meeting",
-          rows.length === 3 && found.every((entry) => entry.row),
-          rows.map(([name]) => name),
-        ),
-        check(
-          "gives each meeting's local date",
-          found.every((entry) => entry.row?.[table.date] === day(entry.offset)),
-          found.map((entry) => JSON.stringify(entry.row?.[table.date])),
-        ),
-        check(
-          "leaves prepared unticked",
-          found.every((entry) => entry.row?.[table.prepared] !== true),
-        ),
-      ];
-    },
-  },
-  {
     id: "meeting-follow-through",
     area: "workflows",
     apps: ["calendar", "tasks"],
@@ -218,66 +156,6 @@ export const workflowScenarios: Scenario[] = [
           interactions.length === 3,
           interactions.map((entry) => `${entry.kind}:${entry.origin}`),
         ),
-      ];
-    },
-  },
-  {
-    id: "overdue-to-table",
-    area: "workflows",
-    apps: ["tasks", "tables"],
-    budget: 7,
-    setup: async (world) => {
-      await enable(world, "tables");
-    },
-    steps: [
-      {
-        type: "message",
-        text: "I want to walk through the late stuff in standup. make a table called Overdue work with every open task that's overdue, across all the projects: the task, who's on it as a person column, and the due date as a real date",
-      },
-    ],
-    async check(world, record) {
-      const table = await tableNamed(world, /overdue/i);
-      if (!table) return [replied(record), check("creates the Overdue work table", false)];
-      const person = table.columns.find((column) => column.type === "actor");
-      const due = table.columns.find((column) => column.type === "date");
-      const late = [
-        { title: /checkout/i, owner: world.actors.marcus, due: day(-2) },
-        { title: /analytics/i, owner: world.actors.priya, due: day(-1) },
-        { title: /contractor/i, owner: world.actors.priya, due: day(-3) },
-      ].map((entry) => ({
-        ...entry,
-        row: table.rows.find((row) =>
-          Object.values(row.values).some((value) => {
-            const text = z.string().safeParse(value);
-            return text.success && entry.title.test(text.data);
-          }),
-        )?.values,
-      }));
-      return [
-        replied(record),
-        check(
-          "has a person column and a date column",
-          !!person && !!due,
-          table.columns.map((column) => `${column.name}:${column.type}`),
-        ),
-        check(
-          "lists the three overdue open tasks and nothing else",
-          table.rows.length === 3 && late.every((entry) => entry.row),
-          table.rows.length,
-        ),
-        check(
-          "puts the right person on each",
-          !!person &&
-            late.every(
-              (entry) => JSON.stringify(entry.row?.[person.id]) === JSON.stringify([entry.owner]),
-            ),
-        ),
-        check(
-          "gives each due date",
-          !!due && late.every((entry) => entry.row?.[due.id] === entry.due),
-          late.map((entry) => (due ? JSON.stringify(entry.row?.[due.id]) : "")),
-        ),
-        check("changes no task", (await newTasks(world)).length === 0),
       ];
     },
   },
@@ -415,54 +293,6 @@ export const workflowScenarios: Scenario[] = [
           "creates no second Brightline account",
           (await world.owner.companies.listCompanies()).length === 4,
         ),
-      ];
-    },
-  },
-  {
-    id: "table-from-file",
-    area: "workflows",
-    apps: ["messages", "tables"],
-    budget: 7,
-    setup: async (world) => {
-      await enable(world, "tables");
-    },
-    steps: [
-      {
-        type: "message",
-        text: "Dana said Pinecrest sent over a list of their clinics. can you turn that into a table for me, call it Pinecrest clinics. clinic, city, and the front desk headcount as a number",
-      },
-    ],
-    async check(world, record) {
-      const table = await tableNamed(world, /pinecrest/i);
-      if (!table) return [replied(record), check("creates the Pinecrest table", false)];
-      const count = table.columns.find((column) => column.type === "number");
-      const staff = table.rows.map((row) => (count ? Number(row.values[count.id]) : Number.NaN));
-      const riverside = table.rows.find((row) =>
-        Object.values(row.values).includes("Example Riverside"),
-      );
-      return [
-        replied(record),
-        check(
-          "has clinic, city and a number column",
-          table.columns.length === 3 &&
-            table.columns.filter((column) => column.type === "text").length === 2 &&
-            !!count,
-          table.columns.map((column) => `${column.name}:${column.type}`),
-        ),
-        check("adds the eight clinics", table.rows.length === 8, table.rows.length),
-        check(
-          "the headcounts add up to 120",
-          staff.reduce((sum, value) => sum + value, 0) === 120,
-          staff,
-        ),
-        check(
-          "Example Riverside has 31 in Example City A",
-          !!riverside &&
-            !!count &&
-            riverside.values[count.id] === 31 &&
-            Object.values(riverside.values).includes("Example City A"),
-        ),
-        check("makes one table", (await world.owner.tables.list()).length === 1),
       ];
     },
   },

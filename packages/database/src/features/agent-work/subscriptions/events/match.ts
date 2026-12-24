@@ -12,7 +12,7 @@ import { userAgents } from "../../../../core/actors/user-agents.schema";
 import { desktopDevices } from "../../../../core/devices/schema";
 import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
-import { objectActivitySubjectSql, type ObjectEventTarget } from "../../../../core/objects/events";
+import type { ObjectEventTarget } from "../../../../core/objects/events";
 import { pairKey } from "../../../../core/permissions/readable-pairs";
 import { entityActivity } from "../../../activity/schema";
 import {
@@ -191,17 +191,9 @@ export const eventAgentHopsEffect = Effect.fn("eventAgentHopsEffect")(function* 
         join ${messagingMessages} m on m.id = ids.value::uuid
         join ${messagingConversations} c on c.id = m.conversation_id
         union
-         select a.actor_entity_id || ':' || lineage.entity_id
+          select a.actor_entity_id || ':' || a.entity_id
          from jsonb_array_elements_text(${agentWorkItems.sourceRef}->'activityIds') ids
          join ${entityActivity} a on a.id = ids.value::uuid and a.organization_id = ${agentWorkItems.organizationId}
-         -- Legacy watches match the audit's table; bound watches match its row.
-         -- Retain both subjects even when the input used the other subscription path.
-         cross join lateral (values (a.entity_id), (${objectActivitySubjectSql({
-           entityType: sql`a.entity_type`,
-           action: sql`a.action`,
-           relatedEntityId: sql`a.related_entity_id`,
-           entityId: sql`a.entity_id`,
-         })})) lineage(entity_id)
       ))`,
       })
       .from(agentTurns)

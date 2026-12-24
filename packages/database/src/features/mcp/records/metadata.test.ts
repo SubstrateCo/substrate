@@ -87,9 +87,7 @@ test("metadata is optional and project reads include task definitions and projec
     taskLabels: project.taskLabels,
     taskExtensions: { schemaVersion: 1, fields: [field] },
   });
-  const task = read.metadata?.objects.find(
-    (object) => object.identity.kind === "builtin" && object.identity.key === "task",
-  );
+  const task = read.metadata?.objects.find((object) => object.identity.key === "task");
   expect(task).toMatchObject({ revision: 1, extensionRevision: 1 });
   expect(task?.fields.find((field) => field.id === "title")?.operations).toContain("write");
   expect(task?.fields.find((field) => field.id === "status")).toMatchObject({
@@ -195,16 +193,16 @@ test("metadata does not expose another organization's records", async () => {
 
 test("metadata reads do not bypass disabled apps", async () => {
   const fixture = await mcpFixture(f);
-  const table = await recordFixtures.table(context());
+  const project = await recordFixtures.project(context());
   await f.db
     .update(organizationApps)
     .set({ enabled: false })
-    .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "tables")));
+    .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "tasks")));
   expect(
     await rejection(
       fixture.call(
         "get_record",
-        { recordId: table.entityId, includeMetadata: true },
+        { recordId: project.entityId, includeMetadata: true },
         dmTurn(fixture.dm.id),
       ),
     ),

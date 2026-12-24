@@ -154,13 +154,13 @@ A join table is not an entity. It has `organization_id`, one composite foreign k
 
 **Reference cells**
 
-When a field of one record holds references to records of any type, such as a table's record column, store each reference as a row of a join table, not as IDs in JSON. Copy `table_row_references` in `features/tables/schema.ts` and its read and write paths in `features/tables/references.ts`:
+When a field of one record holds references to records of any type, such as a custom record field, store each reference as a row of a join table, not as IDs in JSON. Use `objectExtensionReferences` in `core/objects/extensions/schema.ts` and its read and write paths in `features/objects/extensions/references.ts`:
 
 - The referenced end is a composite foreign key to `entities` (`organization_id`, `referenced_entity_id`), so it cannot cross organizations. Keep a `position` when order matters.
 - A write needs edit on the record that owns the field and view on each record newly added to it. Check the allowed types and reject archived records. A reference that the writer cannot open may stay.
 - A read filters each referenced record with `context.readable`. Show a record the reader cannot open as a placeholder without its title; leave out deleted records and records of disabled apps.
 - Activity records the referenced IDs, never their titles.
-- Register the edges in both directions as record adapter structure: outgoing on the referencing type, and incoming for every referenced type through the shared structure in `features/context/records/adapters.ts` (see `referencingRowsEdge`). `related()` checks access on both ends.
+- Register the edges in both directions as record adapter structure: outgoing on the referencing type, and incoming for every referenced type through the shared structure in `features/context/records/adapters.ts`. `related()` checks access on both ends.
 
 **Indexes**
 

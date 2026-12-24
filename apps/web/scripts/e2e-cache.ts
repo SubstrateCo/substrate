@@ -83,7 +83,6 @@ const apiPrefixToDomains = new Map<string, readonly string[]>([
   ["operator", ["operator", "billing"]],
   ["organizations", ["organizations", "billing", "feature-flags"]],
   ["presence", ["presence"]],
-  ["tables", ["tables"]],
   ["tasks", ["tasks", "projects", "context"]],
 ]);
 

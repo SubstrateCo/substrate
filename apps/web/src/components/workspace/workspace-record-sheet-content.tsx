@@ -10,16 +10,12 @@ import { FileDetail } from "@/components/files/file-detail";
 import { InteractionDetail } from "@/components/interactions/interaction-detail";
 import { PageSheetHeader, PageSheetBody } from "@/components/layout/sheet/page-sheet";
 import { IntentLink } from "@/components/links/intent-link";
-import { RecordDetailLoading } from "@/components/records/detail/record-detail-layout";
-import { RowDetailsContent } from "@/components/tables/row-details";
 import { TaskRecordContent } from "@/components/tasks/detail/task-record-sheet";
 import { Button } from "@/components/ui/button";
 import { RecordUnavailable, type SheetRecord } from "@/components/workspace/workspace-record-sheet";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
 import { recordLink } from "@/lib/navigation/record-links";
-import { resourceState } from "@/lib/resource-state";
-import { useTableDetail } from "@/queries/tables/detail";
 
 export function RecordSheetContent({ record }: { record: SheetRecord }) {
   const { organizationId } = useWorkspaceScope();
@@ -33,8 +29,6 @@ export function RecordSheetContent({ record }: { record: SheetRecord }) {
   if (record.kind === "task" && record.location)
     return <TaskRecordContent projectEntityId={record.location} taskEntityId={record.id} />;
   if (record.kind === "task") return <RecordUnavailable />;
-  if (record.kind === "table_row")
-    return <RowSheetContent rowId={record.id} tableId={record.location ?? undefined} />;
   if (record.kind === "contact_interaction")
     return (
       <InteractionDetail
@@ -80,17 +74,5 @@ export function RecordSheetContent({ record }: { record: SheetRecord }) {
         />
       </PageSheetBody>
     </>
-  );
-}
-
-function RowSheetContent({ rowId, tableId }: { rowId: string; tableId?: string }) {
-  const { organizationId } = useWorkspaceScope();
-  const query = useTableDetail(organizationId, tableId);
-  const state = resourceState(query);
-  if (state.data)
-    return <RowDetailsContent organizationId={organizationId} rowId={rowId} detail={state.data} />;
-  if (state.status === "loading") return <RecordDetailLoading label="row" />;
-  return (
-    <RecordUnavailable onRetry={state.status === "error" ? () => query.refetch() : undefined} />
   );
 }

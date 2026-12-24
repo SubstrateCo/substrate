@@ -46,36 +46,7 @@ function normalizeValues(event: ObjectActivity, values: ObjectEventValues) {
 /** Normalize committed audits only. Never read current values to invent an event's old state. */
 export function normalizeObjectEvent(event: ObjectActivity): ObjectEvent | null {
   const historical = objectActivityHistory(event);
-  if (event.entityType === "table") {
-    if (
-      (event.action !== "row_updated" && event.action !== "row_created") ||
-      !event.relatedEntityId ||
-      !event.schemaRevision
-    )
-      return null;
-    const values = objectEventAudit.safeParse(event.changes);
-    if (!values.success && !event.variantChange) return null;
-    const before = values.success ? (values.data.before ?? {}) : {};
-    const after = values.success ? (values.data.after ?? {}) : {};
-    const changedFieldIds = changedObjectEventFields(before, after);
-    if (!changedFieldIds.length && !event.variantChange) return null;
-    return {
-      activityId: event.id,
-      definitionId: event.entityId,
-      schemaRevision: event.schemaRevision,
-      entityId: event.relatedEntityId,
-      entityType: "table_row",
-      accessEntityId: event.entityId,
-      responsibleActorEntityId: null,
-      changedFieldIds,
-      before,
-      after,
-      historical,
-      variantChange: event.variantChange,
-    };
-  }
-  // A row's overlapping lifecycle audit must not create a second object event.
-  if (event.entityType === "table_row" || historical.group === null) return null;
+  if (historical.group === null) return null;
   const values = objectEventAudit.safeParse(event.changes);
   const before = normalizeValues(event, values.success ? (values.data.before ?? {}) : {});
   const after = normalizeValues(event, values.success ? (values.data.after ?? {}) : {});
@@ -110,11 +81,6 @@ export function normalizeObjectEvent(event: ObjectActivity): ObjectEvent | null 
 
 /** Existing object bindings authorize content only; normalization does not expand that coverage. */
 export function objectCandidate(event: ObjectActivity) {
-  if (
-    !event.variantChange &&
-    event.entityType !== "table" &&
-    objectActivityHistory(event).group !== "content"
-  )
-    return null;
+  if (!event.variantChange && objectActivityHistory(event).group !== "content") return null;
   return normalizeObjectEvent(event);
 }

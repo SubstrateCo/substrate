@@ -1,6 +1,5 @@
 import { contactRequestOperations } from "./contacts/requests.ts";
 import { meetingRingRequestOperations } from "./meetings/rings.ts";
-import { tableRequestOperations } from "./tables/requests.ts";
 import { taskRequestOperations } from "./tasks/requests.ts";
 
 /**
@@ -15,7 +14,6 @@ export const requestOperations = [
   "update_file_record",
   ...contactRequestOperations,
   ...taskRequestOperations,
-  ...tableRequestOperations,
   ...meetingRingRequestOperations,
 ] as const;
 export type RequestOperation = (typeof requestOperations)[number];
