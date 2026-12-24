@@ -4,10 +4,10 @@ import { objectExtensionFields, objectExtensionValues } from "../../core/objects
 import type { ExtensionColumn } from "../../core/objects/extensions/types";
 import { scalarColumn } from "../../core/objects/storage/columns";
 import { workspaceValues } from "../../core/objects/storage/fields";
-import { applyWorkspaceFields } from "../../core/objects/storage/migrations/apply";
 import { fieldColumnName, workspaceSchemaName } from "../../core/objects/storage/names";
+import { checkCopyColumns } from "./copy-columns";
 import { provisionWorkspaceTables } from "./provision";
-import { and, eq, gt, inArray, sql, type SQL } from "drizzle-orm";
+import { and, eq, gt, sql, type SQL } from "drizzle-orm";
 
 const native = {
   project: sql`entity_id, organization_id, description, image, task_labels,
@@ -19,35 +19,71 @@ type Key = keyof typeof native;
 
 /** Trusted, one-time maintenance only. Stop writers for the entire cutover. */
 export function copyWorkspaceTables(db: DatabaseExecutor, organizationId: string) {
-  return db.transaction(async (tx) => {
-    await provisionWorkspaceTables(tx, organizationId);
-    const schema = sql.identifier(workspaceSchemaName({ organizationId }));
-    const [state] = await tx.execute<{ source: boolean; destination: boolean }>(sql`
+  return db.transaction(
+    async (tx) => {
+      // Nested transactions use the caller's snapshot, regardless of the options below.
+      const [snapshot] = await tx.execute(sql`SHOW transaction_isolation`);
+      if (
+        snapshot?.transaction_isolation !== "repeatable read" &&
+        snapshot?.transaction_isolation !== "serializable"
+      )
+        throw new Error("Workspace copy requires a repeatable read or serializable transaction.");
+      await provisionWorkspaceTables(tx, organizationId);
+      const schema = sql.identifier(workspaceSchemaName({ organizationId }));
+      const [state] = await tx.execute<{ source: boolean; destination: boolean }>(sql`
       SELECT EXISTS (SELECT FROM public.projects WHERE organization_id = ${organizationId})
           OR EXISTS (SELECT FROM public.tasks WHERE organization_id = ${organizationId}) AS source,
         EXISTS (SELECT FROM ${schema}.projects) OR EXISTS (SELECT FROM ${schema}.tasks) AS destination
     `);
-    if (!state) throw new Error("Cannot determine workspace copy state.");
-    if (state.source && state.destination)
-      throw new Error("Workspace already contains local rows.");
-    const projects = await copyTable(tx, organizationId, "project", state);
-    const tasks = await copyTable(tx, organizationId, "task", state);
-    if (!state.source) return { projects, tasks };
+      if (!state) throw new Error("Cannot determine workspace copy state.");
+      if (state.source && state.destination)
+        throw new Error("Workspace already contains local rows.");
+      if (state.source) await checkCopyDependencies(tx, organizationId);
+      const projects = await copyTable(tx, organizationId, "project", state);
+      const tasks = await copyTable(tx, organizationId, "task", state);
+      if (!state.source) return { projects, tasks };
 
-    // Both copies passed. References cascade on anchor deletion, so clear only the scalar payload.
-    await tx
-      .update(objectExtensionValues)
-      .set({ values: {} })
-      .where(
-        and(
-          eq(objectExtensionValues.organizationId, organizationId),
-          inArray(objectExtensionValues.objectKey, ["project", "task"]),
-        ),
-      );
-    await tx.execute(sql`DELETE FROM public.tasks WHERE organization_id = ${organizationId}`);
-    await tx.execute(sql`DELETE FROM public.projects WHERE organization_id = ${organizationId}`);
-    return { projects, tasks };
-  });
+      // Both copies passed in this snapshot. Keep the anchors that own reference rows.
+      for (const key of ["task", "project"] as const) {
+        const table = sql.identifier(`${key}s`);
+        await tx.execute(sql`
+        UPDATE public.object_extension_values a SET values = '{}'::jsonb
+        FROM ${schema}.${table} local
+        WHERE a.organization_id = ${organizationId} AND a.object_key = ${key}
+          AND a.organization_id = local.organization_id AND a.entity_id = local.entity_id
+          AND a.version = local.extension_version AND a.values <> '{}'::jsonb
+      `);
+        const deleted = await tx.execute(sql`
+        DELETE FROM public.${table} original USING ${schema}.${table} local
+        WHERE original.organization_id = ${organizationId}
+          AND original.organization_id = local.organization_id AND original.entity_id = local.entity_id
+      `);
+        if (deleted.count !== (key === "task" ? tasks : projects))
+          throw new Error(`Workspace ${key} cleanup count mismatch.`);
+      }
+      return { projects, tasks };
+    },
+    { isolationLevel: "repeatable read" },
+  );
+}
+
+// Message references and provenance belong to shared entities. Older schemas cascaded
+// task deletion to conversations; refuse to copy if any indirect writes are possible.
+async function checkCopyDependencies(tx: Transaction, organizationId: string) {
+  const schema = workspaceSchemaName({ organizationId });
+  const [dependency] = await tx.execute<{ name: string }>(sql`
+    SELECT conname AS name FROM pg_catalog.pg_constraint
+    WHERE contype = 'f' AND confdeltype IN ('c', 'n', 'd')
+      AND confrelid IN ('public.projects'::regclass, 'public.tasks'::regclass)
+    UNION ALL
+    SELECT tgname FROM pg_catalog.pg_trigger
+    WHERE NOT tgisinternal AND tgenabled <> 'D' AND tgrelid IN (
+      'public.projects'::regclass, 'public.tasks'::regclass, 'public.object_extension_values'::regclass,
+      ${`${schema}.projects`}::regclass, ${`${schema}.tasks`}::regclass
+    )
+    LIMIT 1
+  `);
+  if (dependency) throw new Error(`Unsafe workspace copy dependency: ${dependency.name}`);
 }
 
 async function copyTable(
@@ -71,17 +107,7 @@ async function copyTable(
   const fields = parseExtensionFields(rows.map((row) => row.definition));
   const decoded = workspaceValues(organizationId, key, fields);
   const scalars = fields.filter((field) => field.type !== "record");
-  if (!state.destination && scalars.length) {
-    // An empty workspace may already have its catalog columns from a previous run.
-    const existing = await tx.execute<{ name: string }>(sql`
-      SELECT attname AS name FROM pg_catalog.pg_attribute
-      WHERE attrelid = ${`${workspaceSchemaName({ organizationId })}.${key}s`}::regclass
-        AND attnum > 0 AND NOT attisdropped
-    `);
-    const names = new Set(existing.map((column) => column.name));
-    const missingFields = scalars.filter((field) => !names.has(fieldColumnName(field.id)));
-    await applyWorkspaceFields(tx, organizationId, key, missingFields);
-  }
+  await checkCopyColumns(tx, organizationId, key, scalars, state.destination);
   // The shared headers and anchors survive cutover. No source payload remains on a restart.
   const [missing] = await tx.execute<{ entity_id: string }>(sql`
     SELECT entity_id FROM public.entities
