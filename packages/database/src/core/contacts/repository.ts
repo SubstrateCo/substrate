@@ -10,6 +10,7 @@ import {
   pageSize,
   type AuthorizedAccess,
 } from "../repository-context";
+import { requireActiveFields } from "./availability";
 import { contactDetailsRepository } from "./details/details.repository";
 import { readContactProfile } from "./details/profile";
 import { contactProfileInput, parseInput, type ContactInput } from "./inputs";
@@ -41,6 +42,7 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
           ? previous
           : await readContactProfile(ctx, entityId);
       requireUnarchived(before);
+      await requireActiveFields(ctx, "contact", { notes: value.notes });
       // SAFETY: parsing strips unknown keys; every own key is a column of contacts.
       const fields = (Object.keys(value) as (keyof typeof value)[]).filter(
         (key) => value[key] !== undefined,
@@ -58,7 +60,7 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
                   : undefined,
               ),
             )
-            .returning()
+            .returning({ entityId: contacts.entityId })
         : [];
       const header =
         displayName === undefined
@@ -85,7 +87,7 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
       else ctx.effects.hint(recordHint(scope.organizationId, header[0]!, ["detail"]));
       return {
         ...before,
-        ...profile[0],
+        ...value,
         displayName: header[0]?.displayName ?? before.displayName,
         archivedAt: header[0]?.archivedAt ?? before.archivedAt,
       };
@@ -103,6 +105,7 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
       return context.transaction(async (ctx) => {
         const { displayName, ...profile } = value;
         const entity = await ctx.createEntity("contact", { title: displayName });
+        await requireActiveFields(ctx, "contact", { notes: profile.notes });
         const [contact] = await ctx.db
           .insert(contacts)
           .values({

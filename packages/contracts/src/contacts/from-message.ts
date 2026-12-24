@@ -1,14 +1,12 @@
 import {
-  companyFields,
+  companyCreate,
   contactFromMessage as contactSource,
   messageRecordSource,
 } from "./input.ts";
 import { z } from "zod";
 
 export const contactFromMessage = z.union([
-  messageRecordSource
-    .extend({ kind: z.literal("company"), fields: companyFields.strict() })
-    .strict(),
+  messageRecordSource.extend({ kind: z.literal("company"), fields: companyCreate }).strict(),
   contactSource.extend({ kind: z.literal("contact").default("contact") }),
 ]);
 export type ContactFromMessage = z.output<typeof contactFromMessage>;
