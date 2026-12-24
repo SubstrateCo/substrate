@@ -6,6 +6,7 @@ import { standardTaskConfiguration } from "@substrate/contracts/tasks/configurat
 import { session, user } from "../core/authentication/schema";
 import { operatorBillingAudit } from "../core/billing/operator-audit.schema";
 import { organizationBilling } from "../core/billing/schema";
+import { workspaceContacts } from "../core/contacts/workspace";
 import {
   featureFlags,
   organizationFlags,
@@ -237,18 +238,20 @@ async function fillRecordDetails(
   });
   await db.execute(sql`UPDATE user_agents SET is_default = true WHERE id = ${agentId}`);
   const day = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
+  const { contactAddresses, contactUrls, contactIdentifiers, contactAffiliations } =
+    workspaceContacts(org);
   await db.execute(sql`
     WITH contact_address AS (
-      INSERT INTO contact_addresses (organization_id, contact_entity_id, city)
+      INSERT INTO ${contactAddresses} (organization_id, contact_entity_id, city)
       VALUES (${org}, ${contact}, 'Oslo')
     ), contact_url AS (
-      INSERT INTO contact_urls (organization_id, contact_entity_id, url)
+      INSERT INTO ${contactUrls} (organization_id, contact_entity_id, url)
       VALUES (${org}, ${contact}, 'https://example.com')
     ), contact_identifier AS (
-      INSERT INTO contact_identifiers (organization_id, contact_entity_id, type, value)
+      INSERT INTO ${contactIdentifiers} (organization_id, contact_entity_id, type, value)
       VALUES (${org}, ${contact}, 'email', 'ada@example.com')
     ), affiliation AS (
-      INSERT INTO contact_affiliations (organization_id, contact_entity_id, company_entity_id)
+      INSERT INTO ${contactAffiliations} (organization_id, contact_entity_id, company_entity_id)
       VALUES (${org}, ${contact}, ${company})
     ), attendee AS (
       INSERT INTO calendar_event_attendees
