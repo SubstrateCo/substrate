@@ -1,5 +1,6 @@
 import { entities } from "../../core/entities/schema";
 import { prepareObjectPatch } from "../../core/objects/changes";
+import { workspaceSchemaName } from "../../core/objects/storage/names";
 import { ValidationError } from "../../errors";
 import type { TaskFields } from "./contracts";
 import { taskObject, taskProjection } from "./object";
@@ -8,6 +9,7 @@ import { sql } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 
 const dialect = new PgDialect();
+const schema = workspaceSchemaName({ organizationId: "org" });
 
 test("task descriptive plans trim titles, retain omitted values and partition clears", () => {
   const before = {
@@ -40,14 +42,14 @@ test("task reference metadata describes native targets and inverse navigation wi
     inverse: "task",
   });
   expect(dialect.sqlToQuery(sql`${fields.projectEntityId.binding.select}`).sql).toBe(
-    '"tasks"."project_entity_id"',
+    `"${schema}"."tasks"."project_entity_id"`,
   );
   expect(fields.parentTaskEntityId.reference).toEqual({
     target: { type: "entities", types: ["task"] },
     inverse: "subtask",
   });
   expect(dialect.sqlToQuery(sql`${fields.parentTaskEntityId.binding.select}`).sql).toBe(
-    '"tasks"."parent_task_entity_id"',
+    `"${schema}"."tasks"."parent_task_entity_id"`,
   );
   expect(fields.assigneeActorEntityId.reference).toEqual({
     target: { type: "entities", types: ["actor"] },
@@ -96,7 +98,9 @@ test("task projections bind the joined header without adding object metadata to 
   expect(dialect.sqlToQuery(sql`${list.assigneeActorEntityId}`).sql).toBe(
     '"entities"."responsible_actor_entity_id"',
   );
-  expect(dialect.sqlToQuery(sql`${detail.description}`).sql).toBe('"tasks"."description"');
+  expect(dialect.sqlToQuery(sql`${detail.description}`).sql).toBe(
+    `"${schema}"."tasks"."description"`,
+  );
   expect(Object.keys(detail).sort()).toEqual(
     [
       "entityId",

@@ -11,7 +11,7 @@ import { messagingMessages } from "../messaging/schema";
 import { liveTask } from "./access";
 import type { TaskRow } from "./record";
 import { taskRepository } from "./repository";
-import { tasks } from "./tasks.schema";
+import { workspaceTasks } from "./tasks.schema";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 
 /** Only main-discussion bindings participate; ordinary source and context links do not. */
@@ -20,6 +20,7 @@ export function pendingThreadTasks(
   threadId: string,
   organizationId: string,
 ) {
+  const tasks = workspaceTasks(organizationId);
   return ctx.db
     .select({ entityId: tasks.entityId })
     .from(messageEntityReferences)
@@ -37,7 +38,7 @@ export function pendingThreadTasks(
         eq(messageEntityReferences.purpose, "discussion"),
         eq(tasks.sourceThreadDiscussion, true),
         ne(tasks.status, "completed"),
-        liveTask(),
+        liveTask(tasks),
       ),
     )
     .orderBy(tasks.entityId);

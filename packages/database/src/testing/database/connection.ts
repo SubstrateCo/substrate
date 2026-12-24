@@ -60,7 +60,10 @@ function childrenFirst(tables: PgTable[]) {
   return ordered;
 }
 
-const tables = Object.values(schema).filter((value) => is(value, PgTable));
+// Keep the two baseline organizations and their bindings. Their fixture upsert resets all columns.
+const tables = Object.values(schema)
+  .filter((value) => is(value, PgTable))
+  .filter((value) => value !== schema.organization && value !== schema.workspaceSchemas);
 const deletes = childrenFirst(tables).map((table) => {
   const { name, schema: tableSchema } = getTableConfig(table);
   return `DELETE FROM ${tableSchema ? `"${tableSchema}".` : ""}"${name}";`;
@@ -76,8 +79,29 @@ const fastReset = [
 const checkedReset = [...clearCycleKeys, ...deletes].join("\n");
 let resetStatements: Promise<string> | undefined;
 
+// Run before disabling triggers. Rebuild only customized fixtures, so neither dynamic columns
+// nor object tables survive a reset. Clear local children before deleting public entities.
+const resetWorkspaceTables = `
+DO $reset$
+DECLARE w record;
+BEGIN
+  FOR w IN SELECT organization_id, schema_name FROM public.workspace_schemas LOOP
+    IF w.organization_id NOT IN ('org-a', 'org-b') OR EXISTS (
+      SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      JOIN pg_attribute a ON a.attrelid = c.oid
+      WHERE n.nspname = w.schema_name AND c.relkind = 'r'
+        AND (c.relname NOT IN ('projects', 'tasks') OR a.attname ~ '^f_[0-9a-f]{32}$')
+    ) THEN
+      DELETE FROM public.workspace_schemas WHERE organization_id = w.organization_id;
+    ELSE
+      EXECUTE format('DELETE FROM %I.tasks', w.schema_name);
+      EXECUTE format('DELETE FROM %I.projects', w.schema_name);
+    END IF;
+  END LOOP;
+END $reset$;`;
+
 /**
- * Removes all rows, then runs `then`, a statement without parameters, with foreign keys checked.
+ * Resets rows, then runs `then`, a statement without parameters, with foreign keys checked.
  * The statements run as one simple query, which is one implicit transaction.
  */
 export const resetTestData = async (then = "") => {
@@ -85,5 +109,10 @@ export const resetTestData = async (then = "") => {
     testDatabase.$client`SELECT current_setting('is_superuser') = 'on' AS superuser`.then(([row]) =>
       row?.superuser ? fastReset : checkedReset,
     );
-  return testDatabase.$client.unsafe(`${await resetStatements}\n${then}`).simple();
+  const organizations = then
+    ? `DELETE FROM public.organization WHERE id NOT IN (SELECT organization_id FROM public.workspace_schemas);`
+    : `DELETE FROM public.organization;`;
+  return testDatabase.$client
+    .unsafe(`${resetWorkspaceTables}\n${await resetStatements}\n${organizations}\n${then}`)
+    .simple();
 };

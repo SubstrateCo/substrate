@@ -2,6 +2,7 @@ import { RepositoryContext } from "../../../core/repository-context";
 import { setupDatabase } from "../../../testing/database/database";
 import { explainAnalyze, rowsVisited } from "../../../testing/plans";
 import { recordQueries } from "../../../testing/queries";
+import { workspaceTasks } from "../tasks.schema";
 import { queryTasks } from "./queries";
 import { expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
@@ -22,11 +23,10 @@ test("a page of the cross-project task list reads its page from the index, whate
           CASE WHEN n % 2 = 0 THEN ${project.entityId}::uuid ELSE ${hidden.entityId}::uuid END,
           'Bulk ' || n, '2026-01-01T00:00:00Z'::timestamptz + n * interval '1 second'
         FROM generate_series(${made + 1}::int, ${total}::int) n RETURNING entity_id, access_entity_id)
-      INSERT INTO tasks (organization_id, entity_id, project_entity_id)
+      INSERT INTO ${workspaceTasks(f.orgA)} (organization_id, entity_id, project_entity_id)
       SELECT ${f.orgA}, entity_id, access_entity_id FROM made`);
     made = total;
-    for (const table of ["entities", "tasks"])
-      await f.db.execute(sql`ANALYZE ${sql.identifier(table)}`);
+    await f.db.execute(sql`ANALYZE entities, ${workspaceTasks(f.orgA)}`);
     const recorded = recordQueries();
     const ctx = new RepositoryContext(recorded.db, {
       organizationId: f.orgA,

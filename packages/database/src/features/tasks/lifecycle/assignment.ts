@@ -11,7 +11,7 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { liveTask } from "../access";
 import { taskHeader, taskHeaderOn } from "../record";
-import { tasks } from "../tasks.schema";
+import { workspaceTasks } from "../tasks.schema";
 import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -75,6 +75,7 @@ export async function requireUnassignedProjectActor(
   projectEntityId: string,
   actorEntityId: string,
 ) {
+  const tasks = workspaceTasks(ctx.scope.organizationId);
   const { db, scope } = ctx;
   const target = alias(actors, "unassigned_target");
   const targetUserId = db
@@ -86,7 +87,7 @@ export async function requireUnassignedProjectActor(
   const [assigned] = await db
     .select({ id: tasks.entityId })
     .from(tasks)
-    .innerJoin(taskHeader, taskHeaderOn)
+    .innerJoin(taskHeader, taskHeaderOn(tasks))
     .innerJoin(
       actors,
       and(
@@ -99,7 +100,7 @@ export async function requireUnassignedProjectActor(
       and(
         eq(tasks.organizationId, scope.organizationId),
         eq(tasks.projectEntityId, projectEntityId),
-        liveTask(),
+        liveTask(tasks),
         or(eq(actors.entityId, actorEntityId), eq(userAgents.userId, sql`(${targetUserId})`)),
       ),
     )

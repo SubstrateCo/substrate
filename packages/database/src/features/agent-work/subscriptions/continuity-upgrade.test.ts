@@ -8,10 +8,12 @@ import {
   agentWorkItems,
   entityActivity,
   externalInboxItems,
+  workspaceTasks,
 } from "../../../schema";
 import { testDatabaseURL } from "../../../testing/database/environment";
 import { withMigrationUpgrade } from "../../../testing/database/migration-upgrade";
 import { recordActivities } from "../../activity/activity";
+import { copyWorkspaceTables } from "../../workspace-schema/copy";
 import { matchActivities } from "./events/activity-match";
 import { subscriptionEventBodies } from "./events/delivery";
 import { subscriptionReceipt } from "./events/event-receipts";
@@ -194,6 +196,13 @@ test("pre-0089 saved filters, pauses, pending delivery and receipts retain their
         },
       });
 
+      // Before the one-time copy, the public task must not authorize work or appear in Focus.
+      const [pendingTask] = await sql`SELECT public.workspace_task_status(${org}, ${task}) AS status`;
+      expect(pendingTask!.status).toBeNull();
+      expect(
+        await sql`SELECT * FROM public.workspace_due_tasks(${org}, ${actor}, current_date)`,
+      ).toHaveLength(0);
+      await copyWorkspaceTables(connection.db, org);
       const subscriptions = await connection.db.select().from(agentSubscriptions);
       const [oldItem] = await connection.db
         .select()
@@ -301,7 +310,11 @@ test("pre-0089 saved filters, pauses, pending delivery and receipts retain their
           pausedAt: new Date("2026-10-01T00:00:00Z"),
         });
       // A saved status condition uses the current task status, not merely the action name.
-      await sql`UPDATE tasks SET status = 'completed' WHERE entity_id = ${task}`;
+      const tasks = workspaceTasks(org);
+      await connection.db
+        .update(tasks)
+        .set({ status: "completed" })
+        .where(eq(tasks.entityId, task));
       const { result: completed } = await commit(connection.db, (db) =>
         recordActivities(
           new RepositoryContext(db, { organizationId: org, actorEntityId: owner, userId: org }),

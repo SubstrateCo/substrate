@@ -1,13 +1,13 @@
 import { entities } from "../../core/entities/schema";
 import type { ActorScope, RepositoryContext } from "../../core/repository-context";
-import { tasks } from "./tasks.schema";
+import type { workspaceTasks } from "./tasks.schema";
 import { and, eq, sql, type SQLWrapper } from "drizzle-orm";
 
 export const archivedTaskMessage = "Restore the task first.";
 
-export function liveTask(entityId: SQLWrapper = tasks.entityId) {
+export function liveTask(tasks: { organizationId: SQLWrapper; entityId: SQLWrapper }) {
   return sql`EXISTS (SELECT 1 FROM ${entities} lt
-    WHERE lt.organization_id = ${tasks.organizationId} AND lt.entity_id = ${entityId}
+    WHERE lt.organization_id = ${tasks.organizationId} AND lt.entity_id = ${tasks.entityId}
       AND lt.deleted_at IS NULL)`;
 }
 
@@ -30,12 +30,13 @@ export async function claimProjectChange(ctx: RepositoryContext, projectEntityId
 }
 
 export function liveProjectTasks(
+  tasks: ReturnType<typeof workspaceTasks>,
   scope: Pick<ActorScope, "organizationId">,
   projectEntityId: string,
 ) {
   return and(
     eq(tasks.organizationId, scope.organizationId),
     eq(tasks.projectEntityId, projectEntityId),
-    liveTask(),
+    liveTask(tasks),
   );
 }

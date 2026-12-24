@@ -28,7 +28,7 @@ import { entityActivity } from "../../activity/schema";
 import { requireThreadRoot, visibleConversations } from "../../messaging/access";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { createMessagingService } from "../../messaging/service";
-import { tasks } from "../../tasks/tasks.schema";
+import { workspaceTasks } from "../../tasks/tasks.schema";
 import { invalidateUnstarted } from "../host/lifecycle/invalidation";
 import { inStates } from "../machine-sql";
 import { requirePlace } from "../place";
@@ -592,18 +592,19 @@ export async function deleteMessageSubscriptions(db: DatabaseExecutor, messageId
 /** Only the report for the task's latest status transition can retire its approved watch. */
 export async function retireReportedWatch(
   db: DatabaseExecutor,
-  turnId: string,
-  userAgentId: string,
+  turn: { id: string; organizationId: string; userAgentId: string },
   source: Extract<InboxSourceRef, { source: "subscription_event" }>,
 ) {
   if (!source.revision || !source.activityIds.length) return;
+  const tasks = workspaceTasks(turn.organizationId);
   const s = agentSubscriptions;
   const [retired] = await db
     .delete(s)
     .where(
       and(
         eq(s.id, source.subscriptionId),
-        eq(s.userAgentId, userAgentId),
+        eq(s.organizationId, turn.organizationId),
+        eq(s.userAgentId, turn.userAgentId),
         eq(s.stopOnCompletion, true),
         eq(s.revision, source.revision),
         eq(s.status, "active"),
@@ -611,7 +612,7 @@ export async function retireReportedWatch(
         eq(s.standing, false),
         sql`exists (
             select 1 from ${messagingMessages} m
-            where m.origin_turn_id=${turnId} and m.deleted_at is null
+            where m.origin_turn_id=${turn.id} and m.deleted_at is null
               and m.author_actor_entity_id=${s.agentActorEntityId}
               and m.conversation_id=${s.destinationConversationId}
               and (m.thread_id is not distinct from ${s.destinationThreadId}
