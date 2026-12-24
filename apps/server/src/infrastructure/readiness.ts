@@ -1,11 +1,7 @@
-import type { Database } from "@substrate/database/trusted";
+import { assertWorkspaceRuntimeReady, type Database } from "@substrate/database/trusted";
 
 import { sql } from "drizzle-orm";
 import { Effect, Schema } from "effect";
-
-export async function pingDatabase(db: Database) {
-  await db.execute(sql`SELECT 1`);
-}
 
 class DatabaseReadinessError extends Schema.TaggedError<
   DatabaseReadinessError,
@@ -16,19 +12,20 @@ class DatabaseReadinessError extends Schema.TaggedError<
   }
 }
 
-export const databaseReadiness = Effect.fn("databaseReadiness")(function* (options: {
-  production: boolean;
-  assertRuntime: () => Promise<void>;
-  ping: () => Promise<void>;
-}) {
-  if (options.production) {
+export const databaseReadiness = Effect.fn("databaseReadiness")(function* (
+  db: Database,
+  production: boolean,
+) {
+  if (production) {
     yield* Effect.tryPromise({
-      try: options.assertRuntime,
+      try: () => assertWorkspaceRuntimeReady(db),
       catch: () => new DatabaseReadinessError(),
     });
   }
 
-  return createReadinessProbe(options.ping);
+  return createReadinessProbe(async () => {
+    await db.execute(sql`SELECT 1`);
+  });
 });
 
 // A public probe must not queue more queries while the pool is unavailable.
