@@ -41,7 +41,7 @@ test("company contracts and member edits survive disabling Tables", async ({
       },
     }),
   );
-  const updated = { ...fields, name: "Renamed core company", summary: "Member edit" };
+  const updated = { name: "Renamed core company", summary: "Member edit" };
   expect(
     await result(
       await writeContactRecord(member, {

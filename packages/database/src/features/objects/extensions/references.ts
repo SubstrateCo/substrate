@@ -2,7 +2,7 @@ import {
   isReferenceableType,
   type RowValues,
   type RecordReference,
-} from "@substrate/contracts/tables/input";
+} from "@substrate/contracts/objects/fields";
 
 import { requireOpenAccess } from "../../../core/entities/archive";
 import { accessContainerOn, displayTitle } from "../../../core/entities/header";

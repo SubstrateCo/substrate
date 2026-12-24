@@ -1,4 +1,4 @@
-import type { TableColumn } from "@substrate/contracts/tables/input";
+import type { ObjectFieldDefinition } from "@substrate/contracts/objects/fields";
 
 import { extensionDefinition } from "../../../core/objects/extensions/definition";
 import { objectCandidate } from "../../objects/events/normalize";
@@ -13,12 +13,13 @@ import { expect, test } from "bun:test";
 
 const stage: FieldWatch = { id: crypto.randomUUID(), type: "select" };
 const condition = { fieldId: stage.id, operator: "equals", value: "review-id" } as const;
-const definitionFor = (columns: TableColumn[]) =>
+const definitionFor = (columns: ObjectFieldDefinition[]) =>
   workflowDefinition(
     extensionDefinition("org", {
       objectKey: "company",
       revision: 8,
       writeRevision: 0,
+      retiredFieldIds: [],
       organizationId: "org",
       fields: columns.map((definition) => ({ owner: "workspace", definition })),
     }),
@@ -142,7 +143,7 @@ test("a native audit retains the original activity and union of changed field ke
 });
 
 test("renaming a field preserves watches; retyping and removing a watched option invalidate them", () => {
-  const column: TableColumn = {
+  const column: ObjectFieldDefinition = {
     id: stage.id,
     name: "Status",
     type: "select" as const,

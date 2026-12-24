@@ -1,0 +1,135 @@
+import { appIds } from "@substrate/contracts/apps";
+import {
+  changeObjectFieldAvailabilityInput,
+  fieldDeletionPolicy,
+  type ChangeObjectFieldAvailability,
+} from "@substrate/contracts/objects/fields";
+
+import type { ObjectDefinition } from "../../core/objects";
+import { objectExtensionSchemas } from "../../core/objects/extensions/schema";
+import type { RepositoryContext } from "../../core/repository-context";
+import { ConflictError, ValidationError } from "../../errors";
+import { agentObjectBindings } from "../agent-work/subscriptions/object-bindings.schema";
+import { agentSubscriptions } from "../agent-work/subscriptions/subscriptions.schema";
+import { claimExtensionSchema, readExtensionSchema } from "./extensions/catalog";
+import { nativeObjectDefinition } from "./native";
+import { authorizeVariantScope } from "./variants/catalog";
+import { objectVariantCatalogs } from "./variants/schema";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
+
+async function requireUnusedField(
+  ctx: RepositoryContext,
+  { objectKey, fieldId }: ChangeObjectFieldAvailability,
+  extension: boolean,
+) {
+  const [binding] = await ctx.db
+    .select({ id: agentObjectBindings.subscriptionId })
+    .from(agentObjectBindings)
+    .innerJoin(
+      agentSubscriptions,
+      and(
+        eq(agentSubscriptions.organizationId, agentObjectBindings.organizationId),
+        eq(agentSubscriptions.id, agentObjectBindings.subscriptionId),
+        eq(agentSubscriptions.revision, agentObjectBindings.subscriptionRevision),
+      ),
+    )
+    .where(
+      and(
+        eq(agentObjectBindings.organizationId, ctx.scope.organizationId),
+        eq(agentObjectBindings.definitionId, objectKey),
+        isNull(agentObjectBindings.disabledReason),
+        eq(agentSubscriptions.status, "active"),
+        // Conditions may only use watched fields.
+        sql`${agentObjectBindings.fields} @> ${JSON.stringify([{ id: fieldId }])}::jsonb`,
+      ),
+    )
+    .limit(1);
+  if (binding) throw new ConflictError("An active subscription watches this field.");
+
+  // Task workflows bind extension IDs. A native status category is independent of availability.
+  if (!extension || objectKey !== "task") return;
+  const requiredFieldIds = [fieldId];
+  const [workflow] = await ctx.db
+    .select({ id: objectVariantCatalogs.scopeId })
+    .from(objectVariantCatalogs)
+    .where(
+      and(
+        eq(objectVariantCatalogs.organizationId, ctx.scope.organizationId),
+        eq(objectVariantCatalogs.objectKey, objectKey),
+        or(
+          ...[
+            { variants: [{ fields: [{ fieldId, required: true }] }] },
+            { lifecycles: [{ states: [{ requiredFieldIds }] }] },
+            { lifecycles: [{ transitions: [{ requiredFieldIds }] }] },
+          ].map(
+            (condition) =>
+              sql`${objectVariantCatalogs.catalog} @> ${JSON.stringify(condition)}::jsonb`,
+          ),
+        ),
+      ),
+    )
+    .limit(1);
+  if (workflow) throw new ConflictError("A task workflow requires this field.");
+}
+
+/** Internal catalog command. Retain native bindings, extension definitions and all stored cells. */
+export function changeObjectFieldAvailability(
+  ctx: RepositoryContext,
+  supplied: ChangeObjectFieldAvailability,
+) {
+  return ctx.transaction(async (tx) => {
+    void tx.effects;
+    await tx.requireOrganizationAdmin({ human: true });
+    const parsed = changeObjectFieldAvailabilityInput.safeParse(supplied);
+    if (!parsed.success) throw new ValidationError("Invalid field availability change.");
+    const { objectKey, fieldId, projectEntityId, expectedSchemaVersion, action } = parsed.data;
+    if (projectEntityId)
+      await authorizeVariantScope(tx, { objectKey: "task", scopeId: projectEntityId }, true);
+    const schema = await readExtensionSchema(tx, objectKey);
+    if (schema.revision !== expectedSchemaVersion)
+      throw new ConflictError("The object schema changed. Reload it and try again.");
+    // readExtensionSchema has already checked the actor and the object's required apps.
+    const native: ObjectDefinition | undefined = nativeObjectDefinition(
+      tx.scope.organizationId,
+      objectKey,
+      appIds,
+    );
+    const extension = schema.fields.find((field) => field.definition.id === fieldId);
+    const inScope = projectEntityId
+      ? extension?.owner === `project-task:${projectEntityId}`
+      : !extension?.owner.startsWith("project-task:");
+    if (!native || !inScope || (!extension && !Object.hasOwn(native.fields, fieldId)))
+      throw new ValidationError("Unknown field in this scope.");
+    if (fieldDeletionPolicy(native, fieldId).requiredForIdentity)
+      throw new ValidationError("The primary field cannot be retired.");
+
+    const retired = action === "retire";
+    if (schema.retiredFieldIds.includes(fieldId) === retired)
+      throw new ConflictError("The field already has this availability.");
+    const retiredFieldIds = retired
+      ? [...schema.retiredFieldIds, fieldId]
+      : schema.retiredFieldIds.filter((id) => id !== fieldId);
+    const organizationId = tx.scope.organizationId;
+    if (schema.revision === 0) {
+      const [created] = await tx.db
+        .insert(objectExtensionSchemas)
+        .values({ organizationId, objectKey, retiredFieldIds })
+        .onConflictDoNothing()
+        .returning({ revision: objectExtensionSchemas.revision });
+      if (!created) throw new ConflictError("The object schema changed. Reload it and try again.");
+    } else {
+      await claimExtensionSchema(tx, schema, expectedSchemaVersion);
+      await tx.db
+        .update(objectExtensionSchemas)
+        .set({ retiredFieldIds, revision: schema.revision + 1 })
+        .where(
+          and(
+            eq(objectExtensionSchemas.organizationId, organizationId),
+            eq(objectExtensionSchemas.objectKey, objectKey),
+          ),
+        );
+    }
+    if (retired) await requireUnusedField(tx, parsed.data, !!extension);
+    return { objectKey, fieldId, retired, schemaVersion: schema.revision + 1 };
+  });
+}
