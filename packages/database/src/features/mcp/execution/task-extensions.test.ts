@@ -49,6 +49,54 @@ async function extensionsFixture() {
 
 const read = (entityId: string) => readObjectExtensions(context(), { objectKey: "task", entityId });
 
+test("moved task replays keep workspace fields but deny receipts with former project fields", async () => {
+  const { call, project, text } = await extensionsFixture();
+  const repos = f.forActor(f.alice);
+  const destination = await repos.projects.create({ name: "Destination" });
+  const scoped = columnDefinition.parse({ id: crypto.randomUUID(), name: "Local", type: "text" });
+  await provisionExtensionFields(context(), {
+    objectKey: "task",
+    owner: `project-task:${project.entityId}`,
+    expectedSchemaVersion: 1,
+    fields: [scoped],
+  });
+  const create = (id: string) => ({
+    requestId: crypto.randomUUID(),
+    records: [
+      {
+        projectId: project.entityId,
+        title: "Move me",
+        extensions: { expectedSchemaVersion: 2, expectedVersion: 0, set: { [id]: "Initial" } },
+      },
+    ],
+  });
+  const shared = create(text.id);
+  const local = create(scoped.id);
+  const first = await call("create_tasks", shared);
+  const second = await call("create_tasks", local);
+  const update = {
+    requestId: crypto.randomUUID(),
+    updates: [first, second].map(({ records }) => ({
+      recordId: records[0]!.recordId,
+      changes: {
+        extensions: { expectedSchemaVersion: 2, expectedVersion: 1, set: { [text.id]: "Updated" } },
+      },
+    })),
+  };
+  const saved = await call("update_tasks", update);
+  expect(saved.records[1]!.detail.extensions?.values).toEqual({
+    [text.id]: "Updated",
+    [scoped.id]: "Initial",
+  });
+  expect(await call("update_tasks", update)).toEqual(saved);
+  for (const { recordId } of saved.records)
+    await repos.tasks.move(recordId, project.entityId, destination.entityId, null);
+  expect((await read(second.records[0]!.recordId)).values).toEqual({ [text.id]: "Updated" });
+  expect(await call("create_tasks", shared)).toEqual(first);
+  expect(await rejection(call("create_tasks", local))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(call("update_tasks", update))).toBeInstanceOf(AccessDeniedError);
+});
+
 test("task scalar extensions create, patch, clear and replay without changing omitted fields", async () => {
   const { createTask, call, text, score } = await extensionsFixture();
   const input = {
