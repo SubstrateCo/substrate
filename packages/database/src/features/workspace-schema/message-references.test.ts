@@ -186,8 +186,9 @@ test("copy and retry preserve message history, navigation and current access", a
   expect(revoked.flatMap((row) => row.links)).toMatchObject([
     { entityId: contact.entityId, title: contact.displayName },
   ]);
-  expect(JSON.stringify(revoked)).not.toContain(project.name);
-  expect(JSON.stringify(revoked)).not.toContain(task.title);
+  const revokedPage = JSON.stringify(revoked);
+  expect(revokedPage).not.toContain(project.name);
+  expect(revokedPage).not.toContain(task.title);
   expect(await rejection(bob.entities.get(project.entityId))).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(bob.entities.get(task.entityId))).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(context.related(task.entityId))).toBeInstanceOf(AccessDeniedError);
