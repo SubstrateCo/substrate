@@ -1,10 +1,19 @@
 import { createDatabase } from "../client";
+import { rootEntityValues } from "../core/entities/identity";
+import { entities } from "../core/entities/schema";
+import type { Database } from "../core/executor";
+import { workspaceSchemaName } from "../core/objects/storage/names";
 import { organization } from "../core/organizations/schema";
-import { setupDatabase } from "../testing/database/database";
 import { createTestDatabases } from "../testing/database/databases";
-import { testDatabaseURL } from "../testing/database/environment";
-import { maintenanceOptions, runMaintenance } from "./workspace-schemas";
+import { rejection } from "../testing/rejection";
+import {
+  maintenanceOptions,
+  requireShutdown,
+  runMaintenance,
+  verifyFinalInventory,
+} from "./workspace-schemas";
 import { expect, test } from "bun:test";
+import { sql } from "drizzle-orm";
 
 const url = "postgres://operator@localhost:5433/example_test";
 const flags = [
@@ -37,44 +46,154 @@ test("apply requires every acknowledgement and the exact target", () => {
   expect(() => maintenanceOptions(url, [...flags, "--force"])).toThrow("Apply requires");
 });
 
-const f = setupDatabase();
-
-test("inventory counts legacy rows per organization without provisioning destinations", async () => {
-  const repos = f.forActor(f.alice);
-  const project = await repos.projects.create({ name: "Maintenance" });
-  await repos.tasks.create({ projectEntityId: project.entityId, title: "Copy" });
-  const connection = testDatabaseURL().href;
-  const result = await runMaintenance(connection, []);
-  expect(result.applied).toBe(false);
-  expect(result.organizations).toMatchObject([
-    { organizationId: f.orgA, legacy: { projects: 1, tasks: 1 }, ready: true },
-    { organizationId: f.orgB, legacy: { projects: 0, tasks: 0 }, ready: true },
-  ]);
-  expect(await runMaintenance(connection, [])).toEqual(result);
-});
-
-test("cutover refuses replay even when copied tables are empty and another organization is new", async () => {
+async function isolatedDatabase() {
   const databases = await createTestDatabases(1);
   const connectionString = databases.connections[0]!;
-  const { db, close } = createDatabase({ connectionString });
-  try {
-    await db.insert(organization).values({ id: "first", name: "First", slug: "first" });
-    const { target } = await runMaintenance(connectionString, []);
-    const apply = [
-      "--apply",
-      "--writers-stopped",
-      "--backup-verified",
-      `--confirm-target=${target}`,
-    ];
-    expect((await runMaintenance(connectionString, apply)).applied).toBe(true);
-    await db.insert(organization).values({ id: "second", name: "Second", slug: "second" });
-    expect(runMaintenance(connectionString, apply)).rejects.toThrow("Existing workspace tables");
-    expect((await runMaintenance(connectionString, [])).organizations).toMatchObject([
-      { organizationId: "first", ready: false, destination: { projects: true, tasks: true } },
-      { organizationId: "second", ready: true },
+  const { target } = maintenanceOptions(connectionString, []);
+  return {
+    [Symbol.asyncDispose]: databases.close,
+    inspect: () => runMaintenance(connectionString, []),
+    apply: () =>
+      runMaintenance(connectionString, [
+        "--apply",
+        "--writers-stopped",
+        "--backup-verified",
+        `--confirm-target=${target}`,
+      ]),
+    async connect<T>(work: (db: Database) => Promise<T>) {
+      const { db, close } = createDatabase({ connectionString });
+      try {
+        return await work(db);
+      } finally {
+        await close();
+      }
+    },
+  };
+}
+
+const first = { id: "first", name: "First", slug: "first" };
+const second = { id: "second", name: "Second", slug: "second" };
+
+async function seedLegacy(db: Database) {
+  const project = rootEntityValues(first.id, "project");
+  const task = { ...rootEntityValues(first.id, "task"), accessEntityId: project.entityId };
+  await db.insert(entities).values([project, task]);
+  await db.execute(sql`INSERT INTO public.projects (organization_id, entity_id)
+    VALUES (${first.id}, ${project.entityId})`);
+  await db.execute(sql`INSERT INTO public.tasks (organization_id, entity_id, project_entity_id)
+    VALUES (${first.id}, ${task.entityId}, ${project.entityId})`);
+  return task.entityId;
+}
+
+test("inventory works with another connected session but apply refuses even an idle client", async () => {
+  await using fixture = await isolatedDatabase();
+  await fixture.connect(async (db) => {
+    await db.insert(organization).values([first, second]);
+    await seedLegacy(db);
+    const result = await fixture.inspect();
+    expect(result.applied).toBe(false);
+    expect(result.organizations).toMatchObject([
+      { organizationId: first.id, legacy: { projects: 1, tasks: 1 }, ready: true },
+      { organizationId: second.id, legacy: { projects: 0, tasks: 0 }, ready: true },
     ]);
-  } finally {
-    await close();
-    await databases.close();
-  }
+    expect((await rejection(fixture.apply())).message).toContain("Other database sessions");
+    expect(await fixture.inspect()).toEqual(result);
+    expect(await db.select().from(organization)).toHaveLength(2);
+  });
+});
+
+test("shutdown guard rejects read committed and detects a new writer before commit", async () => {
+  await using fixture = await isolatedDatabase();
+  await fixture.connect(async (db) => {
+    const weak = await rejection(
+      db.transaction(requireShutdown, { isolationLevel: "read committed" }),
+    );
+    expect(weak.message).toContain("repeatable read");
+    const interrupted = await rejection(
+      db.transaction(
+        async (tx) => {
+          await requireShutdown(tx);
+          await tx.insert(organization).values(first);
+          await fixture.connect(async (other) => {
+            await other.insert(organization).values(second);
+            await requireShutdown(tx);
+          });
+        },
+        { isolationLevel: "repeatable read" },
+      ),
+    );
+    expect(interrupted.message).toContain("Other database sessions");
+    expect(await db.select({ id: organization.id }).from(organization)).toEqual([
+      { id: second.id },
+    ]);
+  });
+});
+
+test("final inventory rejects residual rows, payloads, missing tables and organization changes", () => {
+  const org = {
+    organizationId: first.id,
+    schema: workspaceSchemaName({ organizationId: first.id }),
+    legacy: { projects: 0, tasks: 0, payloads: 0 },
+    destination: { projects: true, tasks: true },
+    ready: true,
+  };
+  for (const key of ["projects", "tasks", "payloads"])
+    expect(() =>
+      verifyFinalInventory([org], [{ ...org, legacy: { ...org.legacy, [key]: 1 } }]),
+    ).toThrow("Incomplete cutover");
+  expect(() =>
+    verifyFinalInventory([org], [{ ...org, destination: { projects: true, tasks: false } }]),
+  ).toThrow("Incomplete cutover");
+  expect(() => verifyFinalInventory([org], [])).toThrow("Organizations changed");
+  expect(() => verifyFinalInventory([org], [{ ...org, organizationId: second.id }])).toThrow(
+    "Organizations changed",
+  );
+});
+
+test("apply moves legacy rows into pre-provisioned tables and verifies retries without overwriting edits", async () => {
+  await using fixture = await isolatedDatabase();
+  await fixture.connect((db) => db.insert(organization).values(first));
+  await fixture.apply();
+  const taskId = await fixture.connect(seedLegacy);
+  const result = await fixture.apply();
+  expect(result.organizations[0]?.legacy).toEqual({ projects: 0, tasks: 0, payloads: 0 });
+  const schema = sql.identifier(workspaceSchemaName({ organizationId: first.id }));
+  await fixture.connect((db) =>
+    db.execute(
+      sql`UPDATE ${schema}.tasks SET description = 'Local edit' WHERE entity_id = ${taskId}`,
+    ),
+  );
+  await fixture.apply();
+  await fixture.connect(async (db) => {
+    const [task] = await db.execute(
+      sql`SELECT description FROM ${schema}.tasks WHERE entity_id = ${taskId}`,
+    );
+    expect(task?.description).toBe("Local edit");
+    await db.execute(sql`INSERT INTO public.projects (organization_id, entity_id)
+      SELECT organization_id, entity_id FROM ${schema}.projects`);
+  });
+  expect((await rejection(fixture.apply())).message).toMatch(/organization "first".*retry/);
+  expect((await fixture.inspect()).organizations[0]?.legacy.projects).toBe(1);
+});
+
+test("cutover commits earlier organizations, stops at a partial destination and resumes after repair", async () => {
+  await using fixture = await isolatedDatabase();
+  await fixture.connect((db) => db.insert(organization).values(second));
+  const initial = await fixture.apply();
+  const schema = sql.identifier(initial.organizations[0]!.schema);
+  await fixture.connect(async (db) => {
+    await db.execute(sql`ALTER TABLE ${schema}.tasks RENAME TO interrupted_tasks`);
+    await db.insert(organization).values(first);
+  });
+  expect((await rejection(fixture.apply())).message).toMatch(/organization "second".*retry/);
+  expect((await fixture.inspect()).organizations).toMatchObject([
+    { organizationId: "first", ready: true, destination: { projects: true, tasks: true } },
+    { organizationId: "second", ready: false, destination: { projects: true, tasks: false } },
+  ]);
+  await fixture.connect((db) =>
+    db.execute(sql`ALTER TABLE ${schema}.interrupted_tasks RENAME TO tasks`),
+  );
+  const resumed = await fixture.apply();
+  expect(resumed.applied).toBe(true);
+  expect(resumed.organizations.map((org) => org.ready)).toEqual([true, true]);
 });
