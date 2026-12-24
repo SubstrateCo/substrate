@@ -233,6 +233,11 @@ test("a timestamp that would lose precision stays in the source", async () => {
 test("reject wrong field types before copying, roll back new columns, then retry after repair", async () => {
   await seed();
   const name = sql.identifier(fieldColumnName(choices.id));
+  // Simulate pre-trigger catalog rows with missing or incompatible physical columns.
+  await f.db.execute(
+    sql`ALTER TABLE ${schema}.projects DROP COLUMN ${sql.identifier(fieldColumnName(stamp.id))}`,
+  );
+  await f.db.execute(sql`ALTER TABLE ${schema}.tasks DROP COLUMN ${name}`);
   await f.db.execute(sql`ALTER TABLE ${schema}.tasks ADD COLUMN ${name} uuid[]`);
   expect((await rejection(copyWorkspaceTables(f.db, f.orgA))).message).toBe(
     `Unexpected workspace task column: ${fieldColumnName(choices.id)}`,
