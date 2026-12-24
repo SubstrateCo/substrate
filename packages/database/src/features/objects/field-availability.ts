@@ -7,7 +7,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { objectExtensionSchemas } from "../../core/objects/extensions/schema";
 import type { RepositoryContext } from "../../core/repository-context";
-import { ConflictError, ValidationError } from "../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { agentObjectBindings } from "../agent-work/subscriptions/object-bindings.schema";
 import { agentSubscriptions } from "../agent-work/subscriptions/subscriptions.schema";
 import { workspaceProjects } from "../projects/schema";
@@ -128,25 +128,33 @@ export function changeObjectFieldAvailability(
     if (schema.revision === 0) {
       const [created] = await tx.db
         .insert(objectExtensionSchemas)
-        .values({ organizationId, objectKey, retiredFieldIds })
+        .values({ organizationId, objectKey })
         .onConflictDoNothing()
         .returning({ revision: objectExtensionSchemas.revision });
       if (!created) throw new ConflictError("The object schema changed. Reload it and try again.");
     } else {
       await claimExtensionSchema(tx, schema, expectedSchemaVersion);
-      await tx.db
-        .update(objectExtensionSchemas)
-        .set({ retiredFieldIds, revision: schema.revision + 1 })
-        .where(
-          and(
-            eq(objectExtensionSchemas.organizationId, organizationId),
-            eq(objectExtensionSchemas.objectKey, objectKey),
-          ),
-        );
     }
     if (retired) await requireUnusedField(tx, parsed.data, extension);
     if (objectKey === "task") await invalidateTaskConfiguration(tx, fieldId, extension, retired);
     const schemaVersion = schema.revision + 1;
+    // Claims protect the schema and project grant, but membership and actor status
+    // can change while any of the preceding writes wait. Guard the final write itself.
+    const [changed] = await tx.db
+      .update(objectExtensionSchemas)
+      .set({ retiredFieldIds, revision: schemaVersion })
+      .where(
+        and(
+          eq(objectExtensionSchemas.organizationId, organizationId),
+          eq(objectExtensionSchemas.objectKey, objectKey),
+          tx.activeHumanAdminCondition(),
+          projectEntityId
+            ? tx.readable(sql`${projectEntityId}::uuid`, "owner", "project")
+            : undefined,
+        ),
+      )
+      .returning({ revision: objectExtensionSchemas.revision });
+    if (!changed) throw new AccessDeniedError();
     tx.effects.hint({
       domain: "records",
       availabilityObject: objectKey,

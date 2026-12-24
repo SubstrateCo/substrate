@@ -83,17 +83,23 @@ test("only a workspace admin can retire and restore supported fields at the curr
   expect(await read()).toEqual({ ...before, schemaVersion: revision + 1 });
 });
 
-test("project management needs both workspace admin and project owner access", async ({
-  actors,
-  workspace,
-}) => {
-  const [owner, member] = await workspace(actors.owner, actors.member);
-  const projectEntityId = await tasks.create(member, { action: "createProject", name: "Private" });
-  const params = { organizationId: owner.organizationId, objectKey: "task", projectEntityId };
-  for (const actor of [owner, member]) {
-    await rejected(await actor.request.get(path, { params }), [projectEntityId, "schemaVersion"]);
-    await rejected(
-      await actor.request.post(path, {
+for (const audience of ["private", "workspace_edit"] as const)
+  test(`${audience} project management needs both workspace admin and project owner access`, async ({
+    actors,
+    workspace,
+  }) => {
+    const [owner, member] = await workspace(actors.owner, actors.member);
+    const projectEntityId = await tasks.create(member, {
+      action: "createProject",
+      name: "Shared",
+      audience,
+    });
+    if (audience === "workspace_edit")
+      await tasks.create(owner, { action: "createTask", projectEntityId, title: "Admin can edit" });
+    const params = { organizationId: owner.organizationId, objectKey: "task", projectEntityId };
+    for (const actor of [owner, member]) {
+      const read = await actor.request.get(path, { params });
+      const write = await actor.request.post(path, {
         headers: { origin: appOrigin },
         data: {
           ...params,
@@ -101,11 +107,13 @@ test("project management needs both workspace admin and project owner access", a
           action: "retire",
           expectedSchemaVersion: 0,
         },
-      }),
-      [projectEntityId, "schemaVersion"],
-    );
-  }
-});
+      });
+      for (const response of [read, write]) {
+        expect(response.status()).toBe(404);
+        await rejected(response, [projectEntityId, "schemaVersion", "retired"]);
+      }
+    }
+  });
 
 test("project fields stay scoped through workflow conflicts, retirement and restore", async ({
   actors,
@@ -180,6 +188,39 @@ test("project fields stay scoped through workflow conflicts, retirement and rest
     await owner.request.get(path, { params: global }),
   );
   expect(workspaceFields.fields.map(({ id }) => id)).not.toContain(fieldId);
+  // A real retired field and project from another organization must look unknown.
+  const foreign = actors.outsider;
+  const localId = await tasks.create(foreign, { action: "createProject", name: "Local" });
+  const local = {
+    organizationId: foreign.organizationId,
+    objectKey: "task",
+    projectEntityId: localId,
+  };
+  const localCatalog = await result<FieldManagement>(
+    await foreign.request.get(path, { params: local }),
+  );
+  const privateValues = [projectEntityId, fieldId, "Private estimate", "schemaVersion", "retired"];
+  const foreignScope = { ...local, projectEntityId };
+  const denied = await foreign.request.get(path, { params: foreignScope });
+  expect(denied.status()).toBe(404);
+  await rejected(denied, privateValues);
+  const restore = (scope: typeof local, id: string) =>
+    foreign.request.post(path, {
+      headers,
+      data: {
+        ...scope,
+        fieldId: id,
+        action: "restore",
+        expectedSchemaVersion: localCatalog.schemaVersion,
+      },
+    });
+  const wrongProject = await restore(foreignScope, fieldId);
+  expect(wrongProject.status()).toBe(404);
+  await rejected(wrongProject, privateValues);
+  const wrongField = await restore(local, fieldId);
+  expect(wrongField.status()).toBe(400);
+  await rejected(wrongField, privateValues);
+  expect(await wrongField.json()).toEqual(await (await restore(local, crypto.randomUUID())).json());
   await result(
     await write({ ...retire, action: "restore", expectedSchemaVersion: hidden.schemaVersion }),
   );

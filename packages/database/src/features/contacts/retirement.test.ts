@@ -17,7 +17,7 @@ import { expect, test } from "bun:test";
 const f = setupDatabase();
 const ctx = () => new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
 const change = (
-  objectKey: "contact" | "company",
+  objectKey: ChangeObjectFieldAvailability["objectKey"],
   fieldId: string,
   expectedSchemaVersion = 0,
   action: ChangeObjectFieldAvailability["action"] = "retire",
