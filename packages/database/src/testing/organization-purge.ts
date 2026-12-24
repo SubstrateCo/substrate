@@ -18,6 +18,7 @@ import {
   objectExtensionValues,
   objectExtensionReferences,
 } from "../core/objects/extensions/schema";
+import { workspaceSchemaName } from "../core/objects/storage/names";
 import { organization } from "../core/organizations/schema";
 import {
   recordSidebarItems,
@@ -448,6 +449,45 @@ async function fillPartnerState(
     VALUES (${call!.organizationId}, ${call!.b}, ${call!.a}, 'audio')`);
 }
 
+/** Application writers still fill public tables. Seed distinct records in the provisioned schema. */
+async function fillLocalContacts(ctx: RepositoryContext) {
+  const { organizationId, actorEntityId } = ctx.scope;
+  const schema = sql.identifier(workspaceSchemaName(ctx.scope));
+  const contact = await ctx.createEntity("contact", { title: "Local contact" });
+  const company = await ctx.createEntity("company", { title: "Local company" });
+  const interaction = await ctx.createEntity("contact_interaction", { title: "Intro call" });
+  await ctx.db.execute(sql`
+    WITH person AS (
+      INSERT INTO ${schema}.contacts (organization_id, entity_id)
+      VALUES (${organizationId}, ${contact.entityId})
+    ), business AS (
+      INSERT INTO ${schema}.companies (organization_id, entity_id, entity_type)
+      VALUES (${organizationId}, ${company.entityId}, 'company')
+    ), address AS (
+      INSERT INTO ${schema}.contact_addresses (organization_id, contact_entity_id, city)
+      VALUES (${organizationId}, ${contact.entityId}, 'Bergen')
+    ), url AS (
+      INSERT INTO ${schema}.contact_urls (organization_id, contact_entity_id, url)
+      VALUES (${organizationId}, ${contact.entityId}, 'https://local.example.com')
+    ), identifier AS (
+      INSERT INTO ${schema}.contact_identifiers (organization_id, contact_entity_id, type, value)
+      VALUES (${organizationId}, ${contact.entityId}, 'email', 'local@example.com')
+    ), affiliation AS (
+      INSERT INTO ${schema}.contact_affiliations (organization_id, contact_entity_id, company_entity_id)
+      VALUES (${organizationId}, ${contact.entityId}, ${company.entityId})
+    ), recorded AS (
+      INSERT INTO ${schema}.contact_interactions
+        (organization_id, entity_id, entity_type, kind, occurred_at, summary, origin, created_by_actor_entity_id)
+      VALUES (${organizationId}, ${interaction.entityId}, 'contact_interaction', 'call', now(),
+        'Intro call', 'manual', ${actorEntityId})
+      RETURNING organization_id, entity_id, occurred_at
+    )
+    INSERT INTO ${schema}.interaction_participants
+      (organization_id, interaction_entity_id, contact_entity_id, occurred_at)
+    SELECT organization_id, entity_id, ${contact.entityId}, occurred_at FROM recorded
+  `);
+}
+
 /**
  * Fills organization A with every kind of data a workspace holds, connects it to organization B,
  * and has each organization write into a conversation the other hosts. Organization B also keeps
@@ -687,6 +727,7 @@ export async function organizationPurgeFixture(f: Fixture) {
 
   await fillBilling(f);
   await fillRecordDetails(f, { agent, hostedByA: hostedByA.id, rootInA: rootInA.id, fileA });
+  await fillLocalContacts(ctx);
   await fillExternalConnections(f);
   await fillPartnerState(f, {
     hostedByB: hostedByB.id,
