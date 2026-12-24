@@ -36,9 +36,9 @@ export const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
         accent:
           "bg-accent text-accent-foreground hover:bg-row-selected hover:text-row-selected-foreground",
-        rail: "text-rail-foreground/70 hover:bg-rail-foreground/10 hover:text-rail-foreground aria-[current=page]:border-accent-foreground/15 aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground",
+        rail: "text-rail-foreground/70 hover:bg-rail-foreground/10 hover:text-rail-foreground aria-[current=page]:bg-rail-foreground/10 aria-[current=page]:text-rail-foreground",
         sidebar:
-          "font-normal text-muted-foreground hover:bg-row-hover hover:text-foreground active:scale-100 aria-[current=page]:bg-row-selected aria-[current=page]:font-medium aria-[current=page]:text-row-selected-foreground",
+          "font-normal text-muted-foreground hover:bg-row-hover hover:text-foreground active:scale-100 aria-[current=page]:font-medium aria-[current=page]:text-foreground",
         property:
           "justify-start font-normal hover:bg-row-hover focus-visible:bg-row-hover active:scale-100 aria-expanded:bg-row-hover aria-selected:bg-row-highlight aria-selected:hover:bg-row-highlight",
         field:

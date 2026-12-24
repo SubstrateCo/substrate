@@ -78,8 +78,19 @@ span:has(> [data-slot="presence"]) {
   }
 
   & [data-slot="page-sidebar"] :is([aria-current="page"], [data-active="true"]) {
-    box-shadow: inset 3px 0 var(--primary);
-    font-weight: var(--font-weight-semibold);
+    position: relative;
+    border-radius: 0;
+    font-weight: var(--font-weight-medium);
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset-block: --spacing(2);
+      left: 0;
+      width: 2px;
+      border-radius: 1px;
+      background-color: var(--primary);
+    }
   }
 }
 
