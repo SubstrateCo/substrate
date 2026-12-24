@@ -11,7 +11,7 @@ await mock.module("@/queries/tasks/use-project", () => ({
   useLoadedProject: () => ({
     resource: {
       data: {
-        project: { name: "Project" },
+        project: { name: "Project", audience: "private" },
         actors: [],
         members: [{ actorEntityId: "external", name: "Outside member", level: "view" }],
       },

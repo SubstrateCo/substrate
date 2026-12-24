@@ -1,10 +1,11 @@
-import { permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
+import type { PermissionLevel } from "@substrate/contracts/access/levels";
 
 import { useQuery } from "@tanstack/react-query";
 
 import { useRef, useState } from "react";
 
 import { ProjectDiscussionAgents } from "../editor/project-discussion-agents";
+import { projectAccessCopy } from "./project-access-copy";
 import { ResponsiveAction } from "@/components/feedback/actions/responsive-action";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 import type { AccessPerson } from "@/components/people/access-list";
@@ -17,9 +18,9 @@ import { UserPlus, Users } from "lucide-react";
 import { toast } from "sonner";
 
 const outcomes: Record<PermissionLevel, string> = {
-  view: "can now view this project",
-  comment: "can now comment on this project",
-  edit: "can now edit this project",
+  view: "has direct permission to view this project",
+  comment: "has direct permission to comment on this project",
+  edit: "has direct permission to edit this project",
   owner: "is now an owner",
 };
 
@@ -81,13 +82,7 @@ export function ProjectSharing({ projectEntityId }: { projectEntityId: string })
           name={project}
           canManage={canManage}
           idPrefix="project-sharing"
-          description="Share every task, subtask, and comment in this project. Linked messages keep their own access."
-          accessNote="Direct access · These people’s agents use the same access. Organization roles do not grant access to this project."
-          effect={(person, next) =>
-            next
-              ? `${person} will be able to ${permissionVerbs[next]} ${project} and all its tasks, subtasks, and comments. Their agents get the same access.`
-              : `${person} will lose direct access to ${project} and all its tasks, subtasks, and comments. Their agents also lose access. Linked messages keep their own access.`
-          }
+          {...projectAccessCopy(detail.project)}
           people={people}
           members={detail.members}
           pending={share.isPending || undo.isPending}
