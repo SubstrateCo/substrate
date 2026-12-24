@@ -58,25 +58,25 @@ function databaseFixture() {
       { entityId: fixture.bob, organizationId: fixture.orgA, userId: "bob" },
       { entityId: fixture.outsider, organizationId: fixture.orgB, userId: "outsider" },
     ];
-    // One statement saves round trips. Foreign keys are checked when the whole statement ends.
+    // Finish provisioning before actor triggers run. Both statements share the reset transaction.
+    const organizations = testDatabase
+      .insert(schema.organization)
+      .values([
+        { id: fixture.orgA, name: "A", slug: "a" },
+        { id: fixture.orgB, name: "B", slug: "b" },
+      ])
+      .onConflictDoUpdate({
+        target: schema.organization.id,
+        set: {
+          name: sql`excluded.name`,
+          slug: sql`excluded.slug`,
+          logo: null,
+          metadata: null,
+          taskDependencyVersion: 0,
+          createdAt: sql`excluded.created_at`,
+        },
+      });
     const inserts = [
-      testDatabase
-        .insert(schema.organization)
-        .values([
-          { id: fixture.orgA, name: "A", slug: "a" },
-          { id: fixture.orgB, name: "B", slug: "b" },
-        ])
-        .onConflictDoUpdate({
-          target: schema.organization.id,
-          set: {
-            name: sql`excluded.name`,
-            slug: sql`excluded.slug`,
-            logo: null,
-            metadata: null,
-            taskDependencyVersion: 0,
-            createdAt: sql`excluded.created_at`,
-          },
-        }),
       testDatabase.insert(schema.organizationApps).values(
         [fixture.orgA, fixture.orgB].map((organizationId) => ({
           organizationId,
@@ -114,7 +114,7 @@ function databaseFixture() {
     // The values are inlined, so the reset and the fixture share one round trip and one commit.
     await resetTestData(
       dialect.sqlToQuery(
-        sql`WITH ${sql.join(
+        sql`${organizations.getSQL()}; WITH ${sql.join(
           inserts.map(
             (insert, index) => sql`${sql.identifier(`fixture_${index}`)} AS (${insert.getSQL()})`,
           ),
