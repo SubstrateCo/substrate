@@ -1,9 +1,9 @@
-import type { TableColumn } from "@substrate/contracts/tables/input";
+import type { ObjectFieldDefinition } from "@substrate/contracts/objects/fields";
 
 import type { ObjectReference } from "../api";
 
 /** Internal metadata remains in the existing JSONB definition, not the public column contract. */
-export type ExtensionColumn = TableColumn & { reference?: ObjectReference };
+export type ExtensionColumn = ObjectFieldDefinition & { reference?: ObjectReference };
 
 export function extensionReference(field: ExtensionColumn): ObjectReference | undefined {
   if (field.type !== "record") return undefined;
