@@ -1,7 +1,6 @@
 import { companyObject } from "../../core/contacts/objects";
-import { companyHeader } from "../../core/contacts/record";
+import { companyHeader, companyHeaderOn } from "../../core/contacts/record";
 import { workspaceContacts } from "../../core/contacts/workspace";
-import { headerOn } from "../../core/entities/header";
 import {
   objectField,
   objectProjection,
@@ -49,7 +48,7 @@ export async function queryCompanyObjects(
       values: selection,
     })
     .from(companies)
-    .innerJoin(companyHeader, headerOn(companyHeader, companies))
+    .innerJoin(companyHeader, companyHeaderOn(companies))
     .where(
       companyPageWhere(
         ctx,
