@@ -50,11 +50,13 @@ async function isolatedDatabase() {
   const databases = await createTestDatabases(1);
   const connectionString = databases.connections[0]!;
   const { target } = maintenanceOptions(connectionString, []);
+  const maintenanceURL = new URL(connectionString);
+  maintenanceURL.searchParams.set("search_path", "pg_catalog");
   return {
     [Symbol.asyncDispose]: databases.close,
-    inspect: () => runMaintenance(connectionString, []),
+    inspect: () => runMaintenance(maintenanceURL.href, []),
     apply: () =>
-      runMaintenance(connectionString, [
+      runMaintenance(maintenanceURL.href, [
         "--apply",
         "--writers-stopped",
         "--backup-verified",
@@ -93,8 +95,8 @@ test("inventory works with another connected session but apply refuses even an i
     const result = await fixture.inspect();
     expect(result.applied).toBe(false);
     expect(result.organizations).toMatchObject([
-      { organizationId: first.id, legacy: { projects: 1, tasks: 1 }, ready: true },
-      { organizationId: second.id, legacy: { projects: 0, tasks: 0 }, ready: true },
+      { organizationId: first.id, legacy: { projects: 1, tasks: 1 }, status: "bound" },
+      { organizationId: second.id, legacy: { projects: 0, tasks: 0 }, status: "bound" },
     ]);
     expect((await rejection(fixture.apply())).message).toContain("Other database sessions");
     expect(await fixture.inspect()).toEqual(result);
@@ -109,13 +111,18 @@ test("shutdown guard rejects read committed and detects a new writer before comm
       db.transaction(requireShutdown, { isolationLevel: "read committed" }),
     );
     expect(weak.message).toContain("repeatable read");
+    await db.insert(organization).values([first, second]);
     const interrupted = await rejection(
       db.transaction(
         async (tx) => {
           await requireShutdown(tx);
-          await tx.insert(organization).values(first);
+          await tx.execute(
+            sql`UPDATE public.organization SET name = 'Rollback' WHERE id = ${first.id}`,
+          );
           await fixture.connect(async (other) => {
-            await other.insert(organization).values(second);
+            await other.execute(
+              sql`UPDATE public.organization SET name = 'Writer' WHERE id = ${second.id}`,
+            );
             await requireShutdown(tx);
           });
         },
@@ -123,10 +130,40 @@ test("shutdown guard rejects read committed and detects a new writer before comm
       ),
     );
     expect(interrupted.message).toContain("Other database sessions");
-    expect(await db.select({ id: organization.id }).from(organization)).toEqual([
-      { id: second.id },
-    ]);
+    expect(
+      await db.select({ name: organization.name }).from(organization).orderBy(organization.id),
+    ).toEqual([{ name: first.name }, { name: "Writer" }]);
   });
+});
+
+test("inventory distrusts occupied namespaces, incorrect registry bindings and foreign owners", async () => {
+  await using fixture = await isolatedDatabase();
+  const schema = sql.identifier(workspaceSchemaName({ organizationId: first.id }));
+  await fixture.connect(async (db) => {
+    await db.insert(organization).values([first, second]);
+    await db.execute(sql`ALTER SCHEMA ${schema} OWNER TO pg_database_owner`);
+    await db.execute(
+      sql`UPDATE public.workspace_schemas SET schema_name = 'wrong' WHERE organization_id = ${second.id}`,
+    );
+  });
+  expect((await fixture.inspect()).organizations.map((org) => org.status)).toEqual([
+    "untrusted",
+    "untrusted",
+  ]);
+  expect((await rejection(fixture.apply())).message).toContain("untrusted");
+  await fixture.connect(async (db) => {
+    await db.execute(sql`ALTER SCHEMA ${schema} OWNER TO CURRENT_USER`);
+    await db.execute(sql`DELETE FROM public.workspace_schemas WHERE organization_id = ${first.id}`);
+    await db.execute(sql`CREATE SCHEMA ${schema}`);
+  });
+  expect((await fixture.inspect()).organizations[0]?.status).toBe("untrusted");
+});
+
+test("maintenance rejects public schemas writable by arbitrary roles", async () => {
+  await using fixture = await isolatedDatabase();
+  await fixture.connect((db) => db.execute(sql`GRANT CREATE ON SCHEMA public TO PUBLIC`));
+  expect((await rejection(fixture.inspect())).message).toContain("Unsafe CREATE grants");
+  expect((await rejection(fixture.apply())).message).toContain("Unsafe CREATE grants");
 });
 
 test("final inventory rejects residual rows, payloads, missing tables and organization changes", () => {
@@ -135,15 +172,14 @@ test("final inventory rejects residual rows, payloads, missing tables and organi
     schema: workspaceSchemaName({ organizationId: first.id }),
     legacy: { projects: 0, tasks: 0, payloads: 0 },
     destination: { projects: true, tasks: true },
-    ready: true,
+    status: "bound" as const,
   };
   for (const key of ["projects", "tasks", "payloads"])
     expect(() =>
       verifyFinalInventory([org], [{ ...org, legacy: { ...org.legacy, [key]: 1 } }]),
     ).toThrow("Incomplete cutover");
-  expect(() =>
-    verifyFinalInventory([org], [{ ...org, destination: { projects: true, tasks: false } }]),
-  ).toThrow("Incomplete cutover");
+  for (const status of ["absent", "incomplete", "untrusted"] as const)
+    expect(() => verifyFinalInventory([org], [{ ...org, status }])).toThrow("Incomplete cutover");
   expect(() => verifyFinalInventory([org], [])).toThrow("Organizations changed");
   expect(() => verifyFinalInventory([org], [{ ...org, organizationId: second.id }])).toThrow(
     "Organizations changed",
@@ -184,16 +220,25 @@ test("cutover commits earlier organizations, stops at a partial destination and 
   await fixture.connect(async (db) => {
     await db.execute(sql`ALTER TABLE ${schema}.tasks RENAME TO interrupted_tasks`);
     await db.insert(organization).values(first);
+    await db.execute(sql`DELETE FROM public.workspace_schemas WHERE organization_id = ${first.id}`);
   });
+  expect((await fixture.inspect()).organizations.map((org) => org.status)).toEqual([
+    "absent",
+    "incomplete",
+  ]);
   expect((await rejection(fixture.apply())).message).toMatch(/organization "second".*retry/);
   expect((await fixture.inspect()).organizations).toMatchObject([
-    { organizationId: "first", ready: true, destination: { projects: true, tasks: true } },
-    { organizationId: "second", ready: false, destination: { projects: true, tasks: false } },
+    { organizationId: "first", status: "bound", destination: { projects: true, tasks: true } },
+    {
+      organizationId: "second",
+      status: "incomplete",
+      destination: { projects: true, tasks: false },
+    },
   ]);
   await fixture.connect((db) =>
     db.execute(sql`ALTER TABLE ${schema}.interrupted_tasks RENAME TO tasks`),
   );
   const resumed = await fixture.apply();
   expect(resumed.applied).toBe(true);
-  expect(resumed.organizations.map((org) => org.ready)).toEqual([true, true]);
+  expect(resumed.organizations.map((org) => org.status)).toEqual(["bound", "bound"]);
 });

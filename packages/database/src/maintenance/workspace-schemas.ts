@@ -34,36 +34,52 @@ export function maintenanceOptions(connectionString: string, args: string[]) {
   return { target, database, apply: args.length > 0 };
 }
 
-async function inventory(db: DatabaseExecutor) {
+async function inventory(db: DatabaseExecutor, organizationId?: string) {
   const organizations = await db.execute<{
     id: string;
+    schema: string;
+    status: "absent" | "bound" | "incomplete" | "untrusted";
+    has_projects: boolean;
+    has_tasks: boolean;
     projects: string;
     tasks: string;
     payloads: string;
   }>(sql`
-    SELECT o.id,
+    SELECT o.id, o.expected AS schema,
+      p.relkind IS NOT DISTINCT FROM 'r' AS has_projects,
+      t.relkind IS NOT DISTINCT FROM 'r' AS has_tasks,
+      CASE
+        WHEN w.schema_name <> o.expected OR claimed.organization_id <> o.id THEN 'untrusted'
+        WHEN w.schema_name IS NULL AND n.oid IS NULL THEN 'absent'
+        WHEN w.schema_name IS NULL OR n.nspowner <> current_user::regrole THEN 'untrusted'
+        WHEN p.relowner <> current_user::regrole OR t.relowner <> current_user::regrole
+          OR p.relkind <> 'r' OR t.relkind <> 'r' THEN 'untrusted'
+        WHEN p.oid IS NULL OR t.oid IS NULL THEN 'incomplete'
+        ELSE 'bound'
+      END AS status,
       (SELECT count(*) FROM public.projects WHERE organization_id = o.id) AS projects,
       (SELECT count(*) FROM public.tasks WHERE organization_id = o.id) AS tasks,
       (SELECT count(*) FROM public.object_extension_values
        WHERE organization_id = o.id AND object_key IN ('project', 'task') AND values <> '{}'::jsonb) AS payloads
-    FROM public.organization o ORDER BY o.id
+    FROM (
+      SELECT id, public.workspace_schema_name(id) AS expected FROM public.organization
+      ${organizationId === undefined ? sql`` : sql`WHERE id = ${organizationId}`}
+    ) o
+    LEFT JOIN public.workspace_schemas w ON w.organization_id = o.id
+    LEFT JOIN public.workspace_schemas claimed ON claimed.schema_name = o.expected
+    LEFT JOIN pg_catalog.pg_namespace n ON n.nspname = o.expected
+    LEFT JOIN pg_catalog.pg_class p ON p.relnamespace = n.oid AND p.relname = 'projects'
+    LEFT JOIN pg_catalog.pg_class t ON t.relnamespace = n.oid AND t.relname = 'tasks'
+    ORDER BY o.id
   `);
-  const destinations = await db.execute<{ schema: string; projects: boolean; tasks: boolean }>(sql`
-    SELECT nspname AS schema,
-      to_regclass(format('%I.projects', nspname)) IS NOT NULL AS projects,
-      to_regclass(format('%I.tasks', nspname)) IS NOT NULL AS tasks
-    FROM pg_namespace WHERE nspname ~ '^ws_[0-9a-f]{60}$'
-  `);
-  const bySchema = new Map(destinations.map((row) => [row.schema, row]));
-  return organizations.map(({ id, projects, tasks, payloads }) => {
+  return organizations.map(({ id, projects, tasks, payloads, ...row }) => {
     const schema = workspaceSchemaName({ organizationId: id });
-    const destination = bySchema.get(schema);
     return {
       organizationId: id,
       schema,
       legacy: { projects: Number(projects), tasks: Number(tasks), payloads: Number(payloads) },
-      destination: { projects: !!destination?.projects, tasks: !!destination?.tasks },
-      ready: destination?.projects === destination?.tasks,
+      destination: { projects: row.has_projects, tasks: row.has_tasks },
+      status: schema === row.schema ? row.status : ("untrusted" as const),
     };
   });
 }
@@ -98,9 +114,9 @@ export function verifyFinalInventory(before: Inventory, after: Inventory) {
     throw new MaintenanceError(
       "Organizations changed. Keep writers stopped, inspect inventory and retry.",
     );
-  for (const { organizationId, legacy, destination } of after) {
+  for (const { organizationId, legacy, status } of after) {
     const hasLegacyData = legacy.projects || legacy.tasks || legacy.payloads;
-    if (hasLegacyData || !destination.projects || !destination.tasks)
+    if (hasLegacyData || status !== "bound")
       throw new MaintenanceError(
         `Incomplete cutover for organization ${JSON.stringify(organizationId)}. Keep writers stopped, inspect inventory and retry.`,
       );
@@ -108,9 +124,21 @@ export function verifyFinalInventory(before: Inventory, after: Inventory) {
 }
 
 async function checkTarget(db: DatabaseExecutor, database: string) {
-  const [current] = await db.execute(sql`SELECT current_database() AS name`);
+  await db.execute(sql`SET LOCAL search_path = pg_catalog, public, pg_temp`);
+  const [current] = await db.execute(sql`
+    SELECT current_database() AS name, NOT EXISTS (
+      SELECT FROM pg_catalog.pg_namespace n,
+        LATERAL pg_catalog.aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) acl
+      WHERE n.nspname = 'public' AND acl.privilege_type = 'CREATE'
+        AND acl.grantee NOT IN (n.nspowner, current_user::regrole)
+    ) AS trusted
+  `);
   if (current?.name !== database)
     throw new MaintenanceError("Connected database differs from target.");
+  if (current.trusted !== true)
+    throw new MaintenanceError(
+      "Unsafe CREATE grants on the public schema. Review privileges before retrying.",
+    );
 }
 
 export async function runMaintenance(connectionString: string, args: string[]) {
@@ -133,14 +161,16 @@ export async function runMaintenance(connectionString: string, args: string[]) {
     if (!apply) return { target, applied: false, organizations };
 
     const { copyWorkspaceTables } = await import("../features/workspace-schema/copy");
-    for (const { organizationId, legacy, ready } of organizations) {
+    for (const { organizationId, legacy } of organizations) {
       try {
-        if (!ready) throw new MaintenanceError("Only one destination table exists.");
         // Release DDL locks between organizations. The helper checks existing rows on every retry.
         await db.transaction(
           async (tx) => {
             await checkTarget(tx, database);
             await requireShutdown(tx);
+            const [current] = await inventory(tx, organizationId);
+            if (current?.status !== "absent" && current?.status !== "bound")
+              throw new MaintenanceError(`Destination is ${current?.status ?? "missing"}.`);
             const copied = await copyWorkspaceTables(tx, organizationId);
             if (copied.projects !== legacy.projects || copied.tasks !== legacy.tasks)
               throw new MaintenanceError("Copied counts differ from the initial inventory.");
