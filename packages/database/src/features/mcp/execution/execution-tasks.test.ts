@@ -1,8 +1,21 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import { type McpOutput } from "@substrate/contracts/agent-tools/tools";
 
-import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { entities, member, entityActivity, messageEntityReferences } from "../../../schema";
+import {
+  AccessDeniedError,
+  AppDisabledError,
+  ConflictError,
+  ValidationError,
+} from "../../../errors";
+import {
+  entities,
+  member,
+  entityActivity,
+  messageEntityReferences,
+  workspaceTasks,
+  userAgents,
+  idempotentRequests,
+} from "../../../schema";
 import { executionFixture } from "../../../testing/agent-work/execution";
 import { detail } from "../../../testing/agent-work/mcp";
 import { setupDatabase } from "../../../testing/database/database";
@@ -12,7 +25,43 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
-const { fixture } = executionFixture(f);
+const { fixture, executeAgentTool, turn } = executionFixture(f);
+
+test("turns recheck the agent's Tasks switch before unattended writes and retries", async () => {
+  const { identity, agentId, project } = await fixture();
+  const background = { ...turn, kind: "unattended" as const };
+  const create = (requestId: string) =>
+    executeAgentTool(
+      f.db,
+      identity,
+      "create_tasks",
+      {
+        requestId,
+        records: [{ projectId: project.entityId, title: "Launch" }],
+      },
+      background,
+    );
+  const original = crypto.randomUUID();
+  const created = await create(original);
+  await f.db
+    .update(userAgents)
+    .set({ disabledApps: ["tasks"] })
+    .where(eq(userAgents.id, agentId));
+  const next = crypto.randomUUID();
+  expect(await rejection(create(next))).toBeInstanceOf(AppDisabledError);
+  expect(await rejection(create(original))).toBeInstanceOf(AppDisabledError);
+  const tasks = workspaceTasks(f.orgA);
+  expect(await f.db.select({ id: tasks.entityId }).from(tasks)).toEqual([
+    { id: created.output.records[0]!.recordId },
+  ]);
+  expect(
+    await f.db.select().from(idempotentRequests).where(eq(idempotentRequests.requestId, next)),
+  ).toEqual([]);
+  const search = await executeAgentTool(f.db, identity, "search", { query: "Launch" }, background);
+  expect(search.output.items).toEqual([]);
+  await f.db.update(userAgents).set({ disabledApps: [] }).where(eq(userAgents.id, agentId));
+  expect(await create(original)).toEqual(created);
+});
 
 test("bulk task updates preserve omitted fields and replay without repeating writes", async () => {
   const { call, createTask } = await fixture();

@@ -3,7 +3,12 @@ import { coreAppIds } from "@substrate/contracts/apps";
 import type { ApprovalPendingResult } from "@substrate/contracts/external-assistants";
 import type { ExternalToolOutput } from "@substrate/contracts/external-assistants/tools";
 
-import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
+import {
+  AccessDeniedError,
+  AppDisabledError,
+  ConflictError,
+  ValidationError,
+} from "../../../errors";
 import {
   agentRequests,
   agentTurns,
@@ -11,6 +16,7 @@ import {
   entities,
   externalInboxItems,
   idempotentRequests,
+  userAgents,
 } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { setupDatabase } from "../../../testing/database/database";
@@ -237,6 +243,20 @@ test("the result item tells the assistant what ran", async () => {
   expect(await rejection(asAssistant(f, other).getItemContext(item!.id))).toBeInstanceOf(
     ValidationError,
   );
+});
+
+test("turning Tasks off before approval preserves the task", async () => {
+  const x = await deletion();
+  const { requestId } = await x.propose();
+  await f.db
+    .update(userAgents)
+    .set({ disabledApps: ["tasks"] })
+    .where(eq(userAgents.id, x.assistant.id));
+  expect(await rejection(x.propose())).toBeInstanceOf(AppDisabledError);
+  const work = await ownerAgentWork(f.db, owner());
+  const decision = await work.approveProposal(requestId);
+  expect(await x.taskExists()).toBe(true);
+  expect(decision.result.status).toBe("failed");
 });
 
 test("a target that changed since the proposal fails as for agents, and nothing runs", async () => {

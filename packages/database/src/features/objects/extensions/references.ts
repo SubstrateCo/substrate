@@ -48,7 +48,7 @@ export async function readExtensionReferences(
         eq(entities.organizationId, objectExtensionReferences.organizationId),
         eq(entities.entityId, objectExtensionReferences.referencedEntityId),
         isNull(entities.deletedAt),
-        entityAppsEnabled(ctx.scope.organizationId, entities.entityType),
+        entityAppsEnabled(ctx.scope.organizationId, entities.entityType, ctx.scope.disabledApps),
       ),
     )
     .innerJoin(container, and(accessContainerOn(container), isNull(container.deletedAt)))

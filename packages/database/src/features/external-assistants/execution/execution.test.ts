@@ -52,6 +52,31 @@ async function call<T = ExternalToolResult>(
 
 const serverUrl = "https://api.example.test/";
 
+test("generic reads and search honor the assistant's current app settings", async () => {
+  const assistant = await externalAssistant(f);
+  const project = await f.forActor(f.alice).projects.create({ name: "Launch" });
+  const company = (
+    await call<McpOutput<"create_companies">>(assistant, "create_companies", {
+      requestId: crypto.randomUUID(),
+      records: [{ name: "Launch Co" }],
+    })
+  ).records[0]!;
+  const read = { recordId: project.entityId, includeMetadata: true };
+  expect(await call(assistant, "get_record", read)).toHaveProperty("metadata.project");
+  const restricted = { ...assistant.identity, disabledApps: ["tasks" as const] };
+  expect(await rejection(call(restricted, "get_record", read))).toBeInstanceOf(AppDisabledError);
+  await f.db
+    .update(userAgents)
+    .set({ disabledApps: ["tasks"] })
+    .where(eq(userAgents.id, assistant.id));
+  expect(await rejection(call(assistant, "get_record", read))).toBeInstanceOf(AppDisabledError);
+  expect(
+    await call(assistant, "get_record", { ...read, recordId: company.recordId }),
+  ).toHaveProperty("metadata");
+  const hits = await call<McpOutput<"search">>(assistant, "search", { query: "Launch" });
+  expect(hits.items.map((hit) => hit.id)).toEqual([company.recordId]);
+});
+
 test("a locked workspace refuses external reads, writes and replayed calls", async () => {
   const assistant = await externalAssistant(f);
   const project = await f.forActor(f.alice).projects.create({ name: "Launch" });
