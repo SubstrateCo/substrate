@@ -15,4 +15,5 @@ export async function refreshSession(queryClient: QueryClient, signal?: AbortSig
   const session = await getSession(signal, true);
   if (signal?.aborted) return;
   queryClient.setQueryData(queryKeys.session, session);
+  return session;
 }

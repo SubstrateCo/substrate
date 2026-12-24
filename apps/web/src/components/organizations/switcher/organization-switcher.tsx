@@ -30,14 +30,16 @@ import {
   currentOrganizationQueryOptions,
   organizationsQueryOptions,
 } from "@/queries/organizations/options";
-import { useActivateOrganization } from "@/queries/organizations/selection-mutations";
+import { useSwitchOrganization } from "@/queries/organizations/selection-mutations";
 import { cn } from "cn";
 import { Check, ChevronDown, LockKeyhole, Settings } from "lucide-react";
 
 export function OrganizationSwitcher({
+  userId,
   organizationId,
   attention,
 }: {
+  userId: string;
   organizationId: string;
   attention: AttentionSummary["organizations"];
 }) {
@@ -48,9 +50,7 @@ export function OrganizationSwitcher({
   const organizationsQuery = useQuery({ ...organizationsQueryOptions(), enabled: open });
   const orgState = resourceState(organizationsQuery);
   const organizations = orgState.data ?? [];
-  const switchOrganization = useActivateOrganization(undefined, {
-    errorMessage: "We couldn’t switch workspaces. Your current workspace is still open. Try again.",
-  });
+  const switchOrganization = useSwitchOrganization(userId);
   const meetingOpen = Boolean(useMeetingWorkspace()?.selection);
   const pending = switchOrganization.isPending;
   const mobile = !useMinWidth("md");
@@ -153,7 +153,7 @@ export function OrganizationSwitcher({
             return (
               <DropdownMenuItem
                 key={organization.id}
-                disabled={isCurrent || meetingOpen}
+                disabled={isCurrent || meetingOpen || pending}
                 aria-current={isCurrent ? "true" : undefined}
                 aria-describedby={meetingOpen ? "workspace-meeting-restriction" : undefined}
                 aria-label={`${organization.name}${isCurrent ? " (current)" : ""}${attentionCount > 0 ? `, ${attentionCount} unread ${attentionCount === 1 ? "item" : "items"}` : ""}`}

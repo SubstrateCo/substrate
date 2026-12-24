@@ -4,9 +4,11 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 
 import { useContext } from "react";
 
+import { switchOrganizationInApp } from "./switch-organization";
 import { authClient } from "@/api/auth/client";
 import { unwrap } from "@/api/auth/result";
 import { activateOrganization } from "@/lib/auth/organization";
@@ -51,6 +53,18 @@ export function useActivateOrganization(
       destination,
       options?.errorMessage,
     ),
+  );
+}
+
+export function useSwitchOrganization(userId: string) {
+  const client = useQueryClient();
+  const router = useRouter();
+  const meetingOrganizationId = useContext(MeetingOrganizationContext);
+  return useMutation(
+    organizationActivationOptions(
+      (organizationId) => switchOrganizationInApp(organizationId, userId, client, router),
+      meetingOrganizationId,
+    ).switchTo(undefined, "We couldn’t switch workspaces. Select your workspace and try again."),
   );
 }
 

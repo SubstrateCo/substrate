@@ -146,6 +146,7 @@ export function WorkspaceFrame({
   };
   const switcher = organizationId ? (
     <OrganizationSwitcher
+      userId={userId}
       organizationId={organizationId}
       attention={attention?.organizations ?? []}
     />

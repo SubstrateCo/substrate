@@ -1,6 +1,7 @@
 import { Mailpit } from "../../../server/integration/test-support/mailpit";
 import { provisionWorkspaceSession } from "../../../server/integration/test-support/organizations";
 import { conversation, conversationButton, post, test, visit } from "../test-support/fixtures";
+import { requestsOf } from "../test-support/measurement/request-measurement";
 import { protocolRequest } from "../test-support/protocol-request";
 import { searches } from "../test-support/search";
 import { project } from "../test-support/tasks";
@@ -37,7 +38,7 @@ test("an old-workspace request during a switch cannot send the selected workspac
   await user.page.route("**/api/auth/organization/set-active", async (route) => {
     const response = await route.fetch();
     expect(response.ok()).toBe(true);
-    // The old document can still send a request before the switch response reaches it.
+    // The old view can still send a request before the switch response reaches it.
     const overlapping = await protocolRequest(user.page.request).get(
       "/api/v1/organizations/current",
       {
@@ -45,7 +46,8 @@ test("an old-workspace request during a switch cannot send the selected workspac
         params: { organizationId: firstId },
       },
     );
-    expect(overlapping.ok()).toBe(true);
+    expect(overlapping.status()).toBe(403);
+    expect(await overlapping.json()).toMatchObject({ error: { code: "WORKSPACE_CHANGED" } });
     overlappingRequest = true;
     await route.fulfill({ response });
   });
@@ -60,10 +62,11 @@ test("an old-workspace request during a switch cannot send the selected workspac
   await expect(user.page).toHaveURL(new RegExp(`/messages\\?workspaceId=${second.id}$`));
 });
 
-test("switching workspaces clears private messages, reconnects in the selected organization, and asks before a draft is lost", async ({
+test("switching A to B to A uses zero document reloads without leaking private messages or losing drafts silently", async ({
   account,
   client,
 }) => {
+  test.setTimeout(30_000);
   const firstId = account.organizationId;
   const firstName = account.name;
   const first = await conversation(account);
@@ -91,6 +94,25 @@ test("switching workspaces clears private messages, reconnects in the selected o
       .activeOrganizationId;
   await visit(user, first.id);
   await expect(user.page.getByText(privateBody, { exact: true })).toBeVisible();
+  const requestsByPhase = requestsOf(user);
+  await requestsByPhase.take("workspace-A-ready");
+  await user.page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const loading = document.querySelector(
+        '[role="status"][aria-label="Loading your workspace"]',
+      );
+      if (loading?.checkVisibility({ visibilityProperty: true })) {
+        performance.mark("workspace-loader-visible");
+        observer.disconnect();
+      }
+    });
+    observer.observe(document, { childList: true, subtree: true, attributes: true });
+  });
+  const documents: string[] = [];
+  user.page.on("request", (request) => {
+    if (request.isNavigationRequest() && request.frame() === user.page.mainFrame())
+      documents.push(request.url());
+  });
   const readyBefore = user.events.length;
   const reconnect = user.page.waitForEvent("websocket", {
     predicate: (socket) => new URL(socket.url()).searchParams.get("organizationId") === second.id,
@@ -136,8 +158,13 @@ test("switching workspaces clears private messages, reconnects in the selected o
   await conversationButton(user.page, secondChannel.name).click();
   await expect(user.page.getByText(secondBody, { exact: true })).toBeVisible();
   await expect(conversationButton(user.page, first.name)).toHaveCount(0);
-  await user.page.reload();
-  await expect(user.page.getByText(secondBody, { exact: true })).toBeVisible();
+  const liveSecondBody = `Live in second workspace ${crypto.randomUUID()}`;
+  await post({ ...account, organizationId: second.id }, "messaging/messages", {
+    conversationId: secondChannel.id,
+    body: liveSecondBody,
+  });
+  await expect(user.page.getByText(liveSecondBody, { exact: true })).toBeVisible();
+  const toB = await requestsByPhase.take("switch-A-to-B-and-realtime");
 
   await user.page
     .getByRole("button", { name: `Signed in as ${account.name}`, exact: true })
@@ -165,9 +192,12 @@ test("switching workspaces clears private messages, reconnects in the selected o
 
   await switchBack();
   const readyBeforeReturn = user.events.length;
+  const reconnectBack = user.page.waitForEvent("websocket", {
+    predicate: (socket) => new URL(socket.url()).searchParams.get("organizationId") === firstId,
+  });
   await dialog.getByRole("button", { name: "Discard drafts and continue" }).click();
+  await reconnectBack;
   await expect.poll(activeOrganizationId).toBe(firstId);
-  // The switch loads a new document; the test ends once it has opened the first workspace.
   await expect(
     user.page.getByRole("button", { name: `Switch workspace, current: ${firstName}`, exact: true }),
   ).toBeVisible();
@@ -176,6 +206,113 @@ test("switching workspaces clears private messages, reconnects in the selected o
     (event) => event.type === "ready",
     "The WebSocket completes a new ready handshake in the first organization",
   );
+  await user.page
+    .getByRole("button", { name: `Signed in as ${account.name}`, exact: true })
+    .click();
+  await user.page.getByRole("link", { name: "User settings", exact: true }).click();
+  await expect(fullName).toHaveValue(account.name);
+  await user.page.getByRole("link", { name: "Messages", exact: true }).click();
+  await expect(conversationButton(user.page, secondChannel.name)).toHaveCount(0);
+  await expect(user.page.getByText(secondBody, { exact: true })).toHaveCount(0);
+  await expect(user.page.getByText(liveSecondBody, { exact: true })).toHaveCount(0);
+  await conversationButton(user.page, first.name).click();
+  await expect(user.page.getByText(privateBody, { exact: true })).toBeVisible();
+  const liveFirstBody = `Live after return ${crypto.randomUUID()}`;
+  await post(account, "messaging/messages", { conversationId: first.id, body: liveFirstBody });
+  await expect(user.page.getByText(liveFirstBody, { exact: true })).toBeVisible();
+  const toA = await requestsByPhase.take("switch-B-to-A-and-realtime");
+  expect(
+    documents,
+    "Both completed workspace switches have a zero-document-request budget",
+  ).toEqual([]);
+  expect([...toB, ...toA]).not.toContain("GET /api/compatibility");
+  expect(
+    await user.page.evaluate(() => performance.getEntriesByName("workspace-loader-visible").length),
+  ).toBe(0);
+  await user.page.reload();
+  await expect(user.page.getByText(liveFirstBody, { exact: true })).toBeVisible();
+});
+
+test("returning to a workspace cannot restore a private conversation revoked while away", async ({
+  actors,
+  client,
+}) => {
+  const account = actors.member;
+  const firstId = account.organizationId;
+  const firstName = account.organizationName;
+  const channel = await conversation(actors.sender, [account.email]);
+  const privateBody = `Revoked while away ${crypto.randomUUID()}`;
+  await post(actors.sender, "messaging/messages", {
+    conversationId: channel.id,
+    body: privateBody,
+  });
+  const response = await actors.sender.request.get("/api/v1/messaging/conversations/members", {
+    params: { organizationId: firstId, conversationId: channel.id },
+  });
+  expect(response.ok()).toBe(true);
+  const { data } = await response.json();
+  const actorId = data.find((item: { name: string }) => item.name === account.name).actorId;
+  const secondName = `Second ${crypto.randomUUID()}`;
+  const second = await provisionWorkspaceSession(
+    account.request,
+    secondName,
+    `second-${crypto.randomUUID()}`,
+  );
+  const activated = await account.request.post("/api/auth/organization/set-active", {
+    data: { organizationId: firstId },
+  });
+  expect(activated.ok()).toBe(true);
+  account.state = await account.request.storageState();
+  const user = await client(account);
+  await visit(user, channel.id);
+  await expect(user.page.getByText(privateBody, { exact: true })).toBeVisible();
+  const timeOrigin = await user.page.evaluate(() => performance.timeOrigin);
+  await user.page
+    .getByRole("button", { name: `Switch workspace, current: ${firstName}`, exact: true })
+    .click();
+  const readyBefore = user.events.length;
+  const connectSecond = user.page.waitForEvent("websocket", {
+    predicate: (socket) => new URL(socket.url()).searchParams.get("organizationId") === second.id,
+  });
+  await user.page.getByRole("menuitem", { name: secondName, exact: true }).click();
+  await connectSecond;
+  await expect(
+    user.page.getByRole("button", {
+      name: `Switch workspace, current: ${secondName}`,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await user.waitForEvent(
+    readyBefore,
+    (event) => event.type === "ready",
+    "The second workspace is connected before access in the first is revoked",
+  );
+  const removed = await actors.sender.request.post("/api/v1/messaging/members/remove", {
+    data: { organizationId: firstId, conversationId: channel.id, actorId },
+  });
+  expect(removed.ok()).toBe(true);
+  await user.page
+    .getByRole("button", { name: `Switch workspace, current: ${secondName}`, exact: true })
+    .click();
+  const readyBeforeReturn = user.events.length;
+  const connectFirst = user.page.waitForEvent("websocket", {
+    predicate: (socket) => new URL(socket.url()).searchParams.get("organizationId") === firstId,
+  });
+  await user.page.getByRole("menuitem", { name: firstName, exact: true }).click();
+  await connectFirst;
+  await expect(
+    user.page.getByRole("button", { name: `Switch workspace, current: ${firstName}`, exact: true }),
+  ).toBeVisible();
+  await user.waitForEvent(
+    readyBeforeReturn,
+    (event) => event.type === "ready",
+    "The first workspace reconnects with current private access",
+  );
+  await expect(conversationButton(user.page, channel.name)).toHaveCount(0);
+  await expect(user.page.getByText(privateBody, { exact: true })).toHaveCount(0);
+  await expect(user.page.getByRole("textbox", { name: /^Message / })).toHaveCount(0);
+  expect(new URL(user.page.url()).searchParams.get("conversationId")).not.toBe(channel.id);
+  expect(await user.page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
 });
 
 test("an owner invites a teammate, who accepts without receiving project access or owner controls", async ({
