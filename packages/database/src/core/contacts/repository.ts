@@ -4,6 +4,7 @@ import { AccessDeniedError } from "../../errors";
 import { requireUnarchived } from "../entities/archive";
 import { entities } from "../entities/schema";
 import { normalizeObjectPatch } from "../objects";
+import { fieldActive, requireActiveFields } from "../objects/availability";
 import {
   RepositoryContext,
   entityCursor,
@@ -53,13 +54,18 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
               and(
                 eq(contacts.organizationId, scope.organizationId),
                 eq(contacts.entityId, entityId),
+                value.notes !== undefined
+                  ? fieldActive(scope.organizationId, "contact", "notes")
+                  : undefined,
                 changedOnly
                   ? or(...fields.map((key) => sql`${contacts[key]} IS DISTINCT FROM ${value[key]}`))
                   : undefined,
               ),
             )
-            .returning()
+            .returning({ entityId: contacts.entityId })
         : [];
+      // Distinguish a guarded write that skipped retired notes from an unchanged profile.
+      if (!profile.length) await requireActiveFields(ctx, "contact", { notes: value.notes });
       const header =
         displayName === undefined
           ? []
@@ -85,7 +91,7 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
       else ctx.effects.hint(recordHint(scope.organizationId, header[0]!, ["detail"]));
       return {
         ...before,
-        ...profile[0],
+        ...value,
         displayName: header[0]?.displayName ?? before.displayName,
         archivedAt: header[0]?.archivedAt ?? before.archivedAt,
       };
@@ -103,6 +109,7 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
       return context.transaction(async (ctx) => {
         const { displayName, ...profile } = value;
         const entity = await ctx.createEntity("contact", { title: displayName });
+        await requireActiveFields(ctx, "contact", { notes: profile.notes });
         const [contact] = await ctx.db
           .insert(contacts)
           .values({

@@ -1,10 +1,12 @@
-import { companyWrite } from "./input.ts";
+import { companyFields, companyWrite } from "./input.ts";
 import { expect, test } from "bun:test";
 
-test("only company creation supplies defaults; updates preserve omission and explicit clears", () => {
+test("company commands preserve omission and explicit clears until the writer applies defaults", () => {
   const create = { action: "createCompany", organizationId: "org", name: "Customer" } as const;
-  expect(companyWrite.parse(create)).toEqual({
-    ...create,
+  expect(companyWrite.parse(create)).toEqual(create);
+  expect(companyWrite.parse({ ...create, website: null })).toEqual({ ...create, website: null });
+  expect(companyFields.parse(create)).toEqual({
+    name: create.name,
     website: null,
     domain: null,
     summary: "",

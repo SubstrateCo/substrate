@@ -98,9 +98,13 @@ test("task projections bind the joined header without adding object metadata to 
   expect(dialect.sqlToQuery(sql`${list.assigneeActorEntityId}`).sql).toBe(
     '"entities"."responsible_actor_entity_id"',
   );
-  expect(dialect.sqlToQuery(sql`${detail.description}`).sql).toBe(
-    `"${schema}"."tasks"."description"`,
+  const column = `"${schema}"."tasks"."description"`;
+  expect(dialect.sqlToQuery(sql`${taskObject("org").fields.description.binding.select}`).sql).toBe(
+    column,
   );
+  const masked = dialect.sqlToQuery(detail.description);
+  expect(masked.sql).toContain(`then ${column} else '' end`);
+  expect(masked.params).toEqual(["org", "task", "description"]);
   expect(Object.keys(detail).sort()).toEqual(
     [
       "entityId",

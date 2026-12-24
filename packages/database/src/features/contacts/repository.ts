@@ -10,6 +10,7 @@ import { contactRepository } from "../../core/contacts/repository";
 import { contacts } from "../../core/contacts/schema";
 import { archiveFilter, requireUnarchived, setArchived } from "../../core/entities/archive";
 import { prepareObjectPatch, readObjectValues } from "../../core/objects";
+import { requireActiveFields } from "../../core/objects/availability";
 import { objectChanges } from "../../core/objects/events";
 import {
   entityCursor,
@@ -58,6 +59,7 @@ export function contactApplicationRepository(context: RepositoryContext) {
       // SAFETY: This definition contains exactly the native descriptive ContactInput fields.
       const changedFields = plan.changes.map((change) => change.fieldId as keyof typeof value);
       if (!changedFields.length) {
+        await requireActiveFields(ctx, "contact", { notes: value.notes });
         return previous;
       }
       const row = await repo.updateChanged(id, plan.normalized, previous);

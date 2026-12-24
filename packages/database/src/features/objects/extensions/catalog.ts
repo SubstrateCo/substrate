@@ -3,6 +3,7 @@ import { fieldAvailabilityObject } from "@substrate/contracts/objects/fields";
 
 import { requireAppsEnabled } from "../../../core/apps/access";
 import { requireOpenAccess } from "../../../core/entities/archive";
+import type { DatabaseExecutor } from "../../../core/executor";
 import {
   activeExtensionSchema,
   parseExtensionFields,
@@ -149,17 +150,18 @@ export async function claimExtensionSchema(
   if (!claimed) throw new ConflictError("The extension schema changed. Try again.");
 }
 
-/** Serialize new watches with retirement, including the first change to a native-only catalog. */
+/** Serialize new and resumed watches with retirement, even before the first catalog row. */
 export async function claimWatchedFields(
-  tx: RepositoryContext,
+  db: DatabaseExecutor,
+  organizationId: string,
   definitionId: string,
   fieldIds: string[],
 ) {
   const key = fieldAvailabilityObject.safeParse(definitionId);
   if (!key.success || !fieldIds.length) return;
-  const [claimed] = await tx.db
+  const [claimed] = await db
     .insert(objectExtensionSchemas)
-    .values({ organizationId: tx.scope.organizationId, objectKey: key.data })
+    .values({ organizationId, objectKey: key.data })
     .onConflictDoUpdate({
       target: [objectExtensionSchemas.organizationId, objectExtensionSchemas.objectKey],
       set: { writeRevision: sql`${objectExtensionSchemas.writeRevision} + 1` },

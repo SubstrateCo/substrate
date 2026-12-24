@@ -216,12 +216,13 @@ test("layout-only publication persists assignments and positions but does not ac
   expect(await f.db.select().from(objectVariantRecords)).toHaveLength(0);
 });
 
-test("assignee retirement invalidates saved and implicit layouts without clearing assignments", async () => {
+test("priority retirement invalidates saved and implicit layouts without clearing assignments", async () => {
   const { repos, id, configuration } = await setup();
   const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
   const task = await repos.tasks.create({
     projectEntityId: id,
     title: "Assigned",
+    priority: "high",
     assigneeActorEntityId: f.alice,
   });
   const other = await repos.projects.create({ name: "Implicit" });
@@ -230,9 +231,9 @@ test("assignee retirement invalidates saved and implicit layouts without clearin
   const section = edit.layouts[0]!.sections[0]!;
   section.items = ["priority", "assignee", "description"];
   const placement = { x: 3, y: 1, w: 4, h: 2 };
-  section.placements = { assignee: placement };
+  section.placements = { priority: placement };
   const saved = await repos.projects.publishTaskConfiguration(id, edit);
-  const field = { objectKey: "task", fieldId: "assigneeActorEntityId" } as const;
+  const field = { objectKey: "task", fieldId: "priority" } as const;
   await changeObjectFieldAvailability(ctx, {
     ...field,
     action: "retire",
@@ -242,13 +243,13 @@ test("assignee retirement invalidates saved and implicit layouts without clearin
   const created = await repos.projects.create({ name: "While hidden" });
   const filtered = await repos.projects.taskConfiguration(created.entityId);
   expect(filtered.revision).toBeGreaterThan(0);
-  expect(filtered.layouts[0]!.sections[0]!.items).not.toContain("assignee");
+  expect(filtered.layouts[0]!.sections[0]!.items).not.toContain("priority");
   expect(active.revision).toBeGreaterThan(saved.revision);
-  expect(active.layouts[0]!.sections[0]!.items).toEqual(["priority", "description"]);
-  expect(active.layouts[0]!.sections[0]!.placements?.assignee).toBeUndefined();
+  expect(active.layouts[0]!.sections[0]!.items).toEqual(["assignee", "description"]);
+  expect(active.layouts[0]!.sections[0]!.placements?.priority).toBeUndefined();
   expect(
     (await repos.projects.taskConfiguration(other.entityId)).layouts[0]!.sections[0]!.items,
-  ).not.toContain("assignee");
+  ).not.toContain("priority");
   expect(
     await rejection(repos.projects.publishTaskConfiguration(other.entityId, input(implicit))),
   ).toBeInstanceOf(ConflictError);
@@ -284,6 +285,7 @@ test("assignee retirement invalidates saved and implicit layouts without clearin
   expect(restored.layouts[0]!.sections[0]).toEqual({ ...section, name: "Edited" });
   expect(restored.catalogRevision).toBe(0);
   expect((await repos.tasks.get(task.entityId)).assigneeActorEntityId).toBe(f.alice);
+  expect((await repos.tasks.get(task.entityId)).priority).toBe("high");
 });
 
 test("stale and racing editor publications cannot overwrite a configuration", async () => {

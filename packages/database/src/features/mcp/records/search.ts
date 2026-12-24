@@ -12,6 +12,7 @@ import { searchableTypes, searchRecords, type SearchableType } from "../../conte
 import { visibleConversations } from "../../messaging/access";
 import { activeChannel, conversationName } from "../../messaging/channel-record";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
+import { taskScalars } from "../../tasks/object";
 import { workspaceTasks } from "../../tasks/tasks.schema";
 import { excerpt, iso } from "../formatting";
 import { authorSelection } from "../messaging/authors";
@@ -75,6 +76,7 @@ export async function newestPage<T extends { id: string; at: Timestamp }>(
 export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdentity) {
   const { db, scope } = ctx;
   const tasks = workspaceTasks(scope.organizationId);
+  const { priority, dueDate } = taskScalars(scope.organizationId);
 
   /**
    * Records from the shared search, newest update first, with extra task fields.
@@ -97,7 +99,7 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
     const details = new Map(
       (taskIds.length
         ? await db
-            .select({ id: tasks.entityId, priority: tasks.priority, dueDate: tasks.dueDate })
+            .select({ id: tasks.entityId, priority, dueDate })
             .from(tasks)
             .where(
               and(eq(tasks.organizationId, scope.organizationId), inArray(tasks.entityId, taskIds)),

@@ -81,7 +81,22 @@ function account(entityId: string, name = "Customer") {
   };
 }
 
-function fixture(admin = true) {
+test("company exports omit retired columns from the header and rows", async () => {
+  const { scope, listCompanies } = fixture(true, ["website"]);
+  listCompanies.mockResolvedValue([account("customer")]);
+  const result = await exportContacts(scope, {
+    organizationId: "org",
+    kind: "companies",
+    archived: "all",
+  });
+  if (!result.success) throw new Error("Expected an export stream");
+  expect(result.data.columns).toEqual(["entityId", "name", "domain", "archivedAt"]);
+  expect(await Array.fromAsync(result.data.records)).toEqual([
+    { entityId: "customer", name: "Customer", domain: null, archivedAt: null },
+  ]);
+});
+
+function fixture(admin = true, retired: string[] = []) {
   const scope = scopeFixture();
   const listCompanies = mock(
     async (_options: { limit?: number; afterEntityId?: string; search?: string }) => [
@@ -91,6 +106,7 @@ function fixture(admin = true) {
   const requireExportAccess = async () => {
     if (!admin)
       throw new PermissionRequiredError("Organization owner or admin access is required.");
+    return retired;
   };
   scope.repositories = {
     ...scope.repositories,

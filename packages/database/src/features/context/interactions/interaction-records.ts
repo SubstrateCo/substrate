@@ -3,6 +3,7 @@ import type { InteractionProfileType } from "@substrate/contracts/context/intera
 
 import { requireInteraction } from "../../../core/contacts/access";
 import { companies } from "../../../core/contacts/companies.schema";
+import { companyProjections, contactProjections } from "../../../core/contacts/objects";
 import { contacts } from "../../../core/contacts/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError } from "../../../errors";
@@ -84,7 +85,10 @@ export async function interactionProfileDetail(
   const table = type === "person" ? contacts : companies;
   const [profile] = await context.db
     .select({
-      summary: type === "person" ? contacts.notes : companies.summary,
+      summary:
+        type === "person"
+          ? contactProjections(context.scope.organizationId).full.notes
+          : companyProjections(context.scope.organizationId).full.summary,
     })
     .from(table)
     .where(
