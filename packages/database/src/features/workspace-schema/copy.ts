@@ -28,6 +28,10 @@ export function copyWorkspaceTables(db: DatabaseExecutor, organizationId: string
         snapshot?.transaction_isolation !== "serializable"
       )
         throw new Error("Workspace copy requires a repeatable read or serializable transaction.");
+      // A bound workspace with no public rows is verification-only, even after its last deletion.
+      const [prior] = await tx.execute<{ bound: boolean }>(sql`
+        SELECT EXISTS (SELECT FROM public.workspace_schemas WHERE organization_id = ${organizationId}) AS bound
+      `);
       await provisionWorkspaceTables(tx, organizationId);
       const schema = sql.identifier(workspaceSchemaName({ organizationId }));
       const [state] = await tx.execute<{ source: boolean; destination: boolean }>(sql`
@@ -39,8 +43,9 @@ export function copyWorkspaceTables(db: DatabaseExecutor, organizationId: string
       if (state.source && state.destination)
         throw new Error("Workspace already contains local rows.");
       if (state.source) await checkCopyDependencies(tx, organizationId);
-      const projects = await copyTable(tx, organizationId, "project", state);
-      const tasks = await copyTable(tx, organizationId, "task", state);
+      const initial = state.source || prior?.bound === false;
+      const projects = await copyTable(tx, organizationId, "project", state.source, initial);
+      const tasks = await copyTable(tx, organizationId, "task", state.source, initial);
       if (!state.source) return { projects, tasks };
 
       // Both copies passed in this snapshot. Keep the anchors that own reference rows.
@@ -90,7 +95,8 @@ async function copyTable(
   tx: Transaction,
   organizationId: string,
   key: Key,
-  state: { source: boolean; destination: boolean },
+  copying: boolean,
+  initial: boolean,
 ) {
   const table = sql.identifier(`${key}s`);
   const target = sql`${sql.identifier(workspaceSchemaName({ organizationId }))}.${table}`;
@@ -107,31 +113,34 @@ async function copyTable(
   const fields = parseExtensionFields(rows.map((row) => row.definition));
   const decoded = workspaceValues(organizationId, key, fields);
   const scalars = fields.filter((field) => field.type !== "record");
-  await checkCopyColumns(tx, organizationId, key, scalars, state.destination);
-  // The shared headers and anchors survive cutover. No source payload remains on a restart.
-  const [missing] = await tx.execute<{ entity_id: string }>(sql`
-    SELECT entity_id FROM public.entities
-    WHERE organization_id = ${organizationId} AND entity_type = ${key}
-    EXCEPT SELECT entity_id FROM ${state.source ? sql`public.${table}` : target}
-    WHERE organization_id = ${organizationId} LIMIT 1
-  `);
-  if (missing) throw new Error(`Missing ${key} row: ${missing.entity_id}`);
-  if (!state.source) {
+  await checkCopyColumns(tx, organizationId, key, scalars, initial);
+  if (!copying) {
+    // Local edits advance extension_version without changing the shared reference anchor.
     const [failure] = await tx.execute<{ entity_id: string }>(sql`
-      WITH anchors AS (
+      WITH headers AS (
+        SELECT entity_id FROM public.entities WHERE organization_id = ${organizationId} AND entity_type = ${key}
+      ), anchors AS (
         SELECT * FROM public.object_extension_values
         WHERE organization_id = ${organizationId} AND object_key = ${key}
       )
-      SELECT entity_id FROM ${target} FULL JOIN anchors USING (entity_id)
-      WHERE ${table}.organization_id IS DISTINCT FROM ${organizationId}
-        OR extension_version IS DISTINCT FROM coalesce(anchors.version, 0)
+      SELECT entity_id FROM ${target} FULL JOIN headers USING (entity_id)
+      FULL JOIN anchors USING (entity_id)
+      WHERE headers.entity_id IS NULL OR ${table}.organization_id IS DISTINCT FROM ${organizationId}
+        OR extension_version < coalesce(anchors.version, 0)
         OR anchors.values <> '{}'::jsonb
-        OR (anchors.entity_id IS NULL AND ${decoded} <> '{}'::jsonb)
+        OR (extension_version = 0 AND anchors.entity_id IS NULL AND ${decoded} <> '{}'::jsonb)
       LIMIT 1
     `);
     if (failure) throw new Error(`Invalid migrated ${key}: ${failure.entity_id}`);
     return 0;
   }
+
+  const [missing] = await tx.execute<{ entity_id: string }>(sql`
+    SELECT entity_id FROM public.entities
+    WHERE organization_id = ${organizationId} AND entity_type = ${key}
+    EXCEPT SELECT entity_id FROM public.${table} WHERE organization_id = ${organizationId} LIMIT 1
+  `);
+  if (missing) throw new Error(`Missing ${key} row: ${missing.entity_id}`);
 
   // A single statement satisfies the self-reference even if children precede parents.
   const copied = await tx.execute(sql`
