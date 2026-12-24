@@ -9,6 +9,7 @@ import { rejection } from "../../testing/rejection";
 import { rootEntityValues } from "../entities/identity";
 import { RepositoryContext } from "../repository-context";
 import { contactRepository } from "./repository";
+import { workspaceContacts } from "./workspace";
 import { describe, expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
@@ -134,6 +135,7 @@ describe("contacts and transactions", () => {
   });
 
   test("contact detail skips identifiers belonging to other contacts", async () => {
+    const { contactIdentifiers } = workspaceContacts(f.orgA);
     const owner = f.forActor(f.alice);
     const target = await owner.contacts.create({ displayName: "Buyer" });
     const other = await owner.contacts.create({ displayName: "Other" });
@@ -142,9 +144,9 @@ describe("contacts and transactions", () => {
       value: "buyer@example.com",
     });
     await f.db
-      .execute(sql`insert into contact_identifiers (organization_id, contact_entity_id, type, value)
+      .execute(sql`insert into ${contactIdentifiers} (organization_id, contact_entity_id, type, value)
       select ${f.orgA}, ${other.entityId}::uuid, 'email', n || '@example.com' from generate_series(1, 1000) n`);
-    await f.db.execute(sql`analyze contact_identifiers`);
+    await f.db.execute(sql`analyze ${contactIdentifiers}`);
     const recorded = recordQueries();
     const reader = new ActorRepositories(recorded.db, {
       organizationId: f.orgA,

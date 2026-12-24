@@ -51,7 +51,9 @@ export function recordQueries(onQuery?: (query: string) => void) {
 
 export function pageStatement(recorded: ReturnType<typeof recordQueries>, table: string) {
   const index = recorded.queries.findIndex(
-    (query) => query.includes(`from "${table}"`) && query.includes("order by"),
+    (query) =>
+      query.includes("order by") &&
+      (query.includes(`from "${table}"`) || selectsFrom(query, table)),
   );
   if (index < 0) throw new Error(`No recorded page query reads ${table}.`);
   return { query: recorded.queries[index]!, parameters: recorded.parameters[index]! };

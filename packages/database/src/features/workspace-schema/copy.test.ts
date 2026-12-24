@@ -155,10 +155,60 @@ test("copy preserves archived children, hidden cells, versions and ordered refer
       cells: { [hidden.id]: false, [choice.id]: options[0]!.id, [choices.id]: selected },
     },
   ]);
-  await f.db.execute(sql`UPDATE ${schema}.tasks SET extension_version = 99`);
-  expect((await rejection(copyWorkspaceTables(f.db, f.orgA))).message).toContain(
-    "Invalid migrated task",
+});
+
+test("retries preserve local edits ahead of a shared anchor and edits without an anchor", async () => {
+  const { parent, child } = await seed();
+  await copyWorkspaceTables(f.db, f.orgA);
+  const column = sql.identifier(fieldColumnName(hidden.id));
+  await f.db.execute(
+    sql`UPDATE ${schema}.tasks SET extension_version = extension_version + 1, ${column} = true`,
   );
+  await f.db.execute(sql`UPDATE ${schema}.projects SET extension_version = extension_version + 1`);
+  expect(await copyWorkspaceTables(f.db, f.orgA)).toEqual({ projects: 0, tasks: 0 });
+  const rows = await f.db.execute(sql`SELECT entity_id, extension_version, ${column} AS value
+    FROM ${schema}.tasks ORDER BY extension_version`);
+  expect([...rows]).toEqual([
+    { entity_id: parent.entityId, extension_version: 1, value: true },
+    { entity_id: child.entityId, extension_version: 8, value: true },
+  ]);
+  const [anchor] = await f.db
+    .select()
+    .from(objectExtensionValues)
+    .where(eq(objectExtensionValues.entityId, child.entityId));
+  expect(anchor).toMatchObject({ version: 7, values: {} });
+});
+
+test("retries reject a version behind its anchor and unversioned local cells", async () => {
+  const { parent, child } = await seed();
+  await copyWorkspaceTables(f.db, f.orgA);
+  await f.db.execute(
+    sql`UPDATE ${schema}.tasks SET extension_version = 6 WHERE entity_id = ${child.entityId}`,
+  );
+  expect((await rejection(copyWorkspaceTables(f.db, f.orgA))).message).toContain(child.entityId);
+  await f.db.execute(
+    sql`UPDATE ${schema}.tasks SET extension_version = 7 WHERE entity_id = ${child.entityId}`,
+  );
+  await f.db.execute(
+    sql`UPDATE ${schema}.tasks SET ${sql.identifier(fieldColumnName(hidden.id))} = false WHERE entity_id = ${parent.entityId}`,
+  );
+  expect((await rejection(copyWorkspaceTables(f.db, f.orgA))).message).toContain(parent.entityId);
+});
+
+test("retries reject residual payloads and missing local rows without clearing anchors", async () => {
+  const { child } = await seed();
+  await copyWorkspaceTables(f.db, f.orgA);
+  const anchor = eq(objectExtensionValues.entityId, child.entityId);
+  const values = { [hidden.id]: true };
+  await f.db.update(objectExtensionValues).set({ values }).where(anchor);
+  expect((await rejection(copyWorkspaceTables(f.db, f.orgA))).message).toContain(child.entityId);
+  expect((await f.db.select().from(objectExtensionValues).where(anchor))[0]?.values).toEqual(
+    values,
+  );
+  await f.db.update(objectExtensionValues).set({ values: {} }).where(anchor);
+  await f.db.execute(sql`DELETE FROM ${schema}.tasks WHERE entity_id = ${child.entityId}`);
+  expect((await rejection(copyWorkspaceTables(f.db, f.orgA))).message).toContain(child.entityId);
+  expect(await f.db.select().from(objectExtensionValues).where(anchor)).toHaveLength(1);
 });
 
 test("a mixed workspace cannot overwrite a local project or clear source cells", async () => {
@@ -181,7 +231,7 @@ test("a mixed workspace cannot overwrite a local project or clear source cells",
   expect(anchor?.values).toEqual({ [stamp.id]: "2026-02-02T01:00:00+01:00" });
 });
 
-test("empty workspaces provision catalog columns once and can restart", async () => {
+test("empty workspaces provision catalog columns only when a new binding is created", async () => {
   const scope = { organizationId: f.orgA, objectKey: "task" as const };
   await f.db.insert(objectExtensionSchemas).values(scope);
   await f.db.insert(objectExtensionFields).values({
@@ -190,12 +240,31 @@ test("empty workspaces provision catalog columns once and can restart", async ()
     owner: "workspace",
     definition: choices,
   });
+  expect((await rejection(copyWorkspaceTables(f.db, f.orgA))).message).toContain(
+    fieldColumnName(choices.id),
+  );
+  await f.db.execute(sql`DELETE FROM public.workspace_schemas WHERE organization_id = ${f.orgA}`);
   await copyWorkspaceTables(f.db, f.orgA);
   expect(await copyWorkspaceTables(f.db, f.orgA)).toEqual({ projects: 0, tasks: 0 });
   expect(
     await f.db.execute(
       sql`SELECT ${workspaceValues(f.orgA, "task", [choices])} FROM ${schema}.tasks`,
     ),
+  ).toHaveLength(0);
+  await f.db
+    .update(objectExtensionSchemas)
+    .set({ retiredFieldIds: [choices.id] })
+    .where(eq(objectExtensionSchemas.organizationId, f.orgA));
+  await f.db.execute(
+    sql`ALTER TABLE ${schema}.tasks DROP COLUMN ${sql.identifier(fieldColumnName(choices.id))}`,
+  );
+  expect((await rejection(copyWorkspaceTables(f.db, f.orgA))).message).toContain(
+    fieldColumnName(choices.id),
+  );
+  expect(
+    await f.db.execute(sql`SELECT FROM pg_attribute
+    WHERE attrelid = ${`${workspaceSchemaName({ organizationId: f.orgA })}.tasks`}::regclass
+      AND attname = ${fieldColumnName(choices.id)}`),
   ).toHaveLength(0);
 });
 

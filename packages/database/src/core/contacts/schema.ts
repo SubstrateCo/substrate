@@ -16,9 +16,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-export const contacts = pgTable(
-  "contacts",
-  {
+export function contactColumns() {
+  return {
     ...entityIdentity("contact"),
     givenName: text("given_name"),
     middleName: text("middle_name"),
@@ -27,20 +26,20 @@ export const contacts = pgTable(
     nameSuffix: text("name_suffix"),
     nickname: text("nickname"),
     notes: text("notes"),
-  },
-  (table) => [
-    foreignKey({
-      columns: [table.organizationId, table.entityId, table.entityType],
-      foreignColumns: [entities.organizationId, entities.entityId, entities.entityType],
-    }).onDelete("cascade"),
-    unique("contacts_organization_entity_unique").on(table.organizationId, table.entityId),
-  ],
-);
+  };
+}
+
+export const contacts = pgTable("contacts", contactColumns(), (table) => [
+  foreignKey({
+    columns: [table.organizationId, table.entityId, table.entityType],
+    foreignColumns: [entities.organizationId, entities.entityId, entities.entityType],
+  }).onDelete("cascade"),
+  unique("contacts_organization_entity_unique").on(table.organizationId, table.entityId),
+]);
 
 export const contactIdentifierType = pgEnum("contact_identifier_type", ["email", "phone"]);
-export const contactIdentifiers = pgTable(
-  "contact_identifiers",
-  {
+export function contactIdentifierColumns() {
+  return {
     id: idColumn(),
     organizationId: text("organization_id").notNull(),
     contactEntityId: uuid("contact_entity_id").notNull(),
@@ -52,7 +51,12 @@ export const contactIdentifiers = pgTable(
     isPrimary: boolean("is_primary").default(false).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-  },
+  };
+}
+
+export const contactIdentifiers = pgTable(
+  "contact_identifiers",
+  contactIdentifierColumns(),
   (table) => [
     uniqueIndex("contact_identifiers_value_unique").on(
       table.organizationId,
