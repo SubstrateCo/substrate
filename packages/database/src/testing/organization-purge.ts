@@ -41,7 +41,8 @@ import { createMeetingRepository } from "../features/meetings/repository";
 import { messagingMessages, messagingReactions } from "../features/messaging/schema";
 import { notifications } from "../features/notifications/schema";
 import { objectVariantCatalogs, objectVariantRecords } from "../features/objects/variants/schema";
-import { projects } from "../features/projects/schema";
+import { workspaceProjects } from "../features/projects/schema";
+import { workspaceTasks } from "../features/tasks/tasks.schema";
 import { ownedAgent } from "./agent-work/agents";
 import { dmTurn, insertTurn } from "./agent-work/turns";
 import type { setupDatabase } from "./database/database";
@@ -261,7 +262,7 @@ async function fillRecordDetails(
         entity_id, entity_type, purpose, created_by_actor_entity_id)
        VALUES (${org}, ${x.hostedByA}, ${x.rootInA}, ${task}, 'task', 'source', ${f.alice})
     ), fixed_discussion AS (
-      UPDATE tasks SET source_thread_discussion = true WHERE entity_id = ${task}
+      UPDATE ${workspaceTasks(org)} SET source_thread_discussion = true WHERE entity_id = ${task}
     ), discussion_reference AS (
       INSERT INTO message_entity_references (organization_id, conversation_id, message_id,
         entity_id, entity_type, purpose, created_by_actor_entity_id)
@@ -463,6 +464,7 @@ export async function organizationPurgeFixture(f: Fixture) {
   await alice.links.create({ entityId: records[0]!, otherEntityId: records[1]! });
 
   // A project with an icon, and a task with a subtask.
+  const projects = workspaceProjects(f.orgA);
   const project = await alice.projects.create({ name: "Icons" });
   const configuration = standardTaskConfiguration(project.entityId);
   await db
@@ -483,6 +485,18 @@ export async function organizationPurgeFixture(f: Fixture) {
     title: "Child",
     parentTaskEntityId: parent.entityId,
   });
+  const other = f.forActor(f.outsider, f.orgB);
+  const keptProject = await other.projects.create({ name: "Keep" });
+  await other.tasks.create({ projectEntityId: keptProject.entityId, title: "Keep" });
+
+  // Purge must also remove distinct records still awaiting the workspace copy.
+  const original = await ctx.createEntity("project", { title: "Before cutover" });
+  const access = await ctx.requireAccess(original.entityId, "edit");
+  const originalTask = await ctx.createChildEntity("task", access);
+  await db.execute(sql`INSERT INTO public.projects (organization_id, entity_id)
+    VALUES (${f.orgA}, ${original.entityId})`);
+  await db.execute(sql`INSERT INTO public.tasks (organization_id, entity_id, project_entity_id)
+    VALUES (${f.orgA}, ${originalTask.entityId}, ${original.entityId})`);
 
   const agent = await ownedAgent(f);
 
@@ -713,6 +727,7 @@ export async function organizationPurgeFixture(f: Fixture) {
     /** The objects the purge of A must delete, apart from those under A's prefixes. */
     pictureKeys: [
       pictureObjectKey("organization-logo", f.orgA),
+      pictureObjectKey("project-icon", original.entityId),
       ...projectIds.map((id) => pictureObjectKey("project-icon", id)),
     ],
     temporaryKey: temporaryObjectKey(upload),
