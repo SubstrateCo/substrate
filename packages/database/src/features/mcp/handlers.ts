@@ -35,7 +35,6 @@ import { agentWrites } from "./projects/writes";
 import { creationMetadata } from "./records/metadata";
 import { mcpRecordTools } from "./records/records";
 import { mcpSearchQueries } from "./records/search";
-import { mcpInterfaceTools } from "./tables/interfaces";
 import { mcpTableTools } from "./tables/tables";
 
 type Agent = Parameters<typeof agentActions>[2];
@@ -55,11 +54,9 @@ export type ToolRun =
       turnId: string;
       userAgentId: string;
       agentReview?: ProposalAction["agentReview"];
-    }
-  | { kind: "interface" };
+    };
 
-const needsLiveTurn =
-  "This tool needs an agent execution context. It cannot run from a proposal or interface.";
+const needsLiveTurn = "This tool needs an agent execution context. It cannot run from a proposal.";
 
 export function serverToolHandlers(
   ctx: RepositoryContext,
@@ -78,7 +75,6 @@ export function serverToolHandlers(
   const contacts = () => mcpContactTools(ctx, identity);
   const companies = () => mcpCompanyTools(ctx, identity);
   const tables = mcpTableTools(ctx, identity);
-  const interfaces = mcpInterfaceTools(ctx);
   const calendar = mcpCalendarTools(ctx);
   const records = mcpRecordTools(ctx, identity);
   const own = () => {
@@ -157,18 +153,17 @@ export function serverToolHandlers(
     list_related: (value) => records.related(value),
     link_records: (value) => records.link(value),
     unlink_records: (value) => records.unlink(value),
-    archive_record: (value) => records.archive(value),
+    archive_records: (value) => records.archive(value),
     delete_records: (value) => records.delete(value),
     share_record: (value) => records.share(value),
-    list_responsible_records: (value) => responsibleRecords(ctx, value),
+    list_responsible_records: ({ cursor, ...value }) =>
+      responsibleRecords(ctx, { ...value, after: cursor }),
     list_tables: (value) => tables.list(value),
     query_table_rows: (value) => tables.query(value),
     create_table: (value) => tables.create(value),
     update_table: (value) => tables.update(value),
     mutate_table_rows: (value) => tables.mutate(value),
     delete_table_rows: (value) => tables.mutate(value),
-    create_interface: (value) => interfaces.create(value),
-    update_interface: (value) => interfaces.update(value),
     list_calendars: () => calendar.list(),
     list_calendar_events: (value) => calendar.events(value),
     list_activity: (value) => records.activity(value),
@@ -176,19 +171,19 @@ export function serverToolHandlers(
       ...(await contacts().list(value)),
       ...(includeMetadata && { metadata: await creationMetadata(ctx, "contact") }),
     }),
-    create_contact: async (value) => contacts().create(value),
-    update_contact: async (value) => contacts().update(value),
+    create_contacts: (value) => contacts().create(value),
+    update_contacts: (value) => contacts().update(value),
     change_contact_detail: async (value) => contacts().changeDetail(value),
     list_interactions: async (value) => contacts().listInteractions(value),
-    create_interaction: async (value) => contacts().createInteraction(value),
-    update_interaction: async (value) => contacts().updateInteraction(value),
+    create_interactions: (value) => contacts().createInteraction(value),
+    update_interactions: (value) => contacts().updateInteraction(value),
     list_notifications: (value) => mcpNotificationTools(ctx, identity).list(value),
     list_companies: async ({ includeMetadata, ...value }) => ({
       ...(await companies().list(value)),
       ...(includeMetadata && { metadata: await creationMetadata(ctx, "company") }),
     }),
-    create_company: async (value) => companies().create(value),
-    update_company: async (value) => companies().update(value),
+    create_companies: (value) => companies().create(value),
+    update_companies: (value) => companies().update(value),
     set_contact_affiliation: async (value) => companies().setAffiliation(value),
     remove_contact_affiliation: async (value) => companies().removeAffiliation(value),
     get_me: () => context.getMe(actor, agent.userName),
@@ -213,11 +208,10 @@ export function serverToolHandlers(
     read_file: (value) => files.read(value),
     download_file: (value) => files.download(value),
     attach_file: (value) => files.attach(value),
-    create_task: (value) => writes.createTask(value),
-    update_task: (value) => writes.updateTask(value),
+    create_tasks: (value) => writes.createTasks(value),
     update_tasks: (value) => writes.updateTasks(value),
-    create_project: (value) => writes.createProject(value),
-    update_project: (value) => writes.updateProject(value),
+    create_projects: (value) => writes.createProjects(value),
+    update_projects: (value) => writes.updateProjects(value),
     reply,
     edit_message: (value) => editOwnMessage(ctx, identity, agent, value),
     list_routines: () => own().listRoutines(),

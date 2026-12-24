@@ -8,7 +8,6 @@ import type { DesktopUpdatesAPI } from "@substrate/contracts/desktop/updates-ipc
 import type { DesktopWindowAPI } from "@substrate/contracts/desktop/window-ipc";
 import type { WorkspaceCacheAPI } from "@substrate/contracts/desktop/workspace-cache-ipc";
 import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
-import type { InterfacesAPI } from "@substrate/contracts/interfaces/ipc";
 import type { RealtimeAPI } from "@substrate/contracts/realtime";
 
 import type { ExposedBridges, ElectronClientOptions } from "@better-auth/electron/client";
@@ -26,7 +25,6 @@ declare global {
     readonly substrateRealtime?: RealtimeAPI;
     readonly substrateUpdates?: DesktopUpdatesAPI;
     readonly substrateScreenNotifications?: ScreenNotificationsBridge;
-    readonly substrateInterfaces?: InterfacesAPI;
   }
 }
 
@@ -42,7 +40,6 @@ export const workspaceCacheBridge = () =>
 export const realtimeBridge = () => window.substrateRealtime;
 export const updatesBridge = () => window.substrateUpdates;
 export const screenNotificationsBridge = () => window.substrateScreenNotifications;
-export const interfacesBridge = () => window.substrateInterfaces;
 export const desktopPlatform = () => windowBridge()?.platform;
 export const isDesktop = () => Boolean(window.requestAuth);
 

@@ -1,6 +1,8 @@
 import "@/components/test-support";
 import type { TablesWrite } from "@substrate/contracts/tables/input";
 
+import type { NavigateOptions } from "@tanstack/react-router";
+
 import type { ReactNode } from "react";
 
 import type { ActionPrompt } from "@/lib/agents/action-prompt";
@@ -14,13 +16,41 @@ await mock.module("@/components/agents/prompts/use-agent-action", () => ({
 }));
 
 const router = await import("@tanstack/react-router");
+const navigations: NavigateOptions[] = [];
 await mock.module("@tanstack/react-router", () => ({
   ...router,
-  useNavigate: () => () => {},
-  Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+  useNavigate: () => (target: NavigateOptions) => navigations.push(target),
+  Link: ({
+    children,
+    search,
+    "aria-current": current,
+  }: {
+    children: ReactNode;
+    search?: unknown;
+    "aria-current"?: "page";
+  }) => (
+    <a href="#" data-search={JSON.stringify(search)} aria-current={current}>
+      {children}
+    </a>
+  ),
+}));
+let desktop = false;
+await mock.module("@/hooks/media/use-media-query", () => ({
+  useMinWidth: () => desktop,
 }));
 await mock.module("@/components/workspace/workspace-scope-context", () => ({
   useWorkspaceScope: () => ({ organizationId: "org", userId: "user" }),
+}));
+let sidebar: {
+  entityType: string;
+  items: { id: string; name: string; link: object }[];
+  selectedId?: string;
+};
+await mock.module("@/components/record-sidebar/record-sidebar-groups", () => ({
+  RecordSidebarGroups: (props: typeof sidebar) => {
+    sidebar = props;
+    return null;
+  },
 }));
 await mock.module("./table-pane", () => ({ TablePane: () => null }));
 await mock.module("./row-details", () => ({ RowDetailsContent: () => null }));
@@ -68,7 +98,8 @@ await mock.module("@/api/tables/requests", () => ({
 const { QueryClient, QueryClientProvider, QueryObserver } = await import("@tanstack/react-query");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { TablesWorkspace } = await import("./tables-workspace");
-const { tableQueryOptions, tableRowsQueryOptions } = await import("@/queries/tables/options");
+const { tableQueryOptions, tableRowQueryOptions, tableRowsQueryOptions, tablesQueryOptions } =
+  await import("@/queries/tables/options");
 
 test("creating a table refreshes its list without invalidating another table's open detail or rows", async () => {
   reads.list = 0;
@@ -108,17 +139,122 @@ test("creating a table refreshes its list without invalidating another table's o
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(reads).toEqual({ list: 2, detail: 0, rows: 0 });
-    // The two existing detail/rows observers plus only the list for this screen.
+    // The sidebar and overview share one list observer.
     const observers = client
       .getQueryCache()
-      .getAll()
-      .reduce((total, query) => total + query.getObserversCount(), 0);
-    expect(observers).toBe(3);
+      .find({ queryKey: tablesQueryOptions("org").queryKey })
+      ?.getObserversCount();
+    expect(observers).toBe(1);
     expect(client.getQueryState(detail.queryKey)?.isInvalidated).toBe(false);
     expect(client.getQueryState(rows.queryKey)?.isInvalidated).toBe(false);
   } finally {
     ui.unmount();
     for (const stop of stops) stop();
+    client.clear();
+  }
+});
+
+test("overview filters do not remove sidebar items and a row-only deep link selects its owning table", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  client.setQueryData(tablesQueryOptions("org").queryKey, [
+    { entityId: "first", name: "First", rowCount: 2, schemaVersion: 1 },
+    { entityId: "second", name: "Second", rowCount: 20, schemaVersion: 1 },
+  ]);
+  client.setQueryData(tableRowQueryOptions("org", "row").queryKey, {
+    entityId: "row",
+    tableEntityId: "second",
+    title: "Row",
+    version: 1,
+    values: {},
+  });
+  client.setQueryData(tableQueryOptions("org", "second").queryKey, {
+    table: {
+      entityId: "second",
+      organizationId: "org",
+      entityType: "table",
+      name: "Second",
+      schemaVersion: 1,
+      rowCount: 20,
+      columns: [],
+      primaryColumnId: null,
+      members: [],
+      level: "owner",
+      views: [],
+    },
+  });
+  const view = (rowId?: string) => (
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <TablesWorkspace query="First" rows="lt:10" rowId={rowId} />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+  const ui = render(view());
+  try {
+    expect(ui.queryByText("First")).not.toBeNull();
+    expect(ui.queryByText("Second")).toBeNull();
+    expect(sidebar.entityType).toBe("table");
+    expect(sidebar.items.map((item) => item.id)).toEqual(["first", "second"]);
+    expect(sidebar.items[1]?.link).toMatchObject({
+      search: { tableId: "second", overview: false, search: "First", rows: "lt:10" },
+    });
+    ui.rerender(view("row"));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(sidebar.selectedId).toBe("second");
+    expect(sidebar.items.map((item) => item.id)).toEqual(["first", "second"]);
+  } finally {
+    ui.unmount();
+    client.clear();
+  }
+});
+
+test("table overview deep links retain filters when returning to the mobile grouped sidebar", () => {
+  desktop = false;
+  navigations.length = 0;
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  client.setQueryData(tablesQueryOptions("org").queryKey, []);
+  const view = (overview?: boolean, filtering = true) => (
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <TablesWorkspace
+          query={filtering ? "First" : ""}
+          rows={filtering ? "lt:10" : undefined}
+          overview={overview}
+        />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+  const ui = render(view(undefined, false));
+  try {
+    expect(ui.getByRole("link", { name: "All tables" }).getAttribute("aria-current")).toBeNull();
+    ui.rerender(view());
+    const all = ui.getByRole("link", { name: "All tables" });
+    expect(all.getAttribute("aria-current")).toBe("page");
+    expect(JSON.parse(all.getAttribute("data-search")!)).toEqual({
+      workspaceId: "org",
+      overview: true,
+      search: "First",
+      rows: "lt:10",
+    });
+    fireEvent.click(ui.getByRole("button", { name: "Back to tables" }));
+    expect(navigations.at(-1)).toMatchObject({
+      to: "/tables",
+      search: { workspaceId: "org", overview: false, search: "First", rows: "lt:10" },
+    });
+    ui.rerender(view(false));
+    expect(ui.getByRole("link", { name: "All tables" }).getAttribute("aria-current")).toBeNull();
+    desktop = true;
+    ui.rerender(view(false));
+    expect(ui.getByRole("link", { name: "All tables" }).getAttribute("aria-current")).toBe("page");
+  } finally {
+    desktop = false;
+    ui.unmount();
     client.clear();
   }
 });

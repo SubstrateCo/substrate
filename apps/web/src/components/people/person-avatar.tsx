@@ -28,14 +28,12 @@ export function PersonAvatar({
   size = "sm",
   className,
   presence,
-  presenceCompact,
 }: {
   name?: string;
   image?: string | null;
   size?: PersonAvatarSize;
   className?: string;
   presence?: PresenceState | "unknown";
-  presenceCompact?: boolean;
 }) {
   if (!name && !image)
     return (
@@ -65,7 +63,7 @@ export function PersonAvatar({
           )}
         </AvatarFallback>
       </Avatar>
-      {presence && <PresenceIndicator state={presence} compact={presenceCompact} />}
+      {presence && <PresenceIndicator state={presence} />}
     </span>
   );
 }

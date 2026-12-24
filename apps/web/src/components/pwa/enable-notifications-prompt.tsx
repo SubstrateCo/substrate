@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { isDesktop } from "@/lib/desktop/bridges";
+import { useClientEnvironment } from "@/hooks/browser/use-client-environment";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import { shouldOfferPush } from "@/lib/push/prompt";
 import { pushStateOptions, useSetPush } from "@/queries/notifications/push";
@@ -17,9 +17,10 @@ import { pushStateOptions, useSetPush } from "@/queries/notifications/push";
 export function EnableNotificationsPrompt({ userId }: { userId: string }) {
   const preference = preferences.pushPromptDismissed(userId);
   const dismissed = usePreference(preference);
+  const client = useClientEnvironment();
   const environment = {
-    desktop: isDesktop(),
-    standalone: matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches,
+    desktop: client.runtime === "electron",
+    standalone: client.displayMode !== "browser",
     dismissed,
   };
   const push = useQuery({

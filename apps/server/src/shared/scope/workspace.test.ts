@@ -1,10 +1,16 @@
 import { environment } from "../../environment";
 import { requireOrigin as checkOrigin } from "../origin/origin";
 import { ServiceError } from "../service-result";
-import { requireWorkspace } from "./workspace";
+import { requireVerified, requireWorkspace } from "./workspace";
 import { expect, test } from "bun:test";
 
 const requireOrigin = (headers: Headers) => checkOrigin(headers, environment.trustedOrigins);
+
+test("a banned account cannot use a verified session snapshot", () => {
+  expect(() => requireVerified({ user: { emailVerified: true, banned: true } })).toThrow(
+    expect.objectContaining({ code: "FORBIDDEN" }),
+  );
+});
 
 test("workspace scope rejects stale or absent active workspaces", () => {
   expect(requireWorkspace("one", "one")).toBe("one");

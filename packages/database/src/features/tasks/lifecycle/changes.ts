@@ -1,4 +1,7 @@
-import type { TaskActivityAction } from "@substrate/contracts/tasks/activity";
+import {
+  taskActivityActionFields,
+  type TaskActivityAction,
+} from "@substrate/contracts/tasks/activity";
 
 import type { ObjectChange } from "../../../core/objects/api";
 import { prepareObjectPatch } from "../../../core/objects/changes";
@@ -9,6 +12,12 @@ import {
 import type { TaskFields } from "../contracts";
 import { taskObject } from "../object";
 import type { TaskRow } from "../record";
+
+export const taskUpdateFields = {
+  ...taskActivityActionFields,
+  status_changed: "status",
+  assignee_changed: "assigneeActorEntityId",
+} as const satisfies Partial<Record<TaskActivityAction, keyof TaskFields>>;
 
 /** Sparse scalar patches for the existing per-field task activities. */
 export function taskObjectChanges(
@@ -54,7 +63,7 @@ export function taskChanges(
   input: Partial<TaskFields>,
   descriptiveChanges?: readonly ObjectChange[],
 ) {
-  const changes: TaskActivityAction[] = [];
+  const changes: (keyof typeof taskUpdateFields)[] = [];
   const descriptive = descriptiveChanges ?? taskObjectChanges(task, input);
   const changed = new Set(descriptive.map((change) => change.fieldId));
   if (input.status !== undefined && input.status !== task.status) changes.push("status_changed");

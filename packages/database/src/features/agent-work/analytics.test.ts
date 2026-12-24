@@ -138,7 +138,7 @@ test("admitted work links source messages; starts and final usage count once per
 });
 
 for (const model of ["acp-model", "default"]) {
-  test(`turn analytics preserve the reported model ${model} instead of the saved selection`, async () => {
+  test(`turn analytics do not substitute the saved selection for ${model}`, async () => {
     const x = await hostFixture(f);
     await f.db
       .update(userAgents)
@@ -159,9 +159,46 @@ for (const model of ["acp-model", "default"]) {
       finishTurn(tx, turn, { status: "completed" }, x.identity.deviceId, new Date()),
     );
     expect(ended.analytics).toMatchObject([
-      { event: "agent_turn_finished", properties: { model } },
-      { event: "agent_usage_recorded", properties: { model } },
+      { event: "agent_turn_finished", properties: { model: model === "default" ? null : model } },
+      { event: "agent_usage_recorded", properties: { model: model === "default" ? null : model } },
     ]);
+  });
+}
+
+for (const models of [["resolved-model"], ["main-model", "helper-model"]]) {
+  test(`finished analytics retain ${models.length} model usage rows over progress selection`, async () => {
+    const x = await hostFixture(f);
+    await x.alice.sendMessage(x.dm.id, "work");
+    const [claimed] = await x.claim();
+    const id = claimed!.turn.id;
+    const host = await hostWork(f.db, x.agent.identity);
+    await host.start(id, { attempt: 1, droppedItemIds: [] });
+    await host.progress(id, {
+      attempt: 1,
+      consumedItemIds: [],
+      usage: { model: "selected-model", contextUsed: 100, contextWindow: 1000 },
+    });
+    const modelUsage = models.map((model) => ({ model, inputTokens: 10, outputTokens: 2 }));
+    const ended = await host.finish(id, {
+      attempt: 1,
+      status: "completed",
+      outcome: null,
+      error: null,
+      attentionReason: null,
+      interruption: null,
+      consumedItemIds: [],
+      stillQueuedItemIds: [],
+      usage: { inputTokens: 10, outputTokens: 2, modelUsage },
+    });
+    const model = models.length === 1 ? models[0] : null;
+    expect(ended.analytics).toMatchObject([
+      { event: "agent_turn_finished", properties: { model } },
+      {
+        event: "agent_usage_recorded",
+        properties: { model, model_usage: modelUsage, input_tokens: 10 },
+      },
+    ]);
+    expect((await x.turnRow(id)).usage?.modelUsage).toEqual(modelUsage);
   });
 }
 

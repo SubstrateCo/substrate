@@ -88,7 +88,6 @@ const replyResult = z.object({
 
 export const messagingTools = {
   create_channel: {
-    agentOnly: true,
     title: "Create channel",
     description:
       "Create an empty channel on request. First search type conversation, match name. Your owner owns and joins it. Public by default; private restricts reading to members. Add named workspace humans via memberActorIds from list_assignees. Mention @[channel:<conversationId>]. Only if asked, post with reply, to.conversationId and topLevel.",
@@ -132,7 +131,7 @@ export const messagingTools = {
   list_conversations: {
     title: "List conversations",
     description:
-      "List accessible conversations by latest activity. Find DMs/groups by participant, discussions by record. Use activeSince for new messages and thread replies. Archived channels require state archived or all; restore with archive_record, archived false.",
+      "List accessible conversations by latest activity. Find DMs/groups by participant, discussions by record. Use activeSince for new messages and thread replies. Archived channels require state archived or all; restore with archive_records, archived false.",
     readOnly: true,
     input: z
       .object({
@@ -307,7 +306,6 @@ export const messagingTools = {
     }),
   },
   move_messages: {
-    agentOnly: true,
     targets: [
       { field: "messageIds[]", access: "message" },
       { field: "threadId", access: "message" },
@@ -352,7 +350,6 @@ export const messagingTools = {
     }),
   },
   settle_thread: {
-    agentOnly: true,
     targets: [{ field: "messageId", access: "message" }],
     title: "Settle thread",
     description:
@@ -380,7 +377,6 @@ export const messagingTools = {
       { field: "attachments[].recordId", access: "view", type: [...attachmentTypes, "file"] },
       { field: "to.recordId", access: "view", type: discussionTypes },
     ],
-    agentOnly: true,
     publishes: [
       {
         kind: "message",
@@ -402,7 +398,10 @@ export const messagingTools = {
         body: z
           .string()
           .trim()
-          .max(20000)
+          .max(
+            messagingLimits.body,
+            `Nothing was posted. Send a summary of at most ${messagingLimits.body} characters with the results and limitations. Attach the full report only if authorized for this audience.`,
+          )
           .describe(
             "Markdown. Use @[<type>:<id>] with exact tool IDs. For handoffs use @[agent:id] from read_thread.teammates (actorId), never plain @Name. Mention readers with @[person:id]. In owner DMs name others plainly. Link any readable message in this workspace with @[message:id], using its exact message ID, including standalone messages in DMs. Mentions grant no access.",
           ),
@@ -444,7 +443,6 @@ export const messagingTools = {
     output: replyResult,
   },
   edit_message: {
-    agentOnly: true,
     targets: [{ field: "messageId", access: "message" }],
     title: "Edit your message",
     description:

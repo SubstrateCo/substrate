@@ -17,7 +17,7 @@ const tool = (description: string): DiscoverableTool => ({
 
 const operations = new Map([
   ["list_projects", tool("List projects.")],
-  ["create_task", tool("Create a task in a project.")],
+  ["create_tasks", tool("Create tasks in a project.")],
   ["read_file", tool("Read a file.")],
 ]);
 
@@ -25,14 +25,44 @@ test("a term in an operation's name ranks it above a term in its description", (
   expect(searchOperations(operations, { query: "project" })).toEqual({
     items: [
       { name: "list_projects", description: "List projects." },
-      { name: "create_task", description: "Create a task in a project." },
+      { name: "create_tasks", description: "Create tasks in a project." },
     ],
     total: 2,
     truncated: false,
   });
   expect(searchOperations(operations, {}).items.map((item) => item.name)).toEqual([
-    "create_task",
+    "create_tasks",
     "list_projects",
+    "read_file",
+  ]);
+});
+
+test("search matches plurals and punctuation without losing exact name-word preference", () => {
+  const catalog = new Map([
+    ["create_category", tool("Create a category.")],
+    ["list_categories", tool("List categories before you create one.")],
+    ["update_entry", tool("Change one entry.")],
+    ["update_entries", tool("Change several entries.")],
+  ]);
+  expect(
+    searchOperations(catalog, { query: "CREATE categories" }).items.map((item) => item.name),
+  ).toEqual(["create_category", "list_categories"]);
+  expect(
+    searchOperations(catalog, { query: "update_entries" }).items.map((item) => item.name),
+  ).toEqual(["update_entries", "update_entry"]);
+  expect(
+    searchOperations(catalog, { query: "update-entry" }).items.map((item) => item.name),
+  ).toEqual(["update_entry", "update_entries"]);
+});
+
+test("whole name words outrank partial matches and partial queries still work", () => {
+  const catalog = new Map([
+    ["read_file", tool("Read a file.")],
+    ["read_profile", tool("Read a profile.")],
+  ]);
+  expect(searchOperations(catalog, { query: "prof" }).items[0]?.name).toBe("read_profile");
+  expect(searchOperations(catalog, { query: "file" }).items[0]?.name).toBe("read_file");
+  expect(searchOperations(catalog, { query: "files" }).items.map((item) => item.name)).toEqual([
     "read_file",
   ]);
 });

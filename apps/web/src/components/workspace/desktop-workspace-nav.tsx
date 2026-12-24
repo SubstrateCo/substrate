@@ -85,7 +85,7 @@ function WorkspaceAppButton({
             <span
               aria-hidden="true"
               className={cn(
-                "absolute top-2 right-2 size-2 rounded-full ring-2 ring-rail",
+                "absolute top-1.5 right-1.5 size-1.5 rounded-full ring-1 ring-rail",
                 dotTone === "warning" ? "bg-warning" : "bg-primary",
               )}
             />

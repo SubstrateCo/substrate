@@ -183,7 +183,6 @@ export function mcpAgentTools(ctx: RepositoryContext, identity: SessionIdentity,
       return result(agent.id);
     },
     async update_agent(input: McpInput<"update_agent">) {
-      if (run.kind === "interface") throw new AccessDeniedError();
       const { agentId, name, instructions } = input;
       const before =
         run.kind === "proposal" ? run.agentReview : await reviewUpdate(ctx, identity, input);

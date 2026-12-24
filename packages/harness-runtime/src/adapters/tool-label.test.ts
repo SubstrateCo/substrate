@@ -13,7 +13,7 @@ type NativeInput = { [key: string]: string | number } | string;
 const titles = new Map([
   ["list_tasks", "List tasks"],
   ["list_projects", "List projects"],
-  ["create_task", "Create task"],
+  ["create_tasks", "Create tasks"],
 ]);
 const host: HostTools = { server: "substrate", title: (name) => titles.get(name) };
 

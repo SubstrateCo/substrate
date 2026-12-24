@@ -282,7 +282,7 @@ function ThreadAside({
         title={
           <span className="flex min-w-0 items-baseline gap-2">
             Thread
-            <span className="grid min-w-0 shrink-0 grid-cols-1">
+            <span className="grid min-w-0 grid-cols-1">
               <Button variant="link" size="xs" onClick={onClose}>
                 <span className="truncate font-normal text-muted-foreground">
                   {conversationTextLabel(conversation)}

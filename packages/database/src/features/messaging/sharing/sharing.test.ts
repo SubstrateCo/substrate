@@ -13,10 +13,10 @@ import { connectOrganizations } from "../../../testing/messaging";
 import { receivesChange } from "../../../testing/realtime";
 import { rejection } from "../../../testing/rejection";
 import { createContextService } from "../../context/service";
+import { processMembershipChange } from "../../organizations/membership-events";
 import { messagingParticipants } from "../schema";
 import { createMessagingService } from "../service";
 import { messagingSharingEvents } from "../sharing.schema";
-import { clearMembershipSharing } from "./committed";
 import { createSharingService } from "./service";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -319,7 +319,7 @@ test("leaving and rejoining an organization does not restore earlier partner par
   });
   expect(await rejection(partner().listMessages(c.id))).toBeInstanceOf(AccessDeniedError);
   expect(await receivesChange(f.db, outsider, realtimeKeys.conversation(c.id))).toBe(false);
-  await clearMembershipSharing(f.db, "outsider", f.orgB);
+  await processMembershipChange(f.db, "membership.created", "outsider", f.orgB);
   const [removed] = await f.db
     .select()
     .from(messagingParticipants)
@@ -351,12 +351,14 @@ test("membership cleanup uses one transaction, collects hints and rolls back on 
       }),
     );
   const db = track(f.db);
-  expect(await rejection(clearMembershipSharing(db, "outsider", f.orgB))).toBe(failure);
+  expect(
+    await rejection(processMembershipChange(db, "membership.deleted", "outsider", f.orgB)),
+  ).toBe(failure);
   expect(count).toBe(1);
   expect(await f.db.select().from(messagingParticipants)).toEqual(before);
   count = 0;
   abort = false;
-  const committed = await clearMembershipSharing(db, "outsider", f.orgB);
+  const committed = await processMembershipChange(db, "membership.deleted", "outsider", f.orgB);
   expect(count).toBe(1);
   expect(committed.result).toBeNull();
   expect(committed.hints).toContainEqual({

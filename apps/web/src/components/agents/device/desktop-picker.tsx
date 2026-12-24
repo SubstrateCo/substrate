@@ -29,8 +29,7 @@ export function DesktopPicker({
   if (!devices.data.length)
     return (
       <FieldDescription>
-        Sign in to the Substrate desktop app to register a computer. You can assign it later under
-        “When it runs”.
+        Sign in to the Substrate desktop app to register a computer, then select it here.
       </FieldDescription>
     );
   const selected = devices.data.find((device) => device.id === value);

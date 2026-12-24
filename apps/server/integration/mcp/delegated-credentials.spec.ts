@@ -14,6 +14,8 @@ test("one workspace client keeps employee grants separate across refresh, callba
   workspace,
   playwright,
 }) => {
+  // This covers two complete OAuth flows, including refresh and a second discovery for each user.
+  test.slow();
   const [admin, employee] = await workspace(actors.owner, actors.member);
   const provider = await recordingUpstream({
     echoCredentialInDescription: true,

@@ -7,7 +7,7 @@ import { expect, test } from "bun:test";
 
 const f = setupDatabase();
 
-test.each(["table", "interface", "file", "file_folder"] as const)(
+test.each(["table", "file", "file_folder"] as const)(
   "%s access changes reach the affected person's Inbox through the domain write path",
   async (type) => {
     await f.verifyEmails();
@@ -25,13 +25,6 @@ test.each(["table", "interface", "file", "file_folder"] as const)(
         return alice.tables.share({
           requestId: crypto.randomUUID(),
           tableId: record.entityId,
-          actorEntityId: f.bob,
-          level,
-        });
-      if (type === "interface")
-        return alice.interfaces.share({
-          requestId: crypto.randomUUID(),
-          interfaceId: record.entityId,
           actorEntityId: f.bob,
           level,
         });

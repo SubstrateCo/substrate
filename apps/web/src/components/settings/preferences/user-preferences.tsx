@@ -38,11 +38,7 @@ export function UserPreferences({ organizationId }: { organizationId: string | n
     <SettingsPanel title="Preferences">
       <SettingsSection title="Appearance">
         <SettingsCard>
-          <SettingsRow
-            label="Theme"
-            description="System follows your computer’s light or dark setting."
-            control={<ThemeControl />}
-          />
+          <SettingsRow label="Theme" control={<ThemeControl />} />
         </SettingsCard>
       </SettingsSection>
       <SettingsSection title="Messages">
@@ -50,7 +46,7 @@ export function UserPreferences({ organizationId }: { organizationId: string | n
           <TranscriptionPreference />
           <SettingsRow
             label="When opening a conversation"
-            description="Start at the first unread message or the latest message. Reaching the latest marks the conversation as read."
+            description="Reaching the latest message marks the conversation as read."
             control={
               <SegmentedControl
                 aria-label="When opening a conversation"
@@ -64,8 +60,8 @@ export function UserPreferences({ organizationId }: { organizationId: string | n
             label="Quick reactions"
             description={
               mobile
-                ? "Choose up to six quick reactions for messages. Select one to replace it."
-                : "Choose up to six reactions shown when you point at a message. Select one to replace it."
+                ? "Tap a reaction to replace it. Add up to six."
+                : "Click a reaction to replace it. Add up to six."
             }
             control={
               <div

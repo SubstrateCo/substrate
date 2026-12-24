@@ -1,3 +1,4 @@
+import { clientIp, sourceIp } from "../../apps/server/src/shared/rate-limit/identity";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -37,6 +38,8 @@ beforeAll(async () => {
           host: request.headers.get("host"),
           origin: request.headers.get("origin"),
           cookie: request.headers.get("cookie"),
+          clientIp: sourceIp(request.headers, "railway"),
+          rateLimitIp: clientIp(request.headers, "railway"),
         },
         {
           status: 401,
@@ -124,6 +127,9 @@ test("auth and API requests retain origin, host, cookies, and backend failure st
       const response = await onHost(host, path, {
         origin: `https://${host}`,
         cookie: "review_session=existing",
+        "x-real-ip": "2001:db8:abcd:1234::123",
+        "x-forwarded-for": "198.51.100.1",
+        "x-substrate-client-ip": "198.51.100.2",
       });
       expect(response.status).toBe(401);
       expect(await response.json()).toEqual({
@@ -131,6 +137,8 @@ test("auth and API requests retain origin, host, cookies, and backend failure st
         host,
         origin: `https://${host}`,
         cookie: "review_session=existing",
+        clientIp: "2001:db8:abcd:1234::123",
+        rateLimitIp: "2001:db8:abcd:1234::",
       });
       expect(response.headers.get("set-cookie")).toBe(
         "review_session=token; Path=/; HttpOnly; SameSite=Lax",

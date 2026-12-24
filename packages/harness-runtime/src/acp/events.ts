@@ -6,9 +6,32 @@ import { progressSummary } from "./progress.ts";
 import type { PromptResponse } from "@agentclientprotocol/sdk/unstable";
 import { z } from "zod";
 
+const tokenCount = z.number().nonnegative().optional();
+const modelRow = z.object({
+  model: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .refine((value) => value !== "default"),
+  token_count: z.object({
+    totalTokens: tokenCount,
+    inputTokens: tokenCount,
+    outputTokens: tokenCount,
+    cachedInputTokens: tokenCount,
+    cachedWriteTokens: tokenCount,
+    cacheWriteInputTokens: tokenCount,
+    reasoningOutputTokens: tokenCount,
+  }),
+});
+const modelMetadata = z.object({
+  quota: z.object({ model_usage: z.array(z.unknown()) }),
+});
+
 export function promptResult(response: {
   stopReason: string;
   usage?: PromptResponse["usage"];
+  _meta?: unknown;
 }): AcpPromptResult {
   const result: AcpPromptResult = { stopReason: response.stopReason };
   const usage = response.usage;
@@ -21,6 +44,33 @@ export function promptResult(response: {
     if (usage.cachedReadTokens != null) result.usage.cachedInputTokens = usage.cachedReadTokens;
     if (usage.cachedWriteTokens != null) result.usage.cachedWriteTokens = usage.cachedWriteTokens;
     if (usage.thoughtTokens != null) result.usage.reasoningTokens = usage.thoughtTokens;
+  }
+  const metadata = modelMetadata.safeParse(response._meta);
+  if (metadata.success) {
+    const rows: NonNullable<Usage["modelUsage"]> = [];
+    for (const value of metadata.data.quota.model_usage) {
+      const parsed = modelRow.safeParse(value);
+      if (!parsed.success) continue;
+      const { model, token_count: counts } = parsed.data;
+      const row: (typeof rows)[number] = { model };
+      for (const key of [
+        "totalTokens",
+        "inputTokens",
+        "outputTokens",
+        "cachedInputTokens",
+      ] as const)
+        if (counts[key] !== undefined) row[key] = counts[key];
+      const writes = counts.cachedWriteTokens ?? counts.cacheWriteInputTokens;
+      if (writes !== undefined) row.cachedWriteTokens = writes;
+      if (counts.reasoningOutputTokens !== undefined)
+        row.reasoningTokens = counts.reasoningOutputTokens;
+      rows.push(row);
+    }
+    if (rows.length) {
+      result.usage ??= {};
+      result.usage.modelUsage = rows;
+      if (rows.length === 1) result.usage.model = rows[0]!.model;
+    }
   }
   return result;
 }

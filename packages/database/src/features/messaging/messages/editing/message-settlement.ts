@@ -4,8 +4,9 @@ import type { ActorType } from "@substrate/contracts/records";
 import type { RepositoryContext } from "../../../../core/repository-context";
 import type { SessionIdentity } from "../../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../../errors";
+import { applicationEvents } from "../../../events";
 import { membershipHints } from "../../../realtime/routing";
-import { completeThreadTasks, pendingThreadTasks } from "../../../tasks/discussion-completion";
+import { pendingThreadTasks } from "../../../tasks/discussion-completion";
 import { requireMessage, claimConversationChange } from "../../access";
 import { writeMembers } from "../../conversations/members";
 import { requireDiscussionPost } from "../../discussions";
@@ -86,6 +87,15 @@ export async function setMessageSettled(
       messageId: rootId,
       threadId: null,
     });
-  if (updated && change.settled) await completeThreadTasks(ctx, pending);
+  if (updated)
+    await applicationEvents.emit("thread.updated", {
+      context: ctx,
+      threadId: rootId,
+      // The guarded update only succeeds when the stored state was the opposite.
+      before: { settled: !change.settled },
+      after: { settled: change.settled },
+      changedFields: ["settled"],
+      pending,
+    });
   return { messageId: rootId, conversationId: conversation.id };
 }

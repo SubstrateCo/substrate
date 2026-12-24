@@ -12,8 +12,6 @@ export interface ToolDefinition {
   title: string;
   description: string;
   readOnly: boolean;
-  /** Needs an agent execution context, not a signed-in workspace viewer. */
-  agentOnly?: true;
   /** Repeating the same call has no further effect. Tools with requestId replay their result. */
   idempotent?: boolean;
   /** The call can overwrite or remove existing data. */
@@ -116,6 +114,11 @@ export const author = actor.extend({
     .enum(messageAuthorKinds)
     .describe("owner: your owner. member: another person. agent: an agent."),
 });
+
+/** Free text for record lists; an empty query leaves the list unfiltered. */
+export const queryInput = {
+  query: z.string().trim().max(200).optional().describe("Words to match, ignoring case."),
+};
 
 export const pageInput = {
   cursor: z.string().max(2000).optional().describe("nextCursor from the previous page."),

@@ -28,7 +28,6 @@ import type {
   AcpOutput,
 } from "./driver.ts";
 import { acpToolServer, type AcpToolServer } from "./mcp-provider.ts";
-import { quotaFailure } from "./quota.ts";
 import {
   acpRequestData,
   acpRequestResponse,
@@ -154,18 +153,14 @@ class AcpAdapter {
     return this.turnState ? "turn" : "session";
   }
 
-  private flush() {
-    this.transcript.flush();
-  }
-
   private update(update: AcpOutput) {
     if (this.closed) return;
     if (update.type === "usage") {
       // Agy sends usage at each reply boundary, including replies inside a steered turn.
-      if (this.turnState?.promptSteers) this.flush();
+      if (this.turnState?.promptSteers) this.transcript.flush();
       this.contextUsage = { contextUsed: update.used, contextWindow: update.size };
       const model = this.client.currentModel;
-      if (model) this.contextUsage.model = model;
+      if (model && model !== "default") this.contextUsage.model = model;
       this.context.emit({ type: "usage.updated", usage: this.contextUsage }, this.scope());
       return;
     }
@@ -181,7 +176,7 @@ class AcpAdapter {
   private async request<R>(request: AcpClientRequest<R>, signal: AbortSignal): Promise<R> {
     if (this.closed) return request.cancelled();
     if (!this.client.owns(request.sessionId) || !this.turnState) return request.deny();
-    this.flush();
+    this.transcript.flush();
     let requestId: string | undefined;
     try {
       const data = acpRequestData.parse(request.data);
@@ -399,7 +394,7 @@ class AcpAdapter {
           concurrency: "unbounded",
           discard: true,
         });
-      this.flush();
+      this.transcript.flush();
       if (Result.isFailure(outcome)) {
         const error = outcome.failure.cause;
         if (
@@ -441,9 +436,12 @@ class AcpAdapter {
             consumedInputIds: turn.consumed,
           };
       if (response.duplicate) return result;
-      const usage = { ...response.usage, ...this.contextUsage };
-      const model = this.client.currentModel;
-      if (model) usage.model = model;
+      const usage = { ...this.contextUsage, ...response.usage };
+      const model =
+        response.usage?.model ??
+        (response.usage?.modelUsage?.length ? undefined : this.client.currentModel);
+      if (model && model !== "default") usage.model = model;
+      else delete usage.model;
       if (Object.keys(usage).length) result.usage = usage;
       return result;
     }).pipe(Effect.scoped);
@@ -513,7 +511,7 @@ class AcpAdapter {
           ),
         );
       if (turn.consumed.includes(input.inputId)) return;
-      if (turn.promptSteers) this.flush();
+      if (turn.promptSteers) this.transcript.flush();
       turn.consumed.push(input.inputId);
       this.context.emit({ type: "input.consumed", inputId: input.inputId }, "turn");
     },
@@ -529,7 +527,7 @@ class AcpAdapter {
     this.compactCommandActive = true;
     try {
       yield* this.connection.prompt(this.client.sessionId, "/compact");
-      this.flush();
+      this.transcript.flush();
     } finally {
       this.compactCommandActive = false;
     }

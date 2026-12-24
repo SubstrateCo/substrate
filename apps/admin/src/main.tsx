@@ -8,7 +8,7 @@ import { createRoot } from "react-dom/client";
 
 import { routeTree } from "./routeTree.gen";
 import { ThemeProvider } from "@/components/theme/theme-provider";
-import "@/components/styles.css";
+import "@/styles/index.css";
 
 const queryClient = new QueryClient({
   defaultOptions: {

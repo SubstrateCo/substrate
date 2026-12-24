@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as FeatureFlagsRouteImport } from './routes/feature-flags'
+import { Route as UsersRouteImport } from './routes/users'
 import { Route as OrganizationsOrganizationIdRouteImport } from './routes/organizations/$organizationId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -23,6 +24,11 @@ const FeatureFlagsRoute = FeatureFlagsRouteImport.update({
   path: '/feature-flags',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UsersRoute = UsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OrganizationsOrganizationIdRoute =
   OrganizationsOrganizationIdRouteImport.update({
     id: '/organizations/$organizationId',
@@ -33,30 +39,40 @@ const OrganizationsOrganizationIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/feature-flags': typeof FeatureFlagsRoute
+  '/users': typeof UsersRoute
   '/organizations/$organizationId': typeof OrganizationsOrganizationIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/feature-flags': typeof FeatureFlagsRoute
+  '/users': typeof UsersRoute
   '/organizations/$organizationId': typeof OrganizationsOrganizationIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/feature-flags': typeof FeatureFlagsRoute
+  '/users': typeof UsersRoute
   '/organizations/$organizationId': typeof OrganizationsOrganizationIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/feature-flags' | '/organizations/$organizationId'
+  fullPaths:
+    '/' | '/feature-flags' | '/users' | '/organizations/$organizationId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/feature-flags' | '/organizations/$organizationId'
-  id: '__root__' | '/' | '/feature-flags' | '/organizations/$organizationId'
+  to: '/' | '/feature-flags' | '/users' | '/organizations/$organizationId'
+  id:
+    | '__root__'
+    | '/'
+    | '/feature-flags'
+    | '/users'
+    | '/organizations/$organizationId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   FeatureFlagsRoute: typeof FeatureFlagsRoute
+  UsersRoute: typeof UsersRoute
   OrganizationsOrganizationIdRoute: typeof OrganizationsOrganizationIdRoute
 }
 
@@ -76,6 +92,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FeatureFlagsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/users': {
+      id: '/users'
+      path: '/users'
+      fullPath: '/users'
+      preLoaderRoute: typeof UsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/organizations/$organizationId': {
       id: '/organizations/$organizationId'
       path: '/organizations/$organizationId'
@@ -89,6 +112,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   FeatureFlagsRoute: FeatureFlagsRoute,
+  UsersRoute: UsersRoute,
   OrganizationsOrganizationIdRoute: OrganizationsOrganizationIdRoute,
 }
 export const routeTree = rootRouteImport

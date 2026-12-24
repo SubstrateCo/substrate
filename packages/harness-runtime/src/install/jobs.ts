@@ -7,6 +7,7 @@ import type {
 
 import { compareVersions, type AgentDetection } from "../acp/detect/detect.ts";
 import { HarnessError } from "../errors.ts";
+import { readJob } from "../host/job-history.ts";
 import { runtimeLimits } from "../limits.ts";
 import { closeFailures, type Lifecycle } from "../native.ts";
 import { launch, stopProcess } from "../process/process.ts";
@@ -15,7 +16,7 @@ import { runUpdateCommand } from "./command.ts";
 import { Cause, Effect, Exit, Fiber, Scope } from "effect";
 import { randomUUID } from "node:crypto";
 
-const { outputMaxCharacters, readMaxCharacters, jobTimeoutMs } = runtimeLimits.install;
+const { outputMaxCharacters, jobTimeoutMs } = runtimeLimits.install;
 
 interface Job {
   id: string;
@@ -37,6 +38,7 @@ export interface InstallOptions {
   inspect(harness: HarnessKind): Lifecycle<AgentDetection>;
   latest?(harness: HarnessKind): Lifecycle<string | undefined>;
   onComplete?(harness: HarnessKind): void;
+  onJobChange?(job: HarnessInstallState): void;
   /** Stop read-only discovery peers before the updater replaces their executable. */
   beforeStart?(harness: HarnessKind): Lifecycle<void>;
   /** True while sessions of the harness are open: its CLI must not change under them. */
@@ -60,23 +62,24 @@ export function createInstalls(options: InstallOptions) {
   const start = options.launch ?? launch;
   const stop = options.stop ?? stopProcess;
 
-  function state(job: Job, cursor = 0): HarnessInstallState {
-    const end = job.dropped + job.output.length;
-    const from = Math.min(Math.max(cursor, job.dropped), end);
-    const output = job.output.slice(from - job.dropped, from - job.dropped + readMaxCharacters);
+  function snapshot(job: Job): HarnessInstallState {
     const result: HarnessInstallState = {
       jobId: job.id,
       harness: job.harness,
       action: job.action,
       status: job.status,
-      output,
-      cursor: from + output.length,
-      hasMore: from + output.length < end,
+      output: job.output,
+      cursor: job.dropped + job.output.length,
+      hasMore: false,
       outputTruncated: job.dropped > 0,
     };
     if (job.version) result.version = job.version;
     if (job.error) result.error = job.error;
     return result;
+  }
+
+  function state(job: Job, cursor = 0) {
+    return readJob(snapshot(job), cursor);
   }
 
   function append(job: Job, text: string) {
@@ -95,8 +98,10 @@ export function createInstalls(options: InstallOptions) {
   ) {
     if (job.status !== "running") return;
     job.status = status;
-    if (detail?.error) job.error = detail.error;
+    // Keep terminal notifications within the harnessInstallStateSchema error limit.
+    if (detail?.error) job.error = detail.error.slice(0, 2000);
     if (detail?.version) job.version = detail.version;
+    options.onJobChange?.(snapshot(job));
     options.onComplete?.(job.harness);
   }
 
@@ -178,6 +183,7 @@ export function createInstalls(options: InstallOptions) {
       dropped: 0,
     };
     jobs.set(harness, job);
+    options.onJobChange?.(snapshot(job));
     const program = execute(job, command, path, detection.cli.version, target).pipe(
       Effect.timeoutOrElse({
         duration: options.timeoutMs ?? jobTimeoutMs,

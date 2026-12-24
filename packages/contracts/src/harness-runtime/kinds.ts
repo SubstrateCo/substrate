@@ -18,6 +18,12 @@ export const managedInstructionsMarkers = {
 } as const;
 
 export type HarnessKind = keyof typeof harnessInstructionsFiles;
+export const harnessSkillFolders = {
+  claude: ".claude/skills",
+  opencode: ".opencode/skills",
+  codex: ".agents/skills",
+  antigravity: ".agents/skills",
+} as const satisfies Record<HarnessKind, string>;
 // SAFETY: these keys come directly from the nonempty harness metadata above.
 export const harnessKinds = Object.keys(harnessInstructionsFiles) as [
   HarnessKind,

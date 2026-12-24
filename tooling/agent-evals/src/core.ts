@@ -7,6 +7,8 @@ export const coreScenarios = [
   "cancel-open-tasks",
   "task-from-chat",
   "project-setup",
+  "bulk-task-updates",
+  "batch-archive-projects",
   "share-project",
   "break-down-task",
   "duplicate-task",
@@ -14,6 +16,7 @@ export const coreScenarios = [
   "wrong-app-task",
   // Contacts and disabled apps
   "lead-from-chat",
+  "create-missing-companies",
   "call-notes",
   "tasks-off-reminder",
   "contact-last-meeting",
@@ -28,15 +31,8 @@ export const coreScenarios = [
   "table-update-cells",
   "table-schema-change",
   "table-large-total",
-  // Interfaces
-  "interface-meeting-brief",
-  "interface-table-intake",
-  "interface-update",
-  "interface-vendor-spend",
   // Work across apps
-  "meeting-notes-hub",
   "review-then-act",
-  "vendor-renewals",
   "overdue-to-table",
   "prep-tasks-then-revise",
   "todo-list-is-a-task",

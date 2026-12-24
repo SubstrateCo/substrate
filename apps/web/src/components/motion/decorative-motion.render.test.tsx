@@ -5,11 +5,34 @@ import { afterEach, expect, mock, spyOn, test } from "bun:test";
 const { Tag } = await import("@/components/feedback/badges/tag");
 const { SkeletonPropertyRows } = await import("@/components/feedback/states/skeleton-text");
 const { Spinner } = await import("@/components/ui/spinner");
+const { Skeleton } = await import("@/components/ui/skeleton");
+const { MessageSkeletons } = await import("@/components/messaging/messages/message-loading");
 
 afterEach(() => {
   cleanup();
   Reflect.deleteProperty(document, "visibilityState");
   mock.restore();
+});
+
+test("history rows and a thumbnail retain all 13 placeholders but request zero pulses on blur", async () => {
+  const focus = spyOn(document, "hasFocus").mockReturnValue(true);
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+  const view = render(
+    <>
+      <MessageSkeletons count={3} />
+      <Skeleton />
+    </>,
+  );
+  const pulses = () =>
+    view.container.querySelectorAll('[data-slot="skeleton"][class*="animate-pulse"]').length;
+  expect(pulses()).toBe(13);
+  focus.mockReturnValue(false);
+  await act(async () => window.dispatchEvent(new Event("blur")));
+  expect(pulses()).toBe(0);
+  expect(view.container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(13);
+  focus.mockReturnValue(true);
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  expect(pulses()).toBe(13);
 });
 
 test("12 decorative pulses request no animation while blurred and resume without losing indicators", async () => {

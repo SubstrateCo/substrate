@@ -5,7 +5,6 @@ import {
   calendarLink,
   contactLink,
   interactionLink,
-  interfaceLink,
   messageLink,
   recordLink,
   tableLink,
@@ -53,9 +52,6 @@ test("containers still open their own app", () => {
   );
   expect(recordLink("team", { entityType: "table", entityId: "table" })).toEqual(
     tableLink("team", "table"),
-  );
-  expect(recordLink("team", { entityType: "interface", entityId: "ui" })).toEqual(
-    interfaceLink("team", "ui"),
   );
 });
 

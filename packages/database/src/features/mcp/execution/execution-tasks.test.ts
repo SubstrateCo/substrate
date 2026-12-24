@@ -21,21 +21,20 @@ test("bulk task updates preserve omitted fields and replay without repeating wri
   const input: WorkspaceApiRequest["input"] = {
     requestId: crypto.randomUUID(),
     updates: [
-      { taskId: first.id, changes: { dueDate: "2026-12-11" } },
-      { taskId: second.id, changes: { status: "completed", assigneeActorId: "owner" } },
+      { recordId: first.id, changes: { dueDate: "2026-12-11" } },
+      { recordId: second.id, changes: { status: "completed", assigneeActorId: "owner" } },
     ],
   };
   const result = await call("update_tasks", input);
-  expect(result.tasks).toMatchObject([
+  expect(result.records.map(({ detail }) => detail)).toMatchObject([
     { id: first.id, title: "First", priority: "high", dueDate: "2026-12-11" },
     { id: second.id, status: "completed", assignee: { id: f.alice } },
   ]);
   const activity = async () => (await call("list_activity", { recordId: first.id })).items;
   const before = await activity();
-  await call("update_task", {
+  await call("update_tasks", {
     requestId: crypto.randomUUID(),
-    taskId: second.id,
-    changes: { status: "in_progress" },
+    updates: [{ recordId: second.id, changes: { status: "in_progress" } }],
   });
   expect(await call("update_tasks", input)).toEqual(result);
   expect(await activity()).toEqual(before);
@@ -46,7 +45,7 @@ test("bulk task updates preserve omitted fields and replay without repeating wri
     await rejection(
       call("update_tasks", {
         ...input,
-        updates: [{ taskId: first.id, changes: { status: "completed" } }],
+        updates: [{ recordId: first.id, changes: { status: "completed" } }],
       }),
     ),
   ).toBeInstanceOf(ConflictError);
@@ -66,8 +65,8 @@ test("bulk task updates roll back earlier writes and activity when a later task 
       call("update_tasks", {
         requestId: crypto.randomUUID(),
         updates: [
-          { taskId: first.id, changes: { status: "completed" } },
-          { taskId: hidden.entityId, changes: { status: "completed" } },
+          { recordId: first.id, changes: { status: "completed" } },
+          { recordId: hidden.entityId, changes: { status: "completed" } },
         ],
       }),
     ),
@@ -86,11 +85,11 @@ test("bulk task updates apply subtree moves and return the final state of each t
   const result = await call("update_tasks", {
     requestId: crypto.randomUUID(),
     updates: [
-      { taskId: child.id, changes: { status: "completed" } },
-      { taskId: parent.id, changes: { projectId: destination.entityId } },
+      { recordId: child.id, changes: { status: "completed" } },
+      { recordId: parent.id, changes: { projectId: destination.entityId } },
     ],
   });
-  expect(result.tasks).toMatchObject([
+  expect(result.records.map(({ detail }) => detail)).toMatchObject([
     {
       id: child.id,
       status: "completed",
@@ -105,9 +104,9 @@ test("bulk task updates roll back a move when a later task is archived", async (
   const { call, createTask, project } = await fixture();
   const first = await createTask({ title: "First" });
   const archived = await createTask({ title: "Archived" });
-  await call("archive_record", {
+  await call("archive_records", {
     requestId: crypto.randomUUID(),
-    recordId: archived.id,
+    recordIds: [archived.id],
     archived: true,
   });
   const destination = await f.forActor(f.alice).projects.create({ name: "Destination" });
@@ -116,8 +115,8 @@ test("bulk task updates roll back a move when a later task is archived", async (
       call("update_tasks", {
         requestId: crypto.randomUUID(),
         updates: [
-          { taskId: first.id, changes: { projectId: destination.entityId } },
-          { taskId: archived.id, changes: { status: "completed" } },
+          { recordId: first.id, changes: { projectId: destination.entityId } },
+          { recordId: archived.id, changes: { status: "completed" } },
         ],
       }),
     ),
@@ -146,8 +145,8 @@ test("a bulk update replay checks access to every task", async () => {
   const input = {
     requestId: crypto.randomUUID(),
     updates: [
-      { taskId: first.id, changes: { status: "completed" } },
-      { taskId: task.entityId, changes: { status: "completed" } },
+      { recordId: first.id, changes: { status: "completed" } },
+      { recordId: task.entityId, changes: { status: "completed" } },
     ],
   };
   await call("update_tasks", input);
@@ -174,21 +173,21 @@ test("task tools use the owner's access, attribute writes and keep the source me
   const message = await human.sendMessage(channel.id, "Please follow up");
   const input = {
     requestId: crypto.randomUUID(),
-    projectId: project.entityId,
-    title: "Follow up",
-    sourceMessageId: message.id,
+    records: [{ projectId: project.entityId, title: "Follow up", sourceMessageId: message.id }],
   };
-  const created = await call("create_task", input);
+  const created = (await call("create_tasks", input)).records[0]!.detail;
   expect(created.source).toEqual({
     type: "message",
     id: message.id,
     conversationId: channel.id,
     threadId: null,
   });
-  expect(await call("create_task", input)).toEqual(created);
-  expect(await rejection(call("create_task", { ...input, title: "Different" }))).toBeInstanceOf(
-    ConflictError,
-  );
+  expect((await call("create_tasks", input)).records[0]!.detail).toEqual(created);
+  expect(
+    await rejection(
+      call("create_tasks", { ...input, records: [{ ...input.records[0], title: "Different" }] }),
+    ),
+  ).toBeInstanceOf(ConflictError);
   const events = await f.db
     .select()
     .from(entityActivity)
@@ -212,11 +211,12 @@ test("task tools use the owner's access, attribute writes and keep the source me
     id: posted.messageId,
     author: { id: actor.entityId },
   });
-  const updated = await call("update_task", {
-    requestId: crypto.randomUUID(),
-    taskId: created.id,
-    changes: { status: "completed" },
-  });
+  const updated = (
+    await call("update_tasks", {
+      requestId: crypto.randomUUID(),
+      updates: [{ recordId: created.id, changes: { status: "completed" } }],
+    })
+  ).records[0]!.detail;
   expect(updated).toMatchObject({
     status: "completed",
     discussionConversationId: conversationId,
@@ -265,7 +265,7 @@ test("task tools use the owner's access, attribute writes and keep the source me
   await f
     .forActor(f.bob)
     .permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice });
-  expect(await rejection(call("create_task", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(call("create_tasks", input))).toBeInstanceOf(AccessDeniedError);
 });
 
 test("a task created from a thread reply links to a message that read_thread can open", async () => {
@@ -374,10 +374,9 @@ test("list_tasks reaches every match while the agent completes the tasks it has 
     );
     for (const item of page.items) {
       seen.push(item.id);
-      await call("update_task", {
+      await call("update_tasks", {
         requestId: crypto.randomUUID(),
-        taskId: item.id,
-        changes: { status: "completed" },
+        updates: [{ recordId: item.id, changes: { status: "completed" } }],
       });
     }
     cursor = page.nextCursor;
@@ -394,7 +393,11 @@ test("list_tasks without a project finds the owner's overdue tasks in every acti
     projectId: string,
     title: string,
     fields: { assigneeActorId: string; dueDate: string; status?: string },
-  ) => call("create_task", { requestId: crypto.randomUUID(), projectId, title, ...fields });
+  ) =>
+    call("create_tasks", {
+      requestId: crypto.randomUUID(),
+      records: [{ projectId, title, ...fields }],
+    }).then(({ records }) => records[0]!.detail);
   const late = await task(project.entityId, "Late", {
     assigneeActorId: "owner",
     dueDate: "2026-01-05",

@@ -35,5 +35,5 @@ test("coverage separates model results, repeats, missing scenarios and unsupport
   expect(report).toContain("| Workspace search & messaging | sol | 0 / 1 | 1 / 8 |");
   expect(report).toContain("| Calendar | terra | Not measured | 0 / 5 |");
   expect(report).toContain("| Web research & browser tools | terra | Not measured | 0 / 1 |");
-  expect(report).toContain("not rendered Electron UI");
+  expect(report).toContain("browser diagnostics are not measured");
 });

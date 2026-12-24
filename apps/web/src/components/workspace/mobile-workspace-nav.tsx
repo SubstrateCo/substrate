@@ -60,7 +60,7 @@ function Destination({
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "absolute -top-0.5 -right-1 size-2 rounded-full ring-2 ring-rail",
+                    "absolute -top-0.5 -right-1 size-1.5 rounded-full ring-1 ring-rail",
                     badge.dotTone === "warning" ? "bg-warning" : "bg-primary",
                   )}
                 />
@@ -112,6 +112,16 @@ export function MobileWorkspaceNav({
   const primary = ["messages", "agents", "tasks"].flatMap((id) =>
     apps.filter((app) => app.id === id),
   );
+  const appDestination = (app: (typeof apps)[number], onSelect?: () => void) => (
+    <Destination
+      key={app.id}
+      app={app}
+      label={app.id === "messages" ? "Chat" : app.label}
+      badge={badges[app.id]}
+      search={searchFor(app.to)}
+      onSelect={onSelect}
+    />
+  );
   const openSearch = () => {
     openingSearch.current = true;
     setOpen(false);
@@ -138,15 +148,7 @@ export function MobileWorkspaceNav({
       aria-label="Apps"
       className="z-20 flex shrink-0 items-center border-t bg-rail pb-safe-0 text-rail-foreground"
     >
-      {primary.map((app) => (
-        <Destination
-          key={app.id}
-          app={app}
-          label={app.id === "messages" ? "Chat" : app.label}
-          badge={badges[app.id]}
-          search={searchFor(app.to)}
-        />
-      ))}
+      {primary.map((app) => appDestination(app))}
 
       <Destination
         app={notificationsApp}
@@ -227,16 +229,7 @@ export function MobileWorkspaceNav({
               >
                 {searchButton()}
 
-                {apps.map((app) => (
-                  <Destination
-                    key={app.id}
-                    app={app}
-                    label={app.id === "messages" ? "Chat" : app.label}
-                    badge={badges[app.id]}
-                    search={searchFor(app.to)}
-                    onSelect={() => setOpen(false)}
-                  />
-                ))}
+                {apps.map((app) => appDestination(app, () => setOpen(false)))}
                 <Destination
                   app={contactsApp}
                   search={searchFor(contactsApp.to)}

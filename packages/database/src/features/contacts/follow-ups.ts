@@ -9,7 +9,7 @@ import { entityLinks } from "../../core/links/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { ValidationError } from "../../errors";
-import { recordActivity } from "../activity/activity";
+import { applicationEvents } from "../events";
 import { taskHeader, taskHeaderOn } from "../tasks/record";
 import { taskRepository } from "../tasks/repository";
 import { tasks } from "../tasks/tasks.schema";
@@ -51,10 +51,10 @@ export async function createFollowUp(
     const task = await taskRepository(ctx).create(input);
     await recordRequest(ctx, "contact_follow_up", input.requestId, task.entityId);
     await recordCreatedFrom(ctx, task.entityId, input.entityId);
-    await recordActivity(ctx, {
-      entityId: input.entityId,
-      action: "follow_up_created",
-      relatedEntityId: task.entityId,
+    await applicationEvents.emit("follow_up.created", {
+      context: ctx,
+      sourceId: input.entityId,
+      taskId: task.entityId,
     });
     return task;
   });

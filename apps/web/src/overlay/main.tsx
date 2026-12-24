@@ -6,7 +6,7 @@ import { ScreenNotificationHost } from "@/components/screen-notifications/screen
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { screenNotificationsBridge } from "@/lib/desktop/bridges";
-import "../styles.css";
+import "../styles/index.css";
 
 // In development, `?demo=1` shows sample cards in a plain browser. Production builds replace
 // `import.meta.env.DEV` with false, so this branch and the demo module drop out of the bundle.

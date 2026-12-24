@@ -54,6 +54,7 @@
         "apps/server/src/shared/{service-result,committed,content-disposition}.ts",
         "apps/server/src/shared/scope/{workspace,types}.ts",
         "apps/server/src/shared/origin/check.ts",
+        "apps/server/src/shared/security/events.ts",
         "apps/server/src/shared/export/types.ts"
       ]
     },
@@ -75,6 +76,7 @@
       "files": [
         "apps/server/src/shared/scope/scope.ts",
         "apps/server/src/shared/origin/origin.ts",
+        "apps/server/src/shared/security/request.ts",
         "apps/server/src/shared/rate-limit/http.ts"
       ]
     },
@@ -307,6 +309,26 @@
       "fix": "Normal operations need requireAccess or readable. Only features/resources may claim organization cleanup; it grants no content access"
     },
     {
+      "id": "P6",
+      "tag": "bypass",
+      "layer": "database",
+      "allowTypeOnly": true,
+      "forbidImports": [
+        "/(?:^|/)agent-work/(?:admission/admission|queue/items|subscriptions/(?:creation|events/(?:activity-match|message-match|match)))(?:\\.ts)?$/"
+      ],
+      "message": "feature bypasses the application event bus ({match})",
+      "fix": "Use recordActivity or recordActivities for records and the messaging service for messages. Agent work owns matching and admission"
+    },
+    {
+      "id": "P7",
+      "tag": "bypass",
+      "layer": "database",
+      "allowTypeOnly": true,
+      "forbidImports": ["/(?:^|/)inbox/subscription-items(?:\\.ts)?$/"],
+      "message": "feature bypasses subscription visibility and deduplication ({match})",
+      "fix": "Deliver external subscription events only from the shared matcher"
+    },
+    {
       "id": "C1",
       "tag": "upward",
       "layer": "contracts",
@@ -385,6 +407,16 @@
     }
   ],
   "exceptions": [
+    {
+      "rule": "P6",
+      "files": ["packages/database/src/features/agent-work/**"],
+      "reason": "Agent work owns subscription creation, event matching and admission."
+    },
+    {
+      "rule": "P7",
+      "files": ["packages/database/src/features/agent-work/subscriptions/events/match.ts"],
+      "reason": "Only the shared matcher dispatches eligible subscription events to the external inbox."
+    },
     {
       "rule": "P5",
       "files": ["packages/database/src/features/resources/repository.ts"],

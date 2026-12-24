@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { toneBorder, toneFill } from "./tag-styles";
-import { useDecorativeMotion } from "@/components/motion/use-decorative-motion";
+import { useDecorativeMotion } from "@/components/ui/use-decorative-motion";
 import { cva } from "class-variance-authority";
 import { cn } from "cn";
 

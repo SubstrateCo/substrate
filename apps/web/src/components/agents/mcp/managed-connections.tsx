@@ -3,12 +3,14 @@ import type { ManagedConnection } from "@substrate/contracts/mcp-connections";
 import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 
 import { CatalogRow } from "../catalog/catalog-row";
 import { ConnectionBadge } from "./connection-badge";
 import { managedConnectionStatus, useCatalogLogos } from "./connection-labels";
 import { ManagedMcpSetupDialog } from "./managed-mcp-setup-dialog";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
@@ -28,6 +30,7 @@ import {
 } from "@/components/ui/dialog";
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import {
   managedCatalogEntries,
   managedCatalogPreset,
@@ -35,7 +38,7 @@ import {
 } from "@/lib/agents/mcp/managed-presets";
 import { resourceState } from "@/lib/resource-state";
 import { managedMcpOptions, useManagedMcpMutations } from "@/queries/agents/managed-mcp";
-import { ChevronRight, KeyRound, LogOut, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, KeyRound, LogOut, Plus, Store, Trash2 } from "lucide-react";
 import { z } from "zod";
 
 const rotateSecretSchema = z.object({ name: z.string().min(1, "Enter a secret.") });
@@ -91,8 +94,15 @@ function ManagedCatalogDialog({
   );
 }
 
-export function ManagedMcpConnections({ tier }: { tier: "workspace" | "personal" }) {
+export function ManagedMcpConnections({
+  tier,
+  mobileActions,
+}: {
+  tier: "workspace" | "personal";
+  mobileActions?: HTMLDivElement | null;
+}) {
   const { userId, organizationId } = useWorkspaceScope();
+  const desktop = useMinWidth("md");
   const logos = useCatalogLogos();
   const list = useQuery(managedMcpOptions(userId, organizationId));
   const mutations = useManagedMcpMutations(userId, organizationId);
@@ -105,25 +115,34 @@ export function ManagedMcpConnections({ tier }: { tier: "workspace" | "personal"
   };
   const accessError = mutations.remove.error ?? mutations.disconnect.error;
   const connections = list.data?.connections.filter((connection) => connection.tier === tier);
+  const actions =
+    canCreate &&
+    (desktop ? (
+      <>
+        <Button size="sm" variant="outline" onClick={() => setDialog({ kind: "setup" })}>
+          Add custom
+        </Button>
+        <Button size="sm" onClick={() => setDialog({ kind: "catalog" })}>
+          <Plus />
+          Browse catalog
+        </Button>
+      </>
+    ) : (
+      <>
+        <IconAction label="Add custom" onClick={() => setDialog({ kind: "setup" })}>
+          <Plus aria-hidden="true" />
+        </IconAction>
+        <IconAction label="Browse catalog" onClick={() => setDialog({ kind: "catalog" })}>
+          <Store aria-hidden="true" />
+        </IconAction>
+      </>
+    ));
 
   return (
     <>
+      {!desktop && mobileActions && createPortal(actions, mobileActions)}
       <PageSection>
-        <PageToolbar
-          actions={
-            canCreate && (
-              <>
-                <Button size="sm" variant="outline" onClick={() => setDialog({ kind: "setup" })}>
-                  Add custom
-                </Button>
-                <Button size="sm" onClick={() => setDialog({ kind: "catalog" })}>
-                  <Plus />
-                  Browse catalog
-                </Button>
-              </>
-            )
-          }
-        >
+        <PageToolbar actions={desktop || !mobileActions ? actions : undefined}>
           <p className="min-w-40 flex-1 text-sm text-muted-foreground">
             {tier === "personal"
               ? "Only your agents can use these connections."

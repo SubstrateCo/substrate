@@ -106,6 +106,10 @@ export default {
       entry: ["src/**/*.test.ts"],
       project: ["src/**/*.ts"],
     },
+    "packages/events": {
+      entry: ["src/**/*.tear.ts"],
+      project: productionSources("src/**/*.ts"),
+    },
     "packages/harness-runtime": {
       entry: ["src/**/*.tear.ts"],
       project: productionSources("src/**/*.ts"),

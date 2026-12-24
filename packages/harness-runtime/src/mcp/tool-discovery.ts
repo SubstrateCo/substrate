@@ -35,11 +35,14 @@ export function toolDiscovery<Binding>(provider: ToolProvider<Binding>, names: r
     throw new Error("Discovery names conflict with direct tools.");
   publicTools.set(config.search, searchTool);
   publicTools.set(config.execute, executeTool);
-  return { operations, publicTools, search: config.search, execute: config.execute };
-}
-
-export function discoverTools(operations: ReadonlyMap<string, ToolDescriptor>, input: JsonObject) {
-  return searchOperations(operations, input);
+  const catalog = config.catalog?.([...operations.keys()]);
+  return {
+    operations,
+    publicTools,
+    search: config.search,
+    execute: config.execute,
+    discover: (input: JsonObject) => searchOperations(operations, input, undefined, catalog),
+  };
 }
 
 export function selectedOperation(

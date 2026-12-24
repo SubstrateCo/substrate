@@ -211,7 +211,7 @@ test("DM avatars show live presence in the sidebar and header on desktop and mob
       }
       await expect(header.getByRole("img", { name: "Away", exact: true }).locator("svg")).toHaveCSS(
         "width",
-        viewport.name === "mobile-web" ? "6px" : "8px",
+        "8px",
       );
       if (viewport.name === "desktop")
         await expect(row.getByRole("img", { name: "Away", exact: true })).toBeVisible();

@@ -39,6 +39,7 @@ export const agentWorkspace = {
     and(
       eq(user.id, scope.userId),
       eq(user.emailVerified, true),
+      sql`${user.banned} IS NOT TRUE`,
       eq(member.organizationId, scope.organizationId),
       activeActorCondition(),
       isNull(entities.deletedAt),
@@ -102,6 +103,7 @@ function humanWorkspaces(
       and(
         eq(user.id, userId),
         eq(user.emailVerified, true),
+        sql`${user.banned} IS NOT TRUE`,
         organizationId === undefined ? undefined : eq(member.organizationId, organizationId),
       ),
     );

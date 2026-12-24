@@ -23,7 +23,7 @@ import {
 import { collaborationLive, liveDelegation } from "../../agent-work/admission/collaboration";
 import {
   turnCollaborationBudgetAvailable,
-  turnToolBudgetAvailable,
+  turnToolBudget,
 } from "../../agent-work/admission/goal-budget";
 import { currentTaskScope } from "../../agent-work/admission/task-scope";
 import { sourceFacts } from "../../agent-work/owner/activity-context";
@@ -193,7 +193,7 @@ export const resolveAgentCallEffect = Effect.fn("resolveAgentCallEffect")(functi
         homeDeviceId: userAgents.homeDeviceId,
         callerDeviceId: desktopDevices.id,
         enabledApps: options.apps ? enabledOptionalApps : sql<null>`NULL`,
-        toolBudgetAvailable: turnToolBudgetAvailable(),
+        toolBudget: turnToolBudget(),
         collaborationBudgetAvailable: turnCollaborationBudgetAvailable(),
       })
       .from(user)
@@ -252,7 +252,7 @@ export const resolveAgentCallEffect = Effect.fn("resolveAgentCallEffect")(functi
       actorEntityId: workspace.actor.entityId,
     },
     enabledApps: row.enabledApps,
-    toolBudgetAvailable: row.toolBudgetAvailable,
+    toolBudget: row.toolBudget,
     collaborationBudgetAvailable: row.collaborationBudgetAvailable,
     live: () => liveTurnOf(row, context),
   };

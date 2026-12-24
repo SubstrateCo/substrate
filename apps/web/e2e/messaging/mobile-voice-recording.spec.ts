@@ -50,6 +50,46 @@ test("PWA recording preserves its mounted draft on Cancel and Stop never sends t
   await expect(page.getByRole("article")).toHaveCount(0);
 });
 
+test("hiding the PWA releases the screen lock and keeps captured audio unsent", async ({
+  actors,
+  client,
+}) => {
+  const channel = await conversation(actors.sender);
+  const sender = await client(actors.sender);
+  const { page } = sender;
+  await syntheticMicrophone(page);
+  await standalonePwa(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "wakeLock", {
+      value: {
+        async request(type: string) {
+          document.documentElement.dataset.lock = type;
+          return {
+            async release() {
+              delete document.documentElement.dataset.lock;
+            },
+          };
+        },
+      },
+    });
+  });
+  await visit(sender, channel.id);
+  const zone = page.getByRole("region", { name: "Message attachments", exact: true });
+  await zone.getByRole("button", { name: "Record voice note" }).click();
+  await page.waitForFunction(() => window.voiceChunkReady);
+  await expect(page.locator("html")).toHaveAttribute("data-lock", "screen");
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Reflect.deleteProperty(document, "hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page.locator("html")).not.toHaveAttribute("data-lock");
+  await expect(page.getByText("Recording stopped early. Check the audio before sending.")).toBeVisible();
+  await expect(zone.getByText("Ready to attach", { exact: true })).toBeVisible();
+  await expect(page.getByRole("article")).toHaveCount(0);
+});
+
 test("PWA Send waits for its audio upload and publishes the caption and audio exactly once", async ({
   actors,
   client,

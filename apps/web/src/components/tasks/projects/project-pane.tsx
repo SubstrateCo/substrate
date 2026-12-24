@@ -148,12 +148,14 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                       <DropdownMenuTrigger asChild>
                         <Pressable variant="segment" focus="inset">
                           <span className="flex h-8 items-center gap-1">
-                            <span className="truncate">{detail.project.name}</span>
-                            {tab !== "tasks" && (
-                              <span className="shrink-0 text-sm font-normal text-muted-foreground">
-                                / {projectTabs.find((item) => item.value === tab)?.label}
-                              </span>
-                            )}
+                            <span className="flex min-w-0 items-baseline gap-1">
+                              <span className="truncate">{detail.project.name}</span>
+                              {tab !== "tasks" && (
+                                <span className="shrink-0 text-sm font-normal text-muted-foreground">
+                                  / {projectTabs.find((item) => item.value === tab)?.label}
+                                </span>
+                              )}
+                            </span>
                             <ChevronDown
                               aria-hidden="true"
                               className="size-4 shrink-0 text-muted-foreground"
@@ -182,16 +184,6 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                       />
                     </DropdownMenuContent>
                   </DropdownMenu>
-                }
-                description={
-                  detail.project.description && (
-                    <span
-                      className="line-clamp-2 wrap-break-word whitespace-pre-wrap"
-                      title={detail.project.description}
-                    >
-                      {detail.project.description}
-                    </span>
-                  )
                 }
                 actions={
                   <div

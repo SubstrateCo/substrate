@@ -3,6 +3,22 @@ import type { OxlintConfig } from "oxlint";
 
 const ownedTables: OwnedInsertsOptions = {
   tables: {
+    agentSubscriptions: {
+      files: ["packages/database/src/features/agent-work/subscriptions/creation.ts"],
+      use: "`createSubscription()` or the automatic follow and responsibility helpers",
+    },
+    agentWorkItems: {
+      files: ["packages/database/src/features/agent-work/queue/items.ts"],
+      use: "`admit()` in features/agent-work/admission/admission.ts after matching application events",
+    },
+    messagingMessages: {
+      files: [
+        "packages/database/src/features/messaging/messages/messages.ts",
+        // System call notices do not represent authored messages.
+        "packages/database/src/features/meetings/repository.ts",
+      ],
+      use: "the messaging service, which emits `message.created`",
+    },
     inbox: {
       files: ["packages/client-storage/src/agent-work/enqueue.ts"],
       use: "`enqueue()` in packages/client-storage/src/agent-work/enqueue.ts, which takes the lane from the trigger registry",

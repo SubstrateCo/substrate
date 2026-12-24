@@ -16,6 +16,7 @@ import { promptResult } from "../events.ts";
 import { quotaSnapshot } from "../quota.ts";
 import { permissionRequest } from "../requests/permission-request.ts";
 import { native, requestError, unsupportedVersion } from "../requests/request-errors.ts";
+import { sessionOperations } from "../session-operations.ts";
 import { antigravityChildSessionId } from "./antigravity-children.ts";
 import { antigravityForwardedChildV1, childUpdateV1, configOptionsV1, updateV1 } from "./events.ts";
 import {
@@ -129,7 +130,7 @@ class Sessions extends DriverSessions<SessionUpdate> {
 
   update(sessionId: string, update: SessionUpdate) {
     if (update.sessionUpdate === "subagent_update") {
-      const root = this.associations.associate(sessionId, update.sessionId);
+      const root = this.associate(sessionId, update.sessionId, update);
       if (root) {
         let active: boolean | undefined;
         const state = update.state?.state;
@@ -257,20 +258,7 @@ function connectionV1(
         }));
         return { sessionId, configOptions: configOptionsV1(resumed.configOptions) };
       }),
-    closeSession: (sessionId, signal) =>
-      call(async () => {
-        sessions.drop(sessionId, new HarnessError("disconnected", "The ACP session closed."));
-        await agent.request("session/close", { sessionId }, bounded(signal));
-      }),
-    setSessionTitle: (sessionId, title, signal) =>
-      call(async () => {
-        await agent.request("session/set_title", { sessionId, title }, bounded(signal));
-      }),
-    deleteSession: (sessionId, signal) =>
-      call(async () => {
-        sessions.drop(sessionId, new HarnessError("disconnected", "The ACP session was deleted."));
-        await agent.request("session/delete", { sessionId }, bounded(signal));
-      }),
+    ...sessionOperations(agent, sessions, call),
     sessionOptions: (cwd, signal) =>
       call(async () => {
         const options = await agent.request("session/options", { cwd }, bounded(signal));

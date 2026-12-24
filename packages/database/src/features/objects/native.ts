@@ -6,7 +6,6 @@ import { companyObject, contactObject } from "../../core/contacts/objects";
 import type { ObjectDefinition } from "../../core/objects";
 import { calendarEventObject, calendarObject } from "../calendar/objects";
 import { fileObject } from "../files/objects";
-import { interfaceObject } from "../interfaces/object";
 import { projectObject } from "../projects/object";
 import { taskObject } from "../tasks/object";
 
@@ -20,7 +19,6 @@ const nativeDefinitions = {
   contact_interaction: (organizationId: string) => interactionObject(organizationId, "provider"),
   calendar: calendarObject,
   calendar_event: calendarEventObject,
-  interface: interfaceObject,
   file: (organizationId: string) => fileObject(organizationId, "file"),
   file_folder: (organizationId: string) => fileObject(organizationId, "file_folder"),
 } satisfies Record<string, (organizationId: string) => ObjectDefinition>;

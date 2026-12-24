@@ -3,7 +3,7 @@ import { pushSubscriptionInput } from "@substrate/contracts/notifications/push";
 import { applicationServerKey, pushState, type PushState } from "./support";
 import { compatibility } from "@/api/compatibility/client";
 import { deletePushSubscription, savePushSubscription } from "@/api/notifications/push";
-import { isAppleMobile } from "@/lib/browser/platform";
+import { getClientEnvironment } from "@/lib/browser/client-environment";
 
 const compatibilityBlocked = () => compatibility.getSnapshot().status === "incompatible";
 
@@ -26,13 +26,14 @@ const permission = () => ("Notification" in window ? Notification.permission : n
 export async function readPushState(userId: string, publicKey: string | null): Promise<PushState> {
   const manager = await pushManager();
   const subscription = await manager?.getSubscription();
+  const environment = getClientEnvironment();
   return pushState({
     configured: publicKey !== null,
     serviceWorker: (await registration()) !== null,
     pushManager: manager !== null,
     permission: permission(),
-    appleMobile: isAppleMobile(navigator),
-    standalone: matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches,
+    appleMobile: environment.appleMobile,
+    standalone: environment.displayMode !== "browser",
     subscribed: Boolean(subscription) && localStorage.getItem(ownerKey) === userId,
   });
 }

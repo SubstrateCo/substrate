@@ -3,9 +3,8 @@ import {
   liveTurnStatuses,
   sessionKeys,
 } from "@substrate/contracts/agent-work";
-import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { commit, effectsFor } from "../../../core/effects";
+import { commit } from "../../../core/effects";
 import type { Database, DatabaseExecutor } from "../../../core/executor";
 import { AccessDeniedError } from "../../../errors";
 import { setItemStatusEffect } from "../queue/items";
@@ -15,6 +14,7 @@ import { agentWorkItems } from "../queue/work-items.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { runWorkflow, step, failWork } from "../workflow";
 import { conversationPairKey, visibleConversationPairs } from "./access";
+import { changed, insertSubscription } from "./creation";
 import type { SubscriptionRow } from "./subscriptions";
 import { agentSubscriptions } from "./subscriptions.schema";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, notExists, or, sql } from "drizzle-orm";
@@ -22,14 +22,6 @@ import { DateTime, Effect } from "effect";
 
 export const unexpiredSubscription = (now = new Date()) =>
   or(isNull(agentSubscriptions.expiresAt), gt(agentSubscriptions.expiresAt, now));
-
-function changed(db: DatabaseExecutor, row: SubscriptionRow) {
-  effectsFor(db).hint({
-    audience: realtimeKeys.user(row.ownerUserId),
-    domain: "agent-work",
-    workOrganizationId: row.organizationId,
-  });
-}
 
 const dropQueued = Effect.fn("dropQueued")(function* (
   db: DatabaseExecutor,
@@ -154,30 +146,24 @@ export const ensureThreadFollowEffect = Effect.fn("ensureThreadFollowEffect")(fu
       { length: automaticThreadFollow.perAgent },
       (_, index) => index + 1,
     ).find((value) => !occupied.has(value))!;
-    const [created] = yield* step(() =>
-      db
-        .insert(agentSubscriptions)
-        .values({
-          ...agent,
+    const created = yield* step(() =>
+      insertSubscription(
+        db,
+        { ...agent, kind: "harness" },
+        {
           scope: "conversation",
           scopeConversationId: conversationId,
           scopeThreadId: threadId,
-          groups: ["comments"],
-          status: "active",
           createdBy: "owner",
           automaticSlot: slot,
           expiresAt,
           instructions: automaticThreadFollow.instructions,
-          destinationConversationId: conversationId,
-          destinationThreadId: threadId,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .onConflictDoNothing()
-        .returning(),
+        },
+        { conversationId, threadId },
+        now,
+      ),
     );
     if (!created) continue;
-    changed(db, created);
     return created;
   }
 });

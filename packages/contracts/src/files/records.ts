@@ -7,7 +7,6 @@ const common = {
   context: true,
   search: true,
   managed: false,
-  interfaceLink: true,
   archive: false,
   discuss: false,
   attach: false,

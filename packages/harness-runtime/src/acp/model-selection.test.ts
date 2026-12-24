@@ -64,6 +64,98 @@ function fixture(
 }
 
 for (const version of [1, 2] as const) {
+  for (const selection of ["default", "small"]) {
+    test(`v${version} reports actual usage instead of the ${selection} selection`, async () => {
+      const option = {
+        name: "Model",
+        category: "model",
+        type: "select" as const,
+        currentValue: selection,
+        options: [{ value: selection, name: selection }],
+      };
+      const f = fixture(version, true, {
+        configOptions: [{ ...option, id: "model-choice" }],
+        v2: { configOptions: [{ ...option, configId: "model-choice" }] },
+        defaultTurn: [{ usage: { used: 100, size: 1000 } }],
+        promptMeta: {
+          quota: {
+            model_usage: [
+              { model: "resolved-model", token_count: { inputTokens: 10, outputTokens: 2 } },
+            ],
+          },
+        },
+      });
+      const adapter = await f.connect("");
+      try {
+        const result = await adapter.turn(
+          { inputIds: ["input"], text: "go" },
+          { mode: "interactive" },
+        );
+        expect(result.usage).toEqual({
+          model: "resolved-model",
+          modelUsage: [{ model: "resolved-model", inputTokens: 10, outputTokens: 2 }],
+          contextUsed: 100,
+          contextWindow: 1000,
+        });
+      } finally {
+        await adapter.disconnect();
+      }
+    });
+  }
+
+  test(`v${version} preserves multiple models without falling back to the selection`, async () => {
+    const f = fixture(version, true, {
+      promptMeta: {
+        quota: {
+          model_usage: [
+            { model: "main", token_count: { totalTokens: 20 } },
+            { model: "helper", token_count: { totalTokens: 5 } },
+          ],
+        },
+      },
+    });
+    const adapter = await f.connect("small");
+    try {
+      const result = await adapter.turn(
+        { inputIds: ["input"], text: "go" },
+        { mode: "interactive" },
+      );
+      expect(result.usage).toEqual({
+        modelUsage: [
+          { model: "main", totalTokens: 20 },
+          { model: "helper", totalTokens: 5 },
+        ],
+      });
+    } finally {
+      await adapter.disconnect();
+    }
+  });
+
+  test(`v${version} leaves an unresolved default unknown`, async () => {
+    const option = {
+      name: "Model",
+      category: "model",
+      type: "select" as const,
+      currentValue: "default",
+      options: [{ value: "default", name: "Default" }],
+    };
+    const f = fixture(version, true, {
+      configOptions: [{ ...option, id: "model-choice" }],
+      v2: { configOptions: [{ ...option, configId: "model-choice" }] },
+      defaultTurn: [{ usage: { used: 100, size: 1000 } }],
+    });
+    const adapter = await f.connect("");
+    try {
+      const result = await adapter.turn(
+        { inputIds: ["input"], text: "go" },
+        { mode: "interactive" },
+      );
+      expect(result.usage).toEqual({ contextUsed: 100, contextWindow: 1000 });
+    } finally {
+      await adapter.disconnect();
+    }
+  });
+
   test(`v${version} omits initial configuration when the advertised default matches`, async () => {
     const f = fixture(version, true);
     const adapter = await f.connect("small");

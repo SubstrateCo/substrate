@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-import { useDecorativeMotion } from "@/components/motion/use-decorative-motion";
+import { useDecorativeMotion } from "@/components/ui/use-decorative-motion";
 import { cn } from "cn";
 
 export function SkeletonText({

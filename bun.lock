@@ -58,7 +58,7 @@
     },
     "apps/desktop": {
       "name": "@substrate/desktop",
-      "version": "0.1.91",
+      "version": "0.1.96",
       "dependencies": {
         "@better-auth/core": "1.7.30",
         "@better-auth/electron": "catalog:auth",
@@ -112,7 +112,6 @@
         "micromark-extension-gfm": "^3.0.0",
         "nodemailer": "^10.3.1",
         "posthog-node": "^6.8.4",
-        "psychoscript": "0.6.0",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
         "react-email": "^6.11.16",
@@ -136,7 +135,6 @@
         "@better-auth/electron": "catalog:auth",
         "@dnd-kit/core": "^6.3.1",
         "@fontsource-variable/geist": "^5.3.0",
-        "@json-render/react": "0.23.2",
         "@plantuml/core": "^1.2026.10",
         "@substrate/agent-avatars": "workspace:*",
         "@substrate/contracts": "workspace:*",
@@ -165,7 +163,6 @@
         "lucide-react": "^1.69.0",
         "mermaid": "^11.15.0",
         "partytracks": "0.0.56",
-        "psychoscript": "0.6.0",
         "radix-ui": "^1.8.1",
         "react": "^19.3.1",
         "react-day-picker": "^10.0.2",
@@ -259,6 +256,7 @@
       "dependencies": {
         "@substrate/agent-avatars": "workspace:*",
         "@substrate/contracts": "workspace:*",
+        "@substrate/events": "workspace:*",
         "croner": "^11",
         "drizzle-orm": "catalog:database",
         "effect": "^4.2.1",
@@ -269,6 +267,9 @@
       "devDependencies": {
         "drizzle-kit": "catalog:database",
       },
+    },
+    "packages/events": {
+      "name": "@substrate/events",
     },
     "packages/harness-runtime": {
       "name": "@substrate/harness-runtime",
@@ -299,7 +300,6 @@
     "tooling/agent-evals": {
       "name": "@substrate/agent-evals",
       "dependencies": {
-        "@json-render/core": "0.23.2",
         "@substrate/agent-host": "workspace:*",
         "@substrate/client-storage": "workspace:*",
         "@substrate/contracts": "workspace:*",
@@ -307,7 +307,6 @@
         "@substrate/harness-runtime": "workspace:*",
         "drizzle-orm": "catalog:database",
         "postgres": "^4.0.0",
-        "psychoscript": "0.6.0",
         "sharp": "^0.34.5",
         "zod": "catalog:",
       },
@@ -907,10 +906,6 @@
 
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
-    "@json-render/core": ["@json-render/core@0.23.2", "", { "dependencies": { "zod": "^4.3.6" } }, "sha512-2BRXjS2uWLLmlPnlw9kvtCYJFSmnYqBhUyqf6dx7MheKhedGoz80rf4s0XTdGDVue2MLwnFqpcamcEnHi1HLeQ=="],
-
-    "@json-render/react": ["@json-render/react@0.23.2", "", { "dependencies": { "@json-render/core": "0.23.2" }, "peerDependencies": { "react": "^19.2.3" } }, "sha512-DzHB+UekHk5acxjFU2+qleFhCncOmYLEZXXQT6D3hlE0PsJ/kKEb2be0WfwqFJ0ypDC0DQmnKp3/pQDlW64oAQ=="],
-
     "@keyv/bigmap": ["@keyv/bigmap@1.3.1", "", { "dependencies": { "hashery": "^1.4.0", "hookified": "^1.15.0" }, "peerDependencies": { "keyv": "^5.6.0" } }, "sha512-WbzE9sdmQtKy8vrNPa9BRnwZh5UF4s1KTmSK0KUVLo3eff5BlQNNWDnFOouNpKfPKDnms9xynJjsMYjMaT/aFQ=="],
 
     "@keyv/serialize": ["@keyv/serialize@1.1.1", "", {}, "sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA=="],
@@ -1433,6 +1428,8 @@
 
     "@substrate/desktop": ["@substrate/desktop@workspace:apps/desktop"],
 
+    "@substrate/events": ["@substrate/events@workspace:packages/events"],
+
     "@substrate/harness-runtime": ["@substrate/harness-runtime@workspace:packages/harness-runtime"],
 
     "@substrate/realtime-client": ["@substrate/realtime-client@workspace:packages/realtime-client"],
@@ -1769,7 +1766,7 @@
 
     "accepts": ["accepts@2.0.0", "", { "dependencies": { "mime-types": "^3.0.0", "negotiator": "^1.0.0" } }, "sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng=="],
 
-    "acorn": ["acorn@8.16.0", "", { "bin": { "acorn": "bin/acorn" } }, "sha512-UVJyE9MttOsBQIDKw1skb9nAwQuR5wuGD3+82K6JgJlm/Y+KI92oNsMNGZCYdDsVtRHSak0pcV5Dno5+4jh9sw=="],
+    "acorn": ["acorn@8.19.0", "", { "bin": { "acorn": "bin/acorn" } }, "sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw=="],
 
     "acorn-jsx": ["acorn-jsx@5.3.2", "", { "peerDependencies": { "acorn": "^6.0.0 || ^7.0.0 || ^8.0.0" } }, "sha512-rq9s+JNhf0IChjtDXxllJ7g41oZk5SlXtp0LHwyA5cejwn7vKmKp4pPri6YEePv2PU65sAsegbXtIinmDFDXgQ=="],
 
@@ -3013,8 +3010,6 @@
 
     "proxy-agent-negotiate": ["proxy-agent-negotiate@1.1.0", "", { "peerDependencies": { "kerberos": "^2.0.0" }, "optionalPeers": ["kerberos"] }, "sha512-N8IBcM3UgCVzz2L2Lqv8DVntDnnC8/hiV4nEDUPkqq72TPUgYWjQc+bdZlBPZK9LzPAvOY//gAt0S0DApoOXWQ=="],
 
-    "psychoscript": ["psychoscript@0.6.0", "", { "dependencies": { "acorn": "8.16.0" }, "peerDependencies": { "effect": "^4.1.0" }, "optionalPeers": ["effect"] }, "sha512-yla1x6GoaIcRIILWQwneCCr1GOJw0dBajGkgdTRXrl7VppHHTolwwPhKwIcqsmog0uRwwKVBTJuS4uLWLCLgeQ=="],
-
     "pump": ["pump@3.0.4", "", { "dependencies": { "end-of-stream": "^1.1.0", "once": "^1.3.1" } }, "sha512-VS7sjc6KR7e1ukRFhQSY5LM2uBWAUPiOPa/A3mkKmiMwSmRFUITt0xuj+/lesgnCv+dPIEYlkzrcyXgquIHMcA=="],
 
     "punycode": ["punycode@2.3.1", "", {}, "sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg=="],
@@ -3791,8 +3786,6 @@
 
     "eslint/ajv": ["ajv@6.15.0", "", { "dependencies": { "fast-deep-equal": "^3.1.1", "fast-json-stable-stringify": "^2.0.0", "json-schema-traverse": "^0.4.1", "uri-js": "^4.2.2" } }, "sha512-fgFx7Hfoq60ytK2c7DhnF8jIvzYgOMxfugjLOSMHjLIPgenqa7S7oaagATUq99mV6IYvN2tRmC0wnTYX6iPbMw=="],
 
-    "espree/acorn": ["acorn@8.19.0", "", { "bin": { "acorn": "bin/acorn" } }, "sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw=="],
-
     "express/content-type": ["content-type@2.1.0", "", {}, "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag=="],
 
     "express/cookie": ["cookie@0.7.2", "", {}, "sha512-yki5XnKuf750l50uGTllt6kKILY4nQ1eNIQatoXEByZ5dWgnKqbnqmTrBE5B4N7lrMJKQ2ytWMiTO2o0v6Ew/w=="],
@@ -3908,8 +3901,6 @@
     "tempy/is-stream": ["is-stream@2.0.1", "", {}, "sha512-hFoiJiTl63nn+kstHGBtewWSKnQLpyb155KHheA1l39uvtO9nWIop1p3udqPcUd/xbF1VLMO4n7OI6p7RbngDg=="],
 
     "tempy/type-fest": ["type-fest@0.16.0", "", {}, "sha512-eaBzG6MxNzEn9kiwvtre90cXaNLkmadMWa1zQMs3XORCXNbsH/OewwbxC5ia9dCxIxnTAsSxXJaa/p5y8DlvJg=="],
-
-    "terser/acorn": ["acorn@8.19.0", "", { "bin": { "acorn": "bin/acorn" } }, "sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw=="],
 
     "terser/commander": ["commander@2.20.3", "", {}, "sha512-GpVkmM8vF2vQUkj2LvZmD35JxeJOLCwJ9cUkugyk2nuhbv3+mJvpLYYt+0+USMxE+oj+ey/lJEnhZw75x/OMcQ=="],
 

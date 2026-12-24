@@ -21,6 +21,8 @@ import {
   PageToolbar,
 } from "@/components/layout/page-layout";
 import { IntentLink } from "@/components/links/intent-link";
+import { RecordSidebarGroups } from "@/components/record-sidebar/record-sidebar-groups";
+import { useRecordGroupDialog } from "@/components/record-sidebar/use-record-group-dialog";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -56,6 +58,7 @@ export function ProjectSidebar({
 }) {
   const { organizationId } = useWorkspaceScope();
   const mobile = !useMinWidth("md");
+  const groupDialog = useRecordGroupDialog();
   const [search, setSearch] = useState("");
   const query = mobile ? search.trim().toLocaleLowerCase() : "";
   const matches = (project: Project) => project.name.toLocaleLowerCase().includes(query);
@@ -69,7 +72,7 @@ export function ProjectSidebar({
   if (query) emptyTitle = "No matching projects";
   else if (archivedProjects.length) emptyTitle = "No active projects";
   return (
-    <PageSidebar aria-label="Projects" mobileSurface="surface">
+    <PageSidebar aria-label="Projects">
       <PageSidebarHeader
         title="Projects"
         desktopOnly
@@ -93,88 +96,86 @@ export function ProjectSidebar({
           variant="pane"
           search={{ label: "Search projects", value: search, onChange: setSearch }}
           actions={
-            <IconAction
-              label="New project"
-              ref={mobile ? createButtonRef : undefined}
-              onClick={onCreate}
-            >
-              <Plus aria-hidden="true" />
-            </IconAction>
+            <>
+              {mobile && groupDialog.mobileAction}
+              <IconAction
+                label="New project"
+                ref={mobile ? createButtonRef : undefined}
+                onClick={onCreate}
+              >
+                <Plus aria-hidden="true" />
+              </IconAction>
+            </>
           }
         />
       </div>
-      {phase.status === "error" ? (
-        <div className="p-4 md:hidden">
-          <ErrorState title="Couldn’t load projects" onRetry={onRetry} />
-        </div>
-      ) : (
-        <PageSidebarContent
-          variant={phase.status === "empty" && !visibleArchived.length ? "empty" : "list"}
-        >
-          <ListBody
-            phase={phase}
-            loading={
-              <div role="status" aria-label="Loading projects" className="flex flex-col gap-0.5">
-                {[96, 128, 80].map((width) => (
-                  <div
-                    key={width}
-                    aria-hidden="true"
-                    className={cn(
-                      buttonVariants({ variant: "sidebar" }),
-                      "pointer-events-none max-w-full min-w-0 shrink-0 justify-start md:w-full",
-                    )}
-                  >
-                    <div className="size-4 shrink-0">
-                      <Skeleton />
-                    </div>
-                    <span className="truncate">
-                      <SkeletonText width={width} />
-                    </span>
+      <PageSidebarContent>
+        <ListBody
+          phase={phase}
+          loading={
+            <div role="status" aria-label="Loading projects" className="flex flex-col gap-0.5">
+              {[96, 128, 80].map((width) => (
+                <div
+                  key={width}
+                  aria-hidden="true"
+                  className={cn(
+                    buttonVariants({ variant: "sidebar" }),
+                    "pointer-events-none max-w-full min-w-0 shrink-0 justify-start md:w-full",
+                  )}
+                >
+                  <div className="size-4 shrink-0">
+                    <Skeleton />
                   </div>
-                ))}
-              </div>
-            }
-            error={null}
-            empty={
-              query && visibleArchived.length ? null : (
-                <div className="flex flex-1 items-center justify-center px-2">
-                  <ContentNotice
-                    variant="inline"
-                    title={emptyTitle}
-                  />
+                  <span className="truncate">
+                    <SkeletonText width={width} />
+                  </span>
                 </div>
-              )
-            }
-          >
-            {(rows) => (
-              <div className="flex flex-col gap-0.5">
-                {rows.map((project) => (
-                  <ProjectNavItem
-                    key={project.entityId}
-                    organizationId={organizationId}
-                    project={project}
-                    selected={selectedId === project.entityId}
-                    onClick={() => onSelect(project.entityId)}
-                    link={projectLink(project.entityId)}
-                  />
-                ))}
+              ))}
+            </div>
+          }
+          error={<ErrorState variant="inline" title="Couldn’t load projects" onRetry={onRetry} />}
+          empty={
+            query && visibleArchived.length ? null : (
+              <div className="flex flex-1 items-center justify-center px-2">
+                <ContentNotice variant="inline" title={emptyTitle} />
               </div>
-            )}
-          </ListBody>
-          {visibleArchived.length > 0 && (
-            <ArchivedProjects
-              organizationId={organizationId}
-              projects={visibleArchived}
-              selectedId={selectedId}
-              onSelect={onSelect}
-              onRestore={restore.restore}
-              restoringId={restore.pendingId}
-              projectLink={projectLink}
-              searching={!!query}
-            />
-          )}
-        </PageSidebarContent>
-      )}
+            )
+          }
+        >
+          {() => null}
+        </ListBody>
+        <RecordSidebarGroups
+          dialog={groupDialog}
+          entityType="project"
+          selectedId={selectedId}
+          onSelect={onSelect}
+          search={query}
+          items={projects.map((project) => ({
+            id: project.entityId,
+            name: project.name,
+            icon: <ProjectIcon image={project.image} />,
+            link: projectLink(project.entityId),
+            intent: {
+              organizationId,
+              kind: "project" as const,
+              id: project.entityId,
+              enabled: selectedId !== project.entityId && !!project.level,
+            },
+          }))}
+        />
+        {visibleArchived.length > 0 && (
+          <ArchivedProjects
+            organizationId={organizationId}
+            projects={visibleArchived}
+            selectedId={selectedId}
+            onSelect={onSelect}
+            onRestore={restore.restore}
+            restoringId={restore.pendingId}
+            projectLink={projectLink}
+            searching={!!query}
+          />
+        )}
+      </PageSidebarContent>
     </PageSidebar>
   );
 }
@@ -304,7 +305,7 @@ function ProjectNavItem({
           <span className="flex w-full min-w-0 items-center gap-[inherit]">
             <ProjectIcon image={project.image} />
             <span className="min-w-0 flex-1 truncate">{project.name}</span>
-            {mobile && <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />}
+            <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground md:hidden" />
           </span>
         </IntentLink>
       </Button>

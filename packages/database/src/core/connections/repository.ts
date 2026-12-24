@@ -150,7 +150,10 @@ export function connectionRepository(db: DatabaseExecutor, scope: SessionIdentit
       if (!row) throw new AccessDeniedError();
       const [changed] = await db
         .update(organizationConnections)
-        .set({ disconnectedAt: new Date(), version: sql`${organizationConnections.version} + 1` })
+        .set({
+          disconnectedAt: sql`clock_timestamp()`,
+          version: sql`${organizationConnections.version} + 1`,
+        })
         .where(
           and(
             eq(organizationConnections.id, id),

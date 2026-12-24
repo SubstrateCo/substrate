@@ -21,7 +21,7 @@ export const nativeSessions = sqliteTable(
      * resumes only in the folder it started in. Null: the agent's own folder.
      */
     workspace: text("workspace"),
-    rotation: text("rotation").$type<EpochRotationReason>(),
+    rotation: text("rotation").$type<EpochRotationReason | "retry">(),
     /**
      * When the newest thread message the current epoch has seen was created, as an ISO
      * timestamp. A thread turn adds only newer messages. Null: the epoch has seen none.

@@ -50,7 +50,6 @@ export function InstructionsField({
   const invalid = !field.state.meta.isValid;
   const startupText = rules && harness
     ? startupInstructions({
-        harness,
         name: name.trim() || "Your agent’s name",
         id: agentId ?? "Assigned when saved",
         organizationId,

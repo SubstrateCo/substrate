@@ -6,10 +6,10 @@ import { taskLinkRelations } from "../../tasks/links.ts";
 import { calendarTools, calendarEventDetail } from "./calendar.ts";
 import { companyDetail, contactDetail } from "./customer-results.ts";
 import { fileRefsOmittedByOlderServers } from "./files.ts";
-import { interfaceRecordDetail } from "./interfaces.ts";
 import { linkedRecordDetail } from "./links.ts";
 import { channelRecordDetail } from "./messaging.ts";
 import { recordMetadata } from "./object-metadata.ts";
+import { recordBatch } from "./record-batch.ts";
 import { actorType, id, jsonRecord, level, page, requestId, timestamp } from "./shared.ts";
 import { tableRecordDetail, tableRowDetail } from "./tables.ts";
 import { taskResult, projectResult } from "./tasks.ts";
@@ -25,7 +25,6 @@ const recordDetails = {
   contact_interaction: jsonRecord,
   table: tableRecordDetail,
   table_row: tableRowDetail,
-  interface: interfaceRecordDetail,
   calendar_event: calendarEventDetail,
   file: libraryRecord,
   file_folder: libraryRecord,
@@ -81,6 +80,10 @@ const linkTargets = [
 export const archivableTypes = recordTypesWith("archive", true);
 export const deletableTypes = recordTypesWith("delete", true);
 export const shareableTypes = recordTypesWith("share", true);
+const recordIds = recordBatch(id).refine(
+  (ids) => new Set(ids).size === ids.length,
+  "Supply each record ID only once.",
+);
 
 export const recordTools = {
   request_access: {
@@ -89,7 +92,6 @@ export const recordTools = {
       "Ask a resource's owners to give your human owner access in this workspace. Agents inherit their owner's access. Supply a known record ID, the needed level (view by default), and a short reason. For a child record, this requests access to its sharing container. Owners approve or deny in Inbox Focus; your owner receives the result in Inbox Updates. No access is granted by this call. One pending request per person and container; repeating it does not send another notification. Works for shareable records, not conversations or personal integrations. Do not guess IDs or poll for approval.",
     readOnly: false,
     idempotent: true,
-    agentOnly: true,
     // Requests must work without read access. The result contains no private record metadata.
     targets: [],
     input: z.strictObject({
@@ -118,7 +120,6 @@ export const recordTools = {
       record("contact_interaction", recordDetails.contact_interaction),
       record("table", recordDetails.table),
       record("table_row", recordDetails.table_row),
-      record("interface", recordDetails.interface),
       record("calendar_event", recordDetails.calendar_event),
       record("calendar", calendarTools.list_calendars.output.shape.items.element),
       record("file", libraryRecord),
@@ -178,19 +179,19 @@ export const recordTools = {
     input: linkInput,
     output: z.object({ linked: z.boolean() }),
   },
-  archive_record: {
-    targets: [{ field: "recordId", access: "edit", type: archivableTypes }],
-    title: "Archive or restore a record",
-    description: `Archive a record, or restore it with archived false. Works for ${archivableTypes.join(", ")}. An archived record keeps its history but takes no new links. An archived task, and an archived project with all its tasks, are read-only. Archived channels block new messages, calls and agent turns; existing calls and agent turns can finish. Projects and channels need owner access; the others need edit access.`,
+  archive_records: {
+    targets: [{ field: "recordIds[]", access: "edit", type: archivableTypes }],
+    title: "Archive or restore records",
+    description: `Archive one or more records, or restore them with archived false. Works for ${archivableTypes.join(", ")}; types may be mixed. The whole batch succeeds or nothing changes. An archived record keeps its history but takes no new links. An archived task, and an archived project with all its tasks, are read-only. Archived channels block new messages, calls and agent turns; existing calls and agent turns can finish. Projects and channels need owner access; the others need edit access.`,
     readOnly: false,
     idempotent: true,
     destructive: true,
     input: z.strictObject({
       requestId,
-      recordId: id,
+      recordIds,
       archived: z.boolean().describe("true archives the record; false restores it."),
     }),
-    output: z.object({ recordId: id, type: z.enum(archivableTypes), archived: z.boolean() }),
+    output: z.object({ recordIds: z.array(id), archived: z.boolean() }),
   },
   delete_records: {
     targets: [{ field: "recordIds[]", access: "view", type: deletableTypes }],
@@ -202,11 +203,7 @@ export const recordTools = {
     input: z.strictObject({
       requestId,
       recordType: z.enum(deletableTypes),
-      recordIds: z
-        .array(id)
-        .min(1)
-        .max(100)
-        .refine((ids) => new Set(ids).size === ids.length, "Supply each record ID only once."),
+      recordIds,
     }),
     output: z.object({
       deleted: z.literal(true),
@@ -220,7 +217,6 @@ export const recordTools = {
     description: `Give a person view, comment, edit or owner access to a record, change their level, or remove their direct access with level null. Works for ${shareableTypes.join(", ")}; everyone in the workspace already reads contacts and companies. Share only with people, never with agents: agents use their owner's access. Find a person's actor ID with list_assignees. Removing access keeps the last owner, and a person assigned to a task keeps access to its project until reassigned. Needs owner access.`,
     readOnly: false,
     idempotent: true,
-    agentOnly: true,
     input: z.strictObject({
       requestId,
       recordId: id,

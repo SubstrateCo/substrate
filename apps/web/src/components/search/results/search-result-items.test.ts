@@ -3,13 +3,7 @@ import type { ContextSearchKind } from "@substrate/contracts/context/input";
 import type { EntityType } from "@substrate/contracts/records";
 
 import { searchResultItems } from "./search-items";
-import {
-  interfaceLink,
-  messageLink,
-  tableLink,
-  workLink,
-  type RecordLink,
-} from "@/lib/navigation/record-links";
+import { messageLink, tableLink, workLink, type RecordLink } from "@/lib/navigation/record-links";
 import { expect, test } from "bun:test";
 
 const hits = [
@@ -21,7 +15,6 @@ const hits = [
   { id: "leads", kind: "table" },
   { id: "lead", kind: "table_row", location: "leads" },
   { id: "review", kind: "calendar_event", location: "work" },
-  { id: "board", kind: "interface" },
 ] satisfies { id: string; kind: ContextSearchKind; location?: string; conversationId?: string }[];
 const enabled = (...apps: AppId[]) => ({
   entityEnabled: (type: EntityType) =>
@@ -34,7 +27,7 @@ test("results hide records whose app is off", () => {
   expect(kinds()).toEqual(["acme", "maya", "reply"]);
   expect(kinds("tasks")).toEqual(["task", "project", "acme", "maya", "reply"]);
   expect(kinds("tables")).toEqual(["acme", "maya", "reply", "leads", "lead"]);
-  expect(kinds("calendar", "interfaces")).toEqual(["acme", "maya", "reply", "review", "board"]);
+  expect(kinds("calendar")).toEqual(["acme", "maya", "reply", "review"]);
 });
 
 function destination(link: RecordLink) {
@@ -48,7 +41,7 @@ const overlay = (record: string): ReturnType<typeof destination> => ({
 });
 
 test("work records open in the overlay while containers and messages open in their app", () => {
-  const all = enabled("tasks", "tables", "calendar", "interfaces");
+  const all = enabled("tasks", "tables", "calendar");
   expect(searchResultItems(hits, "team", all).map((i) => destination(i.link))).toEqual([
     overlay("task"),
     workLink("team", "project"),
@@ -58,7 +51,6 @@ test("work records open in the overlay while containers and messages open in the
     tableLink("team", "leads"),
     overlay("lead"),
     overlay("review"),
-    interfaceLink("team", "board"),
   ]);
 });
 

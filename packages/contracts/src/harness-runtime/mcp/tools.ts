@@ -1,3 +1,4 @@
+import type { DiscoveryCatalog } from "./discovery.ts";
 import { z } from "zod";
 
 const jsonValue = z.json();
@@ -127,7 +128,12 @@ export interface ToolProvider<Binding = unknown> {
   /** The server as one agent's sessions see it. Without it, every session gets `server`. */
   serverFor?(scope: ToolServerScope): ToolServerIdentity;
   /** Optional compact discovery surface. Names and direct operations belong to the host. */
-  readonly discovery?: { search: string; execute: string; direct: readonly string[] };
+  readonly discovery?: {
+    search: string;
+    execute: string;
+    direct: readonly string[];
+    catalog?(names: readonly string[]): DiscoveryCatalog;
+  };
   /** Result fields that say whether a list page has more. Offload summaries name them. */
   readonly pagingFields: readonly string[];
   /** False for external effects that lack the host's durable replay guarantees. */

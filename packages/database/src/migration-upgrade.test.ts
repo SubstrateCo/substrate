@@ -62,6 +62,64 @@ test("0010 databases upgrade to the record platform without losing data or store
     const subscription = crypto.randomUUID();
     const typeWatch = crypto.randomUUID();
     const taskVariant = crypto.randomUUID();
+    const writeActions = {
+      createCompany: "return substrate.create_company(input)",
+      updateCompany: "return substrate.update_company(input)",
+      createContact: "return substrate.create_contact(input)",
+      updateContact: "return substrate.update_contact(input)",
+      createInteraction: "return substrate.create_interaction(input)",
+      updateInteraction: "return substrate.update_interaction(input)",
+      createProject: "return substrate.create_project(input)",
+      updateProject: "return substrate.update_project(input)",
+      createTask:
+        "return substrate . create_task({ ...input, title: ['Nested', 'task'].join(' ') })",
+      updateTask: "return substrate.update_task(input)",
+      updateTasks: "return substrate.update_tasks(input)",
+      archive: "return substrate.archive_record(input)",
+      listTables: "return substrate.list_tables(input)",
+      listTablesDefault: "return substrate.list_tables()",
+      queryRows: "return substrate.query_table_rows(input)",
+      responsible: "return substrate.list_responsible_records(input)",
+      contacts: "return substrate.list_contacts(input)",
+      companies: "return substrate.list_companies(input)",
+      interactions: "return substrate.list_interactions(input)",
+    };
+    const writeDefinition = {
+      ...definition,
+      scripts: { load: "return substrate.create_project(input)", actions: writeActions },
+    };
+    const untouchedLoad = [
+      'const text = "substrate.create_task(input)";',
+      "const single = 'substrate.update_contact(input)';",
+      "const template = `keep ${substrate.create_task(input)}`;",
+      "const pattern = /substrate.create_task(input)/;",
+      "const escaped = /[\\/]substrate.update_task(input)/;",
+      "// substrate.create_company(input)",
+      "/* substrate.update_company(input) */",
+      'const queryText = "substrate.list_tables(input) substrate.list_contacts(input)";',
+      "// substrate.list_interactions(input)",
+      "other.substrate.create_task(input);",
+      "other . substrate . create_task(input);",
+      "mysubstrate.create_task(input);",
+      "$substrate.create_task(input);",
+      "substrate.create_tasks(input);",
+      "substrate.update_projects(input);",
+      "substrate.archive_records(input);",
+      'substrate["create_task"](input);',
+      "const alias = substrate.create_task;",
+      "return {};",
+    ].join("\n");
+    const untouchedDefinition = {
+      ...definition,
+      spec: {
+        ...definition.spec,
+        elements: {
+          heading: { type: "Heading", props: { text: "substrate.create_task(input)" } },
+        },
+      },
+      scripts: { load: untouchedLoad, actions: { keep: untouchedLoad } },
+    };
+    const writePages: string[] = [];
     // 0031 requires each agent's organization, which deployments fill in by hand after 0030.
     await upgrade(
       {
@@ -138,6 +196,32 @@ test("0010 databases upgrade to the record platform without losing data or store
           await sql`INSERT INTO object_variant_records
             (organization_id, object_key, scope_id, entity_id, variant_id, revision)
             VALUES (${s.org}, 'task', ${s.project}, ${s.task}, ${taskVariant}, 1)`;
+        },
+      },
+      {
+        after: "0096_remove_crm",
+        run: async () => {
+          for (const [name, body] of [
+            ["Batch writes", writeDefinition],
+            ["Write tool text", untouchedDefinition],
+            ["Historical writes", untouchedDefinition],
+          ] as const) {
+            const id = crypto.randomUUID();
+            await sql`INSERT INTO entities
+              (entity_id, organization_id, entity_type, access_entity_id, title, updated_at)
+              VALUES (${id}, ${s.org}, 'interface', ${id}, ${name}, ${s.date})`;
+            await sql`INSERT INTO interfaces (entity_id, organization_id, current_version)
+              VALUES (${id}, ${s.org}, ${name === "Historical writes" ? 2 : 1})`;
+            if (name === "Historical writes")
+              await sql`INSERT INTO interface_versions
+                (organization_id, interface_entity_id, version, definition, actor_entity_id)
+                VALUES (${s.org}, ${id}, 1, ${sql.json(writeDefinition)}, ${s.alice})`;
+            await sql`INSERT INTO interface_versions
+              (organization_id, interface_entity_id, version, definition, actor_entity_id)
+              VALUES (${s.org}, ${id}, ${name === "Historical writes" ? 2 : 1},
+                ${sql.json(body)}, ${s.alice})`;
+            writePages.push(id);
+          }
         },
       },
     );
@@ -444,7 +528,111 @@ test("0010 databases upgrade to the record platform without losing data or store
     ]).toEqual([
       { load: "return substrate.create_crm_account(input)" },
       { load: "return substrate.create_company(input)" },
+      {
+        load: "return (({ requestId, ...record }) => substrate.create_companies({ requestId, records: [record] }).then(result => result.records[0].detail))(input)",
+      },
     ]);
+
+    const writeVersions =
+      await sql`SELECT version, definition, actor_entity_id FROM interface_versions
+      WHERE interface_entity_id = ${writePages[0]!} ORDER BY version`;
+    expect(writeVersions).toHaveLength(2);
+    expect(writeVersions[0]).toMatchObject({
+      version: 1,
+      definition: writeDefinition,
+      actor_entity_id: s.alice,
+    });
+    expect(writeVersions[1]).toMatchObject({
+      version: 2,
+      actor_entity_id: s.alice,
+      definition: { spec: definition.spec },
+    });
+    expect(writeVersions[1]!.definition.scripts.load).toBe(
+      "return (({ requestId, ...record }) => substrate.create_projects({ requestId, records: [record] }).then(result => result.records[0].detail))(input)",
+    );
+    expect([
+      ...(await sql`SELECT current_version FROM interfaces WHERE entity_id = ${writePages[0]!}`),
+    ]).toEqual([{ current_version: 2 }]);
+
+    const migratedActions = writeVersions[1]!.definition.scripts.actions;
+    for (const [action, tool] of [
+      ["createCompany", "create_companies"],
+      ["createContact", "create_contacts"],
+      ["createInteraction", "create_interactions"],
+      ["createProject", "create_projects"],
+    ] as const) {
+      expect(migratedActions[action]).toBe(
+        `return (({ requestId, ...record }) => substrate.${tool}({ requestId, records: [record] }).then(result => result.records[0].detail))(input)`,
+      );
+    }
+    expect(migratedActions.createTask).toBe(
+      "return (({ requestId, ...record }) => substrate.create_tasks({ requestId, records: [record] }).then(result => result.records[0].detail))({ ...input, title: ['Nested', 'task'].join(' ') })",
+    );
+    for (const [action, tool] of [
+      ["updateCompany", "update_companies"],
+      ["updateContact", "update_contacts"],
+      ["updateInteraction", "update_interactions"],
+    ] as const) {
+      expect(migratedActions[action]).toBe(
+        `return (({ requestId, entityId, ...changes }) => substrate.${tool}({ requestId, updates: [{ recordId: entityId, changes }] }).then(result => result.records[0].detail))(input)`,
+      );
+    }
+    for (const [action, tool, field] of [
+      ["updateProject", "update_projects", "projectId"],
+      ["updateTask", "update_tasks", "taskId"],
+    ] as const) {
+      expect(migratedActions[action]).toBe(
+        `return (({ requestId, ${field}, changes }) => substrate.${tool}({ requestId, updates: [{ recordId: ${field}, changes }] }).then(result => result.records[0].detail))(input)`,
+      );
+    }
+    expect(migratedActions.updateTasks).toBe(
+      "return (({ requestId, updates }) => substrate.update_tasks({ requestId, updates: updates.map(({ taskId, changes }) => ({ recordId: taskId, changes })) }).then(result => ({ tasks: result.records.map(record => record.detail) })))(input)",
+    );
+    expect(migratedActions.archive).toBe(
+      "return (({ requestId, recordId, archived }) => substrate.get_record({ recordId }).then(record => substrate.archive_records({ requestId, recordIds: [recordId], archived }).then(result => ({ recordId, type: record.type, archived: result.archived }))))(input)",
+    );
+    expect(migratedActions.listTables).toBe(
+      "return ((input = {}) => substrate.list_tables(input).then(result => ({ tables: result.items })))(input)",
+    );
+    expect(migratedActions.listTablesDefault).toBe(
+      "return ((input = {}) => substrate.list_tables(input).then(result => ({ tables: result.items })))()",
+    );
+    expect(migratedActions.queryRows).toBe(
+      "return ((input) => substrate.query_table_rows(input).then(({ items, ...page }) => ({ rows: items, ...page })))(input)",
+    );
+    expect(migratedActions.responsible).toBe(
+      "return (({ after, ...input } = {}) => substrate.list_responsible_records({ ...input, cursor: after }))(input)",
+    );
+    for (const [action, tool] of [
+      ["contacts", "list_contacts"],
+      ["companies", "list_companies"],
+    ] as const)
+      expect(migratedActions[action]).toBe(
+        `return (({ search, ...input } = {}) => substrate.${tool}({ ...input, query: search }))(input)`,
+      );
+    expect(migratedActions.interactions).toBe(
+      "return (({ entityId, search, ...input } = {}) => substrate.list_interactions({ ...input, recordId: entityId, query: search }))(input)",
+    );
+    for (const [index, currentVersion] of [
+      [1, 1],
+      [2, 2],
+    ] as const) {
+      expect([
+        ...(await sql`SELECT current_version, updated_at FROM interfaces
+          JOIN entities USING (organization_id, entity_id) WHERE entity_id = ${writePages[index]!}`),
+      ]).toEqual([{ current_version: currentVersion, updated_at: new Date(s.date) }]);
+      expect([
+        ...(await sql`SELECT version, definition FROM interface_versions
+          WHERE interface_entity_id = ${writePages[index]!} ORDER BY version`),
+      ]).toEqual(
+        index === 1
+          ? [{ version: 1, definition: untouchedDefinition }]
+          : [
+              { version: 1, definition: writeDefinition },
+              { version: 2, definition: untouchedDefinition },
+            ],
+      );
+    }
 
     expect([
       ...(await sql`SELECT event_entity_id, normalized_email FROM calendar_event_attendees`),
@@ -503,5 +691,5 @@ test("0010 databases upgrade to the record platform without losing data or store
           "CREATE INDEX entities_organization_access_idx ON public.entities USING btree (organization_id, access_entity_id, entity_type)",
       },
     ]);
-  });
+  }, "0098_breezy_skreet");
 }, 60_000);

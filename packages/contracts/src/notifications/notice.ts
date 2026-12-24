@@ -73,7 +73,6 @@ export function noticeURL(target: NoticeTarget, rendererURL: string) {
       table: ["/tables", "tableId"],
       table_row: ["/tables", "rowId"],
       calendar_event: ["/calendar", "eventId"],
-      interface: ["/interfaces", "interfaceId"],
       file: ["/files", "record"],
       file_folder: ["/files", "folderId"],
     } satisfies Record<ContextEntityType, [string, string]>;

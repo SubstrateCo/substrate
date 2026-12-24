@@ -92,6 +92,9 @@ type NonEntityCategory =
   | "integration_or_setting";
 
 const nonEntityOrgTables = {
+  record_sidebar_scopes: "integration_or_setting",
+  record_sidebar_sections: "integration_or_setting",
+  record_sidebar_items: "join_or_child_attribute",
   // Shared platform primitives
   entity_activity: "shared_primitive",
   entity_attachments: "shared_primitive",
@@ -111,7 +114,6 @@ const nonEntityOrgTables = {
   contact_urls: "join_or_child_attribute",
   discussion_agent_defaults: "join_or_child_attribute",
   interaction_participants: "join_or_child_attribute",
-  interface_versions: "join_or_child_attribute",
   table_columns: "join_or_child_attribute",
   table_row_actors: "join_or_child_attribute",
   table_row_references: "join_or_child_attribute",

@@ -6,7 +6,6 @@ import { expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
 const origin = appOrigin;
-test.use({ restoresOwnerPictures: true });
 
 test("another user cannot attach or read a personal avatar", async ({
   actors: { outsider: a, owner: b },
@@ -52,8 +51,8 @@ test("another user cannot attach or read a personal avatar", async ({
   expect(await image(b)).toBeNull();
 });
 
-test("workspace pictures are readable by members but cannot be managed by members or read across organizations", async ({
-  actors: { owner, member },
+test("members retain logo access across workspace switches, while avatar access follows the active workspace", async ({
+  actors: { owner, member, outsider },
   workspace,
 }) => {
   const getOrganization = async (
@@ -120,10 +119,12 @@ test("workspace pictures are readable by members but cannot be managed by member
   );
 
   await workspace(member);
+  expect((await member.request.get(logo.url)).ok()).toBe(true);
+  expect((await member.request.get(avatar.url, { maxRedirects: 0 })).status()).toBe(404);
   await concurrently(
-    ...[logo, avatar].map(
-      (file) => async () => rejected(await member.request.get(file.url, { maxRedirects: 0 })),
-    ),
+    ...[logo, avatar].map((file) => async () => {
+      expect((await outsider.request.get(file.url, { maxRedirects: 0 })).status()).toBe(404);
+    }),
   );
 });
 

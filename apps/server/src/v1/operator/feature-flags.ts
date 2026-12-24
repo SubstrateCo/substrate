@@ -12,6 +12,7 @@ import {
 
 import type { CommittedPublisher } from "../../shared/committed";
 import type { IdentityScope } from "../../shared/scope/types";
+import { securityEvent } from "../../shared/security/events";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import { FeatureFlagStoreError } from "../feature-flags/service";
 import { Effect } from "effect";
@@ -54,7 +55,17 @@ export function createFlagAdmin(
       run(scope, async (operator) => {
         if (operator.user.id !== input.expectedUserId)
           throw new ServiceError("FORBIDDEN", "The signed-in account changed.");
-        return publish(await changeFlag(db, key, input, operator.user));
+        const committed = await changeFlag(db, key, input, operator.user);
+        securityEvent({
+          event: "operator.action",
+          outcome: "success",
+          operation: `feature_flag.${input.change.action}`,
+          userId: operator.user.id,
+          organizationId: input.change.action === "override" ? input.change.organizationId : null,
+          targetUserId:
+            input.change.action === "override" ? (input.change.userId ?? undefined) : undefined,
+        });
+        return publish(committed);
       }),
   };
 }

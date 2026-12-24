@@ -1,4 +1,8 @@
-import { harnessInstructionsFiles, type HarnessKind } from "@substrate/contracts/harness-runtime";
+import {
+  harnessInstructionsFiles,
+  harnessSkillFolders,
+  type HarnessKind,
+} from "@substrate/contracts/harness-runtime";
 
 import type { AcpPrefixChannel } from "./acp/api.ts";
 import type { AcpDiagnosticLog } from "./acp/connection/diagnostics.ts";
@@ -24,7 +28,7 @@ export interface HarnessDefinition {
 export const harnessDefinitions = {
   opencode: {
     instructions: harnessInstructionsFiles.opencode,
-    skills: ".agents/skills",
+    skills: harnessSkillFolders.opencode,
     prefixChannel: acpManifest.opencode.prefixChannel,
     // opencode 2.4.1 reads neither instructions nor skills from ACP additionalDirectories. It
     // merges OPENCODE_CONFIG_CONTENT over its config files; `instructions` and `skills` take
@@ -35,23 +39,23 @@ export const harnessDefinitions = {
           ...(prefixFile ? [prefixFile] : []),
           join(folder, harnessInstructionsFiles.opencode),
         ],
-        skills: [join(folder, ".agents", "skills")],
+        skills: [join(folder, harnessSkillFolders.opencode)],
       }),
     }),
   },
   claude: {
     instructions: harnessInstructionsFiles.claude,
-    skills: ".agents/skills",
+    skills: harnessSkillFolders.claude,
     prefixChannel: acpManifest.claude.prefixChannel,
   },
   codex: {
     instructions: harnessInstructionsFiles.codex,
-    skills: ".agents/skills",
+    skills: harnessSkillFolders.codex,
     prefixChannel: acpManifest.codex.prefixChannel,
   },
   antigravity: {
     instructions: harnessInstructionsFiles.antigravity,
-    skills: ".agents/skills",
+    skills: harnessSkillFolders.antigravity,
     prefixChannel: acpManifest.antigravity.prefixChannel,
   },
 } satisfies Record<HarnessKind, HarnessDefinition>;

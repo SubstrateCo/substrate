@@ -16,7 +16,7 @@ import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { activeChannel } from "../../../messaging/channel-record";
 import { deliverable } from "../../admission/activity";
-import { automaticStartAllowedEffect } from "../../admission/device-budget";
+import { automaticClaimCapacity } from "../../admission/device-budget";
 import { oneTaskAtATime } from "../../device/home";
 import { inStates } from "../../machine-sql";
 import {
@@ -326,14 +326,14 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
     };
   });
   ranked.sort((a, b) => a.lane - b.lane || a.rank - b.rank || itemOrder(a.best, b.best));
-  let automaticAllowed: boolean | undefined;
+  let capacity: number | undefined;
   for (const group of ranked) {
     if (busy.has(group.session.id)) continue;
     const prepared = yield* prepareSessionClaimEffect(db, group, subscriptions, limit, now);
     if (!prepared) continue;
     if (prepared.automatic) {
-      automaticAllowed ??= yield* automaticStartAllowedEffect(db, identity.deviceId, now);
-      if (!automaticAllowed) continue;
+      capacity ??= yield* automaticClaimCapacity(db, identity.deviceId, now);
+      if (!capacity) continue;
     }
     const agentSlots = availableSlots(
       live.flatMap((other) =>
@@ -386,6 +386,7 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
     }
     busy.add(group.session.id);
     if (!turn) continue;
+    if (prepared.automatic && capacity !== undefined) capacity--;
     live.push({
       sessionId: group.session.id,
       leaseDeviceId: identity.deviceId,

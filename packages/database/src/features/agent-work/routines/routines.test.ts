@@ -96,7 +96,9 @@ for (const edited of [false, true]) {
       .from(messagingMessages)
       .where(eq(messagingMessages.originTurnId, turnId));
     expect(posts.map((row) => row.conversationId)).toEqual([x.dm.id, x.dm.id]);
-    expect(posts.map((row) => row.threadId)).toEqual([null, posts[0]!.id]);
+    const root = posts.find((row) => row.threadId === null);
+    expect(root).toBeDefined();
+    expect(posts.map((row) => row.threadId)).toContain(root!.id);
     await x.repository.updateRoutine(result.id, { prompt: "Check only the queue." });
     expect((await send(crypto.randomUUID())).result).toHaveProperty("output");
   });

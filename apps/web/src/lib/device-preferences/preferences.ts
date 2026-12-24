@@ -88,6 +88,18 @@ export const preferences = {
     schema: z.record(z.string().max(64), z.boolean()),
     fallback: {},
   }),
+  recordSidebarSections: defineScopedPreference(
+    ({
+      userId,
+      organizationId,
+      entityType,
+    }: {
+      userId: string;
+      organizationId: string;
+      entityType: string;
+    }) => `substrate:${userId}:${organizationId}:${entityType}:collapsed-sidebar-sections`,
+    { schema: z.record(z.string(), z.boolean()), fallback: {} },
+  ),
   lastConversation: defineScopedPreference(workspaceKey("messaging:last-conversation"), {
     schema: z.uuid().optional(),
     fallback: undefined,

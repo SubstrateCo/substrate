@@ -59,10 +59,12 @@ const deleteEffects = {
   file: "Permanently deletes these saved files. Copies attached elsewhere remain.",
   file_folder: "Permanently deletes these empty folders.",
   table: "Permanently deletes these tables and all their rows.",
-  interface: "Permanently deletes these interfaces and all their versions.",
 };
 
-type TaskChanges = Extract<ProposalTarget, { type: "update_task" }>["input"]["changes"];
+type TaskChanges = Extract<
+  ProposalTarget,
+  { type: "update_tasks" }
+>["input"]["updates"][number]["changes"];
 
 function RecordName({ record, kind }: { record: ProposalRecord; kind: RecordKind }) {
   if (record.access === "loading")
@@ -219,24 +221,40 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
           ]}
         />
       );
-    case "create_task":
-    case "update_task": {
-      const creating = target.type === "create_task";
-      let action = !creating && target.destination ? "Move a task" : "Change a task";
-      if (creating) action = target.parentTask ? "Create a subtask" : "Create a task";
+    case "create_tasks":
       return (
-        <PropertyRows
-          rows={[
-            ["Action", action],
-            !creating && ["Task", rec(target.task, "task")],
-            ["Project", rec(target.project, "project")],
-            target.parentTask && ["Parent task", rec(target.parentTask, "task")],
-            creating &&
-              target.sourceMessage && ["From message", rec(target.sourceMessage, "message")],
-            !creating && target.destination && ["Move to", rec(target.destination, "project")],
-            ...taskRows(creating ? target.input : target.input.changes, target.assignee),
-          ]}
-        />
+        <div className="grid gap-4">
+          {target.entries.map((entry, index) => (
+            <PropertyRows
+              key={index}
+              rows={[
+                ["Action", entry.parentTask ? "Create a subtask" : "Create a task"],
+                ["Project", rec(entry.project, "project")],
+                entry.parentTask && ["Parent task", rec(entry.parentTask, "task")],
+                entry.sourceMessage && ["From message", rec(entry.sourceMessage, "message")],
+                ...taskRows(entry.input, entry.assignee),
+              ]}
+            />
+          ))}
+        </div>
+      );
+    case "update_tasks": {
+      return (
+        <div className="grid gap-4">
+          {target.entries.map((entry) => (
+            <PropertyRows
+              key={entry.input.recordId}
+              rows={[
+                ["Action", entry.destination ? "Move a task" : "Change a task"],
+                ["Task", rec(entry.task, "task")],
+                ["Project", rec(entry.project, "project")],
+                entry.parentTask && ["Parent task", rec(entry.parentTask, "task")],
+                entry.destination && ["Move to", rec(entry.destination, "project")],
+                ...taskRows(entry.input.changes, entry.assignee),
+              ]}
+            />
+          ))}
+        </div>
       );
     }
     case "delete_records": {
@@ -261,20 +279,27 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
         />
       );
     }
-    case "archive_record": {
-      let action = target.input.archived ? "Archive a record" : "Restore a record";
-      if (target.kind === "project")
-        action = target.input.archived
-          ? "Archive a project and make its tasks read-only"
-          : "Restore an archived project";
-      const kind = target.kind ?? "record";
+    case "archive_records": {
       return (
-        <PropertyRows
-          rows={[
-            ["Action", action],
-            [recordLabels[kind], rec(target.record, kind)],
-          ]}
-        />
+        <div className="grid gap-4">
+          {target.entries.map((entry, index) => {
+            let action = target.input.archived ? "Archive a record" : "Restore a record";
+            if (entry.kind === "project")
+              action = target.input.archived
+                ? "Archive a project and make its tasks read-only"
+                : "Restore an archived project";
+            const kind = entry.kind ?? "record";
+            return (
+              <PropertyRows
+                key={target.input.recordIds[index]}
+                rows={[
+                  ["Action", action],
+                  [recordLabels[kind], rec(entry.record, kind)],
+                ]}
+              />
+            );
+          })}
+        </div>
       );
     }
     case "share_record":

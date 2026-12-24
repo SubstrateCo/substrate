@@ -165,7 +165,7 @@ test("assistants use agent permissions for every shared operation", () => {
 
 test("external server tools follow the policy and leave out tools of disabled apps", () => {
   const withTasks = externalServerTools(["tasks"]);
-  expect(withTasks).toContain("create_task");
+  expect(withTasks).toContain("create_tasks");
   expect(withTasks).toContain("search");
   expect(withTasks).toContain("request_access");
   expect(withTasks).toContain("list_agents");
@@ -173,7 +173,7 @@ test("external server tools follow the policy and leave out tools of disabled ap
   expect(withTasks).not.toContain("create_agent");
   expect(withTasks).toContain("delete_records");
   expect(withTasks.filter((name) => toolCallPolicy(name, "external") === "deny")).toEqual([]);
-  expect(externalServerTools([])).not.toContain("create_task");
+  expect(externalServerTools([])).not.toContain("create_tasks");
 });
 
 test("tools reject reversed windows and empty changes", () => {
@@ -185,7 +185,10 @@ test("tools reject reversed windows and empty changes", () => {
     }).success,
   ).toBe(false);
   expect(
-    mcpTools.update_task.input.safeParse({ taskId: crypto.randomUUID(), changes: {} }).success,
+    mcpTools.update_tasks.input.safeParse({
+      requestId: crypto.randomUUID(),
+      updates: [{ recordId: crypto.randomUUID(), changes: {} }],
+    }).success,
   ).toBe(false);
 });
 

@@ -14,7 +14,6 @@ import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { objectActivitySubjectSql, type ObjectEventTarget } from "../../../../core/objects/events";
 import { pairKey } from "../../../../core/permissions/readable-pairs";
-import { claimReceipts } from "../../../../core/requests/once";
 import { entityActivity } from "../../../activity/schema";
 import {
   deliverSubscriptionEventsToInbox,
@@ -31,10 +30,10 @@ import { renewThreadFollows, unexpiredSubscription } from "../automatic";
 import { agentObjectBindings } from "../object-bindings.schema";
 import type { SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
-import { subscriptionReceipt } from "./event-receipts";
+import { claimSubscriptionEvents, subscriptionReceipt } from "./event-receipts";
 import { matchVisibility } from "./match-visibility";
 import { resolveOverlaps } from "./overlap";
-import { and, eq, getTableName, getTableColumns, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, isNull, or, sql } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
 /** Who made the change. */
@@ -82,21 +81,6 @@ export function groupMatches(
       changedFields.some((field) => field !== "labelIds" && field !== "folder")
     );
   return changedFields.some((field) => subscription.changedFields.includes(field));
-}
-
-/**
- * A column for the read of a message's conversation: whether an active subscription hears its
- * messages. It is read with the conversation, so a message that no subscription hears costs no
- * query.
- */
-export function conversationSubscribed() {
-  // Drizzle leaves column references unqualified in a one-table select; see subscriptionColumns.
-  const id = sql.raw(`"${getTableName(messagingConversations)}"."id"`);
-  return sql<boolean>`EXISTS (
-    SELECT 1 FROM ${agentSubscriptions} sub
-    WHERE sub.scope_conversation_id = ${id} AND sub.status = 'active'
-      AND (sub.expires_at IS NULL OR sub.expires_at > now())
-  )`;
 }
 
 function subscriptionsWithActivity(db: DatabaseExecutor) {
@@ -335,17 +319,23 @@ const claimDeliveries = Effect.fn("claimDeliveries")(function* (
   const deliveries: SubscriptionMatch[] = [];
   // Claim losers too: the winning watch may be paused or removed before replay.
   const resolved = resolveOverlaps(matches);
+  const versions = new Map<string, Pick<SubscriptionRow, "id" | "revision">>();
   const receipts = resolved.flatMap(({ subscription, events }) =>
-    events.map(({ event }) => subscriptionReceipt(subscription, event)),
+    events.map(({ event, decision }) => {
+      const receipt = subscriptionReceipt(subscription, event);
+      if (decision.type === "deliver")
+        versions.set(receipt.requestId, { id: subscription.id, revision: subscription.revision });
+      return receipt;
+    }),
   );
-  const fresh = yield* step(() => claimReceipts(db, receipts));
+  const { fresh, current } = yield* step(() => claimSubscriptionEvents(db, receipts, versions));
   let index = 0;
   for (const { subscription, events } of resolved) {
     const claimed: MatchedEvent[] = [];
     for (const { event, decision } of events) {
       if (!fresh.has(index++)) continue;
       if (decision.type === "deliver") {
-        claimed.push(event);
+        if (current.get(subscription.id) === subscription.revision) claimed.push(event);
         continue;
       }
       if (subscription.scope === "conversation" && event.messageId)
@@ -369,30 +359,6 @@ const claimDeliveries = Effect.fn("claimDeliveries")(function* (
   }
   return deliveries;
 });
-
-// Serialize queue admission with pause/revision changes, which invalidate queued work.
-// If the edit wins, PostgreSQL rechecks the predicate against the new row.
-async function currentDeliveries(db: DatabaseExecutor, deliveries: SubscriptionMatch[]) {
-  const versions = deliveries.map(({ subscription: { id, revision } }) => ({ id, revision }));
-  const rows = await db
-    .update(agentSubscriptions)
-    .set({ revision: agentSubscriptions.revision })
-    .from(
-      sql`jsonb_to_recordset(${JSON.stringify(versions)}::jsonb) as v(id uuid, revision integer)`,
-    )
-    .where(
-      and(
-        eq(agentSubscriptions.id, sql`v.id`),
-        eq(agentSubscriptions.revision, sql`v.revision`),
-        eq(agentSubscriptions.status, "active"),
-      ),
-    )
-    .returning({ id: agentSubscriptions.id, revision: agentSubscriptions.revision });
-  const current = new Map(rows.map(({ id, revision }) => [id, revision]));
-  return deliveries.filter(
-    ({ subscription }) => current.get(subscription.id) === subscription.revision,
-  );
-}
 
 function observationSuppressed(subscription: SubscriptionMatch["subscription"]) {
   return (
@@ -515,8 +481,7 @@ export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatche
     const deliveries = yield* claimDeliveries(db, eligible, now);
     yield* step(() => renewThreadFollows(db, renew, now));
     if (!deliveries.length) return [];
-    const current = yield* step(() => currentDeliveries(db, deliveries));
-    const { triggers, inbox, counted } = groupDeliveries(current, origin, options);
+    const { triggers, inbox, counted } = groupDeliveries(deliveries, origin, options);
     if (inbox.length) yield* step(() => deliverSubscriptionEventsToInbox(db, inbox));
     if (!counted.length) return [];
     const { items, hints } = yield* admitEffect(db, triggers, now);

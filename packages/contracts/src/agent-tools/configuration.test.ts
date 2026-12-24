@@ -37,6 +37,13 @@ function runtimeAgent(
   }).agents[0]!;
 }
 
+test("the guide keeps skills local and leaves folder selection to the harness", () => {
+  const { instructions } = runtimeAgent();
+  expect(instructions).toContain("Create skills locally in your Substrate agent folder.");
+  expect(instructions).toContain("Never install skills globally.");
+  expect(instructions).not.toContain("/skills/");
+});
+
 test("the guide prepends Substrate's instructions, and enabled apps install their skills", () => {
   const agent = runtimeAgent();
   expect(agent.instructions.startsWith("# Substrate workspace")).toBe(true);
@@ -81,7 +88,7 @@ test("without the guide the agent runs on its own instructions and keeps its too
   const agent = runtimeAgent({ substrateGuide: false });
   expect(agent.instructions).toBe("Work locally");
   expect(agent.tools?.main).toContain("reply");
-  expect(agent.tools?.main).toContain("create_task");
+  expect(agent.tools?.main).toContain("create_tasks");
 });
 
 test("a disabled app removes its skill and tools, and the core tools stay", () => {
@@ -89,8 +96,8 @@ test("a disabled app removes its skill and tools, and the core tools stay", () =
   const installed = agent.managedSkills.filter((skill) => skill.installed).map((skill) => skill.id);
   expect(installed).not.toContain("substrate-tasks");
   expect(installed).toContain("substrate-contacts");
-  expect(agent.tools?.main).not.toContain("create_task");
-  expect(agent.tools?.main).toContain("create_contact");
+  expect(agent.tools?.main).not.toContain("create_tasks");
+  expect(agent.tools?.main).toContain("create_contacts");
   for (const core of ["reply", "save_handoff", "get_me", "search", "delete_records"])
     expect(agent.tools?.main).toContain(core);
 });

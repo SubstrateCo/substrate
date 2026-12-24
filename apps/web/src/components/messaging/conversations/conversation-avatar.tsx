@@ -11,14 +11,12 @@ export function ConversationAvatar({
   members,
   viewerId,
   presence,
-  presenceCompact,
   size = "xs",
 }: {
   kind: ConversationKind;
   members: readonly (TypedActor & { actorId: string; userId: string | null })[];
   viewerId?: string;
   presence?: PresenceState | "unknown";
-  presenceCompact?: boolean;
   size?: PersonAvatarSize;
 }) {
   const icon = <ConversationKindIcon kind={kind} className="size-4 shrink-0" />;
@@ -28,12 +26,5 @@ export function ConversationAvatar({
   if (!participants.length) return icon;
   const partner = participants[0];
   if (partner.type === "agent") return <ActorAvatar actor={actorIdentity(partner)} size={size} />;
-  return (
-    <ActorAvatar
-      actor={actorIdentity(partner)}
-      size={size}
-      presence={presence}
-      presenceCompact={presenceCompact}
-    />
-  );
+  return <ActorAvatar actor={actorIdentity(partner)} size={size} presence={presence} />;
 }

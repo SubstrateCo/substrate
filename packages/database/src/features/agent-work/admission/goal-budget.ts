@@ -179,11 +179,14 @@ export const collaborationLimitReachedMessage =
 const turnElapsedMs = sql`greatest(0,extract(epoch from (now()-${agentTurns.startedAt}))*1000)`;
 
 /** Non-locking read check matching `toolAvailable` for a resolved turn row in `agent_turns`. */
-export function turnToolBudgetAvailable() {
-  return sql<boolean>`exists (select 1 from ${agentTurns} budget
+export function turnToolBudget() {
+  return sql<"work" | "reply" | null>`(select case
+      when budget.goal_tool_calls<${limit("tools")} then 'work'
+      when budget.goal_tool_calls=${limit("tools")} then 'reply'
+    end from ${agentTurns} budget
     join ${userAgents} policy on policy.id=budget.user_agent_id
     where budget.id=coalesce(${agentTurns.goalTurnId},${agentTurns.id})
-      and budget.goal_tool_calls<${limit("tools")}
+      and budget.goal_tool_calls<2147483647
       and budget.goal_elapsed_ms+${turnElapsedMs}<${timeLimit})`;
 }
 
@@ -201,8 +204,10 @@ export function turnCollaborationBudgetAvailable() {
                 and collab.goal_elapsed_ms+${turnElapsedMs}<${timeLimit})))))`;
 }
 
-function toolAvailable(sessionId: string) {
-  return permitted(sql`${agentTurns.goalToolCalls}<${limit("tools")}
+function toolAvailable(sessionId: string, finalReply = false) {
+  // Concurrent replies compete for one extra slot on the same goal row.
+  const ceiling = finalReply ? sql`least(${limit("tools")} + 1, 2147483647)` : limit("tools");
+  return permitted(sql`${agentTurns.goalToolCalls}<${ceiling}
     and ${agentTurns.goalElapsedMs} + (select greatest(0,extract(epoch from (now()-child.started_at))*1000)
       from ${agentTurns} child where child.session_id=${sessionId}
       and child.status in ('running','waiting')) < ${timeLimit}`);
@@ -231,6 +236,7 @@ export const chargeToolEffect = Effect.fn("chargeToolEffect")(function* (
   sessionId: string,
   proposal: boolean,
   collaborationRootId?: string,
+  finalReply = false,
 ) {
   const [spent] = yield* step(() =>
     db
@@ -247,7 +253,7 @@ export const chargeToolEffect = Effect.fn("chargeToolEffect")(function* (
             from ${agentTurns} child where child.session_id=${sessionId}
             and child.status in ('running','waiting') and child.lease_expires_at > now())`,
           ),
-          toolAvailable(sessionId),
+          toolAvailable(sessionId, finalReply && !proposal && !collaborationRootId),
           proposal
             ? permitted(sql`(${agentTurns.goalProposals} < ${limit("proposals")} or (
             ${agentTurns.goalProposals} < ${limit("reviewedProposals")}

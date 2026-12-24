@@ -4,19 +4,12 @@ import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
 import { useQuery } from "@tanstack/react-query";
 import type { LinkProps } from "@tanstack/react-router";
 
-import { useCallback, useEffect, useRef, memo, type KeyboardEvent, type ReactNode } from "react";
+import { memo, type KeyboardEvent, type ReactNode } from "react";
 
 import { ConversationAvatar } from "../conversation-avatar";
 import { ConversationKindIcon } from "../conversation-kind-icon";
 import { ConversationRowActions } from "./conversation-row-actions";
 import { useMobileChatPosition } from "./mobile-chat-position";
-import {
-  RowDropEdge,
-  SectionDropZone,
-  SidebarDrag,
-  type DropTarget,
-  type RowData,
-} from "./sidebar-drag";
 import {
   conversationPresenceActor,
   sidebarGroups,
@@ -43,9 +36,17 @@ import { SidebarCallPreview, SidebarCalls } from "@/components/meetings/conversa
 import { useAfterClose } from "@/components/messaging/use-after-close";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { useActorPresence } from "@/components/presence/use-presence";
+import {
+  RowDropEdge,
+  SectionDropZone,
+  SidebarDrag,
+  type DropTarget,
+} from "@/components/record-sidebar/sidebar-drag";
+import { SidebarGroup as SidebarGroupView } from "@/components/record-sidebar/sidebar-group";
+import { sidebarDropAfter } from "@/components/record-sidebar/sidebar-order";
+import { useSidebarDrag } from "@/components/record-sidebar/use-sidebar-drag";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ControlTarget } from "@/components/ui/control-target";
 import {
   DropdownMenu,
@@ -53,7 +54,6 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { Heading } from "@/components/ui/heading";
 import { Image } from "@/components/ui/image";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -66,9 +66,8 @@ import { recentConversations } from "@/lib/messaging/recent-conversations";
 import type { ResourceStatus } from "@/lib/resource-state";
 import { agentStatusOptions } from "@/queries/agent-work/server";
 import { useRealtimeLive } from "@/queries/realtime/health";
-import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { cn } from "cn";
-import { Archive, ArrowLeft, ChevronRight, Globe, Pencil, Plus, Trash2 } from "lucide-react";
+import { Archive, ArrowLeft, Globe, Pencil, Plus, Trash2 } from "lucide-react";
 
 const emptyLabels = { channel: "No active channels", dm: "No conversations yet" };
 
@@ -104,16 +103,14 @@ function dropAfter(groups: SidebarGroup[], conversationId: string, target: DropT
   const group = groups.find(
     (c) =>
       (c.section?.id ?? null) === target.sectionId &&
-      c.items.some((item) => item.id === row?.conversationId),
+      c.items.some((item) => item.id === row?.itemId),
   );
   if (!row || !group) return undefined;
-  const others = group.items.filter((item) => item.id !== conversationId);
-  const at =
-    others.findIndex((item) => item.id === row.conversationId) + (row.edge === "after" ? 1 : 0);
-  const after = at ? others[at - 1]!.id : null;
-  const current = group.items.findIndex((item) => item.id === conversationId);
-  if (current !== -1 && (current ? group.items[current - 1]!.id : null) === after) return undefined;
-  return after;
+  return sidebarDropAfter(
+    group.items.map((item) => item.id),
+    conversationId,
+    row,
+  );
 }
 
 function rowLinks({ selectedId, ...links }: ConversationRows, conversation: Conversation) {
@@ -255,12 +252,7 @@ export function ConversationSidebar({
 
   return (
     <SidebarCalls>
-      <PageSidebar
-        id={sidebarId}
-        aria-label="Conversations"
-        aria-busy={loading}
-        mobileSurface="surface"
-      >
+      <PageSidebar id={sidebarId} aria-label="Conversations" aria-busy={loading}>
         <ControlTarget asChild mode="phone-icons">
           <PageSidebarHeader
             mobileSearch
@@ -313,7 +305,7 @@ export function ConversationSidebar({
                 aria-pressed={filter === name}
                 onClick={() => setView(name)}
               >
-                {name}
+                <span className="text-xs">{name}</span>
               </Button>
             ))}
           </div>
@@ -429,77 +421,37 @@ function ConversationSection({
       id={`section:${group.key}`}
       target={{ sectionId: group.section?.id ?? null, label }}
     >
-      <Collapsible
-        open={!collapsed}
+      <SidebarGroupView
+        label={label}
+        count={items.length}
+        countLabel="conversations"
+        collapsed={collapsed}
+        mobile={links.mobile}
+        custom={!!group.section}
+        actions={actions}
+        pinned={pinned && row(pinned)}
         onOpenChange={(open) =>
           preferences.conversationSections.write({ ...collapsedSections, [group.key]: !open })
         }
-        asChild
       >
-        <section aria-label={label} className="group/section">
-          <div className="flex h-7 items-center justify-between gap-1 pr-1 pl-2 max-md:h-12 max-md:pr-0">
-            <div className="min-w-0 flex-1">
-              <Heading level={2} variant="inherit">
-                <span className="-ml-2 inline-grid max-w-full min-w-0 grid-cols-1">
-                  <CollapsibleTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="disclosure"
-                      size={links.mobile ? "selection" : "xs"}
-                    >
-                      <span className="truncate">{label}</span>
-                      {collapsed && items.length > 0 && (
-                        <span className="font-normal tabular-nums">
-                          {items.length}
-                          <span className="sr-only"> conversations</span>
-                        </span>
-                      )}
-                      <ChevronRight
-                        aria-hidden="true"
-                        className={cn(
-                          "transition-transform duration-150 ease-out",
-                          !collapsed && "rotate-90",
-                        )}
-                      />
-                    </Button>
-                  </CollapsibleTrigger>
-                </span>
-              </Heading>
+        <div className="mt-0.5 flex flex-col gap-0.5">
+          {loading && (builtIn === "channel" || builtIn === "dm") && (
+            <div
+              role="status"
+              aria-label={builtIn === "dm" ? "Loading direct messages" : "Loading channels"}
+            >
+              <LoadingRow />
+              <LoadingRow />
             </div>
-            {group.section ? (
-              <RowActions label={`${label} actions`} revealGroup="section">
-                {actions}
-              </RowActions>
-            ) : (
-              actions
-            )}
+          )}
+          {listed.map(row)}
+        </div>
+        {!loading && items.length === 0 && empty && (
+          <div className="px-2 py-1">
+            <ContentNotice variant="inline" title={empty} />
           </div>
-          {pinned && <div className="mt-0.5">{row(pinned)}</div>}
-          <CollapsibleContent asChild>
-            <div className="-mx-1 -my-0.5">
-              <div className="px-1 py-0.5">
-                <div className="mt-0.5 flex flex-col gap-0.5">
-                  {loading && (builtIn === "channel" || builtIn === "dm") && (
-                    <div
-                      role="status"
-                      aria-label={builtIn === "dm" ? "Loading direct messages" : "Loading channels"}
-                    >
-                      <LoadingRow />
-                      <LoadingRow />
-                    </div>
-                  )}
-                  {listed.map(row)}
-                </div>
-                {!loading && items.length === 0 && empty && (
-                  <div className="px-2 py-1">
-                    <ContentNotice variant="inline" title={empty} />
-                  </div>
-                )}
-              </div>
-            </div>
-          </CollapsibleContent>
-        </section>
-      </Collapsible>
+        )}
+      </SidebarGroupView>
     </SectionDropZone>
   );
 }
@@ -518,37 +470,6 @@ function LoadingRow() {
       </span>
     </div>
   );
-}
-
-function useConversationDrag(conversationId: string, sectionId: string | null, label: string) {
-  const { setNodeRef, listeners, isDragging } = useDraggable({
-    id: conversationId,
-    data: { conversationId },
-  });
-  const data: RowData = { sectionId, label, rowId: conversationId };
-  const { setNodeRef: setDropRef } = useDroppable({
-    id: `row:${label}:${conversationId}`,
-    data,
-  });
-  const ref = useCallback(
-    (node: HTMLElement | null) => {
-      setNodeRef(node);
-      setDropRef(node);
-    },
-    [setNodeRef, setDropRef],
-  );
-  const wasDragging = useRef(false);
-  const droppedAt = useRef(0);
-  useEffect(() => {
-    if (wasDragging.current && !isDragging) droppedAt.current = performance.now();
-    wasDragging.current = isDragging;
-  }, [isDragging]);
-  return {
-    ref,
-    listeners,
-    isDragging,
-    endsDrag: () => performance.now() - droppedAt.current < 250,
-  };
 }
 
 /**
@@ -572,7 +493,7 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
   sectionLabel: string;
 }) {
   const sectionId = filed ? (conversation.sidebarSectionId ?? null) : null;
-  const drag = useConversationDrag(conversation.id, sectionId, sectionLabel);
+  const drag = useSidebarDrag(conversation.id, sectionId, sectionLabel);
   const { organizationId } = useWorkspaceScope();
   return (
     <ConversationRowActions
@@ -621,7 +542,7 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
               {menuButton}
             </RowActions>
           </div>
-          <RowDropEdge conversationId={conversation.id} />
+          <RowDropEdge itemId={conversation.id} />
         </div>
       )}
     />
@@ -715,7 +636,6 @@ function ConversationSidebarIcon({
         members={conversation.members}
         viewerId={viewerId}
         presence={actorId ? (presence[actorId] ?? "unknown") : undefined}
-        presenceCompact
         size={mobile ? "lg" : "xs"}
       />
     );

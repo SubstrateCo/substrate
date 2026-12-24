@@ -1,4 +1,4 @@
-import { clientIp, canonicalIpHeader, authRequest } from "./identity";
+import { clientIp, sourceIp, canonicalIpHeader, authRequest } from "./identity";
 import { expect, test } from "bun:test";
 
 test("Railway identity accepts only its single IP header, not forwarded chains or internal assertions", () => {
@@ -32,6 +32,18 @@ test("direct ingress ignores spoofed forwarding headers and groups equivalent IP
   expect(clientIp(new Headers(), "direct", "2001:db8:abcd:1234::1")).toBe(
     clientIp(new Headers(), "direct", "2001:0db8:abcd:1234:ffff::2"),
   );
+});
+
+test("incident source IPs preserve IPv6 hosts while admission still groups their network", () => {
+  const first = new Headers({ "x-real-ip": "2001:0db8:abcd:1234::1" });
+  const second = new Headers({ "x-real-ip": "2001:db8:abcd:1234:ffff::2" });
+  const other = new Headers({ "x-real-ip": "2001:db8:abcd:1235::1" });
+  expect(sourceIp(first, "railway")).toBe("2001:db8:abcd:1234::1");
+  expect(sourceIp(second, "railway")).toBe("2001:db8:abcd:1234:ffff::2");
+  const firstNetwork = clientIp(first, "railway");
+  expect(firstNetwork).toBe(clientIp(second, "railway"));
+  expect(firstNetwork).not.toBe(clientIp(other, "railway"));
+  expect(sourceIp(new Headers(), "direct", "::ffff:192.0.2.1")).toBe("192.0.2.1");
 });
 
 test("auth sees only the server-resolved IP and preserves the original request body", async () => {

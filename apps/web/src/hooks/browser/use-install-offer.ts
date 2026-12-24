@@ -1,19 +1,19 @@
 import { useSyncExternalStore } from "react";
 
-import { isAppleMobile } from "@/lib/browser/platform";
-import { isDesktop } from "@/lib/desktop/bridges";
+import { useClientEnvironment } from "./use-client-environment";
 import { installOffer, installPromptAvailable, subscribeInstallPrompt } from "@/lib/pwa/install";
 
 export function useInstallOffer() {
+  const environment = useClientEnvironment();
   const promptAvailable = useSyncExternalStore(
     subscribeInstallPrompt,
     installPromptAvailable,
     () => false,
   );
   return installOffer({
-    desktop: isDesktop(),
-    standalone: matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches,
-    appleMobile: isAppleMobile(navigator),
+    desktop: environment.runtime === "electron",
+    standalone: environment.displayMode !== "browser",
+    appleMobile: environment.appleMobile,
     promptAvailable,
   });
 }

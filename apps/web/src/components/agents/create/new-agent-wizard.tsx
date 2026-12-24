@@ -62,7 +62,7 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
     deviceId ? device.id === deviceId : device.current,
   );
   const desktop = !!harnessBridge() && !!target?.current;
-  const canAssign = devices.isSuccess && (!!target || (!deviceId && devices.data.length === 0));
+  const canAssign = devices.isSuccess && !!target;
   const { readiness, harness, model, models, setModel, selectHarness } = useRuntimeSelection({
     local: desktop,
   });
@@ -79,7 +79,7 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
       save.mutate(
         agentFields.parse({
           ...value,
-          homeDeviceId: target?.id,
+          homeDeviceId: target.id,
           harness,
           model,
           enabled: true,
@@ -103,7 +103,7 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
 
   const advance = () => {
     if (!canAssign || (step === 0 && !ready)) return;
-    if (step === 0) setDeviceId(target?.id);
+    if (step === 0) setDeviceId(target.id);
     if (step < steps.length - 1) return setStep(step + 1);
     void form.handleSubmit();
   };

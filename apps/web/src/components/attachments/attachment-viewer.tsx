@@ -1,6 +1,7 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { IconAction } from "@/components/feedback/actions/icon-action";
+import { ControlTarget } from "@/components/ui/control-target";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { usePhone } from "@/hooks/media/use-media-query";
 import { cn } from "cn";
@@ -36,46 +37,46 @@ export function AttachmentViewerHeader({
   closeLabel: string;
   className?: string;
 }) {
-  const phone = usePhone();
   return (
-    <header
-      data-viewer-controls
-      className={cn(
-        "relative z-10 flex shrink-0 items-center justify-between gap-4 p-6",
-        phone && "gap-3 px-3 pt-safe-2 pb-2",
-        className,
-      )}
-    >
-      <div className="flex min-w-0 items-center gap-3">
-        {avatar}
-        <div className="min-w-0">
-          <DialogTitle>
-            <span className="block truncate">{filename}</span>
-          </DialogTitle>
-          {description}
+    <ControlTarget asChild mode="phone-icons">
+      <header
+        data-viewer-controls
+        className={cn(
+          "relative z-10 flex shrink-0 items-center justify-between gap-4 p-6 max-md:pointer-coarse:gap-3 max-md:pointer-coarse:px-3 max-md:pointer-coarse:pt-safe-2 max-md:pointer-coarse:pb-2",
+          className,
+        )}
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          {avatar}
+          <div className="min-w-0">
+            <DialogTitle>
+              <span className="block truncate">{filename}</span>
+            </DialogTitle>
+            {description}
+          </div>
         </div>
-      </div>
-      <DialogClose asChild>
-        <IconAction label={closeLabel} size={phone ? "icon-touch" : "icon-sm"}>
-          <X aria-hidden="true" />
-        </IconAction>
-      </DialogClose>
-    </header>
+        <DialogClose asChild>
+          <IconAction label={closeLabel}>
+            <X aria-hidden="true" />
+          </IconAction>
+        </DialogClose>
+      </header>
+    </ControlTarget>
   );
 }
 
 export function AttachmentViewerFooter({ className, ...props }: ComponentProps<"footer">) {
-  const phone = usePhone();
   return (
-    <footer
-      {...props}
-      data-viewer-controls
-      className={cn(
-        "relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-4 p-6",
-        phone && "gap-0 p-1",
-        className,
-      )}
-    />
+    <ControlTarget asChild mode="phone-icons">
+      <footer
+        {...props}
+        data-viewer-controls
+        className={cn(
+          "relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-4 p-6 max-md:pointer-coarse:gap-0 max-md:pointer-coarse:p-1",
+          className,
+        )}
+      />
+    </ControlTarget>
   );
 }
 

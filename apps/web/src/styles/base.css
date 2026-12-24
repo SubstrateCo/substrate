@@ -1,0 +1,50 @@
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  .ts-chart:focus:not(:focus-visible) {
+    outline: none;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: transparent;
+    background-clip: padding-box;
+  }
+  [data-scrolling]::-webkit-scrollbar-thumb {
+    background-color: color-mix(in oklch, var(--muted-foreground) 45%, transparent);
+  }
+  [data-page-outlet] {
+    anchor-name: --page-outlet;
+  }
+  [data-slot="calendar"] {
+    --cell-radius: var(--radius-md);
+    --cell-size: calc(var(--spacing) * 7);
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-weight: var(--font-weight-normal, 400);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  html {
+    @apply font-sans;
+    /* A double tap must not zoom the app on phones. Pinch zoom and scrolling stay. */
+    touch-action: manipulation;
+    font-optical-sizing: auto;
+    color-scheme: light;
+  }
+  @media (display-mode: standalone), (display-mode: fullscreen) {
+    html {
+      overscroll-behavior-y: none;
+    }
+  }
+}

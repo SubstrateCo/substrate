@@ -9,7 +9,6 @@ export const messagingRecordTypes = {
     context: false,
     search: false,
     managed: true,
-    interfaceLink: false,
     archive: true,
     discuss: false,
     attach: false,

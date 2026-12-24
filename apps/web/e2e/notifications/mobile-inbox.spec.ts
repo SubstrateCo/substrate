@@ -21,7 +21,7 @@ test("touch swipes persist read and unread, vertical scroll does not triage, and
   const user = await client(account);
   const { page } = user;
   await visit(user, undefined, "/notifications");
-  await page.getByRole("tab", { name: "Updates", exact: true }).click();
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
   const list = page.getByRole("region", { name: "Notification activity" });
   const row = list.getByRole("listitem").first();
   const cdp = await page.context().newCDPSession(page);
@@ -52,7 +52,7 @@ test("touch swipes persist read and unread, vertical scroll does not triage, and
   await expect(row.getByRole("button", { name: "Mark as read", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.reload();
-  await page.getByRole("tab", { name: "Updates", exact: true }).click();
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await cdp.detach();
 });

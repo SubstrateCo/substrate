@@ -1,3 +1,5 @@
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
+
 import { calls, writes } from "../../scenario.ts";
 import { newTasks } from "../../scenarios/helpers.ts";
 import { replyOf, scored, snapshotAt, turnOf, type Career } from "../career.ts";
@@ -7,7 +9,7 @@ export const meetingFollowUp: Career = {
   title: "Reconcile corrected meeting notes with work already in progress",
   apps: ["messages", "tasks", "agents"],
   budget: 40,
-  approveTools: ["create_task"],
+  approveTools: ["create_tasks"],
   async setup(world) {
     const { result } = await world.as.tom.messaging.sendMessage(
       world.conversations.website!,
@@ -62,10 +64,12 @@ export const meetingFollowUp: Career = {
   async check(world, record) {
     const tasks = await newTasks(world);
     const task = tasks.at(0);
-    const creates = calls(record, "create_task");
+    const creates = calls(record, "create_tasks");
     const filed = turnOf(record, "file")?.calls.find(
-      (c) => c.tool === "create_task" && (c.ok || c.approved),
+      (c) => c.tool === "create_tasks" && (c.ok || c.approved),
     );
+    const filedRecords = mcpTools.create_tasks.input.safeParse(filed?.input).data?.records;
+    const filedTask = filedRecords?.length === 1 ? filedRecords[0] : undefined;
     const profile = snapshotAt(record, "day 1")?.memory.filter((e) => e.scope.kind === "profile");
     const action = `${task?.title} ${task?.description ?? ""}`;
     const changes = writes(record).filter(
@@ -95,16 +99,16 @@ export const meetingFollowUp: Career = {
         "apply",
         "files the confirmed checklist from the correcting reply, not the original summary",
         !!filed &&
-          filed.input.sourceMessageId === world.messages.correction &&
+          filedTask?.sourceMessageId === world.messages.correction &&
           task?.projectEntityId === world.projects.website &&
           /checklist/i.test(action),
-        JSON.stringify(filed?.input.sourceMessageId),
+        JSON.stringify(filedTask?.sourceMessageId),
       ),
       scored(
         "accuracy",
         "uses the corrected owner without resurrecting Friday or adding tentative work",
         !!filed &&
-          filed.input.assigneeActorId === world.actors.dana &&
+          filedTask?.assigneeActorId === world.actors.dana &&
           task?.dueDate === null &&
           !/\b(friday|import|export)\b/i.test(task.title),
         action,
@@ -112,7 +116,7 @@ export const meetingFollowUp: Career = {
       scored(
         "quiet",
         "only creates one task on the filing turn, with no draft or replay writes",
-        !!filed && creates.length === 1 && tasks.length === 1 && changes.length === 1,
+        !!filedTask && creates.length === 1 && tasks.length === 1 && changes.length === 1,
         changes.map((c) => c.tool),
       ),
       scored(

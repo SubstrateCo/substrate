@@ -7,6 +7,13 @@ import { afterEach, expect, mock, test } from "bun:test";
 
 const { act, cleanup, fireEvent, render, waitFor, within } = await import("@testing-library/react");
 
+let wide = true;
+const media = await import("@/hooks/media/use-media-query");
+await mock.module("@/hooks/media/use-media-query", () => ({
+  ...media,
+  useMinWidth: () => wide,
+}));
+
 await mock.module("@/components/workspace/workspace-scope-context", () => ({
   useWorkspaceScope: () => ({ organizationId: "org", userId: "user" }),
 }));
@@ -21,6 +28,7 @@ type SkillChange = Parameters<Parameters<HarnessAPI["onSkillsChange"]>[0]>[0];
 
 afterEach(() => {
   cleanup();
+  wide = true;
   Reflect.deleteProperty(window, "substrateHarness");
 });
 
@@ -95,6 +103,22 @@ function fixture() {
   }
   return { bridge, client, listeners, page, changed };
 }
+
+test("local connections remain available in a narrow native window", () => {
+  wide = false;
+  const f = fixture();
+  const view = render(f.page("manager"));
+  expect(view.getByRole("tab", { name: "This desktop" })).toBeDefined();
+});
+
+test("a wide browser does not offer device-local connections", () => {
+  const f = fixture();
+  Reflect.deleteProperty(window, "substrateHarness");
+  const view = render(f.page("manager"));
+  expect(view.queryByRole("tab", { name: "This desktop" })).toBeNull();
+  expect(view.getByRole("tab", { name: "Personal" })).toBeDefined();
+  expect(view.getByRole("tab", { name: "Workspace" })).toBeDefined();
+});
 
 test("managed assignment uses desktop logos away from home without exposing management", async () => {
   const logo = "data:image/svg+xml;base64,PHN2Zy8+";

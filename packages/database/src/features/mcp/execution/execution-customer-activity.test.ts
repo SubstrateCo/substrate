@@ -23,17 +23,25 @@ const { executeRaw, executeCommittedTool, executeAgentTool, turn, agentIdentity,
 
 test("MCP attributes interactions to the validated agent actor", async () => {
   const { call, actor } = await fixture();
-  const contact = await call("create_contact", {
-    requestId: crypto.randomUUID(),
-    displayName: "Buyer",
-  });
-  const interaction = await call("create_interaction", {
-    requestId: crypto.randomUUID(),
-    participants: [contact.record.entityId],
-    kind: "call",
-    occurredAt: "2026-11-12T10:00:00Z",
-    summary: "Customer call.",
-  });
+  const contact = (
+    await call("create_contacts", {
+      requestId: crypto.randomUUID(),
+      records: [{ displayName: "Buyer" }],
+    })
+  ).records[0]!.detail;
+  const interaction = (
+    await call("create_interactions", {
+      requestId: crypto.randomUUID(),
+      records: [
+        {
+          participants: [contact.record.entityId],
+          kind: "call",
+          occurredAt: "2026-11-12T10:00:00Z",
+          summary: "Customer call.",
+        },
+      ],
+    })
+  ).records[0]!.detail;
   const [stored] = await f.db
     .select()
     .from(contactInteractions)
@@ -53,24 +61,32 @@ test("MCP interaction responses name the acting agent without private identifier
     .update(userAgents)
     .set({ name: "Private customer research agent" })
     .where(eq(userAgents.id, agentId));
-  const contact = await call("create_contact", {
-    requestId: crypto.randomUUID(),
-    displayName: "Buyer",
-  });
-  const interaction = await call("create_interaction", {
-    requestId: crypto.randomUUID(),
-    participants: [contact.record.entityId],
-    kind: "call",
-    occurredAt: "2026-11-12T10:00:00Z",
-    summary: "Customer call.",
-  });
+  const contact = (
+    await call("create_contacts", {
+      requestId: crypto.randomUUID(),
+      records: [{ displayName: "Buyer" }],
+    })
+  ).records[0]!.detail;
+  const interaction = (
+    await call("create_interactions", {
+      requestId: crypto.randomUUID(),
+      records: [
+        {
+          participants: [contact.record.entityId],
+          kind: "call",
+          occurredAt: "2026-11-12T10:00:00Z",
+          summary: "Customer call.",
+        },
+      ],
+    })
+  ).records[0]!.detail;
   const coworker = await agentIdentity("bob", "Coworker agent");
   const listed = (
     await executeAgentTool(
       f.db,
       coworker.identity,
       "list_interactions",
-      { entityId: contact.record.entityId },
+      { recordId: contact.record.entityId },
       turn,
     )
   ).output;
@@ -98,10 +114,12 @@ test("customer activity names the acting agent but hides private identifiers fro
     .update(userAgents)
     .set({ name: "Private sales strategist" })
     .where(eq(userAgents.id, agentId));
-  const account = await call("create_company", {
-    requestId: crypto.randomUUID(),
-    name: "Customer",
-  });
+  const account = (
+    await call("create_companies", {
+      requestId: crypto.randomUUID(),
+      records: [{ name: "Customer" }],
+    })
+  ).records[0]!.detail;
   const events = await f.db
     .select()
     .from(entityActivity)
@@ -131,16 +149,15 @@ test("customer activity names the acting agent but hides private identifiers fro
 
 test("MCP contact wrappers record agent activity once per actual edit", async () => {
   const { call, actor } = await fixture();
-  const create = { requestId: crypto.randomUUID(), displayName: "Buyer" };
-  const contact = await call("create_contact", create);
-  expect(await call("create_contact", create)).toEqual(contact);
+  const create = { requestId: crypto.randomUUID(), records: [{ displayName: "Buyer" }] };
+  const contact = (await call("create_contacts", create)).records[0]!.detail;
+  expect((await call("create_contacts", create)).records[0]!.detail).toEqual(contact);
   const update = {
     requestId: crypto.randomUUID(),
-    entityId: contact.record.entityId,
-    displayName: "Updated buyer",
+    updates: [{ recordId: contact.record.entityId, changes: { displayName: "Updated buyer" } }],
   };
-  await call("update_contact", update);
-  await call("update_contact", update);
+  await call("update_contacts", update);
+  await call("update_contacts", update);
   const rows = await f.db
     .select()
     .from(entityActivity)
@@ -160,11 +177,11 @@ test("MCP contact writes retain committed context invalidation hints", async () 
   const created = await executeCommittedTool(
     f.db,
     identity,
-    "create_contact",
-    { requestId: crypto.randomUUID(), displayName: "Buyer" },
+    "create_contacts",
+    { requestId: crypto.randomUUID(), records: [{ displayName: "Buyer" }] },
     turn,
   );
-  const contact = mcpTools.create_contact.output.parse(created.result.output);
+  const contact = mcpTools.create_contacts.output.parse(created.result.output).records[0]!.detail;
   const expected: RealtimeHint = {
     audience: realtimeKeys.entity(f.orgA, contact.record.entityId),
     domain: "records",
@@ -177,11 +194,10 @@ test("MCP contact writes retain committed context invalidation hints", async () 
   const updated = await executeCommittedTool(
     f.db,
     identity,
-    "update_contact",
+    "update_contacts",
     {
       requestId: crypto.randomUUID(),
-      entityId: contact.record.entityId,
-      displayName: "Updated buyer",
+      updates: [{ recordId: contact.record.entityId, changes: { displayName: "Updated buyer" } }],
     },
     turn,
   );
@@ -190,17 +206,17 @@ test("MCP contact writes retain committed context invalidation hints", async () 
 
 test("MCP allows ordinary unattended writes only from the leased desktop", async () => {
   const { identity } = await fixture();
-  const input = { requestId: crypto.randomUUID(), name: "Northwind" };
+  const input = { requestId: crypto.randomUUID(), records: [{ name: "Northwind" }] };
   expect(
     await rejection(
-      executeAgentTool(f.db, identity, "create_company", input, {
+      executeAgentTool(f.db, identity, "create_companies", input, {
         ...turn,
         installationId: crypto.randomUUID(),
       }),
     ),
   ).toBeInstanceOf(AccessDeniedError);
   expect(await f.forActor(f.alice).companies.listCompanies()).toEqual([]);
-  const { result: background } = await executeRaw(f.db, identity, "create_company", input, {
+  const { result: background } = await executeRaw(f.db, identity, "create_companies", input, {
     ...turn,
     kind: "unattended",
   });
@@ -211,20 +227,28 @@ test("MCP allows ordinary unattended writes only from the leased desktop", async
 
 test("customer interaction retries preserve a single manual interaction", async () => {
   const { call } = await fixture();
-  const contact = await call("create_contact", {
-    requestId: crypto.randomUUID(),
-    displayName: "Buyer",
-  });
+  const contact = (
+    await call("create_contacts", {
+      requestId: crypto.randomUUID(),
+      records: [{ displayName: "Buyer" }],
+    })
+  ).records[0]!.detail;
   const input = {
     requestId: crypto.randomUUID(),
-    participants: [String(contact.record.entityId)],
-    kind: "call",
-    occurredAt: "2026-11-12T10:00:00Z",
-    summary: "Discussed the proposal.",
+    records: [
+      {
+        participants: [String(contact.record.entityId)],
+        kind: "call",
+        occurredAt: "2026-11-12T10:00:00Z",
+        summary: "Discussed the proposal.",
+      },
+    ],
   };
-  const interaction = await call("create_interaction", input);
-  expect(await call("create_interaction", input)).toEqual(interaction);
-  const timeline = await call("list_interactions", { entityId: input.participants[0]! });
+  const interaction = (await call("create_interactions", input)).records[0]!.detail;
+  expect((await call("create_interactions", input)).records[0]!.detail).toEqual(interaction);
+  const timeline = await call("list_interactions", {
+    recordId: input.records[0]!.participants[0]!,
+  });
   expect(timeline.items.map((row) => row.entityId)).toEqual([interaction.record.entityId]);
   expect(timeline.items[0]?.origin).toBe("manual");
   expect(timeline.items[0]?.occurredAt).toBe("2026-11-12T10:00:00.000Z");
@@ -240,33 +264,38 @@ test("customer follow-up replay returns its stored task only while the project i
     actorEntityId: f.alice,
     level: "edit",
   });
-  const account = await call("create_company", {
-    requestId: crypto.randomUUID(),
-    name: "Customer",
-  });
+  const account = (
+    await call("create_companies", {
+      requestId: crypto.randomUUID(),
+      records: [{ name: "Customer" }],
+    })
+  ).records[0]!.detail;
   const input = {
     requestId: crypto.randomUUID(),
-    projectId: original.entityId,
-    title: "Call buyer",
-    sourceRecordId: account.record.entityId,
+    records: [
+      {
+        projectId: original.entityId,
+        title: "Call buyer",
+        sourceRecordId: account.record.entityId,
+      },
+    ],
   };
-  const created = await call("create_task", input);
+  const created = (await call("create_tasks", input)).records[0]!.detail;
   expect(created.project.id).toBe(original.entityId);
-  expect(await call("create_task", input)).toEqual(created);
+  expect((await call("create_tasks", input)).records[0]!.detail).toEqual(created);
   // The task moves to the owner's project, so it stays readable after the revoke below.
-  await call("update_task", {
+  await call("update_tasks", {
     requestId: crypto.randomUUID(),
-    taskId: created.id,
-    changes: { projectId: project.entityId },
+    updates: [{ recordId: created.id, changes: { projectId: project.entityId } }],
   });
-  expect(await call("create_task", input)).toEqual(created);
+  expect((await call("create_tasks", input)).records[0]!.detail).toEqual(created);
   await bob.permissions.revoke({ entityId: original.entityId, actorEntityId: f.alice });
   expect(detail("task", await call("get_record", { recordId: created.id })).project).toEqual({
     id: project.entityId,
     name: "Work",
   });
   // The stored result still names the former project, which the agent can no longer read.
-  expect(await rejection(call("create_task", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(call("create_tasks", input))).toBeInstanceOf(AccessDeniedError);
 });
 
 test("customer interaction pagination reaches the 51st entry with stable occurrence-time ties", async () => {
@@ -283,11 +312,11 @@ test("customer interaction pagination reaches the 51st entry with stable occurre
         summary: `Call ${index}`,
       }),
     );
-  const first = await call("list_interactions", { entityId: contact.entityId });
+  const first = await call("list_interactions", { recordId: contact.entityId });
   expect(first.items).toHaveLength(50);
   expect(first.nextCursor).not.toBeNull();
   const second = await call("list_interactions", {
-    entityId: contact.entityId,
+    recordId: contact.entityId,
     cursor: first.nextCursor,
   });
   expect(second.items).toHaveLength(1);
@@ -309,7 +338,7 @@ test("customer lists give no cursor when the last page is exactly full", async (
       occurredAt: new Date("2026-11-12T10:00:00Z"),
       summary,
     });
-  const interactions = { entityId: contact.entityId, limit: 2 };
+  const interactions = { recordId: contact.entityId, limit: 2 };
   expect((await call("list_interactions", interactions)).nextCursor).toBeNull();
   const first = await call("list_interactions", { ...interactions, limit: 1 });
   expect(first.nextCursor).not.toBeNull();

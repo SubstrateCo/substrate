@@ -289,12 +289,83 @@ test("each restoration records only its first request method, including before r
   expect(retention.size).toBe(0);
 });
 
+test("an update finishing before its response parks and retains both pages of truncated output", async () => {
+  const child = new FakeChild();
+  let forks = 0;
+  const worker = createHarnessProcess(
+    {
+      fork: () => {
+        forks++;
+        return child;
+      },
+    },
+    "entry",
+    "account",
+    () => {},
+    async () => ({ success: true, data: {} }),
+    async () => ({ success: true, data: {} }),
+    { idleMs: 20 },
+  );
+  try {
+    child.answer("initialize");
+    const sent = child.posted("installHarness");
+    const started = worker.request("installHarness", { harness: "claude", action: "update" });
+    await sent;
+    const job = {
+      jobId: turnId,
+      harness: "claude",
+      action: "update",
+      status: "running",
+      output: "",
+      cursor: 0,
+      hasMore: false,
+      outputTruncated: false,
+    };
+    child.emit("message", { job });
+    const page = 32 * 1024;
+    const done = {
+      ...job,
+      status: "failed",
+      error: "failed verification",
+      version: "1.0",
+      output: "a".repeat(page) + "b".repeat(page),
+      cursor: 2 * page + 17,
+      outputTruncated: true,
+    };
+    child.emit("message", { job: done });
+    child.answer("installHarness", job);
+    await started;
+    await child.posted("dispose");
+    child.answer("dispose");
+    expect(await worker.request("readInstall", { jobId: turnId, cursor: 0 })).toEqual({
+      ...done,
+      output: "a".repeat(page),
+      cursor: page + 17,
+      hasMore: true,
+    });
+    expect(await worker.request("readInstall", { jobId: turnId, cursor: page + 17 })).toEqual({
+      ...done,
+      output: "b".repeat(page),
+    });
+    expect(forks).toBe(1);
+  } finally {
+    worker.dispose();
+    child.kill();
+  }
+});
+
 for (const method of ["signIn", "installHarness"] as const) {
-  test(`${method} retains the worker after the initial response for subsequent job reads`, async () => {
+  test(`${method} keeps a running job alive, then parks without a final poll and serves late reads`, async () => {
     const child = new FakeChild();
+    let forks = 0;
     const retention = new Set<() => WorkerRetention>();
     const worker = createHarnessProcess(
-      { fork: () => child },
+      {
+        fork: () => {
+          forks++;
+          return child;
+        },
+      },
       "entry",
       "account",
       () => {},
@@ -311,18 +382,44 @@ for (const method of ["signIn", "installHarness"] as const) {
           : worker.request(method, { harness: "claude", action: "update" });
       await sent;
       expect(Array.from(retention, (read) => read())).toMatchObject([{ activeRequests: 1 }]);
-      child.answer(method, { status: "running" });
+      const job = {
+        ...(method === "signIn"
+          ? { loginId: turnId, type: "terminal" }
+          : { jobId: turnId, action: "update", hasMore: false, outputTruncated: false }),
+        harness: "claude",
+        status: "running",
+        output: "",
+        cursor: 0,
+      };
+      child.emit("message", { job });
+      child.answer(method, job);
       await started;
       await new Promise((resolve) => setTimeout(resolve, 40));
       expect(child.sent.at(-1)?.method).toBe(method);
       expect(Array.from(retention, (read) => read())).toEqual([
         { activeRequests: 0, ownsJob: true, openSessions: false, idleTimerArmed: false },
       ]);
+      const done = { ...job, status: "succeeded", output: "done", cursor: 4 };
+      child.emit("message", { job: done });
+      expect(Array.from(retention, (read) => read())).toMatchObject([
+        { ownsJob: false, idleTimerArmed: true },
+      ]);
+      await child.posted("dispose");
+      child.answer("dispose");
+      const result =
+        method === "signIn"
+          ? await worker.request("readSignIn", { loginId: turnId, cursor: 1 })
+          : await worker.request("readInstall", { jobId: turnId, cursor: 1 });
+      expect(result).toEqual({ ...done, output: "one" });
+      expect(forks).toBe(1);
     } finally {
       worker.dispose();
       child.kill();
     }
     expect(retention.size).toBe(0);
+    await rejects(worker.request("readInstall", { jobId: turnId, cursor: 0 }), {
+      code: "worker-stopped",
+    });
   });
 }
 

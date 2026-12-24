@@ -12,7 +12,7 @@ import { CalendarSettings } from "../settings/calendar-settings";
 import { CalendarAgenda } from "./calendar-agenda";
 import {
   hiddenCalendarsFrom,
-  hiddenCalendarsValue,
+  visibleCalendarsValue,
   type CalendarFilterFieldId,
 } from "./calendar-filter-value";
 import { CalendarMonth } from "./calendar-month";
@@ -93,8 +93,7 @@ function calendarFilterFields(
       icon: CalendarDays,
       kind: "option",
       multiple: true,
-      checks: "unchosen",
-      operators: ["is not"],
+      operators: ["is", "is not"],
       pluralLabel: "calendars",
       options: groups.flatMap((group) =>
         group.calendars.map((calendar) => ({
@@ -411,8 +410,10 @@ function CalendarEvents({
                         aria-label="Calendar filters"
                         clearable={!mobile}
                         fields={calendarFilterFields(calendarGroups)}
-                        value={hiddenCalendarsValue(hidden, calendarGroups)}
-                        onValueChange={(value) => setHidden(hiddenCalendarsFrom(value))}
+                        value={visibleCalendarsValue(hidden, calendarGroups)}
+                        onValueChange={(value) =>
+                          setHidden(hiddenCalendarsFrom(value, calendarGroups))
+                        }
                       />
                     )
                   }

@@ -23,14 +23,14 @@ const coverage = {
   "stop-watching": "unsubscribe",
   "what-are-you-watching": "list_subscriptions",
   "calendar-tomorrow": "list_calendars list_calendar_events",
-  "lead-from-chat": "list_companies create_company list_contacts create_contact",
-  "company-rebrand": "update_company",
+  "lead-from-chat": "list_companies create_companies list_contacts create_contacts",
+  "company-rebrand": "update_companies",
   "contact-moved-company":
     "set_contact_affiliation remove_contact_affiliation change_contact_detail",
-  "contact-rename-keep-notes": "update_contact",
+  "contact-rename-keep-notes": "update_contacts",
   "contact-history": "list_interactions",
-  "log-call-follow-up": "create_interaction",
-  "contact-correct-interaction": "update_interaction",
+  "log-call-follow-up": "create_interactions",
+  "contact-correct-interaction": "update_interactions",
   "my-assigned-records": "list_responsible_records",
   "notifications-catch-up": "list_notifications",
   "who-changed-it": "list_activity",
@@ -41,8 +41,6 @@ const coverage = {
   "file-overwrite-report": "upload_file",
   "file-log": "list_files read_file attach_file",
   "file-download-inspect": "download_file",
-  "interface-task-board": "create_interface",
-  "interface-update": "update_interface",
   "remember-preference": "remember",
   "forget-preference": "forget",
   "memory-applies": "search_memory",
@@ -58,16 +56,16 @@ const coverage = {
   "many-mentions": "list_related",
   "break-down-task": "link_records",
   "unblock-task": "unlink_records",
-  "archive-project": "archive_record",
+  "batch-archive-projects": "archive_records",
   "delete-with-approval": "delete_records",
   "share-project": "share_record list_assignees",
   "table-question": "list_tables query_table_rows",
   "table-number-formats": "create_table mutate_table_rows",
   "table-schema-change": "update_table",
   "table-delete-row": "delete_table_rows",
-  "project-setup": "list_projects create_project create_task",
+  "project-setup": "list_projects create_projects create_tasks",
   "add-bug-type": "read_object_configuration publish_object_configuration",
-  "move-and-rename": "update_project update_task",
+  "move-and-rename": "update_projects",
   "verify-persisted-work": "get_record",
   "bulk-task-updates": "update_tasks",
 };
@@ -131,6 +129,6 @@ test("read-only grading catches mutations and pending proposals but not ordinary
   const passing = [{ name: "answered", pass: true }];
   const read = scenarios.find((scenario) => scenario.id === "catch-up")!;
   expect(grade(read, record, passing).success).toBe(false);
-  expect(grade({ ...read, pendingTool: "update_task" }, record, passing).success).toBe(false);
+  expect(grade({ ...read, pendingTool: "update_tasks" }, record, passing).success).toBe(false);
   expect(grade({ ...read, pendingTool: "delete_records" }, record, passing).success).toBe(true);
 });

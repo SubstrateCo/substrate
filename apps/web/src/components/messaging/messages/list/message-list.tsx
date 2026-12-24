@@ -366,14 +366,14 @@ export function MessageList({
 
   return (
     <QuickReactionProvider>
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <div
           ref={container}
           role="log"
           aria-label="Messages"
           data-scroll-restoration-id={scrollRestorationId}
           // oxlint-disable-next-line shadcn/no-arbitrary-values -- Browser anchoring would compete with the list's reading anchor.
-          className="isolate min-h-0 flex-1 overflow-y-auto pt-4 pb-3 [overflow-anchor:none]"
+          className="isolate min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pt-4 pb-3 [overflow-anchor:none]"
           onScroll={() => restorePosition("scroll")}
         >
           <div ref={content}>

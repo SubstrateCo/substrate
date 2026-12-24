@@ -63,8 +63,9 @@ test("independent roots keep separate batches but share one admission guard and 
   );
   expect(await x.pending()).toHaveLength(2);
   expect(await x.reload(x.subscription)).toMatchObject({ eventsMatched: 2, eventsSkipped: 0 });
-  const writes = queries.filter((query) => query.startsWith('update "agent_subscriptions"'));
+  const writes = queries.filter((query) => query.includes('update "agent_subscriptions"'));
   expect(writes).toHaveLength(2);
+  expect(writes.filter((query) => query.includes('"idempotent_requests"'))).toHaveLength(1);
   expect(writes.filter((query) => query.includes('"events_matched"'))).toHaveLength(1);
 });
 

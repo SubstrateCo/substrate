@@ -4,6 +4,17 @@ import { preferences } from "@/lib/device-preferences";
 
 type ColorScheme = Exclude<Theme, "system">;
 
+let browserChromeSurface: "background" | "surface" = "background";
+
+export function setBrowserChromeSurface(surface: typeof browserChromeSurface) {
+  browserChromeSurface = surface;
+  matchBrowserChrome();
+  return () => {
+    browserChromeSurface = "background";
+    matchBrowserChrome();
+  };
+}
+
 export function createThemeStore() {
   const media = window.matchMedia("(prefers-color-scheme: dark)");
   const systemTheme = (): ColorScheme => (media.matches ? "dark" : "light");
@@ -57,7 +68,7 @@ export function applyTheme(theme: ColorScheme) {
 
 /**
  * Phone browsers and installed apps paint the status and navigation bars with `theme-color`.
- * Match it to the page background, so the bars blend with the chosen theme.
+ * Match it to the active shell surface, so the bars blend with the chosen theme.
  */
 function matchBrowserChrome() {
   const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
@@ -65,7 +76,11 @@ function matchBrowserChrome() {
   // Some browsers accept only sRGB colors here. A canvas converts the token's OKLCH value.
   const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   if (!context) return;
-  context.fillStyle = window.getComputedStyle(document.body).backgroundColor;
+  const style = window.getComputedStyle(document.body);
+  context.fillStyle =
+    browserChromeSurface === "surface"
+      ? style.getPropertyValue("--surface")
+      : style.backgroundColor;
   context.fillRect(0, 0, 1, 1);
   const [red = 0, green = 0, blue = 0] = context.getImageData(0, 0, 1, 1).data;
   const color = `#${[red, green, blue].map((value) => value.toString(16).padStart(2, "0")).join("")}`;

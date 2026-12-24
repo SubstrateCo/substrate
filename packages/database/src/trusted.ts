@@ -14,6 +14,13 @@ export {
 } from "./core/authentication/operator";
 export { changeOperatorBilling, readOperatorBillingAudit } from "./core/billing/operator";
 export {
+  operatorOrganizations,
+  operatorOrganizationImpact,
+  operatorUsers,
+  operatorUser,
+} from "./features/operator-admin/directory";
+export { operatorBanImpact, banOperatorUser } from "./features/operator-admin/ban";
+export {
   listFlags,
   flagMembers,
   flagDetail,

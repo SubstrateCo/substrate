@@ -29,7 +29,7 @@ interface TransactionalEmailProps {
 }
 
 // sRGB equivalents of background, foreground, card, inset, muted-foreground,
-// border, primary, and primary-foreground in apps/web/src/components/styles.css.
+// border, primary, and primary-foreground in apps/web/src/styles/theme.css.
 // Email clients cannot reliably use the renderer's OKLCH colors or CSS variables.
 const colors = {
   background: "#f6f7f8",

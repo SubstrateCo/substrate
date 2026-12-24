@@ -124,7 +124,7 @@ export async function turnAnalytics(db: DatabaseExecutor, turn: TurnRow, model?:
     turn_kind: turn.kind,
     is_handoff: turn.handoff,
     harness: agent.harness,
-    model: model ?? null,
+    model: model === "default" ? null : (model ?? null),
   };
   return {
     id: `${turn.id}:${turn.attempt}`,
@@ -148,7 +148,10 @@ export async function trackTurnFinished(
   usage: Usage | null = null,
 ) {
   if (!turn.startedAt || turn.status === "assigned") return;
-  const common = await turnAnalytics(db, turn, usage?.model ?? turn.usage?.model);
+  let model = usage?.model ?? turn.usage?.model;
+  if (usage?.modelUsage?.length)
+    model = usage.modelUsage.length === 1 ? usage.modelUsage[0]!.model : undefined;
+  const common = await turnAnalytics(db, turn, model);
   // A reported reply or a completed prompt alone is not evidence of a workspace effect.
   const goalTurnId = turn.goalTurnId ?? turn.id;
   const [snapshot] = await db
@@ -212,6 +215,7 @@ export async function trackTurnFinished(
       cached_input_tokens: usage?.cachedInputTokens ?? null,
       cached_write_tokens: usage?.cachedWriteTokens ?? null,
       reasoning_tokens: usage?.reasoningTokens ?? null,
+      model_usage: usage?.modelUsage ?? null,
       usage_source: common.properties.harness,
       usage_complete: usage?.inputTokens !== undefined && usage.outputTokens !== undefined,
     },

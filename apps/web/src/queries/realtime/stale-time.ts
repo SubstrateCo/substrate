@@ -47,12 +47,12 @@ function hintCovered(queryKey: QueryKey, organizationId: string) {
     case "context":
       return hintedContext.has(part);
     case "feature-flags":
+    case "record-sidebar":
     case "attachments":
     case "tasks":
     case "detail":
     case "apps":
     case "invitations":
-    case "interfaces":
     case "tables":
     case "contacts":
     case "file-library":

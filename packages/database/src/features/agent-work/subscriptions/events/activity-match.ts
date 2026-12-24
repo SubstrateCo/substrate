@@ -4,18 +4,13 @@ import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import { actors } from "../../../../core/actors/schema";
-import { entities } from "../../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { objectActivityHistory, type ObjectActivity } from "../../../../core/objects/events";
-import type { entityActivity } from "../../../activity/schema";
 import { objectCandidate } from "../../../objects/events/normalize";
-import { tasks } from "../../../tasks/tasks.schema";
 import { ownerDirectMessageEffect } from "../../admission/facts";
 import { responsibleAgent } from "../../admission/record-events";
 import { runWorkflow, step, type WorkFailure } from "../../workflow";
-import { agentObjectBindings } from "../object-bindings.schema";
 import { ensureResponsibleSubscription, type SubscriptionRow } from "../subscriptions";
-import { agentSubscriptions } from "../subscriptions.schema";
 import {
   admitSubscriptionMatchesEffect,
   candidates,
@@ -27,11 +22,11 @@ import {
   type SubscriptionMatch,
 } from "./match";
 import { boundObjectEvents } from "./object-match";
-import { and, eq, getTableName, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
 /** A written activity event, as the activity writer returns it. */
-type MatchedActivity = ObjectActivity & {
+export type MatchedActivity = ObjectActivity & {
   id: string;
   action: ActivityAction;
   changedFields: ActivityField[];
@@ -42,34 +37,6 @@ type MatchedActivity = ObjectActivity & {
   unchanged?: boolean;
   taskStatus?: TaskStatus | null;
 };
-
-/**
- * A column for the activity insert's RETURNING: whether any active subscription may cover the
- * written record. It is read in the insert itself, so a write that matches nothing costs no query.
- */
-export function subscriptionColumns(activity: typeof entityActivity) {
-  // Drizzle leaves column references unqualified in an insert's RETURNING; see responsibleColumns.
-  const row = (column: string) => sql.raw(`"${getTableName(activity)}"."${column}"`);
-  return {
-    objectDefinitionBound: sql<boolean>`${row("entity_type")} = 'table' and ${row("action")} = 'updated' and exists (
-      select 1 from ${agentObjectBindings} b where b.definition_organization_id = ${row("organization_id")}
-        and b.definition_entity_id = ${row("entity_id")} and b.disabled_reason is null
-    )`,
-    taskStatus: sql<TaskStatus | null>`case when ${row("action")} = 'status_changed' and ${row("entity_type")} = 'task' then (
-      select t.status from ${tasks} t where t.organization_id = ${row("organization_id")} and t.entity_id = ${row("entity_id")}
-    ) end`,
-    unchanged: sql<boolean>`${row("changes")} is not null and ${row("changes")}->'before' is not distinct from ${row("changes")}->'after'`,
-    subscribed: sql<boolean>`EXISTS (
-      SELECT 1 FROM ${entities} se
-      JOIN ${agentSubscriptions} sub ON sub.organization_id = se.organization_id AND sub.status = 'active'
-        AND (sub.scope_entity_id IN (se.entity_id, se.access_entity_id)
-          OR (sub.scope = 'type' AND sub.entity_types ? se.entity_type::text)
-          OR (sub.scope = 'responsible'
-            AND sub.agent_actor_entity_id = se.responsible_actor_entity_id))
-       WHERE se.organization_id = ${row("organization_id")} AND se.entity_id IN (${row("entity_id")}, ${row("related_entity_id")})
-    )`,
-  };
-}
 
 /**
  * The responsible subscription of each agent that an event just made responsible, created on

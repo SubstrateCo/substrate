@@ -23,6 +23,9 @@ await mock.module("@/components/feedback/dialogs/form-dialog", () => ({
     </form>
   ),
 }));
+await mock.module("@/components/workspace/workspace-scope-context", () => ({
+  useWorkspaceScope: () => ({ organizationId: "org", userId: "user" }),
+}));
 const { MutationObserver, QueryClient, QueryClientProvider } =
   await import("@tanstack/react-query");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
@@ -61,6 +64,37 @@ function mount(column: TableColumn, rows: DataRow[], actors: TableActor[] = []) 
   );
   return { ui, client, save };
 }
+
+test("record cells show the first tag and count while naming all references", () => {
+  const column: TableColumn = {
+    id: crypto.randomUUID(),
+    name: "Projects",
+    type: "record",
+    types: ["project"],
+    multiple: true,
+  };
+  const references = ["Launch", "Sales", "Design"].map((title) => ({
+    entityId: crypto.randomUUID(),
+    entityType: "project" as const,
+    title,
+  }));
+  const { ui, client } = mount(column, [
+    {
+      entityId: "row",
+      tableEntityId: "table",
+      title: "Row",
+      version: 1,
+      values: { [column.id]: references },
+    },
+  ]);
+  try {
+    const cell = ui.getByRole("button", { name: "Edit Projects: Launch, Sales, Design" });
+    expect(cell.textContent).toBe("Launch+2");
+  } finally {
+    ui.unmount();
+    client.clear();
+  }
+});
 
 test("a page of assignees reads the workspace directory at most once", () => {
   const column: TableColumn = {

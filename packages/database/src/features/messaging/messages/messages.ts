@@ -16,20 +16,17 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import type { MessagingReader, MessagingSessionResolver } from "../../../core/session/messaging";
 import { storedFiles } from "../../../core/storage/schema";
-import { messageReferences } from "../../../core/text/references";
 import {
   AccessDeniedError,
   ConflictError,
   isForeignKeyViolation,
   ValidationError,
 } from "../../../errors";
-import { mentionedAgents, addressedText } from "../../agent-work/admission/messages/addressing";
-import { routeMessage } from "../../agent-work/admission/messages/router";
 import { agentSessions } from "../../agent-work/queue/sessions.schema";
-import { conversationSubscribed } from "../../agent-work/subscriptions/events/match";
+import { conversationSubscribed } from "../../agent-work/subscriptions/events/writer-columns";
 import { agentTurns } from "../../agent-work/turns/turns.schema";
-import { applyMessageEffects } from "../../context/message-references/message-effects";
 import { recordSources } from "../../context/source";
+import { applicationEvents } from "../../events";
 import { resolveAgentAttachments } from "../../files/agent-attachments";
 import { createAttachmentFiles } from "../../files/library/attachment-files";
 import { insertMessageAttachments, messageAttachmentMetadata } from "../../files/metadata";
@@ -51,7 +48,7 @@ import {
 import { hasThreadDiscussions } from "../access";
 import { channelArchivedAt } from "../channel-record";
 import { writeMembers } from "../conversations/members";
-import { requireDiscussionPost, hintDiscussionChange } from "../discussions";
+import { requireDiscussionPost } from "../discussions";
 import { validateBody, validateEmoji } from "../policy";
 import { messagingProfile } from "../profiles";
 import { readForViewers } from "../read-state/read-state";
@@ -61,7 +58,6 @@ import {
   messagingParticipants,
   messagingReactions,
 } from "../schema";
-import { trackMessages } from "./analytics";
 import { joinSettler, settledByName } from "./settler";
 import { and, asc, desc, eq, exists, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 
@@ -426,50 +422,19 @@ export async function sendMessageAs(
       message: created,
     });
   const seenBy = await readForViewers(tx, created);
-  const peerAttention =
-    actor.type === "agent" &&
-    mentionedAgents(body).size > 0 &&
-    !messageReferences(addressedText(body)).some((reference) => reference.kind === "person");
-  const effects = await applyMessageEffects(ctx, scope, created, conversation, {
+  await applicationEvents.emit("message.created", {
+    context: ctx,
+    scope,
+    actor,
+    conversation,
+    after: created,
     seenBy,
-    delivery: !peerAttention,
-  });
-  trackMessages(ctx, "message_sent", [created], conversation, {
+    joined,
+    archived,
+    subscribed: authored.subscribed,
+    checkAddress: authored.checkAddress,
     attachmentCount: attachments.length,
-    referencedAgentIds: effects.referencedAgentIds,
   });
-  await hintDiscussionChange(ctx, conversation, created);
-  const wakeHints = archived
-    ? []
-    : await routeMessage(
-        tx,
-        scope,
-        created,
-        conversation.kind,
-        authored.subscribed,
-        authored.hasThreadDiscussions ? conversation.organizationId : undefined,
-        authored.checkAddress,
-      );
-  for (const hint of [
-    ...messageChangeHints(
-      {
-        conversationId,
-        organizationId: scope.organizationId,
-        messageId: created.id,
-        threadId: created.threadId,
-      },
-      effects,
-    ),
-    ...(joined
-      ? membershipHints(conversation, {
-          joined: [
-            { entityId: actor.entityId, organizationId: scope.organizationId, type: actor.type },
-          ],
-        })
-      : []),
-    ...wakeHints,
-  ])
-    ctx.effects.hint(hint);
   const initialReactions: { emoji: string; count: number; reacted: boolean }[] = [];
   return {
     ...messageView(created),

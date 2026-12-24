@@ -65,6 +65,7 @@ function DestinationComposer({
   const mobilePwa = phone && standalone && !isDesktop();
   const voice = useVoiceRecording({
     maxBytes: uploadLimit.bytes,
+    mobilePwa,
     metering: mobilePwa && !reducedMotion,
     onRecorded: (file, intent) => {
       uploads.add([file]);

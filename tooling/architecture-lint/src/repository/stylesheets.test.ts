@@ -4,16 +4,21 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-// Shared tokens, library typography, and native window chrome are the existing CSS owners.
-const stylesheets = new Set([
-  "apps/web/src/styles.css",
-  "apps/web/src/components/styles.css",
-  "apps/web/src/components/typeset.css",
-  "apps/web/src/components/desktop/desktop-frame.css",
-  "apps/admin/src/components/styles.css",
-  "apps/admin/src/components/typeset.css",
-  "apps/admin/src/components/desktop/desktop-frame.css",
-]);
+const stylesheets = new Set(
+  ["web", "admin"].flatMap((app) =>
+    [
+      "index",
+      "typeset",
+      "desktop-frame",
+      "fonts",
+      "theme",
+      "base",
+      "components",
+      "utilities",
+      "motion",
+    ].map((name) => `apps/${app}/src/styles/${name}.css`),
+  ),
+);
 
 function newStylesheets(files: string[]) {
   return files.filter(
@@ -26,6 +31,7 @@ function newStylesheets(files: string[]) {
 
 void test("new renderer stylesheets are rejected, including modules and preprocessors", () => {
   const added = [
+    "apps/web/src/styles/task.css",
     "apps/web/src/components/tasks/task.css",
     "apps/admin/src/routes/organizations.module.css",
     "apps/web/src/components/tasks/task.scss",

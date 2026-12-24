@@ -1,44 +1,44 @@
-import { checkBrowserStyles } from "./browser-styles.ts";
+import { checkBrowserStyles, readBrowserStyles } from "./browser-styles.ts";
 import { expect, test } from "bun:test";
-import { readFile } from "node:fs/promises";
 
-const source = `
-@import "tailwindcss";
+const index = `@import "tailwindcss";
 @import "./typeset.css";
-@import "./desktop/desktop-frame.css";
-@source "./**/*.{ts,tsx}";
-@font-face { font-family: "Geist Fallback"; src: local("Arial"); }
-@theme inline { --radius-lg: var(--radius); }
-:root { --primary: oklch(0.5 0.1 20); --radius: 0.5rem; }
-.dark { --primary: oklch(0.7 0.1 20); }
-@layer base { body { background: var(--background); } }
-`;
+@import "./theme.css";
+@source "../**/*.{ts,tsx}";`;
+const web = new Map([
+  ["index.css", index],
+  ["typeset.css", ".typeset { font-size: 1em; }"],
+  ["theme.css", ":root { --radius: 0.5rem; }"],
+]);
 
-test("admin keeps shared tokens, fonts, and base styles while source paths and local imports differ", () => {
-  const admin = source
-    .replace('@import "./typeset.css";', "")
-    .replace('@import "./desktop/desktop-frame.css";', '@import "./admin.css";')
-    .replace('@source "./**/*.{ts,tsx}";', '@source "../**/*.{ts,tsx}";')
-    .replace(/\n/g, "\r\n");
-  expect(() => checkBrowserStyles(source, admin)).not.toThrow();
-  for (const changed of [
-    source.replace("0.5rem", "0.75rem"),
-    source.replace("oklch(0.7 0.1 20)", "oklch(0.8 0.1 20)"),
-    source.replace("background: var(--background)", "background: red"),
-    source.replace('local("Arial")', 'local("Helvetica")'),
-    source.replace('@import "tailwindcss";', ""),
-    undefined,
-  ]) {
-    expect(() => checkBrowserStyles(source, changed)).toThrow("Admin design style drift");
-  }
+test("admin keeps its source paths and Markdown typography", () => {
+  const admin = new Map(web);
+  admin.set("index.css", index.replace("../**", "../components/**").replaceAll("\n", "\r\n"));
+  admin.set("typeset.css", ".typeset { font-size: 1.125em; }");
+  expect(() => checkBrowserStyles(web, admin)).not.toThrow();
 });
 
-test("checked-in admin styles match the canonical browser design", async () => {
-  const root = new URL("../../../", import.meta.url);
-  const [web, admin] = await Promise.all(
-    ["web", "admin"].map((app) =>
-      readFile(new URL(`apps/${app}/src/components/styles.css`, root), "utf8"),
-    ),
+test("drift identifies changed, missing, or extra stylesheets and reordered imports", () => {
+  const admin = new Map(web);
+  admin.set("theme.css", ":root { --radius: 0.75rem; }");
+  expect(() => checkBrowserStyles(web, admin)).toThrow("styles/theme.css");
+  admin.delete("theme.css");
+  expect(() => checkBrowserStyles(web, admin)).toThrow("styles/theme.css");
+  expect(() => checkBrowserStyles(admin, web)).toThrow("styles/theme.css");
+
+  const reordered = new Map(web);
+  reordered.set(
+    "index.css",
+    index.replace(/typeset|theme/g, (name) => (name === "theme" ? "typeset" : "theme")),
   );
-  expect(() => checkBrowserStyles(web!, admin)).not.toThrow();
+  expect(() => checkBrowserStyles(web, reordered)).toThrow("styles/index.css");
+});
+
+test("both entrypoints load all checked-in stylesheets and share the same design", () => {
+  const source = readBrowserStyles("web");
+  const admin = readBrowserStyles("admin");
+  checkBrowserStyles(source, admin);
+  for (const file of source.keys()) {
+    if (file !== "index.css") expect(source.get("index.css")).toContain(`@import "./${file}";`);
+  }
 });

@@ -41,6 +41,7 @@
     "test:tear": "bun scripts/test-tear.ts",
     "test:harness": "turbo run test --filter=@substrate/harness-runtime",
     "test:desktop": "turbo run test --filter=@substrate/desktop",
+    "test:admin": "turbo run test --filter=@substrate/admin",
     "test:railway": "bun test ./.railway",
     "typecheck:railway": "bun check --project .railway/tsconfig.json",
     "analytics:meetings": "bun --env-file=.env .railway/functions/meeting-usage.ts",

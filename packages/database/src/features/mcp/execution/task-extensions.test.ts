@@ -68,17 +68,23 @@ test("task scalar extensions create, patch, clear and replay without changing om
     values: { [text.id]: "North", [score.id]: 3 },
   });
   expect(await createTask(input)).toEqual(created);
-  const patched = await call("update_task", {
-    requestId: crypto.randomUUID(),
-    taskId: created.id,
-    changes: {
-      extensions: {
-        expectedSchemaVersion: 1,
-        expectedVersion: 1,
-        set: { [score.id]: 4 },
-      },
-    },
-  });
+  const patched = (
+    await call("update_tasks", {
+      requestId: crypto.randomUUID(),
+      updates: [
+        {
+          recordId: created.id,
+          changes: {
+            extensions: {
+              expectedSchemaVersion: 1,
+              expectedVersion: 1,
+              set: { [score.id]: 4 },
+            },
+          },
+        },
+      ],
+    })
+  ).records[0]!.detail;
   expect(patched).toMatchObject({
     title: "Extended task",
     priority: "high",
@@ -89,23 +95,30 @@ test("task scalar extensions create, patch, clear and replay without changing om
   });
   expect(await createTask(input)).toEqual(created);
   expect((await read(created.id)).version).toBe(2);
-  const cleared = await call("update_task", {
-    requestId: crypto.randomUUID(),
-    taskId: created.id,
-    changes: {
-      extensions: { expectedSchemaVersion: 1, expectedVersion: 2, clear: [text.id] },
-    },
-  });
+  const cleared = (
+    await call("update_tasks", {
+      requestId: crypto.randomUUID(),
+      updates: [
+        {
+          recordId: created.id,
+          changes: {
+            extensions: { expectedSchemaVersion: 1, expectedVersion: 2, clear: [text.id] },
+          },
+        },
+      ],
+    })
+  ).records[0]!.detail;
   expect(cleared.extensions).toEqual({
     schemaVersion: 1,
     version: 3,
     values: { [score.id]: 4 },
   });
-  const native = await call("update_task", {
-    requestId: crypto.randomUUID(),
-    taskId: created.id,
-    changes: { status: "in_progress" },
-  });
+  const native = (
+    await call("update_tasks", {
+      requestId: crypto.randomUUID(),
+      updates: [{ recordId: created.id, changes: { status: "in_progress" } }],
+    })
+  ).records[0]!.detail;
   expect(native).not.toHaveProperty("extensions");
   expect((await read(created.id)).values).toEqual({ [score.id]: 4 });
   expect(await createTask({ title: "Native task" })).not.toHaveProperty("extensions");
@@ -122,17 +135,23 @@ test("task extension writes reject reference and unknown fields without exposing
     expectedVersion: 0,
     set: { [reference.id]: [target.id] },
   });
-  const updated = await call("update_task", {
-    requestId: crypto.randomUUID(),
-    taskId: task.id,
-    changes: {
-      extensions: {
-        expectedSchemaVersion: 1,
-        expectedVersion: 1,
-        set: { [text.id]: "Visible scalar" },
-      },
-    },
-  });
+  const updated = (
+    await call("update_tasks", {
+      requestId: crypto.randomUUID(),
+      updates: [
+        {
+          recordId: task.id,
+          changes: {
+            extensions: {
+              expectedSchemaVersion: 1,
+              expectedVersion: 1,
+              set: { [text.id]: "Visible scalar" },
+            },
+          },
+        },
+      ],
+    })
+  ).records[0]!.detail;
   expect(updated.extensions?.values).toEqual({ [text.id]: "Visible scalar" });
   for (const fieldId of [reference.id, f.alice, crypto.randomUUID()]) {
     const patches: WorkspaceApiRequest["input"][] = [
@@ -142,13 +161,17 @@ test("task extension writes reject reference and unknown fields without exposing
     for (const patch of patches) {
       expect(
         await rejection(
-          call("update_task", {
+          call("update_tasks", {
             requestId: crypto.randomUUID(),
-            taskId: task.id,
-            changes: {
-              title: "Must roll back",
-              extensions: { expectedSchemaVersion: 1, expectedVersion: 2, ...patch },
-            },
+            updates: [
+              {
+                recordId: task.id,
+                changes: {
+                  title: "Must roll back",
+                  extensions: { expectedSchemaVersion: 1, expectedVersion: 2, ...patch },
+                },
+              },
+            ],
           }),
         ),
       ).toBeInstanceOf(ValidationError);
@@ -174,7 +197,10 @@ test("stale task extensions roll back native edits, moves, activity and all earl
   };
   expect(
     await rejection(
-      call("update_task", { requestId: crypto.randomUUID(), taskId: second.id, changes }),
+      call("update_tasks", {
+        requestId: crypto.randomUUID(),
+        updates: [{ recordId: second.id, changes }],
+      }),
     ),
   ).toBeInstanceOf(ConflictError);
   expect(
@@ -183,7 +209,7 @@ test("stale task extensions roll back native edits, moves, activity and all earl
         requestId: crypto.randomUUID(),
         updates: [
           {
-            taskId: first.id,
+            recordId: first.id,
             changes: {
               status: "completed",
               extensions: {
@@ -193,7 +219,7 @@ test("stale task extensions roll back native edits, moves, activity and all earl
               },
             },
           },
-          { taskId: second.id, changes },
+          { recordId: second.id, changes },
         ],
       }),
     ),
@@ -212,16 +238,16 @@ test("stale task extensions roll back native edits, moves, activity and all earl
     requestId: crypto.randomUUID(),
     updates: [
       {
-        taskId: first.id,
+        recordId: first.id,
         changes: {
           extensions: { expectedSchemaVersion: 1, expectedVersion: 0, set: { [text.id]: "New" } },
         },
       },
-      { taskId: second.id, changes: { status: "in_progress" } },
+      { recordId: second.id, changes: { status: "in_progress" } },
     ],
   });
-  expect(batch.tasks[0]?.extensions?.values).toEqual({ [text.id]: "New" });
-  expect(batch.tasks[1]).not.toHaveProperty("extensions");
+  expect(batch.records[0]?.detail.extensions?.values).toEqual({ [text.id]: "New" });
+  expect(batch.records[1]?.detail).not.toHaveProperty("extensions");
 });
 
 test("stale schema and creation revisions roll back tasks and customer follow-up links", async () => {
@@ -251,17 +277,21 @@ test("stale schema and creation revisions roll back tasks and customer follow-up
   const task = await createTask({ title: "Unchanged" });
   expect(
     await rejection(
-      call("update_task", {
+      call("update_tasks", {
         requestId: crypto.randomUUID(),
-        taskId: task.id,
-        changes: {
-          title: "Must roll back",
-          extensions: {
-            expectedSchemaVersion: 2,
-            expectedVersion: 0,
-            set: { [text.id]: "Stale schema" },
+        updates: [
+          {
+            recordId: task.id,
+            changes: {
+              title: "Must roll back",
+              extensions: {
+                expectedSchemaVersion: 2,
+                expectedVersion: 0,
+                set: { [text.id]: "Stale schema" },
+              },
+            },
           },
-        },
+        ],
       }),
     ),
   ).toBeInstanceOf(ConflictError);
@@ -285,31 +315,35 @@ test("extension-only task edits need owner edit access and replays need current 
   const task = await bob.tasks.create({ projectEntityId: project.entityId, title: "Shared task" });
   const input = {
     requestId: crypto.randomUUID(),
-    taskId: task.entityId,
-    changes: {
-      extensions: {
-        expectedSchemaVersion: 1,
-        expectedVersion: 0,
-        set: { [text.id]: "Shared" },
+    updates: [
+      {
+        recordId: task.entityId,
+        changes: {
+          extensions: {
+            expectedSchemaVersion: 1,
+            expectedVersion: 0,
+            set: { [text.id]: "Shared" },
+          },
+        },
       },
-    },
+    ],
   };
   await bob.permissions.grant({
     entityId: project.entityId,
     actorEntityId: f.alice,
     level: "view",
   });
-  expect(await rejection(call("update_task", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(call("update_tasks", input))).toBeInstanceOf(AccessDeniedError);
   await bob.permissions.grant({
     entityId: project.entityId,
     actorEntityId: f.alice,
     level: "edit",
   });
-  const saved = await call("update_task", input);
+  const saved = (await call("update_tasks", input)).records[0]!.detail;
   expect(saved.extensions?.version).toBe(1);
-  expect(await call("update_task", input)).toEqual(saved);
+  expect((await call("update_tasks", input)).records[0]!.detail).toEqual(saved);
   await bob.permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice });
-  expect(await rejection(call("update_task", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(call("update_tasks", input))).toBeInstanceOf(AccessDeniedError);
   const outsider = f.forActor(f.outsider, f.orgB);
   const foreignProject = await outsider.projects.create({ name: "Other organization" });
   const foreignTask = await outsider.tasks.create({
@@ -318,10 +352,10 @@ test("extension-only task edits need owner edit access and replays need current 
   });
   expect(
     await rejection(
-      call("update_task", {
+      call("update_tasks", {
         ...input,
         requestId: crypto.randomUUID(),
-        taskId: foreignTask.entityId,
+        updates: [{ ...input.updates[0], recordId: foreignTask.entityId }],
       }),
     ),
   ).toBeInstanceOf(AccessDeniedError);
@@ -341,13 +375,17 @@ test("invalid scalar patches roll back native changes and preserve extension val
   for (const patch of patches) {
     expect(
       await rejection(
-        call("update_task", {
+        call("update_tasks", {
           requestId: crypto.randomUUID(),
-          taskId: task.id,
-          changes: {
-            title: "Must roll back",
-            extensions: { expectedSchemaVersion: 1, expectedVersion: 1, ...patch },
-          },
+          updates: [
+            {
+              recordId: task.id,
+              changes: {
+                title: "Must roll back",
+                extensions: { expectedSchemaVersion: 1, expectedVersion: 1, ...patch },
+              },
+            },
+          ],
         }),
       ),
     ).toBeInstanceOf(ValidationError);
@@ -359,23 +397,27 @@ test("invalid scalar patches roll back native changes and preserve extension val
 test("archived tasks reject extension-only edits without changing values", async () => {
   const { createTask, call, text } = await extensionsFixture();
   const task = await createTask({ title: "Archived" });
-  await call("archive_record", {
+  await call("archive_records", {
     requestId: crypto.randomUUID(),
-    recordId: task.id,
+    recordIds: [task.id],
     archived: true,
   });
   expect(
     await rejection(
-      call("update_task", {
+      call("update_tasks", {
         requestId: crypto.randomUUID(),
-        taskId: task.id,
-        changes: {
-          extensions: {
-            expectedSchemaVersion: 1,
-            expectedVersion: 0,
-            set: { [text.id]: "Rejected" },
+        updates: [
+          {
+            recordId: task.id,
+            changes: {
+              extensions: {
+                expectedSchemaVersion: 1,
+                expectedVersion: 0,
+                set: { [text.id]: "Rejected" },
+              },
+            },
           },
-        },
+        ],
       }),
     ),
   ).toBeInstanceOf(ValidationError);

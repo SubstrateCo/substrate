@@ -1,4 +1,3 @@
-import { createInterface } from "@substrate/contracts/interfaces/definition";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import { createTable, mutateRows } from "@substrate/contracts/tables/input";
 
@@ -73,11 +72,10 @@ test("cleanup hints the resource's readers and the admins, not every member", as
   expect(hints.some((hint) => hint.audience[0] === "organization")).toBe(false);
 });
 
-test("table and interface cleanup removes containers without granting content access or touching linked resources", async () => {
-  await f.db.insert(organizationApps).values([
-    { organizationId: f.orgA, appId: "tables", enabled: true },
-    { organizationId: f.orgA, appId: "interfaces", enabled: true },
-  ]);
+test("table cleanup removes its container without granting content access or touching linked resources", async () => {
+  await f.db
+    .insert(organizationApps)
+    .values([{ organizationId: f.orgA, appId: "tables", enabled: true }]);
   const bob = f.forActor(f.bob);
   const table = await bob.tables.create(
     createTable.parse({ requestId: crypto.randomUUID(), name: "Private tracker" }),
@@ -90,24 +88,14 @@ test("table and interface cleanup removes containers without granting content ac
       mutations: [{ action: "create" }],
     }),
   );
-  const panel = await bob.interfaces.create(
-    createInterface.parse({
-      requestId: crypto.randomUUID(),
-      name: "Private interface",
-      definition: {
-        spec: {
-          root: "heading",
-          elements: { heading: { type: "Heading", props: { text: "Secret" } } },
-        },
-      },
-    }),
-  );
+  const project = await bob.projects.create({ name: "Private project" });
+  await bob.links.create({ entityId: table.entityId, otherEntityId: project.entityId });
   const alice = f.forActor(f.alice);
   expect(await rejection(alice.tables.get(table.entityId))).toBeInstanceOf(AccessDeniedError);
-  expect(await rejection(alice.interfaces.get(panel.entityId))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(alice.projects.get(project.entityId))).toBeInstanceOf(AccessDeniedError);
   const admin = resources();
   expect((await admin.list()).map((row) => row.entityId).sort()).toEqual(
-    [panel.entityId, table.entityId].sort(),
+    [project.entityId, table.entityId].sort(),
   );
   const input = { organizationId: f.orgA, entityId: table.entityId, type: "table" as const };
   expect(await rejection(admin.manage({ ...input, action: "archive" }))).toBeInstanceOf(
@@ -117,15 +105,8 @@ test("table and interface cleanup removes containers without granting content ac
   expect(
     await rejection(bob.tables.getRow(table.entityId, written.rows[0]!.entityId)),
   ).toBeInstanceOf(AccessDeniedError);
-  expect((await bob.interfaces.get(panel.entityId)).name).toBe("Private interface");
-  await admin.manage({
-    organizationId: f.orgA,
-    entityId: panel.entityId,
-    type: "interface",
-    action: "delete",
-  });
-  expect(await rejection(bob.interfaces.get(panel.entityId))).toBeInstanceOf(AccessDeniedError);
-  expect(await admin.list()).toEqual([]);
+  expect((await bob.projects.get(project.entityId)).name).toBe("Private project");
+  expect((await admin.list()).map((row) => row.entityId)).toEqual([project.entityId]);
 });
 
 test("cleanup checks live human admin authority, organization, root and type", async () => {

@@ -19,8 +19,8 @@ test("records with a discussion or attachments are linkable, so every client can
   ).toEqual([]);
 });
 
-test("calendar events and interfaces are records that people link and mention", () => {
-  for (const type of ["calendar_event", "interface", "file", "file_folder"] as const) {
+test("calendar events and files are records that people link and mention", () => {
+  for (const type of ["calendar_event", "file", "file_folder"] as const) {
     expect(contextEntityTypes).toContain(type);
     expect(referenceEntityKinds).toContain(type);
   }

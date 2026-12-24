@@ -9,7 +9,6 @@ import {
   Bot,
   CalendarDays,
   Contact,
-  LayoutDashboard,
   ListTodo,
   MessageSquare,
   Table2,
@@ -34,7 +33,6 @@ export const workspaceApps = [
   railApp("tasks", "Tasks", ListTodo),
   railApp("tables", "Tables", Table2),
   railApp("files", "Files", Folder),
-  railApp("interfaces", "Interfaces", LayoutDashboard),
   railApp("interactions", "Interactions", Activity),
   railApp("calendar", "Calendar", CalendarDays),
 ] as const satisfies ReadonlyArray<WorkspaceApp & { id: string }>;

@@ -96,6 +96,16 @@ test("a session without a native session rotates at once; an open one hands off 
   });
 });
 
+test("a late submission failure cannot mark a new epoch for retry", async () => {
+  const id = await session();
+  const { nativeSessions } = fixture.store;
+  await open(id);
+  await nativeSessions.requestRotation("org-1", id, "policy", 2);
+  await nativeSessions.applyReset("org-1", id, 1, 3);
+  await nativeSessions.retryRotation("org-1", id, 0, 4);
+  expect(await nativeSessions.get("org-1", id)).toMatchObject({ epoch: 1, rotation: null });
+});
+
 test("only a higher reset generation starts a new epoch, once", async () => {
   const { store } = fixture;
   const id = await session();

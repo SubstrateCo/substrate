@@ -68,13 +68,11 @@ export function resourceRepository(context: RepositoryContext) {
             if (input.action === "delete") await deleteArchivedProject(ctx, input.entityId);
             else await setProjectArchived(ctx, input.entityId, input.action === "archive");
             break;
-          case "table":
-          case "interface": {
+          case "table": {
             if (input.action !== "delete")
               throw new ValidationError("This resource does not support archiving.");
             await deleteContainerRecords(ctx, input.entityId);
-            if (input.type === "table")
-              await deleteTableDefinition(ctx.db, organizationId, input.entityId);
+            await deleteTableDefinition(ctx.db, organizationId, input.entityId);
             break;
           }
         }

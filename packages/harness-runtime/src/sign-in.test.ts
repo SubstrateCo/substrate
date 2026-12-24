@@ -63,6 +63,7 @@ function manualTerminal() {
     cancel: () =>
       Effect.sync(() => {
         cancelled = true;
+        onOutput("Closing terminal");
         exit.resolve(false);
       }),
     done: Effect.promise(() => exit.promise),
@@ -142,10 +143,12 @@ describe("native sign-in", () => {
   );
 
   test("URL login waits for the user to open the verification page and keeps it out of output", async () => {
+    const changes: object[] = [];
     const peer = fakePeer([agentMethod]);
     const answer = Promise.withResolvers<AcpUrlResponse>();
     const shown = Promise.withResolvers<void>();
     const signIns = createSignIns({
+      onJobChange: (state) => changes.push(state),
       cwd: ".",
       requireAgent: () => Effect.succeed(launch),
       openPeer: (_launch, options) =>
@@ -179,6 +182,11 @@ describe("native sign-in", () => {
     expect(await answer.promise).toEqual({ action: "accept" });
     await peer.closed.promise;
     expect(signIns.read({ loginId, cursor: 0 }).verification).toBeUndefined();
+    const completed = signIns.read({ loginId, cursor: 0 });
+    expect(changes).toEqual([
+      { ...completed, status: "running" },
+      { ...completed, status: "succeeded" },
+    ]);
   });
 
   test("cancelling URL login releases the pending elicitation and clears its code", async () => {
@@ -312,7 +320,9 @@ describe("native sign-in", () => {
 
   test("cancel ends a running sign-in as cancelled", async () => {
     const terminal = manualTerminal();
+    const changes: object[] = [];
     const signIns = createSignIns({
+      onJobChange: (job) => changes.push(job),
       cwd: ".",
       openPeer: fakePeer([terminalMethod]).openPeer,
       requireAgent: () => Effect.succeed(launch),
@@ -321,6 +331,7 @@ describe("native sign-in", () => {
     const { loginId } = await runLifecycle(signIns.start({ harness: "claude", methodId: "login" }));
     await runLifecycle(signIns.cancel({ loginId }));
     expect(signIns.read({ loginId, cursor: 0 }).status).toBe("cancelled");
+    expect(changes.at(-1)).toMatchObject({ status: "cancelled", output: "Closing terminal" });
   });
 
   test("overlapping sign-ins of one harness leave no login that dispose cannot stop", async () => {

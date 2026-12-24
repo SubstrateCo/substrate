@@ -18,9 +18,11 @@ import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FilterBar, type FilterField } from "@/components/filters";
 import { PageTabBar, PageToolbar, WorkConsoleLayout } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { useChangeClock } from "@/hooks/timing/use-change-clock";
 import { attentionEntries } from "@/lib/agent-work/attention/inbox";
 import { formatDateOnly } from "@/lib/format/date";
@@ -83,6 +85,7 @@ type InboxSection = "focus" | "updates" | "assigned";
 export function NotificationList() {
   const { userId, organizationId } = useWorkspaceScope();
   const apps = useOrganizationApps();
+  const desktop = useMinWidth("md");
   const client = useQueryClient();
   const [section, setSection] = useState<InboxSection>("focus");
   const [selectedId, setSelectedId] = useState<string>();
@@ -228,36 +231,78 @@ export function NotificationList() {
       header={
         <>
           <PageHeader variant="pane" title="Inbox" mobileSearch />
-          <Tabs
-            variant="line"
-            listLayout="fill"
-            value={section}
-            onValueChange={(value) => {
-              if (value === "focus" || value === "updates" || value === "assigned") {
-                setSection(value);
-                back();
-              }
-            }}
-          >
-            <PageTabBar>
-              <TabsList aria-label="Inbox views">
-                <TabsTrigger value="focus">
-                  Focus {count > 0 && <span className="tabular-nums">{count}</span>}
-                </TabsTrigger>
-                <TabsTrigger value="updates" aria-label="Updates">
-                  Updates
-                  {!unread.error && (unread.data?.unread ?? false) && (
+          {!desktop ? (
+            <div
+              role="group"
+              aria-label="Inbox views"
+              className="grid grid-cols-3 gap-1 px-3 py-1"
+            >
+              {(
+                [
+                  ["focus", "Focus"],
+                  ["updates", "Updates"],
+                  ["assigned", "Assigned"],
+                ] as const
+              ).map(([view, label]) => (
+                <Button
+                  key={view}
+                  variant="ghost"
+                  size="selection"
+                  aria-label={view === "updates" ? "Updates" : undefined}
+                  aria-pressed={section === view}
+                  onClick={() => {
+                    setSection(view);
+                    back();
+                  }}
+                >
+                  <span className="text-xs">
+                    {label}
+                    {view === "focus" && count > 0 && (
+                      <span className="tabular-nums"> {count}</span>
+                    )}
+                  </span>
+                  {view === "updates" && !unread.error && (unread.data?.unread ?? false) && (
                     <span
                       role="img"
                       aria-label="Unread updates"
                       className="size-1.5 shrink-0 rounded-full bg-primary"
                     />
                   )}
-                </TabsTrigger>
-                <TabsTrigger value="assigned">Assigned</TabsTrigger>
-              </TabsList>
-            </PageTabBar>
-          </Tabs>
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <Tabs
+              variant="line"
+              listLayout="fill"
+              value={section}
+              onValueChange={(value) => {
+                if (value === "focus" || value === "updates" || value === "assigned") {
+                  setSection(value);
+                  back();
+                }
+              }}
+            >
+              <PageTabBar>
+                <TabsList aria-label="Inbox views">
+                  <TabsTrigger value="focus">
+                    Focus {count > 0 && <span className="tabular-nums">{count}</span>}
+                  </TabsTrigger>
+                  <TabsTrigger value="updates" aria-label="Updates">
+                    Updates
+                    {!unread.error && (unread.data?.unread ?? false) && (
+                      <span
+                        role="img"
+                        aria-label="Unread updates"
+                        className="size-1.5 shrink-0 rounded-full bg-primary"
+                      />
+                    )}
+                  </TabsTrigger>
+                  <TabsTrigger value="assigned">Assigned</TabsTrigger>
+                </TabsList>
+              </PageTabBar>
+            </Tabs>
+          )}
           {section === "updates" && (
             <PageToolbar variant="pane">
               <div className="min-w-0 flex-1">

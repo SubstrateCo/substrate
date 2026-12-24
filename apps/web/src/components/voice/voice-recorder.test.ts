@@ -44,6 +44,7 @@ function fixture() {
   });
   return {
     service,
+    track,
     stream,
     recorder,
     states,
@@ -107,6 +108,21 @@ test("Send captures its intent once, includes the final audio chunk, and cannot 
     { size: 15, intent: "send" },
   ]);
   expect(f.stopped).toHaveBeenCalledTimes(1);
+});
+
+test("a muted microphone stops capture and keeps the final chunk for review", async () => {
+  const f = fixture();
+  f.permission.resolve(f.stream);
+  await f.service.start();
+  f.data(10);
+  f.track.onmute?.call(f.track, new Event("mute"));
+  expect(f.stopped).toHaveBeenCalledTimes(1);
+  f.service.stop("send");
+  f.data(5);
+  f.end();
+  expect(f.recorded.mock.calls.map(([file, intent]) => ({ size: file.size, intent }))).toEqual([
+    { size: 15, intent: "preview" },
+  ]);
 });
 
 test("cancel discards queued audio and oversize notes never reach the uploader", async () => {

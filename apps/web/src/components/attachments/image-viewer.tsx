@@ -75,7 +75,6 @@ export function ImageViewer({
   const view = stored.id === attachment.id ? stored : initialView(attachment.id);
   const { idle, status, rotation, zoom, natural } = view;
   const phone = usePhone();
-  const iconSize = phone ? "icon-touch" : "icon-sm";
   const swipe = useImageSwipe({ zoom, count, onPrevious, onNext, onClose });
 
   const updateView = (patch: (current: ImageView) => Partial<ImageView>) =>
@@ -181,7 +180,7 @@ export function ImageViewer({
           avatar={sender && <ActorAvatar actor={sender.actor} size="md" />}
           description={
             <DialogDescription>
-              <span className={phone ? "block truncate" : undefined}>
+              <span className="max-md:pointer-coarse:block max-md:pointer-coarse:truncate">
                 {sender && (
                   <>
                     {sender.actor.name} ·{" "}
@@ -197,9 +196,8 @@ export function ImageViewer({
           ref={observeStage}
           {...(phone && swipe)}
           className={cn(
-            "relative z-0 min-h-0 flex-1 overflow-auto",
-            phone && "overscroll-contain",
-            phone && zoom === 1 && "touch-pinch-zoom",
+            "relative z-0 min-h-0 flex-1 overflow-auto max-md:pointer-coarse:overscroll-contain",
+            zoom === 1 && "max-md:pointer-coarse:touch-pinch-zoom",
           )}
         >
           <div
@@ -253,11 +251,10 @@ export function ImageViewer({
           <div
             role="group"
             aria-label="Image view"
-            className={cn("flex items-center", !phone && "gap-0.5")}
+            className="flex items-center gap-0.5 max-md:pointer-coarse:gap-0"
           >
             <IconAction
               label="Rotate image"
-              size={iconSize}
               disabled={!ready}
               onClick={() => updateView((c) => ({ rotation: (c.rotation + 90) % 360 }))}
             >
@@ -265,7 +262,6 @@ export function ImageViewer({
             </IconAction>
             <IconAction
               label="Zoom out"
-              size={iconSize}
               disabled={!ready || zoom <= 1}
               onClick={() => updateView((c) => ({ zoom: Math.max(1, c.zoom - 0.5) }))}
             >
@@ -282,7 +278,6 @@ export function ImageViewer({
             </Button>
             <IconAction
               label="Zoom in"
-              size={iconSize}
               disabled={!ready || zoom >= 4}
               onClick={() => updateView((c) => ({ zoom: Math.min(4, c.zoom + 0.5) }))}
             >
@@ -293,20 +288,18 @@ export function ImageViewer({
             <div
               role="group"
               aria-label="Image navigation"
-              className={cn(
-                "flex gap-0.5",
-                phone && "order-first w-full items-center justify-center",
-              )}
+              className="flex gap-0.5 max-md:pointer-coarse:order-first max-md:pointer-coarse:w-full max-md:pointer-coarse:items-center max-md:pointer-coarse:justify-center"
             >
-              <IconAction label="Previous image" size={iconSize} onClick={onPrevious}>
+              <IconAction label="Previous image" onClick={onPrevious}>
                 <ChevronLeft aria-hidden="true" />
               </IconAction>
-              {phone && (
-                <span aria-live="polite" className="px-3 tabular-nums">
-                  {position + 1} / {count}
-                </span>
-              )}
-              <IconAction label="Next image" size={iconSize} onClick={onNext}>
+              <span
+                aria-live="polite"
+                className="hidden px-3 tabular-nums max-md:pointer-coarse:inline"
+              >
+                {position + 1} / {count}
+              </span>
+              <IconAction label="Next image" onClick={onNext}>
                 <ChevronRight aria-hidden="true" />
               </IconAction>
             </div>
@@ -314,15 +307,15 @@ export function ImageViewer({
           <div
             role="group"
             aria-label="Image file actions"
-            className={cn("ml-auto flex", !phone && "gap-0.5")}
+            className="ml-auto flex gap-0.5 max-md:pointer-coarse:gap-0"
           >
             {actions.map(({ label, icon: Icon, onSelect }) => (
-              <IconAction key={label} label={label} size={iconSize} onClick={onSelect}>
+              <IconAction key={label} label={label} onClick={onSelect}>
                 <Icon aria-hidden="true" />
               </IconAction>
             ))}
             <ActionTooltip label="Open original image">
-              <Button asChild variant="ghost" size={iconSize}>
+              <Button asChild variant="ghost" size={phone ? "icon-touch" : "icon-sm"}>
                 <a
                   href={src}
                   target="_blank"

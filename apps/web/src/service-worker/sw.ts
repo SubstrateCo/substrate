@@ -1,5 +1,5 @@
-import { compatibilityPath, compatibilityPolicySchema } from "@substrate/contracts/compatibility";
 /// <reference lib="webworker" />
+import { compatibilityPath, compatibilityPolicySchema } from "@substrate/contracts/compatibility";
 import { trackedPush } from "@substrate/contracts/notifications/push";
 
 import { applyAppBadge, badgeCount } from "../lib/push/app-badge";

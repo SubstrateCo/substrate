@@ -8,7 +8,6 @@ import {
   progressMaxCharacters,
   progressPlan,
   progressSummary,
-  toolSummary,
   toolText,
 } from "../progress.ts";
 import { requestError } from "../requests/request-errors.ts";
@@ -70,7 +69,11 @@ export function stopResultV2(idle: IdleState): AcpPromptResult | HarnessError {
   if (IdleStateUpdate.isError(idle))
     return requestError(idle.error, idle.error?.message ?? "The agent turn failed.");
   // An omitted or null stop reason still means idle (types.gen.d.ts:4009-4011).
-  return promptResult({ stopReason: idle.stopReason ?? "unknown", usage: idle.usage });
+  return promptResult({
+    stopReason: idle.stopReason ?? "unknown",
+    usage: idle.usage,
+    _meta: idle._meta,
+  });
 }
 
 /** Child output is progress only; never reduce it through the parent's message buffer. */
@@ -83,6 +86,10 @@ export function childUpdateV2(update: SessionUpdate): AcpUpdate | undefined {
       kind: update.kind,
       status: update.status === null ? "pending" : toolStatus(update.status),
     };
+  return planUpdateV2(update);
+}
+
+function planUpdateV2(update: SessionUpdate): AcpUpdate | undefined {
   if (SessionUpdate.isPlanUpdate(update)) {
     const plan = progressPlan(update.plan);
     return plan ? { type: "plan", plan } : undefined;
@@ -166,13 +173,10 @@ export class SessionUpdatesV2 {
       if (update.kind !== undefined) tool.kind = update.kind;
       if (update.name !== undefined) tool.name = update.name;
       if (update.rawInput !== undefined) tool.rawInput = update.rawInput;
-      const summary = toolSummary(update.content);
-      if (summary !== undefined) {
-        tool.summary = summary;
-        this.summaries.set(
-          update.toolCallId,
-          toolText(update.content).slice(0, summaryBufferMaxCharacters),
-        );
+      if (update.content !== undefined) {
+        const text = toolText(update.content);
+        tool.summary = progressSummary(text) || null;
+        this.summaries.set(update.toolCallId, text.slice(0, summaryBufferMaxCharacters));
       }
       if (update.locations !== undefined) tool.target = update.locations?.[0]?.path ?? null;
       const status =
@@ -193,12 +197,6 @@ export class SessionUpdatesV2 {
       if (!summary || summary === progressSummary(previous)) return undefined;
       return { type: "tool", toolCallId: update.toolCallId, created: false, summary };
     }
-    if (SessionUpdate.isPlanUpdate(update)) {
-      const plan = progressPlan(update.plan);
-      return plan ? { type: "plan", plan } : undefined;
-    }
-    if (SessionUpdate.isPlanRemoved(update))
-      return { type: "plan", plan: { id: update.planId, steps: [] } };
     if (SessionUpdate.isUsageUpdate(update)) {
       if (update.used === undefined && update.size === undefined) return undefined;
       for (const key of ["used", "size"] as const) {
@@ -228,7 +226,7 @@ export class SessionUpdatesV2 {
       return { type: "commands", names: commandNamesV2(update.availableCommands) };
     if (SessionUpdate.isConfigOptionUpdate(update))
       return { type: "config", options: configOptionsV2(update.configOptions) };
-    return undefined;
+    return planUpdateV2(update);
   }
 
   endTurn() {

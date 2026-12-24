@@ -6,7 +6,7 @@ import type {
   TurnStatus,
 } from "@substrate/contracts/agent-work";
 import type { AppId } from "@substrate/contracts/apps";
-import type { HarnessKind, TurnKind } from "@substrate/contracts/harness-runtime";
+import type { HarnessKind, TurnKind, Usage } from "@substrate/contracts/harness-runtime";
 import type { MeetingMediaService } from "@substrate/contracts/meetings";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { ActorType, EntityType } from "@substrate/contracts/records";
@@ -133,6 +133,7 @@ export interface AnalyticsEventProperties {
     cached_input_tokens: number | null;
     cached_write_tokens: number | null;
     reasoning_tokens: number | null;
+    model_usage: NonNullable<Usage["modelUsage"]> | null;
     usage_source: HarnessKind;
     usage_complete: boolean;
   };

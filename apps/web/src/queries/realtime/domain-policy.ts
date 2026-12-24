@@ -3,7 +3,6 @@ import type { RealtimeDomain, RealtimeEvent } from "@substrate/contracts/realtim
 import type { QueryFilters } from "@tanstack/react-query";
 
 import { isPresencePreferencesKey, queryKeys } from "../keys";
-import { recordAspectKey, recordListKey } from "../records/keys";
 import { recordTargets } from "../records/targets";
 import { tablePeopleKey } from "../tables/options";
 import { domainTargets, searchTargets, type QueryTarget } from "../targets";
@@ -59,7 +58,6 @@ export function profileTargets(organizationId: string): RealtimeQueryTarget[] {
     { queryKey: tablePeopleKey(organizationId) },
     { queryKey: [...queryKeys.tables(organizationId), "rows"] },
     { queryKey: [...queryKeys.contactRecords(organizationId), "timeline"] },
-    { queryKey: [...queryKeys.interfaces(organizationId), "people"] },
     { queryKey: [...queryKeys.fileLibrary(organizationId), "access"] },
     { queryKey: queryKeys.meetings(organizationId) },
   ];
@@ -110,6 +108,13 @@ const domainPolicy = {
     targets: (_, userId) => [{ queryKey: queryKeys.notificationPreferences(userId) }],
     // The account time zone decides what is due today, and muting decides what is for you.
     attention: notActivity,
+    route: false,
+    lane: batched,
+  },
+  "record-sidebar": {
+    targets: ({ organizationId }, userId) =>
+      organizationId ? [{ queryKey: queryKeys.recordSidebar(organizationId, userId) }] : [],
+    attention: quiet,
     route: false,
     lane: batched,
   },
@@ -168,24 +173,6 @@ const domainPolicy = {
     attention: notActivity,
     route: true,
     lane: ({ organizationId }) => (organizationId === null ? batched() : { kind: "access" }),
-  },
-  interfaces: {
-    targets: ({ organizationId, entityId }) => {
-      if (!organizationId) return [];
-      if (!entityId)
-        return [
-          { queryKey: queryKeys.interfaces(organizationId) },
-          ...searchTargets(organizationId),
-        ];
-      return [
-        { queryKey: recordListKey(organizationId, "interface") },
-        { queryKey: recordAspectKey(organizationId, "interface", entityId, "detail") },
-        ...searchTargets(organizationId),
-      ];
-    },
-    attention: notActivity,
-    route: false,
-    lane: batched,
   },
   messaging: {
     targets: (event, userId) => {

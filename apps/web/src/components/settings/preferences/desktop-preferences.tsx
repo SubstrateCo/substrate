@@ -55,7 +55,7 @@ function DesktopPreferencesCard({ bridge }: { bridge: DesktopSettingsAPI }) {
           <SettingsRow
             label="Open at login"
             htmlFor="desktop-launch-at-login"
-            description="Start hidden in the tray when you sign in to this computer, so agents keep running."
+            description="Start in the tray and keep agents running."
             control={
               settings.data ? (
                 <Switch
@@ -72,7 +72,7 @@ function DesktopPreferencesCard({ bridge }: { bridge: DesktopSettingsAPI }) {
           <SettingsRow
             label="Meeting reminders"
             htmlFor="desktop-meeting-reminders"
-            description="Shows a card at the top-right of your screen, above other apps. Doesn’t follow Windows Focus or Do Not Disturb."
+            description="Show above other apps, even during Focus or Do Not Disturb."
             control={
               reminders ? (
                 <Switch

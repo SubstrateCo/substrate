@@ -196,7 +196,7 @@ export const designConfig = {
       "error",
       {
         message:
-          'Inline style sets {{property}}, which bypasses the theme and this lint. Use a class or a token from apps/web/src/components/styles.css. A style is right only for a value known at run time (a measured size, a drag position, a crop transform): pass it as a CSS custom property in style, such as "--crop-scale": scale, and read it from a class, such as scale-(--crop-scale).',
+          'Inline style sets {{property}}, which bypasses the theme and this lint. Use a class or a token from apps/web/src/styles/theme.css. A style is right only for a value known at run time (a measured size, a drag position, a crop transform): pass it as a CSS custom property in style, such as "--crop-scale": scale, and read it from a class, such as scale-(--crop-scale).',
       },
     ],
     "shadcn/no-unknown-classes": [

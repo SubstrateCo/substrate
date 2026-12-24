@@ -17,7 +17,6 @@ import { createLibraryRoutes } from "./v1/files/library-routes";
 import { createPictureRoutes } from "./v1/files/pictures/routes";
 import { createFilesRoutes } from "./v1/files/routes";
 import { createIntegrationRoutes } from "./v1/integrations/routes";
-import { createInterfacesRoutes } from "./v1/interfaces/routes";
 import { createLinkMetadataRoutes } from "./v1/links/routes";
 import { createManagedConnectionRoutes } from "./v1/mcp-connections/routes";
 import { createManagedGatewayRoutes } from "./v1/mcp-gateway/routes";
@@ -32,6 +31,7 @@ import { createPushRoutes } from "./v1/notifications/push-routes";
 import { createNotificationPreferencesRoutes } from "./v1/notifications/routes";
 import { createOrganizationRoutes } from "./v1/organizations/routes";
 import { createPresenceRoutes } from "./v1/presence/routes";
+import { createRecordSidebarRoutes } from "./v1/record-sidebar/routes";
 import { createTablesRoutes } from "./v1/tables/routes";
 import { createTasksRoutes } from "./v1/tasks/routes";
 import { Hono } from "hono";
@@ -53,7 +53,7 @@ export function createProductRoutes(services: Services, scopes: Scopes) {
     .route("/file-library", createLibraryRoutes(services.library, scopes))
     .route("/tasks", createTasksRoutes(services.tasks, scopes))
     .route("/tables", createTablesRoutes(services.tables, scopes))
-    .route("/interfaces", createInterfacesRoutes(services.interfaces, scopes))
+    .route("/record-sidebar", createRecordSidebarRoutes(services.recordSidebar, scopes))
     .route("/links", createLinkMetadataRoutes(services.linkMetadata, scopes))
     .route("/contacts", createContactsExportRoutes(services.contacts, scopes))
     .route("/contacts", createContactsRoutes(services.contacts, scopes))

@@ -71,19 +71,19 @@ export function nativeSessionRepository(run: RunTransaction) {
         return requireSession(tx, organizationId, input.sessionId);
       }),
     /**
-     * The agent's sessions with a prefix that do not rotate yet, and whether each prefix has
-     * `line` as one of its lines. SQLite checks the line, so the prefixes are not read out.
+     * Check the start of a line in SQLite without reading out each session's prefix.
      */
-    openForAgent: (organizationId: string, userAgentId: string, line: string | null) =>
+    openForAgent: (organizationId: string, userAgentId: string, lineStart: string | null) =>
       run((tx) =>
         tx
           .select({
             sessionId: nativeSessions.sessionId,
             workspace: nativeSessions.workspace,
-            hasLine:
-              line === null
+            rotation: nativeSessions.rotation,
+            hasLineStart:
+              lineStart === null
                 ? sql<boolean>`1`.mapWith(Boolean)
-                : sql<boolean>`instr(char(10) || ${nativeSessions.prefix} || char(10), char(10) || ${line} || char(10)) > 0`.mapWith(
+                : sql<boolean>`instr(char(10) || ${nativeSessions.prefix}, char(10) || ${lineStart}) > 0`.mapWith(
                     Boolean,
                   ),
           })
@@ -93,7 +93,7 @@ export function nativeSessionRepository(run: RunTransaction) {
               eq(nativeSessions.organizationId, organizationId),
               eq(nativeSessions.userAgentId, userAgentId),
               isNotNull(nativeSessions.prefix),
-              isNull(nativeSessions.rotation),
+              or(isNull(nativeSessions.rotation), eq(nativeSessions.rotation, "retry")),
             ),
           )
           .all(),
@@ -211,7 +211,7 @@ export function nativeSessionRepository(run: RunTransaction) {
     ) =>
       run(async (tx) => {
         const row = await requireSession(tx, organizationId, sessionId);
-        if (row.rotation) return { action: "pending" as const };
+        if (row.rotation && row.rotation !== "retry") return { action: "pending" as const };
         if (!row.nativeSessionId) {
           await rotate(tx, row, now);
           return { action: "rotated" as const };
@@ -222,6 +222,13 @@ export function nativeSessionRepository(run: RunTransaction) {
           .where(scoped(organizationId, sessionId));
         return { action: "submit" as const, fromEpoch: row.epoch };
       }),
+    retryRotation: (organizationId: string, sessionId: string, epoch: number, now: number) =>
+      run((tx) =>
+        tx
+          .update(nativeSessions)
+          .set({ rotation: "retry", updatedAt: now })
+          .where(and(scoped(organizationId, sessionId), eq(nativeSessions.epoch, epoch))),
+      ),
     rotate: (organizationId: string, sessionId: string, now: number) =>
       run(async (tx) => rotate(tx, await requireSession(tx, organizationId, sessionId), now)),
     /**

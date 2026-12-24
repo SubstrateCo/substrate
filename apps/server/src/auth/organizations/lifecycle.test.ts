@@ -6,7 +6,7 @@ import { rejects } from "node:assert/strict";
 function fixture() {
   const effects: unknown[] = [];
   const handle = createOrganizationLifecycle({
-    clearMembershipSharing: async (userId, organizationId) => {
+    membershipDeleted: async (userId, organizationId) => {
       effects.push({ cleanup: { userId, organizationId } });
     },
     publishMembershipChange: async (input) => {
@@ -62,7 +62,7 @@ describe("organization endpoint lifecycle", () => {
   test("failed leave does not publish a completed membership cleanup", async () => {
     const effects: unknown[] = [];
     const handle = createOrganizationLifecycle({
-      clearMembershipSharing: async () => {
+      membershipDeleted: async () => {
         throw new Error("Cleanup failed");
       },
       publishMembershipChange: async (input) => {

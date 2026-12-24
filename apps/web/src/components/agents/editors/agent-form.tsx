@@ -40,7 +40,7 @@ function definitionChanged(values: SaveAgentInput, saved: SaveAgentInput) {
   );
 }
 
-/** The agent's harness, with a confirmation before a switch, since its setup stays behind. */
+/** Confirm the harness change before resetting the model choices. */
 function RuntimeField(props: {
   local: boolean;
   agentId: string;
@@ -66,7 +66,7 @@ function RuntimeField(props: {
       {switching && (
         <ConfirmDialog
           title={`Switch to ${next}?`}
-          description={`Skills and MCP servers are set up for each runtime, so the ones it has on ${current} don’t move to ${next}. Its model and memory model go back to ${next}’s defaults. Nothing changes until you save.`}
+          description={`When you save, Substrate copies this agent’s local skills from ${current} to ${next} without replacing existing files. The model and memory model reset to ${next}’s defaults.`}
           confirmLabel={`Switch to ${next}`}
           onConfirm={() => {
             props.onChange(switching);

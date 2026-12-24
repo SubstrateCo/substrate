@@ -6,13 +6,13 @@ import {
   externalMcpAssistantId,
 } from "@substrate/contracts/external-assistants";
 import { managedPicture } from "@substrate/contracts/files/pictures";
+import { processMembershipChange } from "@substrate/database";
 import {
   getRememberedOrganization,
   rememberOrganization,
 } from "@substrate/database/authentication";
 import { resumeRelinkedCalendars } from "@substrate/database/calendar";
 import { ensureExternalOAuthResource } from "@substrate/database/external-assistants";
-import { clearMembershipSharing } from "@substrate/database/messaging";
 import * as schema from "@substrate/database/schema";
 import {
   ensureHumanActor,
@@ -30,8 +30,6 @@ import type { CommittedPublisher } from "../shared/committed";
 import { isTrustedOrigin } from "../shared/origin/check";
 import type { RateLimiter } from "../shared/rate-limit/types";
 import type { OrganizationPurgeService } from "../v1/organizations/purge-service";
-import { fastHashPassword, fastVerifyPassword, isFastE2eAuthEnabled } from "./fast-test-password";
-import { createFreemailPolicy } from "./freemail/policy";
 import {
   apiKeyRateLimit,
   disabledAuthPaths,
@@ -40,6 +38,8 @@ import {
   oauthScopes,
   requestedAssistant,
 } from "./external-access";
+import { fastHashPassword, fastVerifyPassword, isFastE2eAuthEnabled } from "./fast-test-password";
+import { createFreemailPolicy } from "./freemail/policy";
 import {
   calendarSocialProviders,
   checkGoogleGrantForStorage,
@@ -65,6 +65,20 @@ import {
 } from "./picture-policy";
 import { authAdmissionHandler, authIpOptions, authRateLimit } from "./rate-limit";
 import type { createAuthPublisher } from "./realtime/publisher";
+import {
+  authAccountChanged,
+  authIdentity,
+  authLibraryLog,
+  authMfaVerified,
+  authMembershipChanged,
+  authOperationFailure,
+  authPasswordChanged,
+  authRequestAccepted,
+  authSessionChanged,
+  authSignInCompleted,
+  authUserCreated,
+  authUserUpdated,
+} from "./security-events";
 import { normalizeUserName } from "./user-name";
 import { apiKey } from "@better-auth/api-key";
 import { cimd } from "@better-auth/cimd";
@@ -127,7 +141,9 @@ export function createAuth(deps: {
     organization: { id: string };
     user: { id: string; name: string };
   }) => {
-    await publishCommitted(await clearMembershipSharing(db, input.user.id, input.organization.id));
+    await publishCommitted(
+      await processMembershipChange(db, "membership.created", input.user.id, input.organization.id),
+    );
     await ensureHumanActor(db, {
       organizationId: input.organization.id,
       userId: input.user.id,
@@ -136,8 +152,10 @@ export function createAuth(deps: {
   };
 
   const handleOrganizationLifecycle = createOrganizationLifecycle({
-    clearMembershipSharing: async (userId, organizationId) => {
-      await publishCommitted(await clearMembershipSharing(db, userId, organizationId));
+    membershipDeleted: async (userId, organizationId) => {
+      await publishCommitted(
+        await processMembershipChange(db, "membership.deleted", userId, organizationId),
+      );
     },
     publishMembershipChange,
     publishInvitationChange,
@@ -145,6 +163,7 @@ export function createAuth(deps: {
 
   const auth = betterAuth({
     appName: "Substrate",
+    logger: { level: "warn", log: authLibraryLog },
     baseURL: environment.apiURL,
     trustedOrigins: environment.trustedOrigins,
     secret: environment.authSecret,
@@ -152,7 +171,8 @@ export function createAuth(deps: {
     database: drizzleAdapter(db, { provider: "pg", schema }),
     rateLimit: authRateLimit(deps.rateLimiter),
     advanced: { ipAddress: authIpOptions },
-    session: { cookieCache: { enabled: true, maxAge: 60 } },
+    // Bans and session revocation must also stop Better Auth's own account/organization endpoints.
+    session: { cookieCache: { enabled: false } },
     socialProviders: calendarSocialProviders(environment.calendarProviders),
     account: {
       // Calendar refresh tokens are encrypted with BETTER_AUTH_SECRET; getAccessToken decrypts them.
@@ -182,6 +202,7 @@ export function createAuth(deps: {
         }
       },
       onPasswordReset: async ({ user }) => {
+        authPasswordChanged("auth.password_reset", user.id);
         await passwordChanged(user);
       },
     },
@@ -208,6 +229,7 @@ export function createAuth(deps: {
       user: {
         create: {
           after: async (user) => {
+            authUserCreated(user);
             deps.analytics.identifyUser(user);
             await initializeNotificationPreviews(deps.db, user.id);
           },
@@ -220,7 +242,10 @@ export function createAuth(deps: {
           before: async (user) => {
             return { data: protectUserPicture(normalizeUserName(user)) };
           },
-          after: publishProfileChange,
+          after: async (user, ctx) => {
+            authUserUpdated(user, ctx?.path);
+            await publishProfileChange(user);
+          },
         },
       },
       session: {
@@ -230,13 +255,27 @@ export function createAuth(deps: {
             const activeOrganizationId = await getRememberedOrganization(db, session.userId);
             return { data: { ...session, activeOrganizationId } };
           },
-          after: publishSessionChange,
+          after: async (session) => {
+            authSessionChanged("auth.session_created", session);
+            await publishSessionChange(session);
+          },
         },
         update: { after: publishSessionChange },
-        delete: { after: publishSessionChange },
+        delete: {
+          after: async (session) => {
+            authSessionChanged("auth.session_revoked", session);
+            await publishSessionChange(session);
+          },
+        },
       },
       account: {
-        create: { before: checkGoogleGrantForStorage, after: publishSessionChange },
+        create: {
+          before: checkGoogleGrantForStorage,
+          after: async (account) => {
+            authAccountChanged("auth.account_linked", account);
+            await publishSessionChange(account);
+          },
+        },
         update: {
           before: checkGoogleGrantForStorage,
           // Bulk password updates return a count; onPasswordReset supplies their owner.
@@ -253,7 +292,12 @@ export function createAuth(deps: {
             if (resumed) deps.calendarSync.trigger();
           },
         },
-        delete: { after: publishSessionChange },
+        delete: {
+          after: async (account) => {
+            authAccountChanged("auth.account_unlinked", account);
+            await publishSessionChange(account);
+          },
+        },
       },
     },
     hooks: {
@@ -296,9 +340,17 @@ export function createAuth(deps: {
         await authorizePictureMutation(mutation, session, createStorageRepository(db));
       }),
       after: createAuthMiddleware(async (ctx) => {
+        authIdentity(ctx.context.newSession ?? ctx.context.session);
+        authOperationFailure(ctx.path, ctx.context.returned);
+        authRequestAccepted(ctx.path, ctx.context.returned);
+        authMfaVerified(ctx.path, ctx.context.returned);
+        authSignInCompleted(ctx.path, ctx.context.returned);
         if (ctx.path === "/change-password") {
           const changed = passwordChangeResult.safeParse(ctx.context.returned);
-          if (changed.success) await passwordChanged(changed.data.user);
+          if (changed.success) {
+            authPasswordChanged("auth.password_changed", changed.data.user.id);
+            await passwordChanged(changed.data.user);
+          }
         }
         if (
           ctx.path === "/two-factor/verify-totp" ||
@@ -372,18 +424,31 @@ export function createAuth(deps: {
                 message: "Use an uploaded picture URL or null.",
               });
           },
-          afterAddMember: provisionMember,
+          afterAddMember: async (input) => {
+            authMembershipChanged("member_added", input);
+            await provisionMember(input);
+          },
           afterAcceptInvitation: async (input) => {
+            authMembershipChanged("member_added", input);
             await provisionMember(input);
             await publishInvitationChange(input);
           },
           afterRemoveMember: async (input) => {
+            authMembershipChanged("member_removed", input);
             await publishCommitted(
-              await clearMembershipSharing(db, input.user.id, input.organization.id),
+              await processMembershipChange(
+                db,
+                "membership.deleted",
+                input.user.id,
+                input.organization.id,
+              ),
             );
             await publishMembershipChange(input);
           },
-          afterUpdateMemberRole: publishMembershipChange,
+          afterUpdateMemberRole: async (input) => {
+            authMembershipChanged("member_role_updated", input);
+            await publishMembershipChange(input);
+          },
           afterUpdateOrganization: publishOrganizationChange,
           // The purge deletes every row and object; Better Auth's own delete then finds nothing.
           beforeDeleteOrganization: async ({ organization }) => {

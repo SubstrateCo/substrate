@@ -18,6 +18,7 @@ import {
   ValidationError,
 } from "@substrate/database";
 
+import { securityEvent } from "./security/events";
 import { ZodError } from "zod";
 
 const gigabytes = (bytes: number) => Math.floor(bytes / 1024 ** 3);
@@ -48,6 +49,12 @@ export const createServiceResult =
     } catch (error) {
       signal?.throwIfAborted();
       if (error instanceof ServiceError && error.code !== "INTERNAL_ERROR") {
+        if (["UNAUTHENTICATED", "FORBIDDEN", "WORKSPACE_CHANGED"].includes(error.code))
+          securityEvent({
+            event: "access.denied",
+            outcome: "denied",
+            reason: error.reason ?? error.code,
+          });
         const result = publicFailure(error.code, error.message, error.reason);
         if (error.retryAfterSeconds !== undefined)
           result.error.retryAfterSeconds = error.retryAfterSeconds;
@@ -59,10 +66,14 @@ export const createServiceResult =
         return publicFailure("APP_DISABLED", "This app is disabled for this organization.");
       if (error instanceof BillingRequiredError)
         return publicFailure("BILLING_REQUIRED", error.message);
-      if (error instanceof AccessDeniedError)
+      if (error instanceof AccessDeniedError) {
+        securityEvent({ event: "access.denied", outcome: "denied", reason: "access_denied" });
         return publicFailure("NOT_FOUND", "Item not found or access denied.");
-      if (error instanceof PermissionRequiredError)
+      }
+      if (error instanceof PermissionRequiredError) {
+        securityEvent({ event: "access.denied", outcome: "denied", reason: "permission_required" });
         return publicFailure("FORBIDDEN", error.message);
+      }
       if (error instanceof ValidationError) return publicFailure("INVALID_INPUT", error.message);
       if (error instanceof ConflictError) return publicFailure("CONFLICT", error.message);
       if (error instanceof StorageQuotaExceededError)

@@ -7,6 +7,7 @@ import {
   PageSidebarHeader,
   PageSidebarNav,
 } from "@/components/layout/page-layout";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 
 export function FilesSidebar({
   organizationId,
@@ -15,6 +16,8 @@ export function FilesSidebar({
   organizationId: string;
   view: ListLibrary["view"];
 }) {
+  const desktop = useMinWidth("md");
+  if (!desktop) return null;
   return (
     <PageSidebar aria-label="Files">
       <PageSidebarHeader title="Files" desktopOnly />

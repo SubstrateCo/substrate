@@ -75,13 +75,13 @@ export function MessageRun({
             </div>
           </div>
           <div className="flex min-w-0 flex-1 items-baseline gap-2">
-            <span className="shrink-0 text-sm font-semibold">{title}</span>
+            <span className="min-w-0 truncate text-sm font-semibold">{title}</span>
             <Timestamp
               value={rows[0]!.message.createdAt}
               format="time"
-              className="shrink-0 text-xs text-muted-foreground"
+              className="shrink-0 text-xs text-muted-foreground max-md:hidden"
             />
-            <span className="min-w-0 truncate pr-0.5 text-sm text-muted-foreground italic">
+            <span className="min-w-0 truncate pr-0.5 text-sm text-muted-foreground italic max-md:hidden">
               {description}
             </span>
             {unread > 0 && (

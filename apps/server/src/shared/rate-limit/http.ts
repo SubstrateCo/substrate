@@ -1,6 +1,7 @@
 import { publicFailure } from "@substrate/contracts/result";
 
 import { respond } from "../http";
+import { securityEvent } from "../security/events";
 import { ServiceError } from "../service-result";
 import { admit } from "./admission";
 import { clientIp, type IpSource } from "./identity";
@@ -14,6 +15,12 @@ export type RateLimitEnv = { Variables: { rateLimitIp: string | null } };
 
 export function rateFailure(c: Context, error: ServiceError) {
   if (error.code !== "RATE_LIMITED" && error.code !== "SERVICE_UNAVAILABLE") throw error;
+  if (error.code === "SERVICE_UNAVAILABLE")
+    securityEvent({
+      event: "rate_limit.denied",
+      outcome: "error",
+      reason: "admission_unavailable",
+    });
   const result = publicFailure(error.code, error.message);
   result.error.retryAfterSeconds = error.retryAfterSeconds;
   c.header("Cache-Control", "no-store");
@@ -55,7 +62,7 @@ export async function userLimit(limiter: RateLimiter, c: Context, userId: string
   const path = productPath(c.req.path);
   let policy: RatePolicy = ratePolicies.writes;
   if (isControlPath(path)) policy = ratePolicies.control;
-  else if (path === "/mcp/call" || path === "/interfaces/calls") policy = ratePolicies.toolCalls;
+  else if (path === "/mcp/call") policy = ratePolicies.toolCalls;
   else if (["GET", "HEAD"].includes(c.req.method)) policy = ratePolicies.reads;
   await admit(limiter, policy, [userId]);
 }

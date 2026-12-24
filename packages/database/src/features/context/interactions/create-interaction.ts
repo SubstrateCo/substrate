@@ -10,8 +10,8 @@ import { interactionTitle } from "../../../core/contacts/interactions/title";
 import { recordCreatedFrom } from "../../../core/links/repository";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { ValidationError } from "../../../errors";
+import { applicationEvents } from "../../events";
 import { recordSource, type ReadMessage } from "../source";
-import { recordInteractionCreated } from "./interaction-activity";
 
 /** Where an interaction came from. Each origin keeps its own provenance. */
 type InteractionSource =
@@ -79,6 +79,10 @@ export async function createInteraction(ctx: RepositoryContext, input: NewIntera
     );
   if (source.origin === "calendar_event")
     await recordCreatedFrom(ctx, entity.entityId, source.eventEntityId);
-  await recordInteractionCreated(ctx, entity.entityId, contactIds);
+  await applicationEvents.emit("interaction.created", {
+    context: ctx,
+    interactionId: entity.entityId,
+    participants: contactIds,
+  });
   return interaction!;
 }

@@ -10,8 +10,6 @@ function bytesPath(value: string) {
   return `${url.pathname}${url.search}`;
 }
 
-test.use({ restoresOwnerPictures: true });
-
 test("native avatar bytes require a live authorized account and never redirect cookies to storage", async ({
   actors: { owner, member, outsider },
   request: anonymous,

@@ -157,7 +157,6 @@ const subscriptionFilter = {
  */
 export const agentWorkTools = {
   list_my_work: {
-    agentOnly: true,
     title: "List my work",
     description:
       "Finished work across all sessions, newest first. One query for recent work; use since only for an explicit cutoff. Inaccessible places and outputs are hidden.",
@@ -193,7 +192,6 @@ export const agentWorkTools = {
     ),
   },
   wake_me: {
-    agentOnly: true,
     title: "Wake me",
     description:
       'Wake yourself once at a later time, to check on something or follow up. Use it for "check back in two hours" or "look again tomorrow morning". At that time a background turn starts where this turn works, with your note. It needs no approval. Set afterMinutes or at, not both. For work that repeats, use a routine. At most 10 wakes wait at a time.',
@@ -228,7 +226,6 @@ export const agentWorkTools = {
     output: z.object({ wakeId: id, at: timestamp, note: z.string() }),
   },
   list_wakes: {
-    agentOnly: true,
     title: "List wakes",
     description: "List the wakes you set that have not run yet, soonest first.",
     readOnly: true,
@@ -240,7 +237,6 @@ export const agentWorkTools = {
     }),
   },
   cancel_wake: {
-    agentOnly: true,
     title: "Cancel wake",
     description: "Cancel a wake that has not run yet, when its check is no longer needed.",
     readOnly: false,
@@ -249,7 +245,6 @@ export const agentWorkTools = {
     output: z.object({ cancelled: z.literal(true) }),
   },
   list_routines: {
-    agentOnly: true,
     title: "List routines",
     description:
       "List your routines: scheduled work that starts a background turn and posts to the routine's destination.",
@@ -258,7 +253,6 @@ export const agentWorkTools = {
     output: z.object({ items: z.array(routine) }),
   },
   create_routine: {
-    agentOnly: true,
     title: "Create routine",
     description:
       "Create authorized scheduled work. It runs from its next scheduled time without a second approval. Check list_routines first so you do not create a duplicate.",
@@ -273,7 +267,6 @@ export const agentWorkTools = {
     output: routine,
   },
   update_routine: {
-    agentOnly: true,
     title: "Update routine",
     description:
       "Apply authorized changes to future prompt deliveries without reapproval. Queued and running work keeps its original prompt and destination. Set expiresAt or maxRuns to null to remove that limit; omitted limits stay unchanged. Run counts never reset. Use enabled to pause or resume. Resume an owner pause only on a new owner request; you may resume your own pauses.",
@@ -292,7 +285,6 @@ export const agentWorkTools = {
     output: routine,
   },
   delete_routine: {
-    agentOnly: true,
     title: "Delete routine",
     description:
       "Delete one of your routines to stop future prompt deliveries. Queued and running work continues under its normal work controls.",
@@ -302,7 +294,6 @@ export const agentWorkTools = {
     output: z.object({ deleted: z.literal(true) }),
   },
   subscribe: {
-    agentOnly: true,
     title: "Subscribe",
     description:
       'Watch changes. For inferred interest from status questions, require a live "Owner asked about" note naming this target and an earlier check. Search hits and teammate updates do not count. Omit destination for private reports. Cover each role responsibility: use container for a whole project and record for individual matches elsewhere. type covers all readable recordTypes. conversation watches a requested channel or group; threadId limits it to one thread. Duplicate targets return the existing watch unchanged.',
@@ -362,7 +353,6 @@ export const agentWorkTools = {
     ],
   },
   update_subscription: {
-    agentOnly: true,
     title: "Update subscription",
     description:
       "Apply authorized watch changes. Set events or changedFields to filter noise; conversation watches take neither. Standing instructions, status conditions and destinations need a current owner request. Revising clears stopOnCompletion. Resume an owner pause only on a new owner request.",
@@ -395,7 +385,6 @@ export const agentWorkTools = {
     ],
   },
   unsubscribe: {
-    agentOnly: true,
     title: "Unsubscribe",
     description:
       "Remove an obsolete watch. An owner-paused watch requires a new owner request to delete. Queued events drop; completed work stays.",
@@ -407,7 +396,6 @@ export const agentWorkTools = {
     output: z.object({ deleted: z.literal(true) }),
   },
   list_subscriptions: {
-    agentOnly: true,
     title: "List subscriptions",
     description:
       "List your subscriptions, newest first, with status and figures for the last 30 days. Check it before you subscribe and when you review your subscriptions.",

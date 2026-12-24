@@ -5,8 +5,8 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/tsconfig.json",
-        "$TURBO_ROOT$/apps/web/src/components/styles.css",
-        "$TURBO_ROOT$/apps/admin/src/components/styles.css"
+        "$TURBO_ROOT$/apps/web/src/styles/*.css",
+        "$TURBO_ROOT$/apps/admin/src/styles/*.css"
       ]
     }
   }

@@ -36,7 +36,6 @@ import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMinWidth } from "@/hooks/media/use-media-query";
 import { recordPrompt } from "@/lib/agents/action-prompt";
 import { useContactMutation } from "@/queries/contacts/mutations";
 import { contactOptions } from "@/queries/contacts/options";
@@ -200,7 +199,6 @@ function ContactMethods({
   identifiers: Identifier[];
   canEdit: boolean;
 }) {
-  const mobile = !useMinWidth("md");
   const { organizationId } = useWorkspaceScope();
   const [dialog, setDialog] = useState<
     { kind: "edit"; record?: Identifier } | { kind: "remove"; record: Identifier } | null
@@ -278,13 +276,12 @@ function ContactMethods({
                 </ItemMedia>
                 <ItemContent>
                   <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                    {mobile ? (
+                    <span className="contents md:hidden">
                       <TextLink overflow="wrap" href={href}>
                         {display}
                       </TextLink>
-                    ) : (
-                      <p className="wrap-anywhere">{display}</p>
-                    )}
+                    </span>
+                    <p className="hidden wrap-anywhere md:block">{display}</p>
                     <span className="text-xs text-muted-foreground">
                       {id.label || (isEmail ? "Email" : "Phone")}
                       {id.isPrimary ? " · Primary" : ""}

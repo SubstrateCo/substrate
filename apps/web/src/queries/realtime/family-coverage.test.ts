@@ -35,14 +35,11 @@ test("a person's new name or picture refreshes every read that shows it, and no 
     [...queryKeys.tables("org"), "people", "table"],
     [...queryKeys.tables("org"), "rows", { tableId: "table" }],
     [...queryKeys.contactRecords("org"), "timeline", "company", "participants", ""],
-    [...queryKeys.interfaces("org"), "people", "interface"],
     [...queryKeys.fileLibrary("org"), "access", "file"],
     queryKeys.meeting("org", "conversation"),
   ];
   const showsIds: QueryKey[] = [
     [...queryKeys.tables("org"), "list"],
-    [...queryKeys.interfaces("org"), "list"],
-    [...queryKeys.interfaces("org"), "interface", "interface"],
     [...queryKeys.fileLibrary("org"), "list"],
   ];
   const entries = [...showsNames, ...showsIds].map((key): [QueryKey, unknown] => [key, {}]);

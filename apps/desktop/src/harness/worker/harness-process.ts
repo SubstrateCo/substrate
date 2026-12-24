@@ -11,6 +11,8 @@ import type {
 import type { IpcValue } from "@substrate/contracts/desktop/ipc";
 import {
   harnessEventSchema,
+  harnessInstallStateSchema,
+  harnessSignInStateSchema,
   harnessKinds,
   type HarnessKind,
   isHarnessErrorCode,
@@ -21,6 +23,7 @@ import {
   type McpCredentials,
 } from "@substrate/contracts/harness-runtime";
 import { diagnosticError, diagnosticLog } from "@substrate/harness-runtime/diagnostics";
+import { createJobHistory, type JobSnapshot } from "@substrate/harness-runtime/job-history";
 import { createOpenSessions } from "@substrate/harness-runtime/open-sessions";
 
 import type { DiagnosticLog } from "../../app/diagnostic-log.ts";
@@ -105,6 +108,7 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
   onAuthChange?: (harness: HarnessKind) => void,
   onStatusChange?: (harness: HarnessKind) => void,
   lifecycle?: {
+    jobs: ReturnType<typeof createJobHistory>;
     resume?: HarnessConfiguration[];
     restoredBy?: WorkerRetention["restoredBy"];
     configured(configuration: HarnessConfiguration): void;
@@ -171,11 +175,11 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
   const open = createOpenSessions();
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let active = 0;
-  let ownsJob = false;
+  const jobs = lifecycle?.jobs ?? createJobHistory();
   const retention = () => {
     const state: WorkerRetention = {
       activeRequests: active,
-      ownsJob,
+      ownsJob: jobs.busy(),
       openSessions: !open.empty(),
       idleTimerArmed: idleTimer !== undefined,
     };
@@ -185,7 +189,7 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
   options.retention?.add(retention);
   function scheduleIdle() {
     if (!lifecycle || disposed) return;
-    if (active || ownsJob || !open.empty()) return;
+    if (active || jobs.busy() || !open.empty()) return;
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => lifecycle.park(), options.idleMs ?? 5 * 60_000);
     idleTimer.unref();
@@ -277,7 +281,25 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
     gateway?: ManagedGatewayRequest;
     authChanged?: HarnessKind;
     statusChanged?: HarnessKind;
+    job?: JobSnapshot;
   }) {
+    if (message.job) {
+      if (disposed) return;
+      const job =
+        "jobId" in message.job
+          ? harnessInstallStateSchema.safeParse(message.job)
+          : harnessSignInStateSchema.safeParse(message.job);
+      if (!job.success || job.data.cursor < job.data.output.length) {
+        log("harness.worker.invalid-event", { level: "error" });
+        stopped();
+        return;
+      }
+      clearTimeout(idleTimer);
+      idleTimer = undefined;
+      jobs.change(job.data);
+      scheduleIdle();
+      return;
+    }
     if (message.gateway) {
       answer(
         message.id,
@@ -435,8 +457,6 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
         const call = { method, value } as HarnessWorkerCall;
         const result = await request(call);
         if (call.method === "configure") lifecycle?.configured(call.value);
-        // These jobs and their output outlive the IPC response and are read by ID.
-        if (method === "signIn" || method === "installHarness") ownsJob = true;
         return result;
       } finally {
         active--;
@@ -468,6 +488,7 @@ export function createHarnessProcess(
   ...args: Parameters<typeof makeHarnessProcess>
 ): HarnessWorker {
   const configurations = new Map<string, HarnessConfiguration>();
+  const jobs = createJobHistory();
   let disposed = false;
   function start(resume?: HarnessConfiguration[], restoredBy?: WorkerRetention["restoredBy"]) {
     const [processes, entry, directory, event, proxy, tools, options, credentials, auth, status] =
@@ -485,6 +506,7 @@ export function createHarnessProcess(
         auth,
         status,
         {
+          jobs,
           resume,
           restoredBy,
           configured(configuration) {
@@ -506,6 +528,11 @@ export function createHarnessProcess(
   return {
     async request(method, ...args) {
       if (disposed) throw new HarnessWorkerError("worker-stopped");
+      if (method === "readSignIn" || method === "readInstall") {
+        // SAFETY: request arguments are keyed by method in HarnessWorker.
+        const result = jobs.read(args[0] as Parameters<typeof jobs.read>[0]);
+        if (result) return result;
+      }
       if (!worker && method === "closeOrganization") return;
       worker ??= start([...configurations.values()], method);
       return worker.request(method, ...args);
@@ -513,6 +540,7 @@ export function createHarnessProcess(
     dispose() {
       disposed = true;
       configurations.clear();
+      jobs.clear();
       worker?.dispose();
       worker = undefined;
     },

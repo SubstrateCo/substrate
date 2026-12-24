@@ -47,7 +47,6 @@ import { createLibraryService } from "./v1/files/library-service";
 import { createPictureService } from "./v1/files/pictures/service";
 import { createFileService } from "./v1/files/service";
 import { createIntegrationService } from "./v1/integrations/service";
-import { createInterfacesService } from "./v1/interfaces/service";
 import { createLinkMetadataService } from "./v1/links/service";
 import { createManagedConnectionService } from "./v1/mcp-connections/service";
 import { createManagedGatewayService } from "./v1/mcp-gateway/service";
@@ -66,6 +65,7 @@ import { createOperatorService } from "./v1/operator/service";
 import { createOrganizationPurgeService } from "./v1/organizations/purge-service";
 import { createOrganizationService } from "./v1/organizations/service";
 import { createPresenceService } from "./v1/presence/service";
+import { createRecordSidebarService } from "./v1/record-sidebar/service";
 import { createTablesService } from "./v1/tables/service";
 import { createTasksService } from "./v1/tasks/service";
 
@@ -106,13 +106,22 @@ export function createServices(deps: {
   });
   const stripeWork = deps.stripe?.work;
   const quotas = createQuotaStore();
+  const organizationPurge = createOrganizationPurgeService({
+    db: deps.db,
+    publish: deps.publish,
+    storage: deps.storage,
+    candidates: repository,
+    sfu: deps.meetingSfu,
+    ice: deps.meetingIce,
+    releaseExternalAccounts: createBillingAccountRelease(deps.db, stripeWork),
+  });
   return {
-    operator: createOperatorService(deps),
+    operator: createOperatorService({ ...deps, organizationPurge }),
     attention: createAttentionService(deps),
     billing: createBillingService({ db: deps.db, apiURL: deps.apiURL, stripe: deps.stripe }),
     presence: createPresenceService(deps),
     tables: createTablesService(deps),
-    interfaces: createInterfacesService(deps),
+    recordSidebar: createRecordSidebarService(deps),
     linkMetadata: createLinkMetadataService({
       fetchTitles: deps.fetchLinkTitles,
       rateLimiter: deps.rateLimiter,
@@ -181,15 +190,7 @@ export function createServices(deps: {
     managedMcp: createManagedConnectionService(deps),
     managedGateway: createManagedGatewayService(deps),
     organizations: createOrganizationService(deps),
-    organizationPurge: createOrganizationPurgeService({
-      db: deps.db,
-      publish: deps.publish,
-      storage: deps.storage,
-      candidates: repository,
-      sfu: deps.meetingSfu,
-      ice: deps.meetingIce,
-      releaseExternalAccounts: createBillingAccountRelease(deps.db, stripeWork),
-    }),
+    organizationPurge,
     notificationPreferences: createNotificationPreferencesService(deps),
     push: createPushService({ publish: deps.publish, publicKey: deps.pushPublicKey }),
   };

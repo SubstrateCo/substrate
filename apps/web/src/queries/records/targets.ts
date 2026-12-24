@@ -11,7 +11,9 @@ import { recordAspectKey, recordListKey } from "./keys";
 
 /** Only the named record's aspects; detail changes also stale its visible labels. */
 export function recordTargets(organizationId: string, record: RecordDetail): QueryTarget[] {
-  const viewed = record.aspects.filter((aspect) => aspect !== "rows");
+  const viewed = record.aspects.filter(
+    (aspect) => aspect !== "rows" && !(record.entityType === "table" && aspect === "count"),
+  );
   const targets: QueryTarget[] = viewed.map((aspect) => {
     const target: QueryTarget = {
       queryKey: recordAspectKey(

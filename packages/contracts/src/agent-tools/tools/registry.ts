@@ -1,4 +1,5 @@
 import { appEnabled, type AppId } from "../../apps/index.ts";
+import { recordTypes, variantObjectKeys } from "../../records/registry.ts";
 import { turnContextSchema } from "../turn-context.ts";
 import { agentWorkTools } from "./agent-work.ts";
 import { agentTools } from "./agents.ts";
@@ -8,7 +9,6 @@ import { contactTools } from "./contacts.ts";
 import { contextTools } from "./context.ts";
 import { fileLibraryTools } from "./file-library.ts";
 import { fileTools } from "./files.ts";
-import { interfaceTools } from "./interfaces.ts";
 import { localTools } from "./local.ts";
 import { messagingTools } from "./messaging.ts";
 import { objectConfigurationTools } from "./object-configuration.ts";
@@ -29,7 +29,6 @@ const serverTools = {
   ...objectConfigurationTools,
   ...required(taskTools, ["tasks"]),
   ...required(tableTools, ["tables"]),
-  ...required(interfaceTools, ["interfaces"]),
   ...required(calendarTools, ["calendar"]),
   ...messagingTools,
   ...fileTools,
@@ -66,6 +65,15 @@ export type ServerToolName = keyof typeof serverTools;
 export type LocalToolName = keyof typeof localTools;
 export type McpInput<K extends McpToolName> = z.output<(typeof mcpTools)[K]["input"]>;
 export type McpOutput<K extends McpToolName> = z.output<(typeof mcpTools)[K]["output"]>;
+
+/** Native record batches share one request receipt, including a one-item batch. */
+export function isRecordBatch(name: McpToolName) {
+  const { input, readOnly } = mcpTools[name];
+  return (
+    !readOnly &&
+    ["records", "updates", "recordIds"].some((field) => Object.hasOwn(input.shape, field))
+  );
+}
 
 /**
  * Server tools that an external assistant calls as a direct tool of the same name, whose definition
@@ -112,21 +120,18 @@ const externalUnavailable: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * One execution policy for every transport. Interfaces deny calls that agents must propose.
+ * One execution policy for every transport.
  * External assistants have an agent's access: a call that needs approval waits for the owner as an
  * external request. An inbox item identifies the work, not the assistant's permissions.
  */
 export function toolCallPolicy(
   name: McpToolName,
-  caller: "agent" | "interface" | "external",
+  caller: "agent" | "external",
 ): "allow" | "approval" | "deny" {
   const tool: ToolDefinition & { scope: ToolScope } = mcpTools[name];
   if (caller === "external" && (tool.scope !== "server" || externalUnavailable.has(name)))
     return "deny";
-  if (caller === "interface" && (tool.scope !== "server" || tool.agentOnly || tool.ownWork))
-    return "deny";
-  if (!tool.ownWork && tool.approval === "owner")
-    return caller === "interface" ? "deny" : "approval";
+  if (!tool.ownWork && tool.approval === "owner") return "approval";
   return "allow";
 }
 
@@ -155,10 +160,9 @@ export function leaseTools(
 ): McpToolName[] {
   if (session === "keeper") return ["update_memory"];
   // SAFETY: Object.keys reads the statically defined registry above.
-  return (Object.keys(mcpTools) as McpToolName[]).filter((name) => {
-    if (!toolApps(name).every((app) => appEnabled(enabledApps, app))) return false;
-    return name !== "update_memory";
-  });
+  return (Object.keys(mcpTools) as McpToolName[]).filter(
+    (name) => name !== "update_memory" && toolEnabled(name, enabledApps),
+  );
 }
 
 /**
@@ -168,9 +172,17 @@ export function leaseTools(
 export function externalServerTools(enabledApps: readonly AppId[]): McpToolName[] {
   // SAFETY: Object.keys reads the statically defined registry above.
   return (Object.keys(mcpTools) as McpToolName[]).filter(
-    (name) =>
-      toolCallPolicy(name, "external") !== "deny" &&
-      toolApps(name).every((app) => appEnabled(enabledApps, app)),
+    (name) => toolCallPolicy(name, "external") !== "deny" && toolEnabled(name, enabledApps),
+  );
+}
+
+function toolEnabled(name: McpToolName, enabledApps: readonly AppId[]): boolean {
+  if (!toolApps(name).every((app) => appEnabled(enabledApps, app))) return false;
+  return (
+    !Object.hasOwn(objectConfigurationTools, name) ||
+    variantObjectKeys.some((key) =>
+      recordTypes[key].apps.every((app) => appEnabled(enabledApps, app)),
+    )
   );
 }
 

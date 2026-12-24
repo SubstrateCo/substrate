@@ -59,7 +59,6 @@ export const objectConfigurationTools = {
     description:
       "Read shared variants and lifecycle workflows for an object scope, with its current revision. Also returns task fields and layouts for a project. Use this before publishing configuration, not to read or update an individual record. The server checks enabled apps and access to the scope.",
     readOnly: true,
-    agentOnly: true,
     input: readObjectConfiguration,
     output: objectConfigurationResult,
   },
@@ -68,7 +67,6 @@ export const objectConfigurationTools = {
     description:
       "Create or change shared variants and lifecycle workflows. Read the scope first and submit its full configuration, preserving unchanged IDs and entries. For task use the native project configuration including fields, layouts, layoutByVariant and positions; for table_row use {expectedRevision, catalog}. Provisioning task fields also requires workspace admin permission; project ownership alone is not enough. Safe changes run directly with existing configuration permissions. The server compares current and proposed configuration: destructive changes wait for owner approval. Never supply an approval or destructive flag. A revision conflict requires a fresh read and review, not a guessed revision.",
     readOnly: false,
-    agentOnly: true,
     idempotent: true,
     targets: [],
     input: publishObjectConfiguration,

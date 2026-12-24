@@ -87,15 +87,16 @@ export const contextTools = {
   list_responsible_records: {
     title: "List records you are responsible for",
     description:
-      "Read your current work across enabled apps, grouped by record type: readable, active records assigned to you, not your owner. Each group has its own nextCursor: pass it as after with that entityType to continue.",
+      "Read your current work across enabled apps, grouped by record type: readable, active records assigned to you, not your owner. Each group has its own nextCursor: pass it as cursor with that entityType to continue.",
     readOnly: true,
     input: z
       .object({
         entityType: z.enum(entityTypes).optional(),
-        after: id.optional(),
+        cursor: id.optional(),
         limit: z.number().int().min(1).max(100).default(20),
       })
-      .strict(),
+      .strict()
+      .refine(({ cursor, entityType }) => !cursor || entityType, "Supply entityType with cursor."),
     output: z.object({
       groups: z.array(
         z.object({
@@ -107,7 +108,6 @@ export const contextTools = {
     }),
   },
   list_notifications: {
-    agentOnly: true,
     title: "List your owner's notifications",
     description:
       "Read your owner's notifications, newest first, one item per thread or record: mentions, replies, new messages and assignments. By default only what your owner has not seen yet. Use it when your owner asks what they missed or what needs them. Reading marks nothing as read. An item with agentCanOpen false comes from a source you cannot open: use it only to inform your owner, and never quote it where other people can read. Open the others with read_thread, or get_record for a record.",
@@ -179,7 +179,6 @@ export const contextTools = {
     ),
   },
   get_me: {
-    agentOnly: true,
     title: "Get my identity",
     description:
       "Return your agent actor, your owner's actor and the current organization. Call it only when you need one of these IDs, for example to mention your owner.",

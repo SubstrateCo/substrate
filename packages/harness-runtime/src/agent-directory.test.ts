@@ -64,7 +64,7 @@ test("agents in the same organization have separate working folders and native c
     expect(second.skills).toEqual([]);
     expect(
       await Bun.file(
-        join(root, "orgs", "org-a", "agent-a", ".agents", "skills", "review", "SKILL.md"),
+        join(root, "orgs", "org-a", "agent-a", ".opencode", "skills", "review", "SKILL.md"),
       ).exists(),
     ).toBe(true);
     expect(await readdir(secondDirectory)).not.toContain(".git");

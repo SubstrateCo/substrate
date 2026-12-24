@@ -39,7 +39,7 @@ function ReferenceIcon({ reference }: { reference: RecordReference }) {
   return <Icon aria-hidden="true" className="size-3.5 shrink-0" />;
 }
 
-/** A record cell's references as tags. With `linked`, each record the reader can open is a link. */
+/** Preview the first record in the grid. Row details show all references as links where allowed. */
 export function RecordTags({
   references,
   linked = false,
@@ -50,8 +50,8 @@ export function RecordTags({
   const { organizationId } = useWorkspaceScope();
   if (!references.length) return <span>Not set</span>;
   return (
-    <span className="flex min-w-0 flex-wrap gap-1">
-      {references.map((reference) => (
+    <span className={linked ? "flex min-w-0 flex-wrap gap-1" : "flex min-w-0 items-center gap-1"}>
+      {(linked ? references : references.slice(0, 1)).map((reference) => (
         <Tag key={reference.entityId} icon={<ReferenceIcon reference={reference} />}>
           {linked && reference.title !== null ? (
             <Link
@@ -65,6 +65,9 @@ export function RecordTags({
           )}
         </Tag>
       ))}
+      {!linked && references.length > 1 && (
+        <span className="shrink-0 text-xs text-muted-foreground">+{references.length - 1}</span>
+      )}
     </span>
   );
 }

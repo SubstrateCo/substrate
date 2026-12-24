@@ -1,4 +1,3 @@
-import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { ActorType } from "@substrate/contracts/records";
 
 import { actors } from "../../../../core/actors/schema";
@@ -7,27 +6,17 @@ import { inTransaction, type DatabaseExecutor } from "../../../../core/executor"
 import type { RepositoryContext } from "../../../../core/repository-context";
 import type { SessionIdentity } from "../../../../core/session/identity";
 import type { MessagingSessionResolver } from "../../../../core/session/messaging";
-import { messageReferences } from "../../../../core/text/references";
 import { AccessDeniedError } from "../../../../errors";
-import { applyMessageEffects } from "../../../context/message-references/message-effects";
+import { applicationEvents } from "../../../events";
 import { messageAttachmentMetadata } from "../../../files/metadata";
 import { requireMutableMeetingMessages } from "../../../meetings/messages";
-import { notify } from "../../../notifications/effects";
-import { referenceChangeHints } from "../../../realtime/routing";
 import { requireMessage } from "../../access";
-import { requireDiscussionPost, hintDiscussionChange } from "../../discussions";
+import { requireDiscussionPost } from "../../discussions";
 import { validateBody } from "../../policy";
 import { messagingMessages } from "../../schema";
-import { trackMessages } from "../analytics";
 import { moveMessages } from "./message-moves";
-import { clearMessageMentions, releaseDeletedMessages } from "./message-release";
 import { setMessageSettled } from "./message-settlement";
 import { and, eq, isNull } from "drizzle-orm";
-
-const mentionedPeople = (body: string) =>
-  messageReferences(body).flatMap((reference) =>
-    reference.kind === "person" ? [reference.id] : [],
-  );
 
 /** Whether the person in scope owns the agent whose actor wrote a message. */
 export async function ownsAgentAuthor(
@@ -106,47 +95,9 @@ export async function mutateMessageAs(
       .returning();
     changed.push(...replies);
   }
-  const messageIds = changed.map(({ id }) => id);
-  const referenced = await clearMessageMentions(tx, messageIds);
-  let referencedAgentIds: string[] = [];
-  if (deleting) {
-    await releaseDeletedMessages(tx, messageIds);
-  } else {
-    const effects = await applyMessageEffects(context, scope, updated, conversation, {
-      delivery: false,
-    });
-    referenced.push(...effects.work);
-    referencedAgentIds = effects.referencedAgentIds;
-    const before = new Set(mentionedPeople(message.body));
-    const added = mentionedPeople(updated.body).filter(
-      (id) => !before.has(id) && id !== actor.entityId,
-    );
-    if (added.length)
-      await notify(
-        context,
-        [{ kind: "mention", recipients: added.map((actorEntityId) => ({ actorEntityId })) }],
-        {
-          messageId,
-          threadId: updated.threadId,
-          conversationId: conversation.id,
-          conversationOrganizationId: conversation.organizationId,
-          eventKey: `${messageId}:mention`,
-        },
-      );
-  }
-  trackMessages(context, deleting ? "message_deleted" : "message_edited", changed, conversation, {
-    referencedAgentIds,
-  });
-  context.effects.hint({
-    audience: realtimeKeys.conversation(conversation.id),
-    domain: "messaging",
-    scope: "edits",
-    messageId: updated.id,
-    threadId: updated.threadId,
-  });
-  for (const hint of referenceChangeHints(conversation.organizationId, referenced))
-    context.effects.hint(hint);
-  await hintDiscussionChange(context, conversation, updated);
+  const event = { context, scope, actor, conversation, before: message, after: updated };
+  if (deleting) await applicationEvents.emit("message.deleted", { ...event, deleted: changed });
+  else await applicationEvents.emit("message.updated", { ...event, changedFields: ["body"] });
   return updated;
 }
 
