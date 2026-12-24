@@ -20,6 +20,7 @@ import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
 import { workspaceTasks } from "../../tasks/tasks.schema";
 import { provisionExtensionFields } from "../extensions/catalog";
+import { changeObjectFieldAvailability } from "../field-availability";
 import { objectVariantCatalogs, objectVariantRecords } from "./schema";
 import { expect, test } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
@@ -79,6 +80,43 @@ async function assign(setup: Awaited<ReturnType<typeof taskSetup>>) {
     version: 3,
   });
 }
+
+test("trusted edits preserve hidden defaults on the assigned variant only", async () => {
+  const setup = await taskSetup();
+  const { scope, catalog, text } = setup;
+  const variant = catalog.variants[0]!;
+  variant.fields[0]!.defaultValue = "Original";
+  await assign(setup);
+  const [selection] = await f.db.select().from(objectVariantRecords);
+  const field = { objectKey: "task", fieldId: text.id } as const;
+  await changeObjectFieldAvailability(ctx(), {
+    ...field,
+    action: "retire",
+    expectedSchemaVersion: 1,
+  });
+  const hidden = (await readVariantCatalog(ctx(), scope))!;
+  expect(hidden.catalog.variants[0]!.fields).toEqual([]);
+  const forged = structuredClone(hidden.catalog);
+  forged.variants[1]!.fields.push({ fieldId: text.id, defaultValue: "Moved" });
+  expect(
+    await rejection(publishVariantCatalog(ctx(), scope, hidden.revision, forged)),
+  ).toBeInstanceOf(ValidationError);
+  hidden.catalog.variants.reverse();
+  const published = await publishVariantCatalog(ctx(), scope, hidden.revision, hidden.catalog);
+  expect(published.catalog.variants.flatMap((item) => item.fields)).toEqual([]);
+  await changeObjectFieldAvailability(ctx(), {
+    ...field,
+    action: "restore",
+    expectedSchemaVersion: 2,
+  });
+  expect(
+    await rejection(publishVariantCatalog(ctx(), scope, published.revision, published.catalog)),
+  ).toBeInstanceOf(ConflictError);
+  const restored = (await readVariantCatalog(ctx(), scope))!;
+  expect(restored.catalog.variants[0]!.fields).toEqual([]);
+  expect(restored.catalog.variants[1]).toEqual(variant);
+  expect(await f.db.select().from(objectVariantRecords)).toEqual([selection!]);
+});
 
 test("trusted initial publication preserves virtual Standard tasks while adding custom types", async () => {
   const { task, scope, catalog } = await taskSetup();
