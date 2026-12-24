@@ -34,7 +34,7 @@ import {
   presencePreferencesOptions,
   useUpdatePresencePreferences,
 } from "@/queries/presence/preferences";
-import { Building2, ChevronDown, Download, Settings } from "lucide-react";
+import { Building2, Download, Settings } from "lucide-react";
 
 function moveFocusWithArrows(event: KeyboardEvent<HTMLElement>) {
   if (event.defaultPrevented) return;
@@ -94,11 +94,8 @@ export function UserMenu({
         side={desktop ? "right" : "top"}
       >
         <PopoverTrigger asChild>
-          <Button variant="outline" size="icon-touch" aria-label={`Signed in as ${name}`}>
-            <span className="flex items-center gap-0.5">
-              <span className="size-7">{avatar}</span>
-              <ChevronDown aria-hidden="true" className="size-2.5 text-muted-foreground" />
-            </span>
+          <Button variant="ghost" size="icon-touch" aria-label={`Signed in as ${name}`}>
+            <span className="size-7">{avatar}</span>
           </Button>
         </PopoverTrigger>
       </ActionTooltip>
