@@ -21,6 +21,11 @@ for (const level of ["view", "edit"] as const)
       audience: `workspace_${level}`,
     });
     await owner.projects.share(id, f.bob, "owner");
+    const active = await member.tasks.create({
+      projectEntityId: id,
+      title: "Active assignment",
+      assigneeActorEntityId: agent.actorId,
+    });
     const tasks = [];
     for (const assigneeActorEntityId of [f.bob, agent.actorId]) {
       const task = await member.tasks.create({
@@ -39,6 +44,14 @@ for (const level of ["view", "edit"] as const)
       expectedArchivedTasks: 2,
     });
     expect(await f.accessLevel(f.bob, id)).toBe(level);
+    expect((await member.tasks.get(active.entityId)).assigneeActorEntityId).toBe(agent.actorId);
+    const self = await owner.projects.previewRevocation(id, f.alice);
+    expect(
+      await rejection(
+        owner.projects.revoke(id, f.alice, { expectedAccessVersion: self.accessVersion }),
+      ),
+    ).toMatchObject({ message: expect.stringContaining("last owner") });
+    expect(await f.accessLevel(f.alice, id)).toBe("owner");
     for (const task of tasks) {
       expect((await member.activity.list(task.entityId)).items[0]?.action).toBe("archived");
       await owner.tasks.setArchived(task.entityId, false);
