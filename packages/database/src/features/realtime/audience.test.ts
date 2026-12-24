@@ -280,6 +280,24 @@ test("a conversation audience resolves in one statement for every receiver, and 
   ).toBe(false);
 });
 
+test("workspace projects, tasks and discussions reach internal members only", async () => {
+  const repos = fixture.forActor(fixture.alice);
+  const project = await repos.projects.create({ name: "Shared", audience: "workspace_view" });
+  const task = await repos.tasks.create({ projectEntityId: project.entityId, title: "Plan" });
+  const discussion = await repos.tasks.ensureDiscussion(task.entityId);
+  const receivers = await Promise.all(
+    [alice, bob, external].map((identity) => resolveReceiver(fixture.db, identity)),
+  );
+  for (const audience of [
+    realtimeKeys.entity(fixture.orgA, project.entityId),
+    realtimeKeys.entity(fixture.orgA, task.entityId),
+    realtimeKeys.conversation(discussion),
+  ]) {
+    const receives = await audienceRecipients(fixture.db, audience);
+    expect(receivers.map((receiver) => receives(receiver!))).toEqual([true, true, false]);
+  }
+});
+
 test("a project audience reaches only grantees in one statement, not uninvited admins", async () => {
   const project = await fixture.forActor(fixture.alice).projects.create({ name: "Private" });
   const task = await fixture

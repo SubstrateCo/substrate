@@ -21,6 +21,7 @@ import {
 import type { SearchInput } from "./context/search";
 import { queryKeys } from "./keys";
 import { conversationListCache, messageHistoryCache } from "./messaging/options";
+import { relationValuesCache } from "./objects/relation-values";
 
 export interface QueryTarget {
   queryKey: QueryKey;
@@ -36,6 +37,8 @@ export interface QueryTarget {
   /** Narrows `inConversation` to rows of this thread or its root. */
   inThread?: string;
   withId?: string;
+  /** Skip one subfamily directly under the target prefix. */
+  exceptChild?: string;
   /** The record ID immediately after a related-context or activity prefix. */
   recordIds?: ReadonlySet<unknown>;
   linksTo?: string[];
@@ -55,6 +58,7 @@ export type RecordDomain = Extract<
 const cachedQueries = [
   messagePageCache,
   recordLabelsCache,
+  relationValuesCache,
   relatedContextCache,
   conversationListCache,
   messageHistoryCache,
@@ -164,6 +168,7 @@ export function queryTargetFilter(
     inConversation,
     inThread,
     withId,
+    exceptChild,
     recordIds,
     linksTo,
     discussesWork: work,
@@ -183,6 +188,7 @@ export function queryTargetFilter(
       (!withReactionMessage || showsReactionMessage(query, withReactionMessage)) &&
       (!inConversation || showsConversation(query, inConversation, inThread)) &&
       (!withId || query.queryKey.slice(filter.queryKey.length).includes(withId)) &&
+      (!exceptChild || query.queryKey[filter.queryKey.length] !== exceptChild) &&
       (!recordIds || recordIds.has(query.queryKey[filter.queryKey.length])) &&
       (!matchesLink || linksWork(query, matchesLink)) &&
       (!work || discussesWork(query, work.projectId, matchesTask)) &&
@@ -308,6 +314,11 @@ function workTargets(
 ): QueryTarget[] {
   const statusOnly = taskAspects?.length === 1;
   const shared: QueryTarget[] = [
+    {
+      queryKey: queryKeys.related(organizationId),
+      withId: "relation-values",
+      linksTo: taskIds ?? [projectId],
+    },
     { queryKey: [...queryKeys.contactRecords(organizationId), "follow-ups"] },
     { queryKey: queryKeys.conversations(organizationId), discussesWork: { projectId, taskIds } },
     ...searchTargets(organizationId),
@@ -336,6 +347,7 @@ function workTargets(
       { queryKey: queryKeys.projectTask(organizationId, projectId, taskId) },
       ...(!statusOnly
         ? [
+            { queryKey: [...queryKeys.related(organizationId, taskId), "relation-values"] },
             { queryKey: queryKeys.taskLocation(organizationId, taskId) },
             { queryKey: queryKeys.task(organizationId, taskId) },
             { queryKey: queryKeys.recordAttachments(organizationId, taskId) },

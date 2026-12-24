@@ -63,7 +63,6 @@ const success = mock(
 );
 const readMutation = { mutate, isPending: false };
 const readAllMutation = { mutate: mock(), isPending: false };
-const taskMutation = { mutate: mock(), isPending: false };
 const accessMutation = {
   mutate: mock(
     (
@@ -98,9 +97,6 @@ await mock.module("@/queries/context/notifications/groups", () => ({
 await mock.module("@/queries/context/notifications/mutations", () => ({
   useSetNotificationRead: () => readMutation,
   useReadNotifications: () => readAllMutation,
-}));
-await mock.module("@/queries/tasks/mutations", () => ({
-  useTaskUpdate: () => taskMutation,
 }));
 await mock.module("@/queries/attention/access-requests", () => ({
   useAccessRequestDecision: () => accessMutation,
@@ -166,8 +162,18 @@ await mock.module("./inbox-focus", () => ({
       ))}
     </>
   ),
-  FocusDetail: ({ item, onAccessDecision }: ComponentProps<FocusModule["FocusDetail"]>) => {
-    if (item.kind === "work") return <p>Detail: {item.work.title}</p>;
+  FocusDetail: ({
+    item,
+    onAccessDecision,
+    onCompleted,
+  }: ComponentProps<FocusModule["FocusDetail"]>) => {
+    if (item.kind === "work")
+      return (
+        <>
+          <p>Detail: {item.work.title}</p>
+          {onCompleted && <Button onClick={onCompleted}>Complete</Button>}
+        </>
+      );
     if (item.kind === "access")
       return (
         <>
@@ -248,6 +254,8 @@ for (const realtime of [false, true])
 test("failed refreshes retain loaded Focus rows, but missing data reports the failure", async () => {
   const { client, view } = setup();
   try {
+    fireEvent.click(view.getByRole("button", { name: "Select Private assigned work" }));
+    expect(view.getByRole("button", { name: "Complete" })).toBeDefined();
     act(() => {
       client
         .getQueryCache()
@@ -257,6 +265,7 @@ test("failed refreshes retain loaded Focus rows, but missing data reports the fa
           error: new Error("Refresh failed"),
         });
     });
+    await waitFor(() => expect(view.queryByRole("button", { name: "Complete" })).toBeNull());
     expect(view.getByText("Focus rows retained")).toBeTruthy();
     expect(view.getByRole("button", { name: "Select Private assigned work" })).toBeTruthy();
     act(() => {

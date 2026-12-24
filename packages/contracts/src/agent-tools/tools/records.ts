@@ -105,7 +105,7 @@ export const recordTools = {
   get_record: {
     title: "Read a record",
     description:
-      "Open a record by its ID. Returns a common header and the type's full payload in detail. Links in the detail are previews; page the rest with list_related. Set includeMetadata only when you need shared field definitions and schema revisions. Metadata describes schema capabilities, not access grants or extra write-tool inputs; use only fields accepted by the chosen write tool.",
+      "Open a record by its ID. Returns a common header and the type's full payload in detail. Links in the detail are previews; page the rest with list_related. Set includeMetadata for definitions, versions and scalar extension values. metadata.relations contains visible people, linked records and read-only lookup lists. Missing references do not imply an empty field. Use only fields accepted by the chosen write tool.",
     readOnly: true,
     input: z.strictObject({ recordId: id, includeMetadata: z.boolean().optional() }),
     output: z.discriminatedUnion("type", [
@@ -216,7 +216,11 @@ export const recordTools = {
       requestId,
       recordId: id,
       actorId: id.describe("A person's actor ID."),
-      level: level.nullable().describe("view | comment | edit | owner, or null to remove access."),
+      level: level
+        .nullable()
+        .describe(
+          "view | comment | edit | owner, or null to remove access. Omit comment from new file and folder shares; they have no discussions.",
+        ),
     }),
     output: z.object({ recordId: id, actorId: id, level: level.nullable() }),
   },

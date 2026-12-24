@@ -8,6 +8,7 @@ import { headerAlias, headerOn } from "../../../core/entities/header";
 import { entities } from "../../../core/entities/schema";
 import { createdFromLink } from "../../../core/links/repository";
 import { entityLinks } from "../../../core/links/schema";
+import { fieldActive, requireActiveFields } from "../../../core/objects/availability";
 import { entityCursor, type RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
@@ -20,7 +21,7 @@ import { liveProjectTasks, liveTask } from "../access";
 import { taskConfiguration, taskConfigurations } from "../configuration";
 import { taskProjection } from "../object";
 import type { TaskRow } from "../record";
-import { tasks } from "../tasks.schema";
+import { workspaceTasks } from "../tasks.schema";
 import { and, asc, desc, eq, exists, gt, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { alias, type SelectedFieldsFlat } from "drizzle-orm/pg-core";
 
@@ -33,10 +34,11 @@ interface QueryPage {
 }
 
 const assigneeDisplayName = joinedActorName();
-const projectOfTask = headerOn(projectHeader, {
-  organizationId: tasks.organizationId,
-  entityId: tasks.projectEntityId,
-});
+const projectOfTask = (tasks: ReturnType<typeof workspaceTasks>) =>
+  headerOn(projectHeader, {
+    organizationId: tasks.organizationId,
+    entityId: tasks.projectEntityId,
+  });
 const assigneeColumns = { id: actors.entityId, name: assigneeDisplayName, type: actors.type };
 /** Left-joins the task's assignee, its responsible actor, in the organization. */
 const assigneeOn = (organizationId: string) =>
@@ -100,9 +102,12 @@ async function queryTaskRows<T extends SelectedFieldsFlat>(
   input: TaskQueryInput,
   columns: T,
 ) {
+  const tasks = workspaceTasks(ctx.scope.organizationId);
   if (input.projectEntityId)
     await ctx.requireAccess(input.projectEntityId, "view", { type: "project" });
   if (input.createdFromEntityId) await ctx.requireAccess(input.createdFromEntityId, "view");
+  const due = input.dueBefore ?? input.dueFrom;
+  await requireActiveFields(ctx, "task", { priority: input.priorities, dueDate: due });
   // The readable active projects are read first: as a join, the planner estimates the access
   // check at one row and sorts every task instead of walking `entities_task_updated_idx`.
   const projectIds = input.projectEntityId
@@ -122,11 +127,11 @@ async function queryTaskRows<T extends SelectedFieldsFlat>(
       ).map((row) => row.id);
   if (!input.projectEntityId && !projectIds.length) return [];
   const inScope = input.projectEntityId
-    ? liveProjectTasks(ctx.scope, input.projectEntityId)
+    ? liveProjectTasks(tasks, ctx.scope, input.projectEntityId)
     : and(
         eq(tasks.organizationId, ctx.scope.organizationId),
         inArray(tasks.projectEntityId, projectIds),
-        liveTask(),
+        liveTask(tasks),
       );
   const afterEntityId = entityCursor(input.afterEntityId);
   if (afterEntityId && !input.ascending) throw new ValidationError("Invalid cursor.");
@@ -141,14 +146,14 @@ async function queryTaskRows<T extends SelectedFieldsFlat>(
         task: columns,
         assignee: assigneeColumns,
         projectName: projectHeader.title,
-        labels: appliedTaskLabels,
+        labels: appliedTaskLabels(ctx.scope.organizationId),
         updatedAt: entities.updatedAt,
         cursorUpdatedAt,
         archivedAt: entities.archivedAt,
       })
       .from(tasks)
       .innerJoin(entities, eq(entities.entityId, tasks.entityId))
-      .innerJoin(projectHeader, projectOfTask)
+      .innerJoin(projectHeader, projectOfTask(tasks))
       .leftJoin(actors, assigneeOn(ctx.scope.organizationId))
       .$dynamic(),
   )
@@ -160,6 +165,8 @@ async function queryTaskRows<T extends SelectedFieldsFlat>(
         eq(entities.entityType, "task"),
         archiveFilter(entities, input.archived),
         input.statuses ? inArray(tasks.status, input.statuses) : undefined,
+        input.priorities ? fieldActive(ctx.scope.organizationId, "task", "priority") : undefined,
+        due ? fieldActive(ctx.scope.organizationId, "task", "dueDate") : undefined,
         input.priorities ? inArray(tasks.priority, input.priorities) : undefined,
         input.dueBefore ? lt(tasks.dueDate, input.dueBefore) : undefined,
         input.dueFrom ? gte(tasks.dueDate, input.dueFrom) : undefined,
@@ -242,6 +249,7 @@ export async function queryNativeTaskDetail(
   identity: SessionIdentity,
   task: TaskRow,
 ) {
+  const tasks = workspaceTasks(ctx.scope.organizationId);
   const { db, scope } = ctx;
   const taskId = task.entityId;
   const parent = alias(tasks, "parent");
@@ -254,7 +262,7 @@ export async function queryNativeTaskDetail(
         eq(subtask.organizationId, scope.organizationId),
         eq(subtask.projectEntityId, tasks.projectEntityId),
         eq(subtask.parentTaskEntityId, tasks.entityId),
-        liveTask(subtask.entityId),
+        liveTask(subtask),
       ),
     );
   const discussion = db
@@ -272,7 +280,7 @@ export async function queryNativeTaskDetail(
       .select({
         assignee: assigneeColumns,
         projectName: projectHeader.title,
-        labels: appliedTaskLabels,
+        labels: appliedTaskLabels(ctx.scope.organizationId),
         createdAt: entities.createdAt,
         updatedAt: entities.updatedAt,
         parentId: parent.entityId,
@@ -287,7 +295,7 @@ export async function queryNativeTaskDetail(
       })
       .from(tasks)
       .innerJoin(entities, eq(entities.entityId, tasks.entityId))
-      .innerJoin(projectHeader, projectOfTask)
+      .innerJoin(projectHeader, projectOfTask(tasks))
       .leftJoin(actors, assigneeOn(scope.organizationId))
       .$dynamic(),
   )
@@ -296,7 +304,7 @@ export async function queryNativeTaskDetail(
       and(
         eq(parent.organizationId, scope.organizationId),
         eq(parent.entityId, tasks.parentTaskEntityId),
-        liveTask(parent.entityId),
+        liveTask(parent),
       ),
     )
     .leftJoin(parentHeader, headerOn(parentHeader, parent))

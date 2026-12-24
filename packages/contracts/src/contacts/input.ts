@@ -95,13 +95,31 @@ export const companyFields = z.object({
   domain: z.string().trim().max(253).nullable().default(null),
   summary: z.string().max(20000).default(""),
 });
+export const companyChanges = z.strictObject({
+  name: companyFields.shape.name.optional(),
+  website: companyFields.shape.website.unwrap().optional(),
+  domain: companyFields.shape.domain.unwrap().optional(),
+  summary: companyFields.shape.summary.unwrap().optional(),
+});
+// Preserve omission through validation so the writer can distinguish defaults from explicit clears.
+export const companyCreate = companyChanges.extend({ name: companyFields.shape.name });
 export const companyWrite = z.discriminatedUnion("action", [
   workspaceInput.extend({
     action: z.literal("createCompany"),
     requestId: z.uuid().optional(),
-    ...companyFields.shape,
+    ...companyCreate.shape,
   }),
-  contactsRecord.extend({ action: z.literal("updateCompany"), ...companyFields.shape }),
+  contactsRecord
+    .extend({ action: z.literal("updateCompany"), ...companyChanges.shape })
+    .strict()
+    .refine(
+      ({ name, website, domain, summary }) =>
+        name !== undefined ||
+        website !== undefined ||
+        domain !== undefined ||
+        summary !== undefined,
+      "Change at least one company field.",
+    ),
   contactsRecord.extend({ action: z.literal("archive"), archived: z.boolean() }),
 ]);
 export type CompanyWrite = z.output<typeof companyWrite>;

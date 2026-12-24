@@ -18,6 +18,7 @@ export function workflowDefinition(object: ObjectDefinition) {
   const fields: FieldWatch[] = [];
   for (const [id, field] of Object.entries(object.fields)) {
     if ((field.protected && !field.binding.events) || !field.operations.includes("read")) continue;
+    if (field.binding.partition === "references") continue;
     const parsed = fieldWatch.safeParse({ id, type: field.type, owner: field.owner });
     if (!parsed.success) continue;
     const watch = parsed.data;

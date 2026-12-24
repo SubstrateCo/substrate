@@ -52,8 +52,8 @@ export function TaskStatusDrag({
         const taskId = dragged.data.current?.taskId ?? dragged.id;
         const task = tasks.find((candidate) => candidate.entityId === taskId);
         const status = resolveStatus(over);
-        if (statusPending) return;
-        if (task && status && task.status !== status) onStatusChange?.(task.entityId, status);
+        if (statusPending || !task || !taskStatusValues.includes(task.status)) return;
+        if (status && task.status !== status) onStatusChange?.(task.entityId, status);
       }}
       accessibility={{
         screenReaderInstructions: {

@@ -3,6 +3,30 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { createRailwayContext, FUNCTION_SOURCE_MAX_BYTES, project } from "railway/iac";
 
+test("only service-local database credentials are declared and API predeploy is cleared", async () => {
+  const definition = await railway(createRailwayContext({ environment: "production" }), project);
+  const resources = definition.resources?.flat() ?? [];
+  for (const [name, key] of Object.entries({
+    api: "RUNTIME_DATABASE_URL",
+    "meeting-analytics": "MEETING_ANALYTICS_DATABASE_URL",
+  })) {
+    const service = resources.find((r) => r.type === "service" && r.name === name);
+    if (service?.type !== "service") throw new Error(`Missing ${name}.`);
+    const variables = Object.entries(service.variables ?? {}).filter(
+      ([name, value]) =>
+        /DATABASE|^PG/.test(name) ||
+        (value.type === "reference" && value.resource === "database.postgres"),
+    );
+    expect(variables).toEqual([[key, { type: "preserve" }]]);
+    if (name === "api") {
+      expect(service.deploy?.preDeployCommand).toEqual([]);
+      expect(service.variables?.MEETING_ANALYTICS_ROLE).toEqual({ type: "preserve" });
+    } else {
+      expect(service.variables).not.toHaveProperty("MEETING_ANALYTICS_ROLE");
+    }
+  }
+});
+
 test("the existing web deployment owns both frontend domains and rebuilds both SPAs", async () => {
   const definition = await railway(createRailwayContext({ environment: "production" }), project);
   const resources = definition.resources?.flat() ?? [];
@@ -63,7 +87,6 @@ test("meeting analytics is a private daily cron function with bounded retries an
     restartPolicyMaxRetries: 3,
   });
   expect(analytics.variables).toMatchObject({
-    DATABASE_URL: { type: "reference", resource: "database.postgres", output: "DATABASE_URL" },
     CLOUDFLARE_ANALYTICS_API_TOKEN: { type: "preserve" },
     POSTHOG_API_KEY: { type: "reference", resource: "service.api", output: "POSTHOG_API_KEY" },
     CLOUDFLARE_SFU_APP_ID: {

@@ -16,7 +16,7 @@ import { readableJoinedEntity } from "../../core/permissions/visibility";
 import type { Authorized, RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { recordActivities } from "../activity/activity";
-import { tasks } from "./tasks.schema";
+import { type tasks, workspaceTasks } from "./tasks.schema";
 import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 
 type Task = typeof tasks.$inferSelect;
@@ -64,6 +64,7 @@ const joinedCols = (prefix: string) => ({
   entityId: sql.raw(`${prefix}.entity_id`),
   entityType: sql.raw(`${prefix}.entity_type`),
   deletedAt: sql.raw(`${prefix}.deleted_at`),
+  workspaceLevel: sql.raw(`${prefix}.workspace_level`),
 });
 const srcHeaderCols = joinedCols("src_header");
 const srcProjectCols = joinedCols("src_project");
@@ -71,6 +72,7 @@ const tgtHeaderCols = joinedCols("tgt_header");
 const tgtProjectCols = joinedCols("tgt_project");
 
 function linkEnd(ctx: RepositoryContext, side: "src" | "tgt", entityIdCol: SQL) {
+  const tasks = workspaceTasks(ctx.scope.organizationId);
   const headerCols = side === "src" ? srcHeaderCols : tgtHeaderCols;
   const projectCols = side === "src" ? srcProjectCols : tgtProjectCols;
   const taskAlias = sql.raw(`${side}_task`);
@@ -161,6 +163,7 @@ export function namedTaskLinkRows(ctx: RepositoryContext, projectEntityId: strin
 }
 
 function linksAround(ctx: RepositoryContext, projectEntityId: string, named?: SQL) {
+  const tasks = workspaceTasks(ctx.scope.organizationId);
   const linksOf = (end: SQL) => sql`
     SELECT * FROM ${entityLinks} end_link
     WHERE end_link.organization_id = project_task.organization_id
@@ -279,6 +282,7 @@ export async function removeTaskLink(
   task: Authorized<Task, "edit">,
   linkId: string,
 ) {
+  const tasks = workspaceTasks(ctx.scope.organizationId);
   const [removed] = await ctx.db
     .delete(entityLinks)
     .where(

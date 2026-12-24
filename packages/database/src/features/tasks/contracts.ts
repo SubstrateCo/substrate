@@ -1,6 +1,6 @@
 import type { ScalarExtensionWrite } from "@substrate/contracts/agent-tools/tools";
+import type { RowValues } from "@substrate/contracts/objects/fields";
 import type { VariantMetadata, VariantWrite } from "@substrate/contracts/objects/variants";
-import type { RowValues } from "@substrate/contracts/tables/input";
 import type { TaskPriority, TaskStatus } from "@substrate/contracts/tasks";
 
 export interface TaskFields {

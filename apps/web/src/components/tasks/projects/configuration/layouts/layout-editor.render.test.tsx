@@ -6,6 +6,8 @@ import {
 
 import { useState } from "react";
 
+import { taskDisplayFields } from "../../../task-fields";
+import { UnavailableTaskFields, unavailableTaskFields } from "../unavailable-fields";
 import { appProviders } from "@/components/test-support";
 import { fireEvent, render, within } from "@testing-library/react";
 import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
@@ -43,6 +45,35 @@ function setup(initial = configuration()) {
 }
 
 describe("task layout live editor", () => {
+  test("retired native and custom fields stay out of previews without losing their placements", () => {
+    const value = configuration();
+    value.fields = [{ id: "estimate", name: "Estimate", type: "number" }];
+    const layout = value.layouts[0]!;
+    const section = layout.sections[0]!;
+    section.items = ["priority", "estimate", "assignee"];
+    const read = (id: string) => ["assigneeActorEntityId", "parentTaskEntityId"].includes(id);
+    const unavailable = unavailableTaskFields(value, taskDisplayFields(read), read);
+    const tree = (hidden: Set<string>) => (
+      <UnavailableTaskFields value={hidden}>
+        <LayoutPreview layout={layout} configuration={value} />
+      </UnavailableTaskFields>
+    );
+    const ui = render(tree(unavailable), { wrapper });
+    try {
+      expect(ui.queryByText("Estimate")).toBeNull();
+      expect(ui.queryByText("Priority")).toBeNull();
+      expect(ui.getByText("Assignee")).toBeDefined();
+      expect(ui.getByText("Review release notes")).toBeDefined();
+      expect(ui.queryByText("1/2")).toBeNull();
+      ui.rerender(tree(new Set()));
+      expect(ui.getByText("1/2")).toBeDefined();
+      expect(ui.getByText("Estimate")).toBeDefined();
+      expect(ui.getByText("Priority")).toBeDefined();
+      expect(section.items).toEqual(["priority", "estimate", "assignee"]);
+    } finally {
+      ui.unmount();
+    }
+  });
   test("grid edits and undo redo update the shared draft without losing unrelated configuration", async () => {
     const { ui, changed, initial } = setup();
     try {

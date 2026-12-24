@@ -52,6 +52,7 @@ test("grouped project navigation stays available without active projects and pre
       ...archived,
       organizationId: "org",
       entityType: "project",
+      audience: "private",
       image: null,
       archivedAt: archived.archivedAt ?? null,
       archivedByActorEntityId: null,
@@ -91,6 +92,12 @@ test("grouped project navigation stays available without active projects and pre
     });
     sidebar.onSelect("active");
     expect(selected).toEqual(["active"]);
+    const unnamed = { ...archived, entityId: "unnamed", archivedAt: null };
+    Reflect.deleteProperty(unnamed, "name");
+    ui.rerender(view([unnamed]));
+    expect(sidebar.items.map(({ id, name }) => [id, name])).toEqual([
+      ["unnamed", "Untitled project"],
+    ]);
     expect(ui.queryByRole("button", { name: "Restore Archived project" })).not.toBeNull();
   } finally {
     ui.unmount();

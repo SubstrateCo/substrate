@@ -22,6 +22,7 @@ const batchSize = 500;
  */
 export function createOrganizationPurgeService(deps: {
   db: Database;
+  meetingAnalyticsRole?: string;
   publish: CommittedPublisher;
   storage: Pick<ObjectStorage, "removeMany" | "removePrefix">;
   candidates: { forgetCandidates(objectKeys: string[]): Promise<void> };
@@ -76,18 +77,22 @@ export function createOrganizationPurgeService(deps: {
      * resolves; `objectsRemoved` is false when objects stay for the storage cleanup.
      */
     async purge(organizationId: string) {
-      const ended = await deps.publish(await endOrganizationMeetings(deps.db, organizationId));
-      if (await release(ended))
-        throw new Error("Meeting media of the organization could not be released.");
-      await deps.releaseExternalAccounts(organizationId);
-      const purged = await purgeOrganization(deps.db, organizationId);
+      const analyticsRole = deps.meetingAnalyticsRole ?? null;
+      const meetings = await endOrganizationMeetings(deps.db, organizationId, analyticsRole);
+      const ended = meetings ? await deps.publish(meetings) : undefined;
+      if (ended) {
+        if (await release(ended))
+          throw new Error("Meeting media of the organization could not be released.");
+        await deps.releaseExternalAccounts(organizationId);
+      }
+      const purged = await purgeOrganization(deps.db, organizationId, { analyticsRole });
       for (const committed of purged.committed) await deps.publish(committed);
       const late = await release({
         providerSessionIds: purged.media.providerSessionIds.filter(
-          (id) => !ended.providerSessionIds.includes(id),
+          (id) => !ended?.providerSessionIds.includes(id),
         ),
         turnUsernames: purged.media.turnUsernames.filter(
-          (username) => !ended.turnUsernames.includes(username),
+          (username) => !ended?.turnUsernames.includes(username),
         ),
       });
       if (late) console.error("Meeting media of a purged organization could not be released");

@@ -32,6 +32,7 @@ import { mcpSidebarTools } from "./messaging/sidebar";
 import { mcpNotificationTools } from "./notifications";
 import { mcpTaskQueries } from "./projects/tasks";
 import { agentWrites } from "./projects/writes";
+import { requireScalarFields } from "./record-extensions";
 import { creationMetadata } from "./records/metadata";
 import { mcpRecordTools } from "./records/records";
 import { mcpSearchQueries } from "./records/search";
@@ -163,8 +164,14 @@ export function serverToolHandlers(
       ...(await contacts().list(value)),
       ...(includeMetadata && { metadata: await creationMetadata(ctx, "contact") }),
     }),
-    create_contacts: (value) => contacts().create(value),
-    update_contacts: (value) => contacts().update(value),
+    create_contacts: async (value) => {
+      await requireScalarFields(ctx, "create_contacts", value);
+      return contacts().create(value);
+    },
+    update_contacts: async (value) => {
+      await requireScalarFields(ctx, "update_contacts", value);
+      return contacts().update(value);
+    },
     change_contact_detail: async (value) => contacts().changeDetail(value),
     list_interactions: async (value) => contacts().listInteractions(value),
     create_interactions: (value) => contacts().createInteraction(value),
@@ -174,8 +181,14 @@ export function serverToolHandlers(
       ...(await companies().list(value)),
       ...(includeMetadata && { metadata: await creationMetadata(ctx, "company") }),
     }),
-    create_companies: (value) => companies().create(value),
-    update_companies: (value) => companies().update(value),
+    create_companies: async (value) => {
+      await requireScalarFields(ctx, "create_companies", value);
+      return companies().create(value);
+    },
+    update_companies: async (value) => {
+      await requireScalarFields(ctx, "update_companies", value);
+      return companies().update(value);
+    },
     set_contact_affiliation: async (value) => companies().setAffiliation(value),
     remove_contact_affiliation: async (value) => companies().removeAffiliation(value),
     get_me: () => context.getMe(actor, agent.userName),

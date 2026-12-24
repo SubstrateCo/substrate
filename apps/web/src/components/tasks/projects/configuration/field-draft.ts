@@ -21,13 +21,12 @@ export function addTaskField(
 
 export function changeTaskFieldType(
   value: ProjectTaskConfiguration,
-  fieldId: string,
-  type: TaskField["type"],
+  next: TaskField,
 ): ProjectTaskConfiguration {
-  if (taskFieldHasDefaults(value, fieldId)) return value;
+  if (taskFieldHasDefaults(value, next.id)) return value;
   return {
     ...value,
-    fields: value.fields.map((field) => (field.id === fieldId ? { ...field, type } : field)),
+    fields: value.fields.map((field) => (field.id === next.id ? next : field)),
   };
 }
 

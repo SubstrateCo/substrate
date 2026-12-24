@@ -34,8 +34,8 @@ function directorySectionOf(section: InteractionSection): InteractionSection {
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/interactions")({
   validateSearch: z.object({
-    section: z.enum(interactionSections).optional().default("dashboard"),
-    days: z.enum(interactionDayRanges).optional().default("30"),
+    section: z.enum(interactionSections).default("dashboard").catch("dashboard"),
+    days: z.enum(interactionDayRanges).default("30").catch("30"),
     loggedBy: z.enum(interactionLoggedBy).optional().default("me"),
     sourceCalendarEntityIds: z.array(z.uuid()).max(50).optional(),
     excludedSourceCalendarEntityIds: z.array(z.uuid()).max(50).optional(),

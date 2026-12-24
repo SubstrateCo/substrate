@@ -1,8 +1,11 @@
 import { requiredAppsForEntityType } from "@substrate/contracts/apps";
+import { fieldAvailabilityObject, isScalarField } from "@substrate/contracts/objects/fields";
 
 import { requireAppsEnabled } from "../../../core/apps/access";
 import { requireOpenAccess } from "../../../core/entities/archive";
+import type { DatabaseExecutor } from "../../../core/executor";
 import {
+  activeExtensionSchema,
   parseExtensionFields,
   requireExtensionObject,
   validateExtensionRefresh,
@@ -15,10 +18,13 @@ import {
   objectExtensionSchemas,
 } from "../../../core/objects/extensions/schema";
 import type { ExtensionColumn } from "../../../core/objects/extensions/types";
+import { withWorkspaceDdlTimeouts } from "../../../core/objects/storage/migrations/apply";
+import { isWorkspaceObject } from "../../../core/objects/storage/migrations/plan";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import type { VariantScope } from "../variants/catalog";
 import { objectVariantCatalogs } from "../variants/schema";
+import { validateLookupDefinitions } from "./lookup-definitions";
 import { prepareExtensionReferenceRefresh } from "./targets";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
@@ -42,6 +48,7 @@ export async function loadExtensionSchemas(
       objectKey,
       revision: 0,
       writeRevision: 0,
+      retiredFieldIds: [],
       fields: [],
     });
   }
@@ -58,6 +65,7 @@ export async function loadExtensionSchemas(
         ? sql<number>`coalesce(${objectExtensionSchemas.writeRevision}, 0)`
         : objectExtensionSchemas.writeRevision,
       owner: objectExtensionFields.owner,
+      retiredFieldIds: objectExtensionSchemas.retiredFieldIds,
       definition: objectExtensionFields.definition,
       ...(variantScope && {
         variantsConfigured: sql<boolean>`exists (
@@ -105,6 +113,7 @@ export async function loadExtensionSchemas(
     const schema = schemas.get(row.objectKey)!;
     schema.revision = row.revision;
     schema.writeRevision = row.writeRevision;
+    if (row.revision > 0) schema.retiredFieldIds = row.retiredFieldIds;
     if (variantScope) schema.variantsConfigured = row.variantsConfigured ?? false;
     if (row.owner !== null && row.definition !== null)
       schema.fields.push({ owner: row.owner, definition: row.definition });
@@ -141,6 +150,27 @@ export async function claimExtensionSchema(
     )
     .returning({ revision: objectExtensionSchemas.revision });
   if (!claimed) throw new ConflictError("The extension schema changed. Try again.");
+}
+
+/** Serialize new and resumed watches with retirement, even before the first catalog row. */
+export async function claimWatchedFields(
+  db: DatabaseExecutor,
+  organizationId: string,
+  definitionId: string,
+  fieldIds: string[],
+) {
+  const key = fieldAvailabilityObject.safeParse(definitionId);
+  if (!key.success || !fieldIds.length) return;
+  const [claimed] = await db
+    .insert(objectExtensionSchemas)
+    .values({ organizationId, objectKey: key.data })
+    .onConflictDoUpdate({
+      target: [objectExtensionSchemas.organizationId, objectExtensionSchemas.objectKey],
+      set: { writeRevision: sql`${objectExtensionSchemas.writeRevision} + 1` },
+    })
+    .returning({ retired: objectExtensionSchemas.retiredFieldIds });
+  if (!claimed || fieldIds.some((id) => claimed.retired.includes(id)))
+    throw new ConflictError("A watched field is retired. Reload the object definition.");
 }
 
 /** Trusted internal entry point. No HTTP or agent-tool contract exposes schema provisioning. */
@@ -208,36 +238,48 @@ function provisionFields(
       if (!created) throw new ConflictError("The extension schema changed. Try again.");
       schema = { ...schema, revision: 1 };
     } else {
-      validateExtensionRefresh(schema.fields, input.owner, fields);
+      if (fields.some((field) => schema.retiredFieldIds.includes(field.id)))
+        throw new ConflictError("Restore retired fields before editing them.");
+      validateExtensionRefresh(activeExtensionSchema(schema).fields, input.owner, fields);
       await claimExtensionSchema(tx, schema, input.expectedSchemaVersion);
       await tx.db
         .update(objectExtensionSchemas)
         .set({ revision: sql`${objectExtensionSchemas.revision} + 1` })
         .where(schemaScope(tx, input.objectKey));
     }
-    if (schema.fields.filter((field) => field.owner !== input.owner).length + fields.length > 50)
+    const savedIds = new Set(schema.fields.map((field) => field.definition.id));
+    const addsColumns =
+      isWorkspaceObject(input.objectKey) &&
+      fields.some((field) => isScalarField(field) && !savedIds.has(field.id));
+    for (const field of fields) savedIds.add(field.id);
+    if (savedIds.size > 50)
       throw new ValidationError("An object may have at most 50 extension fields.");
+    await validateLookupDefinitions(tx, schema, input.owner, fields);
     const rebound = await prepareExtensionReferenceRefresh(tx, schema, fields);
-    if (fields.length)
-      await tx.db
-        .insert(objectExtensionFields)
-        .values(
-          fields.map((definition) => ({
-            organizationId: tx.scope.organizationId,
-            objectKey: input.objectKey,
-            fieldId: definition.id,
-            owner: input.owner,
-            definition,
-          })),
-        )
-        .onConflictDoUpdate({
-          target: [
-            objectExtensionFields.organizationId,
-            objectExtensionFields.objectKey,
-            objectExtensionFields.fieldId,
-          ],
-          set: { definition: sql`excluded.definition` },
-        });
+    if (fields.length) {
+      const write = () =>
+        tx.db
+          .insert(objectExtensionFields)
+          .values(
+            fields.map((definition) => ({
+              organizationId: tx.scope.organizationId,
+              objectKey: input.objectKey,
+              fieldId: definition.id,
+              owner: input.owner,
+              definition,
+            })),
+          )
+          .onConflictDoUpdate({
+            target: [
+              objectExtensionFields.organizationId,
+              objectExtensionFields.objectKey,
+              objectExtensionFields.fieldId,
+            ],
+            set: { definition: sql`excluded.definition` },
+          });
+      if (addsColumns) await withWorkspaceDdlTimeouts(tx.db, write);
+      else await write();
+    }
     if (rebound.length) await tx.db.insert(objectExtensionReferences).values(rebound);
     return readExtensionSchema(tx, input.objectKey);
   });

@@ -49,7 +49,7 @@ export const fileLibraryTools = {
   update_file_record: {
     title: "Rename or move file or folder",
     description:
-      "Change only the supplied name or parentFolderId. Null moves to the root. Renaming needs edit access; moving needs owner access on the item and edit access on the destination. Moving a folder moves its contents. When the owner requests a move that changes access, set confirmAccessChange true. Cycles are refused.",
+      "Change only the supplied name or parentFolderId. Editors can rename and move within the same accessEntityId. Any destination folder needs edit access. Moving to a different accessEntityId or to the root (null) requires ownership of the item and confirmAccessChange true. Set it only for a requested access change. A folder moves with its contents. Cycles are refused.",
     readOnly: false,
     idempotent: true,
     targets: [{ field: "recordId", access: "edit", type: libraryRecordTypes }, destination],

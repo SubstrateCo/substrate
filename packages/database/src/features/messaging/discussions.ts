@@ -8,7 +8,7 @@ import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { messageEntityReferences } from "../context/schema";
 import { recordChangeHints } from "../realtime/routing";
-import { tasks } from "../tasks/tasks.schema";
+import { workspaceTasks } from "../tasks/tasks.schema";
 import { requireActiveChannel } from "./channel-record";
 import { joinContainerAgents } from "./discussion-agents/discussion-agents";
 import { messagingConversations } from "./schema";
@@ -97,6 +97,7 @@ export function ensureDiscussion(context: RepositoryContext, subjectEntityId: st
     const { entity } = access;
     const existing = await discussionOf(ctx, subjectEntityId);
     if (existing) return existing;
+    const tasks = workspaceTasks(ctx.scope.organizationId);
     const [task] = await ctx.db
       .select({ fixed: tasks.sourceThreadDiscussion })
       .from(tasks)

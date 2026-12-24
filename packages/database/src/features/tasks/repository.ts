@@ -3,6 +3,7 @@ import { taskActivityActionFields } from "@substrate/contracts/tasks/activity";
 import type { TaskLinkRelation } from "@substrate/contracts/tasks/links";
 
 import { requireOpenAccess, requireUnarchived } from "../../core/entities/archive";
+import { fieldActive, requireActiveFields } from "../../core/objects/availability";
 import { normalizeObjectPatch, prepareObjectPatch } from "../../core/objects/changes";
 import {
   RepositoryContext,
@@ -29,16 +30,16 @@ import { requireAssignee } from "./lifecycle/assignment";
 import { taskChanges, taskObjectChanges, taskUpdateFields } from "./lifecycle/changes";
 import { taskLifecycle } from "./lifecycle/lifecycle";
 import { addTaskLink, linksOfTask, removeTaskLink } from "./links";
-import { taskObject, taskProjection } from "./object";
+import { taskObject, taskProjection, taskScalars } from "./object";
 import { assignedTasks } from "./queries/attention";
 import { queryTasks } from "./queries/queries";
 import { taskHeader, taskHeaderOn, type TaskRow } from "./record";
-import { tasks } from "./tasks.schema";
+import { workspaceTasks } from "./tasks.schema";
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
 
 const hasVariantCatalog = (
   organizationId: string,
-  projectId: string | typeof tasks.projectEntityId,
+  projectId: string | ReturnType<typeof workspaceTasks>["projectEntityId"],
 ) =>
   sql<boolean>`EXISTS (SELECT 1 FROM ${objectVariantCatalogs}
       WHERE ${objectVariantCatalogs.organizationId} = ${organizationId}
@@ -71,6 +72,7 @@ async function readTask(
   level: PermissionLevel,
   variantProbe = false,
 ) {
+  const tasks = workspaceTasks(context.scope.organizationId);
   const { db, scope } = context;
   const [row] = await db
     .select({
@@ -82,7 +84,7 @@ async function readTask(
         : sql<boolean>`false`,
     })
     .from(tasks)
-    .innerJoin(taskHeader, taskHeaderOn)
+    .innerJoin(taskHeader, taskHeaderOn(tasks))
     .where(
       and(
         eq(tasks.organizationId, scope.organizationId),
@@ -109,9 +111,12 @@ async function validate(
   if (input.labelIds !== undefined) await requireTaskLabels(ctx, projectEntityId, input.labelIds);
   if (input.status !== undefined && !taskStatusValues.includes(input.status))
     throw new ValidationError("Select a standard task status.");
+  if (
+    input.assigneeActorEntityId !== undefined &&
+    input.assigneeActorEntityId !== currentAssigneeActorEntityId
+  )
+    await claimProjectChange(ctx, projectEntityId);
   if (input.assigneeActorEntityId) {
-    if (input.assigneeActorEntityId !== currentAssigneeActorEntityId)
-      await claimProjectChange(ctx, projectEntityId);
     await requireAssignee(
       ctx,
       projectEntityId,
@@ -121,11 +126,20 @@ async function validate(
   }
 }
 
+function writableFields(organizationId: string, input: Partial<TaskFields>) {
+  return and(
+    ...(["description", "priority", "dueDate"] as const).map((id) =>
+      input[id] === undefined ? undefined : fieldActive(organizationId, "task", id),
+    ),
+  );
+}
+
 export async function createTaskInProject(
   ctx: RepositoryContext,
   project: AuthorizedAccess<"edit">,
   input: CreateTaskInput,
 ): Promise<TaskRow> {
+  const tasks = workspaceTasks(ctx.scope.organizationId);
   if (project.entity.entityType !== "project" || project.entity.entityId !== input.projectEntityId)
     throw new AccessDeniedError();
   requireOpenAccess(project, archivedProjectMessage);
@@ -164,9 +178,11 @@ export async function createTaskInProject(
     })
     .returning({
       ...getTableColumns(tasks),
+      writable: writableFields(ctx.scope.organizationId, input) ?? sql`true`,
       hasVariantCatalog: hasVariantCatalog(ctx.scope.organizationId, input.projectEntityId),
     });
-  const { hasVariantCatalog: configured, ...row } = inserted!;
+  const { hasVariantCatalog: configured, writable, ...row } = inserted!;
+  if (!writable) throw new ConflictError("A task field was retired. Reload the task.");
   const nativeStatus =
     !configured && input.variant
       ? nativeTaskStatus(input.projectEntityId, row.status, input.variant)
@@ -230,6 +246,7 @@ export async function updateTaskFields(
   { task, hasVariantCatalog: configured }: TaskWriteProbe,
   input: Partial<TaskFields>,
 ): Promise<Authorized<TaskRow, "edit">> {
+  const tasks = workspaceTasks(ctx.scope.organizationId);
   const { scope, db: tx } = ctx;
   const entityId = task.entityId;
   if (configured === false && input.variant) {
@@ -274,6 +291,11 @@ export async function updateTaskFields(
   await validate(ctx, task.projectEntityId, input, task.assigneeActorEntityId);
   const changes = taskChanges(task, input, plan.changes);
   if (!changes.length && !prepared?.change) {
+    await requireActiveFields(ctx, "task", {
+      priority: input.priority,
+      description: input.description,
+      dueDate: input.dueDate,
+    });
     await prepared?.save();
     return task;
   }
@@ -295,13 +317,20 @@ export async function updateTaskFields(
         eq(tasks.organizationId, scope.organizationId),
         eq(tasks.entityId, entityId),
         eq(tasks.projectEntityId, task.projectEntityId),
+        writableFields(scope.organizationId, input),
       ),
     )
-    .returning();
+    .returning({ ...getTableColumns(tasks), ...taskScalars(scope.organizationId) });
   if (!row) throw new ConflictError("This record changed. Try again.");
   await ctx.updateHeader(
     entityId,
-    { title, responsibleActorEntityId: input.assigneeActorEntityId },
+    // A full form can echo an unchanged assignee after another transaction revoked access.
+    {
+      title,
+      responsibleActorEntityId: changes.includes("assignee_changed")
+        ? input.assigneeActorEntityId
+        : undefined,
+    },
     changes.length === 1 && changes[0] === "status_changed" ? [] : undefined,
   );
   const updated = {
@@ -366,6 +395,7 @@ export async function updateTaskFields(
 }
 
 export function taskRepository(context: RepositoryContext) {
+  const tasks = workspaceTasks(context.scope.organizationId);
   const { db, scope } = context;
   const taskWhere = (id: string) =>
     and(eq(tasks.organizationId, scope.organizationId), eq(tasks.entityId, id));

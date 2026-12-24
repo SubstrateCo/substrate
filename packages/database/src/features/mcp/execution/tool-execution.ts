@@ -44,10 +44,13 @@ import {
   readAgentObjectConfiguration,
 } from "../../objects/variants/agent-configuration";
 import { messageChangeHints } from "../../realtime/routing";
+import { editableSubscription } from "../agent-work/agent-work";
 import type { FileContentReader } from "../files";
 import { serverToolHandlers } from "../handlers";
+import { hasExtensionInput, requireScalarFields } from "../record-extensions";
+import { requireConfigurationReplay } from "./configuration-replay";
 import { proposeToolCallEffect } from "./proposals";
-import { requireReplayTargets } from "./targets";
+import { requirePendingRecordAccess, requireReplayTargets } from "./targets";
 import { canReportAtLimit, decideToolCall, isPlainReply } from "./tool-policy";
 import {
   requireTurnPlaces,
@@ -183,6 +186,9 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
   const existing = key ? yield* claimToolCallEffect(tx, key, input) : undefined;
   const stored = existing && pendingReceipt.safeParse(existing.result);
   if (stored?.success) {
+    yield* step(() => requirePendingRecordAccess(ctx, tool, input));
+    if ("subscriptionId" in input && (tool === "update_subscription" || tool === "unsubscribe"))
+      yield* step(() => editableSubscription(ctx, identity, userAgentId, input.subscriptionId));
     if (tool === "publish_object_configuration") {
       const configuration = mcpTools.publish_object_configuration.input.parse(input);
       yield* step(() => readAgentObjectConfiguration(ctx, configuration));
@@ -268,9 +274,18 @@ const requireToolReplayEffect = Effect.fn("requireToolReplay")(function* (
   const { tool, input, result } = call;
   yield* requireReplayTargets(ctx, identity, tool, input, call.stored);
   // Checks that the targets metadata cannot state.
+  if (hasExtensionInput(tool)) {
+    // SAFETY: both transports parsed the receipt with this tool's batch output schema.
+    const batch = result as McpOutput<typeof tool>;
+    yield* step(() => requireScalarFields(ctx, tool, input, batch));
+  }
   if (tool === "publish_object_configuration") {
     const configuration = mcpTools.publish_object_configuration.input.parse(input);
-    yield* step(() => readAgentObjectConfiguration(ctx, configuration));
+    const saved = mcpTools.publish_object_configuration.output.parse(result);
+    yield* step(async () => {
+      const current = await readAgentObjectConfiguration(ctx, configuration);
+      requireConfigurationReplay(saved.configuration, current);
+    });
   }
   if (tool === "request_access") {
     const { accessRequestId } = mcpTools.request_access.output.parse(result);

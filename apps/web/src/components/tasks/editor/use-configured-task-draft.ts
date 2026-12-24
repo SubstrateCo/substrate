@@ -2,11 +2,13 @@ import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/config
 
 import { useState } from "react";
 
+import { isScalarTaskField } from "../configured/field-order";
 import { missingTaskFields, variantDefaults, variantLifecycle } from "../configured/task-runtime";
 import type { TaskDraft } from "../types";
 
 export function useConfiguredTaskDraft(
   configuration: ProjectTaskConfiguration | undefined,
+  editable: (id: string) => boolean,
   initialStateId?: string,
   initialVariantId?: string,
 ) {
@@ -34,13 +36,17 @@ export function useConfiguredTaskDraft(
     (states.some((state) => state.id === initialStateId)
       ? initialStateId
       : lifecycle?.initialStateId);
+  const relationFieldIds = new Set(
+    configuration?.fields.filter((field) => !isScalarTaskField(field)).map((field) => field.id),
+  );
   const values: Record<string, string | number | boolean> = Object.fromEntries(
     Object.entries({ ...variantDefaults(variant), ...edits }).flatMap(([id, value]) =>
-      value === undefined ? [] : [[id, value]],
+      value === undefined || relationFieldIds.has(id) || !editable(id) ? [] : [[id, value]],
     ),
   );
   return {
     enabled,
+    editable,
     variants,
     variant,
     lifecycle,
@@ -60,10 +66,22 @@ export function useConfiguredTaskDraft(
     setValue: (id: string, value: string | number | boolean | undefined) =>
       setEdits((previous) => ({ ...previous, [id]: value })),
     write: (): Pick<TaskDraft, "variant" | "extensions"> | undefined => {
+      const stateEdited = chosenState ?? initialStateId;
+      if (Object.keys(edits).some((id) => !editable(id)) || (stateEdited && !editable("status"))) {
+        setError(new Error("A field you edited is unavailable. Your draft has been kept."));
+        return;
+      }
       if (!configuration || !enabled) return {};
       const missing = missingTaskFields(variant, lifecycle, stateId, values);
       setInvalid(missing);
-      if (missing.length) return;
+      if (missing.length) {
+        setError(
+          missing.some((id) => !editable(id))
+            ? new Error("A required field is unavailable. Your draft has been kept.")
+            : null,
+        );
+        return;
+      }
       const schemaVersion = configuration.extensionSchemaVersion;
       if (Object.keys(values).length && !schemaVersion) {
         setError(
@@ -77,7 +95,7 @@ export function useConfiguredTaskDraft(
       const result: Pick<TaskDraft, "variant" | "extensions"> = {
         variant: {
           variantId: variant?.id,
-          stateId,
+          stateId: editable("status") ? stateId : undefined,
           expectedRevision: configuration.catalogRevision,
           expectedVersion: 0,
         },

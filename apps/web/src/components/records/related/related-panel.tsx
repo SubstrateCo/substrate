@@ -57,6 +57,7 @@ export function RelatedPanel({
       )}
       {show !== "structure" && (
         <RelatedGroup
+          key={entityId}
           entityId={entityId}
           group="links"
           title="Linked records"

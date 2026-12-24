@@ -1,11 +1,11 @@
 import { companyFields } from "@substrate/contracts/contacts/input";
 
 import { defineObject, fieldCodec, objectProjection, scalarFieldBinding } from "../objects";
-import { companies } from "./companies.schema";
+import { fieldActive } from "../objects/availability";
 import { contactProfileInput, parseInput } from "./inputs";
 import { companyHeader, contactHeader } from "./record";
-import { contacts } from "./schema";
-import type { AnyColumn } from "drizzle-orm";
+import { workspaceContacts } from "./workspace";
+import { sql, type AnyColumn } from "drizzle-orm";
 import type { z } from "zod";
 
 function textField<Schema extends z.ZodType, Column extends AnyColumn>(
@@ -40,6 +40,7 @@ function textField<Schema extends z.ZodType, Column extends AnyColumn>(
 }
 
 export function companyObject(organizationId: string) {
+  const { companies } = workspaceContacts(organizationId);
   return defineObject({
     organizationId,
     identity: { kind: "builtin", key: "company" },
@@ -58,24 +59,37 @@ export function companyObject(organizationId: string) {
 }
 
 export function companyProjections(organizationId: string) {
+  const { companies } = workspaceContacts(organizationId);
   const definition = companyObject(organizationId);
+  const domain = sql<
+    string | null
+  >`case when ${fieldActive(organizationId, "company", "domain")} then ${companies.domain} end`;
+  const website = sql<
+    string | null
+  >`case when ${fieldActive(organizationId, "company", "website")} then ${companies.website} end`;
+  const summary = sql<string>`case when ${fieldActive(organizationId, "company", "summary")} then ${companies.summary} else '' end`;
   return {
     full: {
       entityId: companies.entityId,
       organizationId: companies.organizationId,
       entityType: companies.entityType,
-      ...objectProjection(definition, ["name", "website", "domain", "summary"]),
+      ...objectProjection(definition, ["name"]),
+      website,
+      domain,
+      summary,
       archivedAt: companyHeader.archivedAt,
     },
     picker: {
       entityId: companies.entityId,
-      ...objectProjection(definition, ["name", "domain"]),
+      ...objectProjection(definition, ["name"]),
+      domain,
       archivedAt: companyHeader.archivedAt,
     },
   };
 }
 
 export function contactObject(organizationId: string) {
+  const { contacts } = workspaceContacts(organizationId);
   return defineObject({
     organizationId,
     identity: { kind: "builtin", key: "contact" },
@@ -133,7 +147,11 @@ export function contactObject(organizationId: string) {
 }
 
 export function contactProjections(organizationId: string) {
+  const { contacts } = workspaceContacts(organizationId);
   const definition = contactObject(organizationId);
+  const notes = sql<
+    string | null
+  >`case when ${fieldActive(organizationId, "contact", "notes")} then ${contacts.notes} end`;
   return {
     full: {
       entityId: contacts.entityId,
@@ -147,13 +165,14 @@ export function contactProjections(organizationId: string) {
         "namePrefix",
         "nameSuffix",
         "nickname",
-        "notes",
       ]),
+      notes,
       archivedAt: contactHeader.archivedAt,
     },
     picker: {
       entityId: contacts.entityId,
-      ...objectProjection(definition, ["displayName", "givenName", "familyName", "notes"]),
+      ...objectProjection(definition, ["displayName", "givenName", "familyName"]),
+      notes,
     },
   };
 }

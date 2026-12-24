@@ -108,6 +108,9 @@ test("outside direct messages, replies count only in threads the reader follows"
 });
 
 test("unread replies check whether the reader follows each thread once, not once per reply", async () => {
+  // DELETE leaves large message indexes from earlier workloads. Start with an empty heap
+  // and matching indexes so both measurements reflect this thread fixture.
+  await f.db.execute(sql`VACUUM FULL ${messagingMessages}`);
   await f.verifyEmails();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({ kind: "channel", name: "Busy" });

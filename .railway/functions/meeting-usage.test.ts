@@ -86,11 +86,32 @@ test("a failed TURN query does not send a partial SFU report or advance the day"
   expect(f.options.send).toHaveBeenCalledTimes(0);
 });
 
+test("meeting analytics refuses missing, legacy and cross-service credentials", () => {
+  const env = {
+    CLOUDFLARE_ACCOUNT_ID: "account",
+    CLOUDFLARE_ANALYTICS_API_TOKEN: "analytics-token",
+    CLOUDFLARE_SFU_APP_ID: "app",
+    POSTHOG_API_KEY: "phc_test",
+  };
+  expect(() => meetingUsageConfig(env)).toThrow("MEETING_ANALYTICS_DATABASE_URL");
+  for (const value of [" ", "postgres://private/db", "https://analytics@private/db"])
+    expect(() => meetingUsageConfig({ ...env, MEETING_ANALYTICS_DATABASE_URL: value })).toThrow(
+      "MEETING_ANALYTICS_DATABASE_URL",
+    );
+  for (const key of ["DATABASE_URL", "MIGRATION_DATABASE_URL", "RUNTIME_DATABASE_URL"]) {
+    const mixed = { ...env, [key]: "postgres://other@private/database" };
+    expect(() => meetingUsageConfig(mixed)).toThrow(key);
+    expect(() =>
+      meetingUsageConfig({ ...mixed, MEETING_ANALYTICS_DATABASE_URL: "postgres://a@host/db" }),
+    ).toThrow(key);
+  }
+});
+
 test("the standalone function needs no SFU or TURN secret", () => {
   expect(() => meetingUsageConfig({})).toThrow("CLOUDFLARE_ANALYTICS_API_TOKEN");
   expect(() =>
     meetingUsageConfig({
-      DATABASE_URL: "postgres://private/database",
+      MEETING_ANALYTICS_DATABASE_URL: "postgres://analytics@private/database",
       CLOUDFLARE_ACCOUNT_ID: "account",
       CLOUDFLARE_ANALYTICS_API_TOKEN: "analytics-token",
       CLOUDFLARE_SFU_APP_ID: "app",
@@ -99,14 +120,14 @@ test("the standalone function needs no SFU or TURN secret", () => {
   ).toThrow("POSTHOG_API_KEY");
   expect(
     meetingUsageConfig({
-      DATABASE_URL: "postgres://private/database",
+      MEETING_ANALYTICS_DATABASE_URL: "postgres://analytics@private/database",
       CLOUDFLARE_ACCOUNT_ID: "account",
       CLOUDFLARE_ANALYTICS_API_TOKEN: "analytics-token",
       CLOUDFLARE_SFU_APP_ID: "app",
       POSTHOG_API_KEY: "phc_test",
     }),
   ).toEqual({
-    databaseURL: "postgres://private/database",
+    databaseURL: "postgres://analytics@private/database",
     apiToken: "analytics-token",
     posthogApiKey: "phc_test",
     source: { accountId: "account", appId: "app", turnKeyId: "" },

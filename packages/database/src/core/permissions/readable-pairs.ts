@@ -1,6 +1,8 @@
+import { actors } from "../actors/schema";
+import { userAgents } from "../actors/user-agents.schema";
 import type { DatabaseExecutor } from "../executor";
 import { readableCondition } from "./visibility";
-import { sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 export type ReadPair = { actorEntityId: string; entityId: string };
 
@@ -30,5 +32,15 @@ export function readablePairsQuery(
     .select({ actorEntityId, entityId })
     .from(sql`jsonb_to_recordset(${JSON.stringify([...unique.values()])}::jsonb)
       as p("actorEntityId" uuid, "entityId" uuid)`)
-    .where(readableCondition({ organizationId, actorEntityId }, entityId));
+    .innerJoin(
+      actors,
+      and(eq(actors.organizationId, organizationId), eq(actors.entityId, actorEntityId)),
+    )
+    .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+    .where(
+      readableCondition(
+        { organizationId, actorEntityId, disabledApps: userAgents.disabledApps },
+        entityId,
+      ),
+    );
 }

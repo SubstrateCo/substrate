@@ -8,6 +8,10 @@ import { sharesConversation } from "./features/messaging/access";
 
 export { createDatabase } from "./client";
 export {
+  assertWorkspaceRuntimeReady,
+  verifyWorkspaceRuntime,
+} from "./features/workspace-schema/runtime-readiness";
+export {
   readOperatorSession,
   verifyOperatorMfa,
   clearOperatorMfa,

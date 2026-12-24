@@ -11,7 +11,7 @@ import {
   agentWorkItems,
   messagingConversations,
   messagingMessages,
-  tasks,
+  workspaceTasks,
   userAgents,
 } from "../../../schema";
 import {
@@ -24,6 +24,8 @@ import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { createAgentRepository } from "../../agents/repository";
+import { provisionExtensionFields } from "../../objects/extensions/catalog";
+import { changeObjectFieldAvailability } from "../../objects/field-availability";
 import { createAsyncRequest } from "./async-requests";
 import { approveProposalInTransaction, declineProposalInTransaction } from "./decisions";
 import { expect, spyOn, test } from "bun:test";
@@ -31,9 +33,73 @@ import { eq, inArray, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
+test("proposals reject People and record patches and recheck scalar eligibility before approval", async () => {
+  const x = await agentWorkFixture(f);
+  const ctx = new RepositoryContext(f.db, {
+    organizationId: f.orgA,
+    actorEntityId: f.alice,
+    userId: "alice",
+  });
+  const company = await f.forActor(f.alice).companies.createCompany({ name: "Original" });
+  const field = crypto.randomUUID();
+  const relation = crypto.randomUUID();
+  const people = crypto.randomUUID();
+  await provisionExtensionFields(ctx, {
+    objectKey: "company",
+    owner: "workspace",
+    expectedSchemaVersion: 0,
+    fields: [
+      { id: field, type: "text", name: "Region", multiline: false },
+      { id: relation, type: "record", name: "Related", types: ["company"], multiple: false },
+      { id: people, type: "record", name: "Reviewers", types: ["actor"], multiple: true },
+    ],
+  });
+  const propose = (patch: { clear: string[] } | { set: Record<string, string[]> }) =>
+    x.propose(
+      "update_companies",
+      {
+        requestId: crypto.randomUUID(),
+        updates: [
+          {
+            recordId: company.entityId,
+            changes: {
+              name: "Changed",
+              extensions: {
+                expectedSchemaVersion: 1,
+                expectedVersion: 0,
+                ...patch,
+              },
+            },
+          },
+        ],
+      },
+      dmTurn(x.dm.id),
+    );
+  for (const [id, target] of [
+    [relation, company.entityId],
+    [people, f.bob],
+  ] as const) {
+    expect(await rejection(propose({ clear: [id] }))).toBeInstanceOf(ValidationError);
+    expect(await rejection(propose({ set: { [id]: [target] } }))).toBeInstanceOf(ValidationError);
+  }
+  const proposal = await propose({ clear: [field] });
+  await changeObjectFieldAvailability(ctx, {
+    objectKey: "company",
+    fieldId: field,
+    action: "retire",
+    expectedSchemaVersion: 1,
+  });
+  const work = await ownerAgentWork(f.db, x.owner);
+  expect((await work.approveProposal(proposal)).result.status).toBe("failed");
+  expect((await f.forActor(f.alice).companies.getCompany(company.entityId)).company.name).toBe(
+    "Original",
+  );
+});
+
 for (const change of ["pause", "expire", "revise", "delete", "stop", "disable"] as const) {
   test(`routine approval uses work controls, not schedule state: ${change}`, async () => {
     const x = await agentWorkFixture(f);
+    const tasks = workspaceTasks(f.orgA);
     const project = await f.forActor(f.alice).projects.create({ name: "Work" });
     const task = await f.forActor(f.alice).tasks.create({
       projectEntityId: project.entityId,
@@ -556,6 +622,7 @@ test("a task proposal's receipt names the task's project", async () => {
   );
   const { outcome } = (await (await ownerAgentWork(f.db, owner)).approveProposal(proposalId))
     .result;
+  const tasks = workspaceTasks(f.orgA);
   const [task] = await f.db.select().from(tasks).where(eq(tasks.projectEntityId, project.entityId));
   expect(outcome).toMatchObject({
     status: "executed",
@@ -653,6 +720,7 @@ test("approval checks access again and records a failure; decline runs nothing",
     outcome: { status: "declined" },
   });
   expect(await rejection(work.approveProposal(create))).toBeInstanceOf(ConflictError);
+  const tasks = workspaceTasks(f.orgA);
   expect(
     await f.db.select().from(tasks).where(eq(tasks.projectEntityId, project.entityId)),
   ).toEqual([]);
@@ -776,6 +844,7 @@ test("an approval runs only while the target is as it was proposed", async () =>
     status: "failed",
     outcome: stale,
   });
+  const tasks = workspaceTasks(f.orgA);
   const [row] = await f.db.select().from(tasks).where(eq(tasks.entityId, task.entityId));
   expect(row).toMatchObject({ status: "not_started", priority: "high" });
   expect(await wakesFor(update)).toEqual([]);

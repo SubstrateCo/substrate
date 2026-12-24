@@ -3,6 +3,18 @@ import { expect, test } from "bun:test";
 
 const search = { organizationId: "org", query: "" };
 
+test("access root filters apply only to editable folder searches", () => {
+  const scoped = { ...search, accessRootId: crypto.randomUUID(), editable: true };
+  expect(contextSearch.safeParse(scoped).success).toBe(false);
+  expect(contextSearch.safeParse({ ...scoped, kinds: ["file_folder", "task"] }).success).toBe(
+    false,
+  );
+  expect(contextSearch.safeParse({ ...scoped, kind: "file_folder", editable: false }).success).toBe(
+    false,
+  );
+  expect(contextSearch.safeParse({ ...scoped, kind: "file_folder" }).success).toBe(true);
+});
+
 test("a combined search names each kind once", () => {
   expect(contextSearch.safeParse({ ...search, kinds: ["person", "task"] }).success).toBe(true);
   expect(contextSearch.safeParse({ ...search, kinds: ["task", "task"] }).success).toBe(false);

@@ -54,6 +54,17 @@ describe("message references", () => {
     });
   });
 
+  test("denied message context cannot supply cached private task references", () => {
+    expect(
+      messageReferences("org", () => true, {
+        data: row("message"),
+        loading: false,
+        error: Object.assign(new Error("Denied"), { status: 403 }),
+        onRetry: () => {},
+      }),
+    ).toEqual([]);
+  });
+
   test("a failed refresh keeps the references of the cached context", () => {
     const references = messageReferences("org", () => true, {
       data: row("message"),

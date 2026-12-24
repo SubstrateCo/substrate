@@ -1,19 +1,26 @@
-import { taskPriorityValues, taskStatusValues } from "@substrate/contracts/tasks";
+import {
+  taskPriorityValues,
+  taskStatusValues,
+  type TaskPriority,
+} from "@substrate/contracts/tasks";
 
 import { entities } from "../../core/entities/schema";
+import { fieldActive } from "../../core/objects/availability";
 import { defineObject } from "../../core/objects/definition";
 import { objectProjection } from "../../core/objects/projection";
 import { fieldCodec, nullableCodec } from "../../core/objects/scalars";
 import { requiredText } from "../../core/validation";
 import { ValidationError } from "../../errors";
 import { taskHeader } from "./record";
-import { tasks } from "./tasks.schema";
+import { workspaceTasks } from "./tasks.schema";
+import { sql, type SQLWrapper } from "drizzle-orm";
 import { z } from "zod";
 
 export function taskObject(
   organizationId: string,
   header: typeof taskHeader | typeof entities = taskHeader,
 ) {
+  const tasks = workspaceTasks(organizationId);
   return defineObject({
     organizationId,
     identity: { kind: "builtin", key: "task" },
@@ -165,8 +172,24 @@ export function taskObject(
   });
 }
 
+export function taskScalars(
+  organizationId: string,
+  tasks: Record<"description" | "priority" | "dueDate", SQLWrapper> = workspaceTasks(
+    organizationId,
+  ),
+) {
+  return {
+    description: sql<string>`case when ${fieldActive(organizationId, "task", "description")} then ${tasks.description} else '' end`,
+    priority: sql<TaskPriority>`case when ${fieldActive(organizationId, "task", "priority")} then ${tasks.priority} else 'none' end`,
+    dueDate: sql<
+      string | null
+    >`case when ${fieldActive(organizationId, "task", "dueDate")} then ${tasks.dueDate} end`,
+  };
+}
+
 /** Public task fields only. The list query supplies its unaliased entity header. */
 export function taskProjection(organizationId: string, header?: Parameters<typeof taskObject>[1]) {
+  const tasks = workspaceTasks(organizationId);
   return {
     entityId: tasks.entityId,
     organizationId: tasks.organizationId,
@@ -177,11 +200,9 @@ export function taskProjection(organizationId: string, header?: Parameters<typeo
     sourceThreadDiscussion: tasks.sourceThreadDiscussion,
     ...objectProjection(taskObject(organizationId, header), [
       "title",
-      "description",
-      "priority",
-      "dueDate",
       "status",
       "assigneeActorEntityId",
     ]),
+    ...taskScalars(organizationId, tasks),
   };
 }

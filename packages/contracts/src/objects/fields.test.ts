@@ -1,15 +1,50 @@
 import {
-  columnsSchema,
-  cellReferences,
+  changeObjectFieldAvailabilityInput,
   columnDefinition,
+  columnsSchema,
+  fieldDeletionPolicy,
   validateCellValue,
-  writtenCellValue,
-  type TableColumn,
-} from "./input.ts";
+  type ObjectFieldDefinition,
+} from "./fields.ts";
 import { expect, test } from "bun:test";
 
+test("an arbitrary primary ID applies only within the definition that declares it", () => {
+  const id = crypto.randomUUID();
+  expect(fieldDeletionPolicy({ primaryFieldId: id }, id)).toEqual({
+    requiredForIdentity: true,
+    canDelete: false,
+  });
+  expect(fieldDeletionPolicy({ primaryFieldId: crypto.randomUUID() }, id)).toEqual({
+    requiredForIdentity: false,
+    canDelete: false,
+  });
+});
+
+test("field availability changes require a supported object, explicit action and revision", () => {
+  const input = {
+    objectKey: "task",
+    fieldId: "priority",
+    expectedSchemaVersion: 0,
+    action: "retire",
+  } as const;
+  expect(changeObjectFieldAvailabilityInput.parse(input)).toEqual(input);
+  for (const change of [
+    { objectKey: "calendar" },
+    { action: "delete" },
+    { expectedSchemaVersion: undefined },
+    { expectedSchemaVersion: -1 },
+    { requiredForIdentity: false },
+    { owner: "workspace" },
+    { objectKey: "company", projectEntityId: crypto.randomUUID() },
+  ]) {
+    expect(changeObjectFieldAvailabilityInput.safeParse({ ...input, ...change }).success).toBe(
+      false,
+    );
+  }
+});
+
 const id = crypto.randomUUID();
-const column = (type: TableColumn["type"], extra = {}) =>
+const column = (type: ObjectFieldDefinition["type"], extra = {}) =>
   columnDefinition.parse({ id, name: "Field", type, ...extra });
 
 test("column formats require explicit currency and preserve percentage fractions", () => {
@@ -72,7 +107,7 @@ test("duplicate column identities are rejected", () => {
 
 test("record columns name linkable record types and hold record IDs with explicit cardinality", () => {
   expect(() => column("record", { types: [] })).toThrow();
-  expect(() => column("record", { types: ["actor"] })).toThrow();
+  expect(() => column("record", { types: ["actor", "company"] })).toThrow();
   expect(() => column("record", { types: ["company", "company"] })).toThrow();
   const first = crypto.randomUUID();
   const second = crypto.randomUUID();
@@ -83,12 +118,8 @@ test("record columns name linkable record types and hold record IDs with explici
   expect(validateCellValue(several, [first, second])).toEqual([first, second]);
 });
 
-test("a record cell is read as references and written back as their IDs", () => {
-  const entityId = crypto.randomUUID();
-  const read = [{ entityType: "company" as const, entityId, title: null }];
-  expect(cellReferences(read)).toEqual(read);
-  expect(writtenCellValue(read)).toEqual([entityId]);
-  expect(cellReferences(["a"])).toEqual([]);
-  expect(writtenCellValue("Plain text")).toBe("Plain text");
-  expect(writtenCellValue(undefined)).toBeUndefined();
+test("lookup definitions accept a target field but never a written value", () => {
+  const lookup = column("lookup", { referenceFieldId: crypto.randomUUID(), targetFieldId: "name" });
+  expect(() => validateCellValue(lookup, "copy")).toThrow();
+  expect(() => column("lookup", { referenceFieldId: "name", targetFieldId: "" })).toThrow();
 });

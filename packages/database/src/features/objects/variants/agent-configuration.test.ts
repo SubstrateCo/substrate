@@ -1,3 +1,4 @@
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 import type { VariantCatalog } from "@substrate/contracts/objects/variants";
 import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
@@ -11,12 +12,19 @@ import { ownedAgent } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { readProjectTaskConfiguration } from "../../projects/task-configuration";
+import { provisionExtensionFields } from "../extensions/catalog";
+import {
+  extensionBacklinks,
+  patchObjectExtensions,
+  readObjectExtensions,
+} from "../extensions/repository";
+import { changeObjectFieldAvailability } from "../field-availability";
 import {
   planAgentObjectConfiguration,
   publishAgentObjectConfiguration,
   readAgentObjectConfiguration,
 } from "./agent-configuration";
-import { publishVariantCatalog } from "./catalog";
+import { publishVariantCatalog, readVariantCatalog } from "./catalog";
 import { objectVariantRecords } from "./schema";
 import { expect, test } from "bun:test";
 
@@ -27,6 +35,7 @@ const context = (actorEntityId: string) =>
 function configuration(current: ProjectTaskConfiguration) {
   const {
     canEdit: _canEdit,
+    lookupTargets: _lookupTargets,
     extensionSchemaVersion: _schema,
     catalogRevision: _catalog,
     revision,
@@ -67,6 +76,212 @@ test("an owner agent can append private project fields without rewriting task da
   expect(await f.db.select().from(objectVariantRecords)).toHaveLength(0);
   expect(await f.db.select().from(objectExtensionValues)).toHaveLength(0);
   expect(await f.forActor(f.alice).tasks.get(task.entityId)).toMatchObject(task);
+});
+
+test("agent preflight and approved publication reject omitted field definitions", async () => {
+  const { ctx, scope, current } = await setup();
+  const input = configuration(current);
+  const fieldId = crypto.randomUUID();
+  input.fields.push({ id: fieldId, name: "Country", type: "text" });
+  input.catalog.variants[0]!.fields.push({ fieldId });
+  await publishAgentObjectConfiguration(ctx, { ...scope, configuration: input }, false);
+  const saved = await readAgentObjectConfiguration(ctx, scope);
+  const proposed = { ...scope, configuration: { ...configuration(saved), fields: [] } };
+  expect(await rejection(planAgentObjectConfiguration(ctx, proposed))).toBeInstanceOf(
+    ValidationError,
+  );
+  expect(await rejection(publishAgentObjectConfiguration(ctx, proposed, true))).toBeInstanceOf(
+    ValidationError,
+  );
+  expect(await readAgentObjectConfiguration(ctx, scope)).toEqual(saved);
+});
+
+test("agent layout edits preserve implicit native placements and reject retired due dates", async () => {
+  const { ctx, scope } = await setup();
+  const field = { objectKey: "task", fieldId: "dueDate" } as const;
+  await changeObjectFieldAvailability(context(f.alice), {
+    ...field,
+    action: "retire",
+    expectedSchemaVersion: 0,
+  });
+  const current = await readAgentObjectConfiguration(ctx, scope);
+  const edit = configuration(current);
+  const section = edit.layouts[0]!.sections[0]!;
+  expect(section.items).not.toContain("dueDate");
+  section.items.push("dueDate");
+  expect(
+    await rejection(planAgentObjectConfiguration(ctx, { ...scope, configuration: edit })),
+  ).toBeInstanceOf(ValidationError);
+  section.items.pop();
+  section.name = "Details";
+  await publishAgentObjectConfiguration(ctx, { ...scope, configuration: edit });
+  await changeObjectFieldAvailability(context(f.alice), {
+    ...field,
+    action: "restore",
+    expectedSchemaVersion: 1,
+  });
+  const restored = await readAgentObjectConfiguration(ctx, scope);
+  expect(restored.layouts[0]!.sections[0]).toMatchObject({ name: "Details" });
+  expect(restored.layouts[0]!.sections[0]!.items.slice(0, 3)).toEqual([
+    "status",
+    "assignee",
+    "dueDate",
+  ]);
+});
+
+test("agent and human edits retain retired memberships, defaults, placements and existing cells", async () => {
+  const { ctx, scope, current } = await setup();
+  const admin = context(f.alice);
+  const repos = f.forActor(f.alice);
+  const projectEntityId = scope.scopeId;
+  const fieldId = crypto.randomUUID();
+  const link = crypto.randomUUID();
+  const lookup = crypto.randomUUID();
+  await provisionExtensionFields(admin, {
+    objectKey: "task",
+    owner: `project-task:${projectEntityId}`,
+    expectedSchemaVersion: 0,
+    fields: [
+      columnDefinition.parse({ id: fieldId, name: "Estimate", type: "number" }),
+      columnDefinition.parse({
+        id: link,
+        name: "Related",
+        type: "record",
+        types: ["project"],
+        multiple: false,
+      }),
+      columnDefinition.parse({
+        id: lookup,
+        name: "Related project",
+        type: "lookup",
+        referenceFieldId: link,
+        targetFieldId: "name",
+      }),
+    ],
+  });
+  const memberships = [{ fieldId, defaultValue: 5 }, { fieldId: link }, { fieldId: lookup }];
+  current.catalog.variants[0]!.fields = memberships;
+  await publishVariantCatalog(admin, scope, 0, current.catalog);
+  const original = configuration(await readAgentObjectConfiguration(ctx, scope));
+  const section = original.layouts[0]!.sections[0]!;
+  section.items = ["status", fieldId, lookup, "priority"];
+  section.placements = { [fieldId]: { x: 0, y: 2, w: 6, h: 1 } };
+  const saved = await repos.projects.publishTaskConfiguration(projectEntityId, original);
+  const task = await repos.tasks.create({ projectEntityId, title: "Existing" });
+  const record = { objectKey: "task", entityId: task.entityId } as const;
+  await patchObjectExtensions(admin, {
+    ...record,
+    expectedSchemaVersion: 1,
+    expectedVersion: 1,
+    set: { [fieldId]: 8, [link]: [projectEntityId] },
+  });
+  const change = (id: string, action: "retire" | "restore", expectedSchemaVersion: number) =>
+    changeObjectFieldAvailability(admin, {
+      objectKey: "task",
+      projectEntityId,
+      fieldId: id,
+      action,
+      expectedSchemaVersion,
+    });
+  await change(fieldId, "retire", 1);
+  await change(link, "retire", 2);
+  const hidden = await readAgentObjectConfiguration(ctx, scope);
+  expect((await readVariantCatalog(admin, scope))!.catalog.variants[0]!.fields).toEqual([]);
+  expect(hidden.fields).toEqual([]);
+  expect(hidden.catalog.variants[0]!.fields).toEqual([]);
+  expect(hidden.layouts[0]!.sections[0]!.items).toEqual(["status", "priority"]);
+  expect(hidden.layouts[0]!.sections[0]!.placements?.[fieldId]).toBeUndefined();
+  expect(await extensionBacklinks(admin, projectEntityId)).toEqual([]);
+  const stale = { ...scope, configuration: configuration(saved) };
+  expect(await rejection(planAgentObjectConfiguration(ctx, stale))).toBeInstanceOf(ConflictError);
+  expect(await rejection(publishAgentObjectConfiguration(ctx, stale, true))).toBeInstanceOf(
+    ConflictError,
+  );
+  expect(
+    await rejection(publishVariantCatalog(admin, scope, saved.catalogRevision, saved.catalog)),
+  ).toBeInstanceOf(ConflictError);
+  const invalid = configuration(hidden);
+  invalid.catalog.variants[0]!.fields.push({ fieldId: link });
+  expect(
+    await rejection(planAgentObjectConfiguration(ctx, { ...scope, configuration: invalid })),
+  ).toBeInstanceOf(ValidationError);
+  expect(
+    await rejection(repos.projects.publishTaskConfiguration(projectEntityId, invalid)),
+  ).toBeInstanceOf(ValidationError);
+  const reused = configuration(hidden);
+  reused.fields.push({ id: fieldId.toUpperCase(), name: "Reused", type: "number" });
+  reused.catalog.variants[0]!.fields.push({ fieldId: fieldId.toUpperCase() });
+  expect(
+    await rejection(
+      publishAgentObjectConfiguration(ctx, { ...scope, configuration: reused }, true),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  const required = configuration(hidden);
+  required.catalog.lifecycles[0]!.states[0]!.requiredFieldIds = [fieldId];
+  expect(
+    await rejection(planAgentObjectConfiguration(ctx, { ...scope, configuration: required })),
+  ).toBeInstanceOf(ValidationError);
+  const update = configuration(hidden);
+  const newId = crypto.randomUUID();
+  update.fields.push({ id: newId, name: "Current", type: "text" });
+  update.catalog.variants[0]!.fields.push({ fieldId: newId });
+  update.layouts[0]!.name = "Revised";
+  const request = { ...scope, configuration: update };
+  expect((await planAgentObjectConfiguration(ctx, request)).destructive).toBe(false);
+  const edited = await publishAgentObjectConfiguration(ctx, request);
+  expect(edited.fields).toEqual(update.fields);
+  const human = configuration(edited);
+  human.catalog.variants[0]!.name = "Work";
+  const alternate = {
+    id: crypto.randomUUID(),
+    name: "Alternate",
+    sections: [{ ...section, items: ["status"], placements: {} }],
+  };
+  human.layouts.push(alternate);
+  human.layoutByVariant[human.catalog.defaultVariantId!] = alternate.id;
+  const latest = await repos.projects.publishTaskConfiguration(projectEntityId, human);
+  const during = await repos.tasks.create({ projectEntityId, title: "During" });
+  expect((await readObjectExtensions(admin, record)).values).toEqual({});
+  await change(fieldId, "restore", latest.extensionSchemaVersion);
+  await change(link, "restore", latest.extensionSchemaVersion + 1);
+  expect(
+    await rejection(
+      publishAgentObjectConfiguration(
+        ctx,
+        { ...scope, configuration: configuration(latest) },
+        true,
+      ),
+    ),
+  ).toBeInstanceOf(ConflictError);
+  const restored = await readAgentObjectConfiguration(ctx, scope);
+  expect(restored.fields).toContainEqual(expect.objectContaining({ id: lookup, type: "lookup" }));
+  expect(restored.layouts[0]!.sections[0]).toEqual(section);
+  expect(restored.layouts[0]!.name).toBe("Revised");
+  expect(restored.layoutByVariant).toEqual(human.layoutByVariant);
+  expect(restored.layouts[1]).toEqual(alternate);
+  expect((await readVariantCatalog(admin, scope))!.catalog.variants[0]).toMatchObject({
+    name: "Work",
+    fields: [...memberships, { fieldId: newId }],
+  });
+  const rename = configuration(restored);
+  rename.fields.find((item) => item.id === newId)!.name = "Visible";
+  const renamed = await repos.projects.publishTaskConfiguration(projectEntityId, rename);
+  expect(renamed.fields).toContainEqual({ id: newId, name: "Visible", type: "text" });
+  expect((await readObjectExtensions(admin, record)).values).toMatchObject({
+    [fieldId]: 8,
+    [link]: [{ entityId: projectEntityId }],
+  });
+  expect(await extensionBacklinks(admin, projectEntityId)).toContainEqual({
+    ...record,
+    fieldId: link,
+  });
+  expect(
+    (await readObjectExtensions(admin, { ...record, entityId: during.entityId })).values,
+  ).toEqual({});
+  const after = await repos.tasks.create({ projectEntityId, title: "After" });
+  expect(
+    (await readObjectExtensions(admin, { ...record, entityId: after.entityId })).values,
+  ).toEqual({ [fieldId]: 5 });
 });
 
 test("agents cannot use human-only publication or their owner's missing management rights", async () => {

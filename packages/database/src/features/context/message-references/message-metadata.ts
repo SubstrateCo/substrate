@@ -34,7 +34,7 @@ export async function messageWorkLinks(ctx: RepositoryContext, messageIds: strin
   const container = alias(entities, "work_container");
   const grant = alias(entityGrants, "work_grant");
   const child = sql`${work.accessEntityId} <> ${work.entityId}`;
-  const workLevel = inlineContainerAccessLevel(ctx.scope, container.entityType, grant.level);
+  const workLevel = inlineContainerAccessLevel(ctx.scope, container, grant.level);
   const rows = await ctx.db
     .select({
       messageId: messageEntityReferences.messageId,
@@ -43,7 +43,11 @@ export async function messageWorkLinks(ctx: RepositoryContext, messageIds: strin
       title: displayTitle(work),
       location: sql<string | null>`CASE WHEN ${child} THEN ${container.entityId} END`,
       locationTitle: sql<string | null>`CASE WHEN ${child} THEN ${displayTitle(container)} END`,
-      status: recordStatus(work),
+      status: recordStatus({
+        organizationId: ctx.scope.organizationId,
+        entityId: work.entityId,
+        entityType: work.entityType,
+      }),
       purpose: messageEntityReferences.purpose,
       canRemove: sql<boolean>`(${messagingConversations.subjectEntityId} IS NULL OR
         (${ctx.readable(messagingConversations.subjectEntityId, "comment")}
@@ -97,7 +101,7 @@ export async function messageWorkLinks(ctx: RepositoryContext, messageIds: strin
         eq(messageEntityReferences.organizationId, ctx.scope.organizationId),
         eq(messagingConversations.organizationId, ctx.scope.organizationId),
         activeScopeActorCondition(ctx.scope),
-        entityAppsEnabled(ctx.scope.organizationId, work.entityType),
+        entityAppsEnabled(ctx.scope.organizationId, work.entityType, ctx.scope.disabledApps),
         sql`${workLevel} IS NOT NULL`,
       ),
     )

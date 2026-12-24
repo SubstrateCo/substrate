@@ -6,11 +6,12 @@ import { serviceResult } from "../../shared/service-result";
 
 export function exportContacts(scope: WorkspaceScope, input: ContactsExport) {
   return serviceResult(async () => {
-    await scope.repositories.contactRecords.requireExportAccess();
+    const retired = await scope.repositories.contactRecords.requireExportAccess(input.kind);
     const headers = {
       companies: ["entityId", "name", "website", "domain", "archivedAt"],
       contacts: ["entityId", "displayName", "givenName", "familyName", "archivedAt"],
     };
+    const columns = headers[input.kind].filter((key) => !retired.includes(key));
     const pageLimit = 100;
 
     async function fetchPage(
@@ -34,15 +35,14 @@ export function exportContacts(scope: WorkspaceScope, input: ContactsExport) {
     }
 
     const firstPage = await fetchPage();
-    return { columns: headers[input.kind], records: records(firstPage) };
+    return { columns, records: records(firstPage) };
 
     async function* records(
       initialPage: (ExportRecord & { entityId: string })[],
     ): AsyncGenerator<ExportRecord> {
       let rows = initialPage;
       for (;;) {
-        for (const row of rows)
-          yield Object.fromEntries(headers[input.kind].map((key) => [key, row[key]]));
+        for (const row of rows) yield Object.fromEntries(columns.map((key) => [key, row[key]]));
         if (rows.length < pageLimit) break;
         rows = await fetchPage(rows.at(-1)!.entityId);
       }

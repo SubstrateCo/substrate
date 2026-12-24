@@ -15,6 +15,7 @@ import { recordTypes } from "@substrate/contracts/records";
 import type { KeyboardEvent } from "react";
 
 import type { FilterValue } from "@/components/filters";
+import type { TaskDisplayFields } from "@/components/tasks/task-fields";
 import type { ActorIdentity } from "@/lib/actors/identity";
 import type { AttentionEntry } from "@/lib/agent-work/attention/inbox";
 import { formatDateOnly, parseDateOnly } from "@/lib/format/date";
@@ -151,8 +152,9 @@ const messageActions = {
 export function updateSummary(
   item: Pick<
     Notification,
-    "kind" | "actorName" | "otherActorCount" | "source" | "change" | "reactionEmoji"
+    "kind" | "actorName" | "otherActorCount" | "source" | "change" | "reactionEmoji" | "entityType"
   >,
+  display: TaskDisplayFields,
 ) {
   const actor = item.actorName ?? "Someone";
   const others = item.otherActorCount ?? 0;
@@ -174,6 +176,12 @@ export function updateSummary(
       place: false,
     };
   if (item.source.kind === "record") {
+    if (item.entityType === "task") {
+      const assignment = item.kind === "assignment" || item.change === "reassigned";
+      const status = item.change === "completed" || item.change === "canceled";
+      if ((assignment && !display.assignee) || (status && !display.status))
+        return { people, action: "updated", place: true };
+    }
     const action =
       item.kind === "update" ? recordUpdateActions[item.change ?? "updated"] : "assigned you";
     return { people, action, place: true };

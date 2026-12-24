@@ -1,3 +1,4 @@
+import { taskTitle } from "../display-names";
 import { taskPriorityOrder } from "../task-cues/task-options";
 import type { Task } from "../types";
 import type { FilterValue } from "@/components/filters";
@@ -92,7 +93,7 @@ export function filterTasks(
   const labels = filters.labelIds.length ? new Set(filters.labelIds) : null;
   const matches = tasks.filter(
     (task) =>
-      (!query || task.title.toLocaleLowerCase().includes(query)) &&
+      (!query || taskTitle(task).toLocaleLowerCase().includes(query)) &&
       (filters.scope === "all" || !isClosedTask(task)) &&
       (filters.scope !== "blocked" || blocked.has(task.entityId)) &&
       (!labels || task.labelIds?.some((id) => labels.has(id))) &&

@@ -137,6 +137,9 @@ test("account attention stays constant-size and avoids JIT across many workspace
   for (const organizationId of [f.orgB, ...extraOrgs])
     await ensureHumanActor(f.db, { userId: "bob", organizationId });
 
+  // DELETE resets retain statistics and index pages from large task and inbox fixtures.
+  // Compact the worker's tables and collect statistics for the seven-workspace fixture.
+  await f.db.$client`VACUUM (FULL, ANALYZE) entities, notifications, messaging_messages`;
   const seven = recordQueries();
   expect((await accountAttention(seven.db, "bob")).organizations).toHaveLength(7);
   const sevenMain = seven.queries.reduce((a, b) => (a.length >= b.length ? a : b));
@@ -164,9 +167,13 @@ test("account attention stays constant-size and avoids JIT across many workspace
     return row!["QUERY PLAN"][0] as ExplainEntry;
   });
 
-  expect(planNodes(explain.Plan).length).toBeLessThan(400);
-  expect(explain.JIT?.Functions ?? 0).toBe(0);
-  expect(explain.Plan["Total Cost"]).toBeLessThan(1000);
+  const nodes = planNodes(explain.Plan).length;
+  const jit = explain.JIT?.Functions ?? 0;
+  const cost = explain.Plan["Total Cost"];
+  console.log(JSON.stringify({ attentionPlan: { nodes, jit, cost } }));
+  expect(nodes).toBeLessThan(400);
+  expect(jit).toBe(0);
+  expect(cost).toBeLessThan(1000);
 });
 
 const executeLiteralSchema = z.union([

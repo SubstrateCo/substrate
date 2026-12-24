@@ -3,6 +3,7 @@ import type { RealtimeDomain, RealtimeEvent } from "@substrate/contracts/realtim
 import type { QueryFilters } from "@tanstack/react-query";
 
 import { isPresencePreferencesKey, queryKeys } from "../keys";
+import { fieldAvailabilityTargets } from "../objects/targets";
 import { recordTargets } from "../records/targets";
 import { domainTargets, searchTargets, type QueryTarget } from "../targets";
 
@@ -226,15 +227,26 @@ const domainPolicy = {
     lane: batched,
   },
   records: {
-    targets: ({ organizationId, entityType, entityId, location, aspects }) =>
-      organizationId && entityType && entityId && aspects
+    targets: (
+      { organizationId, availabilityObject, projectId, entityType, entityId, location, aspects },
+      userId,
+    ) => {
+      if (organizationId && availabilityObject)
+        return fieldAvailabilityTargets({
+          organizationId,
+          userId,
+          objectKey: availabilityObject,
+          projectEntityId: projectId,
+        });
+      return organizationId && entityType && entityId && aspects
         ? recordTargets(organizationId, {
             entityType,
             entityId,
             location: location ?? null,
             aspects,
           })
-        : [],
+        : [];
+    },
     attention: quiet,
     route: false,
     lane: batched,

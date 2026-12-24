@@ -273,6 +273,8 @@ export const queryKeys = {
   taskConfiguration: workspaceItem("tasks", "configuration"),
   archivedProjects: workspaceKey("tasks", "projects", "archived"),
   projectDetails: workspaceKey("tasks", "project"),
+  projectRevocation: (organizationId: string, projectId: string, actorId: string) =>
+    [...queryKeys.tasks(organizationId), "project-revocation", projectId, actorId] as const,
   project: (organizationId: string, projectEntityId: string) =>
     [...queryKeys.projectDetails(organizationId), projectEntityId] as const,
   projectEntityId: (queryKey: readonly unknown[]) => queryKey[queryKeys.projectDetails("").length],

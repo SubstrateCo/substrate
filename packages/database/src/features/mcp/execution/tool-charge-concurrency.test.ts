@@ -2,7 +2,7 @@ import { defaultExecutionLimits } from "@substrate/contracts/agents";
 
 import { storedFiles } from "../../../core/storage/schema";
 import { ConflictError, ValidationError } from "../../../errors";
-import { agentTurns, idempotentRequests, tasks, userAgents } from "../../../schema";
+import { agentTurns, idempotentRequests, workspaceTasks, userAgents } from "../../../schema";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
 import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
@@ -130,7 +130,7 @@ test("hard tool limit is strictly enforced and rolled back under concurrent exec
     .from(agentTurns)
     .where(eq(agentTurns.id, context.turnId));
   expect(afterFirst?.calls).toBe(1);
-  expect(await f.db.select().from(tasks)).toHaveLength(1);
+  expect(await f.db.select().from(workspaceTasks(f.orgA))).toHaveLength(1);
   expect(await f.db.select().from(idempotentRequests)).toHaveLength(1);
 
   // Race #2: Two concurrent writes competing for one remaining tool slot commit exactly one task.
@@ -171,7 +171,7 @@ test("hard tool limit is strictly enforced and rolled back under concurrent exec
     .from(agentTurns)
     .where(eq(agentTurns.id, context.turnId));
   expect(afterSecond?.calls).toBe(2);
-  expect(await f.db.select().from(tasks)).toHaveLength(2);
+  expect(await f.db.select().from(workspaceTasks(f.orgA))).toHaveLength(2);
   expect(await f.db.select().from(idempotentRequests)).toHaveLength(2);
 });
 

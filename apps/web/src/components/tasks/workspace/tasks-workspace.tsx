@@ -168,6 +168,7 @@ export function TasksWorkspace({
       )}
       {creating && (
         <ProjectForm
+          key={organizationId}
           onSaved={(id) => {
             void navigate({
               to: "/tasks",

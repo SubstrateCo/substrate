@@ -22,6 +22,7 @@ import { createE2eSeedService } from "./e2e/seed-service";
 import { environment } from "./environment";
 import { createReadOnlyServerDatabase, createServerDatabase } from "./infrastructure/database";
 import { runServer } from "./infrastructure/lifecycle";
+import { databaseReadiness } from "./infrastructure/readiness";
 import { createMcpBrowserHandoff } from "./integrations/mcp/browser-handoff";
 import { startOAuth, completeOAuth } from "./integrations/mcp/oauth";
 import { createAnalytics } from "./integrations/posthog/analytics";
@@ -70,6 +71,11 @@ const program = runServer(
       const { db } = yield* Effect.acquireRelease(Effect.sync(createServerDatabase), (database) =>
         Effect.promise(() => database.close()),
       ).pipe(Effect.provideService(Scope.Scope, lifecycle.clients));
+      const ready = yield* databaseReadiness(
+        db,
+        environment.production,
+        environment.meetingAnalyticsRole,
+      );
       const rateLimiter = yield* Effect.acquireRelease(
         Effect.sync(() =>
           createRateLimiter({
@@ -243,6 +249,7 @@ const program = runServer(
         fetchLinkTitles: environment.fetchLinkTitles,
         stripe,
         meetingSfu: createCloudflareSfu(environment.meetingSfu),
+        meetingAnalyticsRole: environment.meetingAnalyticsRole,
         meetingIce: createMeetingIce(
           environment.meetingTurn,
           undefined,
@@ -260,6 +267,7 @@ const program = runServer(
       const realtimeRoutes = createRealtimeRoutes(realtime.hub, environment.trustedOrigins);
       const fastE2eSeed = isFastE2eSeedEnabled(environment.databaseURL);
       const app = createApp({
+        ready,
         rateLimiter,
         clientIpSource: environment.clientIpSource,
         auth,

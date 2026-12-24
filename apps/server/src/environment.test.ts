@@ -15,6 +15,8 @@ const parse = (env: Record<string, string | undefined>) =>
 
 const production = {
   NODE_ENV: "production",
+  DATABASE_URL: undefined,
+  RUNTIME_DATABASE_URL: "postgres://runtime@private/database",
   CLOUDFLARE_SFU_API_URL: "https://rtc.live.cloudflare.com/v1",
   SUBSTRATE_API_URL: "https://api.example.com",
   SUBSTRATE_WEB_URL: "https://app.example.com",
@@ -46,6 +48,46 @@ const production = {
 };
 
 describe("server environment", () => {
+  test("production accepts only the API database credential", () => {
+    expect(parse(production).databaseURL).toBe(production.RUNTIME_DATABASE_URL);
+    for (const value of [undefined, " ", "postgres://private/db", "https://runtime@private/db"])
+      expect(() => parse({ ...production, RUNTIME_DATABASE_URL: value })).toThrow(
+        "RUNTIME_DATABASE_URL",
+      );
+    for (const key of [
+      "DATABASE_URL",
+      "MIGRATION_DATABASE_URL",
+      "MEETING_ANALYTICS_DATABASE_URL",
+    ]) {
+      const mixed = { ...production, [key]: "postgres://other@private/database" };
+      expect(() => parse(mixed)).toThrow(key);
+      expect(() => parse({ ...mixed, RUNTIME_DATABASE_URL: undefined })).toThrow(key);
+    }
+  });
+
+  test("analytics approval is optional and accepts only a role name", () => {
+    expect(parse(production).meetingAnalyticsRole).toBeUndefined();
+    const approved = { ...production, MEETING_ANALYTICS_ROLE: "meeting_analytics" };
+    expect(parse(approved).meetingAnalyticsRole).toBe("meeting_analytics");
+    expect(parse(approved).databaseURL).toBe(production.RUNTIME_DATABASE_URL);
+    for (const value of [
+      " ",
+      "analytics:secret",
+      "postgres://analytics:secret@db/app",
+      "a".repeat(64),
+    ]) {
+      expect(() => parse({ ...production, MEETING_ANALYTICS_ROLE: value })).toThrow(
+        "MEETING_ANALYTICS_ROLE",
+      );
+    }
+  });
+
+  test("only production requires the restricted workspace runtime role", () => {
+    expect(parse(production).production).toBe(true);
+    expect(parse({ NODE_ENV: "test" }).production).toBe(false);
+    expect(parse({ NODE_ENV: "development" }).production).toBe(false);
+  });
+
   test.each([
     "SERVER_PORT",
     "AI_GATEWAY_API_KEY",
@@ -73,7 +115,14 @@ describe("server environment", () => {
   ])("rejects missing or blank %s in every runtime", (key) => {
     for (const NODE_ENV of ["development", "test", "production"])
       for (const value of [undefined, "", "   "])
-        expect(() => parse({ ...production, NODE_ENV, [key]: value })).toThrow(key);
+        expect(() =>
+          parse({
+            ...production,
+            NODE_ENV,
+            DATABASE_URL: NODE_ENV === "production" ? undefined : base.DATABASE_URL,
+            [key]: value,
+          }),
+        ).toThrow(key);
   });
   test("production enables configured integrations without requiring Microsoft or extra origins", () => {
     const config = parse(production);

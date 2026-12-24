@@ -1,12 +1,13 @@
 import { entities } from "../../../core/entities/schema";
+import { fieldActive } from "../../../core/objects/availability";
 import { objectProjection } from "../../../core/objects/projection";
 import { appEnabledCondition } from "../../../core/permissions/app-visibility";
 import { readableJoinedEntity } from "../../../core/permissions/visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { projectHeader } from "../../projects/record";
 import { liveTask } from "../access";
-import { taskObject } from "../object";
-import { tasks } from "../tasks.schema";
+import { taskObject, taskScalars } from "../object";
+import { workspaceTasks } from "../tasks.schema";
 import { and, asc, eq, isNull, lte, notInArray, type SQL } from "drizzle-orm";
 import type { SelectedFields } from "drizzle-orm/pg-core";
 
@@ -16,6 +17,7 @@ function openAssigned<T extends SelectedFields>(
   fields: T,
   condition?: SQL,
 ) {
+  const tasks = workspaceTasks(ctx.scope.organizationId);
   return ctx.db
     .select({ ...fields, entityId: tasks.entityId })
     .from(tasks)
@@ -27,7 +29,7 @@ function openAssigned<T extends SelectedFields>(
         eq(entities.responsibleActorEntityId, ctx.scope.actorEntityId),
         isNull(entities.archivedAt),
         isNull(projectHeader.archivedAt),
-        liveTask(),
+        liveTask(tasks),
         readableJoinedEntity(ctx.scope, projectHeader, projectHeader, "view", ["project"]),
         notInArray(tasks.status, ["completed", "canceled"]),
         condition,
@@ -41,37 +43,44 @@ function dueTasks<T extends SelectedFields>(
   today: SQL | string,
   fields: T,
 ) {
+  const tasks = workspaceTasks(ctx.scope.organizationId);
   return openAssigned(
     ctx,
     fields,
-    and(lte(tasks.dueDate, today), appEnabledCondition(ctx.scope.organizationId, "tasks")),
+    and(
+      fieldActive(ctx.scope.organizationId, "task", "dueDate"),
+      lte(tasks.dueDate, today),
+      appEnabledCondition(ctx.scope.organizationId, "tasks"),
+    ),
   );
 }
 
 function taskRow(organizationId: string) {
+  const tasks = workspaceTasks(organizationId);
+  const { priority, dueDate } = taskScalars(organizationId);
   return {
     entityId: tasks.entityId,
     projectEntityId: tasks.projectEntityId,
     projectName: projectHeader.title,
-    ...objectProjection(taskObject(organizationId, entities), [
-      "title",
-      "status",
-      "priority",
-      "dueDate",
-    ]),
+    ...objectProjection(taskObject(organizationId, entities), ["title", "status"]),
+    priority,
+    dueDate,
   };
 }
 
 /** The viewer's open tasks in readable projects, soonest due first and undated last. */
 async function openAssignedTasks(ctx: RepositoryContext, limit: number, condition?: SQL) {
-  const rows = await openAssigned(ctx, taskRow(ctx.scope.organizationId), condition)
-    .orderBy(asc(tasks.dueDate), asc(tasks.entityId))
+  const tasks = workspaceTasks(ctx.scope.organizationId);
+  const fields = taskRow(ctx.scope.organizationId);
+  const rows = await openAssigned(ctx, fields, condition)
+    .orderBy(asc(fields.dueDate), asc(tasks.entityId))
     .limit(limit + 1);
   return { items: rows.slice(0, limit), hasMore: rows.length > limit };
 }
 
 /** The viewer's tasks due by `today`, soonest due first. */
 export function listDueTasks(ctx: RepositoryContext, today: SQL, limit: number) {
+  const tasks = workspaceTasks(ctx.scope.organizationId);
   return dueTasks(ctx, today, taskRow(ctx.scope.organizationId))
     .orderBy(asc(tasks.dueDate), asc(tasks.entityId))
     .limit(limit);

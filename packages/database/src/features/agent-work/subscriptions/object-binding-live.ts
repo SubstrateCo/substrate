@@ -6,7 +6,10 @@ import { userAgents } from "../../../core/actors/user-agents.schema";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { nativeScalarField } from "../../../core/objects/events";
-import { objectExtensionFields } from "../../../core/objects/extensions/schema";
+import {
+  objectExtensionFields,
+  objectExtensionSchemas,
+} from "../../../core/objects/extensions/schema";
 import { entityAppsEnabled } from "../../../core/permissions/app-visibility";
 import { activeScopeActorCondition, entityReaders } from "../../../core/permissions/visibility";
 import type { ResolvedDeviceIdentity } from "../../../core/session/device";
@@ -62,6 +65,15 @@ function objectBindingPredicate(
       and (
         b.disabled_reason is not null
         or b.subscription_revision <> (${sourceRef}->>'revision')::integer
+        or exists (
+          select 1 from ${objectExtensionSchemas} s
+          where s.organization_id=b.organization_id and s.object_key::text=b.definition_id
+            and s.retired_field_ids && array(
+              select f->>'id' from jsonb_array_elements(b.fields) f
+              union all
+              select c->>'fieldId' from jsonb_array_elements(b.conditions) c
+            )
+        )
         or not (${activeScopeActorCondition(scope)})
         or exists (
           select 1 from jsonb_array_elements(b.fields) vf

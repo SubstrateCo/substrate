@@ -5,10 +5,12 @@ import { externalAssistants } from "../../core/actors/external-assistants.schema
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { commit, effectsFor, type Committed } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
+import { workspaceSchemaName } from "../../core/objects/storage/names";
 import { storageCandidates } from "../../core/storage/schema";
 import { endExternalConnection } from "../external-assistants/identity/repository";
 import { claimCall, reconcileCall, revokeMeetingParticipation } from "../meetings/repository";
 import { meetingCalls, meetingEndpoints } from "../meetings/schema";
+import { verifyWorkspaceRuntime } from "../workspace-schema/runtime-readiness";
 import { and, asc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
 /** Relay credentials and media sessions the provider still holds for the purged calls. */
@@ -86,10 +88,16 @@ async function meetingRelease(db: DatabaseExecutor, organizationId: string) {
  * what the provider still holds for every call row the purge deletes. Release it before the purge
  * deletes the rows; the purge ends calls again and returns what started meanwhile.
  */
-export function endOrganizationMeetings(
+export async function endOrganizationMeetings(
   db: DatabaseExecutor,
   organizationId: string,
-): Promise<Committed<MeetingRelease>> {
+  analyticsRole?: string | null,
+): Promise<Committed<MeetingRelease> | null> {
+  // Both external release and the database batches start here. A deleted organization
+  // needs only storage cleanup; a live one with a missing binding must fail.
+  const { status } = await verifyWorkspaceRuntime(db, organizationId, analyticsRole);
+  if (status === "absent") return null;
+  if (status !== "safe") throw new Error(`Workspace is not ready for purge: ${status}.`);
   return commit(db, async (tx) => {
     const calls = await tx
       .select()
@@ -139,7 +147,8 @@ async function recordObjects(db: DatabaseExecutor, organizationId: string) {
         ARRAY(SELECT object_key FROM stored_files WHERE organization_id = ${organizationId}) AS files,
         ARRAY(SELECT temporary_key FROM file_uploads WHERE organization_id = ${organizationId})
           AS uploads,
-        ARRAY(SELECT entity_id::text FROM projects WHERE organization_id = ${organizationId})
+        ARRAY(SELECT entity_id::text FROM entities
+          WHERE organization_id = ${organizationId} AND entity_type = 'project')
           AS projects`);
     const keys = [
       ...row!.files,
@@ -367,7 +376,7 @@ const leafTables = (organizationId: string): [string, SQL][] => [
  * checks: a container and its contents, a parent task or folder and its children, a project and
  * its tasks, a calendar and its events, a table and its rows. Actors go last, with the organization.
  */
-const leafEntities = (organizationId: string, limit: number) => sql`
+const leafEntities = (organizationId: string, limit: number, workspace: SQL) => sql`
   SELECT e.entity_id FROM entities e
   WHERE e.organization_id = ${organizationId} AND e.entity_type <> 'actor'
     AND NOT EXISTS (SELECT 1 FROM entities c
@@ -377,6 +386,7 @@ const leafEntities = (organizationId: string, limit: number) => sql`
       WHERE t.organization_id = e.organization_id AND t.parent_task_entity_id = e.entity_id)
     AND NOT EXISTS (SELECT 1 FROM tasks t
       WHERE t.organization_id = e.organization_id AND t.project_entity_id = e.entity_id)
+    ${workspace}
     AND NOT EXISTS (SELECT 1 FROM file_folders ff
       WHERE ff.organization_id = e.organization_id AND ff.parent_folder_entity_id = e.entity_id)
     AND NOT EXISTS (SELECT 1 FROM library_files lf
@@ -387,15 +397,18 @@ const leafEntities = (organizationId: string, limit: number) => sql`
 
 interface PurgeRun {
   db: DatabaseExecutor;
+  analyticsRole?: string | null;
   organizationId: string;
   batchSize: number;
   result: OrganizationPurge;
 }
 
 /** The purge in order. Each step deletes by predicate, so any step may run again. */
-export const purgeSteps: ((run: PurgeRun) => Promise<void>)[] = [
-  async ({ db, organizationId, result }) => {
-    result.committed.push(await endOrganizationMeetings(db, organizationId));
+export const purgeSteps: ((run: PurgeRun) => Promise<void | "absent">)[] = [
+  async ({ db, organizationId, result, analyticsRole }) => {
+    const ended = await endOrganizationMeetings(db, organizationId, analyticsRole);
+    if (!ended) return "absent";
+    result.committed.push(ended);
   },
   async ({ db, organizationId, result }) => {
     result.objects.keys = await recordObjects(db, organizationId);
@@ -466,10 +479,18 @@ export const purgeSteps: ((run: PurgeRun) => Promise<void>)[] = [
   },
   // A batch frees the entities that depended only on it, so run until a batch finds none.
   async ({ db, organizationId, batchSize }) => {
+    // A retry after deletion or a pre-provisioning organization has no local tables.
+    const name = workspaceSchemaName({ organizationId });
+    const [bound] = await db.execute(sql`SELECT 1 FROM public.workspace_schemas
+      WHERE organization_id = ${organizationId} AND schema_name = ${name}`);
+    const workspace = bound
+      ? sql`AND NOT EXISTS (SELECT FROM ${sql.identifier(name)}.tasks t
+          WHERE t.organization_id = e.organization_id AND t.parent_task_entity_id = e.entity_id)`
+      : sql``;
     await drain(() =>
       count(
         db,
-        sql`DELETE FROM entities WHERE entity_id IN (${leafEntities(organizationId, batchSize)})`,
+        sql`DELETE FROM entities WHERE entity_id IN (${leafEntities(organizationId, batchSize, workspace)})`,
       ),
     );
   },
@@ -505,10 +526,11 @@ export const purgeSteps: ((run: PurgeRun) => Promise<void>)[] = [
 export async function purgeOrganization(
   db: DatabaseExecutor,
   organizationId: string,
-  { batchSize = 500 } = {},
+  { batchSize = 500, analyticsRole }: { batchSize?: number; analyticsRole?: string | null } = {},
 ): Promise<OrganizationPurge> {
   const run: PurgeRun = {
     db,
+    analyticsRole,
     organizationId,
     batchSize,
     result: {
@@ -517,6 +539,11 @@ export async function purgeOrganization(
       objects: { keys: [], prefixes: organizationObjectPrefixes(organizationId) },
     },
   };
-  for (const step of purgeSteps) await step(run);
+  for (const step of purgeSteps) {
+    if ((await step(run)) === "absent") {
+      run.result.objects.keys.push(pictureObjectKey("organization-logo", organizationId));
+      break;
+    }
+  }
   return run.result;
 }

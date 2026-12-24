@@ -1,4 +1,4 @@
-import { columnDefinition } from "@substrate/contracts/tables/input";
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 
 import { organizationApps } from "../../../core/apps/schema";
 import { RepositoryContext } from "../../../core/repository-context";
@@ -6,8 +6,9 @@ import { AccessDeniedError, AppDisabledError } from "../../../errors";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
+import { changeObjectFieldAvailability } from "../field-availability";
 import { provisionExtensionFields } from "./catalog";
-import { patchObjectExtensions } from "./repository";
+import { extensionBacklinks, patchObjectExtensions, readObjectExtensions } from "./repository";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -22,6 +23,82 @@ const field = (type: "company" | "project") =>
     types: [type],
     multiple: false,
   });
+
+test("restoring a project reference after a move keeps it hidden until the task returns", async () => {
+  await f.verifyEmails();
+  const ctx = context();
+  const bob = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.bob });
+  const repos = f.forActor(f.alice);
+  const source = await repos.projects.create({ name: "Private" });
+  const destination = await repos.projects.create({ name: "Shared" });
+  await repos.projects.share(destination.entityId, f.bob, "view");
+  const task = await repos.tasks.create({ projectEntityId: source.entityId, title: "Move" });
+  const privateTarget = await recordFixtures.company(ctx);
+  const sharedTarget = await recordFixtures.company(ctx);
+  const local = field("company");
+  const shared = field("company");
+  const record = { objectKey: "task" as const, entityId: task.entityId };
+  const scope = { objectKey: "task" as const, fieldId: local.id, projectEntityId: source.entityId };
+  await provisionExtensionFields(ctx, {
+    objectKey: "task",
+    owner: `project-task:${source.entityId}`,
+    expectedSchemaVersion: 0,
+    fields: [local],
+  });
+  await provisionExtensionFields(ctx, {
+    objectKey: "task",
+    owner: "workspace",
+    expectedSchemaVersion: 1,
+    fields: [shared],
+  });
+  await patchObjectExtensions(ctx, {
+    ...record,
+    expectedSchemaVersion: 2,
+    expectedVersion: 0,
+    set: { [local.id]: [privateTarget.entityId], [shared.id]: [sharedTarget.entityId] },
+  });
+  const edges = async (user: string, id: string, relation: string) =>
+    (await f.context(user).related(id)).structure!.items
+      .filter((item) => item.relation === relation)
+      .map((item) => item.entityId);
+  await changeObjectFieldAvailability(ctx, {
+    ...scope,
+    action: "retire",
+    expectedSchemaVersion: 2,
+  });
+  await repos.tasks.move(task.entityId, source.entityId, destination.entityId, null);
+  await changeObjectFieldAvailability(ctx, {
+    ...scope,
+    action: "restore",
+    expectedSchemaVersion: 3,
+  });
+
+  expect(Object.keys((await readObjectExtensions(bob, record)).values)).toEqual([shared.id]);
+  expect(await edges("bob", task.entityId, "extension_reference")).toEqual([
+    sharedTarget.entityId,
+  ]);
+  expect(await edges("bob", privateTarget.entityId, "referenced_by_extension")).toEqual([]);
+  expect(await extensionBacklinks(bob, privateTarget.entityId)).toEqual([]);
+  expect(await extensionBacklinks(ctx, privateTarget.entityId)).toEqual([]);
+  expect(await edges("bob", sharedTarget.entityId, "referenced_by_extension")).toEqual([
+    task.entityId,
+  ]);
+  expect(await extensionBacklinks(bob, sharedTarget.entityId)).toEqual([
+    { ...record, fieldId: shared.id },
+  ]);
+
+  await repos.tasks.move(task.entityId, destination.entityId, source.entityId, null);
+  expect(await edges("alice", task.entityId, "extension_reference")).toContain(
+    privateTarget.entityId,
+  );
+  expect(await edges("alice", privateTarget.entityId, "referenced_by_extension")).toEqual([
+    task.entityId,
+  ]);
+  expect(await extensionBacklinks(ctx, privateTarget.entityId)).toEqual([
+    { ...record, fieldId: local.id },
+  ]);
+  expect(await extensionBacklinks(bob, privateTarget.entityId)).toEqual([]);
+});
 
 test("real related() follows extension cells once in both directions and rechecks grants and apps", async () => {
   await f.verifyEmails();

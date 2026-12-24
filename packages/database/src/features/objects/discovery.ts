@@ -1,3 +1,5 @@
+import { fieldDeletionPolicy, isScalarField } from "@substrate/contracts/objects/fields";
+
 import type { ObjectDefinition, ObjectIdentity, ObjectReference } from "../../core/objects";
 import type { ExtensionObjectKey, ExtensionSchema } from "../../core/objects/extensions/definition";
 import type { RepositoryContext } from "../../core/repository-context";
@@ -31,6 +33,7 @@ function describe(
       operations: field.operations.filter((operation) => operation !== "write" || !field.protected),
       operators: field.operators,
       protected: field.protected ?? false,
+      ...fieldDeletionPolicy(definition, id),
       reference: references.get(id) ?? field.reference,
     })),
   };
@@ -63,9 +66,7 @@ async function readableTargets(ctx: RepositoryContext, objects: readonly Discove
 function scalarExtensionMetadata(schema: ExtensionSchema | undefined) {
   return {
     schemaVersion: schema?.revision ?? 0,
-    fields: (schema?.fields ?? [])
-      .map((field) => field.definition)
-      .filter((field) => field.type !== "record" && field.type !== "actor"),
+    fields: (schema?.fields ?? []).map((field) => field.definition).filter(isScalarField),
   };
 }
 

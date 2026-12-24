@@ -1,5 +1,9 @@
 import type { TaskField } from "@substrate/contracts/tasks/configuration";
 
+export function isScalarTaskField(field: TaskField) {
+  return ["text", "number", "boolean"].includes(field.type);
+}
+
 /** Definition storage order is not a presentation order. */
 export function orderedTaskFields(
   fields: readonly TaskField[],

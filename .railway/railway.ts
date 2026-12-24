@@ -37,7 +37,7 @@ export default defineRailway(() => {
         "deploy/api/**",
       ],
     },
-    preDeploy: "bun packages/database/src/migrate.ts",
+    preDeploy: [],
     healthcheck: "/health",
     healthcheckTimeout: 120,
     replicas: { [region]: 1 },
@@ -54,7 +54,8 @@ export default defineRailway(() => {
       SUBSTRATE_API_URL: apiURL,
       SUBSTRATE_WEB_URL: webURL,
       FRONTEND_ORIGINS: `https://${adminHost}`,
-      DATABASE_URL: db.env.DATABASE_URL,
+      RUNTIME_DATABASE_URL: preserve(),
+      MEETING_ANALYTICS_ROLE: preserve(),
       VALKEY_URL: cache.env.REDIS_URL,
       SUBSTRATE_CLIENT_IP_SOURCE: "railway",
       S3_ENDPOINT: "${{storage.ENDPOINT}}",
@@ -150,7 +151,7 @@ export default defineRailway(() => {
       restartPolicyMaxRetries: 3,
     },
     env: {
-      DATABASE_URL: db.env.DATABASE_URL,
+      MEETING_ANALYTICS_DATABASE_URL: preserve(),
       // The function needs Account Analytics read permission, not SFU or TURN secrets.
       CLOUDFLARE_ACCOUNT_ID: preserve(),
       CLOUDFLARE_ANALYTICS_API_TOKEN: preserve(),

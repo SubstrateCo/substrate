@@ -67,6 +67,10 @@ const variables = z
       }),
     BETTER_AUTH_SECRET: required().min(32, "Use at least 32 characters."),
     DATABASE_URL: required(),
+    MEETING_ANALYTICS_ROLE: z
+      .string()
+      .regex(/^[A-Za-z_][A-Za-z0-9_-]{0,62}$/, "Use the analytics login name only.")
+      .optional(),
     DATABASE_POOL_SIZE: z.coerce.number().int().positive().default(10),
     SUBSTRATE_MEASURE_WORK: binaryFlag.default("0").transform((value) => value === "1"),
     SUBSTRATE_FETCH_LINK_TITLES: binaryFlag.default("1").transform((value) => value === "1"),
@@ -211,6 +215,7 @@ const variables = z
   .transform((env) => {
     const { scheme: desktopScheme } = desktopIdentity(env.NODE_ENV === "production");
     return {
+      production: env.NODE_ENV === "production",
       desktopScheme,
       apiURL: env.SUBSTRATE_API_URL,
       port: env.SERVER_PORT,
@@ -230,6 +235,7 @@ const variables = z
       ],
       authSecret: env.BETTER_AUTH_SECRET,
       databaseURL: env.DATABASE_URL,
+      meetingAnalyticsRole: env.MEETING_ANALYTICS_ROLE,
       decisionGateway: { apiKey: env.AI_GATEWAY_API_KEY, model: env.AGENT_DECISION_MODEL },
       databasePoolSize: env.DATABASE_POOL_SIZE,
       measureWork: env.SUBSTRATE_MEASURE_WORK,
@@ -299,6 +305,14 @@ const variables = z
 export type ServerEnvironment = z.output<typeof variables>;
 
 export function parseServerEnvironment(env: Record<string, string | undefined>) {
+  if (env.NODE_ENV === "production") {
+    for (const key of ["DATABASE_URL", "MIGRATION_DATABASE_URL", "MEETING_ANALYTICS_DATABASE_URL"])
+      if (env[key]) throw new Error(`Remove ${key} from the production API.`);
+    const url = URL.parse(env.RUNTIME_DATABASE_URL ?? "");
+    if (!url?.username || !url.hostname || !["postgres:", "postgresql:"].includes(url.protocol))
+      throw new Error("RUNTIME_DATABASE_URL: Set a PostgreSQL URL with the API role.");
+    env = { ...env, DATABASE_URL: env.RUNTIME_DATABASE_URL };
+  }
   const result = variables.safeParse(
     Object.fromEntries(Object.entries(env).filter(([, value]) => value !== "")),
   );

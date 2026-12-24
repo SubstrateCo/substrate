@@ -1,12 +1,8 @@
 import type { ContactTimelineMode } from "@substrate/contracts/contacts/records";
 
-import { contactAffiliations } from "../../core/contacts/companies.schema";
 import { hasParticipant } from "../../core/contacts/interactions/interaction-workspace.repository";
 import { contactInteractionRepository } from "../../core/contacts/interactions/interactions.repository";
-import {
-  contactInteractions,
-  interactionParticipants,
-} from "../../core/contacts/interactions/interactions.schema";
+import { workspaceContacts } from "../../core/contacts/workspace";
 import { entityLinks } from "../../core/links/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { pageSize } from "../../core/repository-context";
@@ -41,6 +37,7 @@ async function scopeMembers(context: RepositoryContext, entityId: string, linked
     const linked = await linkedQuery;
     return { contactIds: [], interactionIds: linked.map((row) => row.id) };
   }
+  const { contactAffiliations } = workspaceContacts(scope.organizationId);
   const contactsQuery = db
     .select({ id: contactAffiliations.contactEntityId })
     .from(contactAffiliations)
@@ -83,6 +80,7 @@ export async function timeline(
     );
   if (entity.entityType !== "company") throw new AccessDeniedError();
   const { db, scope } = context;
+  const { contactInteractions, interactionParticipants } = workspaceContacts(scope.organizationId);
   const { contactIds, interactionIds } = await scopeMembers(
     context,
     entityId,

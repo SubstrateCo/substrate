@@ -9,8 +9,16 @@ import {
   getTaskLocation,
   getTaskInspector,
   listProjects,
+  listTaskDestinations,
 } from "@/api/tasks/requests";
 
+export const taskDestinationsOptions = (organizationId: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.projects(organizationId), "task-destinations"],
+    queryFn: ({ signal }) => listTaskDestinations({ data: { organizationId }, signal }),
+    refetchOnMount: "always",
+    retry: false,
+  });
 export const projectsQueryOptions = (organizationId: string) =>
   queryOptions({
     queryKey: queryKeys.projects(organizationId),

@@ -10,6 +10,10 @@ import type { TaskStatus } from "@substrate/contracts/tasks";
 import type { PublishProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 import type { ProjectLabel, TaskLabelChanges } from "@substrate/contracts/tasks/labels";
 import { compactProjectLink } from "@substrate/contracts/tasks/links";
+import {
+  projectWorkspaceLevel,
+  type ProjectAudience,
+} from "@substrate/contracts/tasks/project-access";
 import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
 import {
@@ -22,16 +26,19 @@ import { joinedActorName } from "../../core/actors/joined-profile";
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
+import { requireOpenAccess } from "../../core/entities/archive";
 import { entities } from "../../core/entities/schema";
+import { fieldActive, requireActiveFields } from "../../core/objects/availability";
 import { normalizeObjectPatch, prepareObjectPatch } from "../../core/objects/changes";
 import { objectChanges } from "../../core/objects/events";
 import { objectExtensionSchemas } from "../../core/objects/extensions/schema";
 import { objectProjection } from "../../core/objects/projection";
 import { member } from "../../core/organizations/schema";
+import { accessWithoutGrant } from "../../core/permissions/repository";
 import { entityGrants } from "../../core/permissions/schema";
 import { entityReaders } from "../../core/permissions/visibility";
 import { RepositoryContext, type PermissionLevel } from "../../core/repository-context";
-import { AccessDeniedError, ValidationError } from "../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { recordActivities, recordActivity } from "../activity/activity";
 import { messagingConversations } from "../messaging/schema";
 import { changeResourceAccess } from "../notifications/access-changes";
@@ -40,19 +47,19 @@ import { workHint } from "../realtime/routing";
 import { liveProjectTasks } from "../tasks/access";
 import { taskConfigurations } from "../tasks/configuration";
 import type { TaskConfigurationMetadata } from "../tasks/contracts";
-import { requireUnassignedProjectActor } from "../tasks/lifecycle/assignment";
+import { assignmentCounts, resolveRevokedAssignments } from "../tasks/lifecycle/assignment";
 import { namedTaskLinkRows, projectTaskLinkRows, toLinkView } from "../tasks/links";
-import { taskObject } from "../tasks/object";
+import { taskObject, taskScalars } from "../tasks/object";
 import { firstTaskExportPage } from "../tasks/queries/export-query";
 import { taskHeader, taskHeaderOn, type TaskRow } from "../tasks/record";
-import { tasks } from "../tasks/tasks.schema";
+import { workspaceTasks } from "../tasks/tasks.schema";
 import { requireUnarchived } from "./archive";
 import { changeTaskLabels, initialTaskLabels } from "./labels";
 import { deleteArchivedProject, setProjectArchived } from "./lifecycle";
 import { projectObject, projectProjection } from "./object";
-import { queryProjects } from "./queries";
+import { queryProjects, taskDestinations } from "./queries";
 import { projectHeader, projectHeaderOn } from "./record";
-import { projects } from "./schema";
+import { type projects, workspaceProjects } from "./schema";
 import {
   readProjectTaskConfiguration,
   publishProjectTaskConfiguration,
@@ -102,6 +109,8 @@ type ProjectChanges = Partial<Pick<typeof projects.$inferInsert, "image" | "desc
 const archivedCursor = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)\|([0-9a-f-]{36})$/;
 
 export function projectRepository(context: RepositoryContext) {
+  const tasks = workspaceTasks(context.scope.organizationId);
+  const projects = workspaceProjects(context.scope.organizationId);
   const { db, scope } = context;
   const definition = projectObject(scope.organizationId);
   const projectRecord = projectProjection(scope.organizationId);
@@ -131,14 +140,14 @@ export function projectRepository(context: RepositoryContext) {
     return db
       .select({ ...fields, project: projectRecord, level })
       .from(projects)
-      .innerJoin(projectHeader, projectHeaderOn)
+      .innerJoin(projectHeader, projectHeaderOn(projects))
       .where(and(projectWhere(entityId), sql`${level} IS NOT NULL`));
   }
   async function readProject(ctx: RepositoryContext, entityId: string) {
     const [project] = await ctx.db
       .select(projectRecord)
       .from(projects)
-      .innerJoin(projectHeader, projectHeaderOn)
+      .innerJoin(projectHeader, projectHeaderOn(projects))
       .where(projectWhere(entityId));
     if (!project) throw new AccessDeniedError();
     return project;
@@ -208,8 +217,8 @@ export function projectRepository(context: RepositoryContext) {
     const assignedAgents = db
       .select({ id: taskHeader.responsibleActorEntityId })
       .from(tasks)
-      .innerJoin(taskHeader, taskHeaderOn)
-      .where(liveProjectTasks(scope, projectEntityId));
+      .innerJoin(taskHeader, taskHeaderOn(tasks))
+      .where(liveProjectTasks(tasks, scope, projectEntityId));
     return db
       .select({
         items: sql<
@@ -251,16 +260,17 @@ export function projectRepository(context: RepositoryContext) {
    * A project task without its description, which loads with that task alone. The item leaves
    * out its project, which the reader names, and the optional fields it lacks.
    */
+  const { priority, dueDate } = taskScalars(scope.organizationId);
   const taskItem = sql<ProjectTaskItem>`(jsonb_build_object(${jsonObject({
     entityId: tasks.entityId,
     parentTaskEntityId: tasks.parentTaskEntityId,
     ...objectProjection(taskObject(scope.organizationId), [
       "title",
       "status",
-      "priority",
       "assigneeActorEntityId",
-      "dueDate",
     ]),
+    priority,
+    dueDate,
   })}) || jsonb_strip_nulls(jsonb_build_object(${jsonObject({
     labelIds: sql`case when cardinality(${tasks.labelIds}) > 0 then ${tasks.labelIds} end`,
     discussionConversationId: messagingConversations.id,
@@ -274,7 +284,7 @@ export function projectRepository(context: RepositoryContext) {
     where: SQL | undefined,
   ) {
     return query
-      .innerJoin(taskHeader, taskHeaderOn)
+      .innerJoin(taskHeader, taskHeaderOn(tasks))
       .leftJoin(
         messagingConversations,
         and(
@@ -282,7 +292,7 @@ export function projectRepository(context: RepositoryContext) {
           eq(messagingConversations.subjectEntityId, tasks.entityId),
         ),
       )
-      .where(and(liveProjectTasks(scope, projectEntityId), where));
+      .where(and(liveProjectTasks(tasks, scope, projectEntityId), where));
   }
   /** The tasks that `where` selects, in ID order. */
   function projectTasks(projectEntityId: string, where: SQL | undefined) {
@@ -304,8 +314,10 @@ export function projectRepository(context: RepositoryContext) {
     const archived = db
       .select({ total: count() })
       .from(tasks)
-      .innerJoin(taskHeader, taskHeaderOn)
-      .where(and(liveProjectTasks(scope, projectEntityId), isNotNull(taskHeader.archivedAt)));
+      .innerJoin(taskHeader, taskHeaderOn(tasks))
+      .where(
+        and(liveProjectTasks(tasks, scope, projectEntityId), isNotNull(taskHeader.archivedAt)),
+      );
     return sql<number>`(${archived})`.mapWith(Number);
   }
   /** Each archived task with an open subtask, so the subtask can name its parent. */
@@ -319,10 +331,10 @@ export function projectRepository(context: RepositoryContext) {
         >`coalesce(jsonb_agg(jsonb_build_object('entityId', ${tasks.entityId}, 'title', ${taskHeader.title}, 'archivedAt', ${taskHeader.archivedAt}) ORDER BY ${tasks.entityId}), '[]'::jsonb)`,
       })
       .from(tasks)
-      .innerJoin(taskHeader, taskHeaderOn)
+      .innerJoin(taskHeader, taskHeaderOn(tasks))
       .where(
         and(
-          liveProjectTasks(scope, projectEntityId),
+          liveProjectTasks(tasks, scope, projectEntityId),
           isNotNull(taskHeader.archivedAt),
           exists(
             db
@@ -410,8 +422,8 @@ export function projectRepository(context: RepositoryContext) {
       const counts = db
         .select({ status: tasks.status, total: count().as("total") })
         .from(tasks)
-        .innerJoin(taskHeader, taskHeaderOn)
-        .where(and(liveProjectTasks(scope, entityId), isNull(taskHeader.archivedAt)))
+        .innerJoin(taskHeader, taskHeaderOn(tasks))
+        .where(and(liveProjectTasks(tasks, scope, entityId), isNull(taskHeader.archivedAt)))
         .groupBy(tasks.status)
         .as("project_task_counts");
       const [row] = await selectWithLevel(entityId, {
@@ -461,12 +473,40 @@ export function projectRepository(context: RepositoryContext) {
         await changeResourceAccess(ctx, access, { actorEntityId, level });
       });
     },
-    async revoke(entityId: string, actorEntityId: string) {
+    async previewRevocation(entityId: string, actorEntityId: string) {
+      const access = await context.requireAccess(entityId, "owner", { type: "project" });
+      requireOpenAccess(access);
+      const remainingLevel = await accessWithoutGrant(context, access, actorEntityId);
+      const counts = remainingLevel
+        ? { assignedTasks: 0, archivedTasks: 0 }
+        : await assignmentCounts(context, entityId, actorEntityId);
+      return { accessVersion: access.entity.accessVersion, remainingLevel, ...counts };
+    },
+    async revoke(
+      entityId: string,
+      actorEntityId: string,
+      options: {
+        expectedAccessVersion?: number;
+        expectedArchivedTasks?: number;
+        unassignTasks?: true;
+      } = {},
+    ) {
       return context.transaction(async (ctx) => {
         const access = await ctx.requireStructuralAccess(entityId, "owner", { type: "project" });
-        await requireUnarchived(ctx, [entityId]);
-        await requireUnassignedProjectActor(ctx, entityId, actorEntityId);
-        await changeResourceAccess(ctx, access, { actorEntityId });
+        requireOpenAccess(access);
+        if (
+          (options.unassignTasks || options.expectedAccessVersion !== undefined) &&
+          options.expectedAccessVersion !== access.entity.accessVersion
+        )
+          throw new ConflictError("Project access or assignments changed. Review access again.");
+        const removed = await changeResourceAccess(ctx, access, { actorEntityId });
+        if (!removed || (await ctx.actorCanAccess(actorEntityId, entityId, "view"))) return;
+        await resolveRevokedAssignments(
+          ctx,
+          entityId,
+          actorEntityId,
+          options.unassignTasks === true ? (options.expectedArchivedTasks ?? 0) : undefined,
+        );
       });
     },
     async getPicture(entityId: string, minimum: ReadWriteLevel = "view") {
@@ -620,6 +660,7 @@ export function projectRepository(context: RepositoryContext) {
       };
     },
     async create(input: {
+      audience?: ProjectAudience;
       name: string;
       description?: string;
       taskLabels?: Omit<ProjectLabel, "id">[];
@@ -632,8 +673,12 @@ export function projectRepository(context: RepositoryContext) {
       const taskLabels = initialTaskLabels(input.taskLabels);
       return context.transaction(async (ctx) => {
         const tx = ctx.db;
-        const entity = await ctx.createEntity("project", { title: name });
-        const [project] = await tx
+        const audience = input.audience ?? "private";
+        const entity = await ctx.createEntity("project", {
+          title: name,
+          workspaceLevel: projectWorkspaceLevel[audience],
+        });
+        const [inserted] = await tx
           .insert(projects)
           .values({
             entityId: entity.entityId,
@@ -646,26 +691,31 @@ export function projectRepository(context: RepositoryContext) {
             organizationId: projects.organizationId,
             entityType: projects.entityType,
             description: projects.description,
+            writable:
+              input.description === undefined
+                ? sql`true`
+                : fieldActive(scope.organizationId, "project", "description"),
             image: projects.image,
             taskLabels: projects.taskLabels,
           });
+        const { writable, ...project } = inserted!;
+        if (!writable) throw new ConflictError("The project description is retired.");
         await recordActivity(ctx, { entityId: entity.entityId, action: "created" }, entity);
         ctx.effects.hint(workHint(scope.organizationId, entity.entityId));
-        return { ...project!, name, archivedAt: null, archivedByActorEntityId: null };
+        return { ...project, name, audience, archivedAt: null, archivedByActorEntityId: null };
       });
     },
     /** Active projects unless `archived` asks for archived ones or all. */
+    async taskDestinations() {
+      return taskDestinations(context);
+    },
     async list(archived: RecordArchiveState = "active") {
       return queryProjects(context, {}, archived);
     },
     async update(
       entityId: string,
-      input: { name: string; description: string; taskLabelChanges?: TaskLabelChanges },
+      input: { name?: string; description?: string; taskLabelChanges?: TaskLabelChanges },
     ) {
-      const fields = normalizeObjectPatch(definition, {
-        name: input.name,
-        description: input.description,
-      });
       return context.transaction(async (ctx) => {
         const access = input.taskLabelChanges
           ? await ctx.requireStructuralAccess(entityId, "edit", { type: "project" })
@@ -678,14 +728,27 @@ export function projectRepository(context: RepositoryContext) {
         const plan = prepareObjectPatch(
           definition,
           { name: before.name, description: before.description },
-          fields,
+          { name: input.name, description: input.description },
         );
+        if (plan.partitions.has("project")) {
+          const [updated] = await ctx.db
+            .update(projects)
+            .set({ description: plan.normalized.description })
+            .where(
+              and(
+                projectWhere(entityId),
+                fieldActive(scope.organizationId, "project", "description"),
+              ),
+            )
+            .returning({ id: projects.entityId });
+          if (!updated) throw new ConflictError("The project description is unavailable.");
+        } else if (input.description !== undefined) {
+          await requireActiveFields(ctx, "project", { description: input.description });
+        }
         if (!plan.changes.length) return { ...before, taskLabels };
-        await ctx.db
-          .update(projects)
-          .set({ description: fields.description })
-          .where(projectWhere(entityId));
-        await ctx.updateHeader(entityId, { title: fields.name });
+        if (plan.partitions.has("header"))
+          await ctx.updateHeader(entityId, { title: plan.normalized.name });
+        else await ctx.touch(entityId);
         ctx.effects.hint(workHint(scope.organizationId, entityId));
         await recordActivities(
           ctx,
@@ -699,7 +762,7 @@ export function projectRepository(context: RepositoryContext) {
               objectChanges: objectChanges(
                 definition,
                 { name: before.name, description: before.description },
-                plan.after,
+                plan.normalized,
               ),
               objectOnly: true,
             },
@@ -707,7 +770,7 @@ export function projectRepository(context: RepositoryContext) {
           [access],
           () => [],
         );
-        return { ...before, ...fields, taskLabels };
+        return { ...before, ...plan.normalized, taskLabels };
       });
     },
   };

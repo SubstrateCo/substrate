@@ -1,11 +1,11 @@
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 import type { VariantCatalog } from "@substrate/contracts/objects/variants";
-import { columnDefinition } from "@substrate/contracts/tables/input";
 import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { publishVariantCatalog, readVariantCatalog, type VariantScope } from "..";
 import { organizationApps } from "../../../core/apps/schema";
 import { entities } from "../../../core/entities/schema";
-import { objectExtensionValues } from "../../../core/objects/extensions/schema";
+import { fieldColumnName } from "../../../core/objects/storage/names";
 import { entityGrants } from "../../../core/permissions/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import {
@@ -18,7 +18,9 @@ import { ownedAgent } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
+import { workspaceTasks } from "../../tasks/tasks.schema";
 import { provisionExtensionFields } from "../extensions/catalog";
+import { changeObjectFieldAvailability } from "../field-availability";
 import { objectVariantCatalogs, objectVariantRecords } from "./schema";
 import { expect, test } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
@@ -78,6 +80,43 @@ async function assign(setup: Awaited<ReturnType<typeof taskSetup>>) {
     version: 3,
   });
 }
+
+test("trusted edits preserve hidden defaults on the assigned variant only", async () => {
+  const setup = await taskSetup();
+  const { scope, catalog, text } = setup;
+  const variant = catalog.variants[0]!;
+  variant.fields[0]!.defaultValue = "Original";
+  await assign(setup);
+  const [selection] = await f.db.select().from(objectVariantRecords);
+  const field = { objectKey: "task", fieldId: text.id } as const;
+  await changeObjectFieldAvailability(ctx(), {
+    ...field,
+    action: "retire",
+    expectedSchemaVersion: 1,
+  });
+  const hidden = (await readVariantCatalog(ctx(), scope))!;
+  expect(hidden.catalog.variants[0]!.fields).toEqual([]);
+  const forged = structuredClone(hidden.catalog);
+  forged.variants[1]!.fields.push({ fieldId: text.id, defaultValue: "Moved" });
+  expect(
+    await rejection(publishVariantCatalog(ctx(), scope, hidden.revision, forged)),
+  ).toBeInstanceOf(ValidationError);
+  hidden.catalog.variants.reverse();
+  const published = await publishVariantCatalog(ctx(), scope, hidden.revision, hidden.catalog);
+  expect(published.catalog.variants.flatMap((item) => item.fields)).toEqual([]);
+  await changeObjectFieldAvailability(ctx(), {
+    ...field,
+    action: "restore",
+    expectedSchemaVersion: 2,
+  });
+  expect(
+    await rejection(publishVariantCatalog(ctx(), scope, published.revision, published.catalog)),
+  ).toBeInstanceOf(ConflictError);
+  const restored = (await readVariantCatalog(ctx(), scope))!;
+  expect(restored.catalog.variants[0]!.fields).toEqual([]);
+  expect(restored.catalog.variants[1]).toEqual(variant);
+  expect(await f.db.select().from(objectVariantRecords)).toEqual([selection!]);
+});
 
 test("trusted initial publication preserves virtual Standard tasks while adding custom types", async () => {
   const { task, scope, catalog } = await taskSetup();
@@ -296,21 +335,22 @@ test("tightening requirements needs a migration and never backfills defaults or 
     ValidationError,
   );
   expect(await readVariantCatalog(ctx(), scope)).toEqual({ catalog, revision: 1 });
-  expect(await f.db.select().from(objectExtensionValues)).toHaveLength(0);
-  await f.db.insert(objectExtensionValues).values({
-    organizationId: f.orgA,
-    objectKey: "task",
-    entityId: task.entityId,
-    values: { [text.id]: "   " },
-    version: 4,
-  });
+  const tasks = workspaceTasks(f.orgA);
+  const column = sql.identifier(fieldColumnName(text.id));
+  const read = () =>
+    f.db
+      .select({ value: sql`${column}`, version: sql`extension_version` })
+      .from(tasks)
+      .where(eq(tasks.entityId, task.entityId));
+  expect(await read()).toEqual([{ value: null, version: 0 }]);
+  await f.db.execute(sql`UPDATE ${tasks} SET ${column} = '   ', extension_version = 4
+    WHERE entity_id = ${task.entityId}`);
   expect(await rejection(publishVariantCatalog(ctx(), scope, 1, required))).toBeInstanceOf(
     ValidationError,
   );
   const [selection] = await f.db.select().from(objectVariantRecords);
   expect(selection).toMatchObject({ revision: 1, version: 3, variantId: catalog.variants[0]!.id });
-  const [values] = await f.db.select().from(objectExtensionValues);
-  expect(values).toMatchObject({ values: { [text.id]: "   " }, version: 4 });
+  expect(await read()).toEqual([{ value: "   ", version: 4 }]);
   expect(await readVariantCatalog(ctx(), scope)).toEqual({ catalog, revision: 1 });
 });
 

@@ -11,6 +11,7 @@ import { RecordDiscussion } from "@/components/discussions/record-discussion";
 import { WorkDiscussions } from "@/components/discussions/work-discussions";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { InteractionRollup } from "@/components/interactions/timeline/interaction-history";
+import { RecordFieldValues } from "@/components/objects/record-field-values";
 import { RecordActivity } from "@/components/records/activity/record-activity";
 import { RecordDescription } from "@/components/records/detail/record-description";
 import {
@@ -87,6 +88,12 @@ export function RecordDetail({
         }
         properties={properties && <RecordProperties>{properties}</RecordProperties>}
       >
+        <RecordFieldValues
+          key={entityId}
+          objectKey={entityType}
+          entityId={entityId}
+          canEdit={canEdit}
+        />
         {children}
         {followUps.enabled && (
           <FollowUps entityId={entityId} name={name} kind={entityType} canCreate={canEdit} />

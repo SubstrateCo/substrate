@@ -1,9 +1,10 @@
 import { recordHint } from "@substrate/contracts/realtime";
 
-import { AccessDeniedError } from "../../errors";
+import { AccessDeniedError, ConflictError } from "../../errors";
 import { requireUnarchived } from "../entities/archive";
 import { entities } from "../entities/schema";
 import { normalizeObjectPatch } from "../objects";
+import { fieldActive, requireActiveFields } from "../objects/availability";
 import {
   RepositoryContext,
   entityCursor,
@@ -15,11 +16,12 @@ import { readContactProfile } from "./details/profile";
 import { contactProfileInput, parseInput, type ContactInput } from "./inputs";
 import { contactObject, contactProjections } from "./objects";
 import { contactHeader, contactHeaderOn } from "./record";
-import { contacts } from "./schema";
-import { and, asc, eq, gt, or, sql } from "drizzle-orm";
+import { workspaceContacts } from "./workspace";
+import { and, asc, eq, getTableColumns, gt, or, sql } from "drizzle-orm";
 
 export function contactRepository(context: RepositoryContext, checked?: AuthorizedAccess<"edit">) {
   const { db, scope } = context;
+  const { contacts } = workspaceContacts(scope.organizationId);
   const definition = contactObject(scope.organizationId);
   const projection = contactProjections(scope.organizationId);
   async function write(
@@ -53,13 +55,18 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
               and(
                 eq(contacts.organizationId, scope.organizationId),
                 eq(contacts.entityId, entityId),
+                value.notes !== undefined
+                  ? fieldActive(scope.organizationId, "contact", "notes")
+                  : undefined,
                 changedOnly
                   ? or(...fields.map((key) => sql`${contacts[key]} IS DISTINCT FROM ${value[key]}`))
                   : undefined,
               ),
             )
-            .returning()
+            .returning({ entityId: contacts.entityId })
         : [];
+      // Distinguish a guarded write that skipped retired notes from an unchanged profile.
+      if (!profile.length) await requireActiveFields(ctx, "contact", { notes: value.notes });
       const header =
         displayName === undefined
           ? []
@@ -85,7 +92,7 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
       else ctx.effects.hint(recordHint(scope.organizationId, header[0]!, ["detail"]));
       return {
         ...before,
-        ...profile[0],
+        ...value,
         displayName: header[0]?.displayName ?? before.displayName,
         archivedAt: header[0]?.archivedAt ?? before.archivedAt,
       };
@@ -103,15 +110,23 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
       return context.transaction(async (ctx) => {
         const { displayName, ...profile } = value;
         const entity = await ctx.createEntity("contact", { title: displayName });
-        const [contact] = await ctx.db
+        const [inserted] = await ctx.db
           .insert(contacts)
           .values({
             entityId: entity.entityId,
             organizationId: scope.organizationId,
             ...profile,
           })
-          .returning();
-        return { ...contact!, displayName: entity.title, archivedAt: entity.archivedAt };
+          .returning({
+            ...getTableColumns(contacts),
+            writable:
+              profile.notes === undefined
+                ? sql`true`
+                : fieldActive(scope.organizationId, "contact", "notes"),
+          });
+        const { writable, ...contact } = inserted!;
+        if (!writable) throw new ConflictError("Contact notes were retired. Reload the record.");
+        return { ...contact, displayName: entity.title, archivedAt: entity.archivedAt };
       });
     },
 
@@ -124,7 +139,7 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
       return db
         .select(projection.full)
         .from(contacts)
-        .innerJoin(contactHeader, contactHeaderOn)
+        .innerJoin(contactHeader, contactHeaderOn(contacts))
         .where(
           and(
             eq(contacts.organizationId, scope.organizationId),

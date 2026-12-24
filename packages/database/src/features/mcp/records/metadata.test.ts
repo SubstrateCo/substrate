@@ -1,10 +1,10 @@
-import { columnDefinition } from "@substrate/contracts/tables/input";
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 
 import { organizationApps } from "../../../core/apps/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, AppDisabledError } from "../../../errors";
 import { measureDatabaseWork } from "../../../measurement";
-import { entityGrants } from "../../../schema";
+import { actors, entityGrants } from "../../../schema";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
@@ -20,6 +20,43 @@ import { and, eq } from "drizzle-orm";
 const f = setupDatabase();
 const context = (actorEntityId = f.alice, userId = "alice", organizationId = f.orgA) =>
   new RepositoryContext(f.db, { organizationId, actorEntityId, userId });
+
+for (const multiple of [false, true]) {
+  test(`People metadata follows active humans and preserves order (multiple: ${multiple})`, async () => {
+    const fixture = await mcpFixture(f);
+    const repos = f.forActor(f.alice);
+    const key = {
+      objectKey: "company" as const,
+      entityId: (await repos.companies.createCompany({ name: "Client" })).entityId,
+    };
+    const field = { id: crypto.randomUUID(), name: "Reviewers", type: "actor" as const, multiple };
+    await repos.relations.create({ objectKey: key.objectKey, field, expectedSchemaVersion: 0 });
+    const ids = multiple ? [f.bob, f.alice] : [f.bob];
+    await repos.relations.patch({
+      ...key,
+      expectedSchemaVersion: 1,
+      expectedVersion: 0,
+      expectedValues: { [field.id]: [] },
+      set: { [field.id]: ids },
+    });
+    const read = async () =>
+      (
+        await fixture.call(
+          "get_record",
+          { recordId: key.entityId, includeMetadata: true },
+          dmTurn(fixture.dm.id),
+        )
+      ).metadata;
+    const initial = await read();
+    expect(initial?.relations).toEqual(await repos.relations.get(key));
+    expect(initial?.relations?.fields).toEqual([field]);
+    expect(initial?.extensions?.values).toEqual({});
+    await f.db.update(actors).set({ disabledAt: new Date() }).where(eq(actors.entityId, f.bob));
+    const filtered = await read();
+    expect(JSON.stringify(filtered)).not.toContain(f.bob);
+    expect(filtered?.relations).toEqual(await repos.relations.get(key));
+  });
+}
 
 test("task metadata uses one catalog snapshot and a bounded scalar value read", async () => {
   const task = await recordFixtures.task(context());
@@ -89,15 +126,26 @@ test("metadata is optional and project reads include task definitions and projec
   });
   const task = read.metadata?.objects.find((object) => object.identity.key === "task");
   expect(task).toMatchObject({ revision: 1, extensionRevision: 1 });
-  expect(task?.fields.find((field) => field.id === "title")?.operations).toContain("write");
+  expect(task?.fields.find((field) => field.id === "title")).toMatchObject({
+    operations: ["read", "write"],
+    requiredForIdentity: true,
+    canDelete: false,
+  });
   expect(task?.fields.find((field) => field.id === "status")).toMatchObject({
     protected: true,
     operations: ["read"],
+    requiredForIdentity: false,
+    canDelete: false,
   });
+  for (const id of ["priority", "dueDate", "description", field.id])
+    expect(task?.fields.find((item) => item.id === id)).toMatchObject({
+      requiredForIdentity: false,
+      canDelete: false,
+    });
   expect(JSON.stringify(read.metadata)).not.toContain('"binding"');
 });
 
-test("task metadata returns authoritative scalar values and revisions but excludes reference extensions", async () => {
+test("task metadata keeps reference definitions outside the writable scalar schema", async () => {
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);
   const task = await recordFixtures.task(context());

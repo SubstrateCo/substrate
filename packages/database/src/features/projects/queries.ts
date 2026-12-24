@@ -2,12 +2,32 @@ import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
 import { archiveFilter } from "../../core/entities/archive";
 import { objectProjection } from "../../core/objects/projection";
+import { readableJoinedEntity } from "../../core/permissions/visibility";
 import type { PermissionLevel, RepositoryContext } from "../../core/repository-context";
 import { projectObject, projectProjection } from "./object";
 import { projectHeader, projectHeaderOn } from "./record";
-import { projects } from "./schema";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { workspaceProjects } from "./schema";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { SelectedFieldsFlat } from "drizzle-orm/pg-core";
+
+export function editableProject(ctx: RepositoryContext) {
+  return and(
+    eq(projectHeader.organizationId, ctx.scope.organizationId),
+    eq(projectHeader.entityType, "project"),
+    isNull(projectHeader.archivedAt),
+    readableJoinedEntity(ctx.scope, projectHeader, projectHeader, "edit", ["project"]),
+  );
+}
+
+export function taskDestinations(ctx: RepositoryContext) {
+  const projects = workspaceProjects(ctx.scope.organizationId);
+  return ctx.db
+    .select({ entityId: projects.entityId, name: projectHeader.title })
+    .from(projects)
+    .innerJoin(projectHeader, projectHeaderOn(projects))
+    .where(and(eq(projects.organizationId, ctx.scope.organizationId), editableProject(ctx)))
+    .orderBy(asc(projectHeader.title), asc(projects.entityId));
+}
 
 export async function queryProjects(
   ctx: RepositoryContext,
@@ -27,6 +47,7 @@ export async function queryProjectSummaries(
   page: { offset?: number; limit?: number } = {},
   archived: RecordArchiveState = "active",
 ) {
+  const projects = workspaceProjects(ctx.scope.organizationId);
   const rows = await projectRows(
     ctx,
     {
@@ -46,6 +67,7 @@ async function projectRows<T extends SelectedFieldsFlat>(
   page: { offset?: number; limit?: number },
   archived: RecordArchiveState,
 ) {
+  const projects = workspaceProjects(ctx.scope.organizationId);
   const level =
     archived === "active"
       ? sql<PermissionLevel | null>`null::permission_level`
@@ -53,7 +75,7 @@ async function projectRows<T extends SelectedFieldsFlat>(
   const query = ctx.db
     .select({ project: fields, level })
     .from(projects)
-    .innerJoin(projectHeader, projectHeaderOn)
+    .innerJoin(projectHeader, projectHeaderOn(projects))
     .where(
       and(
         eq(projects.organizationId, ctx.scope.organizationId),

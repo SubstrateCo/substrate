@@ -27,7 +27,10 @@ describe("task configuration draft", () => {
       { fieldId: otherId, defaultValue: "unchanged" },
     ];
 
-    const next = changeTaskFieldType(configuration, fieldId, "number");
+    const next = changeTaskFieldType(configuration, {
+      ...configuration.fields[0]!,
+      type: "number",
+    });
 
     expect(next.fields[0]!.type).toBe("text");
     expect(next.catalog.variants[0]!.fields).toEqual([
@@ -43,7 +46,10 @@ describe("task configuration draft", () => {
     configuration.fields = [{ id: fieldId, name: "Estimate", type: "text" }];
     configuration.catalog.variants[0]!.fields = [{ fieldId, required: true }];
     configuration.catalog.variants[0]!.name = "Concurrent rename";
-    const next = changeTaskFieldType(configuration, fieldId, "number");
+    const next = changeTaskFieldType(configuration, {
+      ...configuration.fields[0]!,
+      type: "number",
+    });
     expect(next.fields[0]!.type).toBe("number");
     expect(next.catalog.variants[0]!.fields).toEqual([{ fieldId, required: true }]);
     expect(next.catalog.variants[0]!.name).toBe("Concurrent rename");

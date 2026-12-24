@@ -1,14 +1,14 @@
 import { companyKnowledge, type CompanyKnowledge } from "@substrate/contracts/contacts/input";
 import { recordHint } from "@substrate/contracts/realtime";
 
-import { companies } from "../../core/contacts/companies.schema";
-import { contactInteractions } from "../../core/contacts/interactions/interactions.schema";
 import { companyObject } from "../../core/contacts/objects";
+import { workspaceContacts } from "../../core/contacts/workspace";
 import { requireUnarchived } from "../../core/entities/archive";
 import { entities } from "../../core/entities/schema";
 import { relatedLink } from "../../core/links/repository";
 import { entityLinks } from "../../core/links/schema";
 import { prepareObjectPatch } from "../../core/objects";
+import { fieldActive, requireActiveFields } from "../../core/objects/availability";
 import { objectChanges } from "../../core/objects/events";
 import type { RepositoryContext } from "../../core/repository-context";
 import { ConflictError, ValidationError } from "../../errors";
@@ -27,8 +27,10 @@ export async function maintainCompanyKnowledge(
 ) {
   const value = companyKnowledge.parse(input);
   return context.transaction(async (ctx) => {
+    const { companies, contactInteractions } = workspaceContacts(ctx.scope.organizationId);
     const access = await ctx.requireAccess(entityId, "edit", { type: "company" });
     requireUnarchived(access.entity);
+    await requireActiveFields(ctx, "company", { summary: value.expectedSummary });
     const company = await readAuthorizedCompany(ctx, access);
     if (company.summary !== value.expectedSummary)
       throw new ConflictError("Company summary changed. Read it again and preserve the edits.");
@@ -131,6 +133,7 @@ export async function maintainCompanyKnowledge(
           eq(companies.organizationId, ctx.scope.organizationId),
           eq(companies.entityId, entityId),
           eq(companies.summary, value.expectedSummary),
+          fieldActive(ctx.scope.organizationId, "company", "summary"),
           ...evidence.map((source) =>
             exists(
               ctx.db
@@ -165,7 +168,7 @@ export async function maintainCompanyKnowledge(
           ),
         ),
       )
-      .returning();
+      .returning({ summary: companies.summary });
     if (!written)
       throw new ConflictError("Company summary or linked evidence changed. Read it again.");
     await ctx.updateHeader(entityId, {});
@@ -185,6 +188,6 @@ export async function maintainCompanyKnowledge(
     ctx.effects.hint(
       recordHint(ctx.scope.organizationId, access.entity, ["detail", "activity", "related"]),
     );
-    return { ...written, name: company.name, archivedAt: company.archivedAt };
+    return { ...company, ...written };
   });
 }

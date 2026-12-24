@@ -1,5 +1,5 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
-import { columnDefinition } from "@substrate/contracts/tables/input";
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 
 import { RepositoryContext } from "../../../core/repository-context";
 import { executionFixture } from "../../../testing/agent-work/execution";

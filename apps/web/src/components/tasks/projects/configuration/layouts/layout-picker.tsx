@@ -1,10 +1,12 @@
 import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 import type { TaskLayout } from "@substrate/contracts/tasks/layouts";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 
+import { UnavailableTaskFields } from "../unavailable-fields";
 import { nativeLayoutItems, placeLayoutItem } from "./layout-editing";
 import { OptionSelect } from "@/components/forms/option-select";
+import { fieldTypeLabel } from "@/components/objects/field-types";
 import { orderedTaskFields } from "@/components/tasks/configured/field-order";
 import {
   changeLayoutPlacement,
@@ -36,6 +38,8 @@ export function AddLayoutBlock({
   onSelect: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const unavailable = useContext(UnavailableTaskFields);
+  const fields = configuration.fields.filter((field) => !unavailable.has(field.id));
   const [destination, setDestination] = useState(sectionId);
   const target =
     layout.sections.find((section) => section.id === destination) ??
@@ -111,27 +115,33 @@ export function AddLayoutBlock({
           <CommandList>
             <CommandEmpty>No matching blocks.</CommandEmpty>
             <CommandGroup heading="Task blocks">
-              {nativeLayoutItems.map((item) => (
-                <CommandItem
-                  key={item.id}
-                  value={item.name}
-                  disabled={placed.has(item.id)}
-                  onSelect={() =>
-                    add(item.id, ["description", "discussion", "context"].includes(item.id))
-                  }
-                >
-                  {placed.has(item.id) ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}
-                  {item.name}
-                  {placed.has(item.id) && <span className="sr-only">Placed</span>}
-                </CommandItem>
-              ))}
+              {nativeLayoutItems
+                .filter((item) => !unavailable.has(item.id))
+                .map((item) => (
+                  <CommandItem
+                    key={item.id}
+                    value={item.name}
+                    disabled={placed.has(item.id)}
+                    onSelect={() =>
+                      add(item.id, ["description", "discussion", "context"].includes(item.id))
+                    }
+                  >
+                    {placed.has(item.id) ? (
+                      <Check aria-hidden="true" />
+                    ) : (
+                      <Plus aria-hidden="true" />
+                    )}
+                    {item.name}
+                    {placed.has(item.id) && <span className="sr-only">Placed</span>}
+                  </CommandItem>
+                ))}
             </CommandGroup>
-            {configuration.fields.length > 0 && (
+            {fields.length > 0 && (
               <CommandGroup heading="Custom fields">
-                {orderedTaskFields(configuration.fields).map((field) => (
+                {orderedTaskFields(fields).map((field) => (
                   <CommandItem
                     key={field.id}
-                    value={`${field.name} ${field.type}`}
+                    value={`${field.name} ${fieldTypeLabel(field)}`}
                     disabled={placed.has(field.id)}
                     onSelect={() => add(field.id, field.type === "text")}
                   >
@@ -141,7 +151,7 @@ export function AddLayoutBlock({
                       <Plus aria-hidden="true" />
                     )}
                     <span className="flex-1">{field.name}</span>
-                    <span className="text-xs text-muted-foreground">{field.type}</span>
+                    <span className="text-xs text-muted-foreground">{fieldTypeLabel(field)}</span>
                   </CommandItem>
                 ))}
               </CommandGroup>

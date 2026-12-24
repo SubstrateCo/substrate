@@ -1,6 +1,7 @@
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
+import { relationValuesOptions } from "../objects/relation-values";
 import { invalidateTasksWrite, taskUpdateOptions } from "./mutations";
 import { expect, test } from "bun:test";
 
@@ -11,6 +12,14 @@ test("configured task writes refresh server-derived selection and scalar version
   const client = new QueryClient();
   const inspector = queryKeys.taskInspector("org", "project", "task");
   const ownRead = queryKeys.projectTask("org", "project", "task");
+  const relations = relationValuesOptions({
+    organizationId: "org",
+    userId: "user",
+    objectKey: "task",
+    entityId: "task",
+  }).queryKey;
+  const projection = { version: 1, schemaVersion: 3, fields: [], values: {} };
+  client.setQueryData(relations, projection);
   for (const key of [projectKey, inspector, ownRead])
     client.setQueryData(key, { tasks: [{ entityId: "task" }], links: [] });
   try {
@@ -27,7 +36,7 @@ test("configured task writes refresh server-derived selection and scalar version
       "task",
       true,
     );
-    for (const key of [projectKey, inspector, ownRead])
+    for (const key of [projectKey, inspector, ownRead, relations])
       expect(client.getQueryState(key)?.isInvalidated).toBe(true);
   } finally {
     client.clear();
@@ -65,6 +74,8 @@ test("changing project task labels invalidates its activity without refreshing u
   const activity = queryKeys.activity("org", "project");
   const otherActivity = queryKeys.activity("org", "other");
   const related = queryKeys.related("org", "project");
+  const detail = { project: { name: "Current", description: "Preserve" }, tasks: [], links: [] };
+  client.setQueryData(projectKey, detail);
   for (const key of [activity, otherActivity, related]) client.setQueryData(key, []);
   try {
     await invalidateTasksWrite(
@@ -73,13 +84,13 @@ test("changing project task labels invalidates its activity without refreshing u
         action: "updateProject",
         organizationId: "org",
         projectEntityId: "project",
-        name: "Project",
-        description: "",
         taskLabelChanges: { remove: ["label"] },
       },
       "project",
       false,
     );
+    expect(client.getQueryData(projectKey)).toEqual(detail);
+    expect(client.getQueryState(projectKey)?.isInvalidated).toBe(true);
     expect(client.getQueryState(activity)?.isInvalidated).toBe(true);
     expect(client.getQueryState(otherActivity)?.isInvalidated).toBe(false);
     expect(client.getQueryState(related)?.isInvalidated).toBe(false);

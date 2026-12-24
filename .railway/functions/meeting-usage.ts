@@ -514,7 +514,9 @@ export async function runMeetingUsage(
 }
 
 export function meetingUsageConfig(env: Record<string, string | undefined>) {
-  const databaseURL = env.DATABASE_URL;
+  for (const key of ["DATABASE_URL", "MIGRATION_DATABASE_URL", "RUNTIME_DATABASE_URL"])
+    if (env[key]) throw new Error(`Remove ${key} from meeting analytics.`);
+  const databaseURL = env.MEETING_ANALYTICS_DATABASE_URL;
   const accountId = env.CLOUDFLARE_ACCOUNT_ID;
   const apiToken = env.CLOUDFLARE_ANALYTICS_API_TOKEN;
   const posthogApiKey = env.POSTHOG_API_KEY?.trim();
@@ -523,7 +525,12 @@ export function meetingUsageConfig(env: Record<string, string | undefined>) {
   const missingAnalytics = !accountId || !apiToken || !posthogApiKey;
   if (missingSource || missingAnalytics)
     throw new Error(
-      "Set DATABASE_URL, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_ANALYTICS_API_TOKEN, CLOUDFLARE_SFU_APP_ID and POSTHOG_API_KEY on the function.",
+      "Set MEETING_ANALYTICS_DATABASE_URL, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_ANALYTICS_API_TOKEN, CLOUDFLARE_SFU_APP_ID and POSTHOG_API_KEY on the function.",
+    );
+  const url = URL.parse(databaseURL);
+  if (!url?.username || !url.hostname || !["postgres:", "postgresql:"].includes(url.protocol))
+    throw new Error(
+      "MEETING_ANALYTICS_DATABASE_URL: Set a PostgreSQL URL with the analytics role.",
     );
   return {
     databaseURL,
@@ -537,11 +544,71 @@ export function meetingUsageConfig(env: Record<string, string | undefined>) {
   };
 }
 
+// Check once per cron run, before claiming work. Table grants would also expose future columns.
+export async function assertMeetingAnalyticsRole(sql: SQL) {
+  const [role] = await sql`
+    WITH required(rel, action, columns) AS (VALUES
+      ('public.organization'::regclass, 'SELECT', ARRAY['id']),
+      ('public.meeting_usage_sessions'::regclass, 'SELECT',
+        ARRAY['session_id','organization_id','app_id','created_at','ended_at']),
+      ('public.meeting_usage_sessions'::regclass, 'DELETE', ARRAY['']),
+      ('public.meeting_usage_sources'::regclass, 'SELECT',
+        ARRAY['account_id','app_id','turn_key_id','next_day','lease_id','lease_until']),
+      ('public.meeting_usage_sources'::regclass, 'INSERT',
+        ARRAY['account_id','app_id','turn_key_id','next_day']),
+      ('public.meeting_usage_sources'::regclass, 'UPDATE', ARRAY['next_day','lease_id','lease_until'])
+    ), expected AS (
+      SELECT rel, action, unnest(columns) AS col FROM required
+    ), schemas AS (
+      SELECT oid, nspname FROM pg_catalog.pg_namespace
+      WHERE nspname !~ '^pg_' AND nspname <> 'information_schema'
+    ), privileges AS (
+      SELECT c.oid AS rel, '' AS col, c.relacl AS acl FROM pg_catalog.pg_class c
+      JOIN schemas s ON s.oid = c.relnamespace WHERE c.relacl IS NOT NULL
+      UNION ALL
+      SELECT c.oid, a.attname::text, a.attacl FROM pg_catalog.pg_attribute a
+      JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+      JOIN schemas s ON s.oid = c.relnamespace WHERE a.attacl IS NOT NULL
+    ), actual AS (
+      SELECT rel, col, x.privilege_type AS action, x.grantee, x.is_grantable
+      FROM privileges CROSS JOIN LATERAL aclexplode(acl) x
+      WHERE x.grantee IN (0, current_user::regrole)
+    )
+    SELECT 1 FROM pg_catalog.pg_roles r
+    WHERE r.rolname = current_user AND current_user = session_user AND r.rolcanlogin
+      AND NOT (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)
+      AND NOT EXISTS (SELECT FROM pg_catalog.pg_auth_members m WHERE r.oid IN (m.member, m.roleid))
+      AND NOT EXISTS (SELECT FROM pg_catalog.pg_shdepend d
+        WHERE d.refclassid = 'pg_authid'::regclass AND d.refobjid = r.oid AND d.deptype = 'o')
+      AND NOT has_function_privilege('public.workspace_runtime_role()', 'EXECUTE')
+      AND has_database_privilege(current_database(), 'CONNECT')
+      AND NOT has_database_privilege(current_database(), 'CREATE, CONNECT WITH GRANT OPTION')
+      AND has_schema_privilege('public', 'USAGE')
+      AND NOT EXISTS (SELECT FROM schemas s WHERE has_schema_privilege(s.oid, 'CREATE')
+        OR (s.nspname <> 'public' AND has_schema_privilege(s.oid, 'USAGE'))
+        OR has_schema_privilege(s.oid, 'USAGE WITH GRANT OPTION'))
+      AND NOT EXISTS (SELECT FROM pg_catalog.pg_proc p JOIN schemas s ON s.oid = p.pronamespace
+        WHERE p.prosecdef AND has_function_privilege(p.oid, 'EXECUTE'))
+      -- Statistics functions can be called directly even when both views are restricted.
+      AND NOT EXISTS (
+        SELECT FROM pg_catalog.pg_extension e JOIN pg_catalog.pg_depend d
+          ON d.refclassid = 'pg_extension'::regclass AND d.refobjid = e.oid
+        WHERE e.extname = 'pg_stat_statements' AND d.deptype = 'e'
+          AND d.classid = 'pg_proc'::regclass AND has_function_privilege(d.objid, 'EXECUTE')
+      )
+      AND NOT EXISTS (
+        SELECT FROM expected e FULL JOIN actual a USING (rel, col, action)
+        WHERE e.rel IS NULL OR a.rel IS NULL OR a.grantee = 0 OR a.is_grantable
+      )`;
+  if (!role) throw new Error("Unsafe meeting analytics role.");
+}
+
 if (import.meta.main) {
   let sql: SQL | undefined;
   try {
     const config = meetingUsageConfig(process.env);
     sql = new SQL(config.databaseURL, { max: 1, connectionTimeout: 15 });
+    await assertMeetingAnalyticsRole(sql);
     await runMeetingUsage(
       config.source,
       createMeetingUsageStore(sql),

@@ -6,15 +6,18 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
+import { useTaskFields } from "../../use-task-fields";
 import { TaskFields } from "./task-fields";
 import { TaskLayouts } from "./task-layouts";
 import { TaskTypes } from "./task-types";
 import { TaskWorkflows } from "./task-workflows";
+import { UnavailableTaskFields, unavailableTaskFields } from "./unavailable-fields";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { PageBody } from "@/components/layout/page-layout";
 import { SettingsFooter } from "@/components/layout/settings";
+import { ProjectFieldSettings } from "@/components/objects/field-settings";
 import { Button } from "@/components/ui/button";
 import { resourceState } from "@/lib/resource-state";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
@@ -37,7 +40,9 @@ export function TaskConfiguration({
   const query = useTaskConfiguration(organizationId, projectEntityId);
   const organization = useQuery(currentOrganizationQueryOptions(organizationId));
   const canManageFields =
-    !organization.error && organizationSettingsAccess(organization.data?.role).allowed;
+    !organization.error &&
+    organization.data?.id === organizationId &&
+    organizationSettingsAccess(organization.data.role).allowed;
   return (
     <ResourceBoundary
       state={resourceState(query)}
@@ -50,7 +55,7 @@ export function TaskConfiguration({
           organizationId={organizationId}
           projectEntityId={projectEntityId}
           section={section}
-          canManageFields={canManageFields}
+          canManageFields={canManageFields && !query.error}
           onRefresh={() => void query.refetch()}
         />
       )}
@@ -74,12 +79,31 @@ function ConfigurationEditor({
   onRefresh: () => void;
 }) {
   const [draft, setDraft] = useState<ProjectTaskConfiguration | null>(null);
+  const { display, read, fields } = useTaskFields(projectEntityId);
+  const unavailable = unavailableTaskFields(latest, display, read);
   const save = usePublishTaskConfiguration(organizationId, projectEntityId);
   const value = { ...(draft ?? latest), canEdit: latest.canEdit };
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(latest);
-  const conflict = dirty && value.revision !== latest.revision;
+  const schemaChanged =
+    fields.status === "ready" && value.extensionSchemaVersion !== fields.data.schemaVersion;
+  // A target can disappear without a revision change on this project.
+  let staleLookup = false;
+  for (const field of draft?.fields ?? []) {
+    if (field.type !== "lookup") continue;
+    if (
+      latest.lookupTargets?.some(
+        (source) =>
+          source.referenceFieldId === field.referenceFieldId &&
+          source.fields.some((target) => target.id === field.targetFieldId),
+      )
+    )
+      continue;
+    staleLookup = true;
+    unavailable.add(field.id);
+  }
+  const conflict = dirty && (value.revision !== latest.revision || schemaChanged || staleLookup);
   const onChange = (next: ProjectTaskConfiguration) => {
-    if (save.isPending || !latest.canEdit) return;
+    if (save.isPending || !latest.canEdit || fields.status !== "ready") return;
     save.reset();
     setDraft(next);
   };
@@ -89,16 +113,16 @@ function ConfigurationEditor({
   };
   const publish = () => {
     const blocked = save.isPending || conflict || !latest.canEdit;
-    if (!dirty || blocked) return;
-    const {
-      canEdit: _canEdit,
-      revision,
-      catalogRevision: _catalogRevision,
-      extensionSchemaVersion: _extensionSchemaVersion,
-      ...configuration
-    } = value;
+    if (!dirty || blocked || fields.status !== "ready") return;
     save.mutate(
-      { ...configuration, expectedRevision: revision },
+      {
+        expectedRevision: value.revision,
+        catalog: value.catalog,
+        fields: value.fields,
+        layouts: value.layouts,
+        layoutByVariant: value.layoutByVariant,
+        positions: value.positions,
+      },
       {
         onSuccess: () => setDraft(null),
         onError: (error) => {
@@ -112,11 +136,20 @@ function ConfigurationEditor({
     error = (
       <span>
         Configuration changed elsewhere. Your draft is still here.{" "}
-        <Button variant="link" size="sm" onClick={discard}>
+        <Button
+          variant="link"
+          size="sm"
+          onClick={() => {
+            discard();
+            onRefresh();
+          }}
+        >
           Load latest and discard draft
         </Button>
       </span>
     );
+  } else if (fields.status !== "ready" && fields.status !== "loading") {
+    error = "Task fields are unavailable. Changes cannot be published.";
   } else if (save.error) {
     error = actionErrorMessage(save.error, "Couldn’t save task configuration. Try again.");
   }
@@ -142,7 +175,7 @@ function ConfigurationEditor({
           <div className="border-t bg-background p-4">
             {latest.canEdit ? (
               <SettingsFooter
-                dirty={dirty && !conflict}
+                dirty={dirty && !conflict && fields.status === "ready"}
                 pending={save.isPending}
                 error={error}
                 onSave={publish}
@@ -156,23 +189,35 @@ function ConfigurationEditor({
           </div>
         }
       >
-        <fieldset disabled={save.isPending} className="min-w-0 flex-1 space-y-6 p-4 sm:p-6">
-          {section === "types" && (
-            <fieldset disabled={!latest.canEdit} className="min-w-0">
-              <TaskTypes value={value} onChange={onChange} />
-            </fieldset>
-          )}
-          {section === "workflows" && <TaskWorkflows value={value} onChange={onChange} />}
-          {section === "fields" && (
-            <TaskFields
-              value={value}
-              savedValue={latest}
-              onChange={onChange}
-              canManageFields={canManageFields}
-            />
-          )}
-          {section === "layouts" && <TaskLayouts value={value} onChange={onChange} />}
-        </fieldset>
+        <UnavailableTaskFields value={unavailable}>
+          <fieldset
+            disabled={save.isPending || fields.status !== "ready"}
+            className="min-w-0 flex-1 space-y-6 p-4 sm:p-6"
+          >
+            {section === "types" && (
+              <fieldset disabled={!latest.canEdit} className="min-w-0">
+                <TaskTypes value={value} onChange={onChange} />
+              </fieldset>
+            )}
+            {section === "workflows" && <TaskWorkflows value={value} onChange={onChange} />}
+            {section === "fields" && (
+              <TaskFields
+                value={value}
+                savedValue={latest}
+                onChange={onChange}
+                canManageFields={canManageFields}
+              />
+            )}
+            {section === "fields" && canManageFields && latest.canEdit && (
+              <ProjectFieldSettings
+                projectEntityId={projectEntityId}
+                dirty={dirty}
+                disabled={save.isPending || fields.status !== "ready"}
+              />
+            )}
+            {section === "layouts" && <TaskLayouts value={value} onChange={onChange} />}
+          </fieldset>
+        </UnavailableTaskFields>
       </PageBody>
     </>
   );

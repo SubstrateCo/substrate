@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { AppsContext } from "./organization-apps-context";
+import { TaskPreviewProvider } from "@/components/tasks/task-preview-provider";
 import { organizationAppsOptions } from "@/queries/organizations/apps/apps";
 import { clearAppData } from "@/queries/organizations/apps/cache";
 import { FlagsContext, useWorkspaceFlags } from "@/queries/organizations/feature-flags";
@@ -50,7 +51,15 @@ export function OrganizationAppsProvider({
         retry: () => void settings.refetch(),
       }}
     >
-      <FlagsContext.Provider value={flags ?? {}}>{children}</FlagsContext.Provider>
+      <FlagsContext.Provider value={flags ?? {}}>
+        <TaskPreviewProvider
+          organizationId={organizationId ?? ""}
+          userId={userId}
+          enabled={!!organizationId && enabled("tasks")}
+        >
+          {children}
+        </TaskPreviewProvider>
+      </FlagsContext.Provider>
     </AppsContext.Provider>
   );
 }

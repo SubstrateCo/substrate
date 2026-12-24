@@ -1,12 +1,17 @@
+import type { ProjectAudience } from "@substrate/contracts/tasks/project-access";
+
+import { fieldActive } from "../../core/objects/availability";
 import { defineObject } from "../../core/objects/definition";
 import { objectProjection } from "../../core/objects/projection";
 import { fieldCodec, nullableCodec } from "../../core/objects/scalars";
 import { requiredText } from "../../core/validation";
 import { projectHeader } from "./record";
-import { projects } from "./schema";
+import { workspaceProjects } from "./schema";
+import { sql } from "drizzle-orm";
 import { z } from "zod";
 
 export function projectObject(organizationId: string) {
+  const projects = workspaceProjects(organizationId);
   return defineObject({
     organizationId,
     identity: { kind: "builtin", key: "project" },
@@ -68,17 +73,17 @@ export function projectObject(organizationId: string) {
 
 /** Public project fields only. Join `projectHeader` to read them. */
 export function projectProjection(organizationId: string) {
+  const projects = workspaceProjects(organizationId);
   return {
     entityId: projects.entityId,
     organizationId: projects.organizationId,
     entityType: projects.entityType,
+    audience: sql<ProjectAudience>`CASE ${projectHeader.workspaceLevel}
+      WHEN 'view' THEN 'workspace_view' WHEN 'edit' THEN 'workspace_edit' ELSE 'private' END`,
     image: projects.image,
     taskLabels: projects.taskLabels,
-    ...objectProjection(projectObject(organizationId), [
-      "name",
-      "description",
-      "archivedByActorEntityId",
-    ]),
+    description: sql<string>`case when ${fieldActive(organizationId, "project", "description")} then ${projects.description} else '' end`,
+    ...objectProjection(projectObject(organizationId), ["name", "archivedByActorEntityId"]),
     archivedAt: projectHeader.archivedAt,
   };
 }

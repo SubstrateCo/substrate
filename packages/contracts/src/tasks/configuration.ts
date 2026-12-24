@@ -1,13 +1,26 @@
+import { fieldAvailabilityObject, lookupField } from "../objects/fields.ts";
+import { lookupTargets } from "../objects/relations.ts";
 import { variantCatalog } from "../objects/variants.ts";
 import { standardTaskLayout, taskLayout } from "./layouts.ts";
 import { taskStatusLabels, taskStatusValues } from "./status.ts";
 import { z } from "zod";
 
-export const taskField = z.strictObject({
+const scalarTaskField = z.strictObject({
   id: z.uuid(),
   name: z.string().trim().min(1).max(200),
   type: z.enum(["text", "number", "boolean"]),
 });
+const reference = {
+  id: z.uuid().toLowerCase(),
+  name: z.string().trim().min(1).max(100),
+  multiple: z.boolean(),
+};
+export const taskField = z.union([
+  scalarTaskField,
+  z.strictObject({ ...reference, type: z.literal("relation"), target: fieldAvailabilityObject }),
+  z.strictObject({ ...reference, type: z.literal("people") }),
+  lookupField,
+]);
 export type TaskField = z.infer<typeof taskField>;
 
 export const projectTaskConfiguration = z.strictObject({
@@ -19,12 +32,19 @@ export const projectTaskConfiguration = z.strictObject({
   layoutByVariant: z.record(z.uuid(), z.uuid()),
   positions: z.record(z.uuid(), z.strictObject({ x: z.number(), y: z.number() })),
   fields: z.array(taskField),
+  lookupTargets: lookupTargets.optional(),
   canEdit: z.boolean(),
 });
 export type ProjectTaskConfiguration = z.infer<typeof projectTaskConfiguration>;
 
 export const publishProjectTaskConfiguration = projectTaskConfiguration
-  .omit({ canEdit: true, revision: true, catalogRevision: true, extensionSchemaVersion: true })
+  .omit({
+    canEdit: true,
+    revision: true,
+    catalogRevision: true,
+    extensionSchemaVersion: true,
+    lookupTargets: true,
+  })
   .extend({ expectedRevision: z.number().int().nonnegative() });
 export type PublishProjectTaskConfiguration = z.infer<typeof publishProjectTaskConfiguration>;
 

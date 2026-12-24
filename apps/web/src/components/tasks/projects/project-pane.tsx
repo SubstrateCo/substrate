@@ -9,6 +9,7 @@ import { archivedByName, useProjectRestore } from "../archive/archive-actions";
 import { ArchivedNotice, ArchivedTaskList } from "../archive/archived-task-list";
 import { TaskDetail, TaskSheet } from "../detail/task-detail";
 import { OpenedTaskState } from "../detail/task-record-sheet";
+import { projectName } from "../display-names";
 import { TaskCreateForm } from "../editor/task-form";
 import { ProjectLabelSettings } from "../labels/project-label-settings";
 import { TaskList } from "../list/task-list";
@@ -29,6 +30,7 @@ import { PageBody, PageContent } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
+import { RecordFieldValues } from "@/components/objects/record-field-values";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -40,6 +42,7 @@ import {
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMinWidth } from "@/hooks/media/use-media-query";
+import { useFieldAvailability } from "@/queries/objects/availability";
 import { useProject } from "@/queries/tasks/use-project";
 import { useProjectTask } from "@/queries/tasks/use-project-task";
 import { ChevronDown, Plus } from "lucide-react";
@@ -56,7 +59,8 @@ export function ProjectPane(props: ProjectPaneProps) {
 }
 
 function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) {
-  const { organizationId } = useWorkspaceScope();
+  const { userId, organizationId } = useWorkspaceScope();
+  const projectFields = useFieldAvailability({ userId, organizationId, objectKey: "project" });
   const { query: project, resource, capabilities } = useProject(organizationId, projectEntityId);
   const detail = resource.data;
   const restore = useProjectRestore(organizationId);
@@ -149,7 +153,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                         <Pressable variant="segment" focus="inset">
                           <span className="flex h-8 items-center gap-1">
                             <span className="flex min-w-0 items-baseline gap-1">
-                              <span className="truncate">{detail.project.name}</span>
+                              <span className="truncate">{projectName(detail.project)}</span>
                               {tab !== "tasks" && (
                                 <span className="shrink-0 text-sm font-normal text-muted-foreground">
                                   / {projectTabs.find((item) => item.value === tab)?.label}
@@ -209,7 +213,12 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                   <ArchivedNotice
                     kind="project"
                     archivedAt={archivedAt}
-                    archivedBy={archivedByName(detail, detail.project.archivedByActorEntityId)}
+                    archivedBy={
+                      projectFields.status === "ready" &&
+                      projectFields.supports("archivedByActorEntityId")
+                        ? archivedByName(detail, detail.project.archivedByActorEntityId)
+                        : undefined
+                    }
                     restorePending={restore.pendingId === projectEntityId}
                     onRestore={
                       capabilities.canArchive ? () => restore.restore(projectEntityId) : undefined
@@ -258,6 +267,13 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                 <div className="@container/content">
                   <ProjectForm project={detail.project} />
                 </div>
+              )}
+              {tab === "settings" && (
+                <RecordFieldValues
+                  objectKey="project"
+                  entityId={projectEntityId}
+                  canEdit={canEdit}
+                />
               )}
               {canEdit && <ProjectLabelSettings project={detail.project} />}
               {capabilities.canArchive &&

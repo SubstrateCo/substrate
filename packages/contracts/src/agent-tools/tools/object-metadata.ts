@@ -1,6 +1,13 @@
+import {
+  columnsSchema,
+  fieldDeletion,
+  fieldAvailabilityObject,
+  lookupCellValue,
+  rowValues,
+} from "../../objects/fields.ts";
+import { relationField, type RelationValues } from "../../objects/relations.ts";
 import { variantMetadata } from "../../objects/variants.ts";
 import { entityTypes } from "../../records/registry.ts";
-import { columnsSchema, rowValues } from "../../tables/input.ts";
 import { projectLabels } from "../../tasks/labels.ts";
 import { id } from "./shared.ts";
 import { z } from "zod";
@@ -37,6 +44,7 @@ const objectMetadata = z.object({
         )
         .optional(),
       protected: z.boolean(),
+      ...fieldDeletion.shape,
       reference: z
         .object({
           target: z.discriminatedUnion("type", [
@@ -51,10 +59,23 @@ const objectMetadata = z.object({
   ),
 });
 
+const metadataReference = z.object({
+  entityId: id,
+  entityType: fieldAvailabilityObject.or(z.literal("actor")),
+  title: z.string(),
+});
+const relations: z.ZodType<RelationValues> = z.object({
+  schemaVersion: z.int().nonnegative(),
+  version: z.int().nonnegative(),
+  fields: z.array(relationField),
+  values: z.record(z.uuid(), z.union([z.array(metadataReference), lookupCellValue])),
+});
+
 /** Shared definition capabilities, not record grants or additional write-tool arguments. */
 export const recordMetadata = z.object({
   objects: z.array(objectMetadata),
   variants: variantMetadata.optional(),
+  relations: relations.optional(),
   extensions: z
     .object({
       schemaVersion: z.number().int().nonnegative(),

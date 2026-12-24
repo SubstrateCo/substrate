@@ -3,9 +3,9 @@ import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import type { SQL, SQLWrapper } from "drizzle-orm";
 
-/** The record a query is about: its organization and entity ID, as values or columns. */
+/** The workspace selects the schema. The entity ID can be a value or a column. */
 export interface RecordKey {
-  organizationId: string | SQLWrapper;
+  organizationId: string;
   entityId: string | SQLWrapper;
 }
 

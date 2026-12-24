@@ -3,10 +3,13 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { session, user } from "../../core/authentication/schema";
 import { organizationBilling } from "../../core/billing/schema";
+import { workspaceSchemaName } from "../../core/objects/storage/names";
 import { organizationStorage, storageCandidates } from "../../core/storage/schema";
 import { measureDatabaseWork } from "../../measurement";
 import { setupDatabase } from "../../testing/database/database";
 import { organizationPurgeFixture } from "../../testing/organization-purge";
+import { setupPurgeRuntime } from "../../testing/purge-runtime";
+import { rejection } from "../../testing/rejection";
 import { meetingCalls, meetingEndpoints } from "../meetings/schema";
 import { messagingMessages } from "../messaging/schema";
 import { objectVariantCatalogs, objectVariantRecords } from "../objects/variants/schema";
@@ -15,6 +18,9 @@ import { expect, test } from "bun:test";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 
 const f = setupDatabase();
+const runtime = setupPurgeRuntime();
+const a = workspaceSchemaName({ organizationId: f.orgA });
+const b = workspaceSchemaName({ organizationId: f.orgB });
 /**
  * Hints may name the purged organization until the relay prunes them. Storage candidates record
  * the objects left to delete; the test checks them below.
@@ -30,8 +36,8 @@ test("purging scoped variant catalogs removes their records and keeps another wo
     [task, "task", project],
   ] as const)
     await f.db.execute(sql`INSERT INTO entities
-      (organization_id, entity_id, entity_type, access_entity_id)
-      VALUES (${f.orgA}, ${id}, ${type}, ${container})`);
+      (organization_id, entity_id, entity_type, access_entity_id, workspace_level)
+      VALUES (${f.orgA}, ${id}, ${type}, ${container}, ${type === "project" ? "edit" : null})`);
   for (const [objectKey, scopeId, entityId] of [["task", project, task]] as const) {
     await f.db.execute(sql`INSERT INTO ${objectVariantCatalogs}
       (organization_id, object_key, scope_id, catalog)
@@ -56,23 +62,25 @@ test("purging scoped variant catalogs removes their records and keeps another wo
     .select()
     .from(objectVariantCatalogs)
     .where(eq(objectVariantCatalogs.organizationId, f.orgB));
-  await purgeOrganization(f.db, f.orgA);
+  await purgeOrganization(runtime().db, f.orgA);
   expect(await f.db.select().from(objectVariantRecords)).toEqual([]);
   expect(await f.db.select().from(objectVariantCatalogs)).toEqual(kept);
 });
 
 /** Every row of every table, as JSON text, so a table added later is covered without a change. */
 async function allRows() {
-  const tables = await f.db.execute<{ name: string }>(
-    sql`SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`,
+  const tables = await f.db.execute<{ schema: string; name: string }>(
+    sql`SELECT schemaname AS schema, tablename AS name FROM pg_tables
+      WHERE schemaname = 'public' OR schemaname IN (SELECT schema_name FROM workspace_schemas)
+      ORDER BY schemaname, tablename`,
   );
   const rows = new Map<string, string[]>();
-  for (const { name } of tables)
+  for (const { schema, name } of tables)
     rows.set(
-      name,
+      schema === "public" ? name : `${schema}.${name}`,
       (
         await f.db.execute<{ row: string }>(
-          sql`SELECT row_to_json(t)::text AS row FROM ${sql.identifier(name)} t`,
+          sql`SELECT row_to_json(t)::text AS row FROM ${sql.identifier(schema)}.${sql.identifier(name)} t`,
         )
       ).map((row) => row.row),
     );
@@ -82,12 +90,14 @@ async function allRows() {
 /** The column of each table whose primary key is a single uuid. */
 async function uuidKeys() {
   const keys = await f.db.execute<{ table: string; key: string }>(sql`
-    SELECT c.relname AS table, a.attname AS key
+    SELECT CASE WHEN n.nspname = 'public' THEN c.relname::text
+      ELSE n.nspname || '.' || c.relname END AS table, a.attname AS key
     FROM pg_index i
     JOIN pg_class c ON c.oid = i.indrelid
-    JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
+    JOIN pg_namespace n ON n.oid = c.relnamespace
     JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = i.indkey[0]
-    WHERE i.indisprimary AND i.indnatts = 1 AND a.atttypid = 'uuid'::regtype`);
+    WHERE i.indisprimary AND i.indnatts = 1 AND a.atttypid = 'uuid'::regtype
+      AND (n.nspname = 'public' OR n.nspname IN (SELECT schema_name FROM workspace_schemas))`);
   return new Map(keys.map((row) => [row.table, row.key]));
 }
 
@@ -138,10 +148,11 @@ function select(rows: Map<string, string[]>, keep: (table: string, row: string) 
 /** Tables with a column that holds an organization id. */
 async function organizationTables() {
   const rows = await f.db.execute<{ table: string }>(sql`
-    SELECT DISTINCT c.table_name AS table FROM information_schema.columns c
+    SELECT DISTINCT CASE WHEN c.table_schema = 'public' THEN c.table_name::text
+      ELSE c.table_schema || '.' || c.table_name END AS table FROM information_schema.columns c
     JOIN information_schema.tables t
       ON t.table_schema = c.table_schema AND t.table_name = c.table_name
-    WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
+    WHERE c.table_schema IN ('public', ${a}) AND t.table_type = 'BASE TABLE'
       AND c.column_name LIKE '%organization\_id'
     ORDER BY 1`);
   return rows.map((row) => row.table);
@@ -158,6 +169,7 @@ async function purgeScenario() {
   const names = naming(f.orgA, ids);
   const kept = select(before, (_, row) => !names(row));
   async function expectPurged() {
+    expect(await f.db.execute(sql`SELECT FROM pg_namespace WHERE nspname = ${a}`)).toHaveLength(0);
     const after = await allRows();
     // A kept row may have named A in a column the purge cleared, such as who settled a thread,
     // so its own key does not count.
@@ -186,18 +198,64 @@ async function purgeScenario() {
   return { fixture, before, names, expectPurged };
 }
 
+test("a live organization without a binding cannot be treated as a completed retry", async () => {
+  await f.db.execute(sql`DELETE FROM public.workspace_schemas WHERE organization_id = ${f.orgA}`);
+  const error = await rejection(purgeOrganization(runtime().db, f.orgA));
+  expect(error.message).toBe("Workspace is not ready for purge: missing.");
+  expect(
+    await f.db.execute(sql`SELECT FROM public.organization WHERE id = ${f.orgA}`),
+  ).toHaveLength(1);
+});
+
+test("the fixture owner cannot bypass the restricted purge role", async () => {
+  const error = await rejection(purgeOrganization(f.db, f.orgA));
+  expect(error.message).toBe("Workspace is not ready for purge: unsafe.");
+});
+
+test.each(["missing", "unsafe"] as const)(
+  "%s runtime grants stop purge before any batch commits",
+  async (status) => {
+    await organizationPurgeFixture(f);
+    const before = await allRows();
+    // A surrounding transaction would hide committed damage from earlier batches.
+    if (status === "missing")
+      await f.db.execute(sql`REVOKE SELECT ON ${sql.identifier(a)}.tasks FROM ${runtime().role}`);
+    else
+      await f.db.execute(sql`GRANT EXECUTE ON FUNCTION public.workspace_runtime_role() TO PUBLIC`);
+    try {
+      const error = await rejection(purgeOrganization(runtime().db, f.orgA, { batchSize: 2 }));
+      expect(error.message).toBe(`Workspace is not ready for purge: ${status}.`);
+      const after = await allRows();
+      const changed = [...before].flatMap(([table, rows]) =>
+        Bun.deepEquals(rows.sort(), after.get(table)?.sort()) ? [] : [table],
+      );
+      expect(changed).toEqual([]);
+    } finally {
+      await f.db.execute(
+        sql`REVOKE EXECUTE ON FUNCTION public.workspace_runtime_role() FROM PUBLIC`,
+      );
+    }
+  },
+);
+
 test("purging an organization removes every row that names it and keeps the other organization's data", async () => {
   const { fixture, before, names, expectPurged } = await purgeScenario();
   // The fixture fills every table that holds organization data, so a new table must join it.
   const reached = select(before, (_, row) => names(row));
   expect((await organizationTables()).filter((table) => !(table in reached))).toEqual([]);
+  for (const table of ["projects", "tasks"]) {
+    expect(reached[`${a}.${table}`]?.length).toBeGreaterThan(0);
+    expect(before.get(`${b}.${table}`)?.length).toBeGreaterThan(0);
+  }
 
-  const { result, statements } = await measureDatabaseWork(() => purgeOrganization(f.db, f.orgA));
-  // The 53 statements that end three live calls, then one statement per batch: every batch here
+  const { result, statements } = await measureDatabaseWork(() =>
+    purgeOrganization(runtime().db, f.orgA),
+  );
+  // The 55 statements that verify readiness and end three live calls, then one per batch: every batch here
   // is short, so each bounded delete takes one statement. The external connection adds eleven:
   // its transaction, one batch read, seven cleanup statements and its connection delete.
   // One additional batch clears direct reply targets before deleting messages.
-  expect(statements).toBeLessThanOrEqual(100);
+  expect(statements).toBeLessThanOrEqual(105);
   const hints = result.committed.flatMap((committed) => committed.hints);
   expect(hints).toContainEqual({
     audience: realtimeKeys.organization(f.orgA),
@@ -287,12 +345,12 @@ test("purging an organization removes every row that names it and keeps the othe
 test("ending the meetings first returns the media the purge will delete", async () => {
   const { fixture } = await purgeScenario();
   const { result: ended, statements } = await measureDatabaseWork(() =>
-    endOrganizationMeetings(f.db, f.orgA),
+    endOrganizationMeetings(runtime().db, f.orgA),
   );
-  // Three live calls: each is claimed and reconciled through the meeting repository's writes.
-  expect(statements).toBeLessThanOrEqual(53);
-  expect(ended.result.providerSessionIds.sort()).toEqual(fixture.providerSessionIds.sort());
-  expect(ended.result.turnUsernames.sort()).toEqual(fixture.turnUsernames.sort());
+  // One readiness transaction, then three live calls claimed and reconciled.
+  expect(statements).toBeLessThanOrEqual(55);
+  expect(ended?.result.providerSessionIds.sort()).toEqual(fixture.providerSessionIds.sort());
+  expect(ended?.result.turnUsernames.sort()).toEqual(fixture.turnUsernames.sort());
   // Every call A hosts or holds has ended, and none of A's people is still in a call.
   expect(
     await f.db
@@ -320,7 +378,7 @@ test.each(purgeSteps.slice(1).map((_, index) => index + 1))(
   async (completed) => {
     const { expectPurged } = await purgeScenario();
     const run = {
-      db: f.db,
+      db: runtime().db,
       organizationId: f.orgA,
       // Small batches make every bounded delete take several rounds.
       batchSize: 2,
@@ -332,7 +390,7 @@ test.each(purgeSteps.slice(1).map((_, index) => index + 1))(
     };
     for (const step of purgeSteps.slice(0, completed)) await step(run);
 
-    await purgeOrganization(f.db, f.orgA, { batchSize: 2 });
+    await purgeOrganization(runtime().db, f.orgA, { batchSize: 2 });
 
     await expectPurged();
   },
@@ -340,8 +398,9 @@ test.each(purgeSteps.slice(1).map((_, index) => index + 1))(
 
 test("purging an organization again finds nothing left to do", async () => {
   const { expectPurged } = await purgeScenario();
-  await purgeOrganization(f.db, f.orgA);
-  const again = await purgeOrganization(f.db, f.orgA);
+  await purgeOrganization(runtime().db, f.orgA);
+  const again = await purgeOrganization(runtime().db, f.orgA);
+  expect(again.committed).toEqual([]);
   expect(again.media).toEqual({ providerSessionIds: [], turnUsernames: [] });
   // Only the logo key is derived from the id alone; no row is left to name another object.
   expect(again.objects.keys).toEqual([pictureObjectKey("organization-logo", f.orgA)]);

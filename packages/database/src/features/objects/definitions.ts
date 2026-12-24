@@ -7,6 +7,7 @@ import {
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
 import { loadExtensionSchemas } from "./extensions/catalog";
+import { visibleLookupSchema } from "./extensions/lookup-definitions";
 import { scopedExtensionSchema } from "./extensions/scope";
 import { nativeObjectDefinition } from "./native";
 import type { VariantScope } from "./variants/catalog";
@@ -26,24 +27,29 @@ export async function resolveNativeDefinitions(
     definitions.some((definition) => definition.identity.key === key),
   );
   const schemas = await loadExtensionSchemas(ctx, keys, variantScope);
-  return definitions.map((native) => {
-    const key = native.identity.key;
-    const loaded = schemas.get(key);
-    const schema = loaded
-      ? scopedExtensionSchema(
-          loaded,
-          variantScope?.objectKey === "task" ? variantScope.scopeId : undefined,
-        )
-      : undefined;
-    return {
-      definition: schema ? mergeObjectExtensions(native, schema) : native,
-      name: key,
-      revision: native.revision,
-      extensionRevision: schema?.revision ?? 0,
-      extensionSchema: schema,
-      variantsConfigured: schema?.variantsConfigured ?? false,
-    };
-  });
+  return Promise.all(
+    definitions.map(async (native) => {
+      const key = native.identity.key;
+      const loaded = schemas.get(key);
+      const schema = loaded
+        ? await visibleLookupSchema(
+            ctx,
+            scopedExtensionSchema(
+              loaded,
+              variantScope?.objectKey === "task" ? variantScope.scopeId : undefined,
+            ),
+          )
+        : undefined;
+      return {
+        definition: schema ? mergeObjectExtensions(native, schema) : native,
+        name: key,
+        revision: native.revision,
+        extensionRevision: schema?.revision ?? 0,
+        extensionSchema: schema,
+        variantsConfigured: schema?.variantsConfigured ?? false,
+      };
+    }),
+  );
 }
 
 /** Server-only definition with trusted codecs and bindings; discovery separately redacts targets. */

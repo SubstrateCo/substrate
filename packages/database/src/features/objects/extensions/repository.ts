@@ -1,4 +1,4 @@
-import type { RowValues, RowCells } from "@substrate/contracts/tables/input";
+import { isScalarField, type RowValues, type RowCells } from "@substrate/contracts/objects/fields";
 
 import { requireOpenAccess } from "../../../core/entities/archive";
 import { entities } from "../../../core/entities/schema";
@@ -14,34 +14,34 @@ import {
 import {
   objectExtensionReferences,
   objectExtensionSchemas,
-  objectExtensionValues,
 } from "../../../core/objects/extensions/schema";
 import { compileObjectQuery } from "../../../core/objects/query";
 import { entityCursor, pageSize, type RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
 import { nativeTaskSelection } from "../../tasks/configuration";
-import { tasks } from "../../tasks/tasks.schema";
-import { prepareVariant } from "../variants/records";
+import { hintExtensionChanges, prepareVariant } from "../variants/records";
 import { claimExtensionSchema, readExtensionSchema } from "./catalog";
+import { resolveLookupValues } from "./lookups";
+import { inScopeExtensionReference } from "./record-adapters";
 import {
   readExtensionReferences,
   storedExtensionReferences,
-  writeExtensionReferences,
+  prepareReferenceWrite,
 } from "./references";
+import { referencePatch } from "./relation-fields";
 import { scopedExtensionSchema } from "./scope";
+import {
+  extensionSource,
+  requireExtensionSource,
+  saveExtensionValues,
+  storedExtensionValues,
+} from "./values";
 import { and, asc, eq, gt, isNull, or, sql, type SQL } from "drizzle-orm";
-
-const valueScope = (ctx: RepositoryContext, key: ExtensionObjectKey, entityId: string) =>
-  and(
-    eq(objectExtensionValues.organizationId, ctx.scope.organizationId),
-    eq(objectExtensionValues.objectKey, key),
-    eq(objectExtensionValues.entityId, entityId),
-  );
 
 function projection(ctx: RepositoryContext, schema: ExtensionSchema, fieldIds?: string[]) {
   const definition = extensionDefinition(ctx.scope.organizationId, schema);
-  const ids = fieldIds ?? schema.fields.map(({ definition: field }) => field.id);
+  const ids = fieldIds ?? Object.keys(definition.fields);
   if (new Set(ids).size !== ids.length)
     throw new ValidationError("Select each extension field once.");
   for (const id of ids) objectField(definition, id, "read");
@@ -57,14 +57,11 @@ async function hydrate(
   const referenceIds = schema.fields
     .filter(({ definition }) => definition.type === "record" && ids.includes(definition.id))
     .map(({ definition }) => definition.id);
-  const references = await readExtensionReferences(
-    ctx,
-    schema,
-    records.map((record) => record.entityId),
-    referenceIds,
-  );
+  const entityIds = records.map((record) => record.entityId);
+  const references = await readExtensionReferences(ctx, schema, entityIds, referenceIds);
+  const lookups = await resolveLookupValues(ctx, schema, entityIds, ids);
   return records.map((record) => {
-    const values: RowCells = {};
+    const values: RowCells = { ...lookups.get(record.entityId) };
     for (const id of ids) {
       if (referenceIds.includes(id)) {
         const cell = references.get(record.entityId)?.[id];
@@ -91,10 +88,7 @@ export async function readObjectExtensions(
     access.entity.accessEntityId,
   );
   const { ids } = projection(ctx, schema, input.fieldIds);
-  const [row] = await ctx.db
-    .select()
-    .from(objectExtensionValues)
-    .where(valueScope(ctx, input.objectKey, input.entityId));
+  const row = await storedExtensionValues(ctx, schema, input.entityId, ids);
   const [record] = await hydrate(
     ctx,
     schema,
@@ -113,20 +107,14 @@ export async function readScalarObjectExtensions(
   if (schema.organizationId !== ctx.scope.organizationId) throw new AccessDeniedError();
   const access = await ctx.requireAccess(entityId, "view", { type: schema.objectKey });
   const ids = scopedExtensionSchema(schema, access.entity.accessEntityId)
-    .fields.filter(({ definition }) => definition.type !== "record" && definition.type !== "actor")
+    .fields.filter(({ definition }) => isScalarField(definition))
     .map(({ definition }) => definition.id);
+  const source = extensionSource(schema, ids);
   const [row] = await ctx.db
     .select({
       schemaVersion: sql<number>`coalesce(${objectExtensionSchemas.revision}, 0)`,
-      version: objectExtensionValues.version,
-      values: sql<RowValues>`coalesce((
-        SELECT jsonb_object_agg(cell.key, cell.value)
-        FROM jsonb_each(${objectExtensionValues.values}) AS cell
-        WHERE cell.key = ANY(ARRAY[${sql.join(
-          ids.map((id) => sql`${id}`),
-          sql`, `,
-        )}]::text[])
-      ), '{}'::jsonb)`,
+      version: source.version,
+      values: source.values,
     })
     .from(entities)
     .leftJoin(
@@ -136,14 +124,7 @@ export async function readScalarObjectExtensions(
         eq(objectExtensionSchemas.objectKey, schema.objectKey),
       ),
     )
-    .leftJoin(
-      objectExtensionValues,
-      and(
-        eq(objectExtensionValues.organizationId, entities.organizationId),
-        eq(objectExtensionValues.entityId, entities.entityId),
-        eq(objectExtensionValues.objectKey, schema.objectKey),
-      ),
-    )
+    .leftJoin(source.table, source.on)
     .where(
       and(
         eq(entities.organizationId, ctx.scope.organizationId),
@@ -154,7 +135,7 @@ export async function readScalarObjectExtensions(
   if (!row) throw new AccessDeniedError();
   if (row.schemaVersion !== schema.revision)
     throw new ConflictError("The extension schema changed. Read the record metadata again.");
-  return { schemaVersion: row.schemaVersion, version: row.version ?? 0, values: row.values };
+  return { schemaVersion: row.schemaVersion, version: row.version ?? 0, values: row.values ?? {} };
 }
 
 /** Internal scalar query; reference predicates are deliberately unavailable. */
@@ -182,11 +163,7 @@ export async function queryObjectExtensions(
     filters: input.filters,
     sort: input.sort,
   });
-  const on = and(
-    eq(objectExtensionValues.organizationId, entities.organizationId),
-    eq(objectExtensionValues.entityId, entities.entityId),
-    eq(objectExtensionValues.objectKey, input.objectKey),
-  );
+  const source = extensionSource(schema, ids);
   const visible = and(
     eq(entities.organizationId, ctx.scope.organizationId),
     eq(entities.entityType, input.objectKey),
@@ -201,7 +178,7 @@ export async function queryObjectExtensions(
     const [anchor] = await ctx.db
       .select({ value: sql`${expression}` })
       .from(entities)
-      .leftJoin(objectExtensionValues, on)
+      .leftJoin(source.table, source.on)
       .where(and(visible, eq(entities.entityId, after)));
     if (!anchor) throw new ValidationError("The extension query cursor is unavailable.");
     seek =
@@ -221,17 +198,11 @@ export async function queryObjectExtensions(
   const rows = await ctx.db
     .select({
       entityId: entities.entityId,
-      version: objectExtensionValues.version,
-      // Only the requested scalar cells leave PostgreSQL.
-      values: sql<RowValues>`jsonb_strip_nulls(jsonb_build_object(${sql.join(
-        ids
-          .filter((id) => definition.fields[id]!.binding.partition === "extensions")
-          .flatMap((id) => [sql`${id}::text`, sql`${objectExtensionValues.values}->${id}`]),
-        sql`, `,
-      )}))`,
+      version: source.version,
+      values: source.values,
     })
     .from(entities)
-    .leftJoin(objectExtensionValues, on)
+    .leftJoin(source.table, source.on)
     .where(and(visible, seek))
     .orderBy(
       ...(compiled.orderBy ? [compiled.orderBy, asc(entities.entityId)] : [asc(entities.entityId)]),
@@ -253,10 +224,11 @@ export function patchObjectExtensions(
     entityId: string;
     expectedSchemaVersion: number;
     expectedVersion: number;
+    expectedValues?: Record<string, string[]>;
     set?: RowValues;
     clear?: string[];
   },
-  options: { scalarOnly?: boolean } = {},
+  options: { scalarOnly?: boolean; allowReferences?: boolean } = {},
 ) {
   return ctx.transaction(async (tx) => {
     const access = await tx.requireStructuralAccess(input.entityId, "edit", {
@@ -271,19 +243,20 @@ export function patchObjectExtensions(
     );
     const definition = extensionDefinition(tx.scope.organizationId, schema);
     const scalarIds = schema.fields
-      .filter(({ definition: field }) => field.type !== "record" && field.type !== "actor")
+      .filter(({ definition: field }) => isScalarField(field))
       .map(({ definition: field }) => field.id);
-    if (options.scalarOnly)
+    const references = options.allowReferences
+      ? referencePatch(schema, input, !!options.scalarOnly)
+      : undefined;
+    if (options.scalarOnly && !options.allowReferences)
       for (const id of [...Object.keys(input.set ?? {}), ...(input.clear ?? [])])
         if (!scalarIds.includes(id))
           throw new ValidationError(
             "Extensions accept only existing scalar field IDs. Use native fields for references and assignments.",
           );
-    await claimExtensionSchema(tx, schema, input.expectedSchemaVersion);
-    const [current] = await tx.db
-      .select()
-      .from(objectExtensionValues)
-      .where(valueScope(tx, input.objectKey, input.entityId));
+    if (schema.revision !== input.expectedSchemaVersion)
+      throw new ConflictError("The extension schema changed. Reload it and try again.");
+    const current = await storedExtensionValues(tx, schema, input.entityId);
     if ((current?.version ?? 0) !== input.expectedVersion)
       throw new ConflictError("The extension values changed. Reload them and try again.");
     const before = {
@@ -300,17 +273,22 @@ export function patchObjectExtensions(
       input.set ?? {},
       input.clear ?? [],
     );
+    const links = await prepareReferenceWrite(
+      tx,
+      schema,
+      input.entityId,
+      before,
+      values,
+      changedFields,
+      references,
+      input.expectedValues,
+    );
+    await claimExtensionSchema(tx, schema, input.expectedSchemaVersion);
+    const checkSource = () =>
+      requireExtensionSource(tx, schema, input.entityId, access.entity.accessEntityId);
+    await checkSource();
     let variantChange: VariantChange | undefined;
     if (input.objectKey === "task") {
-      const [task] = await tx.db
-        .select({ status: tasks.status })
-        .from(tasks)
-        .where(
-          and(
-            eq(tasks.organizationId, tx.scope.organizationId),
-            eq(tasks.entityId, input.entityId),
-          ),
-        );
       const variant = await prepareVariant(tx, {
         scope: {
           objectKey: input.objectKey,
@@ -320,49 +298,28 @@ export function patchObjectExtensions(
         creating: false,
         values,
         changedFieldIds: changedFields,
-        nativeSelection: task
-          ? nativeTaskSelection(access.entity.accessEntityId, task.status)
+        nativeSelection: current?.status
+          ? nativeTaskSelection(access.entity.accessEntityId, current.status)
           : undefined,
       });
       variantChange = variant?.change;
       await variant?.save();
     }
-    // Retain cells hidden after a project move without allowing this writer to read or edit them.
-    const scalar: RowValues = Object.fromEntries(
-      Object.entries(current?.values ?? {}).filter(([id]) => !Object.hasOwn(definition.fields, id)),
+    const version = await saveExtensionValues(
+      tx,
+      schema,
+      input.entityId,
+      current,
+      values,
+      changedFields,
     );
-    for (const [id, value] of Object.entries(values))
-      if (definition.fields[id]?.binding.partition === "extensions") scalar[id] = value;
-    let version = current?.version ?? 0;
+    await links?.save();
+    if (!changedFields.length) await links?.recheck();
     if (changedFields.length) {
-      const next = { values: scalar, version: version + 1 };
-      const [updated] = current
-        ? await tx.db
-            .update(objectExtensionValues)
-            .set(next)
-            .where(
-              and(
-                valueScope(tx, input.objectKey, input.entityId),
-                eq(objectExtensionValues.version, input.expectedVersion),
-              ),
-            )
-            .returning({ version: objectExtensionValues.version })
-        : await tx.db
-            .insert(objectExtensionValues)
-            .values({
-              organizationId: tx.scope.organizationId,
-              objectKey: input.objectKey,
-              entityId: input.entityId,
-              ...next,
-            })
-            .onConflictDoNothing()
-            .returning({ version: objectExtensionValues.version });
-      if (!updated) throw new ConflictError("The extension values changed. Try again.");
-      version = updated.version;
-    }
-    await writeExtensionReferences(tx, schema, input.entityId, before, values, changedFields);
-    if (changedFields.length) {
-      await tx.touch(input.entityId);
+      await tx.touch(input.entityId, []);
+      const source = await checkSource();
+      await links?.recheck();
+      hintExtensionChanges(tx, schema, source, before, values, changedFields);
       await recordActivity(
         tx,
         {
@@ -377,10 +334,15 @@ export function patchObjectExtensions(
         access,
       );
     }
+    // The relations endpoint returns its own visibility-filtered projection.
+    if (options.allowReferences && !options.scalarOnly) {
+      const values: RowCells = {};
+      return { entityId: input.entityId, version, values, schemaVersion: schema.revision };
+    }
     const [record] = await hydrate(
       tx,
       schema,
-      [{ entityId: input.entityId, version, values: scalar }],
+      [{ entityId: input.entityId, version, values }],
       options.scalarOnly ? scalarIds : schema.fields.map(({ definition: field }) => field.id),
     );
     return { ...record!, schemaVersion: schema.revision };
@@ -402,6 +364,7 @@ export function extensionBacklinks(ctx: RepositoryContext, referencedEntityId: s
         and(
           eq(objectExtensionReferences.organizationId, tx.scope.organizationId),
           eq(objectExtensionReferences.referencedEntityId, referencedEntityId),
+          inScopeExtensionReference,
           tx.readable(objectExtensionReferences.entityId),
         ),
       );

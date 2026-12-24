@@ -1,7 +1,7 @@
 import { recordHint } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
 
-import { contactAffiliations } from "../../core/contacts/companies.schema";
+import { workspaceContacts } from "../../core/contacts/workspace";
 import { requireUnarchived } from "../../core/entities/archive";
 import type { RepositoryContext } from "../../core/repository-context";
 import { recordActivities } from "../activity/activity";
@@ -17,6 +17,7 @@ export type AffiliationInput = {
 /** Which companies a contact works at. Both records are shared with every member. */
 export function affiliationRepository(context: RepositoryContext) {
   const org = context.scope.organizationId;
+  const { contactAffiliations } = workspaceContacts(org);
   function changed(ctx: RepositoryContext, id: string, entityType: EntityType) {
     ctx.effects.hint(
       recordHint(org, { entityId: id, entityType }, ["detail", "activity", "related"]),

@@ -1,5 +1,37 @@
+import type { JsonValue } from "../../json.ts";
+import { scalarExtensionResult, scalarExtensionWrite } from "./extensions.ts";
 import { mcpTools } from "./index.ts";
+import { recordMetadata } from "./object-metadata.ts";
 import { expect, test } from "bun:test";
+
+test("metadata accepts resolved cells but write inputs and receipts stay scalar-only", () => {
+  const id = crypto.randomUUID();
+  const reference = { entityType: "actor", entityId: crypto.randomUUID(), title: "Alice" };
+  const metadata = (cell: JsonValue) => ({
+    objects: [],
+    relations: { schemaVersion: 1, version: 2, fields: [], values: { [id]: cell } },
+  });
+  for (const cell of [
+    [reference],
+    [{ ...reference, entityType: "project" }],
+    { type: "lookup", values: [false, 0, null, "North"] },
+  ]) {
+    const input = metadata(cell);
+    expect<unknown>(recordMetadata.parse(input)).toEqual(input);
+    expect(scalarExtensionResult.safeParse(input.relations).success).toBe(false);
+    expect(
+      scalarExtensionWrite.safeParse({
+        expectedSchemaVersion: 1,
+        expectedVersion: 2,
+        set: input.relations.values,
+      }).success,
+    ).toBe(false);
+  }
+  expect(recordMetadata.safeParse(metadata([{ ...reference, title: null }])).success).toBe(false);
+  expect(recordMetadata.safeParse(metadata({ type: "lookup", values: [reference] })).success).toBe(
+    false,
+  );
+});
 
 test("company patches preserve omitted fields and allow explicit clears", () => {
   const input = {

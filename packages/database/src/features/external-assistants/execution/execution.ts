@@ -1,4 +1,3 @@
-import { agentApps } from "@substrate/contracts/agent-tools";
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import {
   externalDeniedTools,
@@ -35,6 +34,7 @@ import { workspaceContext } from "../../../core/session/workspace";
 import { AppDisabledError, ValidationError } from "../../../errors";
 import { proposalInput } from "../../agent-work/requests/proposals";
 import { mcpSubscriptionTools } from "../../mcp/agent-work/subscriptions";
+import { requirePendingRecordAccess } from "../../mcp/execution/targets";
 import {
   claimToolCall,
   parseAgentToolInput,
@@ -144,12 +144,12 @@ export function executeExternalTool(
       userId,
       organizationId,
       actorEntityId,
+      disabledApps: assistant.disabledApps,
     });
     requireBillingAccess(billing, new Date());
     let apps: Promise<AppId[]> | undefined;
     // Read once per call, and only by a call that needs them.
-    const readApps = () =>
-      (apps ??= enabledApps(context).then((enabled) => agentApps(enabled, assistant)));
+    const readApps = () => (apps ??= enabledApps(context));
     const run: ExternalRun = {
       tx,
       context,
@@ -342,7 +342,10 @@ async function proposeCall(
       }
     : undefined;
   const existing = key ? await claimToolCall(run.tx, key, input) : undefined;
-  if (existing) return pendingResult(pendingReceipt.parse(existing.result).approvalPending);
+  if (existing) {
+    await requirePendingRecordAccess(run.context, tool, input);
+    return pendingResult(pendingReceipt.parse(existing.result).approvalPending);
+  }
   const id = await proposeExternalCall(
     run.context,
     run.identity,

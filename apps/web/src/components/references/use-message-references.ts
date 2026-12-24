@@ -1,5 +1,6 @@
 import type { EntityType } from "@substrate/contracts/records";
 
+import { isAccessFailure } from "@/api/access-failure";
 import type { MessagePageContext } from "@/api/context/links";
 import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
@@ -41,12 +42,13 @@ export function pageMessageContext(
   };
 }
 
-/** A failed refresh keeps the cached context, so its references stay named. */
+/** Keep cached names on a transient failure, but never after access is denied. */
 export function messageReferences(
   organizationId: string,
   entityEnabled: (type: EntityType) => boolean,
   context: MessageContextState,
 ): WorkspaceReference[] {
+  if (isAccessFailure(context.error)) return [];
   return [
     ...(context.data?.messaging ?? []).map((reference) => ({
       id: reference.id,

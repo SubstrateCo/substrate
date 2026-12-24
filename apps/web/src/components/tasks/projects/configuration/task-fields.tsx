@@ -1,15 +1,17 @@
 import type { VariantField } from "@substrate/contracts/objects/variants";
 import type { ProjectTaskConfiguration, TaskField } from "@substrate/contracts/tasks/configuration";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 
 import { orderedTaskFields } from "../../configured/field-order";
-import { ConfigurationSelect } from "./configuration-select";
 import { addTaskField, changeTaskFieldType, taskFieldHasDefaults } from "./field-draft";
+import { UnavailableTaskFields } from "./unavailable-fields";
 import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { Tag } from "@/components/feedback/badges/tag";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { SettingsCard, SettingsSection } from "@/components/layout/settings";
+import { FieldTypeSettings } from "@/components/objects/field-type-settings";
+import { fieldTypeLabel, isScalarTaskField } from "@/components/objects/field-types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -27,19 +29,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { CheckSquare, Hash, Plus, Type } from "lucide-react";
+import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
+import { CheckSquare, Hash, Link2, Plus, Search, Type, Users } from "lucide-react";
 
 type Props = {
   value: ProjectTaskConfiguration;
   onChange: (value: ProjectTaskConfiguration) => void;
 };
 
-const fieldTypes = [
-  { id: "text", name: "Text" },
-  { id: "number", name: "Number" },
-  { id: "boolean", name: "Checkbox" },
-];
-const typeIcons = { text: Type, number: Hash, boolean: CheckSquare };
+const typeIcons = {
+  text: Type,
+  number: Hash,
+  boolean: CheckSquare,
+  relation: Link2,
+  people: Users,
+  lookup: Search,
+};
 type TaskType = ProjectTaskConfiguration["catalog"]["variants"][number];
 const column = createAppColumnHelper<TaskType>();
 
@@ -49,7 +54,8 @@ export function TaskFields({
   canManageFields,
   savedValue,
 }: Props & { canManageFields: boolean; savedValue?: ProjectTaskConfiguration }) {
-  const fields = orderedTaskFields(value.fields);
+  const unavailable = useContext(UnavailableTaskFields);
+  const fields = orderedTaskFields(value.fields).filter((field) => !unavailable.has(field.id));
   const [initial, setInitial] = useState(value);
   const [selectedId, setSelectedId] = useState<string | undefined>(fields.at(0)?.id);
   const [search, setSearch] = useState("");
@@ -114,9 +120,7 @@ export function TaskFields({
                         <span className="min-w-0 flex-1 text-left wrap-anywhere">
                           {field.name || "Unnamed field"}
                         </span>
-                        <span className="sr-only">
-                          {fieldTypes.find((type) => type.id === field.type)?.name}
-                        </span>
+                        <span className="sr-only">{fieldTypeLabel(field)}</span>
                       </Button>
                     </li>
                   );
@@ -167,12 +171,46 @@ function FieldDetail({
   onRemember: (key: string, selection: VariantField | undefined) => void;
 }) {
   const existing = saved.fields.some((item) => item.id === field.id);
+  const apps = useOrganizationApps();
+  const unavailable = useContext(UnavailableTaskFields);
+  const sources = saved.fields.flatMap((source) => {
+    if (
+      source.type !== "relation" ||
+      unavailable.has(source.id) ||
+      !apps.entityEnabled(source.target)
+    )
+      return [];
+    const fields = saved.lookupTargets?.find((item) => item.referenceFieldId === source.id)?.fields;
+    if (!fields?.length) return [];
+    return [
+      {
+        value: source.id,
+        label: value.fields.find((item) => item.id === source.id)?.name ?? source.name,
+        multiple: source.multiple,
+        fields,
+      },
+    ];
+  });
+  const required =
+    [...removed].some(([key, item]) => key.startsWith(`${field.id}:`) && item.required) ||
+    value.catalog.variants.some((variant) =>
+      variant.fields.some((item) => item.fieldId === field.id && item.required),
+    ) ||
+    value.catalog.lifecycles.some((workflow) =>
+      [...workflow.states, ...(workflow.transitions ?? [])].some((item) =>
+        item.requiredFieldIds?.includes(field.id),
+      ),
+    );
   const hasDefaults =
     taskFieldHasDefaults(value, field.id) ||
     [...removed.entries()].some(
       ([key, item]) => key.startsWith(`${field.id}:`) && item.defaultValue !== undefined,
     );
   const canChangeType = canManageFields && value.canEdit && !existing && !hasDefaults;
+  const scalar = isScalarTaskField(field);
+  let nameError;
+  if (!field.name.trim()) nameError = "Enter a field name.";
+  else if (!scalar && field.name.trim().length > 100) nameError = "Use 100 characters or fewer.";
   const savedAssignments = saved.catalog.variants.some((variant) =>
     variant.fields.some((selection) => selection.fieldId === field.id),
   );
@@ -340,9 +378,9 @@ function FieldDetail({
                   <Input
                     id={`field-${field.id}`}
                     value={field.name}
-                    maxLength={200}
-                    aria-invalid={!field.name.trim()}
-                    aria-describedby={!field.name.trim() ? `field-${field.id}-error` : undefined}
+                    maxLength={scalar ? 200 : 100}
+                    aria-invalid={!!nameError}
+                    aria-describedby={nameError ? `field-${field.id}-error` : undefined}
                     onChange={(event) => {
                       if (!canManageFields || !value.canEdit) return;
                       onChange({
@@ -353,24 +391,20 @@ function FieldDetail({
                       });
                     }}
                   />
-                  {!field.name.trim() && (
-                    <FieldError id={`field-${field.id}-error`}>Enter a field name.</FieldError>
-                  )}
+                  {nameError && <FieldError id={`field-${field.id}-error`}>{nameError}</FieldError>}
                 </Field>
               </div>
-              <div className="shrink-0 sm:w-48">
-                <fieldset disabled={existing || hasDefaults}>
-                  <ConfigurationSelect
-                    label="Field type"
-                    value={field.type}
-                    options={fieldTypes}
-                    onChange={(type) => {
-                      if (!canChangeType) return;
-                      if (type === "text" || type === "number" || type === "boolean")
-                        onChange(changeTaskFieldType(value, field.id, type));
-                    }}
-                  />
-                </fieldset>
+              <div className="shrink-0 sm:w-56">
+                <FieldTypeSettings
+                  field={field}
+                  scope="project"
+                  sources={sources}
+                  disabled={!canChangeType}
+                  required={required}
+                  onChange={(next) => {
+                    if (canChangeType) onChange(changeTaskFieldType(value, next));
+                  }}
+                />
               </div>
             </fieldset>
             {existing ? (
@@ -388,10 +422,10 @@ function FieldDetail({
       </SettingsSection>
       <SettingsSection title="Task type rules">
         <div className="grid min-w-0 gap-3">
-          {!!saved.catalog.variants.length && (
+          {!!saved.catalog.variants.length && (savedAssignments || scalar) && (
             <p id="saved-field-rules" className="text-sm text-muted-foreground">
               {savedAssignments && "Saved assignments cannot be removed. "}
-              Requirements on saved task types need a migration.
+              {scalar && "Requirements on saved task types need a migration."}
             </p>
           )}
           {!value.catalog.variants.some((variant) =>
@@ -399,7 +433,7 @@ function FieldDetail({
           ) && <FieldError>Choose at least one task type before saving.</FieldError>}
           <AppTable
             name={`Task types for ${field.name}`}
-            columns={columns}
+            columns={scalar ? columns : columns.slice(0, 1)}
             data={value.catalog.variants}
             getRowId={(variant) => variant.id}
             pagination={{ mode: "client", pageSize: 100 }}
@@ -409,11 +443,17 @@ function FieldDetail({
               return (
                 <div className="grid gap-3 py-2">
                   <div className="flex min-h-11 items-center">{row.applies}</div>
-                  <Field orientation="horizontal">
-                    <FieldLabel htmlFor={`${field.id}-${variant.id}-required`}>Required</FieldLabel>
-                    {row.required}
-                  </Field>
-                  {row.defaultValue}
+                  {scalar && (
+                    <>
+                      <Field orientation="horizontal">
+                        <FieldLabel htmlFor={`${field.id}-${variant.id}-required`}>
+                          Required
+                        </FieldLabel>
+                        {row.required}
+                      </Field>
+                      {row.defaultValue}
+                    </>
+                  )}
                 </div>
               );
             }}

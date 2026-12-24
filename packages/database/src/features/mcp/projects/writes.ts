@@ -12,7 +12,7 @@ import { agentActions } from "../../agent-work/actions";
 import { resolveActor } from "../../agent-work/actor-alias";
 import { contactRecordsRepository } from "../../contacts/records";
 import { writeThenReadBatch } from "../record-batch";
-import { readScalarExtensions } from "../record-extensions";
+import { readScalarExtensions, requireScalarFields } from "../record-extensions";
 import { mcpTaskQueries } from "./tasks";
 
 export function agentWrites(
@@ -63,26 +63,29 @@ export function agentWrites(
     return detail;
   }
   return {
-    async createTasks({ requestId, records }: McpInput<"create_tasks">) {
-      return ctx.transaction((tx) =>
-        writeThenReadBatch(
-          records,
-          async (record) => (await createTask(tx, record, requestId)).entityId,
+    async createTasks(input: McpInput<"create_tasks">) {
+      return ctx.transaction(async (tx) => {
+        // The shared variant writer also accepts references for the human editor.
+        await requireScalarFields(tx, "create_tasks", input);
+        return writeThenReadBatch(
+          input.records,
+          async (record) => (await createTask(tx, record, input.requestId)).entityId,
           (id, record) => taskDetail(tx, id, record.extensions),
-        ),
-      );
+        );
+      });
     },
-    async updateTasks({ updates }: McpInput<"update_tasks">) {
-      return ctx.transaction((tx) =>
-        writeThenReadBatch(
-          updates,
+    async updateTasks(input: McpInput<"update_tasks">) {
+      return ctx.transaction(async (tx) => {
+        await requireScalarFields(tx, "update_tasks", input);
+        return writeThenReadBatch(
+          input.updates,
           async (update) => {
             await updateTask(tx, update);
             return update.recordId;
           },
           (id, update) => taskDetail(tx, id, update.changes.extensions),
-        ),
-      );
+        );
+      });
     },
     async createProjects({ records }: McpInput<"create_projects">) {
       return ctx.transaction((tx) => {

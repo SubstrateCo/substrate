@@ -1,8 +1,15 @@
+import type { ChangeObjectFieldAvailability } from "@substrate/contracts/objects/fields";
 import { attentionHint, realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import type { AnalyticsEffect } from "./analytics";
 import type { DatabaseExecutor } from "./executor";
 import { recordOutbox, type OutboxBatch } from "./outbox/outbox";
+
+type SchemaAudit = Pick<ChangeObjectFieldAvailability, "objectKey" | "action"> & {
+  organizationId: string;
+  actorEntityId: string;
+  revision: number;
+};
 
 export interface Committed<T> {
   result: T;
@@ -17,6 +24,7 @@ export interface Committed<T> {
   attentionDue?: true;
   outbox?: OutboxBatch;
   analytics?: AnalyticsEffect[];
+  schemaAudits?: SchemaAudit[];
 }
 
 export class RepositoryEffects {
@@ -27,6 +35,11 @@ export class RepositoryEffects {
   private wakesQueued = false;
   private attentionDue = false;
   private readonly analyticsEvents: AnalyticsEffect[] = [];
+  private readonly schemaAudits: SchemaAudit[] = [];
+
+  auditSchema(event: SchemaAudit) {
+    this.schemaAudits.push(event);
+  }
 
   track(event: AnalyticsEffect) {
     this.analyticsEvents.push(event);
@@ -84,6 +97,7 @@ export class RepositoryEffects {
     if (effects.wakesQueued) this.wakesQueued = true;
     if (effects.attentionDue) this.attentionDue = true;
     this.analyticsEvents.push(...effects.analyticsEvents);
+    this.schemaAudits.push(...effects.schemaAudits);
   }
 
   committed<T>(result: T): Committed<T> {
@@ -97,6 +111,7 @@ export class RepositoryEffects {
     if (this.wakesQueued) committed.wakes = true;
     if (this.attentionDue) committed.attentionDue = true;
     if (this.analyticsEvents.length) committed.analytics = [...this.analyticsEvents];
+    if (this.schemaAudits.length) committed.schemaAudits = [...this.schemaAudits];
     return committed;
   }
 }

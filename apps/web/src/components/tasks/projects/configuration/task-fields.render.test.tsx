@@ -3,10 +3,16 @@ import { standardTaskConfiguration } from "@substrate/contracts/tasks/configurat
 import "@/components/test-support";
 import { useState } from "react";
 
+import { AppsContext } from "@/components/workspace/apps/organization-apps-context";
 import { expect, test } from "bun:test";
 
 const { fireEvent, render } = await import("@testing-library/react");
 const { TaskFields } = await import("./task-fields");
+
+function choose(view: ReturnType<typeof render>, label: string, name: string) {
+  fireEvent.keyDown(view.getByRole("combobox", { name: label }), { key: "ArrowDown" });
+  fireEvent.click(view.getByRole("option", { name }));
+}
 
 function inputValue(element: HTMLElement) {
   if (!(element instanceof HTMLInputElement)) throw new Error("Expected an input");
@@ -62,6 +68,112 @@ test("task field permissions keep definitions admin-only while project owners ca
       { fieldId, required: true, defaultValue: 3 },
     ]);
     expect(current().fields).toEqual(configuration.fields);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("People supports one or many workspace members and switching back removes its settings", () => {
+  const { view, current } = editor(true, { draftType: true });
+  try {
+    fireEvent.click(view.getByRole("button", { name: "New field" }));
+    const original = current().fields[1]!;
+    choose(view, "Field type", "People");
+    expect(current().fields[1]).toEqual({ ...original, type: "people", multiple: false });
+    expect(view.queryByLabelText("Default value for Task")).toBeNull();
+    choose(view, "Allow", "Multiple people");
+    expect(current().fields[1]).toEqual({ ...original, type: "people", multiple: true });
+    choose(view, "Field type", "Text");
+    expect(current().fields[1]).toEqual(original);
+    expect(current().catalog.variants[0]!.fields).toEqual([{ fieldId: original.id }]);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("relations keep one active target and lookups use only saved relations and authorized fields", () => {
+  const initial = { ...standardTaskConfiguration(crypto.randomUUID()), canEdit: true };
+  let saved = initial;
+  let current = initial;
+  function Editor() {
+    const [value, setValue] = useState(initial);
+    return (
+      <AppsContext
+        value={{
+          ready: true,
+          error: null,
+          retry: () => {},
+          enabled: () => true,
+          entityEnabled: (type) => type === "task" || type === "company",
+        }}
+      >
+        <TaskFields
+          value={value}
+          savedValue={saved}
+          canManageFields
+          onChange={(next) => {
+            current = next;
+            setValue(next);
+          }}
+        />
+      </AppsContext>
+    );
+  }
+  const view = render(<Editor />);
+  try {
+    fireEvent.click(view.getByRole("button", { name: "New field" }));
+    fireEvent.change(view.getByLabelText("Field name"), { target: { value: "Clients" } });
+    const id = current.fields[0]!.id;
+    choose(view, "Field type", "Relation");
+    fireEvent.keyDown(view.getByLabelText("Related record type"), { key: "ArrowDown" });
+    expect(view.queryByRole("option", { name: "Contacts" })).toBeNull();
+    fireEvent.click(view.getByRole("option", { name: "Companies" }));
+    expect(current.fields[0]).toEqual({
+      id,
+      name: "Clients",
+      type: "relation",
+      target: "company",
+      multiple: false,
+    });
+    choose(view, "Field type", "Multiple relations");
+    expect(current.fields[0]).toEqual({
+      id,
+      name: "Clients",
+      type: "relation",
+      target: "company",
+      multiple: true,
+    });
+    fireEvent.keyDown(view.getByLabelText("Field type"), { key: "ArrowDown" });
+    expect(view.getByRole("option", { name: "Lookup" }).getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(view.getByRole("option", { name: "Multiple relations" }));
+    saved = {
+      ...current,
+      lookupTargets: [
+        {
+          referenceFieldId: id,
+          fields: [
+            { id: "name", label: "Name" },
+            { id: "website", label: "Website" },
+          ],
+        },
+      ],
+    };
+    view.rerender(<Editor />);
+    expect(view.getByLabelText("Related record type").closest("fieldset")?.disabled).toBe(true);
+    fireEvent.click(view.getByRole("button", { name: "New field" }));
+    choose(view, "Field type", "Lookup");
+    choose(view, "Field to show", "Website");
+    expect(current.fields[1]).toEqual({
+      id: current.fields[1]!.id,
+      name: "New field",
+      type: "lookup",
+      referenceFieldId: id,
+      targetFieldId: "website",
+    });
+    expect(view.getByText(/read-only list/)).toBeTruthy();
+    expect(view.queryByLabelText("Required for Task")).toBeNull();
+    expect(view.queryByLabelText("Default value for Task")).toBeNull();
+    expect(current.fields[0]).toEqual(saved.fields[0]!);
   } finally {
     view.unmount();
   }

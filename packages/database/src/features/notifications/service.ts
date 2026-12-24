@@ -19,7 +19,7 @@ import type { DatabaseExecutor } from "../../core/executor";
 import { disabledEntityTypesQuery } from "../../core/permissions/app-visibility";
 import { entityGrants } from "../../core/permissions/schema";
 import {
-  memberEditedTypes,
+  precomputedJoinedEntityReadable,
   viewerAccessQuery,
   type PrecomputedAccessColumns,
 } from "../../core/permissions/visibility";
@@ -37,7 +37,7 @@ import {
   messagingMessages,
   messagingParticipants,
 } from "../messaging/schema";
-import { tasks } from "../tasks/tasks.schema";
+import { workspaceTasks } from "../tasks/tasks.schema";
 import { toFeedItem } from "./feed-item";
 import { createNotificationGroups } from "./groups";
 import {
@@ -62,6 +62,7 @@ function isRecordType(type: string | null): type is ContextEntityType {
 }
 
 export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdentity) {
+  const tasks = workspaceTasks(scope.organizationId);
   const { db } = ctx;
   const service = {
     async list(
@@ -116,13 +117,17 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
         isAdmin: sql`"viewer_access"."is_admin"`,
         disabledTypesRef: sql`"disabled_types"`,
       };
-      const entityReadable = sql<boolean>`(${noticeEntity.entityId} IS NOT NULL
-        AND ${noticeContainer.entityId} IS NOT NULL
-        AND "notice_disabled"."entity_type" IS NULL
-        AND (
-          (${noticeContainer.entityType} IN (${memberEditedTypes}) AND "viewer_access"."is_member")
-          OR (${noticeContainer.entityType} NOT IN (${memberEditedTypes}) AND ${noticeGrant.entityId} IS NOT NULL)
-        ))`;
+      const entityReadable = precomputedJoinedEntityReadable(
+        access,
+        noticeEntity,
+        noticeContainer,
+        "view",
+        undefined,
+        {
+          grantLevel: noticeGrant.level,
+          disabledEntityType: sql`"notice_disabled"."entity_type"`,
+        },
+      );
       const conversationVisible = precomputedConversationVisible({
         ...access,
         userId: scope.userId,
@@ -205,7 +210,6 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
             eq(noticeGrant.organizationId, noticeContainer.organizationId),
             eq(noticeGrant.entityId, noticeContainer.entityId),
             sql`${noticeGrant.actorEntityId} = "viewer_access"."permission_actor_id"`,
-            sql`${noticeGrant.level} >= 'view'::permission_level`,
           ),
         )
         .leftJoin(

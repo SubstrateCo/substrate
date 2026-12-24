@@ -13,6 +13,33 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
+test("project creation exposes the selected audience and the reader's effective level", async () => {
+  await f.verifyEmails();
+  const scope = async (userId: string) => ({
+    ...scopeFixture(),
+    userId,
+    organizationId: f.orgA,
+    repositories: await f.forSession(userId),
+  });
+  const service = createTasksService({ publish: async (committed) => committed.result });
+  const created = await service.mutateTasks(await scope("alice"), {
+    action: "createProject",
+    organizationId: f.orgA,
+    name: "Launch",
+    audience: "workspace_edit",
+  });
+  if (!created.success) throw new Error(created.error.message);
+  expect(
+    await service.getProject(await scope("bob"), {
+      organizationId: f.orgA,
+      projectEntityId: created.data.id,
+    }),
+  ).toMatchObject({
+    success: true,
+    data: { project: { audience: "workspace_edit" }, level: "edit" },
+  });
+});
+
 test("human create with a discussion reference uses the same thread without opening a second conversation", async () => {
   await f.verifyEmails();
   const project = await f.forActor(f.alice).projects.create({ name: "Bugs" });
@@ -121,7 +148,8 @@ test("sharing checks the project type without a project read, publishes hints, a
     });
   queries.length = 0;
   expect(await share(project.entityId)).toEqual({ success: true, data: { id: project.entityId } });
-  expect(queries.filter((query) => query.includes('from "projects"'))).toEqual([]);
+  const readsProjects = /\b(?:from|join)\s+(?:"[^"]+"\.)?"projects"/i;
+  expect(queries.filter((query) => readsProjects.test(query))).toEqual([]);
   expect(publish).toHaveBeenCalledWith(
     expect.arrayContaining([{ audience: realtimeKeys.actor(f.orgA, f.bob), domain: "access" }]),
     expect.objectContaining({ id: expect.any(String) }),
@@ -166,6 +194,7 @@ test("project export consumes startup records and pages from the last task curso
     entityId: crypto.randomUUID(),
     organizationId: scope.organizationId,
     entityType: "project" as const,
+    audience: "private" as const,
     name: "Launch",
     description: "Plan",
     taskLabels: [],

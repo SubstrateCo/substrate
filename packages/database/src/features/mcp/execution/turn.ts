@@ -144,11 +144,12 @@ export type AgentCaller = {
   | { userAgentId: string; actorEntityId?: never }
 );
 
-/** The optional apps the organization has enabled, as `enabledApps` reads them. */
+/** Optional apps enabled for this agent in its organization. */
 const enabledOptionalApps = sql<OptionalAppId[]>`ARRAY(
   SELECT ${organizationApps.appId} FROM ${organizationApps}
   WHERE ${organizationApps.organizationId} = ${member.organizationId}
     AND ${organizationApps.enabled}
+    AND NOT (${userAgents.disabledApps} ? ${organizationApps.appId})
     AND ${inArray(organizationApps.appId, [...optionalAppIds])}
 )`;
 
@@ -156,7 +157,7 @@ const enabledOptionalApps = sql<OptionalAppId[]>`ARRAY(
  * Resolves the calling agent's workspace, as `workspaceContext` does, and the turn its call names,
  * in one read. The owner names the agent by its actor or by its user agent. The workspace fails
  * first with AccessDeniedError; `live()` then checks the turn. With `apps`, the same read gives
- * the organization's enabled optional apps; otherwise `enabledApps` is null.
+ * the optional apps enabled for this agent; otherwise `enabledApps` is null.
  */
 export const resolveAgentCallEffect = Effect.fn("resolveAgentCallEffect")(function* (
   db: DatabaseExecutor,
@@ -242,7 +243,16 @@ export const resolveAgentCallEffect = Effect.fn("resolveAgentCallEffect")(functi
   if (!row) return yield* failWork(new AccessDeniedError());
   const workspace = resolvedAgentWorkspace(db, caller, row);
   if (row.session?.kind === "subscription")
-    yield* requireWatchAccess(db, caller, row.session, context.turnId);
+    yield* requireWatchAccess(
+      db,
+      {
+        userId: caller.userId,
+        organizationId: caller.organizationId,
+        disabledApps: row.disabledApps,
+      },
+      row.session,
+      context.turnId,
+    );
   return {
     ...workspace,
     /** The caller's identity as the agent's actor. */
@@ -278,7 +288,7 @@ export const requireTurnPlaces = Effect.fn("requireTurnPlaces")(function* (
 // A retry or timer still acts on the original batch.
 const requireWatchAccess = Effect.fn("requireWatchAccess")(function* (
   db: DatabaseExecutor,
-  owner: SessionIdentity,
+  owner: Parameters<typeof sourceFacts>[1],
   session: typeof agentSessions.$inferSelect,
   turnId: string,
 ) {
@@ -298,8 +308,7 @@ const requireWatchAccess = Effect.fn("requireWatchAccess")(function* (
         ),
       ),
   );
-  const { organizationId, userId } = owner;
-  const visible = yield* step(() => sourceFacts(db, { organizationId, userId }, [session], inputs));
+  const visible = yield* step(() => sourceFacts(db, owner, [session], inputs));
   if (!visible(session) || !inputs.every(visible.canRead))
     return yield* failWork(new AccessDeniedError());
 });

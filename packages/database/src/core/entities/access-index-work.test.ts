@@ -1,4 +1,5 @@
 import { queryTasks } from "../../features/tasks/queries/queries";
+import { workspaceTasks } from "../../features/tasks/tasks.schema";
 import { setupDatabase } from "../../testing/database/database";
 import { explainAnalyze, rowsVisited } from "../../testing/plans";
 import { recordQueries } from "../../testing/queries";
@@ -18,10 +19,9 @@ test("a typed access check from the actor's grants finds each container without 
       SELECT gen_random_uuid(), ${f.orgA}, 'task',
         CASE WHEN n % 10 = 0 THEN ${small.entityId}::uuid ELSE ${big.entityId}::uuid END, 'T' || n
       FROM generate_series(1, 20000) n RETURNING entity_id, access_entity_id)
-    INSERT INTO tasks (organization_id, entity_id, project_entity_id)
+    INSERT INTO ${workspaceTasks(f.orgA)} (organization_id, entity_id, project_entity_id)
     SELECT ${f.orgA}, entity_id, access_entity_id FROM made`);
-  for (const table of ["entities", "tasks", "entity_grants"])
-    await f.db.execute(sql`ANALYZE ${sql.identifier(table)}`);
+  await f.db.execute(sql`ANALYZE entities, ${workspaceTasks(f.orgA)}, entity_grants`);
 
   const recorded = recordQueries();
   const ctx = new RepositoryContext(recorded.db, {

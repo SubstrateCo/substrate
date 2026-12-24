@@ -708,6 +708,69 @@
       "when": 1798132914992,
       "tag": "0100_remove_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1798138660621,
+      "tag": "0101_workspace_provisioning",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1798139571917,
+      "tag": "0101b_workspace_cleanup",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1798139571918,
+      "tag": "0102_workspace_task_reads",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1798140186938,
+      "tag": "0103_field_availability",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1798140186939,
+      "tag": "0104_workspace_entity_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1798141544232,
+      "tag": "0105_workspace_contacts",
+      "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1798141792985,
+      "tag": "0106_project_audience",
+      "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1798142150672,
+      "tag": "0107_workspace_runtime_privileges",
+      "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1798145521019,
+      "tag": "0108_workspace_lookup_fields",
+      "breakpoints": true
     }
   ]
 }

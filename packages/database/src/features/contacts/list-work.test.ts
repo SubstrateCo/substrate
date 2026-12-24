@@ -1,3 +1,4 @@
+import { workspaceContacts } from "../../core/contacts/workspace";
 import { setupDatabase } from "../../testing/database/database";
 import { readBaseline } from "../../testing/read-baseline";
 import { expect, test } from "bun:test";
@@ -14,7 +15,7 @@ test("a contact list page carries only the fields the lists show", async () => {
         SELECT gen_random_uuid() AS id, n FROM generate_series(1, 100) n
       ) ids RETURNING entity_id
     )
-    INSERT INTO contacts (entity_id, organization_id, given_name, middle_name, family_name,
+    INSERT INTO ${workspaceContacts(f.orgA).contacts} (entity_id, organization_id, given_name, middle_name, family_name,
       name_prefix, name_suffix, nickname, notes)
     SELECT entity_id, ${f.orgA}, 'Ada', 'King', 'Lovelace', 'Lady', 'Countess', 'Ada', 'Met at the conference.'
     FROM made`);

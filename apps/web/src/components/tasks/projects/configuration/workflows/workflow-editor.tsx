@@ -2,8 +2,9 @@ import type { Lifecycle, LifecycleState } from "@substrate/contracts/objects/var
 import { taskStatusLabels, taskStatusValues, type TaskStatus } from "@substrate/contracts/tasks";
 import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
-import { useId, useRef, useState } from "react";
+import { useContext, useId, useRef, useState } from "react";
 
+import { UnavailableTaskFields } from "../unavailable-fields";
 import { WorkflowCanvas, type WorkflowCanvasHandle } from "./workflow-canvas";
 import { statusColorStyle } from "./workflow-color";
 import { StatusInspector, TransitionInspector, WorkflowSelect } from "./workflow-inspector";
@@ -21,6 +22,7 @@ import {
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { GroupTitle } from "@/components/layout/settings";
+import { isScalarTaskField } from "@/components/objects/field-types";
 import { orderedTaskFields } from "@/components/tasks/configured/field-order";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -60,8 +62,11 @@ export function WorkflowEditor({
   const transition = workflow.transitions?.find(
     (edge) => edgeId(edge.from, edge.to) === selectedEdge,
   );
-  const issues = workflowIssues(workflow, value.fields);
-  const fields = orderedTaskFields(value.fields);
+  const unavailable = useContext(UnavailableTaskFields);
+  const fields = orderedTaskFields(value.fields).filter(
+    (field) => isScalarTaskField(field) && !unavailable.has(field.id),
+  );
+  const issues = workflowIssues(workflow, fields);
   const editWorkflow = (next: Lifecycle) => {
     if (!value.canEdit) return;
     onChange({

@@ -53,6 +53,7 @@ test("task panel keeps unfinished subtasks actionable and lets people reopen com
   const view = render(
     <TooltipProvider>
       <TaskSubtasks
+        showStatus
         tasks={[
           task("Done", "completed"),
           task("To do", "not_started"),

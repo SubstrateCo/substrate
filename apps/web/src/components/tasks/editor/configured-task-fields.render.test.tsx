@@ -5,6 +5,7 @@ import { act, fireEvent, render, renderHook } from "@testing-library/react";
 import { expect, test } from "bun:test";
 const { ConfiguredTaskFields } = await import("./configured-task-fields");
 const { useConfiguredTaskDraft } = await import("./use-configured-task-draft");
+const editable = () => true;
 
 function fixture() {
   const configuration = {
@@ -20,9 +21,82 @@ function fixture() {
   return configuration;
 }
 
+test("task creation never submits linked fields or lookups as scalar defaults", () => {
+  const configuration = fixture();
+  configuration.fields.push(
+    { id: "work", name: "Work", type: "relation", target: "task", multiple: true },
+    { id: "reviewer", name: "Reviewer", type: "people", multiple: false },
+    {
+      id: "result",
+      name: "Result",
+      type: "lookup",
+      referenceFieldId: "work",
+      targetFieldId: "title",
+    },
+  );
+  configuration.catalog.variants[0]!.fields.push(
+    ...["work", "reviewer", "result"].map((fieldId) => ({ fieldId, defaultValue: "stale" })),
+  );
+  const hook = renderHook(() => useConfiguredTaskDraft(configuration, editable));
+  const view = render(
+    <ConfiguredTaskFields
+      configuration={configuration}
+      draft={hook.result.current}
+      disabled={false}
+    />,
+  );
+  try {
+    expect(view.queryByRole("textbox")).toBeNull();
+    act(() => {
+      expect(hook.result.current.write()?.extensions?.set).toEqual({ estimate: 0 });
+    });
+  } finally {
+    view.unmount();
+    hook.unmount();
+  }
+});
+
+test("creation explains a missing required field even when its control is unavailable", () => {
+  const configuration = fixture();
+  const hook = renderHook(() => useConfiguredTaskDraft(configuration, (id) => id !== "estimate"));
+  act(() => {
+    expect(hook.result.current.write()).toBeUndefined();
+  });
+  expect(hook.result.current.error?.message).toContain("required field is unavailable");
+  hook.unmount();
+});
+
+test("retiring an optional field suppresses defaults and preserves typed values until restored", () => {
+  const configuration = fixture();
+  configuration.catalog.variants[0]!.fields[0]!.required = false;
+  let available = false;
+  const hook = renderHook(() =>
+    useConfiguredTaskDraft(configuration, (id) => available || id !== "estimate"),
+  );
+  let write: ReturnType<typeof hook.result.current.write>;
+  act(() => {
+    write = hook.result.current.write();
+  });
+  expect(write!.extensions).toBeUndefined();
+  available = true;
+  hook.rerender();
+  act(() => hook.result.current.setValue("estimate", 5));
+  available = false;
+  hook.rerender();
+  act(() => {
+    write = hook.result.current.write();
+  });
+  expect(write).toBeUndefined();
+  expect(hook.result.current.error?.message).toContain("unavailable");
+  available = true;
+  hook.rerender();
+  expect(hook.result.current.values.estimate).toBe(5);
+  hook.unmount();
+});
+
 test("configured task creation uses extension schema version independently of configuration revision", () => {
   const configuration = fixture();
-  const hook = renderHook(() => useConfiguredTaskDraft(configuration));
+  const hook = renderHook(() => useConfiguredTaskDraft(configuration, editable));
   let write: ReturnType<typeof hook.result.current.write>;
   act(() => {
     write = hook.result.current.write();
@@ -44,7 +118,7 @@ test("configured task creation uses extension schema version independently of co
 
 test("layout-only task configuration keeps native creation without a variant write", () => {
   const configuration = { ...fixture(), catalogRevision: 0, fields: [] };
-  const hook = renderHook(() => useConfiguredTaskDraft(configuration));
+  const hook = renderHook(() => useConfiguredTaskDraft(configuration, editable));
   expect(hook.result.current.enabled).toBe(false);
   let write: ReturnType<typeof hook.result.current.write>;
   act(() => {
@@ -58,7 +132,9 @@ test("configured task creation cannot start in a restricted workflow's later sta
   const configuration = fixture();
   const lifecycle = configuration.catalog.lifecycles[0]!;
   lifecycle.transitions = [];
-  const hook = renderHook(() => useConfiguredTaskDraft(configuration, lifecycle.states[1]!.id));
+  const hook = renderHook(() =>
+    useConfiguredTaskDraft(configuration, editable, lifecycle.states[1]!.id),
+  );
   expect(hook.result.current.stateId).toBe(lifecycle.initialStateId);
   expect(hook.result.current.states.map((state) => state.id)).toEqual([lifecycle.initialStateId]);
   hook.unmount();
@@ -67,7 +143,7 @@ test("configured task creation cannot start in a restricted workflow's later sta
 test("configured task creation hides a single type and shows the scalar default", () => {
   const configuration = fixture();
   function Fields() {
-    const draft = useConfiguredTaskDraft(configuration);
+    const draft = useConfiguredTaskDraft(configuration, editable);
     return <ConfiguredTaskFields configuration={configuration} draft={draft} disabled={false} />;
   }
   const view = render(<Fields />);
@@ -87,7 +163,7 @@ test("configured task checkbox labels toggle boolean drafts without changing sca
     defaultValue: false,
   });
   function Fields() {
-    const draft = useConfiguredTaskDraft(configuration);
+    const draft = useConfiguredTaskDraft(configuration, editable);
     return <ConfiguredTaskFields configuration={configuration} draft={draft} disabled={false} />;
   }
   const view = render(<Fields />);
@@ -117,7 +193,7 @@ test("configured task creation orders variant fields before name-sorted state-on
   configuration.catalog.variants[0]!.fields = [{ fieldId: "estimate" }, { fieldId: "brief" }];
   configuration.catalog.lifecycles[0]!.states[0]!.requiredFieldIds = ["zebra", "alpha"];
   function Fields() {
-    const draft = useConfiguredTaskDraft(configuration);
+    const draft = useConfiguredTaskDraft(configuration, editable);
     return <ConfiguredTaskFields configuration={configuration} draft={draft} disabled={false} />;
   }
   const view = render(<Fields />);

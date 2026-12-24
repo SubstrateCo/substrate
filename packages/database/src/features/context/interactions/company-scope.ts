@@ -1,9 +1,5 @@
-import { contactAffiliations } from "../../../core/contacts/companies.schema";
 import { hasParticipant } from "../../../core/contacts/interactions/interaction-workspace.repository";
-import {
-  contactInteractions,
-  interactionParticipants,
-} from "../../../core/contacts/interactions/interactions.schema";
+import { workspaceContacts } from "../../../core/contacts/workspace";
 import { relatedLink } from "../../../core/links/repository";
 import { entityLinks } from "../../../core/links/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
@@ -15,6 +11,9 @@ export function companyInteractionScope(
   linkedOnly = false,
 ) {
   const { db, scope } = context;
+  const { contactAffiliations, contactInteractions, interactionParticipants } = workspaceContacts(
+    scope.organizationId,
+  );
   const linked = exists(
     db
       .select({ one: sql`1` })

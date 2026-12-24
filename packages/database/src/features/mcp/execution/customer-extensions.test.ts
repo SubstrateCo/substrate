@@ -1,5 +1,5 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
-import { columnDefinition } from "@substrate/contracts/tables/input";
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
@@ -9,7 +9,7 @@ import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { provisionExtensionFields } from "../../objects/extensions/catalog";
-import { patchObjectExtensions, readObjectExtensions } from "../../objects/extensions/repository";
+import { readObjectExtensions } from "../../objects/extensions/repository";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -209,11 +209,12 @@ for (const kind of ["company", "contact"] as const) {
     const { create, update, read, text, reference, company } = await tools();
     const created = await create();
     const id = created.record.entityId;
-    await patchObjectExtensions(context(), {
+    await f.forActor(f.alice).relations.patch({
       objectKey: kind,
       entityId: id,
       expectedSchemaVersion: 1,
       expectedVersion: 0,
+      expectedValues: { [reference.id]: [] },
       set: { [reference.id]: [company.entityId] },
     });
     const input = {

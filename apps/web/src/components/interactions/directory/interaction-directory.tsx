@@ -14,6 +14,7 @@ import {
   useSourceCalendarField,
 } from "../filters/interaction-filter-fields";
 import { useInteractionSearch } from "../filters/interaction-filters";
+import { directoryFilters } from "../filters/interaction-search";
 import type { getInteractionDirectory } from "@/api/context/interactions";
 import {
   AppTable,
@@ -50,7 +51,7 @@ const directoryFiltersCleared = {
 const column = createAppColumnHelper<DirectoryRow>();
 const maxPageSize = 100;
 
-function directoryColumns(type: DirectoryInput["type"]) {
+function directoryColumns(type: DirectoryInput["type"], when: boolean) {
   return column.columns([
     column.accessor("name", {
       header: "Name",
@@ -85,7 +86,14 @@ function directoryColumns(type: DirectoryInput["type"]) {
           }),
         ]
       : []),
-    dateTimeColumn<DirectoryRow>((row) => row.last, { id: "last", header: "Last interaction" }),
+    ...(when
+      ? [
+          dateTimeColumn<DirectoryRow>((row) => row.last, {
+            id: "last",
+            header: "Last interaction",
+          }),
+        ]
+      : []),
   ]);
 }
 
@@ -96,14 +104,9 @@ export function InteractionDirectory({
   period: InteractionTimeline;
   type: DirectoryInput["type"];
 }) {
-  const { params, setParams, listFilters } = useInteractionSearch();
+  const { params, setParams, listFilters, fields } = useInteractionSearch();
   const search = params.search ?? "";
-  const repeat = !!params.repeat;
-  const countFilter = {
-    countOperator: params.countOperator,
-    count: params.count,
-    countUntil: params.countUntil,
-  };
+  const { repeat = false, ...countFilter } = directoryFilters(type, params);
   const sort: DirectorySort = params.directorySort ?? "latest";
   const mobile = !useMinWidth("md");
   const calendarFields = useSourceCalendarField();
@@ -125,7 +128,7 @@ export function InteractionDirectory({
         }}
         actions={
           <SortControl
-            options={sortOptions}
+            options={sortOptions.filter(({ value }) => fields.when || value !== "latest")}
             value={sort}
             onValueChange={(value) => setParams({ directorySort: value })}
             iconOnly={mobile}
@@ -135,7 +138,7 @@ export function InteractionDirectory({
           <FilterBar
             aria-label="Directory filters"
             fields={[
-              periodField({ allTime: true }),
+              ...(fields.when ? [periodField({ allTime: true })] : []),
               type === "people" ? countField : frequencyField,
               ...calendarFields,
             ]}
@@ -148,6 +151,7 @@ export function InteractionDirectory({
         }
       />
       <DirectoryPage
+        when={fields.when}
         filterKey={JSON.stringify([period, debounced.query, repeat, sort, countFilter])}
         input={{
           ...period,
@@ -166,11 +170,13 @@ export function InteractionDirectory({
 }
 
 function DirectoryPage({
+  when,
   filterKey,
   input,
   pending,
   onFitPageSize,
 }: {
+  when: boolean;
   filterKey: string;
   input: DirectoryInput;
   pending: boolean;
@@ -185,7 +191,7 @@ function DirectoryPage({
     placeholderData: keepPreviousData,
   });
   const pageSize = input.pageSize ?? 1;
-  const columns = useMemo(() => directoryColumns(input.type), [input.type]);
+  const columns = useMemo(() => directoryColumns(input.type, when), [input.type, when]);
   return (
     <AppTable
       name={input.type === "people" ? "People directory" : "Organization directory"}

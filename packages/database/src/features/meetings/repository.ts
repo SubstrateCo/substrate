@@ -1392,11 +1392,9 @@ function meetingRepository(
             .from(meetingEndpoints)
             .where(eq(meetingEndpoints.id, attached.endpointId));
           if (!endpoint) throw new ConflictError("The media connection changed.");
-          await tx.insert(meetingUsageSessions).values({
-            sessionId,
-            appId,
-            organizationId: endpoint.organizationId,
-          });
+          // Drizzle's insert builder also names the defaulted timestamps, which the API cannot insert.
+          await tx.execute(sql`INSERT INTO ${meetingUsageSessions} (session_id, app_id, organization_id)
+            VALUES (${sessionId}, ${appId}, ${endpoint.organizationId})`);
         }
         return attached;
       });

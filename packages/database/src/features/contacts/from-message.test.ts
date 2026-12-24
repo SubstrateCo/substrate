@@ -1,8 +1,8 @@
-import { companies } from "../../core/contacts/companies.schema";
+import { workspaceContacts } from "../../core/contacts/workspace";
 import { commit } from "../../core/effects";
 import { workspaceContext } from "../../core/session/workspace";
 import { AccessDeniedError, ConflictError } from "../../errors";
-import { entities, entityGrants, contacts, idempotentRequests, member } from "../../schema";
+import { entities, entityGrants, idempotentRequests, member } from "../../schema";
 import { ownedAgent } from "../../testing/agent-work/agents";
 import { contextConversation } from "../../testing/context";
 import { setupDatabase } from "../../testing/database/database";
@@ -10,11 +10,14 @@ import { rejection } from "../../testing/rejection";
 import { entityActivity } from "../activity/schema";
 import { messageEntityReferences } from "../context/schema";
 import { messagingParticipants } from "../messaging/schema";
+import { readExtensionSchema } from "../objects/extensions/catalog";
+import { changeObjectFieldAvailability } from "../objects/field-availability";
 import { createContactFromMessage, createContactFromMessageInContext } from "./from-message";
 import { expect, test } from "bun:test";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, getTableName, inArray } from "drizzle-orm";
 
 const f = setupDatabase();
+const { companies, contacts } = workspaceContacts(f.orgA);
 // The source's project and channel record their own creation separately.
 const contactActivity = () =>
   f.db
@@ -32,6 +35,72 @@ function input(messageId: string) {
     kind: "company" as const,
     fields: { name: "Reviewed company" },
   };
+}
+
+for (const [fieldId, value] of [
+  ["notes", "Private note"],
+  ["website", "https://customer.example"],
+  ["domain", "customer.example"],
+  ["summary", "Private summary"],
+] as const) {
+  test(`retiring ${fieldId} before the profile insert rolls back the entire message create`, async () => {
+    const { reply } = await contextConversation(f);
+    const source = input(reply.id);
+    const request =
+      fieldId === "notes"
+        ? { ...source, kind: "contact" as const, fields: { displayName: "Buyer", notes: value } }
+        : { ...source, fields: { ...source.fields, [fieldId]: value } };
+    const table = request.kind === "contact" ? contacts : companies;
+    const { context } = await workspaceContext(f.db, identity());
+    const create = context.transaction(async (tx) => {
+      // Pause only this transaction's profile insert, after the header and any earlier checks.
+      const insert = tx.db.insert.bind(tx.db);
+      tx.db.insert = (target) => {
+        const builder = insert(target);
+        if (getTableName(target) !== getTableName(table)) return builder;
+        const values = builder.values.bind(builder);
+        builder.values = (rows) => {
+          const query = values(Array.isArray(rows) ? rows : [rows]);
+          const execute = query.execute.bind(query);
+          query.execute = async (...args) => {
+            await changeObjectFieldAvailability(context, {
+              objectKey: request.kind,
+              fieldId,
+              expectedSchemaVersion: 0,
+              action: "retire",
+            });
+            return execute(...args);
+          };
+          return query;
+        };
+        return builder;
+      };
+      return createContactFromMessageInContext(tx, identity(), request);
+    });
+    expect(await rejection(create)).toBeInstanceOf(ConflictError);
+    expect((await readExtensionSchema(context, request.kind)).retiredFieldIds).toContain(fieldId);
+    expect(await f.db.select().from(entities).where(eq(entities.entityType, request.kind))).toEqual(
+      [],
+    );
+    expect(await f.db.select().from(table)).toEqual([]);
+    expect(
+      await f.db
+        .select()
+        .from(idempotentRequests)
+        .where(eq(idempotentRequests.requestId, source.requestId)),
+    ).toEqual([]);
+    expect(await f.db.select().from(messageEntityReferences)).toEqual([]);
+
+    const retry =
+      request.kind === "contact" ? { ...request, fields: { displayName: "Buyer" } } : source;
+    const { result } = await createContactFromMessage(f.db, identity(), retry);
+    expect(await f.db.select().from(table)).toMatchObject([
+      { entityId: result.entityId, [fieldId]: fieldId === "summary" ? "" : null },
+    ]);
+    expect(await f.db.select().from(messageEntityReferences)).toMatchObject([
+      { entityId: result.entityId, messageId: reply.id, purpose: "source" },
+    ]);
+  });
 }
 
 test("concurrent replay creates one independent root, source, request, and activity without copying the message", async () => {

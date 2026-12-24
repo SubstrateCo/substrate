@@ -8,14 +8,21 @@ import { requireAppsEnabled } from "../../../core/apps/access";
 import { requireOpenAccess } from "../../../core/entities/archive";
 import { entities } from "../../../core/entities/schema";
 import {
+  activeExtensionSchema,
   extensionDefinition,
   type ExtensionSchema,
 } from "../../../core/objects/extensions/definition";
+import {
+  objectExtensionFields,
+  objectExtensionSchemas,
+} from "../../../core/objects/extensions/schema";
 import { validateVariantCatalog } from "../../../core/objects/variants/rules";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { tasks } from "../../tasks/tasks.schema";
+import { workspaceTasks } from "../../tasks/tasks.schema";
 import { claimExtensionSchema, readExtensionSchema } from "../extensions/catalog";
+import { hiddenFieldIds } from "../extensions/lookup-definitions";
+import { scopedExtensionSchema } from "../extensions/scope";
 import { objectVariantCatalogs, objectVariantRecords } from "./schema";
 import { and, eq, isNull, notExists, sql } from "drizzle-orm";
 
@@ -68,11 +75,53 @@ export async function readVariantCatalog(
   scope: VariantScope,
 ): Promise<{ catalog: VariantCatalog; revision: number } | undefined> {
   await authorizeVariantScope(ctx, scope);
+  return loadActiveVariantCatalog(ctx, scope);
+}
+
+/** Retirement rejects required fields. Omit optional memberships and their defaults on reads. */
+export function activeVariantCatalog(catalog: VariantCatalog, retiredFieldIds: readonly string[]) {
+  if (!retiredFieldIds.length) return catalog;
+  return {
+    ...catalog,
+    variants: catalog.variants.map((variant) => ({
+      ...variant,
+      fields: variant.fields.filter(({ fieldId }) => !retiredFieldIds.includes(fieldId)),
+    })),
+  };
+}
+
+/** Callers authorize the scope or its record before loading the catalog. */
+export async function loadActiveVariantCatalog(ctx: RepositoryContext, scope: VariantScope) {
   const [stored] = await ctx.db
-    .select({ catalog: objectVariantCatalogs.catalog, revision: objectVariantCatalogs.revision })
+    .select({
+      catalog: objectVariantCatalogs.catalog,
+      revision: objectVariantCatalogs.revision,
+      retired: objectExtensionSchemas.retiredFieldIds,
+      hasLookups: sql<boolean>`exists (select 1 from ${objectExtensionFields}
+        where ${objectExtensionFields.organizationId} = ${objectVariantCatalogs.organizationId}
+        and ${objectExtensionFields.objectKey} = ${objectVariantCatalogs.objectKey}
+        and ${objectExtensionFields.definition}->>'type' = 'lookup')`,
+    })
     .from(objectVariantCatalogs)
+    .leftJoin(
+      objectExtensionSchemas,
+      and(
+        eq(objectExtensionSchemas.organizationId, objectVariantCatalogs.organizationId),
+        eq(objectExtensionSchemas.objectKey, objectVariantCatalogs.objectKey),
+      ),
+    )
     .where(catalogWhere(ctx, scope));
-  return stored;
+  if (!stored) return;
+  const hidden = stored.hasLookups
+    ? await hiddenFieldIds(
+        ctx,
+        scopedExtensionSchema(await readExtensionSchema(ctx, scope.objectKey), scope.scopeId),
+      )
+    : (stored.retired ?? []);
+  return {
+    catalog: activeVariantCatalog(stored.catalog, hidden),
+    revision: stored.revision,
+  };
 }
 
 function validateRefresh(
@@ -155,12 +204,6 @@ function validateRefresh(
   }
 }
 
-async function publicationDefinition(ctx: RepositoryContext, scope: VariantScope) {
-  const schema = await readExtensionSchema(ctx, scope.objectKey);
-  // Never merge native fields: lifecycle categories bind to native commands, not field writes.
-  return { definition: extensionDefinition(ctx.scope.organizationId, schema), schema };
-}
-
 /** Trusted server entry point. Publication never migrates or rewrites record values. */
 export function publishVariantCatalog(
   ctx: RepositoryContext,
@@ -213,15 +256,17 @@ export async function validateVariantCatalogPublication(
     .where(catalogWhere(tx, scope));
   if ((previous?.revision ?? 0) !== expectedRevision)
     throw new ConflictError("The variant catalog changed. Reload it and try again.");
-  const { definition, schema } = options.schema
-    ? {
-        definition: extensionDefinition(ctx.scope.organizationId, options.schema),
-        schema: options.schema,
-      }
-    : await publicationDefinition(tx, scope);
+  // Never merge native fields: lifecycle categories bind to native commands, not field writes.
+  const schema = options.schema ?? (await readExtensionSchema(tx, scope.objectKey));
+  const hidden = await hiddenFieldIds(ctx, scopedExtensionSchema(schema, scope.scopeId));
+  const definition = extensionDefinition(
+    ctx.scope.organizationId,
+    activeExtensionSchema({ ...schema, retiredFieldIds: hidden }),
+  );
   validateVariantCatalog(parsed.data, definition, taskStatusValues);
   const standard = standardTaskConfiguration(scope.scopeId).catalog;
   // Archived tasks also keep virtual memberships; only deleted tasks can be ignored.
+  const tasks = workspaceTasks(tx.scope.organizationId);
   const [virtual] = await tx.db
     .select({ entityId: tasks.entityId })
     .from(tasks)
@@ -281,9 +326,15 @@ export async function validateVariantCatalogPublication(
         for (const variant of rebound) if (!ids.has(variant.id)) unassigned.add(variant.id);
       }
     }
-    validateRefresh(before, parsed.data, additions, unassigned, options.preserveTransitions);
+    validateRefresh(
+      activeVariantCatalog(before, hidden),
+      parsed.data,
+      additions,
+      unassigned,
+      options.preserveTransitions,
+    );
   }
-  return { previous, schema, catalog: parsed.data };
+  return { previous, schema, hidden, catalog: parsed.data };
 }
 
 function publishCatalog(
@@ -301,6 +352,7 @@ function publishCatalog(
     const {
       previous,
       schema,
+      hidden,
       catalog: proposed,
     } = await validateVariantCatalogPublication(tx, scope, expectedRevision, catalog, {
       projectEditor,
@@ -310,11 +362,22 @@ function publishCatalog(
     // Match native and direct-extension writers: extension schema → variant catalog.
     if (schema.revision > 0) await claimExtensionSchema(tx, schema, schema.revision);
     if (previous) {
+      // Only the server can carry retired memberships and their defaults into a new revision.
+      let stored = proposed;
+      if (hidden.length) {
+        stored = structuredClone(proposed);
+        for (const variant of stored.variants) {
+          const saved = previous.catalog.variants.find((item) => item.id === variant.id);
+          if (!saved) continue;
+          for (const [index, field] of saved.fields.entries())
+            if (hidden.includes(field.fieldId)) variant.fields.splice(index, 0, field);
+        }
+      }
       // Record writes claim writeRevision too. A racing write invalidates this publication.
       const [claimed] = await tx.db
         .update(objectVariantCatalogs)
         .set({
-          catalog: proposed,
+          catalog: stored,
           revision: previous.revision + 1,
           writeRevision: sql`${objectVariantCatalogs.writeRevision} + 1`,
         })

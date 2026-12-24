@@ -78,9 +78,11 @@ test("auth wildcards remain templates and successful health and preflight reques
   const app = new Hono()
     .use(securityRequests("direct", (line) => lines.push(line)))
     .get("/health", (c) => c.text("ok"))
+    .get("/ready", (c) => c.text("ok"))
     .options("*", (c) => c.body(null, 204))
     .all("/api/auth/*", (c) => c.text("ok"));
   await app.request("/health");
+  await app.request("/ready");
   await app.request("/private", { method: "OPTIONS" });
   expect(lines).toHaveLength(0);
   await app.request("/api/auth/private-token?secret=hidden");

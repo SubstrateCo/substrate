@@ -25,9 +25,8 @@ function detailColumns() {
   };
 }
 
-export const contactAddresses = pgTable(
-  "contact_addresses",
-  {
+export function contactAddressColumns() {
+  return {
     ...detailColumns(),
     streetAddress: text("street_address"),
     extendedAddress: text("extended_address"),
@@ -36,46 +35,47 @@ export const contactAddresses = pgTable(
     postalCode: text("postal_code"),
     countryCode: text("country_code"),
     formattedAddress: text("formatted_address"),
-  },
-  (table) => [
-    foreignKey({
-      columns: [table.organizationId, table.contactEntityId],
-      foreignColumns: [contacts.organizationId, contacts.entityId],
-    }).onDelete("cascade"),
-    index("contact_addresses_contact_idx").on(table.organizationId, table.contactEntityId),
-    uniqueIndex("contact_addresses_primary_unique")
-      .on(table.organizationId, table.contactEntityId)
-      .where(sql`${table.isPrimary}`),
-    check(
-      "contact_addresses_nonempty_check",
-      sql`length(trim(concat_ws('', ${table.streetAddress}, ${table.extendedAddress}, ${table.city}, ${table.region}, ${table.postalCode}, ${table.countryCode}, ${table.formattedAddress}))) > 0`,
-    ),
-    check(
-      "contact_addresses_country_check",
-      sql`${table.countryCode} IS NULL OR ${table.countryCode} ~ '^[A-Z]{2}$'`,
-    ),
-  ],
-);
+  };
+}
 
-export const contactUrls = pgTable(
-  "contact_urls",
-  {
+export const contactAddresses = pgTable("contact_addresses", contactAddressColumns(), (table) => [
+  foreignKey({
+    columns: [table.organizationId, table.contactEntityId],
+    foreignColumns: [contacts.organizationId, contacts.entityId],
+  }).onDelete("cascade"),
+  index("contact_addresses_contact_idx").on(table.organizationId, table.contactEntityId),
+  uniqueIndex("contact_addresses_primary_unique")
+    .on(table.organizationId, table.contactEntityId)
+    .where(sql`${table.isPrimary}`),
+  check(
+    "contact_addresses_nonempty_check",
+    sql`length(trim(concat_ws('', ${table.streetAddress}, ${table.extendedAddress}, ${table.city}, ${table.region}, ${table.postalCode}, ${table.countryCode}, ${table.formattedAddress}))) > 0`,
+  ),
+  check(
+    "contact_addresses_country_check",
+    sql`${table.countryCode} IS NULL OR ${table.countryCode} ~ '^[A-Z]{2}$'`,
+  ),
+]);
+
+export function contactUrlColumns() {
+  return {
     ...detailColumns(),
     url: text("url").notNull(),
-  },
-  (table) => [
-    foreignKey({
-      columns: [table.organizationId, table.contactEntityId],
-      foreignColumns: [contacts.organizationId, contacts.entityId],
-    }).onDelete("cascade"),
-    uniqueIndex("contact_urls_value_unique").on(
-      table.organizationId,
-      table.contactEntityId,
-      table.url,
-    ),
-    uniqueIndex("contact_urls_primary_unique")
-      .on(table.organizationId, table.contactEntityId)
-      .where(sql`${table.isPrimary}`),
-    check("contact_urls_scheme_check", sql`${table.url} ~ '^https?://'`),
-  ],
-);
+  };
+}
+
+export const contactUrls = pgTable("contact_urls", contactUrlColumns(), (table) => [
+  foreignKey({
+    columns: [table.organizationId, table.contactEntityId],
+    foreignColumns: [contacts.organizationId, contacts.entityId],
+  }).onDelete("cascade"),
+  uniqueIndex("contact_urls_value_unique").on(
+    table.organizationId,
+    table.contactEntityId,
+    table.url,
+  ),
+  uniqueIndex("contact_urls_primary_unique")
+    .on(table.organizationId, table.contactEntityId)
+    .where(sql`${table.isPrimary}`),
+  check("contact_urls_scheme_check", sql`${table.url} ~ '^https?://'`),
+]);

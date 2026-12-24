@@ -1,12 +1,12 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
-import { ConflictError } from "../../../errors";
+import { AccessDeniedError, ConflictError } from "../../../errors";
 import {
   agentRequests,
   desktopDevices,
   messagingMessages,
-  tasks,
+  workspaceTasks,
   userAgents,
 } from "../../../schema";
 import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
@@ -151,10 +151,27 @@ async function subscriptionTurn() {
         turn,
       )
     ).result;
+  const tasks = workspaceTasks(f.orgA);
   const projectTasks = () =>
     f.db.select().from(tasks).where(eq(tasks.projectEntityId, x.project.entityId));
   return { ...x, execute, projectTasks };
 }
+
+test("a live watch cannot publish after its agent loses the watched app", async () => {
+  const x = await subscriptionTurn();
+  await f.db
+    .update(userAgents)
+    .set({ disabledApps: ["tasks"] })
+    .where(eq(userAgents.id, x.agent.agentId));
+  const reply = { requestId: crypto.randomUUID(), body: "Task report" };
+  expect(await rejection(x.execute("reply", reply))).toBeInstanceOf(AccessDeniedError);
+  expect(
+    await f.db
+      .select()
+      .from(messagingMessages)
+      .where(eq(messagingMessages.authorActorEntityId, x.agent.actorId)),
+  ).toEqual([]);
+});
 
 test("a saved watch can report privately, publish in an accessible channel and file a task", async () => {
   const x = await subscriptionTurn();

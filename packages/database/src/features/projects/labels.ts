@@ -13,18 +13,22 @@ import { AccessDeniedError, ValidationError } from "../../errors";
 import { recordActivities, recordActivity } from "../activity/activity";
 import { workHint } from "../realtime/routing";
 import { claimProjectChange } from "../tasks/access";
-import { tasks } from "../tasks/tasks.schema";
-import { projects } from "./schema";
+import { workspaceTasks } from "../tasks/tasks.schema";
+import { workspaceProjects } from "./schema";
 import { and, eq, exists, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
-export const appliedTaskLabels = sql<ProjectLabel[]>`(
+export function appliedTaskLabels(organizationId: string) {
+  const tasks = workspaceTasks(organizationId);
+  const projects = workspaceProjects(organizationId);
+  return sql<ProjectLabel[]>`(
   SELECT coalesce(jsonb_agg(label ORDER BY label->>'id'), '[]'::jsonb)
   FROM ${projects}, jsonb_array_elements(${projects.taskLabels}) AS label
   WHERE ${projects.organizationId} = ${tasks.organizationId}
     AND ${projects.entityId} = ${tasks.projectEntityId}
     AND (label->>'id')::uuid = ANY(${tasks.labelIds})
 )`;
+}
 
 function parse<T>(schema: z.ZodType<T>, input: T): T {
   const result = schema.safeParse(input);
@@ -51,6 +55,7 @@ export function initialTaskLabels(input: z.input<typeof newProjectLabel>[] = [])
 }
 
 async function readCatalog(ctx: RepositoryContext, projectId: string) {
+  const projects = workspaceProjects(ctx.scope.organizationId);
   const [project] = await ctx.db
     .select({ labels: projects.taskLabels })
     .from(projects)
@@ -82,6 +87,7 @@ export async function changeTaskLabels(
   input: TaskLabelChanges,
   current: ProjectLabel[],
 ) {
+  const projects = workspaceProjects(ctx.scope.organizationId);
   const projectId = project.entity.entityId;
   const changes = parse(taskLabelChanges, input);
   const changedIds = [
@@ -122,6 +128,7 @@ export async function changeTaskLabels(
       removed.map((id) => sql`${id}::uuid`),
       sql`, `,
     )}]`;
+    const tasks = workspaceTasks(ctx.scope.organizationId);
     const affected = await ctx.db
       .update(tasks)
       .set({

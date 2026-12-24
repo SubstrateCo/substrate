@@ -1,5 +1,5 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
-import { columnDefinition } from "@substrate/contracts/tables/input";
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
@@ -8,7 +8,8 @@ import { detail } from "../../../testing/agent-work/mcp";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { provisionExtensionFields } from "../../objects/extensions/catalog";
-import { patchObjectExtensions, readObjectExtensions } from "../../objects/extensions/repository";
+import { readObjectExtensions } from "../../objects/extensions/repository";
+import { agentWrites } from "../projects/writes";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
@@ -48,6 +49,54 @@ async function extensionsFixture() {
 }
 
 const read = (entityId: string) => readObjectExtensions(context(), { objectKey: "task", entityId });
+
+test("moved task replays keep workspace fields but deny receipts with former project fields", async () => {
+  const { call, project, text } = await extensionsFixture();
+  const repos = f.forActor(f.alice);
+  const destination = await repos.projects.create({ name: "Destination" });
+  const scoped = columnDefinition.parse({ id: crypto.randomUUID(), name: "Local", type: "text" });
+  await provisionExtensionFields(context(), {
+    objectKey: "task",
+    owner: `project-task:${project.entityId}`,
+    expectedSchemaVersion: 1,
+    fields: [scoped],
+  });
+  const create = (id: string) => ({
+    requestId: crypto.randomUUID(),
+    records: [
+      {
+        projectId: project.entityId,
+        title: "Move me",
+        extensions: { expectedSchemaVersion: 2, expectedVersion: 0, set: { [id]: "Initial" } },
+      },
+    ],
+  });
+  const shared = create(text.id);
+  const local = create(scoped.id);
+  const first = await call("create_tasks", shared);
+  const second = await call("create_tasks", local);
+  const update = {
+    requestId: crypto.randomUUID(),
+    updates: [first, second].map(({ records }) => ({
+      recordId: records[0]!.recordId,
+      changes: {
+        extensions: { expectedSchemaVersion: 2, expectedVersion: 1, set: { [text.id]: "Updated" } },
+      },
+    })),
+  };
+  const saved = await call("update_tasks", update);
+  expect(saved.records[1]!.detail.extensions?.values).toEqual({
+    [text.id]: "Updated",
+    [scoped.id]: "Initial",
+  });
+  expect(await call("update_tasks", update)).toEqual(saved);
+  for (const { recordId } of saved.records)
+    await repos.tasks.move(recordId, project.entityId, destination.entityId, null);
+  expect((await read(second.records[0]!.recordId)).values).toEqual({ [text.id]: "Updated" });
+  expect(await call("create_tasks", shared)).toEqual(first);
+  expect(await rejection(call("create_tasks", local))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(call("update_tasks", update))).toBeInstanceOf(AccessDeniedError);
+});
 
 test("task scalar extensions create, patch, clear and replay without changing omitted fields", async () => {
   const { createTask, call, text, score } = await extensionsFixture();
@@ -124,15 +173,58 @@ test("task scalar extensions create, patch, clear and replay without changing om
   expect(await createTask({ title: "Native task" })).not.toHaveProperty("extensions");
 });
 
+test("the task handler rejects references before forwarding scalar inputs to the variant writer", async () => {
+  const { project, reference, createTask } = await extensionsFixture();
+  const target = await createTask({ title: "Target" });
+  const writes = agentWrites(
+    context(),
+    { organizationId: f.orgA, userId: "alice" },
+    {
+      entityId: f.alice,
+      name: "Alice",
+      type: "human",
+    },
+  );
+  const extensions = {
+    expectedSchemaVersion: 1,
+    expectedVersion: 0,
+    set: { [reference.id]: [target.id] },
+  };
+  expect(
+    await rejection(
+      writes.createTasks({
+        requestId: crypto.randomUUID(),
+        records: [{ projectId: project.entityId, title: "Rejected", extensions }],
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect(
+    await rejection(
+      writes.updateTasks({
+        requestId: crypto.randomUUID(),
+        updates: [
+          {
+            recordId: target.id,
+            changes: {
+              extensions: { expectedSchemaVersion: 1, expectedVersion: 0, clear: [reference.id] },
+            },
+          },
+        ],
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+});
+
 test("task extension writes reject reference and unknown fields without exposing existing references", async () => {
   const { createTask, call, text, reference } = await extensionsFixture();
   const target = await createTask({ title: "Reference target" });
   const task = await createTask({ title: "Task" });
-  await patchObjectExtensions(context(), {
+  await f.forActor(f.alice).relations.patch({
     objectKey: "task",
     entityId: task.id,
     expectedSchemaVersion: 1,
     expectedVersion: 0,
+    expectedValues: { [reference.id]: [] },
     set: { [reference.id]: [target.id] },
   });
   const updated = (

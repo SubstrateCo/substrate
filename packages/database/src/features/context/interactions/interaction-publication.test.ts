@@ -1,4 +1,4 @@
-import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
+import { workspaceContacts } from "../../../core/contacts/workspace";
 import { RepositoryContext } from "../../../core/repository-context";
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
@@ -11,6 +11,7 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+const { contactInteractions } = workspaceContacts(f.orgA);
 
 for (const publisher of ["alice", "bob"] as const) {
   test(`competing publication by ${publisher} returns the same interaction`, async () => {

@@ -3,11 +3,12 @@ import { taskStatusValues } from "@substrate/contracts/tasks";
 import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 import type { TaskLayout, TaskLayoutSection } from "@substrate/contracts/tasks/layouts";
 
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 
 import { TaskDescription } from "../../../detail/task-description";
 import { TaskPriorityIcon } from "../../../task-cues/task-priority-icon";
 import { TaskStatusIcon } from "../../../task-cues/task-status-icon";
+import { UnavailableTaskFields } from "../unavailable-fields";
 import { nativeLayoutItems } from "./layout-editing";
 import {
   sampleFieldValue,
@@ -41,6 +42,7 @@ export function LayoutPreview({
   variant?: RecordVariant;
   mode?: SampleContentMode;
 }) {
+  const unavailable = useContext(UnavailableTaskFields);
   const mentioned = new Set(
     configuration.catalog.variants.flatMap((item) => item.fields.map((field) => field.fieldId)),
   );
@@ -52,7 +54,7 @@ export function LayoutPreview({
           !mentioned.has(field.id) || variant?.fields.some((item) => item.fieldId === field.id),
       )
       .map((field) => field.id),
-  ].filter((id) => sampleItemHasContent(id, mode));
+  ].filter((id) => !unavailable.has(id) && sampleItemHasContent(id, mode));
   return (
     <TaskConfiguredLayout
       layout={layout}
@@ -105,6 +107,8 @@ export function TaskLayoutSampleBlock({
   mode?: SampleContentMode;
   editing?: boolean;
 }) {
+  const unavailable = useContext(UnavailableTaskFields);
+  if (unavailable.has(id)) return editing ? <EmptySampleBlock name="Unavailable field" /> : null;
   const sample = sampleTaskContent[mode];
   if (!sampleItemHasContent(id, mode))
     return editing ? (
@@ -223,7 +227,7 @@ export function TaskLayoutSampleBlock({
   const name = nativeLayoutItems.find((item) => item.id === id)?.name ?? "Unavailable field";
   if (id === "subtasks")
     return (
-      <RecordSection title="Subtasks" count="1/2">
+      <RecordSection title="Subtasks" count={unavailable.has("status") ? undefined : "1/2"}>
         <SampleTaskRow completed title="Review release notes" />
         <SampleTaskRow title={sample.subtask} />
       </RecordSection>
@@ -308,11 +312,14 @@ function EmptySampleBlock({ name, note }: { name: string; note?: string }) {
 }
 
 function SampleTaskRow({ title, completed = false }: { title: string; completed?: boolean }) {
+  const unavailable = useContext(UnavailableTaskFields);
   return (
     <Item size="xs" wrap="never">
-      <ItemMedia variant="icon">
-        <TaskStatusIcon status={completed ? "completed" : "not_started"} />
-      </ItemMedia>
+      {!unavailable.has("status") && (
+        <ItemMedia variant="icon">
+          <TaskStatusIcon status={completed ? "completed" : "not_started"} />
+        </ItemMedia>
+      )}
       <ItemContent>
         <span className="text-sm wrap-anywhere">{title}</span>
       </ItemContent>

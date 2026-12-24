@@ -9,12 +9,15 @@ import { contextEntityTypes } from "@substrate/contracts/context/input";
 import type { JsonValue } from "@substrate/contracts/json";
 import type { EntityType } from "@substrate/contracts/records";
 
+import { requireActiveFields } from "../../../core/objects/availability";
 import type { PermissionLevel, RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError } from "../../../errors";
 import { step, failWork } from "../../agent-work/workflow";
 import { loadConversation, requireMessage } from "../../messaging/access";
 import { requireChannelRename } from "../../messaging/conversations/channel-names";
+import { requireWatchTypes } from "../agent-work/agent-work";
+import { requireScalarFields } from "../record-extensions";
 import { Effect } from "effect";
 
 const requireRecords = Effect.fn("requireRecords")(function* (
@@ -103,6 +106,22 @@ export const requireProposalTargets = Effect.fn("requireProposalTargets")(functi
   for (const target of definition.targets ?? []) yield* requireTarget(ctx, identity, target, input);
 });
 
+/** A pending receipt has no output records. Its input can still name a disabled app. */
+export async function requirePendingRecordAccess(
+  ctx: RepositoryContext,
+  tool: ServerToolName,
+  input: JsonValue,
+) {
+  const definition: ToolDefinition = mcpTools[tool];
+  const ids = (definition.targets ?? []).flatMap((target) =>
+    "type" in target ? fieldValues(input, target.field) : [],
+  );
+  if (ids.length) await ctx.requireAccessAll(ids, "view");
+  await requireScalarFields(ctx, tool, input);
+  if (tool === "subscribe")
+    await requireWatchTypes(ctx, mcpTools.subscribe.input.parse(input).recordTypes);
+}
+
 /**
  * Checks that the agent can still read what a stored call named before the call returns its
  * stored output again: the input's targets, the record the call created, and the records the
@@ -123,6 +142,15 @@ export const requireReplayTargets = Effect.fn("requireReplayTargets")(function* 
   if (creates) yield* requireRecords(ctx, fieldValues(output, creates.field), "view", creates.type);
   for (const shown of definition.shows ?? [])
     yield* requireRecords(ctx, fieldValues(output, shown.field), "view", shown.type);
+  if (tool === "subscribe" || tool === "update_subscription") {
+    // Updates can omit the scope, and a container watch can show a different record than its input.
+    const { record, recordTypes, conversation, threadId } = mcpTools[tool].output.parse(output);
+    yield* step(() => requireWatchTypes(ctx, recordTypes));
+    if (record) yield* requireRecords(ctx, [record.recordId], "view", record.type);
+    if (conversation)
+      yield* step(() => loadConversation(ctx.db, identity, conversation.conversationId));
+    if (threadId) yield* requireMessages(ctx, identity, [threadId]);
+  }
   for (const target of batchReplayTargets[tool] ?? [])
     yield* requireTarget(
       ctx,
@@ -130,4 +158,39 @@ export const requireReplayTargets = Effect.fn("requireReplayTargets")(function* 
       { ...target, field: `records[].detail.${target.field}` },
       output,
     );
+  // Receipts predate the current projections. Never return a retired value from a saved result.
+  const task = tool === "create_tasks" || tool === "update_tasks";
+  if (task || tool === "create_projects" || tool === "update_projects") {
+    const stored = (id: string, fallback = "") =>
+      fieldValues(output, `records[].detail.${id}`).find((value) => value !== fallback);
+    yield* step(() =>
+      requireActiveFields(ctx, task ? "task" : "project", {
+        description: stored("description"),
+        priority: task ? stored("priority", "none") : undefined,
+        dueDate: task ? stored("dueDate") : undefined,
+      }),
+    );
+  }
+  const contactBatch = tool === "create_contacts" || tool === "update_contacts";
+  const companyBatch = tool === "create_companies" || tool === "update_companies";
+  const detail =
+    tool === "change_contact_detail" ||
+    tool === "set_contact_affiliation" ||
+    tool === "remove_contact_affiliation";
+  if (contactBatch || companyBatch || detail) {
+    const record = detail ? "record" : "records[].detail.record";
+    const stored = (path: string) => fieldValues(output, `${record}.${path}`).find(Boolean);
+    if (!companyBatch)
+      yield* step(() =>
+        requireActiveFields(ctx, "contact", { notes: stored("notes") ?? stored("profile.notes") }),
+      );
+    const prefix = companyBatch ? "" : "affiliations[].company.";
+    yield* step(() =>
+      requireActiveFields(ctx, "company", {
+        website: stored(`${prefix}website`),
+        domain: stored(`${prefix}domain`),
+        summary: stored(`${prefix}summary`),
+      }),
+    );
+  }
 });

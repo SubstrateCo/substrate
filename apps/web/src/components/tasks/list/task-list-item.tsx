@@ -1,14 +1,20 @@
-import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
+import { taskStatusLabels, taskStatusValues, type TaskStatus } from "@substrate/contracts/tasks";
 import type { ProjectLabel } from "@substrate/contracts/tasks/labels";
 
 import { memo } from "react";
 
 import { configuredTask, quickCompletion } from "../configured/task-runtime";
 import { TaskStateMenu } from "../configured/task-state-menu";
+import { taskTitle } from "../display-names";
 import { CompactTaskLabels } from "../labels/task-labels";
-import { taskPriorityLabels, taskStatusOptions } from "../task-cues/task-options";
+import {
+  taskPriorityLabels,
+  taskPriorityOrder,
+  taskStatusOptions,
+} from "../task-cues/task-options";
 import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
+import type { TaskDisplayFields } from "../task-fields";
 import { TaskOpenLink } from "../task-open-link";
 import type { ProjectDetail, Task } from "../types";
 import { TaskRowShell, taskRowContentClassName, taskRowDueDateClassName } from "./task-list-layout";
@@ -42,6 +48,7 @@ type TaskCues = {
 };
 
 export type TaskRowsProps = {
+  display: TaskDisplayFields;
   tasks: Task[];
   cues: (task: Task) => TaskCues;
   selectedId: string | null;
@@ -54,8 +61,12 @@ export type TaskRowsProps = {
 };
 
 export type TaskItemProps = TaskCues &
-  Pick<TaskRowsProps, "onSelect" | "onStatusChange" | "onStateChange" | "statusPending"> & {
+  Pick<
+    TaskRowsProps,
+    "display" | "onSelect" | "onStatusChange" | "onStateChange" | "statusPending"
+  > & {
     task: Task;
+    dragDisabled?: boolean;
     selected: boolean;
   };
 
@@ -76,6 +87,7 @@ export function TaskPriorityCue({
   priority: Task["priority"];
   board?: boolean;
 }) {
+  if (!taskPriorityOrder.includes(priority)) return null;
   return (
     <ActionTooltip label={taskPriorityLabels[priority]}>
       <span
@@ -116,11 +128,13 @@ export function TaskParentCue({
 }
 
 export function TaskListRowPreview({
+  display,
   task,
   status,
   assignee,
   variant,
 }: {
+  display: TaskDisplayFields;
   task: Task;
   status: TaskStatus;
   assignee?: ProjectDetail["actors"][number];
@@ -135,20 +149,22 @@ export function TaskListRowPreview({
       )}
       leading={
         <span className="flex size-6 shrink-0 items-center justify-center">
-          <TaskStatusIcon status={status} />
+          {display.status && <TaskStatusIcon status={status} />}
         </span>
       }
       trailing={
-        <TaskAssigneeAvatar assignee={assignee} assigned={Boolean(task.assigneeActorEntityId)} />
+        display.assignee && (
+          <TaskAssigneeAvatar assignee={assignee} assigned={Boolean(task.assigneeActorEntityId)} />
+        )
       }
     >
       <span className={taskRowContentClassName}>
-        <span className="min-w-0 flex-1 truncate">{task.title}</span>
+        <span className="min-w-0 flex-1 truncate">{taskTitle(task)}</span>
         <span className="flex size-5 shrink-0 items-center justify-center">
-          <TaskPriorityIcon priority={task.priority} />
+          {display.priority && <TaskPriorityIcon priority={task.priority} />}
         </span>
         <span className={taskRowDueDateClassName}>
-          {task.dueDate && <DueDate value={task.dueDate} />}
+          {display.dueDate && task.dueDate && <DueDate value={task.dueDate} />}
         </span>
       </span>
     </TaskRowShell>
@@ -156,6 +172,7 @@ export function TaskListRowPreview({
 }
 
 export const TaskListItem = memo(function TaskListItem({
+  display,
   task,
   assignee,
   parentTitle,
@@ -164,14 +181,15 @@ export const TaskListItem = memo(function TaskListItem({
   onSelect,
   onStatusChange,
   onStateChange,
+  dragDisabled,
   statusPending,
   labels = [],
 }: TaskItemProps) {
   const selectedLabels = labels.filter((label) => task.labelIds?.includes(label.id));
-  const completion = onStateChange && quickCompletion(task);
+  const completion = display.status && onStateChange && quickCompletion(task);
   const { setNodeRef, listeners, isDragging } = useDraggable({
     id: task.entityId,
-    disabled: (!onStatusChange && !onStateChange) || statusPending,
+    disabled: dragDisabled || (!onStatusChange && !onStateChange) || statusPending,
   });
   return (
     <TaskRowShell
@@ -179,25 +197,31 @@ export const TaskListItem = memo(function TaskListItem({
       selected={selected}
       className={cn(isDragging && "opacity-40")}
       leading={
-        configuredTask(task.variants) ? (
+        display.status &&
+        (configuredTask(task.variants) ? (
           <TaskStateMenu task={task} onChange={onStateChange} disabled={statusPending} />
         ) : (
           <TaskStatusMenu task={task} onChange={onStatusChange} disabled={statusPending} />
-        )
+        ))
       }
       trailing={
         <>
           {completion && (
             <IconAction
               size="icon-xs"
-              label={`Complete ${task.title}`}
+              label={`Complete ${taskTitle(task)}`}
               disabled={statusPending}
               onClick={() => onStateChange(task.entityId, completion.id)}
             >
               <Check aria-hidden />
             </IconAction>
           )}
-          <TaskAssigneeAvatar assignee={assignee} assigned={Boolean(task.assigneeActorEntityId)} />
+          {display.assignee && (
+            <TaskAssigneeAvatar
+              assignee={assignee}
+              assigned={Boolean(task.assigneeActorEntityId)}
+            />
+          )}
         </>
       }
       {...listeners}
@@ -210,15 +234,21 @@ export const TaskListItem = memo(function TaskListItem({
         onClick={() => onSelect(task.entityId)}
         className={cn(taskRowContentClassName, "text-left")}
       >
-        <TaskRowTitle task={task} parentTitle={parentTitle} selected={selected} blocked={blocked} />
+        <TaskRowTitle
+          display={display}
+          task={task}
+          parentTitle={parentTitle}
+          selected={selected}
+          blocked={blocked}
+        />
         {!!selectedLabels.length && (
           <span className="w-1/3 max-w-64 min-w-20 shrink-0">
             <CompactTaskLabels labels={selectedLabels} />
           </span>
         )}
-        <TaskPriorityCue priority={task.priority} />
+        {display.priority && <TaskPriorityCue priority={task.priority} />}
         <span className={taskRowDueDateClassName}>
-          {task.dueDate && (
+          {display.dueDate && task.dueDate && (
             <>
               <span className="sr-only">, due </span>
               <DueDate value={task.dueDate} />
@@ -231,11 +261,13 @@ export const TaskListItem = memo(function TaskListItem({
 });
 
 export function TaskRowTitle({
+  display,
   task,
   parentTitle,
   selected,
   blocked = false,
 }: {
+  display: TaskDisplayFields;
   task: Task;
   parentTitle?: string;
   selected: boolean;
@@ -243,18 +275,25 @@ export function TaskRowTitle({
 }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col items-start gap-1 @md:flex-row @md:items-center @md:gap-2">
-      <span className="sr-only">{taskStatusLabels[task.status]}: </span>
+      {display.status && taskStatusValues.includes(task.status) && (
+        <span className="sr-only">{taskStatusLabels[task.status]}: </span>
+      )}
       <span
         className={cn(
           "line-clamp-2 wrap-anywhere @md:line-clamp-none @md:truncate",
-          rowTitleVariants({ state: isClosedTask(task) ? "closed" : "read", selected }),
+          rowTitleVariants({
+            state: display.status && isClosedTask(task) ? "closed" : "read",
+            selected,
+          }),
         )}
         title={task.title}
       >
-        {task.title}
+        {taskTitle(task)}
       </span>
-      {blocked && <TaskBlockedCue />}
-      {task.parentTaskEntityId && <TaskParentCue parentTitle={parentTitle} inline />}
+      {display.status && blocked && <TaskBlockedCue />}
+      {display.parent && task.parentTaskEntityId && (
+        <TaskParentCue parentTitle={parentTitle} inline />
+      )}
     </span>
   );
 }
@@ -268,7 +307,7 @@ export function TaskStatusMenu({
   onChange?: TaskRowsProps["onStatusChange"];
   disabled?: boolean;
 }) {
-  if (!onChange) {
+  if (!onChange || !taskStatusValues.includes(status)) {
     return (
       <span className="flex size-6 shrink-0 items-center justify-center">
         <TaskStatusIcon status={status} />
@@ -284,7 +323,7 @@ export function TaskStatusMenu({
             size="icon-xs"
             variant="ghost"
             disabled={disabled}
-            aria-label={`Change status of ${title}: ${taskStatusLabels[status]}`}
+            aria-label={`Change status of ${taskTitle({ title })}: ${taskStatusLabels[status]}`}
           >
             <TaskStatusIcon status={status} />
           </Button>

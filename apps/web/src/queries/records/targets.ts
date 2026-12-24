@@ -47,6 +47,13 @@ export function recordTargets(organizationId: string, record: RecordDetail): Que
     };
     targets.push(
       list,
+      // The source owns the version and field visibility. Other records may show its values.
+      { queryKey: [...queryKeys.related(organizationId, record.entityId), "relation-values"] },
+      {
+        queryKey: queryKeys.related(organizationId),
+        withId: "relation-values",
+        linksTo: [record.entityId],
+      },
       { queryKey: queryKeys.messagePages(organizationId), linksTo: [record.entityId] },
       { queryKey: [...queryKeys.calendar(organizationId), "event"], linksTo: [record.entityId] },
       { queryKey: queryKeys.contacts(organizationId), linksTo: [record.entityId] },
