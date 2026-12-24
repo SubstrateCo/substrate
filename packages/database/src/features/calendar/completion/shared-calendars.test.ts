@@ -1,8 +1,4 @@
-import {
-  contactInteractions,
-  interactionParticipants,
-} from "../../../core/contacts/interactions/interactions.schema";
-import { contactIdentifiers } from "../../../core/contacts/schema";
+import { workspaceContacts } from "../../../core/contacts/workspace";
 import { entities } from "../../../core/entities/schema";
 import { postgresErrorCode, violatedConstraint } from "../../../errors";
 import {
@@ -20,6 +16,7 @@ import { eq } from "drizzle-orm";
 // Alice shares her primary calendar with Bob. Google marks Alice as self on every copy of her
 // calendar, including the one Bob connects, because self names the calendar's own person.
 const f = setupDatabase();
+const { contactIdentifiers, contactInteractions, interactionParticipants } = workspaceContacts(f.orgA);
 const now = new Date("2026-11-20T12:00:00Z");
 const nothing = { interactionEntityIds: [], createdContactEntityIds: [] };
 

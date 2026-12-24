@@ -4,7 +4,7 @@ import { requireUnarchived } from "../../entities/archive";
 import { headerOn } from "../../entities/header";
 import type { RepositoryContext } from "../../repository-context";
 import { contactHeader } from "../record";
-import { interactionParticipants } from "./interactions.schema";
+import { workspaceContacts } from "../workspace";
 import { and, asc, eq, inArray, notInArray } from "drizzle-orm";
 
 export type ParticipantInput = { contactEntityId: string; role?: InteractionParticipantRole };
@@ -33,6 +33,7 @@ export async function writeParticipants(
   { replace = false }: { replace?: boolean } = {},
 ) {
   const { organizationId } = ctx.scope;
+  const { interactionParticipants } = workspaceContacts(organizationId);
   const target = and(
     eq(interactionParticipants.organizationId, organizationId),
     eq(interactionParticipants.interactionEntityId, interaction.entityId),
@@ -66,6 +67,7 @@ export async function writeParticipants(
 
 /** Keeps the participants' copy of the occurrence time equal to the interaction's. */
 export async function moveParticipants(ctx: RepositoryContext, entityId: string, occurredAt: Date) {
+  const { interactionParticipants } = workspaceContacts(ctx.scope.organizationId);
   await ctx.db
     .update(interactionParticipants)
     .set({ occurredAt })
@@ -78,6 +80,7 @@ export async function moveParticipants(ctx: RepositoryContext, entityId: string,
 }
 
 export async function participantIds(ctx: RepositoryContext, entityId: string) {
+  const { interactionParticipants } = workspaceContacts(ctx.scope.organizationId);
   const rows = await ctx.db
     .select({ contactEntityId: interactionParticipants.contactEntityId })
     .from(interactionParticipants)
@@ -95,6 +98,7 @@ export async function participantsOf(ctx: RepositoryContext, interactionEntityId
   const byInteraction = new Map<string, InteractionParticipant[]>();
   const ids = [...new Set(interactionEntityIds)];
   if (!ids.length) return byInteraction;
+  const { interactionParticipants } = workspaceContacts(ctx.scope.organizationId);
   const rows = await ctx.db
     .select({
       interactionEntityId: interactionParticipants.interactionEntityId,

@@ -101,7 +101,7 @@ export async function messageWorkLinks(ctx: RepositoryContext, messageIds: strin
         eq(messageEntityReferences.organizationId, ctx.scope.organizationId),
         eq(messagingConversations.organizationId, ctx.scope.organizationId),
         activeScopeActorCondition(ctx.scope),
-        entityAppsEnabled(ctx.scope.organizationId, work.entityType),
+        entityAppsEnabled(ctx.scope.organizationId, work.entityType, ctx.scope.disabledApps),
         sql`${workLevel} IS NOT NULL`,
       ),
     )

@@ -3,17 +3,12 @@ import {
   type InteractionDirectory,
 } from "@substrate/contracts/context/interactions";
 
-import { companies } from "../../../core/contacts/companies.schema";
 import { parseInput } from "../../../core/contacts/inputs";
 import {
   hasParticipant,
   readableInteractionPeriod,
 } from "../../../core/contacts/interactions/interaction-workspace.repository";
-import {
-  contactInteractions,
-  interactionParticipants,
-} from "../../../core/contacts/interactions/interactions.schema";
-import { contacts } from "../../../core/contacts/schema";
+import { workspaceContacts } from "../../../core/contacts/workspace";
 import { headerOn } from "../../../core/entities/header";
 import { entities } from "../../../core/entities/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
@@ -30,6 +25,9 @@ export async function interactionDirectoryPage(
   const value = parseInput(interactionDirectory, input);
   const pageSize = value.pageSize ?? 25;
   const { db } = context;
+  const { companies, contacts, contactInteractions, interactionParticipants } = workspaceContacts(
+    context.scope.organizationId,
+  );
   const count = sql<number>`count(distinct ${contactInteractions.entityId})`.mapWith(Number);
   const last = sql<Date>`max(${contactInteractions.occurredAt})`;
   const table = value.type === "people" ? contacts : companies;

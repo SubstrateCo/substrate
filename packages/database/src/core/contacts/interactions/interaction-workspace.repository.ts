@@ -10,16 +10,9 @@ import { headerOn } from "../../entities/header";
 import type { RepositoryContext } from "../../repository-context";
 import { parseInput } from "../inputs";
 import { contactHeader } from "../record";
-import { contactInteractions, interactionParticipants } from "./interactions.schema";
+import { workspaceContacts } from "../workspace";
 import { interactionActivityProjection, interactionRecordProjection } from "./objects";
 import { and, desc, eq, exists, gte, ilike, lt, or, sql, type SQL } from "drizzle-orm";
-
-/** Joins an interaction to its participants. */
-const participantOf = (interaction: typeof contactInteractions) =>
-  and(
-    eq(interactionParticipants.organizationId, interaction.organizationId),
-    eq(interactionParticipants.interactionEntityId, interaction.entityId),
-  );
 
 /** The interaction has a participant that meets the condition, optionally by contact name. */
 export function hasParticipant(
@@ -27,6 +20,9 @@ export function hasParticipant(
   condition: SQL | undefined,
   named = false,
 ) {
+  const { contactInteractions, interactionParticipants } = workspaceContacts(
+    context.scope.organizationId,
+  );
   const query = context.db
     .select({ one: sql`1` })
     .from(interactionParticipants)
@@ -40,14 +36,23 @@ export function hasParticipant(
         }),
       )
     : query;
-  return exists(joined.where(and(participantOf(contactInteractions), condition)));
+  return exists(
+    joined.where(
+      and(
+        eq(interactionParticipants.organizationId, contactInteractions.organizationId),
+        eq(interactionParticipants.interactionEntityId, contactInteractions.entityId),
+        condition,
+      ),
+    ),
+  );
 }
 
 export const readableInteractionPeriod = (
   context: RepositoryContext,
   input: InteractionPeriod & { allTime?: "true" },
-) =>
-  and(
+) => {
+  const { contactInteractions } = workspaceContacts(context.scope.organizationId);
+  return and(
     eq(contactInteractions.organizationId, context.scope.organizationId),
     input.allTime ? undefined : gte(contactInteractions.occurredAt, new Date(input.from)),
     input.allTime ? undefined : lt(contactInteractions.occurredAt, new Date(input.until)),
@@ -56,9 +61,13 @@ export const readableInteractionPeriod = (
       : undefined,
     context.readable(contactInteractions.entityId, "view", "contact_interaction"),
   );
+};
 
 export function interactionWorkspaceRepository(context: RepositoryContext) {
   const { db } = context;
+  const { contactInteractions, interactionParticipants } = workspaceContacts(
+    context.scope.organizationId,
+  );
   return {
     async workspaceActivity(input: InteractionPeriod, extraCondition?: SQL) {
       const value = parseInput(interactionPeriod, input);

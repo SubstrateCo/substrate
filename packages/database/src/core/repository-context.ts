@@ -1,4 +1,4 @@
-import { requiredAppsForEntityType } from "@substrate/contracts/apps";
+import { requiredAppsForEntityType, type OptionalAppId } from "@substrate/contracts/apps";
 import { newId } from "@substrate/contracts/ids";
 import type { ManagedResourceType } from "@substrate/contracts/organizations/resources";
 import { recordHint, type RecordAspect } from "@substrate/contracts/realtime";
@@ -31,6 +31,8 @@ import { alias, PgTransaction } from "drizzle-orm/pg-core";
 export interface ActorScope {
   organizationId: string;
   actorEntityId: string;
+  /** Restrictions from the authenticated agent row, in addition to workspace settings. */
+  disabledApps?: readonly OptionalAppId[];
   /** The agent turn whose tool call runs in this context. Records it creates name the turn. */
   turnId?: string;
   /**
@@ -196,7 +198,7 @@ export class RepositoryContext {
           archivedAt: container.archivedAt,
         },
         level: inlineContainerAccessLevel(this.scope, container, grant.level),
-        appsEnabled: sql<boolean>`${entityAppsEnabled(this.scope.organizationId, entities.entityType)}`,
+        appsEnabled: sql<boolean>`${entityAppsEnabled(this.scope.organizationId, entities.entityType, this.scope.disabledApps)}`,
         accessVersion: container.accessVersion,
       })
       .from(entities)
