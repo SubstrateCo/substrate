@@ -6,7 +6,7 @@ const outboxInsert = /^\s*insert into "realtime_outbox"/i;
 function sqlTokens(query: string) {
   return (
     query.match(
-      /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"(?:""|[^"])*"|[a-z_][a-z_0-9$]*|[()]/gi,
+      /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"(?:""|[^"])*"|[a-z_][a-z_0-9$]*|[().]/gi,
     ) ?? []
   ).filter((token) => !token.startsWith("'") && !token.startsWith("--") && !token.startsWith("/*"));
 }
@@ -23,8 +23,10 @@ export function selectsFrom(query: string, table: string) {
   for (const [index, token] of tokens.entries()) {
     if (token === "(") depth++;
     else if (token === ")") depth--;
-    else if (depth === 0 && token.toLowerCase() === "from")
-      return tokens[index + 1] === `"${table}"` || tokens[index + 1] === table;
+    else if (depth === 0 && token.toLowerCase() === "from") {
+      const source = tokens[index + 2] === "." ? tokens[index + 3] : tokens[index + 1];
+      return source === `"${table}"` || source === table;
+    }
   }
   return false;
 }

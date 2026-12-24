@@ -37,7 +37,7 @@ import {
   messagingMessages,
   messagingParticipants,
 } from "../messaging/schema";
-import { tasks } from "../tasks/tasks.schema";
+import { workspaceTasks } from "../tasks/tasks.schema";
 import { toFeedItem } from "./feed-item";
 import { createNotificationGroups } from "./groups";
 import {
@@ -62,6 +62,7 @@ function isRecordType(type: string | null): type is ContextEntityType {
 }
 
 export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdentity) {
+  const tasks = workspaceTasks(scope.organizationId);
   const { db } = ctx;
   const service = {
     async list(

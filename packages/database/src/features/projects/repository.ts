@@ -45,14 +45,14 @@ import { namedTaskLinkRows, projectTaskLinkRows, toLinkView } from "../tasks/lin
 import { taskObject } from "../tasks/object";
 import { firstTaskExportPage } from "../tasks/queries/export-query";
 import { taskHeader, taskHeaderOn, type TaskRow } from "../tasks/record";
-import { tasks } from "../tasks/tasks.schema";
+import { workspaceTasks } from "../tasks/tasks.schema";
 import { requireUnarchived } from "./archive";
 import { changeTaskLabels, initialTaskLabels } from "./labels";
 import { deleteArchivedProject, setProjectArchived } from "./lifecycle";
 import { projectObject, projectProjection } from "./object";
 import { queryProjects } from "./queries";
 import { projectHeader, projectHeaderOn } from "./record";
-import { projects } from "./schema";
+import { type projects, workspaceProjects } from "./schema";
 import {
   readProjectTaskConfiguration,
   publishProjectTaskConfiguration,
@@ -102,6 +102,8 @@ type ProjectChanges = Partial<Pick<typeof projects.$inferInsert, "image" | "desc
 const archivedCursor = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)\|([0-9a-f-]{36})$/;
 
 export function projectRepository(context: RepositoryContext) {
+  const tasks = workspaceTasks(context.scope.organizationId);
+  const projects = workspaceProjects(context.scope.organizationId);
   const { db, scope } = context;
   const definition = projectObject(scope.organizationId);
   const projectRecord = projectProjection(scope.organizationId);
@@ -131,14 +133,14 @@ export function projectRepository(context: RepositoryContext) {
     return db
       .select({ ...fields, project: projectRecord, level })
       .from(projects)
-      .innerJoin(projectHeader, projectHeaderOn)
+      .innerJoin(projectHeader, projectHeaderOn(projects))
       .where(and(projectWhere(entityId), sql`${level} IS NOT NULL`));
   }
   async function readProject(ctx: RepositoryContext, entityId: string) {
     const [project] = await ctx.db
       .select(projectRecord)
       .from(projects)
-      .innerJoin(projectHeader, projectHeaderOn)
+      .innerJoin(projectHeader, projectHeaderOn(projects))
       .where(projectWhere(entityId));
     if (!project) throw new AccessDeniedError();
     return project;
@@ -208,8 +210,8 @@ export function projectRepository(context: RepositoryContext) {
     const assignedAgents = db
       .select({ id: taskHeader.responsibleActorEntityId })
       .from(tasks)
-      .innerJoin(taskHeader, taskHeaderOn)
-      .where(liveProjectTasks(scope, projectEntityId));
+      .innerJoin(taskHeader, taskHeaderOn(tasks))
+      .where(liveProjectTasks(tasks, scope, projectEntityId));
     return db
       .select({
         items: sql<
@@ -274,7 +276,7 @@ export function projectRepository(context: RepositoryContext) {
     where: SQL | undefined,
   ) {
     return query
-      .innerJoin(taskHeader, taskHeaderOn)
+      .innerJoin(taskHeader, taskHeaderOn(tasks))
       .leftJoin(
         messagingConversations,
         and(
@@ -282,7 +284,7 @@ export function projectRepository(context: RepositoryContext) {
           eq(messagingConversations.subjectEntityId, tasks.entityId),
         ),
       )
-      .where(and(liveProjectTasks(scope, projectEntityId), where));
+      .where(and(liveProjectTasks(tasks, scope, projectEntityId), where));
   }
   /** The tasks that `where` selects, in ID order. */
   function projectTasks(projectEntityId: string, where: SQL | undefined) {
@@ -304,8 +306,10 @@ export function projectRepository(context: RepositoryContext) {
     const archived = db
       .select({ total: count() })
       .from(tasks)
-      .innerJoin(taskHeader, taskHeaderOn)
-      .where(and(liveProjectTasks(scope, projectEntityId), isNotNull(taskHeader.archivedAt)));
+      .innerJoin(taskHeader, taskHeaderOn(tasks))
+      .where(
+        and(liveProjectTasks(tasks, scope, projectEntityId), isNotNull(taskHeader.archivedAt)),
+      );
     return sql<number>`(${archived})`.mapWith(Number);
   }
   /** Each archived task with an open subtask, so the subtask can name its parent. */
@@ -319,10 +323,10 @@ export function projectRepository(context: RepositoryContext) {
         >`coalesce(jsonb_agg(jsonb_build_object('entityId', ${tasks.entityId}, 'title', ${taskHeader.title}, 'archivedAt', ${taskHeader.archivedAt}) ORDER BY ${tasks.entityId}), '[]'::jsonb)`,
       })
       .from(tasks)
-      .innerJoin(taskHeader, taskHeaderOn)
+      .innerJoin(taskHeader, taskHeaderOn(tasks))
       .where(
         and(
-          liveProjectTasks(scope, projectEntityId),
+          liveProjectTasks(tasks, scope, projectEntityId),
           isNotNull(taskHeader.archivedAt),
           exists(
             db
@@ -410,8 +414,8 @@ export function projectRepository(context: RepositoryContext) {
       const counts = db
         .select({ status: tasks.status, total: count().as("total") })
         .from(tasks)
-        .innerJoin(taskHeader, taskHeaderOn)
-        .where(and(liveProjectTasks(scope, entityId), isNull(taskHeader.archivedAt)))
+        .innerJoin(taskHeader, taskHeaderOn(tasks))
+        .where(and(liveProjectTasks(tasks, scope, entityId), isNull(taskHeader.archivedAt)))
         .groupBy(tasks.status)
         .as("project_task_counts");
       const [row] = await selectWithLevel(entityId, {

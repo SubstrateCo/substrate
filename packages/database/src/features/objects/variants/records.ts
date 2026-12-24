@@ -1,14 +1,13 @@
 import type { ScalarExtensionWrite } from "@substrate/contracts/agent-tools/tools";
+import type { RowValues } from "@substrate/contracts/objects/fields";
 import type {
   VariantMetadata,
   VariantSelection,
   VariantWrite,
 } from "@substrate/contracts/objects/variants";
-import type { RowValues } from "@substrate/contracts/tables/input";
 
 import type { VariantChange } from "../../../core/objects/events";
 import { extensionDefinition, extensionPatch } from "../../../core/objects/extensions/definition";
-import { objectExtensionValues } from "../../../core/objects/extensions/schema";
 import { availableStateIds, planVariant } from "../../../core/objects/variants/rules";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
@@ -16,7 +15,8 @@ import { recordActivity } from "../../activity/activity";
 import { claimExtensionSchema, loadExtensionSchemas } from "../extensions/catalog";
 import { storedExtensionReferences } from "../extensions/references";
 import { scopedExtensionSchema } from "../extensions/scope";
-import { readVariantCatalog, type VariantScope } from "./catalog";
+import { saveExtensionValues, storedExtensionValues } from "../extensions/values";
+import { loadActiveVariantCatalog, readVariantCatalog, type VariantScope } from "./catalog";
 import { objectVariantCatalogs, objectVariantRecords } from "./schema";
 import { and, eq, sql } from "drizzle-orm";
 
@@ -41,14 +41,6 @@ const recordScope = (ctx: RepositoryContext, scope: VariantScope, entityId: stri
     eq(objectVariantRecords.objectKey, scope.objectKey),
     eq(objectVariantRecords.entityId, entityId),
   );
-
-async function loadCatalog(ctx: RepositoryContext, scope: VariantScope) {
-  const [row] = await ctx.db
-    .select({ catalog: objectVariantCatalogs.catalog, revision: objectVariantCatalogs.revision })
-    .from(objectVariantCatalogs)
-    .where(catalogScope(ctx, scope));
-  return row;
-}
 
 async function readSelection(ctx: RepositoryContext, scope: VariantScope, entityId: string) {
   const [row] = await ctx.db
@@ -88,7 +80,7 @@ export async function prepareVariant(
   },
 ): Promise<PreparedVariant | undefined> {
   const { scope, entityId } = input;
-  const configured = await loadCatalog(ctx, scope);
+  const configured = await loadActiveVariantCatalog(ctx, scope);
   if (!configured && input.write) throw new ValidationError("This scope has no variant catalog.");
   if (!configured && !input.extensions) return undefined;
 
@@ -133,20 +125,9 @@ export async function prepareVariant(
   const key = input.values && !input.extensions ? undefined : scope.objectKey;
   const loadedSchema = key ? (await loadExtensionSchemas(ctx, [key])).get(key)! : undefined;
   const schema = loadedSchema ? scopedExtensionSchema(loadedSchema, scope.scopeId) : undefined;
-  const extensionWhere = key
-    ? and(
-        eq(objectExtensionValues.organizationId, ctx.scope.organizationId),
-        eq(objectExtensionValues.objectKey, key),
-        eq(objectExtensionValues.entityId, entityId),
-      )
-    : undefined;
-  const [stored] = key
-    ? await ctx.db.select().from(objectExtensionValues).where(extensionWhere)
-    : [];
+  const stored =
+    schema && !input.creating ? await storedExtensionValues(ctx, schema, entityId) : undefined;
   const applicableIds = new Set(schema?.fields.map(({ definition }) => definition.id));
-  const hiddenValues = Object.fromEntries(
-    Object.entries(stored?.values ?? {}).filter(([id]) => !applicableIds.has(id)),
-  );
   const before = Object.fromEntries(
     Object.entries(stored?.values ?? {}).filter(([id]) => applicableIds.has(id)),
   );
@@ -280,36 +261,13 @@ export async function prepareVariant(
       }
       // The schema writeRevision CAS already guards every extension snapshot, including
       // absence and no-ops. Only changed values need a row insert/update.
-      if (!key || !final || !extensionChanges) return;
-      if (!stored) {
-        const [inserted] = await ctx.db
-          .insert(objectExtensionValues)
-          .values({
-            organizationId: ctx.scope.organizationId,
-            objectKey: key,
-            entityId,
-            values: { ...hiddenValues, ...final.values },
-            version: 1,
-          })
-          .onConflictDoNothing()
-          .returning({ entityId: objectExtensionValues.entityId });
-        if (!inserted) throw new ConflictError("The extension values changed. Read them again.");
-      } else {
-        const [updated] = await ctx.db
-          .update(objectExtensionValues)
-          .set({
-            values: { ...hiddenValues, ...final.values },
-            version: stored.version + 1,
-          })
-          .where(and(extensionWhere, eq(objectExtensionValues.version, stored.version)))
-          .returning({ entityId: objectExtensionValues.entityId });
-        if (!updated) throw new ConflictError("The extension values changed. Read them again.");
-      }
+      if (!schema || !final || !extensionChanges) return;
+      await saveExtensionValues(ctx, schema, entityId, stored, final.values, final.changedFields);
       await ctx.touch(entityId);
       await recordActivity(
         ctx,
         { entityId, action: "updated", changes: extensionChanges },
-        { entityId, entityType: key, accessEntityId: scope.scopeId },
+        { entityId, entityType: schema.objectKey, accessEntityId: scope.scopeId },
       );
     },
   };
@@ -325,7 +283,7 @@ export async function readVariantMetadata(
     if (scope.scopeId !== access.entity.accessEntityId) throw new AccessDeniedError();
   }
   const configured = entityId
-    ? await loadCatalog(ctx, scope)
+    ? await loadActiveVariantCatalog(ctx, scope)
     : await readVariantCatalog(ctx, scope);
   if (!configured) return undefined;
   const selection = entityId ? await readSelection(ctx, scope, entityId) : undefined;

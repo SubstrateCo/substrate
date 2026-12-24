@@ -5,7 +5,7 @@ import { objectProjection } from "../../core/objects/projection";
 import type { PermissionLevel, RepositoryContext } from "../../core/repository-context";
 import { projectObject, projectProjection } from "./object";
 import { projectHeader, projectHeaderOn } from "./record";
-import { projects } from "./schema";
+import { workspaceProjects } from "./schema";
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { SelectedFieldsFlat } from "drizzle-orm/pg-core";
 
@@ -27,6 +27,7 @@ export async function queryProjectSummaries(
   page: { offset?: number; limit?: number } = {},
   archived: RecordArchiveState = "active",
 ) {
+  const projects = workspaceProjects(ctx.scope.organizationId);
   const rows = await projectRows(
     ctx,
     {
@@ -46,6 +47,7 @@ async function projectRows<T extends SelectedFieldsFlat>(
   page: { offset?: number; limit?: number },
   archived: RecordArchiveState,
 ) {
+  const projects = workspaceProjects(ctx.scope.organizationId);
   const level =
     archived === "active"
       ? sql<PermissionLevel | null>`null::permission_level`
@@ -53,7 +55,7 @@ async function projectRows<T extends SelectedFieldsFlat>(
   const query = ctx.db
     .select({ project: fields, level })
     .from(projects)
-    .innerJoin(projectHeader, projectHeaderOn)
+    .innerJoin(projectHeader, projectHeaderOn(projects))
     .where(
       and(
         eq(projects.organizationId, ctx.scope.organizationId),

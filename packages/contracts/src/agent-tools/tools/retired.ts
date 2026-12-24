@@ -1,6 +1,6 @@
 /**
  * Tools that were merged into others, with what to call instead. Stored calls to them are not
- * rewritten: a saved interface script or a stale proposal fails with this hint.
+ * rewritten: a stale proposal fails with this hint.
  */
 export const retiredTools = {
   archive_project: "archive_records",

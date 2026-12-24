@@ -36,10 +36,8 @@ describe("development seed", () => {
 
   test("seeds connected work, task relationships, and contact identifiers", async () => {
     for (const organizationId of ["dev-northstar", "dev-orbit"]) {
-      const tasks = await fixture.db
-        .select()
-        .from(schema.tasks)
-        .where(eq(schema.tasks.organizationId, organizationId));
+      const tasks = await fixture.db.select().from(schema.workspaceTasks(organizationId));
+      expect(tasks.every((task) => task.organizationId === organizationId)).toBe(true);
       const isTask = (entityId: string) => tasks.some((task) => task.entityId === entityId);
       const links = (
         await fixture.db
@@ -291,8 +289,7 @@ describe("development seed", () => {
     );
     const privateProjects = await fixture.db
       .select()
-      .from(schema.projects)
-      .where(eq(schema.projects.organizationId, "dev-northstar"));
+      .from(schema.workspaceProjects("dev-northstar"));
     const [danaActor] = await fixture.db
       .select()
       .from(schema.actors)
@@ -304,7 +301,7 @@ describe("development seed", () => {
         .catch((error: Error) => error),
     ).toBeInstanceOf(AccessDeniedError);
 
-    const [task] = await fixture.db.select().from(schema.tasks);
+    const [task] = await fixture.db.select().from(schema.workspaceTasks("dev-northstar"));
     await fixture.db
       .update(schema.entities)
       .set({ title: "My edited task" })

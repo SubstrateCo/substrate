@@ -1,5 +1,5 @@
 import type { ScalarExtensionWrite } from "@substrate/contracts/agent-tools/tools";
-import { rowValues } from "@substrate/contracts/tables/input";
+import { rowValues } from "@substrate/contracts/objects/fields";
 
 import type { ExtensionObjectKey } from "../../core/objects/extensions/definition";
 import type { RepositoryContext } from "../../core/repository-context";

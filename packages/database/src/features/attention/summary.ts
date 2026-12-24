@@ -36,7 +36,6 @@ import {
 } from "../messaging/schema";
 import { notificationPreferences } from "../notifications/preferences/preferences.schema";
 import { notifications } from "../notifications/schema";
-import { tasks } from "../tasks/tasks.schema";
 import { sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -220,14 +219,10 @@ async function focusKeyQuery(db: DatabaseExecutor, userId: string) {
   const dueTaskKeys = sql`
     SELECT w.organization_id, 'entity:' || t.entity_id::text AS key
     FROM workspaces w
-    JOIN ${tasks} t ON t.organization_id = w.organization_id
-      AND t.status NOT IN ('completed', 'canceled')
-      AND t.due_date <= (SELECT today FROM account_info)
-    JOIN ${entities} te ON te.organization_id = t.organization_id
-      AND te.entity_id = t.entity_id
-      AND te.responsible_actor_entity_id = w.actor_entity_id
-      AND te.deleted_at IS NULL AND te.archived_at IS NULL
-    JOIN ${entities} pe ON pe.organization_id = t.organization_id
+    CROSS JOIN LATERAL public.workspace_due_tasks(
+      w.organization_id, w.actor_entity_id, (SELECT today FROM account_info)
+    ) t
+    JOIN ${entities} pe ON pe.organization_id = w.organization_id
       AND pe.entity_id = t.project_entity_id
       AND pe.entity_type = 'project'
       AND pe.archived_at IS NULL

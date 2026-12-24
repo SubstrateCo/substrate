@@ -8,13 +8,15 @@ import { requireAppsEnabled } from "../../../core/apps/access";
 import { requireOpenAccess } from "../../../core/entities/archive";
 import { entities } from "../../../core/entities/schema";
 import {
+  activeExtensionSchema,
   extensionDefinition,
   type ExtensionSchema,
 } from "../../../core/objects/extensions/definition";
+import { objectExtensionSchemas } from "../../../core/objects/extensions/schema";
 import { validateVariantCatalog } from "../../../core/objects/variants/rules";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { tasks } from "../../tasks/tasks.schema";
+import { workspaceTasks } from "../../tasks/tasks.schema";
 import { claimExtensionSchema, readExtensionSchema } from "../extensions/catalog";
 import { objectVariantCatalogs, objectVariantRecords } from "./schema";
 import { and, eq, isNull, notExists, sql } from "drizzle-orm";
@@ -68,11 +70,43 @@ export async function readVariantCatalog(
   scope: VariantScope,
 ): Promise<{ catalog: VariantCatalog; revision: number } | undefined> {
   await authorizeVariantScope(ctx, scope);
+  return loadActiveVariantCatalog(ctx, scope);
+}
+
+/** Retirement rejects required fields. Omit optional memberships and their defaults on reads. */
+export function activeVariantCatalog(catalog: VariantCatalog, retiredFieldIds: readonly string[]) {
+  if (!retiredFieldIds.length) return catalog;
+  return {
+    ...catalog,
+    variants: catalog.variants.map((variant) => ({
+      ...variant,
+      fields: variant.fields.filter(({ fieldId }) => !retiredFieldIds.includes(fieldId)),
+    })),
+  };
+}
+
+/** Callers authorize the scope or its record before loading the catalog. */
+export async function loadActiveVariantCatalog(ctx: RepositoryContext, scope: VariantScope) {
   const [stored] = await ctx.db
-    .select({ catalog: objectVariantCatalogs.catalog, revision: objectVariantCatalogs.revision })
+    .select({
+      catalog: objectVariantCatalogs.catalog,
+      revision: objectVariantCatalogs.revision,
+      retired: objectExtensionSchemas.retiredFieldIds,
+    })
     .from(objectVariantCatalogs)
+    .leftJoin(
+      objectExtensionSchemas,
+      and(
+        eq(objectExtensionSchemas.organizationId, objectVariantCatalogs.organizationId),
+        eq(objectExtensionSchemas.objectKey, objectVariantCatalogs.objectKey),
+      ),
+    )
     .where(catalogWhere(ctx, scope));
-  return stored;
+  if (!stored) return;
+  return {
+    catalog: activeVariantCatalog(stored.catalog, stored.retired ?? []),
+    revision: stored.revision,
+  };
 }
 
 function validateRefresh(
@@ -155,12 +189,6 @@ function validateRefresh(
   }
 }
 
-async function publicationDefinition(ctx: RepositoryContext, scope: VariantScope) {
-  const schema = await readExtensionSchema(ctx, scope.objectKey);
-  // Never merge native fields: lifecycle categories bind to native commands, not field writes.
-  return { definition: extensionDefinition(ctx.scope.organizationId, schema), schema };
-}
-
 /** Trusted server entry point. Publication never migrates or rewrites record values. */
 export function publishVariantCatalog(
   ctx: RepositoryContext,
@@ -213,15 +241,13 @@ export async function validateVariantCatalogPublication(
     .where(catalogWhere(tx, scope));
   if ((previous?.revision ?? 0) !== expectedRevision)
     throw new ConflictError("The variant catalog changed. Reload it and try again.");
-  const { definition, schema } = options.schema
-    ? {
-        definition: extensionDefinition(ctx.scope.organizationId, options.schema),
-        schema: options.schema,
-      }
-    : await publicationDefinition(tx, scope);
+  // Never merge native fields: lifecycle categories bind to native commands, not field writes.
+  const schema = options.schema ?? (await readExtensionSchema(tx, scope.objectKey));
+  const definition = extensionDefinition(ctx.scope.organizationId, activeExtensionSchema(schema));
   validateVariantCatalog(parsed.data, definition, taskStatusValues);
   const standard = standardTaskConfiguration(scope.scopeId).catalog;
   // Archived tasks also keep virtual memberships; only deleted tasks can be ignored.
+  const tasks = workspaceTasks(tx.scope.organizationId);
   const [virtual] = await tx.db
     .select({ entityId: tasks.entityId })
     .from(tasks)

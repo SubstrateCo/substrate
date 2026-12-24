@@ -282,7 +282,7 @@ export const finishTurnEffect = Effect.fn("AgentWork.finishTurn")(function* (
   if (delivered && session?.kind === "subscription") {
     for (const { id, sourceRef } of items) {
       if (sourceRef.source !== "subscription_event" || !settle.consumed.includes(id)) continue;
-      yield* step(() => retireReportedWatch(db, turn.id, turn.userAgentId, sourceRef));
+      yield* step(() => retireReportedWatch(db, turn, sourceRef));
     }
   }
   const passive = yield* step(() =>

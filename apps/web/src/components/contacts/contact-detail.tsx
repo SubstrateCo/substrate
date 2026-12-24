@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
+import { contactAddressText } from "./contact-address";
 import type { getContact } from "@/api/contacts/requests";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { formText } from "@/components/auth/form-values";
@@ -68,6 +69,13 @@ export function ContactDetail({ entityId }: { entityId: string }) {
   const contact = { contactEntityId: entityId, name: profile.displayName };
   const primary =
     affiliations.find(({ affiliation }) => affiliation.isPrimary) ?? affiliations.at(0);
+  const addresses = data.addresses
+    .map((address) => ({
+      id: address.id,
+      label: address.label || "Address",
+      text: contactAddressText(address),
+    }))
+    .filter((address) => address.text);
   return (
     <>
       <RecordDetail
@@ -92,14 +100,22 @@ export function ContactDetail({ entityId }: { entityId: string }) {
         archived={archived}
         capabilities={capabilities}
         properties={
-          data.urls.length > 0 &&
-          data.urls.map((url) => (
-            <Property key={url.id} label={url.label || "Website"}>
-              <DomainLink variant="quiet" href={url.url} overflow="truncate">
-                {url.url}
-              </DomainLink>
-            </Property>
-          ))
+          (data.urls.length > 0 || addresses.length > 0) && (
+            <>
+              {data.urls.map((url) => (
+                <Property key={url.id} label={url.label || "Website"}>
+                  <DomainLink variant="quiet" href={url.url} overflow="truncate">
+                    {url.url}
+                  </DomainLink>
+                </Property>
+              ))}
+              {addresses.map((address) => (
+                <Property key={address.id} label={address.label}>
+                  <span className="wrap-anywhere whitespace-pre-line">{address.text}</span>
+                </Property>
+              ))}
+            </>
+          )
         }
       >
         <ContactMethods

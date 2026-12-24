@@ -1,4 +1,4 @@
-import type { TableColumn } from "@substrate/contracts/tables/input";
+import type { ObjectFieldDefinition } from "@substrate/contracts/objects/fields";
 import { objectExtensionFields, objectExtensionSchemas } from "@substrate/database/schema";
 
 import type { World } from "../world/world.ts";
@@ -7,7 +7,7 @@ import type { World } from "../world/world.ts";
 export async function installCustomFields(
   world: World,
   objectKey: "task" | "company" | "contact",
-  fields: TableColumn[],
+  fields: ObjectFieldDefinition[],
 ) {
   await world.db.insert(objectExtensionSchemas).values({
     organizationId: world.organizationId,

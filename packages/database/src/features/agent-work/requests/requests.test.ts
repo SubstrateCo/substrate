@@ -11,7 +11,7 @@ import {
   agentWorkItems,
   messagingConversations,
   messagingMessages,
-  tasks,
+  workspaceTasks,
   userAgents,
 } from "../../../schema";
 import {
@@ -34,6 +34,7 @@ const f = setupDatabase();
 for (const change of ["pause", "expire", "revise", "delete", "stop", "disable"] as const) {
   test(`routine approval uses work controls, not schedule state: ${change}`, async () => {
     const x = await agentWorkFixture(f);
+    const tasks = workspaceTasks(f.orgA);
     const project = await f.forActor(f.alice).projects.create({ name: "Work" });
     const task = await f.forActor(f.alice).tasks.create({
       projectEntityId: project.entityId,
@@ -556,6 +557,7 @@ test("a task proposal's receipt names the task's project", async () => {
   );
   const { outcome } = (await (await ownerAgentWork(f.db, owner)).approveProposal(proposalId))
     .result;
+  const tasks = workspaceTasks(f.orgA);
   const [task] = await f.db.select().from(tasks).where(eq(tasks.projectEntityId, project.entityId));
   expect(outcome).toMatchObject({
     status: "executed",
@@ -653,6 +655,7 @@ test("approval checks access again and records a failure; decline runs nothing",
     outcome: { status: "declined" },
   });
   expect(await rejection(work.approveProposal(create))).toBeInstanceOf(ConflictError);
+  const tasks = workspaceTasks(f.orgA);
   expect(
     await f.db.select().from(tasks).where(eq(tasks.projectEntityId, project.entityId)),
   ).toEqual([]);
@@ -776,6 +779,7 @@ test("an approval runs only while the target is as it was proposed", async () =>
     status: "failed",
     outcome: stale,
   });
+  const tasks = workspaceTasks(f.orgA);
   const [row] = await f.db.select().from(tasks).where(eq(tasks.entityId, task.entityId));
   expect(row).toMatchObject({ status: "not_started", priority: "high" });
   expect(await wakesFor(update)).toEqual([]);

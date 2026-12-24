@@ -14,6 +14,7 @@ import {
   useSourceCalendarField,
 } from "../filters/interaction-filter-fields";
 import { useInteractionSearch } from "../filters/interaction-filters";
+import { directoryFilters } from "../filters/interaction-search";
 import type { getInteractionDirectory } from "@/api/context/interactions";
 import {
   AppTable,
@@ -98,12 +99,7 @@ export function InteractionDirectory({
 }) {
   const { params, setParams, listFilters } = useInteractionSearch();
   const search = params.search ?? "";
-  const repeat = !!params.repeat;
-  const countFilter = {
-    countOperator: params.countOperator,
-    count: params.count,
-    countUntil: params.countUntil,
-  };
+  const { repeat = false, ...countFilter } = directoryFilters(type, params);
   const sort: DirectorySort = params.directorySort ?? "latest";
   const mobile = !useMinWidth("md");
   const calendarFields = useSourceCalendarField();

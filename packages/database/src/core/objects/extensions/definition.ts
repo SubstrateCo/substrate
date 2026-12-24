@@ -1,17 +1,18 @@
-import { recordTypesWith } from "@substrate/contracts/records";
 import {
   columnsSchema,
   rowValues,
   validateCellValue,
   referenceableTypes,
   type RowValues,
-} from "@substrate/contracts/tables/input";
+} from "@substrate/contracts/objects/fields";
+import { recordTypesWith } from "@substrate/contracts/records";
 
 import { ValidationError } from "../../../errors";
 import type { ObjectDefinition, ObjectFields } from "../api";
 import { detectObjectChanges, normalizeObjectPatch } from "../changes";
 import { extendObject, objectField } from "../definition";
 import { scalarFieldBinding } from "../query";
+import { scalarColumn } from "../storage/columns";
 import { objectExtensionValues } from "./schema";
 import { extensionReference, type ExtensionColumn } from "./types";
 import { sql } from "drizzle-orm";
@@ -28,7 +29,19 @@ export interface ExtensionSchema {
   objectKey: ExtensionObjectKey;
   revision: number;
   writeRevision: number;
+  retiredFieldIds: string[];
   fields: ExtensionField[];
+}
+
+/** Keep the complete catalog for ownership, restoration and ID collision checks. */
+export function activeExtensionSchema<T extends ExtensionSchema>(schema: T): T {
+  if (!schema.retiredFieldIds.length) return schema;
+  return {
+    ...schema,
+    fields: schema.fields.filter(
+      ({ definition }) => !schema.retiredFieldIds.includes(definition.id),
+    ),
+  };
 }
 
 export function requireExtensionObject(key: string): asserts key is ExtensionObjectKey {
@@ -106,8 +119,13 @@ export function extensionDefinition(
   if (schema.organizationId !== organizationId)
     throw new ValidationError("The extension schema belongs to a different organization.");
   const fields: Record<string, ObjectFields[string]> = {};
+  const local = schema.objectKey === "task" || schema.objectKey === "project";
+  const table = schema.objectKey === "task" ? "tasks" : "projects";
   for (const { owner, definition: field } of schema.fields) {
     const reference = field.type === "record";
+    const column = local && !reference && field.type !== "actor" ? scalarColumn(field) : undefined;
+    const physical = column ? sql`${sql.identifier(table)}.${column.name}` : undefined;
+    const cell = physical ?? sql`${objectExtensionValues.values}->${field.id}`;
     let operations: ObjectFields[string]["operations"] = ["read", "write", "filter", "sort"];
     if (reference) operations = ["read", "write"];
     else if (field.type === "multi_select") operations = ["read", "write", "filter"];
@@ -133,18 +151,19 @@ export function extensionDefinition(
       binding: {
         key: field.id,
         partition: reference ? "references" : "extensions",
-        select: sql`${objectExtensionValues.values}->${field.id}`,
+        select: cell,
         read: (record) => record[field.id],
         predicate: reference
           ? undefined
           : (operator, value) => {
-              const cell = sql`${objectExtensionValues.values}->${field.id}`;
               if (operator === "is_empty") return sql`${cell} IS NULL`;
               if (operator === "is_not_empty") return sql`${cell} IS NOT NULL`;
               const parsed = fields[field.id]!.codec.parse(value);
-              if (operator === "eq") return sql`${cell} = ${JSON.stringify(parsed)}::jsonb`;
-              if (operator === "neq")
-                return sql`${cell} IS DISTINCT FROM ${JSON.stringify(parsed)}::jsonb`;
+              const operand = column
+                ? sql`${sql.param(parsed)}::${column.type}`
+                : sql`${JSON.stringify(parsed)}::jsonb`;
+              if (operator === "eq") return sql`${cell} = ${operand}`;
+              if (operator === "neq") return sql`${cell} IS DISTINCT FROM ${operand}`;
               throw new ValidationError("Unsupported extension predicate.");
             },
       },
@@ -176,7 +195,7 @@ export function extensionDefinition(
         binding: scalarFieldBinding({
           key: field.id,
           partition: "extensions",
-          select: scalar,
+          select: physical ?? scalar,
           type: field.type,
           codec,
           read: (record) => record[field.id],
@@ -199,9 +218,14 @@ export function mergeObjectExtensions(
 ): ObjectDefinition {
   if (native.identity.key !== schema.objectKey)
     throw new ValidationError("The extension schema belongs to a different object.");
-  const extensions = extensionDefinition(native.organizationId, schema);
+  const extensions = extensionDefinition(native.organizationId, activeExtensionSchema(schema));
+  const fields = schema.retiredFieldIds.length
+    ? Object.fromEntries(
+        Object.entries(native.fields).filter(([id]) => !schema.retiredFieldIds.includes(id)),
+      )
+    : native.fields;
   return extendObject(
-    { ...native, revision: schema.revision || native.revision },
+    { ...native, fields, revision: schema.revision || native.revision },
     Object.entries(extensions.fields),
   );
 }
