@@ -6,10 +6,12 @@ import { toast } from "sonner";
 export function useVoiceRecording({
   maxBytes,
   onRecorded,
+  mobilePwa,
   metering = false,
 }: {
   maxBytes: number;
   onRecorded: (file: File, intent: RecordingIntent) => void;
+  mobilePwa: boolean;
   metering?: boolean;
 }) {
   const [phase, setPhase] = useState<RecordingState>("idle");
@@ -39,6 +41,7 @@ export function useVoiceRecording({
         }
       },
       recorded: (file, intent) => recorded.current(file, intent),
+      interrupted: () => toast.warning("Recording stopped early. Check the audio before sending."),
       failed: (error) => {
         const context = meter.current;
         meter.current = null;
@@ -79,7 +82,7 @@ export function useVoiceRecording({
           setAudioContext(null);
         }
       }
-      return recorder.current?.start();
+      return recorder.current?.start({ mobilePwa });
     },
     stop: (intent: RecordingIntent = "preview") => recorder.current?.stop(intent),
     cancel: () => {

@@ -1,15 +1,29 @@
-import { MAX_VOICE_SECONDS } from "@substrate/contracts/files/transcription";
-
 export type RecordingState = "idle" | "starting" | "recording" | "stopping";
 export type RecordingIntent = "preview" | "send";
 type Recording = {
   stream?: MediaStream;
   recorder?: MediaRecorder;
-  timer?: ReturnType<typeof setTimeout>;
   cancelled: boolean;
   intent: RecordingIntent;
   exposed?: boolean;
+  interrupted?: boolean;
+  releaseScreen?: () => void;
 };
+
+function keepScreenAwake(interrupt: () => void) {
+  const visibilityChanged = () => {
+    if (document.hidden) interrupt();
+  };
+  document.addEventListener("visibilitychange", visibilityChanged);
+  window.addEventListener("pagehide", interrupt);
+  // A phone can deny the lock or grant it after recording has already stopped.
+  const lock = navigator.wakeLock?.request("screen").catch(() => undefined);
+  return () => {
+    document.removeEventListener("visibilitychange", visibilityChanged);
+    window.removeEventListener("pagehide", interrupt);
+    void lock?.then((sentinel) => sentinel?.release()).catch(() => {});
+  };
+}
 
 function makeMediaRecorder(stream: MediaStream) {
   const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"].find((type) =>
@@ -22,6 +36,7 @@ export function createVoiceRecorder(options: {
   maxBytes: number;
   changed: (state: RecordingState) => void;
   recorded: (file: File, intent: RecordingIntent) => void;
+  interrupted?: () => void;
   streamChanged?: (stream: MediaStream | null) => void;
   failed: (error: Error) => void;
   getStream?: () => Promise<MediaStream>;
@@ -29,7 +44,8 @@ export function createVoiceRecorder(options: {
 }) {
   let active: Recording | undefined;
   const release = (current: Recording) => {
-    clearTimeout(current.timer);
+    current.releaseScreen?.();
+    current.releaseScreen = undefined;
     const stream = current.stream;
     current.stream = undefined;
     if (current.exposed) {
@@ -58,7 +74,7 @@ export function createVoiceRecorder(options: {
   return {
     cancel,
     stop,
-    async start() {
+    async start({ mobilePwa = false } = {}) {
       if (active) return;
       const current: Recording = { cancelled: false, intent: "preview" };
       active = current;
@@ -68,6 +84,15 @@ export function createVoiceRecorder(options: {
           navigator.mediaDevices.getUserMedia({ audio: true }));
         if (active !== current) {
           release(current);
+          return;
+        }
+        const tracks = current.stream.getAudioTracks();
+        if (
+          (mobilePwa && document.hidden) ||
+          tracks.some((track) => track.muted || track.readyState === "ended")
+        ) {
+          cancel();
+          options.failed(new Error("Recording was interrupted. Please try again."));
           return;
         }
         const recorder = (options.makeRecorder ?? makeMediaRecorder)(current.stream);
@@ -105,17 +130,25 @@ export function createVoiceRecorder(options: {
               type,
             },
           );
-          if (file.size) options.recorded(file, current.intent);
-          else options.failed(new Error("No audio was recorded. Please try again."));
+          if (file.size) {
+            options.recorded(file, current.intent);
+            if (current.interrupted) options.interrupted?.();
+          } else options.failed(new Error("No audio was recorded. Please try again."));
         };
-        current.stream.getAudioTracks().forEach((track) => {
-          track.onended = () => stop();
+        const interrupt = () => {
+          if (active !== current || recorder.state !== "recording") return;
+          current.interrupted = true;
+          stop();
+        };
+        tracks.forEach((track) => {
+          track.onended = interrupt;
+          track.onmute = interrupt;
         });
+        if (mobilePwa) current.releaseScreen = keepScreenAwake(interrupt);
         recorder.start(1000);
         current.exposed = true;
         options.streamChanged?.(current.stream);
         options.changed("recording");
-        current.timer = setTimeout(() => stop(), MAX_VOICE_SECONDS * 1000);
       } catch (error) {
         release(current);
         if (active !== current) return;

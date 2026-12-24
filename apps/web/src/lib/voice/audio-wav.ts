@@ -1,13 +1,15 @@
-import {
-  MAX_TRANSCRIPTION_BYTES,
-  MAX_VOICE_SECONDS,
-} from "@substrate/contracts/files/transcription";
+import { MAX_TRANSCRIPTION_BYTES } from "@substrate/contracts/files/transcription";
+
+function monoWavSize(samples: number) {
+  const bytes = 44 + samples * 2;
+  if (bytes > MAX_TRANSCRIPTION_BYTES)
+    throw new Error("This audio is too large to transcribe with Hex.");
+  return bytes;
+}
 
 /** Hex accepts PCM WAV, not the compressed formats produced by MediaRecorder. */
 export function encodeMonoWav(samples: Float32Array, sampleRate: number) {
-  const buffer = new ArrayBuffer(44 + samples.length * 2);
-  if (buffer.byteLength > MAX_TRANSCRIPTION_BYTES)
-    throw new Error("This audio is too large to transcribe with Hex.");
+  const buffer = new ArrayBuffer(monoWavSize(samples.length));
   const view = new DataView(buffer);
   const text = (at: number, value: string) => {
     for (let i = 0; i < value.length; i++) view.setUint8(at + i, value.charCodeAt(i));
@@ -36,9 +38,9 @@ export async function audioToWav(bytes: ArrayBuffer) {
   const context = new AudioContext({ sampleRate: 16000 });
   try {
     const decoded = await context.decodeAudioData(bytes);
-    if (decoded.duration > MAX_VOICE_SECONDS)
-      throw new Error("Hex transcription currently supports audio up to 5 minutes.");
-    const output = new OfflineAudioContext(1, Math.ceil(decoded.duration * 16000), 16000);
+    const frames = Math.ceil(decoded.duration * 16000);
+    monoWavSize(frames);
+    const output = new OfflineAudioContext(1, frames, 16000);
     const source = output.createBufferSource();
     source.buffer = decoded;
     source.connect(output.destination);

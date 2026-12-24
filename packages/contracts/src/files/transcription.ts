@@ -3,7 +3,6 @@ import { z } from "zod";
 
 export const transcriptionProvider = z.enum(["hex"]);
 export const MAX_TRANSCRIPTION_BYTES = 64 * 1024 * 1024;
-export const MAX_VOICE_SECONDS = 5 * 60;
 export const transcriptionLeaseMs = 10 * 60_000;
 export const transcription = z.object({
   id: z.uuid(),
