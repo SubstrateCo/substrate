@@ -3,6 +3,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { session, user } from "../../core/authentication/schema";
 import { organizationBilling } from "../../core/billing/schema";
+import { workspaceSchemaName } from "../../core/objects/storage/names";
 import { organizationStorage, storageCandidates } from "../../core/storage/schema";
 import { measureDatabaseWork } from "../../measurement";
 import { setupDatabase } from "../../testing/database/database";
@@ -63,16 +64,18 @@ test("purging scoped variant catalogs removes their records and keeps another wo
 
 /** Every row of every table, as JSON text, so a table added later is covered without a change. */
 async function allRows() {
-  const tables = await f.db.execute<{ name: string }>(
-    sql`SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`,
+  const tables = await f.db.execute<{ schema: string; name: string }>(
+    sql`SELECT schemaname AS schema, tablename AS name FROM pg_tables
+      WHERE schemaname = 'public' OR schemaname IN (SELECT schema_name FROM workspace_schemas)
+      ORDER BY schemaname, tablename`,
   );
   const rows = new Map<string, string[]>();
-  for (const { name } of tables)
+  for (const { schema, name } of tables)
     rows.set(
-      name,
+      schema === "public" ? name : `${schema}.${name}`,
       (
         await f.db.execute<{ row: string }>(
-          sql`SELECT row_to_json(t)::text AS row FROM ${sql.identifier(name)} t`,
+          sql`SELECT row_to_json(t)::text AS row FROM ${sql.identifier(schema)}.${sql.identifier(name)} t`,
         )
       ).map((row) => row.row),
     );
@@ -158,6 +161,10 @@ async function purgeScenario() {
   const names = naming(f.orgA, ids);
   const kept = select(before, (_, row) => !names(row));
   async function expectPurged() {
+    const schema = workspaceSchemaName({ organizationId: f.orgA });
+    expect(
+      await f.db.execute(sql`SELECT 1 FROM pg_namespace WHERE nspname = ${schema}`),
+    ).toHaveLength(0);
     const after = await allRows();
     // A kept row may have named A in a column the purge cleared, such as who settled a thread,
     // so its own key does not count.
@@ -191,6 +198,14 @@ test("purging an organization removes every row that names it and keeps the othe
   // The fixture fills every table that holds organization data, so a new table must join it.
   const reached = select(before, (_, row) => names(row));
   expect((await organizationTables()).filter((table) => !(table in reached))).toEqual([]);
+  for (const table of ["projects", "tasks"]) {
+    expect(
+      reached[`${workspaceSchemaName({ organizationId: f.orgA })}.${table}`]?.length,
+    ).toBeGreaterThan(0);
+    expect(
+      before.get(`${workspaceSchemaName({ organizationId: f.orgB })}.${table}`)?.length,
+    ).toBeGreaterThan(0);
+  }
 
   const { result, statements } = await measureDatabaseWork(() => purgeOrganization(f.db, f.orgA));
   // The 53 statements that end three live calls, then one statement per batch: every batch here

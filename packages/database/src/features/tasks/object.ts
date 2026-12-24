@@ -7,13 +7,14 @@ import { fieldCodec, nullableCodec } from "../../core/objects/scalars";
 import { requiredText } from "../../core/validation";
 import { ValidationError } from "../../errors";
 import { taskHeader } from "./record";
-import { tasks } from "./tasks.schema";
+import { workspaceTasks } from "./tasks.schema";
 import { z } from "zod";
 
 export function taskObject(
   organizationId: string,
   header: typeof taskHeader | typeof entities = taskHeader,
 ) {
+  const tasks = workspaceTasks(organizationId);
   return defineObject({
     organizationId,
     identity: { kind: "builtin", key: "task" },
@@ -167,6 +168,7 @@ export function taskObject(
 
 /** Public task fields only. The list query supplies its unaliased entity header. */
 export function taskProjection(organizationId: string, header?: Parameters<typeof taskObject>[1]) {
+  const tasks = workspaceTasks(organizationId);
   return {
     entityId: tasks.entityId,
     organizationId: tasks.organizationId,

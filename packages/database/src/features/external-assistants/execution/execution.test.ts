@@ -17,7 +17,7 @@ import {
   notificationPreferences,
   organizationApps,
   organizationBilling,
-  tasks,
+  workspaceTasks,
   userAgents,
 } from "../../../schema";
 import { ownedAgent } from "../../../testing/agent-work/agents";
@@ -98,6 +98,7 @@ test("a locked workspace refuses external reads, writes and replayed calls", asy
     ["create_tasks", { ...input, requestId: crypto.randomUUID() }],
   ] as const)
     expect(await rejection(call(assistant, name, raw))).toBeInstanceOf(BillingRequiredError);
+  const tasks = workspaceTasks(f.orgA);
   expect(await f.db.select({ id: tasks.entityId }).from(tasks)).toEqual([
     { id: created.records[0]!.recordId },
   ]);
@@ -123,6 +124,7 @@ test("a server write runs as the assistant's actor with its owner's access, once
     .where(eq(entities.entityId, created.records[0]!.recordId));
   expect(entity).toMatchObject({ createdByActorEntityId: assistant.actorId, originTurnId: null });
   expect(await call(assistant, "create_tasks", input)).toEqual(created);
+  const tasks = workspaceTasks(f.orgA);
   expect(await f.db.select({ id: tasks.entityId }).from(tasks)).toEqual([
     { id: created.records[0]!.recordId },
   ]);
@@ -247,7 +249,7 @@ test("a tool of an app that is off for the organization or for the assistant is 
     expect(await rejection(call(withoutTasks, "create_tasks", attempt))).toBeInstanceOf(
       AppDisabledError,
     );
-  expect(await f.db.select().from(tasks)).toEqual([]);
+  expect(await f.db.select().from(workspaceTasks(f.orgA))).toEqual([]);
   const overview = await call<ExternalToolOutput<"get_overview">>(withoutTasks, "get_overview", {});
   expect(overview.enabledApps).toEqual([...coreAppIds]);
 });

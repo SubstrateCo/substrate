@@ -2,13 +2,16 @@ import {
   isReferenceableType,
   type RowValues,
   type RecordReference,
-} from "@substrate/contracts/tables/input";
+} from "@substrate/contracts/objects/fields";
 
 import { requireOpenAccess } from "../../../core/entities/archive";
 import { accessContainerOn, displayTitle } from "../../../core/entities/header";
 import { entities } from "../../../core/entities/schema";
 import type { ExtensionSchema } from "../../../core/objects/extensions/definition";
-import { objectExtensionReferences } from "../../../core/objects/extensions/schema";
+import {
+  objectExtensionReferences,
+  objectExtensionValues,
+} from "../../../core/objects/extensions/schema";
 import { extensionReferenceKind } from "../../../core/objects/extensions/types";
 import { entityAppsEnabled } from "../../../core/permissions/app-visibility";
 import { readableJoinedEntity } from "../../../core/permissions/visibility";
@@ -77,6 +80,10 @@ export async function storedExtensionReferences(
   schema: ExtensionSchema,
   entityId: string,
 ): Promise<RowValues> {
+  const fieldIds = schema.fields
+    .filter(({ definition }) => definition.type === "record")
+    .map(({ definition }) => definition.id);
+  if (!fieldIds.length) return {};
   const rows = await ctx.db
     .select({
       fieldId: objectExtensionReferences.fieldId,
@@ -88,6 +95,7 @@ export async function storedExtensionReferences(
         eq(objectExtensionReferences.organizationId, ctx.scope.organizationId),
         eq(objectExtensionReferences.objectKey, schema.objectKey),
         eq(objectExtensionReferences.entityId, entityId),
+        inArray(objectExtensionReferences.fieldId, fieldIds),
       ),
     )
     .orderBy(asc(objectExtensionReferences.position));
@@ -168,5 +176,13 @@ export async function writeExtensionReferences(
       position,
     }));
   });
-  if (rows.length) await ctx.db.insert(objectExtensionReferences).values(rows);
+  if (!rows.length) return;
+  if (schema.objectKey === "task" || schema.objectKey === "project") {
+    // Reference rows still require a shared FK parent. Scalars and versions stay local.
+    await ctx.db
+      .insert(objectExtensionValues)
+      .values({ organizationId: ctx.scope.organizationId, objectKey: schema.objectKey, entityId })
+      .onConflictDoNothing();
+  }
+  await ctx.db.insert(objectExtensionReferences).values(rows);
 }

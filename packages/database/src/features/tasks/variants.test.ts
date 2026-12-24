@@ -1,5 +1,5 @@
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 import type { VariantCatalog } from "@substrate/contracts/objects/variants";
-import { columnDefinition } from "@substrate/contracts/tables/input";
 import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { RepositoryContext } from "../../core/repository-context";

@@ -1,7 +1,7 @@
 import { defaultExecutionLimits } from "@substrate/contracts/agents";
 
 import { AccessDeniedError } from "../../../errors";
-import { agentSubscriptions, agentTurns, agentWorkItems } from "../../../schema";
+import { agentSubscriptions, agentTurns, agentWorkItems, workspaceTasks } from "../../../schema";
 import { agentWorkFixture, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import { hostFixture } from "../../../testing/agent-work/host";
@@ -220,6 +220,26 @@ test("both blockers must clear before claim; reassignment before start revokes t
   );
   expect(result.status).not.toBe("running");
   expect((await x.claim()).filter((row) => row.session.kind === "task")).toEqual([]);
+});
+
+test("an agent cannot claim work if a live blocker's workspace row is missing", async () => {
+  const x = await hostFixture(f);
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Release" });
+  const blocker = await alice.tasks.create({ projectEntityId: project.entityId, title: "Check" });
+  const release = await alice.tasks.create({ projectEntityId: project.entityId, title: "Ship" });
+  await alice.tasks.addLink(release.entityId, "blocked_by", blocker.entityId);
+  await alice.tasks.update(release.entityId, { assigneeActorEntityId: x.agent.actorId });
+  const tasks = workspaceTasks(f.orgA);
+  await f.db.delete(tasks).where(eq(tasks.entityId, blocker.entityId));
+  expect(await x.claim()).toEqual([]);
+  await f.db.insert(tasks).values({
+    organizationId: f.orgA,
+    entityId: blocker.entityId,
+    projectEntityId: project.entityId,
+    status: "completed",
+  });
+  expect((await x.claim()).map((row) => row.session.key)).toEqual([`task:${release.entityId}`]);
 });
 
 test("self-assignment records responsibility but cannot start a fresh work chain", async () => {

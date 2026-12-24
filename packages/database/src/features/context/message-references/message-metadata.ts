@@ -43,7 +43,11 @@ export async function messageWorkLinks(ctx: RepositoryContext, messageIds: strin
       title: displayTitle(work),
       location: sql<string | null>`CASE WHEN ${child} THEN ${container.entityId} END`,
       locationTitle: sql<string | null>`CASE WHEN ${child} THEN ${displayTitle(container)} END`,
-      status: recordStatus(work),
+      status: recordStatus({
+        organizationId: ctx.scope.organizationId,
+        entityId: work.entityId,
+        entityType: work.entityType,
+      }),
       purpose: messageEntityReferences.purpose,
       canRemove: sql<boolean>`(${messagingConversations.subjectEntityId} IS NULL OR
         (${ctx.readable(messagingConversations.subjectEntityId, "comment")}

@@ -1,10 +1,10 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 import {
   variantCatalog,
   variantMetadata,
   type VariantMetadata,
 } from "@substrate/contracts/objects/variants";
-import { columnDefinition } from "@substrate/contracts/tables/input";
 import { taskStatusLabels, taskStatusValues } from "@substrate/contracts/tasks";
 
 import { RepositoryContext } from "../../../core/repository-context";

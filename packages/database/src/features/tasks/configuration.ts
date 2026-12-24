@@ -6,7 +6,7 @@ import type {
 import type { TaskStatus } from "@substrate/contracts/tasks";
 import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
-import { objectExtensionValues } from "../../core/objects/extensions/schema";
+import { workspaceValues } from "../../core/objects/storage/fields";
 import { availableStateIds } from "../../core/objects/variants/rules";
 import type { RepositoryContext } from "../../core/repository-context";
 import { ConflictError, ValidationError } from "../../errors";
@@ -14,7 +14,8 @@ import { loadExtensionSchemas } from "../objects/extensions/catalog";
 import { scopedExtensionSchema } from "../objects/extensions/scope";
 import { objectVariantCatalogs, objectVariantRecords } from "../objects/variants/schema";
 import type { TaskConfigurationMetadata } from "./contracts";
-import { and, eq, inArray } from "drizzle-orm";
+import { workspaceTasks } from "./tasks.schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
 
 export function nativeTaskSelection(projectEntityId: string, status: TaskStatus): VariantSelection {
@@ -82,17 +83,25 @@ export async function taskConfigurations<T extends TaskConfigurationRecord>(
       ),
     );
   const schema = (await loadExtensionSchemas(ctx, ["task"])).get("task")!;
+  const table = workspaceTasks(organizationId);
+  const fields = schema.fields
+    .filter(
+      ({ owner, definition }) =>
+        definition.type !== "record" &&
+        definition.type !== "actor" &&
+        (!owner.startsWith("project-task:") ||
+          projectIds.some((id) => owner === `project-task:${id}`)),
+    )
+    .map(({ definition }) => definition);
   const values = schema.revision
     ? await ctx.db
-        .select()
-        .from(objectExtensionValues)
-        .where(
-          and(
-            eq(objectExtensionValues.organizationId, organizationId),
-            eq(objectExtensionValues.objectKey, "task"),
-            inArray(objectExtensionValues.entityId, ids),
-          ),
-        )
+        .select({
+          entityId: table.entityId,
+          version: sql<number>`"tasks".extension_version`,
+          values: workspaceValues(organizationId, "task", fields),
+        })
+        .from(table)
+        .where(and(eq(table.organizationId, organizationId), inArray(table.entityId, ids)))
     : [];
   const byProject = new Map(catalogs.map((row) => [row.scopeId, row]));
   const byTask = new Map(selections.map((row) => [row.entityId, row]));

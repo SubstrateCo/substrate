@@ -12,7 +12,7 @@ import {
   member,
   entityActivity,
   messageEntityReferences,
-  tasks,
+  workspaceTasks,
   userAgents,
   idempotentRequests,
 } from "../../../schema";
@@ -50,6 +50,7 @@ test("turns recheck the agent's Tasks switch before unattended writes and retrie
   const next = crypto.randomUUID();
   expect(await rejection(create(next))).toBeInstanceOf(AppDisabledError);
   expect(await rejection(create(original))).toBeInstanceOf(AppDisabledError);
+  const tasks = workspaceTasks(f.orgA);
   expect(await f.db.select({ id: tasks.entityId }).from(tasks)).toEqual([
     { id: created.output.records[0]!.recordId },
   ]);

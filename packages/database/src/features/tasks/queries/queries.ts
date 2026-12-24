@@ -20,7 +20,7 @@ import { liveProjectTasks, liveTask } from "../access";
 import { taskConfiguration, taskConfigurations } from "../configuration";
 import { taskProjection } from "../object";
 import type { TaskRow } from "../record";
-import { tasks } from "../tasks.schema";
+import { workspaceTasks } from "../tasks.schema";
 import { and, asc, desc, eq, exists, gt, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { alias, type SelectedFieldsFlat } from "drizzle-orm/pg-core";
 
@@ -33,10 +33,11 @@ interface QueryPage {
 }
 
 const assigneeDisplayName = joinedActorName();
-const projectOfTask = headerOn(projectHeader, {
-  organizationId: tasks.organizationId,
-  entityId: tasks.projectEntityId,
-});
+const projectOfTask = (tasks: ReturnType<typeof workspaceTasks>) =>
+  headerOn(projectHeader, {
+    organizationId: tasks.organizationId,
+    entityId: tasks.projectEntityId,
+  });
 const assigneeColumns = { id: actors.entityId, name: assigneeDisplayName, type: actors.type };
 /** Left-joins the task's assignee, its responsible actor, in the organization. */
 const assigneeOn = (organizationId: string) =>
@@ -100,6 +101,7 @@ async function queryTaskRows<T extends SelectedFieldsFlat>(
   input: TaskQueryInput,
   columns: T,
 ) {
+  const tasks = workspaceTasks(ctx.scope.organizationId);
   if (input.projectEntityId)
     await ctx.requireAccess(input.projectEntityId, "view", { type: "project" });
   if (input.createdFromEntityId) await ctx.requireAccess(input.createdFromEntityId, "view");
@@ -122,11 +124,11 @@ async function queryTaskRows<T extends SelectedFieldsFlat>(
       ).map((row) => row.id);
   if (!input.projectEntityId && !projectIds.length) return [];
   const inScope = input.projectEntityId
-    ? liveProjectTasks(ctx.scope, input.projectEntityId)
+    ? liveProjectTasks(tasks, ctx.scope, input.projectEntityId)
     : and(
         eq(tasks.organizationId, ctx.scope.organizationId),
         inArray(tasks.projectEntityId, projectIds),
-        liveTask(),
+        liveTask(tasks),
       );
   const afterEntityId = entityCursor(input.afterEntityId);
   if (afterEntityId && !input.ascending) throw new ValidationError("Invalid cursor.");
@@ -141,14 +143,14 @@ async function queryTaskRows<T extends SelectedFieldsFlat>(
         task: columns,
         assignee: assigneeColumns,
         projectName: projectHeader.title,
-        labels: appliedTaskLabels,
+        labels: appliedTaskLabels(ctx.scope.organizationId),
         updatedAt: entities.updatedAt,
         cursorUpdatedAt,
         archivedAt: entities.archivedAt,
       })
       .from(tasks)
       .innerJoin(entities, eq(entities.entityId, tasks.entityId))
-      .innerJoin(projectHeader, projectOfTask)
+      .innerJoin(projectHeader, projectOfTask(tasks))
       .leftJoin(actors, assigneeOn(ctx.scope.organizationId))
       .$dynamic(),
   )
@@ -242,6 +244,7 @@ export async function queryNativeTaskDetail(
   identity: SessionIdentity,
   task: TaskRow,
 ) {
+  const tasks = workspaceTasks(ctx.scope.organizationId);
   const { db, scope } = ctx;
   const taskId = task.entityId;
   const parent = alias(tasks, "parent");
@@ -254,7 +257,7 @@ export async function queryNativeTaskDetail(
         eq(subtask.organizationId, scope.organizationId),
         eq(subtask.projectEntityId, tasks.projectEntityId),
         eq(subtask.parentTaskEntityId, tasks.entityId),
-        liveTask(subtask.entityId),
+        liveTask(subtask),
       ),
     );
   const discussion = db
@@ -272,7 +275,7 @@ export async function queryNativeTaskDetail(
       .select({
         assignee: assigneeColumns,
         projectName: projectHeader.title,
-        labels: appliedTaskLabels,
+        labels: appliedTaskLabels(ctx.scope.organizationId),
         createdAt: entities.createdAt,
         updatedAt: entities.updatedAt,
         parentId: parent.entityId,
@@ -287,7 +290,7 @@ export async function queryNativeTaskDetail(
       })
       .from(tasks)
       .innerJoin(entities, eq(entities.entityId, tasks.entityId))
-      .innerJoin(projectHeader, projectOfTask)
+      .innerJoin(projectHeader, projectOfTask(tasks))
       .leftJoin(actors, assigneeOn(scope.organizationId))
       .$dynamic(),
   )
@@ -296,7 +299,7 @@ export async function queryNativeTaskDetail(
       and(
         eq(parent.organizationId, scope.organizationId),
         eq(parent.entityId, tasks.parentTaskEntityId),
-        liveTask(parent.entityId),
+        liveTask(parent),
       ),
     )
     .leftJoin(parentHeader, headerOn(parentHeader, parent))

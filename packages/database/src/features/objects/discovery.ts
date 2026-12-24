@@ -1,3 +1,5 @@
+import { fieldDeletionPolicy } from "@substrate/contracts/objects/fields";
+
 import type { ObjectDefinition, ObjectIdentity, ObjectReference } from "../../core/objects";
 import type { ExtensionObjectKey, ExtensionSchema } from "../../core/objects/extensions/definition";
 import type { RepositoryContext } from "../../core/repository-context";
@@ -31,6 +33,7 @@ function describe(
       operations: field.operations.filter((operation) => operation !== "write" || !field.protected),
       operators: field.operators,
       protected: field.protected ?? false,
+      ...fieldDeletionPolicy(definition, id),
       reference: references.get(id) ?? field.reference,
     })),
   };

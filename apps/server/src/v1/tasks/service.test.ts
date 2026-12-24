@@ -121,7 +121,8 @@ test("sharing checks the project type without a project read, publishes hints, a
     });
   queries.length = 0;
   expect(await share(project.entityId)).toEqual({ success: true, data: { id: project.entityId } });
-  expect(queries.filter((query) => query.includes('from "projects"'))).toEqual([]);
+  const readsProjects = /\b(?:from|join)\s+(?:"[^"]+"\.)?"projects"/i;
+  expect(queries.filter((query) => readsProjects.test(query))).toEqual([]);
   expect(publish).toHaveBeenCalledWith(
     expect.arrayContaining([{ audience: realtimeKeys.actor(f.orgA, f.bob), domain: "access" }]),
     expect.objectContaining({ id: expect.any(String) }),

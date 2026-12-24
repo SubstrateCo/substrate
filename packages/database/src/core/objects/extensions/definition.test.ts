@@ -1,4 +1,4 @@
-import { columnDefinition } from "@substrate/contracts/tables/input";
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 
 import { ValidationError } from "../../../errors";
 import {
@@ -48,6 +48,8 @@ test("extensions cannot write native fields or claim another owner's field", () 
       { ...text, name: "Area" },
     ]),
   ).not.toThrow();
+  const forged = { ...text, requiredForIdentity: false, canDelete: true };
+  expect(() => parseExtensionFields([forged])).toThrow(ValidationError);
 });
 
 test("record extensions emit broad target and inverse metadata and reject mismatched precise targets", () => {
