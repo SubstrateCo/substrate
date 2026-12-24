@@ -98,6 +98,16 @@ test("switching A to B to A uses zero document reloads without leaking private m
   await requestsByPhase.take("workspace-A-ready");
   await user.page.evaluate(() => {
     const observer = new MutationObserver(() => {
+      for (const notice of document.querySelectorAll('[role="status"]')) {
+        if (
+          /Live updates (disconnected|unavailable)/.test(notice.textContent) &&
+          notice.checkVisibility({ visibilityProperty: true })
+        ) {
+          performance.mark("workspace-disconnect-visible");
+          observer.disconnect();
+          return;
+        }
+      }
       const loading = document.querySelector(
         '[role="status"][aria-label="Loading your workspace"]',
       );
@@ -226,6 +236,12 @@ test("switching A to B to A uses zero document reloads without leaking private m
     "Both completed workspace switches have a zero-document-request budget",
   ).toEqual([]);
   expect([...toB, ...toA]).not.toContain("GET /api/compatibility");
+  expect(
+    await user.page.evaluate(
+      () => performance.getEntriesByName("workspace-disconnect-visible").length,
+    ),
+    "Leaving a workspace must not flash a connection failure",
+  ).toBe(0);
   expect(
     await user.page.evaluate(() => performance.getEntriesByName("workspace-loader-visible").length),
   ).toBe(0);

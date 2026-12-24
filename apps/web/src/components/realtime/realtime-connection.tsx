@@ -1,6 +1,6 @@
 import type { RealtimeStatus } from "@substrate/contracts/realtime";
 
-import { onlineManager, useQueryClient } from "@tanstack/react-query";
+import { onlineManager, useIsMutating, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 
 import {
@@ -26,6 +26,7 @@ import { watchNotificationTray } from "@/lib/push/tray";
 import { createBrowserRealtime } from "@/lib/realtime/browser";
 import { createRealtimeRelaySource, createRelayedRealtime } from "@/lib/realtime/relay";
 import { refreshSession } from "@/queries/auth/session";
+import { workspaceSwitchKey } from "@/queries/organizations/selection-mutations";
 import { createPresenceSubscription } from "@/queries/presence/subscription";
 import { createRealtimeCache, type RealtimeHealth } from "@/queries/realtime/cache";
 import { realtimeHealth } from "@/queries/realtime/health";
@@ -104,6 +105,9 @@ function RealtimeConnectionContent({
   const presence = useContext(PresenceContext)?.subscription;
   const [live, dispatch] = useReducer(liveState, { socket: "connecting", health: "fresh" });
   const status = liveStatus(live);
+  // The server can close the old socket before set-active returns. Keep processing
+  // access changes, but don't report the departing workspace's closure as an outage.
+  const leaving = useIsMutating({ mutationKey: workspaceSwitchKey(userId, organizationId) }) > 0;
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     const nativeBridge = relayed ? undefined : realtimeBridge();
@@ -217,7 +221,7 @@ function RealtimeConnectionContent({
   return (
     <RealtimeContainerContext value={setContainer}>
       {/* The meeting window polls and heartbeats by itself; the workspace window shows this notice. */}
-      {!relayed && <RealtimeStatusNotice status={status} container={container} />}
+      {!relayed && <RealtimeStatusNotice status={status} container={container} leaving={leaving} />}
       {children}
     </RealtimeContainerContext>
   );
@@ -236,9 +240,11 @@ const isOnline = () => onlineManager.isOnline();
 function RealtimeStatusNotice({
   status,
   container,
+  leaving,
 }: {
   status: RealtimeStatus;
   container: HTMLDivElement | null;
+  leaving: boolean;
 }) {
   // A normal launch or quick resume should not flash a warning over the composer.
   const online = useSyncExternalStore(subscribeOnline, isOnline);
@@ -247,7 +253,7 @@ function RealtimeStatusNotice({
   const delayed = state === "offline" || state === "connecting";
   const visible = useDelayedLoading(delayed, 500);
   if (delayed && !visible) return null;
-  if (state === "connected") return null;
+  if (state === "connected" || (leaving && online)) return null;
   const message = statusText[state];
   if (narrow && container)
     return createPortal(
