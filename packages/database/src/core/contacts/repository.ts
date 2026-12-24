@@ -4,13 +4,13 @@ import { AccessDeniedError } from "../../errors";
 import { requireUnarchived } from "../entities/archive";
 import { entities } from "../entities/schema";
 import { normalizeObjectPatch } from "../objects";
+import { fieldActive, requireActiveFields } from "../objects/availability";
 import {
   RepositoryContext,
   entityCursor,
   pageSize,
   type AuthorizedAccess,
 } from "../repository-context";
-import { fieldActive, requireActiveFields } from "./availability";
 import { contactDetailsRepository } from "./details/details.repository";
 import { readContactProfile } from "./details/profile";
 import { contactProfileInput, parseInput, type ContactInput } from "./inputs";

@@ -1,5 +1,6 @@
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
+import { fieldActive } from "../../core/objects/availability";
 import { searchDocument } from "../../core/search/indexing";
 import { matchesWords } from "../../core/search/matching";
 import type { RecordAdapters } from "../context/records/adapter";
@@ -46,6 +47,7 @@ export const taskRecordAdapters = {
       const tasks = workspaceTasks(organizationId);
       return sql`EXISTS (SELECT 1 FROM ${tasks} WHERE ${tasks.organizationId} = ${organizationId}
         AND ${tasks.entityId} = ${entityId}
+        AND ${fieldActive(organizationId, "task", "description")}
         AND ${matchesWords(searchDocument(tasks.description), words)})`;
     },
     status: ({ organizationId, entityId }) => {
@@ -65,6 +67,7 @@ export const taskRecordAdapters = {
       const projects = workspaceProjects(organizationId);
       return sql`EXISTS (SELECT 1 FROM ${projects} WHERE ${projects.organizationId} = ${organizationId}
         AND ${projects.entityId} = ${entityId}
+        AND ${fieldActive(organizationId, "project", "description")}
         AND ${matchesWords(searchDocument(projects.description), words)})`;
     },
     messages: {

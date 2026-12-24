@@ -1,11 +1,11 @@
 import { ConflictError } from "../../errors";
-import { objectExtensionSchemas } from "../objects/extensions/schema";
 import type { RepositoryContext } from "../repository-context";
-import { and, eq, sql } from "drizzle-orm";
+import { objectExtensionSchemas } from "./extensions/schema";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 
-type DirectoryObject = "contact" | "company";
+type NativeObject = "contact" | "company" | "task" | "project";
 
-function scope(organizationId: string, objectKey: DirectoryObject) {
+function scope(organizationId: string | SQL, objectKey: NativeObject) {
   return and(
     eq(objectExtensionSchemas.organizationId, organizationId),
     eq(objectExtensionSchemas.objectKey, objectKey),
@@ -13,15 +13,15 @@ function scope(organizationId: string, objectKey: DirectoryObject) {
 }
 
 /** Keep the availability check in the same snapshot as the profile or search. */
-export function fieldActive(organizationId: string, objectKey: DirectoryObject, id: string) {
+export function fieldActive(organizationId: string | SQL, objectKey: NativeObject, id: string) {
   return sql`not exists (select 1 from ${objectExtensionSchemas} where ${scope(organizationId, objectKey)}
     and ${id} = any(${objectExtensionSchemas.retiredFieldIds}))`;
 }
 
 export async function requireActiveFields(
   ctx: RepositoryContext,
-  objectKey: DirectoryObject,
-  fields: Record<string, string | null | undefined>,
+  objectKey: NativeObject,
+  fields: Record<string, string | readonly string[] | null | undefined>,
 ) {
   const ids = Object.keys(fields).filter((id) => fields[id] !== undefined);
   if (!ids.length) return;

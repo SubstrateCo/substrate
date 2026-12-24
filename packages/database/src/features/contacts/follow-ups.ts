@@ -10,6 +10,7 @@ import type { RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { ValidationError } from "../../errors";
 import { applicationEvents } from "../events";
+import { taskScalars } from "../tasks/object";
 import { taskHeader, taskHeaderOn } from "../tasks/record";
 import { taskRepository } from "../tasks/repository";
 import { workspaceTasks } from "../tasks/tasks.schema";
@@ -64,13 +65,14 @@ export async function followUps(context: RepositoryContext, entityId: string) {
   await requireAppEnabled(context, "tasks");
   await context.requireAccess(entityId, "view");
   const tasks = workspaceTasks(context.scope.organizationId);
+  const { dueDate } = taskScalars(context.scope.organizationId);
   const rows = await context.db
     .select({
       entityId: tasks.entityId,
       projectEntityId: tasks.projectEntityId,
       title: taskHeader.title,
       status: tasks.status,
-      dueDate: tasks.dueDate,
+      dueDate,
       assigneeActorEntityId: taskHeader.responsibleActorEntityId,
     })
     .from(entityLinks)
@@ -89,7 +91,7 @@ export async function followUps(context: RepositoryContext, entityId: string) {
         notInArray(tasks.status, ["completed", "canceled"]),
       ),
     )
-    .orderBy(asc(tasks.dueDate), asc(tasks.entityId))
+    .orderBy(asc(dueDate), asc(tasks.entityId))
     .limit(100);
   return {
     tasks: rows,

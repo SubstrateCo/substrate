@@ -1,6 +1,5 @@
 import { recordHint } from "@substrate/contracts/realtime";
 
-import { requireActiveFields } from "../../core/contacts/availability";
 import { companies, contactAffiliations } from "../../core/contacts/companies.schema";
 import { contactDetailRows } from "../../core/contacts/details/profile";
 import { contactProfileInput, parseInput, type ContactInput } from "../../core/contacts/inputs";
@@ -11,6 +10,7 @@ import { contactRepository } from "../../core/contacts/repository";
 import { contacts } from "../../core/contacts/schema";
 import { archiveFilter, requireUnarchived, setArchived } from "../../core/entities/archive";
 import { prepareObjectPatch, readObjectValues } from "../../core/objects";
+import { requireActiveFields } from "../../core/objects/availability";
 import { objectChanges } from "../../core/objects/events";
 import {
   entityCursor,

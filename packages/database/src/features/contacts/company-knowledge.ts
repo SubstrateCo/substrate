@@ -1,7 +1,6 @@
 import { companyKnowledge, type CompanyKnowledge } from "@substrate/contracts/contacts/input";
 import { recordHint } from "@substrate/contracts/realtime";
 
-import { fieldActive, requireActiveFields } from "../../core/contacts/availability";
 import { companies } from "../../core/contacts/companies.schema";
 import { contactInteractions } from "../../core/contacts/interactions/interactions.schema";
 import { companyObject } from "../../core/contacts/objects";
@@ -10,6 +9,7 @@ import { entities } from "../../core/entities/schema";
 import { relatedLink } from "../../core/links/repository";
 import { entityLinks } from "../../core/links/schema";
 import { prepareObjectPatch } from "../../core/objects";
+import { fieldActive, requireActiveFields } from "../../core/objects/availability";
 import { objectChanges } from "../../core/objects/events";
 import type { RepositoryContext } from "../../core/repository-context";
 import { ConflictError, ValidationError } from "../../errors";
