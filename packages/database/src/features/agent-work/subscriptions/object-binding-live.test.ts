@@ -1,7 +1,11 @@
 import { organizationApps } from "../../../core/apps/schema";
+import { objectExtensionSchemas } from "../../../core/objects/extensions/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../testing/database/database";
+import { provisionExtensionFields } from "../../objects/extensions/catalog";
+import { patchObjectExtensions } from "../../objects/extensions/repository";
+import { changeObjectFieldAvailability } from "../../objects/field-availability";
 import { startTurn } from "../host/lifecycle/lifecycle";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { subscriptionEventBodies } from "./events/delivery";
@@ -13,6 +17,73 @@ import { and, eq } from "drizzle-orm";
 
 const f = setupDatabase();
 const ready = () => new Date(Date.now() + 70_000);
+
+test.each(["claim", "start"] as const)(
+  "%s rejects queued work when the watched field is retired but its definition remains",
+  async (phase) => {
+    const x = await subscriptionFixture(f);
+    const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+    const fieldId = phase === "claim" ? "description" : crypto.randomUUID();
+    if (phase === "start")
+      await provisionExtensionFields(ctx, {
+        objectKey: "task",
+        owner: "workspace",
+        expectedSchemaVersion: 0,
+        fields: [{ id: fieldId, type: "text", name: "Review", multiline: false }],
+      });
+    const subscription = await x.subscribe({
+      scope: "record",
+      recordId: x.task.entityId,
+      groups: ["content"],
+      instructions: "Review changes.",
+    });
+    await bindObjectFields(ctx, subscription.id, {
+      definitionId: "task",
+      expectedRevision: 0,
+      fields: [{ id: fieldId, type: "text" }],
+      conditions: phase === "claim" ? [] : [{ fieldId, operator: "equals", value: "Queued" }],
+    });
+    if (phase === "claim") await x.alice.tasks.update(x.task.entityId, { description: "Queued" });
+    else
+      await patchObjectExtensions(ctx, {
+        objectKey: "task",
+        entityId: x.task.entityId,
+        expectedSchemaVersion: 1,
+        expectedVersion: 0,
+        set: { [fieldId]: "Queued" },
+      });
+    const items = await x.items();
+    expect(items).toHaveLength(1);
+    await changeObjectFieldAvailability(ctx, {
+      objectKey: "task",
+      fieldId: "priority",
+      action: "retire",
+      expectedSchemaVersion: 1,
+    });
+    const body = async () => (await subscriptionEventBodies(f.db, items)).get(items[0]!.id);
+    expect(await body()).toContain(x.task.entityId);
+    const [assigned] = phase === "start" ? await x.claim({}, ready()) : [];
+    if (phase === "start") expect(assigned).toBeDefined();
+    // Simulate stale queued work independently of the command's active-watch guard.
+    await f.db
+      .update(objectExtensionSchemas)
+      .set({ retiredFieldIds: ["priority", fieldId], revision: 3 })
+      .where(
+        and(
+          eq(objectExtensionSchemas.organizationId, f.orgA),
+          eq(objectExtensionSchemas.objectKey, "task"),
+        ),
+      );
+    expect(await body()).toContain("no longer authorized");
+    if (phase === "claim") expect(await x.claim({}, ready())).toEqual([]);
+    else {
+      const started = await x.run((db) =>
+        startTurn(db, x.identity, assigned!.turn.id, { attempt: 1, droppedItemIds: [] }, ready()),
+      );
+      expect(started.status).not.toBe("running");
+    }
+  },
+);
 
 test.each([
   ["claim", true],
