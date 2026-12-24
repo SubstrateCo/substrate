@@ -37,6 +37,7 @@ import { objectEventColumns } from "../objects/events/columns";
 import { nativeObjectDefinition } from "../objects/native";
 import { workChangeHints, workHint } from "../realtime/routing";
 import { activityActorView, joinActivityActorPerson } from "./actor-views";
+import { filterExtensionHistory } from "./extension-history";
 import { entityActivity } from "./schema";
 import { and, asc, desc, eq, exists, gte, isNull, lt, or, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -291,7 +292,7 @@ export async function listActivity(
   const parsed = activityPageOptions.safeParse(page);
   if (!parsed.success) throw new ValidationError("Invalid activity cursor or limit.");
   if (entityCursor(after) && parsed.data.before) throw new ValidationError("Invalid cursor.");
-  await ctx.requireAccess(entityId, "view");
+  const { entity } = await ctx.requireAccess(entityId, "view");
   const { before, limit = 50 } = parsed.data;
   const { organizationId } = ctx.scope;
   const order = (event: { id: SQLWrapper; createdAt: SQLWrapper }) =>
@@ -411,7 +412,7 @@ export async function listActivity(
     .orderBy(...order(events));
   const visible = rows.slice(0, limit);
   const last = visible.at(-1);
-  return {
+  const result = {
     items: visible.map(({ event, ...row }) => {
       const picture = managedPicture.safeParse(row.personImage);
       const item: StoredActivity = {
@@ -444,6 +445,8 @@ export async function listActivity(
         ? { createdAt: last.event.cursorCreatedAt, id: last.event.id }
         : null,
   };
+  if (changes) await filterExtensionHistory(ctx, entity, result.items);
+  return result;
 }
 
 /** The page that people and agents see: no actor IDs, request IDs or stored values. */
