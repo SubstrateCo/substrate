@@ -60,6 +60,12 @@ const company = defineObject({
 const dialect = new PgDialect();
 
 describe("shared object definitions", () => {
+  test("a same-label replacement cannot take the declared primary field's identity", () => {
+    expect(() => defineObject({ ...company, fields: { replacement: name, summary } })).toThrow(
+      "Field name is not in this object",
+    );
+  });
+
   test("field IDs are local to an organization and definition, never labels", () => {
     const first = defineObject({
       organizationId: "org-a",

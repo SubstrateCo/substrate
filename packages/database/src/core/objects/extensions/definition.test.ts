@@ -1,9 +1,11 @@
 import { columnDefinition } from "@substrate/contracts/objects/fields";
 
 import { ValidationError } from "../../../errors";
+import { companyObject } from "../../contacts/objects";
 import {
   extensionDefinition,
   extensionPatch,
+  mergeObjectExtensions,
   parseExtensionFields,
   validateExtensionRefresh,
 } from "./definition";
@@ -16,10 +18,30 @@ const definition = extensionDefinition("org", {
   objectKey: "company",
   revision: 1,
   writeRevision: 0,
+  retiredFieldIds: [],
   fields: [
     { owner: "workspace", definition: text },
     { owner: "workspace", definition: number },
   ],
+});
+
+test("the workspace definition omits retired IDs without changing the native command bindings", () => {
+  const native = companyObject("org");
+  const merged = mergeObjectExtensions(native, {
+    organizationId: "org",
+    objectKey: "company",
+    revision: 2,
+    writeRevision: 0,
+    retiredFieldIds: ["website", number.id],
+    fields: [
+      { owner: "workspace", definition: { ...text, name: "Website" } },
+      { owner: "workspace", definition: number },
+    ],
+  });
+  expect(merged.fields.website).toBeUndefined();
+  expect(merged.fields[number.id]).toBeUndefined();
+  expect(merged.fields[text.id]?.label).toBe("Website");
+  expect(native.fields.website.binding.key).toBe("contacts.domain.website");
 });
 
 test("sparse patches use shared codecs and diffs without dropping omitted values", () => {
@@ -48,6 +70,8 @@ test("extensions cannot write native fields or claim another owner's field", () 
       { ...text, name: "Area" },
     ]),
   ).not.toThrow();
+  const forged = { ...text, requiredForIdentity: false, canDelete: true };
+  expect(() => parseExtensionFields([forged])).toThrow(ValidationError);
 });
 
 test("record extensions emit broad target and inverse metadata and reject mismatched precise targets", () => {
@@ -63,6 +87,7 @@ test("record extensions emit broad target and inverse metadata and reject mismat
     objectKey: "company" as const,
     revision: 1,
     writeRevision: 0,
+    retiredFieldIds: [],
     fields: [{ owner: "workspace", definition: record }],
   };
   expect(extensionDefinition("org", schema).fields[record.id]!.reference).toEqual({

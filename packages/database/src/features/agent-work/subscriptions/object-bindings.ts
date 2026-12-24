@@ -3,6 +3,7 @@ import { variantObjectKeys } from "@substrate/contracts/records";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
+import { claimWatchedFields } from "../../objects/extensions/catalog";
 import { agentObjectBindings } from "./object-bindings.schema";
 import { bindingInput } from "./object-conditions";
 import {
@@ -91,6 +92,13 @@ export async function bindObjectFields(
     ];
     if (!readerDefinition || !compatibleBinding(fields, conditions, readerDefinition))
       throw new AccessDeniedError();
+    await claimWatchedFields(
+      ctx,
+      definition.id,
+      parsed.data.fields
+        .map((field) => field.id)
+        .filter((id) => id !== definition.object.primaryFieldId),
+    );
     const [existing] = await ctx.db
       .select()
       .from(agentObjectBindings)

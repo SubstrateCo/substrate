@@ -16,7 +16,7 @@ import { claimExtensionSchema, loadExtensionSchemas } from "../extensions/catalo
 import { storedExtensionReferences } from "../extensions/references";
 import { scopedExtensionSchema } from "../extensions/scope";
 import { saveExtensionValues, storedExtensionValues } from "../extensions/values";
-import { readVariantCatalog, type VariantScope } from "./catalog";
+import { loadActiveVariantCatalog, readVariantCatalog, type VariantScope } from "./catalog";
 import { objectVariantCatalogs, objectVariantRecords } from "./schema";
 import { and, eq, sql } from "drizzle-orm";
 
@@ -41,14 +41,6 @@ const recordScope = (ctx: RepositoryContext, scope: VariantScope, entityId: stri
     eq(objectVariantRecords.objectKey, scope.objectKey),
     eq(objectVariantRecords.entityId, entityId),
   );
-
-async function loadCatalog(ctx: RepositoryContext, scope: VariantScope) {
-  const [row] = await ctx.db
-    .select({ catalog: objectVariantCatalogs.catalog, revision: objectVariantCatalogs.revision })
-    .from(objectVariantCatalogs)
-    .where(catalogScope(ctx, scope));
-  return row;
-}
 
 async function readSelection(ctx: RepositoryContext, scope: VariantScope, entityId: string) {
   const [row] = await ctx.db
@@ -88,7 +80,7 @@ export async function prepareVariant(
   },
 ): Promise<PreparedVariant | undefined> {
   const { scope, entityId } = input;
-  const configured = await loadCatalog(ctx, scope);
+  const configured = await loadActiveVariantCatalog(ctx, scope);
   if (!configured && input.write) throw new ValidationError("This scope has no variant catalog.");
   if (!configured && !input.extensions) return undefined;
 
@@ -291,7 +283,7 @@ export async function readVariantMetadata(
     if (scope.scopeId !== access.entity.accessEntityId) throw new AccessDeniedError();
   }
   const configured = entityId
-    ? await loadCatalog(ctx, scope)
+    ? await loadActiveVariantCatalog(ctx, scope)
     : await readVariantCatalog(ctx, scope);
   if (!configured) return undefined;
   const selection = entityId ? await readSelection(ctx, scope, entityId) : undefined;

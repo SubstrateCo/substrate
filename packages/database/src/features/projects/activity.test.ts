@@ -44,9 +44,13 @@ test("project edits supply precise scalar changes only to an authorized object b
 
   await edit(" Launch ");
   expect(await updates()).toEqual([]);
-  await edit("Launch", "Description only");
+  await x.alice.projects.update(x.project.entityId, { description: "Description only" });
   expect((await x.reload(bound)).eventsMatched).toBe(0);
-  await edit(" Released ", "Description only");
+  await x.alice.projects.update(x.project.entityId, { name: " Released " });
+  expect(await x.alice.projects.get(x.project.entityId)).toMatchObject({
+    name: "Released",
+    description: "Description only",
+  });
   expect((await x.reload(bound)).eventsMatched).toBe(1);
   expect((await x.reload(ordinary)).eventsMatched).toBe(0);
   expect(await x.items()).toHaveLength(1);
@@ -60,4 +64,10 @@ test("project edits supply precise scalar changes only to an authorized object b
   await edit("Released", "Description only");
   expect(await updates()).toHaveLength(2);
   expect((await x.reload(bound)).eventsMatched).toBe(1);
+  await x.alice.projects.update(x.project.entityId, { description: "" });
+  expect(await x.alice.projects.get(x.project.entityId)).toMatchObject({
+    name: "Released",
+    description: "",
+  });
+  expect(await updates()).toHaveLength(3);
 });

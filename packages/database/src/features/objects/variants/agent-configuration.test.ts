@@ -69,6 +69,24 @@ test("an owner agent can append private project fields without rewriting task da
   expect(await f.forActor(f.alice).tasks.get(task.entityId)).toMatchObject(task);
 });
 
+test("agent preflight and approved publication reject omitted field definitions", async () => {
+  const { ctx, scope, current } = await setup();
+  const input = configuration(current);
+  const fieldId = crypto.randomUUID();
+  input.fields.push({ id: fieldId, name: "Country", type: "text" });
+  input.catalog.variants[0]!.fields.push({ fieldId });
+  await publishAgentObjectConfiguration(ctx, { ...scope, configuration: input }, false);
+  const saved = await readAgentObjectConfiguration(ctx, scope);
+  const proposed = { ...scope, configuration: { ...configuration(saved), fields: [] } };
+  expect(await rejection(planAgentObjectConfiguration(ctx, proposed))).toBeInstanceOf(
+    ValidationError,
+  );
+  expect(await rejection(publishAgentObjectConfiguration(ctx, proposed, true))).toBeInstanceOf(
+    ValidationError,
+  );
+  expect(await readAgentObjectConfiguration(ctx, scope)).toEqual(saved);
+});
+
 test("agents cannot use human-only publication or their owner's missing management rights", async () => {
   const { ctx, scope, current } = await setup();
   expect(await rejection(publishVariantCatalog(ctx, scope, 0, current.catalog))).toBeInstanceOf(

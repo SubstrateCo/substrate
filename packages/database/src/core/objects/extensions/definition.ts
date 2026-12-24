@@ -29,7 +29,19 @@ export interface ExtensionSchema {
   objectKey: ExtensionObjectKey;
   revision: number;
   writeRevision: number;
+  retiredFieldIds: string[];
   fields: ExtensionField[];
+}
+
+/** Keep the complete catalog for ownership, restoration and ID collision checks. */
+export function activeExtensionSchema<T extends ExtensionSchema>(schema: T): T {
+  if (!schema.retiredFieldIds.length) return schema;
+  return {
+    ...schema,
+    fields: schema.fields.filter(
+      ({ definition }) => !schema.retiredFieldIds.includes(definition.id),
+    ),
+  };
 }
 
 export function requireExtensionObject(key: string): asserts key is ExtensionObjectKey {
@@ -206,9 +218,14 @@ export function mergeObjectExtensions(
 ): ObjectDefinition {
   if (native.identity.key !== schema.objectKey)
     throw new ValidationError("The extension schema belongs to a different object.");
-  const extensions = extensionDefinition(native.organizationId, schema);
+  const extensions = extensionDefinition(native.organizationId, activeExtensionSchema(schema));
+  const fields = schema.retiredFieldIds.length
+    ? Object.fromEntries(
+        Object.entries(native.fields).filter(([id]) => !schema.retiredFieldIds.includes(id)),
+      )
+    : native.fields;
   return extendObject(
-    { ...native, revision: schema.revision || native.revision },
+    { ...native, fields, revision: schema.revision || native.revision },
     Object.entries(extensions.fields),
   );
 }

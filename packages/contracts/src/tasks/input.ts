@@ -27,6 +27,7 @@ export const taskLocationRequest = workspaceInput.extend({ taskEntityId: z.uuid(
 const title = z.string().trim().min(1).max(300);
 const description = z.string().max(20000);
 const projectName = z.string().trim().min(1).max(200);
+export const projectFields = z.object({ name: projectName, description });
 export const taskFields = z.object({
   title,
   description,
@@ -47,12 +48,20 @@ export const tasksWrite = z.discriminatedUnion("action", [
     description: description.optional(),
     taskLabels: z.array(newProjectLabel).max(100).optional(),
   }),
-  projectRequest.extend({
-    action: z.literal("updateProject"),
-    name: projectName,
-    description,
-    taskLabelChanges: taskLabelChanges.optional(),
-  }),
+  projectRequest
+    .extend({
+      action: z.literal("updateProject"),
+      ...projectFields.partial().shape,
+      taskLabelChanges: taskLabelChanges.optional(),
+    })
+    .strict()
+    .refine(
+      (input) =>
+        input.name !== undefined ||
+        input.description !== undefined ||
+        input.taskLabelChanges !== undefined,
+      "Change at least one project field.",
+    ),
   projectRequest
     .extend({
       action: z.literal("createTask"),
