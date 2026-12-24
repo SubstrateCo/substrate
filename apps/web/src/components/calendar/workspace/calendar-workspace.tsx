@@ -85,7 +85,10 @@ const steps = [
 
 function calendarFilterFields(
   groups: readonly CalendarGroup[],
+  hidden: ReadonlySet<string>,
 ): FilterField<CalendarFilterFieldId>[] {
+  const ids = groups.flatMap((group) => group.calendars.map((calendar) => calendar.entityId));
+  const allHidden = ids.every((id) => hidden.has(id));
   return [
     {
       id: "calendar",
@@ -93,6 +96,8 @@ function calendarFilterFields(
       icon: CalendarDays,
       kind: "option",
       multiple: true,
+      checks: allHidden ? "unchosen" : "chosen",
+      emptyClause: allHidden ? undefined : { operator: "is not", values: ids },
       operators: ["is", "is not"],
       pluralLabel: "calendars",
       options: groups.flatMap((group) =>
@@ -409,7 +414,7 @@ function CalendarEvents({
                       <FilterBar
                         aria-label="Calendar filters"
                         clearable={!mobile}
-                        fields={calendarFilterFields(calendarGroups)}
+                        fields={calendarFilterFields(calendarGroups, hidden)}
                         value={visibleCalendarsValue(hidden, calendarGroups)}
                         onValueChange={(value) =>
                           setHidden(hiddenCalendarsFrom(value, calendarGroups))

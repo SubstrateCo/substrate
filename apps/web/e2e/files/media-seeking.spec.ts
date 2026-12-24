@@ -43,11 +43,19 @@ for (const source of ["messages", "files"]) {
         const zone = page.getByRole("region", { name: "Message attachments", exact: true });
         await zone.getByLabel("Choose attachment files").setInputFiles(upload);
         await expect(zone.getByText("Ready to attach", { exact: true })).toBeVisible();
+        const sent = page.waitForResponse(
+          (response) =>
+            new URL(response.url()).pathname === "/api/v1/messaging/messages" &&
+            response.request().method() === "POST",
+        );
         await zone.getByRole("button", { name: "Send", exact: true }).click();
-        await page
-          .getByRole("article")
-          .getByRole("link", { name: `Play ${upload.name}`, exact: true })
-          .click();
+        expect((await sent).ok()).toBe(true);
+        await expect(zone.getByText("Ready to attach", { exact: true })).toHaveCount(0);
+        if (kind === "video")
+          await page
+            .getByRole("article")
+            .getByRole("link", { name: `Play ${upload.name}`, exact: true })
+            .click();
       } else {
         await visit(sender, undefined, "/files");
         await page.getByLabel("Choose files to upload", { exact: true }).setInputFiles(upload);
@@ -57,7 +65,9 @@ for (const source of ["messages", "files"]) {
       await expect
         .poll(() => player.evaluate((element: HTMLMediaElement) => element.readyState))
         .toBeGreaterThanOrEqual(2);
-      await player.evaluate((element: HTMLMediaElement) => element.play());
+      if (kind === "audio")
+        await page.getByRole("button", { name: `Play ${upload.name}`, exact: true }).click();
+      else await player.evaluate((element: HTMLMediaElement) => element.play());
       await expect
         .poll(() => player.evaluate((element: HTMLMediaElement) => element.currentTime))
         .toBeGreaterThan(0);

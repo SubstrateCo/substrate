@@ -41,7 +41,7 @@ export function OptionEditor({
     }
     const next = toggleValue(values, option.value);
     if (!next.length && field.required) return;
-    onChange(next.length ? { operator, values: next } : undefined);
+    onChange(next.length ? { operator, values: next } : field.emptyClause);
   };
   const notice = optionNotice(field, options.length);
   return (

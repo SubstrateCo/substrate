@@ -4,8 +4,7 @@ import { captureScreenshot } from "../test-support/screenshots";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 async function openCalendarFilter(page: Page) {
-  await page.getByRole("button", { name: "Filter", exact: true }).click();
-  await page.getByRole("option", { name: "Calendar", exact: true }).click();
+  await page.getByRole("button", { name: /^Calendar: / }).click();
 }
 
 async function setApps(actor: Actor, calendar: boolean) {

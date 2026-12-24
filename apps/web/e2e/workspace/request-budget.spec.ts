@@ -24,6 +24,8 @@ const shell = [
   "GET /api/compatibility",
   "GET /api/v1/agent-work/needs-you",
   "GET /api/v1/attention",
+  // The Calendar rail badge shows sync failures across apps.
+  "GET /api/v1/calendar/settings",
   "GET /api/v1/meetings/rings/inbox",
   "GET /api/v1/messaging/unread",
   // It carries the app settings too.
@@ -173,8 +175,10 @@ test("tasks read each list once", async ({ account, client }) => {
   expect(await requests.take("tasks-cold-load")).toEqual(
     [
       ...shell,
+      "GET /api/v1/record-sidebar",
       "GET /api/v1/tasks/project",
       "GET /api/v1/tasks/projects",
+      "GET /api/v1/tasks/projects/:id/task-configuration",
       "GET /api/v1/tasks/projects?archived",
     ].sort(),
   );

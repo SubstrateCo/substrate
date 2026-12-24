@@ -10,13 +10,14 @@ export function SignOutButton({ destination }: { destination?: string }) {
   const authHref = useAuthHref();
   async function leave() {
     if (!(await confirmDiscardDrafts("sign-out"))) return;
-    signOut.mutate(undefined, {
-      onSuccess: ({ revocationError }) => {
-        if (revocationError)
-          toast.warning("Signed out on this device. Could not confirm server sign-out.");
-        window.location.assign(authHref("/login", destination ?? "/messages"));
-      },
-    });
+    try {
+      const { revocationError } = await signOut.mutateAsync();
+      if (revocationError)
+        toast.warning("Signed out on this device. Could not confirm server sign-out.");
+      window.location.assign(authHref("/login", destination ?? "/messages"));
+    } catch {
+      // The mutation reports the error and leaves the current account open.
+    }
   }
   return (
     <PendingButton variant="ghost" pending={signOut.isPending} onClick={() => void leave()}>

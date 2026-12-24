@@ -141,7 +141,8 @@ export function MessagingWorkspace({
       await navigate({ to: "/messages", search: { workspaceId: organizationId } });
   });
 
-  if (!conversationId && selected) return <RestoreSelection to="/messages" id={selected.id} />;
+  if (!conversationId && selected && !creating)
+    return <RestoreSelection to="/messages" id={selected.id} />;
 
   let content: ReactNode;
   if (state === "error" || state === "unavailable")

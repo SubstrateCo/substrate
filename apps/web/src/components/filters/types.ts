@@ -33,6 +33,7 @@ export type OptionFilterField<Id extends string = string> = FilterFieldBase<Id> 
   kind: "option";
   multiple?: boolean;
   checks?: "chosen" | "unchosen";
+  emptyClause?: FilterClause;
   options: readonly FilterOption[];
   operators?: readonly OptionFilterOperator[];
   pluralLabel?: string;

@@ -113,7 +113,25 @@ void test("installed PWA fallback colors match the dark rail for Android system 
   }
 });
 
-void test("component stylesheets add no uppercase labels, negative tracking, or gradients", () => {
+function withoutMasks(css: string) {
+  return css.replace(/(^|[;{}])\s*(?:-webkit-)?mask(?:-image)?\s*:[^;{}]*;/g, "$1");
+}
+
+const gradient = /(?:linear|radial|conic)-gradient\(/;
+
+void test("gradient checks allow cutout masks but still reject decorative gradients", () => {
+  for (const property of ["mask", "mask-image", "-webkit-mask", "-webkit-mask-image"]) {
+    const mask = `${property}: radial-gradient(circle, transparent 4px, black 5px);`;
+    assert.doesNotMatch(withoutMasks(`.avatar { ${mask} }`), gradient, property);
+    for (const kind of ["linear", "radial", "conic"]) {
+      const background = `background-image: ${kind}-gradient(red, blue);`;
+      assert.match(withoutMasks(`.avatar { ${mask} ${background} }`), gradient, kind);
+      assert.match(withoutMasks(`.avatar { ${background} ${mask} }`), gradient, kind);
+    }
+  }
+});
+
+void test("component stylesheets add no uppercase labels, negative tracking, or decorative gradients", () => {
   for (const app of ["web", "admin"]) {
     const directory = join(root, `apps/${app}/src`);
     const sheets = readdirSync(directory, { recursive: true, encoding: "utf8" }).filter((file) =>
@@ -124,7 +142,7 @@ void test("component stylesheets add no uppercase labels, negative tracking, or 
       const css = readFileSync(join(directory, sheet), "utf8");
       assert.doesNotMatch(css, /text-transform:\s*uppercase/, `${app}/${sheet}: uppercase label`);
       assert.doesNotMatch(css, /letter-spacing:\s*-/, `${app}/${sheet}: negative tracking`);
-      assert.doesNotMatch(css, /(?:linear|radial|conic)-gradient\(/, `${app}/${sheet}: gradient`);
+      assert.doesNotMatch(withoutMasks(css), gradient, `${app}/${sheet}: gradient`);
     }
   }
 });

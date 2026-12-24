@@ -90,7 +90,7 @@ export function TasksWorkspace({
     error: projects.error,
   });
   const unavailable = resource.status === "unavailable";
-  if (defaultSelection && selectedProjectId)
+  if (defaultSelection && selectedProjectId && !creating)
     return <RestoreSelection to="/tasks" id={selectedProjectId} />;
   return (
     <PageLayout

@@ -33,7 +33,7 @@ test("reference narrowing preserves full-name insertion and never reuses the pre
     await editor.press("Enter");
     await expect(member).toHaveCount(0);
     await editor.pressSequentially("about @no such person");
-    await expect(page.getByRole("listbox", { name: "References" })).toHaveCount(0);
+    await expect(picker).toHaveCount(0);
     await editor.press("Enter");
     const sent = page.getByRole("article").filter({ hasText: "about @no such person" });
     await expect(sent).toContainText(actors.member.name);

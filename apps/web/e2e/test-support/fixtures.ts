@@ -422,8 +422,10 @@ export const test = base.extend<
       });
     } finally {
       await Promise.all(pages.map((page) => page.close()));
-      const changed = taken.filter((context) => changedContexts.has(context));
-      contextPool.release(taken.filter((context) => !changedContexts.has(context)));
+      const changed = taken.filter(
+        (context) => changedContexts.has(context) || context.pages().length > 0,
+      );
+      contextPool.release(taken.filter((context) => !changed.includes(context)));
       await Promise.all([...changed, ...recorded].map((context) => context.close()));
       for (const [index, page] of recordings.entries()) {
         const path = await page.video()?.path();
