@@ -14,6 +14,12 @@ import { sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
+function copyWorkspace() {
+  return f.db.transaction((tx) => copyWorkspaceTables(tx, f.orgA), {
+    isolationLevel: "repeatable read",
+  });
+}
+
 async function history() {
   const refs = messageEntityReferences;
   return {
@@ -101,9 +107,9 @@ async function seed() {
 test("copy and retry preserve message history, navigation and current access", async () => {
   const { before, project, task, conversation, root, reply, mention, contact, other, grant } =
     await seed();
-  expect(await copyWorkspaceTables(f.db, f.orgA)).toEqual({ projects: 1, tasks: 1 });
+  expect(await copyWorkspace()).toEqual({ projects: 1, tasks: 1 });
   expect(await history()).toEqual(before);
-  expect(await copyWorkspaceTables(f.db, f.orgA)).toEqual({ projects: 0, tasks: 0 });
+  expect(await copyWorkspace()).toEqual({ projects: 0, tasks: 0 });
   expect(await history()).toEqual(before);
   expect([...(await f.db.execute(sql`SELECT entity_id FROM public.projects`))]).toEqual([
     { entity_id: other.entityId },
@@ -181,9 +187,7 @@ test("failed task verification leaves legacy message references and provenance i
     .insert(objectExtensionValues)
     .values({ ...scope, entityId: task.entityId, values })
     .onConflictDoUpdate({ target: objectExtensionValues.entityId, set: { values } });
-  expect((await rejection(copyWorkspaceTables(f.db, f.orgA))).message).toContain(
-    "task copy mismatch",
-  );
+  expect((await rejection(copyWorkspace())).message).toContain("task copy mismatch");
   expect(await history()).toEqual(before);
   expect([
     ...(await f.db.execute(sql`
