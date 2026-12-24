@@ -126,6 +126,25 @@ test("contact cleanup refuses external dependencies and rolls back the binding d
   });
 });
 
+test("losing the entire contact group cannot turn a retry into first provisioning", async () => {
+  const error = await rejection(
+    f.db.transaction(async (tx) => {
+      await tx.execute(sql`DROP TABLE ${a}.contacts, ${a}.companies, ${a}.contact_interactions,
+        ${a}.contact_identifiers, ${a}.contact_addresses, ${a}.contact_urls,
+        ${a}.contact_affiliations, ${a}.interaction_participants RESTRICT`);
+      expect(
+        await rejection(tx.transaction((sp) => provisionWorkspaceContacts(sp, f.orgA))),
+      ).toMatchObject({ cause: { message: "Invalid workspace contact group" } });
+      expect(
+        await tx.execute(sql`SELECT FROM pg_tables WHERE schemaname = ${name(f.orgA)}
+          AND tablename IN ${tables}`),
+      ).toHaveLength(0);
+      throw new Error("restore dropped tables");
+    }),
+  );
+  expect(error.message).toBe("restore dropped tables");
+});
+
 test("an unexpected contact table blocks both provisioning and cleanup", async () => {
   await f.db.transaction(async (tx) => {
     const remove = sql`DELETE FROM public.workspace_schemas WHERE organization_id = ${f.orgA}`;

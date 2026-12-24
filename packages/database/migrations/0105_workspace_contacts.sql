@@ -1,3 +1,6 @@
+-- Keep the marker outside the group: even loss of all eight tables must fail verification.
+ALTER TABLE public.workspace_schemas ADD COLUMN contacts_provisioned boolean NOT NULL DEFAULT false;
+--> statement-breakpoint
 -- Only these eight relations belong to the contact group. Never infer ownership from a prefix.
 CREATE FUNCTION public.workspace_contact_tables() RETURNS text[]
 LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $$
@@ -9,13 +12,14 @@ CREATE FUNCTION public.workspace_contacts_present(org text, ns text) RETURNS boo
 LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
   registered text[] := public.workspace_contact_tables();
+  provisioned boolean;
   total integer;
   owned integer;
 BEGIN
-  IF org IS NULL OR org = '' OR ns IS DISTINCT FROM public.workspace_schema_name(org) OR NOT EXISTS (
-    SELECT FROM public.workspace_schemas w JOIN pg_namespace n ON n.nspname = w.schema_name
-    WHERE w.organization_id = org AND w.schema_name = ns AND n.nspowner = current_user::regrole
-  ) THEN
+  SELECT w.contacts_provisioned INTO provisioned
+  FROM public.workspace_schemas w JOIN pg_namespace n ON n.nspname = w.schema_name
+  WHERE w.organization_id = org AND w.schema_name = ns AND n.nspowner = current_user::regrole;
+  IF NOT FOUND OR org = '' OR ns IS DISTINCT FROM public.workspace_schema_name(org) THEN
     RAISE EXCEPTION 'Invalid workspace binding';
   END IF;
 
@@ -24,8 +28,8 @@ BEGIN
     AND k.conname = 'workspace_contact_organization' AND k.contype = 'c' AND k.convalidated
     AND c.relkind = 'r' AND c.relowner = current_user::regrole
   WHERE c.relnamespace = ns::regnamespace AND c.relname = ANY(registered);
-  IF total = 0 THEN RETURN false; END IF;
-  IF owned <> cardinality(registered) THEN
+  IF NOT provisioned AND total = 0 THEN RETURN false; END IF;
+  IF NOT provisioned OR owned <> cardinality(registered) THEN
     RAISE EXCEPTION 'Invalid workspace contact group';
   END IF;
   RETURN true;
@@ -39,6 +43,9 @@ LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   PERFORM public.provision_workspace_tables(org, ns);
   IF public.workspace_contacts_present(org, ns) THEN RETURN; END IF;
+  UPDATE public.workspace_schemas SET contacts_provisioned = true
+  WHERE organization_id = org AND schema_name = ns AND NOT contacts_provisioned;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Workspace contact binding changed'; END IF;
 
   -- LIKE assigns new names to indexes. Preserve the names used to classify write errors.
   EXECUTE format($ddl$
