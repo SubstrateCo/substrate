@@ -1,9 +1,8 @@
 import { ownedAgent } from "../testing/agent-work/agents";
+import { testDatabase } from "../testing/database/connection";
 import { setupDatabase } from "../testing/database/database";
-import { afterEach, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type postgres from "postgres";
-
-const f = setupDatabase();
 
 class Rollback extends Error {}
 
@@ -18,7 +17,7 @@ async function deleteConversation<T>(
 ) {
   let reads = { seqScans: 0, seqRows: 0, indexEntries: 0 };
   let after: T | undefined;
-  await f.db.$client
+  await testDatabase.$client
     .begin(async (sql) => {
       const counts = async () => {
         const [row] = await sql<{ seq_scan: string; seq_tup_read: string; entries: string }[]>`
@@ -50,7 +49,7 @@ async function deleteConversation<T>(
   return { reads, after };
 }
 
-async function conversationWithMessages(count: number) {
+async function conversationWithMessages(f: ReturnType<typeof setupDatabase>, count: number) {
   const conversation = crypto.randomUUID();
   const messages = Array.from({ length: count }, () => crypto.randomUUID());
   await f.db.$client`INSERT INTO messaging_conversations
@@ -63,11 +62,13 @@ async function conversationWithMessages(count: number) {
   return { conversation, messages };
 }
 
-test("deleting a conversation finds its calls through indexes, not a scan per message", async () => {
-  const sql = f.db.$client;
-  // 100 other conversations of 200 messages, each message with an ended call; every tenth call
-  // is a thread call.
-  await sql`WITH c AS (
+describe("conversation foreign keys", () => {
+  const f = setupDatabase();
+  test("deleting a conversation finds its calls through indexes, not a scan per message", async () => {
+    const sql = f.db.$client;
+    // 100 other conversations of 200 messages, each message with an ended call; every tenth call
+    // is a thread call.
+    await sql`WITH c AS (
       INSERT INTO messaging_conversations (id, organization_id, kind, private, created_by, name)
       SELECT gen_random_uuid(), ${f.orgA}, 'group', true, 'alice', 'c' || g
       FROM generate_series(1, 100) g RETURNING id),
@@ -80,57 +81,58 @@ test("deleting a conversation finds its calls through indexes, not a scan per me
       scope_thread_id, host_actor_entity_id, host_organization_id, ended_at)
     SELECT ${f.orgA}, conversation_id, id, thread, thread, ${f.alice}, ${f.orgA}, now()
     FROM (SELECT m.*, CASE WHEN row_number() OVER () % 10 = 0 THEN id END AS thread FROM m) s`;
-  const { conversation, messages } = await conversationWithMessages(50);
-  // A thread call in the conversation: its chat message and the thread it belongs to.
-  await sql`INSERT INTO meeting_calls (organization_id, conversation_id, message_id, thread_id,
+    const { conversation, messages } = await conversationWithMessages(f, 50);
+    // A thread call in the conversation: its chat message and the thread it belongs to.
+    await sql`INSERT INTO meeting_calls (organization_id, conversation_id, message_id, thread_id,
       scope_thread_id, host_actor_entity_id, host_organization_id, ended_at)
     VALUES (${f.orgA}, ${conversation}, ${messages[1]!}, ${messages[0]!}, ${messages[0]!},
       ${f.alice}, ${f.orgA}, now())`;
-  await sql`ANALYZE meeting_calls, messaging_messages, messaging_conversations`;
+    await sql`ANALYZE meeting_calls, messaging_messages, messaging_conversations`;
 
-  const { reads, after } = await deleteConversation(conversation, "meeting_calls", async (tx) => [
-    ...(await tx`SELECT message_id FROM meeting_calls WHERE conversation_id IS NULL`),
-  ]);
+    const { reads, after } = await deleteConversation(conversation, "meeting_calls", async (tx) => [
+      ...(await tx`SELECT message_id FROM meeting_calls WHERE conversation_id IS NULL`),
+    ]);
 
-  // The call outlives its conversation so its media cleanup still runs.
-  expect(after).toEqual([{ message_id: messages[1] }]);
-  // Before the index each of the 50 message deletes and the conversation delete scanned all
-  // 20,001 calls: 51 scans, 1,020,051 rows.
-  expect(reads).toMatchObject({ seqScans: 0, seqRows: 0 });
-});
+    // The call outlives its conversation so its media cleanup still runs.
+    expect(after).toEqual([{ message_id: messages[1] }]);
+    // Before the index each of the 50 message deletes and the conversation delete scanned all
+    // 20,001 calls: 51 scans, 1,020,051 rows.
+    expect(reads).toMatchObject({ seqScans: 0, seqRows: 0 });
+  });
 
-test("deleting an agent conversation reads each message's requests, not all of them", async () => {
-  const agent = await ownedAgent(f);
-  const { conversation, messages } = await conversationWithMessages(2_000);
-  // 300 requests, each anchored on a message, in a conversation of 2,000 messages.
-  await f.db.$client`INSERT INTO agent_requests (organization_id, user_agent_id, owner_user_id,
+  test("deleting an agent conversation reads each message's requests, not all of them", async () => {
+    const agent = await ownedAgent(f);
+    const { conversation, messages } = await conversationWithMessages(f, 2_000);
+    // 300 requests, each anchored on a message, in a conversation of 2,000 messages.
+    await f.db.$client`INSERT INTO agent_requests (organization_id, user_agent_id, owner_user_id,
       agent_actor_entity_id, session_key, turn_id, kind, mode, conversation_id,
       anchor_message_id, payload)
     SELECT ${f.orgA}, ${agent.agentId}, 'alice', ${agent.actorId}, 'dm', gen_random_uuid(),
       'question', 'async', ${conversation}, (${messages}::uuid[])[g * 6], '{}'
     FROM generate_series(1, 300) g`;
-  // The workspace's other requests: the table is never pruned.
-  await f.db.$client`INSERT INTO agent_requests (organization_id, user_agent_id, owner_user_id,
+    // The workspace's other requests: the table is never pruned.
+    await f.db.$client`INSERT INTO agent_requests (organization_id, user_agent_id, owner_user_id,
       agent_actor_entity_id, session_key, turn_id, kind, mode, payload)
     SELECT ${f.orgA}, ${agent.agentId}, 'alice', ${agent.actorId}, 'routine', gen_random_uuid(),
       'question', 'async', '{}'
     FROM generate_series(1, 30_000) g`;
-  await f.db.$client`ANALYZE agent_requests, messaging_messages`;
+    await f.db.$client`ANALYZE agent_requests, messaging_messages`;
 
-  const { reads, after } = await deleteConversation(
-    conversation,
-    "agent_requests",
-    async (tx) =>
-      (
-        await tx`SELECT count(*)::int AS left FROM agent_requests WHERE conversation_id IS NOT NULL`
-      )[0],
-  );
+    const { reads, after } = await deleteConversation(
+      conversation,
+      "agent_requests",
+      async (tx) =>
+        (
+          await tx`SELECT count(*)::int AS left FROM agent_requests WHERE conversation_id IS NOT NULL`
+        )[0],
+    );
 
-  expect(after).toEqual({ left: 0 });
-  expect(reads).toMatchObject({ seqScans: 0 });
-  // Before the indexes each message delete read all 300 requests of the conversation, once for
-  // its anchor and once for its thread: 1,200,300 index entries. After: 600.
-  expect(reads.indexEntries).toBeLessThanOrEqual(600);
+    expect(after).toEqual({ left: 0 });
+    expect(reads).toMatchObject({ seqScans: 0 });
+    // Before the indexes each message delete read all 300 requests of the conversation, once for
+    // its anchor and once for its thread: 1,200,300 index entries. After: 600.
+    expect(reads.indexEntries).toBeLessThanOrEqual(600);
+  });
 });
 
 type Reads = { seqScans: number; seqRows: number; indexEntries: number };
@@ -141,10 +143,10 @@ type Reads = { seqScans: number; seqRows: number; indexEntries: number };
  */
 async function deleteReads(
   tables: string[],
-  remove: (sql: postgres.TransactionSql) => Promise<postgres.Row[]>,
+  remove: (sql: postgres.TransactionSql) => Promise<postgres.RowList<postgres.Row[]>>,
 ) {
   const reads = new Map<string, Reads>();
-  await f.db.$client
+  await testDatabase.$client
     .begin(async (sql) => {
       const counts = async () =>
         new Map(
@@ -166,7 +168,8 @@ async function deleteReads(
         );
       // Count from here: the counters also hold this connection's earlier transactions.
       const before = await counts();
-      await remove(sql);
+      const removed = await remove(sql);
+      expect(removed.count).toBe(1);
       const done = await counts();
       for (const table of tables) {
         const [start, end] = [before.get(table)!, done.get(table)!];
@@ -190,8 +193,7 @@ async function deleteReads(
  * table it would read the table even with an index.
  */
 async function spreadActors(organizations: number, perOrganization: number) {
-  const sql = f.db.$client;
-  await spreadOrganizations(organizations);
+  const sql = testDatabase.$client;
   return sql<{ organization_id: string; entity_id: string }[]>`
     WITH person AS (
       INSERT INTO "user" (id, name, email)
@@ -209,31 +211,39 @@ async function spreadActors(organizations: number, perOrganization: number) {
     RETURNING organization_id, entity_id`;
 }
 
-// Each organization provisions tables and indexes. Release their DDL locks between batches.
-async function spreadOrganizations(count: number) {
+// Each measured delete rolls back. Share the same rows across the checks for that delete.
+// Provision and release the workspace tables in bounded transactions outside the measurement.
+function spreadOrganizations(count: number) {
+  const f = setupDatabase({ once: true });
   for (let start = 1; start <= count; start += 20) {
-    await f.db.$client`INSERT INTO organization (id, name, slug)
+    const end = Math.min(start + 19, count);
+    beforeAll(async () => {
+      await f.db.$client`INSERT INTO organization (id, name, slug)
       SELECT 'spread-' || g, 'Spread', 'spread-' || g
-      FROM generate_series(${start}::int, ${Math.min(start + 19, count)}::int) g`;
+      FROM generate_series(${start}::int, ${end}::int) g`;
+    });
+    afterAll(async () => {
+      await f.db.$client`DELETE FROM workspace_schemas WHERE organization_id IN (
+        SELECT 'spread-' || g FROM generate_series(${start}::int, ${end}::int) g)`;
+    });
   }
+  beforeAll(async () => {
+    const [row] = await f.db.$client`SELECT count(*)::int AS total FROM workspace_schemas
+      WHERE organization_id LIKE 'spread-%'`;
+    expect(row?.total).toBe(count);
+  });
+  return f;
 }
 
-afterEach(async () => {
-  // Release the same locks in batches before the ordinary single-transaction fixture reset.
-  for (;;) {
-    const removed = await f.db.$client`DELETE FROM workspace_schemas WHERE organization_id IN (
-      SELECT organization_id FROM workspace_schemas WHERE organization_id LIKE 'spread-%' LIMIT 20)`;
-    if (removed.count < 20) return;
-  }
-});
-
-/** Calls, endpoints, rings and attachments of 2,000 actors in 200 organizations: 5 of each. */
-async function actorWork() {
-  const sql = f.db.$client;
-  const people = await spreadActors(200, 10);
-  const organizations = people.map((person) => person.organization_id);
-  const actorIds = people.map((person) => person.entity_id);
-  await sql`WITH person AS (
+describe("actor foreign keys", () => {
+  const f = spreadOrganizations(200);
+  /** Calls, endpoints, rings and attachments of 2,000 actors in 200 organizations: 5 of each. */
+  beforeAll(async () => {
+    const sql = f.db.$client;
+    const people = await spreadActors(200, 10);
+    const organizations = people.map((person) => person.organization_id);
+    const actorIds = people.map((person) => person.entity_id);
+    await sql`WITH person AS (
       SELECT * FROM unnest(${organizations}::text[], ${actorIds}::uuid[]) AS p(organization_id, actor),
         generate_series(1, 5)),
     c AS (
@@ -250,10 +260,10 @@ async function actorWork() {
       target_actor_entity_id, state, expires_at)
     SELECT organization_id, call_id, id, organization_id, actor, organization_id, actor,
       'expired', now() FROM e`;
-  const conversation = crypto.randomUUID();
-  await sql`INSERT INTO messaging_conversations (id, organization_id, kind, private, created_by, name)
+    const conversation = crypto.randomUUID();
+    await sql`INSERT INTO messaging_conversations (id, organization_id, kind, private, created_by, name)
     VALUES (${conversation}, ${f.orgA}, 'group', true, 'alice', 'Files')`;
-  await sql`WITH person AS (
+    await sql`WITH person AS (
       SELECT * FROM unnest(${organizations}::text[], ${actorIds}::uuid[]) AS p(organization_id, actor),
         generate_series(1, 5)),
     item AS (
@@ -278,36 +288,38 @@ async function actorWork() {
     INSERT INTO entity_attachments (organization_id, entity_id, file_organization_id, file_id,
       file_purpose, added_by_actor_entity_id, position)
     SELECT organization_id, entity, organization_id, file, 'file', actor, 0 FROM item`;
-  await sql`ANALYZE meeting_calls, meeting_endpoints, meeting_rings, message_attachments,
+    await sql`ANALYZE meeting_calls, meeting_endpoints, meeting_rings, message_attachments,
     entity_attachments`;
-}
+  });
 
-// Before the indexes, each of these checks read its whole table once per deleted actor: 10,000
-// rows in each table here.
-test.each([
-  "meeting_calls",
-  "meeting_endpoints",
-  "meeting_rings",
-  "message_attachments",
-  "entity_attachments",
-])("deleting an actor checks %s through an index, not a scan", async (table) => {
-  await actorWork();
-  const reads = await deleteReads(
-    [table],
-    (sql) => sql`DELETE FROM entities WHERE entity_id = ${f.bob}`,
-  );
-  expect(reads.get(table)).toMatchObject({ seqScans: 0, seqRows: 0 });
+  // Before the indexes, each of these checks read its whole table once per deleted actor: 10,000
+  // rows in each table here.
+  test.each([
+    "meeting_calls",
+    "meeting_endpoints",
+    "meeting_rings",
+    "message_attachments",
+    "entity_attachments",
+  ])("deleting an actor checks %s through an index, not a scan", async (table) => {
+    const reads = await deleteReads(
+      [table],
+      (sql) => sql`DELETE FROM entities WHERE entity_id = ${f.bob}`,
+    );
+    expect(reads.get(table)).toMatchObject({ seqScans: 0, seqRows: 0 });
+  });
 });
 
-test.each(["meeting_rings", "meeting_demands"])(
-  "deleting an endpoint checks %s through an index, not a scan",
-  async (table) => {
-    const sql = f.db.$client;
-    // One call with 5,000 ended endpoints; each rings once and demands the next one's media.
-    const [call] = await sql<{ id: string }[]>`
+describe("endpoint foreign keys", () => {
+  const f = setupDatabase();
+  test.each(["meeting_rings", "meeting_demands"])(
+    "deleting an endpoint checks %s through an index, not a scan",
+    async (table) => {
+      const sql = f.db.$client;
+      // One call with 5,000 ended endpoints; each rings once and demands the next one's media.
+      const [call] = await sql<{ id: string }[]>`
       INSERT INTO meeting_calls (organization_id, host_organization_id, host_actor_entity_id)
       VALUES (${f.orgA}, ${f.orgA}, ${f.alice}) RETURNING id`;
-    await sql`WITH e AS (
+      await sql`WITH e AS (
         INSERT INTO meeting_endpoints (organization_id, call_id, actor_organization_id,
           actor_entity_id, ended_at)
         SELECT ${f.orgA}, ${call!.id}, ${f.orgA}, ${f.alice}, now()
@@ -321,25 +333,26 @@ test.each(["meeting_rings", "meeting_demands"])(
           'expired', now() FROM pair)
       INSERT INTO meeting_demands (organization_id, receiver_endpoint_id, source_endpoint_id, kind)
       SELECT ${f.orgA}, id, next, 'audio' FROM pair WHERE next IS NOT NULL`;
-    const [unused] = await sql<{ id: string }[]>`
+      const [unused] = await sql<{ id: string }[]>`
       INSERT INTO meeting_endpoints (organization_id, call_id, actor_organization_id,
         actor_entity_id, ended_at)
       VALUES (${f.orgA}, ${call!.id}, ${f.orgA}, ${f.alice}, now()) RETURNING id`;
-    await sql`ANALYZE meeting_rings, meeting_demands`;
+      await sql`ANALYZE meeting_rings, meeting_demands`;
 
-    const reads = await deleteReads(
-      [table],
-      (tx) => tx`DELETE FROM meeting_endpoints WHERE id = ${unused!.id}`,
-    );
+      const reads = await deleteReads(
+        [table],
+        (tx) => tx`DELETE FROM meeting_endpoints WHERE id = ${unused!.id}`,
+      );
 
-    // Before the indexes, each check read all 5,000 rows.
-    expect(reads.get(table)).toMatchObject({ seqScans: 0, seqRows: 0 });
-  },
-);
+      // Before the indexes, each check read all 5,000 rows.
+      expect(reads.get(table)).toMatchObject({ seqScans: 0, seqRows: 0 });
+    },
+  );
+});
 
-test.each(["messaging_participants", "messaging_sharing_events"])(
-  "deleting an organization checks %s through an index, not a scan",
-  async (table) => {
+describe("organization foreign keys", () => {
+  const f = spreadOrganizations(200);
+  beforeAll(async () => {
     const sql = f.db.$client;
     const people = await spreadActors(200, 10);
     const conversations = Array.from({ length: 5 }, () => crypto.randomUUID());
@@ -364,25 +377,31 @@ test.each(["messaging_participants", "messaging_sharing_events"])(
         unnest(${conversations}::uuid[]) conversation, generate_series(1, 10)`;
     await sql`INSERT INTO organization (id, name, slug) VALUES ('gone', 'Gone', 'gone')`;
     await sql`ANALYZE messaging_participants, messaging_sharing_events`;
+  });
 
-    const reads = await deleteReads(
-      [table],
-      (tx) => tx`DELETE FROM organization WHERE id = 'gone'`,
-    );
+  test.each(["messaging_participants", "messaging_sharing_events"])(
+    "deleting an organization checks %s through an index, not a scan",
+    async (table) => {
+      const reads = await deleteReads(
+        [table],
+        (tx) => tx`DELETE FROM organization WHERE id = 'gone'`,
+      );
 
-    // Before the indexes the participant check read all 10,000 rows, and each of the two event
-    // checks read all 10,000 events.
-    expect(reads.get(table)).toMatchObject({ seqScans: 0, seqRows: 0 });
-  },
-);
+      // Before the indexes the participant check read all 10,000 rows, and each of the two event
+      // checks read all 10,000 events.
+      expect(reads.get(table)).toMatchObject({ seqScans: 0, seqRows: 0 });
+    },
+  );
+});
 
-test("deleting an agent checks for its actor through an index, not a scan", async () => {
-  const sql = f.db.$client;
-  // 2,000 agents of Alice in 200 organizations, each with its actor. With few organizations a
-  // skip scan of the actors' (organization, agent) key finds the actor cheaply; with many it
-  // reads the table.
-  await spreadOrganizations(200);
-  await sql`WITH agent AS (
+describe("agent foreign keys", () => {
+  const f = spreadOrganizations(200);
+  test("deleting an agent checks for its actor through an index, not a scan", async () => {
+    const sql = f.db.$client;
+    // 2,000 agents of Alice in 200 organizations, each with its actor. With few organizations a
+    // skip scan of the actors' (organization, agent) key finds the actor cheaply; with many it
+    // reads the table.
+    await sql`WITH agent AS (
       INSERT INTO user_agents (user_id, organization_id, name, instructions, avatar_code, harness)
       SELECT 'alice', 'spread-' || (g % 200 + 1), 'Agent ' || g, '', '100000', 'claude'
       FROM generate_series(1, 2000) g RETURNING id, organization_id),
@@ -392,60 +411,63 @@ test("deleting an agent checks for its actor through an index, not a scan", asyn
       SELECT entity_id, organization_id, 'actor', entity_id FROM placed)
     INSERT INTO actors (entity_id, organization_id, type, user_agent_id)
     SELECT entity_id, organization_id, 'agent', id FROM placed`;
-  const [unused] = await sql<{ id: string }[]>`
+    const [unused] = await sql<{ id: string }[]>`
     INSERT INTO user_agents (user_id, organization_id, name, instructions, avatar_code, harness)
     VALUES ('alice', ${f.orgA}, 'Unused', '', '100000', 'claude') RETURNING id`;
-  await sql`ANALYZE actors`;
+    await sql`ANALYZE actors`;
 
-  const reads = await deleteReads(
-    ["actors"],
-    (tx) => tx`DELETE FROM user_agents WHERE id = ${unused!.id}`,
-  );
+    const reads = await deleteReads(
+      ["actors"],
+      (tx) => tx`DELETE FROM user_agents WHERE id = ${unused!.id}`,
+    );
 
-  // Before the index the check read all 2,003 actors.
-  expect(reads.get("actors")).toMatchObject({ seqScans: 0, seqRows: 0 });
+    // Before the index the check read all 2,003 actors.
+    expect(reads.get("actors")).toMatchObject({ seqScans: 0, seqRows: 0 });
+  });
 });
 
-test("deleting a conversation checks settled messages, not every message per member", async () => {
-  await conversationWithMessages(50_000);
-  const { conversation, messages } = await conversationWithMessages(10_000);
-  await f.db.$client`INSERT INTO messaging_participants
+describe("shared record foreign keys", () => {
+  const f = setupDatabase();
+  test("deleting a conversation checks settled messages, not every message per member", async () => {
+    await conversationWithMessages(f, 50_000);
+    const { conversation, messages } = await conversationWithMessages(f, 10_000);
+    await f.db.$client`INSERT INTO messaging_participants
       (conversation_id, organization_id, actor_entity_id, actor_type)
     VALUES (${conversation}, ${f.orgA}, ${f.alice}, 'human'),
       (${conversation}, ${f.orgA}, ${f.bob}, 'human')`;
-  await f.db.$client`UPDATE messaging_messages SET settled_at = now(),
+    await f.db.$client`UPDATE messaging_messages SET settled_at = now(),
       settled_by_actor_entity_id = ${f.bob} WHERE id = ${messages[0]!}`;
-  await f.db.$client`ANALYZE messaging_messages, messaging_participants`;
+    await f.db.$client`ANALYZE messaging_messages, messaging_participants`;
 
-  // Isolate the settled-by FK check from the message deletes' self-reference checks.
-  // Bob settled the root; removing Alice must not read every message in the conversation.
-  const settlementReads = await deleteReads(["messaging_messages"], async (tx) => {
-    const removed = await tx`DELETE FROM messaging_participants
+    // Isolate the settled-by FK check from the message deletes' self-reference checks.
+    // Bob settled the root; removing Alice must not read every message in the conversation.
+    const settlementReads = await deleteReads(["messaging_messages"], async (tx) => {
+      const removed = await tx`DELETE FROM messaging_participants
       WHERE conversation_id = ${conversation} AND actor_entity_id = ${f.alice}
       RETURNING actor_entity_id`;
-    expect([...removed]).toEqual([{ actor_entity_id: f.alice }]);
-    return removed;
-  });
-  expect(settlementReads.get("messaging_messages")).toMatchObject({ seqScans: 0, seqRows: 0 });
-  expect(settlementReads.get("messaging_messages")!.indexEntries).toBeLessThanOrEqual(1);
+      expect([...removed]).toEqual([{ actor_entity_id: f.alice }]);
+      return removed;
+    });
+    expect(settlementReads.get("messaging_messages")).toMatchObject({ seqScans: 0, seqRows: 0 });
+    expect(settlementReads.get("messaging_messages")!.indexEntries).toBeLessThanOrEqual(1);
 
-  const { after } = await deleteConversation(
-    conversation,
-    "messaging_messages",
-    async (tx) =>
-      (
-        await tx`SELECT count(*)::int AS left FROM messaging_messages
+    const { after } = await deleteConversation(
+      conversation,
+      "messaging_messages",
+      async (tx) =>
+        (
+          await tx`SELECT count(*)::int AS left FROM messaging_messages
         WHERE conversation_id = ${conversation}`
-      )[0],
-  );
+        )[0],
+    );
 
-  expect(after).toEqual({ left: 0 });
-});
+    expect(after).toEqual({ left: 0 });
+  });
 
-test("deleting an entity checks idempotent_requests through an index, not a scan", async () => {
-  const sql = f.db.$client;
-  // 5,000 ledger rows across 500 entities in the org so a generic FK plan uses the partial index.
-  await sql`WITH ids AS (SELECT gen_random_uuid() AS id FROM generate_series(1, 500)),
+  test("deleting an entity checks idempotent_requests through an index, not a scan", async () => {
+    const sql = f.db.$client;
+    // 5,000 ledger rows across 500 entities in the org so a generic FK plan uses the partial index.
+    await sql`WITH ids AS (SELECT gen_random_uuid() AS id FROM generate_series(1, 500)),
     entity AS (
       INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id)
       SELECT id, ${f.orgA}, 'project', id FROM ids
@@ -454,23 +476,23 @@ test("deleting an entity checks idempotent_requests through an index, not a scan
       (organization_id, actor_entity_id, operation, request_id, fingerprint, entity_id)
     SELECT ${f.orgA}, ${f.alice}, 'create_task', gen_random_uuid(), 'fp', entity_id
     FROM entity, generate_series(1, 10)`;
-  const unused = crypto.randomUUID();
-  await sql`INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id)
+    const unused = crypto.randomUUID();
+    await sql`INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id)
     VALUES (${unused}, ${f.orgA}, 'project', ${unused})`;
-  await sql`ANALYZE idempotent_requests, entities`;
+    await sql`ANALYZE idempotent_requests, entities`;
 
-  const reads = await deleteReads(
-    ["idempotent_requests"],
-    (tx) => tx`DELETE FROM entities WHERE entity_id = ${unused}`,
-  );
+    const reads = await deleteReads(
+      ["idempotent_requests"],
+      (tx) => tx`DELETE FROM entities WHERE entity_id = ${unused}`,
+    );
 
-  // Before idempotent_request_entity_idx the FK check scanned all 5,000 ledger rows.
-  expect(reads.get("idempotent_requests")).toMatchObject({ seqScans: 0, seqRows: 0 });
-});
+    // Before idempotent_request_entity_idx the FK check scanned all 5,000 ledger rows.
+    expect(reads.get("idempotent_requests")).toMatchObject({ seqScans: 0, seqRows: 0 });
+  });
 
-test("deleting a channel cascades to messaging_conversations through an index, not a scan", async () => {
-  const sql = f.db.$client;
-  await sql`WITH ch AS (
+  test("deleting a channel cascades to messaging_conversations through an index, not a scan", async () => {
+    const sql = f.db.$client;
+    await sql`WITH ch AS (
       SELECT gen_random_uuid() AS id, g FROM generate_series(1, 2000) g),
     e AS (
       INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id, title)
@@ -480,20 +502,21 @@ test("deleting a channel cascades to messaging_conversations through an index, n
       SELECT id, ${f.orgA} FROM ch)
     INSERT INTO messaging_conversations (id, organization_id, kind, channel_entity_id, private, created_by)
     SELECT id, ${f.orgA}, 'channel', id, false, 'alice' FROM ch`;
-  const target = crypto.randomUUID();
-  await sql`INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id, title)
+    const target = crypto.randomUUID();
+    await sql`INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id, title)
     VALUES (${target}, ${f.orgA}, 'channel', ${target}, 'Target')`;
-  await sql`INSERT INTO messaging_channels (entity_id, organization_id)
+    await sql`INSERT INTO messaging_channels (entity_id, organization_id)
     VALUES (${target}, ${f.orgA})`;
-  await sql`INSERT INTO messaging_conversations (id, organization_id, kind, channel_entity_id, private, created_by)
+    await sql`INSERT INTO messaging_conversations (id, organization_id, kind, channel_entity_id, private, created_by)
     VALUES (${target}, ${f.orgA}, 'channel', ${target}, false, 'alice')`;
-  await sql`ANALYZE messaging_conversations, messaging_channels, entities`;
+    await sql`ANALYZE messaging_conversations, messaging_channels, entities`;
 
-  const reads = await deleteReads(
-    ["messaging_conversations"],
-    (tx) => tx`DELETE FROM entities WHERE entity_id = ${target}`,
-  );
+    const reads = await deleteReads(
+      ["messaging_conversations"],
+      (tx) => tx`DELETE FROM entities WHERE entity_id = ${target}`,
+    );
 
-  // Before messaging_conversations_channel_idx the cascade scanned all 2,001 conversations.
-  expect(reads.get("messaging_conversations")).toMatchObject({ seqScans: 0, seqRows: 0 });
+    // Before messaging_conversations_channel_idx the cascade scanned all 2,001 conversations.
+    expect(reads.get("messaging_conversations")).toMatchObject({ seqScans: 0, seqRows: 0 });
+  });
 });
