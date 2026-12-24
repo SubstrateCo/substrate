@@ -9,7 +9,7 @@ import { member } from "../../../core/organizations/schema";
 import { appEnabledCondition } from "../../../core/permissions/app-visibility";
 import { entityGrants } from "../../../core/permissions/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
-import { tasks } from "../../tasks/tasks.schema";
+import { workspaceTasks } from "../../tasks/tasks.schema";
 import { inStates } from "../machine-sql";
 import { claimableStatuses, setItemStatusEffect } from "../queue/items";
 import { agentSessions } from "../queue/sessions.schema";
@@ -44,6 +44,7 @@ const taskWorkChangedEffect = Effect.fn("taskWorkChangedEffect")(function* (
   );
   if (!ids.length) return;
   const organizationId = ctx.scope.organizationId;
+  const tasks = workspaceTasks(organizationId);
   const relevant = yield* step(() =>
     ctx.db
       .select({
@@ -155,10 +156,11 @@ export function currentTaskScope(sessionId: SQLWrapper) {
   return sql<boolean>`not exists (
     select 1 from ${agentSessions} s where s.id = ${sessionId} and s.kind = 'task'
     and not exists (
-      select 1 from ${tasks} t join ${entities} h on h.entity_id = t.entity_id
-      where t.organization_id = s.organization_id and t.entity_id = split_part(s.key, ':', 2)::uuid
+      select 1 from ${entities} h
+      where h.organization_id = s.organization_id and h.entity_id = split_part(s.key, ':', 2)::uuid
         and h.responsible_actor_entity_id = s.agent_actor_entity_id
-        and h.deleted_at is null and h.archived_at is null and t.status not in ('completed','canceled')
+        and h.deleted_at is null and h.archived_at is null and h.entity_type = 'task'
+        and public.workspace_task_status(h.organization_id, h.entity_id) not in ('completed','canceled')
         and ${appEnabledCondition(sql`s.organization_id`, "tasks")}
         and exists (
           select 1 from ${entities} hc
@@ -174,10 +176,11 @@ export function currentTaskScope(sessionId: SQLWrapper) {
             })}
         )
         and not exists (
-          select 1 from ${entityLinks} l join ${tasks} b on b.entity_id = l.source_entity_id
-          join ${entities} bh on bh.entity_id = b.entity_id
-          where l.organization_id = s.organization_id and l.target_entity_id = t.entity_id
-            and l.relation_type = 'blocks' and b.status not in ('completed','canceled') and bh.deleted_at is null
+          select 1 from ${entityLinks} l join ${entities} bh
+            on bh.organization_id = l.organization_id and bh.entity_id = l.source_entity_id
+          where l.organization_id = s.organization_id and l.target_entity_id = h.entity_id
+            and l.relation_type = 'blocks' and bh.deleted_at is null
+            and public.workspace_task_status(l.organization_id, l.source_entity_id) not in ('completed','canceled')
         )
     )
   )`;

@@ -156,6 +156,38 @@ test("totals include other memberships but not private messages or former worksp
   expect(await accountAttention(f.db, "bob")).toEqual(inA(1));
 });
 
+test("due tasks use each membership's workspace and actor and disappear on removal", async () => {
+  await f.db.insert(member).values({
+    id: "bob-b",
+    userId: "bob",
+    organizationId: f.orgB,
+    role: "member",
+  });
+  const bobInB = await ensureHumanActor(f.db, { userId: "bob", organizationId: f.orgB });
+  for (const [organizationId, actorId] of [
+    [f.orgA, f.bob],
+    [f.orgB, bobInB.entityId],
+  ] as const) {
+    const bob = f.forActor(actorId, organizationId);
+    const project = await bob.projects.create({ name: "Mine" });
+    await bob.tasks.create({
+      projectEntityId: project.entityId,
+      title: "Due",
+      assigneeActorEntityId: actorId,
+      dueDate: dateIn("UTC", -1),
+    });
+  }
+  expect(await accountAttention(f.db, "bob")).toMatchObject({
+    count: 2,
+    organizations: expect.arrayContaining([
+      { organizationId: f.orgA, count: 1 },
+      { organizationId: f.orgB, count: 1 },
+    ]),
+  });
+  await f.db.delete(member).where(eq(member.id, "bob-b"));
+  expect(await accountAttention(f.db, "bob")).toEqual(inA(1));
+});
+
 test("deleted message notifications and another recipient's notifications do not count", async () => {
   await f.verifyEmails();
   const chat = f.messaging("alice");

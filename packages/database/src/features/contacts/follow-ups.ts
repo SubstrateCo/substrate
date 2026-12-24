@@ -4,15 +4,15 @@ import type { VariantWrite } from "@substrate/contracts/objects/variants";
 
 import { requireAppEnabled } from "../../core/apps/access";
 import { requireUnarchived } from "../../core/entities/archive";
+import { headerAlias, headerOn } from "../../core/entities/header";
 import { createdFromLink, recordCreatedFrom } from "../../core/links/repository";
 import { entityLinks } from "../../core/links/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { ValidationError } from "../../errors";
 import { applicationEvents } from "../events";
-import { taskHeader, taskHeaderOn } from "../tasks/record";
 import { taskRepository } from "../tasks/repository";
-import { tasks } from "../tasks/tasks.schema";
+import { workspaceTasks } from "../tasks/tasks.schema";
 import { and, asc, eq, notInArray } from "drizzle-orm";
 
 export async function createFollowUp(
@@ -62,6 +62,8 @@ export async function createFollowUp(
 
 export async function followUps(context: RepositoryContext, entityId: string) {
   await requireAppEnabled(context, "tasks");
+  const tasks = workspaceTasks(context.scope.organizationId);
+  const taskHeader = headerAlias("task_header");
   await context.requireAccess(entityId, "view");
   const rows = await context.db
     .select({
@@ -80,7 +82,7 @@ export async function followUps(context: RepositoryContext, entityId: string) {
         createdFromLink(tasks.entityId, entityId),
       ),
     )
-    .innerJoin(taskHeader, taskHeaderOn)
+    .innerJoin(taskHeader, headerOn(taskHeader, tasks))
     .where(
       and(
         eq(entityLinks.organizationId, context.scope.organizationId),

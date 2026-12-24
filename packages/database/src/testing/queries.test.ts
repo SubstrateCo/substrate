@@ -14,6 +14,12 @@ test("SQL counters distinguish operation names in data from writes, including wr
   expect(queryWrites(`delete from "tasks" where id = $1`)).toEqual(["delete"]);
 });
 
+test("read counters recognize schema-qualified sources and ignore aliases", () => {
+  expect(selectsFrom(`select * from "ws_abc"."tasks"`, "tasks")).toBe(true);
+  expect(selectsFrom(`select * from "ws_abc"."tasks"`, "ws_abc")).toBe(false);
+  expect(selectsFrom(`select * from "entities" "tasks"`, "tasks")).toBe(false);
+});
+
 test("candidate counters ignore nested subscription authority probes", () => {
   expect(
     selectsFrom(
