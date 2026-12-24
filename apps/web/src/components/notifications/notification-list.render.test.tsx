@@ -63,7 +63,6 @@ const success = mock(
 );
 const readMutation = { mutate, isPending: false };
 const readAllMutation = { mutate: mock(), isPending: false };
-const taskMutation = { mutate: mock(), isPending: false };
 const accessMutation = {
   mutate: mock(
     (
@@ -98,9 +97,6 @@ await mock.module("@/queries/context/notifications/groups", () => ({
 await mock.module("@/queries/context/notifications/mutations", () => ({
   useSetNotificationRead: () => readMutation,
   useReadNotifications: () => readAllMutation,
-}));
-await mock.module("@/queries/tasks/mutations", () => ({
-  useTaskUpdate: () => taskMutation,
 }));
 await mock.module("@/queries/attention/access-requests", () => ({
   useAccessRequestDecision: () => accessMutation,

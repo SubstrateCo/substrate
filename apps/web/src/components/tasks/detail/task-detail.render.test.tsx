@@ -361,6 +361,24 @@ test("implicit task configuration retains the original sheet until a custom layo
   }
 });
 
+test("an inspector awaiting updated workflow metadata cannot fall back to native status", async () => {
+  const f = setup();
+  configuration = standardTaskConfiguration("01000000-0000-7000-8000-000000000000");
+  configuration.revision = 2;
+  configuration.catalogRevision = 2;
+  const ui = render(
+    f.wrap(<TaskDetail projectEntityId="project" taskId="child" visible onSelectTask={() => {}} />),
+  );
+  try {
+    await act(settle);
+    expect(ui.getByRole("heading", { name: "Child" })).toBeDefined();
+    expect(ui.queryByText("Native task status")).toBeNull();
+  } finally {
+    ui.unmount();
+    f.client.clear();
+  }
+});
+
 test("a layout-only revision keeps native status and hides type-specific fields without membership", async () => {
   const f = setup();
   configuration = standardTaskConfiguration("01000000-0000-7000-8000-000000000000");

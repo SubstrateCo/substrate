@@ -3,6 +3,7 @@ import { taskStatusLabels, taskStatusValues } from "@substrate/contracts/tasks";
 import type { ComponentType } from "react";
 
 import { taskSwimlanes } from "../board/task-swimlanes";
+import { configuredTask } from "../configured/task-runtime";
 import type { ProjectDetail, Task } from "../types";
 import type { TaskItemProps, TaskRowsProps } from "./task-list-item";
 import type { TaskGrouping } from "./task-view-options";
@@ -50,8 +51,10 @@ export function taskStatusGroups(
         {...cues(task)}
         selected={task.entityId === selectedId}
         onSelect={onSelect}
-        onStatusChange={display.status ? onStatusChange : undefined}
-        dragDisabled={!status}
+        onStatusChange={
+          display.status && !configuredTask(task.variants) ? onStatusChange : undefined
+        }
+        dragDisabled={!status || configuredTask(task.variants)}
         statusPending={
           pendingTaskId !== undefined ? pendingTaskId === task.entityId : statusPending
         }

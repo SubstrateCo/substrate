@@ -7,8 +7,55 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { expect, test } from "bun:test";
 
 const { ReferencePickerView } = await import("./reference-picker-view");
+const { EntityReference } = await import("./entity-reference");
 const { ReferencePickerLink } = await import("./reference-picker-context");
 const Providers = await appProviders();
+
+test("cached task mentions and picker choices omit hidden status and project details", async () => {
+  const handle = createRef<import("./reference-picker-context").ReferencePickerHandle>();
+  const id = "11111111-1111-4111-8111-111111111111";
+  const inserted: unknown[] = [];
+  const view = render(
+    <Providers>
+      <EntityReference
+        reference={{
+          id,
+          kind: "task",
+          label: "Review launch",
+          status: { value: "completed", label: "Completed" },
+        }}
+      />
+      <ReferencePickerLink
+        value={{ listId: "mentions", handle, onActiveOptionChange: () => {}, onDismiss: () => {} }}
+      >
+        <ReferencePickerView
+          query=""
+          kind="task"
+          kinds={["task"]}
+          results={[
+            {
+              id,
+              kind: "task",
+              title: "Review launch",
+              locationTitle: "Hidden project",
+              status: "completed",
+            },
+          ]}
+          onKindChange={() => {}}
+          onInsert={(_, reference) => inserted.push(reference)}
+        />
+      </ReferencePickerLink>
+    </Providers>,
+  );
+  try {
+    expect(view.getAllByText("Review launch")).toHaveLength(2);
+    expect(view.queryByText(/Completed|Hidden project/)).toBeNull();
+    await act(async () => handle.current?.choose());
+    expect(inserted).toEqual([{ id, kind: "task", label: "Review launch", status: undefined }]);
+  } finally {
+    view.unmount();
+  }
+});
 
 test("reference type narrowing is explicit and keyboard filtering never cycles through hidden kinds", async () => {
   const handle = createRef<import("./reference-picker-context").ReferencePickerHandle>();

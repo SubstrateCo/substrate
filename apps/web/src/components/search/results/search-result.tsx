@@ -10,6 +10,7 @@ import { IntentLink } from "@/components/links/intent-link";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { entityKinds } from "@/components/records/entity-kinds";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
+import { taskPreview, useTaskPreviewFields } from "@/components/tasks/task-preview-fields";
 import { CommandItem } from "@/components/ui/command";
 import { formatFullTimestamp, formatRelativeTime } from "@/lib/format/date";
 import { conversationLabel } from "@/lib/messaging/conversations";
@@ -141,7 +142,7 @@ export function SearchResult({
   selected?: boolean;
 }) {
   const link = useRef<HTMLAnchorElement>(null);
-  const { icon, title, kind, detail } = describe(item);
+  const { icon, title, kind, detail } = describe(taskPreview(item, useTaskPreviewFields()));
   const channel = item.kind === "channel";
   return (
     <div className="px-1">

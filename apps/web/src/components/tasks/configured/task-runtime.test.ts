@@ -10,6 +10,7 @@ import {
   taskTypeGroups,
   variantDefaults,
 } from "./task-runtime";
+import { focusCompletion } from "@/components/notifications/focus-completion";
 import { expect, test } from "bun:test";
 
 const projectId = "00000000-0000-4000-8000-000000000010";
@@ -41,6 +42,36 @@ function fixture() {
   };
   return { configuration, lifecycle, variant, initial, completed, task };
 }
+
+test("Focus completion respects project permissions, assignment and workflow requirements", () => {
+  const { task, completed } = fixture();
+  task.assigneeActorEntityId = "me";
+  const work = { entityId: task.entityId, location: projectId };
+  const detail = {
+    level: "edit" as const,
+    project: { entityId: projectId, name: "Project", description: "", taskLabels: [] },
+    currentActorEntityId: "me",
+    tasks: [task],
+    actors: [],
+    links: [],
+  };
+  expect(focusCompletion(work, detail)).toEqual({
+    taskEntityId: task.entityId,
+    variant: { stateId: completed.id, expectedRevision: 3, expectedVersion: 8 },
+  });
+  expect(focusCompletion(work, { ...detail, level: "view" })).toBeUndefined();
+  expect(focusCompletion(work, { ...detail, currentActorEntityId: "other" })).toBeUndefined();
+  expect(focusCompletion({ ...work, location: "other" }, detail)).toBeUndefined();
+  completed.requiredFieldIds = ["missing"];
+  expect(focusCompletion(work, detail)).toBeUndefined();
+  delete task.variants;
+  expect(focusCompletion(work, detail)).toEqual({
+    taskEntityId: task.entityId,
+    status: "completed",
+  });
+  task.status = "canceled";
+  expect(focusCompletion(work, detail)).toBeUndefined();
+});
 
 test("a stale workflow cannot supply names or actions while the task remains visible", () => {
   const { task, configuration, completed } = fixture();

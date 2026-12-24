@@ -56,8 +56,9 @@ export function fieldAvailabilityOptions({
   });
 }
 
-export function useFieldAvailability(scope: Scope): FieldAvailabilityState {
-  const { data, error, fetchStatus } = useQuery(fieldAvailabilityOptions(scope));
+export function useFieldAvailability(scope: Scope, enabled = true): FieldAvailabilityState {
+  const { data, error, fetchStatus } = useQuery({ ...fieldAvailabilityOptions(scope), enabled });
+  if (!enabled) return { status: "unavailable" };
   if (error) return isAccessFailure(error) ? { status: "unavailable" } : { status: "error", error };
   if (!data || fetchStatus !== "idle") return { status: "loading" };
   return {

@@ -24,6 +24,7 @@ import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { entityKinds } from "@/components/records/entity-kinds";
+import { useTaskPreviewFields } from "@/components/tasks/task-preview-fields";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -134,7 +135,7 @@ export function InboxUpdateRow({
 }) {
   const [expanded, setExpanded] = useState(false);
   const count = item.count ?? 1;
-  const summary = updateSummary(item);
+  const summary = updateSummary(item, useTaskPreviewFields());
   const place = item.source.kind === "record" ? item.title : item.source.name;
   const PlaceIcon = item.entityType ? entityKinds[item.entityType].icon : undefined;
   const unread = item.unreadCount ?? (item.read ? 0 : 1);
@@ -326,6 +327,7 @@ function SwipeUpdate({
 }
 
 function NotificationGroupEvents({ groupKey, onOpen }: { groupKey: string; onOpen: () => void }) {
+  const display = useTaskPreviewFields();
   const { organizationId } = useWorkspaceScope();
   const options = notificationGroupEventsOptions(organizationId, groupKey);
   const events = useInfiniteQuery(options);
@@ -362,7 +364,7 @@ function NotificationGroupEvents({ groupKey, onOpen }: { groupKey: string; onOpe
             <ul aria-label="Group events" className="flex flex-col gap-px">
               {rows.map((raw) => {
                 const item = notificationPresentation(organizationId, raw);
-                const summary = updateSummary(item);
+                const summary = updateSummary(item, display);
                 const text = [summary.action, item.title, summary.suffix].filter(Boolean).join(" ");
                 let preview = item.excerpt || item.title;
                 if (item.kind === "reaction") preview = summary.action;

@@ -19,11 +19,15 @@ export function useTaskFields(projectEntityId: string) {
     if (fields.status !== "ready" || !fields.supports(id)) return false;
     return taskCommands.has(id) || fields.supports(id, "write");
   };
+  const display = useTaskDisplay(read);
+  return { display, read, editable, fields };
+}
+
+export function useTaskDisplay(read: (id: string) => boolean) {
   const { status, assignee, parent, project, priority, dueDate, description } =
     taskDisplayFields(read);
-  const display = useMemo(
+  return useMemo(
     () => ({ status, assignee, parent, project, priority, dueDate, description }),
     [status, assignee, parent, project, priority, dueDate, description],
   );
-  return { display, read, editable, fields };
 }

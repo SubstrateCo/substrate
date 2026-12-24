@@ -1,4 +1,5 @@
 import { taskStatusValues } from "@substrate/contracts/tasks";
+import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { taskDisplayFields } from "../task-fields";
 import type { Task } from "../types";
@@ -17,6 +18,30 @@ const task = (id: string): Task => ({
   parentTaskEntityId: null,
   archivedAt: null,
   labelIds: [],
+});
+
+test("a configured task arriving before its catalog cannot be dragged or updated as a native task", () => {
+  const { catalog } = standardTaskConfiguration("00000000-0000-4000-8000-000000000010");
+  const configured = {
+    ...task("configured"),
+    variants: { catalog, revision: 2, availableStateIds: [] },
+  };
+  const groups = taskStatusGroups(
+    [configured],
+    {
+      tasks: [configured],
+      display: taskDisplayFields(() => true),
+      cues: () => ({}),
+      selectedId: null,
+      onSelect: () => {},
+      onStatusChange: () => {},
+      statusPending: false,
+    },
+    () => null,
+  );
+  const row = groups.flatMap((group) => group.rows)[0]!;
+  expect(row.props.dragDisabled).toBe(true);
+  expect(row.props.onStatusChange).toBeUndefined();
 });
 
 test("a missing status keeps every task visible without offering a status drop", () => {

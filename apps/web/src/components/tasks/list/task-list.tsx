@@ -6,6 +6,7 @@ import { useId, type ReactNode } from "react";
 
 import { TaskBoard } from "../board/task-board";
 import { ConfiguredTaskList } from "../configured/configured-task-list";
+import { configuredTask } from "../configured/task-runtime";
 import { TaskStatusDrag } from "../drag/task-status-drag";
 import { blockedTaskIds } from "../links/task-relations";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
@@ -160,7 +161,6 @@ function NativeTaskList({
     </>
   );
   const actorsById = new Map(detail.actors.map((actor) => [actor.entityId, actor] as const));
-  const taskIds = new Set(detail.tasks.map((task) => task.entityId));
   const parentTitles = new Map(
     [...detail.archivedParents, ...detail.tasks].map((task) => [task.entityId, task.title]),
   );
@@ -176,7 +176,9 @@ function NativeTaskList({
     blocked: blocked.has(task.entityId),
   });
   const changeStatus = useLatestCallback((taskEntityId: string, status: TaskStatus) => {
-    if (!canEdit || !display.status || !taskIds.has(taskEntityId)) return;
+    if (!canEdit || !display.status) return;
+    const task = tasks.find((row) => row.entityId === taskEntityId);
+    if (!task || configuredTask(task.variants)) return;
     update.mutate({ taskEntityId, status });
   });
   const rows: TaskRowsProps = {

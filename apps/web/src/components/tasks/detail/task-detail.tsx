@@ -244,7 +244,14 @@ export function TaskDetailContent({
     configurationProps ? (
       <TaskWorkflowProperty {...configurationProps} />
     ) : undefined;
-  const visibleProperties = taskPropertyItems.filter((id) => id === "labels" || display[id]);
+  // The project catalog and the task can refresh independently after a workflow change.
+  const waitingForWorkflow =
+    !!configuration?.catalogRevision &&
+    configuredTask.variants?.revision !== configuration.catalogRevision;
+  const visibleProperties = taskPropertyItems.filter((id) => {
+    if (id === "status" && waitingForWorkflow) return false;
+    return id === "labels" || display[id];
+  });
   const properties = (items: readonly string[] = visibleProperties) => (
     <TaskProperties
       editable={editable}

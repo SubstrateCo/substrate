@@ -43,7 +43,6 @@ import {
 import { queryKeys } from "@/queries/keys";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { useRealtimeLive } from "@/queries/realtime/health";
-import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { CheckCheck, ListFilter, Mail } from "lucide-react";
 import { toast } from "sonner";
 
@@ -104,6 +103,7 @@ export function NotificationList() {
   const feedState = resourceState(feed);
   const needsState = resourceState(needsYou);
   const focusData = resourceState(focus).data;
+  const work = apps.enabled("tasks") ? (focusData?.work ?? []) : [];
   const needingAgents = useNeedsYouAgents(
     needsState.data,
     useQuery(agentStatusOptions(userId, organizationId, live)),
@@ -127,7 +127,7 @@ export function NotificationList() {
     ...(focusData?.accessRequests ?? []).map((request) => ({ kind: "access" as const, request })),
     ...entries.map((entry) => ({ kind: "decision" as const, entry })),
     ...(focusData?.routines ?? []).map((routine) => ({ kind: "routine" as const, routine })),
-    ...(focusData?.work ?? []).map((work) => ({ kind: "work" as const, work })),
+    ...work.map((work) => ({ kind: "work" as const, work })),
     ...(focusData?.invitations ?? []).map((invitation) => ({
       kind: "invitation" as const,
       invitation,
@@ -138,11 +138,6 @@ export function NotificationList() {
   const readAll = useReadNotifications(organizationId);
   const refreshFocus = () => client.invalidateQueries({ queryKey: queryKeys.attention(userId) });
   const refreshAfterRead = () => (live ? undefined : refreshFocus());
-  const complete = useTaskUpdate(
-    organizationId,
-    focused?.kind === "work" ? focused.work.location : "",
-    { errorMessage: "Couldn’t complete the task." },
-  );
   const mark = (id: string, read: boolean, quiet = false) => {
     const group = groups.get(id) ?? focusGroups.get(id);
     if (!group || change.isPending) return;
@@ -207,7 +202,7 @@ export function NotificationList() {
         entries={entries}
         routines={focusData?.routines ?? []}
         messages={present(focusGroups)}
-        work={focusData?.work ?? []}
+        work={work}
         invitations={focusData?.invitations ?? []}
         accessRequests={focusData?.accessRequests ?? []}
         today={today}
@@ -232,11 +227,7 @@ export function NotificationList() {
         <>
           <PageHeader variant="pane" title="Inbox" mobileSearch />
           {!desktop ? (
-            <div
-              role="group"
-              aria-label="Inbox views"
-              className="grid grid-cols-3 gap-1 px-3 py-1"
-            >
+            <div role="group" aria-label="Inbox views" className="grid grid-cols-3 gap-1 px-3 py-1">
               {(
                 [
                   ["focus", "Focus"],
@@ -342,18 +333,10 @@ export function NotificationList() {
           <FocusDetail
             key={focusItemId(focused)}
             item={focused}
-            completing={complete.isPending}
-            onComplete={(work) =>
-              complete.mutate(
-                { taskEntityId: work.entityId, status: "completed" },
-                {
-                  onSuccess: () => {
-                    back();
-                    void refreshFocus();
-                  },
-                },
-              )
-            }
+            onCompleted={() => {
+              back();
+              void refreshFocus();
+            }}
             onBack={back}
             decidingAccess={accessDecision.isPending}
             onAccessDecision={(accessRequestId, decision) =>
