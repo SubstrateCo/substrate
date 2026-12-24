@@ -38,8 +38,14 @@ propTest(
   property(
     gen.array(gen.constantFrom(...Object.keys(types)), { maxLength: 50 }),
     hostile,
-    gen.bool(),
-    (kinds, name, task) => {
+    gen.constantFrom(
+      ["project", "projects"],
+      ["task", "tasks"],
+      ["contact", "contacts"],
+      ["company", "companies"],
+      ["contact_interaction", "contact_interactions"],
+    ),
+    (kinds, name, [key, table]) => {
       const fields = kinds.map((type, index) => {
         const base = {
           id: `abcdefab-0000-4000-8000-${String(50 - index).padStart(12, "0")}`,
@@ -56,14 +62,13 @@ propTest(
           ? []
           : [`ADD COLUMN "f_${field.id.replaceAll("-", "")}" ${types[field.type]}`],
       );
-      const key = task ? "task" : "project";
       for (const organizationId of [name, `${name}2`]) {
         const statement = workspaceFieldStatement(organizationId, key, fields);
         if (!expected.length) {
           expect(statement).toBeUndefined();
           continue;
         }
-        const target = `"${workspaceSchemaName({ organizationId })}"."${key}s"`;
+        const target = `"${workspaceSchemaName({ organizationId })}"."${table}"`;
         expect(dialect.sqlToQuery(statement!).sql).toBe(
           `ALTER TABLE ${target} ${expected.join(", ")}`,
         );
@@ -81,6 +86,8 @@ propTest(
   { seed },
   property(id, hostile, (uuid, input) => {
     const field = { id: uuid, name: "Value", type: "date" } as const;
+    // SAFETY: Pass an untrusted object key to exercise the runtime DDL allowlist.
+    expect(() => workspaceFieldStatement("org", input as "task", [field])).toThrow(ValidationError);
     for (const invalid of [
       { ...field, id: uuid + input },
       { ...field, type: "actor", multiple: false },

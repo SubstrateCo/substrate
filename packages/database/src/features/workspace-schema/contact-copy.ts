@@ -26,10 +26,11 @@ export function copyWorkspaceContacts(db: DatabaseExecutor, organizationId: stri
       )
         throw new Error("Contact copy requires a repeatable read or serializable transaction.");
       const name = workspaceSchemaName({ organizationId });
-      // Provisioning rejects partial groups. Check before it creates the eight tables:
-      // zero rows alone cannot distinguish a completed empty workspace from a new one.
-      const [prior] = await tx.execute<{ absent: boolean }>(sql`
-        SELECT to_regclass(${`${name}.contacts`}) IS NULL AS absent
+      // Read the durable marker before provisioning. Provisioning rejects missing or
+      // partial tables when this binding already owns a contact group.
+      const [prior] = await tx.execute<{ contacts_provisioned: boolean }>(sql`
+        SELECT contacts_provisioned FROM public.workspace_schemas
+        WHERE organization_id = ${organizationId}
       `);
       await provisionWorkspaceContacts(tx, organizationId);
       await checkContactDependencies(tx, name);
@@ -62,7 +63,7 @@ export function copyWorkspaceContacts(db: DatabaseExecutor, organizationId: stri
         interaction_participants: 0,
       };
       // No public rows and an existing group is verification, even if every local table is empty.
-      const initial = state.source || prior?.absent === true;
+      const initial = state.source || !prior?.contacts_provisioned;
       for (const table of tables)
         counts[table] = await copyTable(tx, organizationId, table, state.source, initial);
 
