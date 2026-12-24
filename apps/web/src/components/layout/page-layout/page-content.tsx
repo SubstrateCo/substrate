@@ -10,6 +10,7 @@ const contentVariants = cva("@container flex min-h-0 min-w-0 flex-1 flex-col ove
   variants: {
     hasAside: { true: "lg:h-full", false: "md:h-full" },
     mobileView: { sidebar: "max-md:hidden", content: "" },
+    root: { true: "lg:rounded-xl lg:border lg:bg-surface lg:shadow-raised" },
   },
 });
 
@@ -31,7 +32,11 @@ export function PageContent({
         data-page-outlet={layout.depth === 0 ? "" : undefined}
         inert={covered || undefined}
         aria-hidden={covered || undefined}
-        className={contentVariants({ hasAside: layout.hasAside, mobileView: layout.mobileView })}
+        className={contentVariants({
+          hasAside: layout.hasAside,
+          mobileView: layout.mobileView,
+          root: layout.depth === 0,
+        })}
         style={undefined}
       >
         {children}

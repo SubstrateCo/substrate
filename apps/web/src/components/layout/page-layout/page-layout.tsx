@@ -9,6 +9,7 @@ import {
 import { ResizablePanelGroup } from "@/components/ui/resizable";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { preferences } from "@/lib/device-preferences";
+import { cn } from "cn";
 import type { Layout, LayoutChangedMeta } from "react-resizable-panels";
 
 const savedPanes: PagePane[] = ["sidebar", "aside"];
@@ -70,7 +71,11 @@ export function PageLayout({
         data-slot="page-layout"
         data-mobile-navigation={mobileNavigation || undefined}
         aria-label={label}
-        className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+        className={cn(
+          "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
+          // oxlint-disable-next-line shadcn/no-arbitrary-values -- Scope the shared border token to the workspace, not dialogs and menus.
+          !parent && "bg-surface [--border:var(--page-border)] md:bg-background lg:p-2",
+        )}
       >
         <ResizablePanelGroup
           id={`page-layout-${id}`}

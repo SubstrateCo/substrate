@@ -36,7 +36,7 @@ export function CalendarFrame({
           </PageSidebarContent>
         </PageSidebar>
       )}
-      <PageContent>{children}</PageContent>
+      <PageContent data-calendar-canvas="">{children}</PageContent>
       {aside}
     </>
   );

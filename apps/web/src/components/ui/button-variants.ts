@@ -38,7 +38,7 @@ export const buttonVariants = cva(
           "bg-accent text-accent-foreground hover:bg-row-selected hover:text-row-selected-foreground",
         rail: "text-rail-foreground/70 hover:bg-rail-foreground/10 hover:text-rail-foreground aria-[current=page]:bg-rail-foreground/10 aria-[current=page]:text-rail-foreground",
         sidebar:
-          "font-normal text-muted-foreground hover:bg-row-hover hover:text-foreground active:scale-100 aria-[current=page]:font-medium aria-[current=page]:text-foreground",
+          "font-normal text-muted-foreground hover:bg-row-hover hover:text-foreground active:scale-100 aria-[current=page]:font-medium aria-[current=page]:text-foreground in-data-[slot=page-sidebar]:aria-[current=page]:relative in-data-[slot=page-sidebar]:aria-[current=page]:rounded-none in-data-[slot=page-sidebar]:aria-[current=page]:before:absolute in-data-[slot=page-sidebar]:aria-[current=page]:before:inset-y-2 in-data-[slot=page-sidebar]:aria-[current=page]:before:left-0 in-data-[slot=page-sidebar]:aria-[current=page]:before:w-0.5 in-data-[slot=page-sidebar]:aria-[current=page]:before:rounded-full in-data-[slot=page-sidebar]:aria-[current=page]:before:bg-primary",
         property:
           "justify-start font-normal hover:bg-row-hover focus-visible:bg-row-hover active:scale-100 aria-expanded:bg-row-hover aria-selected:bg-row-highlight aria-selected:hover:bg-row-highlight",
         field:

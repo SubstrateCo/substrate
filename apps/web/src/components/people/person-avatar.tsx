@@ -48,6 +48,7 @@ export function PersonAvatar({
     );
   return (
     <span
+      data-slot="avatar-presence"
       className={cn("relative inline-flex shrink-0", personAvatarVariants({ size }), className)}
     >
       <Avatar aria-hidden="true" size={size === "sm" || size === "xs" ? size : "fill"}>

@@ -6,11 +6,12 @@ import { ResizableHandle, ResizablePanel } from "@/components/ui/resizable";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { preferences } from "@/lib/device-preferences";
 import { cva } from "class-variance-authority";
+import { cn } from "cn";
 
 const width = { default: 240, min: 180, max: 360 };
 
 const sidebarVariants = cva(
-  "flex h-full min-h-0 w-full min-w-0 flex-col bg-sidebar text-sidebar-foreground max-md:bg-surface",
+  "flex h-full min-h-0 w-full min-w-0 flex-col bg-sidebar text-sidebar-foreground max-md:bg-surface lg:rounded-xl lg:border",
   {
     variants: {
       mobileView: {
@@ -60,7 +61,11 @@ export function PageSidebar({
           aria-label={label}
           inert={covered || undefined}
           aria-hidden={covered || undefined}
-          className={sidebarVariants({ mobileView: layout.mobileView ?? "split" })}
+          className={cn(
+            sidebarVariants({ mobileView: layout.mobileView ?? "split" }),
+            // oxlint-disable-next-line shadcn/no-arbitrary-values -- Sidebar selection uses its own shared theme token.
+            "[--row-selected:var(--sidebar-row-selected)]",
+          )}
           style={undefined}
         />
       </ResizablePanel>

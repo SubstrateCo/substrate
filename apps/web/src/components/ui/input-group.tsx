@@ -9,7 +9,8 @@ const inputGroupVariants = cva(
     variants: {
       variant: {
         default: "",
-        composer: "overflow-hidden bg-card dark:bg-card",
+        composer:
+          "overflow-hidden bg-card not-focus-within:not-has-[[aria-invalid=true]]:border-control-border not-focus-within:not-has-[[aria-invalid=true]]:shadow-composer dark:bg-card",
       },
     },
     defaultVariants: { variant: "default" },
@@ -49,7 +50,7 @@ function InputGroupAddon(props: Omit<React.ComponentProps<"div">, "className" | 
       }}
       {...props}
       data-slot="input-group-addon"
-      className="flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-sm font-medium text-muted-foreground select-none group-data-[addon-align=block-end]/input-group:order-last group-data-[addon-align=block-end]/input-group:w-full group-data-[addon-align=block-end]/input-group:justify-start group-data-[addon-align=block-end]/input-group:px-2.5 group-data-[addon-align=block-end]/input-group:pb-2 group-data-[addon-align=inline-start]/input-group:order-first group-data-[addon-align=inline-start]/input-group:pl-2 group-data-[disabled=true]/input-group:opacity-50 group-data-[addon-align=inline-start]/input-group:has-[>button]:-ml-1 group-data-[addon-align=inline-start]/input-group:has-[>kbd]:-ml-0.5 [&>kbd]:rounded-sm [&>svg:not([class*='size-'])]:size-4"
+      className="flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-sm font-medium text-muted-foreground select-none group-data-[addon-align=block-end]/input-group:order-last group-data-[addon-align=block-end]/input-group:w-full group-data-[addon-align=block-end]/input-group:justify-start group-data-[addon-align=block-end]/input-group:px-2.5 group-data-[addon-align=block-end]/input-group:pb-2 group-data-[addon-align=inline-start]/input-group:order-first group-data-[addon-align=inline-start]/input-group:pl-2 group-data-[disabled=true]/input-group:opacity-50 group-data-[variant=composer]/input-group:border-t group-data-[variant=composer]/input-group:bg-background group-data-[addon-align=inline-start]/input-group:has-[>button]:-ml-1 group-data-[addon-align=inline-start]/input-group:has-[>kbd]:-ml-0.5 [&>kbd]:rounded-sm [&>svg:not([class*='size-'])]:size-4"
       style={undefined}
     />
   );

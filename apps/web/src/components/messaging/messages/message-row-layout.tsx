@@ -66,7 +66,7 @@ export function MessageRowLayout({
           "data-actions-open:bg-row-selected data-pressing:bg-row-hover",
           touch && !actionsOpen && onReply && "touch-pan-y touch-pinch-zoom",
           !!gesture.distance && "translate-x-(--reply-offset)",
-          continued ? "py-0.5" : "pt-2 pb-0.5",
+          continued ? "py-0.5" : "pt-4 pb-0.5",
           highlighted &&
             "bg-row-selected before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-primary hover:bg-row-selected",
           arriving && enterMotion.fade,

@@ -43,6 +43,7 @@ export function CalendarEventChip({
       style={{ "--calendar-color": event.color ?? "var(--primary)" }}
       className={cn(
         "rounded-md border-l-3 border-(--calendar-color) bg-(--calendar-color)/25 px-1.5 py-1 text-xs text-foreground transition-colors outline-none hover:bg-(--calendar-color)/35 focus-visible:ring-2 focus-visible:ring-ring",
+        !selected && "not-focus-visible:shadow-calendar-event",
         insetRing && "focus-visible:ring-inset",
         ended && !selected && "bg-(--calendar-color)/15 hover:bg-(--calendar-color)/25",
         selected && (insetRing ? "ring-2 ring-inset ring-ring" : "ring-2 ring-ring"),

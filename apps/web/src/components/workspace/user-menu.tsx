@@ -73,7 +73,7 @@ export function UserMenu({
   const desktop = useMinWidth("md");
   const installOffer = useInstallOffer();
   const avatar = (
-    <span className="relative block size-full">
+    <span data-slot="avatar-presence" className="relative block size-full">
       <Avatar variant="user" size="fill">
         <AvatarImage src={image ?? undefined} alt="" />
         <AvatarFallback>{initials(name)}</AvatarFallback>

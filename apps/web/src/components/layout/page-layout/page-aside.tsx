@@ -8,7 +8,7 @@ import { cva } from "class-variance-authority";
 const width = { default: "40%", min: 300, max: "65%" };
 
 const asideVariants = cva(
-  "absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col bg-surface shadow-raised lg:static lg:h-full lg:flex-1 lg:shadow-none",
+  "absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col bg-surface shadow-raised md:bg-card lg:static lg:h-full lg:flex-1 lg:shadow-none",
   {
     variants: {
       animate: {

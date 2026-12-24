@@ -122,7 +122,7 @@ export function CalendarWorkspace({
 }: CalendarEventOptions & { section?: CalendarSection; link?: GoogleLinkOutcome }) {
   if (section === "settings")
     return (
-      <PageContent>
+      <PageContent data-calendar-canvas="">
         <CalendarSettings
           link={link}
           actions={

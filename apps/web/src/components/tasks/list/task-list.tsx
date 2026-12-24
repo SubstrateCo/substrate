@@ -407,7 +407,7 @@ function TaskStatusGroup({
           </span>
         )}
       </TaskGroupHeaderLayout>
-      <ul id={id} hidden={!open}>
+      <ul id={id} hidden={!open} className="divide-y divide-border/50">
         {open && children}
       </ul>
     </div>

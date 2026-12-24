@@ -12,7 +12,7 @@ import { Slot } from "radix-ui";
 
 // Keep the desktop content height even so borders do not center controls on half pixels.
 const headerVariants = cva(
-  "flex h-12 shrink-0 items-center justify-between gap-2 px-4 max-md:h-auto max-md:min-h-12 max-md:py-2 md:box-content",
+  "flex h-12 shrink-0 items-center justify-between gap-2 px-4 in-data-[slot=page-sidebar]:shadow-sidebar-header max-md:h-auto max-md:min-h-12 max-md:py-2 md:box-content in-data-[slot=page-content]:md:bg-card",
   {
     variants: {
       bordered: { true: "border-b" },
@@ -82,8 +82,8 @@ export function PageHeader({
     <>
       <header data-slot="page-header" className={headerVariants({ bordered, desktopOnly })}>
         {leading}
-        <div className="min-w-0 flex-1">
-          <Heading level={1} variant="title">
+        <div className="min-w-0 flex-1 text-base font-semibold">
+          <Heading level={1} variant="inherit">
             <span className="flex min-w-0 items-center gap-2">
               {icon && <span className="flex shrink-0 items-center">{icon}</span>}
               <span className="min-w-0 truncate">{title}</span>

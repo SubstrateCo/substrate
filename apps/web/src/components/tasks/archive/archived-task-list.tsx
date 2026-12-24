@@ -128,7 +128,7 @@ export function ArchivedTaskList({
                     Read-only until restored
                   </p>
                 </TaskGroupHeaderLayout>
-                <ul>
+                <ul className="divide-y divide-border/50">
                   {rows.map((task) => (
                     <ArchivedTaskRow
                       key={task.entityId}
