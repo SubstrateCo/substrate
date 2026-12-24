@@ -3,6 +3,7 @@ import { columnDefinition } from "@substrate/contracts/objects/fields";
 import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { organizationApps } from "../../core/apps/schema";
+import { objectExtensionSchemas } from "../../core/objects/extensions/schema";
 import { entityGrants } from "../../core/permissions/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { attentionScenario, orgC } from "../../testing/agent-work/attention";
@@ -11,7 +12,6 @@ import { recordQueries } from "../../testing/queries";
 import { queryNeedsYou } from "../agent-work/status/needs-you";
 import { statusViews } from "../agent-work/status/status";
 import { provisionExtensionFields } from "../objects/extensions/catalog";
-import { changeObjectFieldAvailability } from "../objects/field-availability";
 import { publishVariantCatalog } from "../objects/variants/catalog";
 import { createFocusRepository } from "./focus";
 import { accountAttentionKeys } from "./summary";
@@ -69,12 +69,11 @@ test("retired status removes completion and disabling Tasks removes work and des
     assigneeActorEntityId: f.alice,
     dueDate: "2020-01-01",
   });
-  const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
-  await changeObjectFieldAvailability(ctx, {
+  // Simulate unavailable status directly: the command protects workflow fields.
+  await f.db.insert(objectExtensionSchemas).values({
+    organizationId: f.orgA,
     objectKey: "task",
-    fieldId: "status",
-    expectedSchemaVersion: 0,
-    action: "retire",
+    retiredFieldIds: ["status"],
   });
   expect((await readFocus()).work).toMatchObject([{ entityId: task.entityId, completion: null }]);
   await f.db
