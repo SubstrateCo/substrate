@@ -42,7 +42,6 @@ export const realtimeDomain = z.enum([
   "agents",
   "agent-work",
   "profile",
-  "interfaces",
   /**
    * What needs a person may have changed in `workOrganizationId`. Sent to the person, so every
    * workspace they have open refreshes the account's attention.
@@ -178,8 +177,6 @@ export type RealtimeHint =
       workOrganizationId?: string;
     })
   | (Audience & { domain: "meetings"; scope?: (typeof meetingScopes)[number] })
-  /** An interface change names the interface, so viewers reread only its definition. */
-  | (Audience & { domain: "interfaces"; scope?: never; entityId?: string })
   | (Audience & { domain: "attention"; scope?: never; workOrganizationId: string })
   /**
    * `read`: the person read notifications; nothing arrived. A read of one conversation's
@@ -196,7 +193,6 @@ export type RealtimeHint =
         | "agent-work"
         | "records"
         | "meetings"
-        | "interfaces"
         | "attention"
         | "notifications"
         | "organization"

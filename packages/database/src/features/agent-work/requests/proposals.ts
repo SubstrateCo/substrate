@@ -34,7 +34,6 @@ import { messageReferences } from "../../../core/text/references";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { resolveAgentAttachments } from "../../files/agent-attachments";
 import { folderSubtreeIds } from "../../files/library/folder-tree";
-import { requireValidInterface } from "../../interfaces/repository";
 import { editableSubscription } from "../../mcp/agent-work/agent-work";
 import { requireProposalTargets } from "../../mcp/execution/targets";
 import { serverToolHandlers } from "../../mcp/handlers";
@@ -197,7 +196,7 @@ const requireDeletable = Effect.fn("requireDeletable")(function* (
       (yield* step(() => folderSubtreeIds(ctx, recordId))).length > 1
     )
       return yield* failWork(new ValidationError("Move or delete this folder's contents first."));
-  } else if (entity.entityType === "table" || entity.entityType === "interface") {
+  } else if (entity.entityType === "table") {
     yield* step(() => ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType }));
   } else
     return yield* failWork(
@@ -230,10 +229,6 @@ const precheck = Effect.fn("precheck")(function* (
     const { entity } = yield* step(() => ctx.requireAccess(recordId, "view"));
     if (entity.entityType !== "task")
       return yield* failWork(new ValidationError("Only a task watch can stop on completion."));
-  }
-  if ((tool === "create_interface" || tool === "update_interface") && "definition" in parsed) {
-    const { definition } = parsed;
-    if (definition) yield* step(async () => requireValidInterface(definition));
   }
   if (tool === "delete_records") {
     const batch = mcpTools.delete_records.input.parse({ ...input, requestId });

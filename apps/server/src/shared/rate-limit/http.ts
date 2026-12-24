@@ -62,7 +62,7 @@ export async function userLimit(limiter: RateLimiter, c: Context, userId: string
   const path = productPath(c.req.path);
   let policy: RatePolicy = ratePolicies.writes;
   if (isControlPath(path)) policy = ratePolicies.control;
-  else if (path === "/mcp/call" || path === "/interfaces/calls") policy = ratePolicies.toolCalls;
+  else if (path === "/mcp/call") policy = ratePolicies.toolCalls;
   else if (["GET", "HEAD"].includes(c.req.method)) policy = ratePolicies.reads;
   await admit(limiter, policy, [userId]);
 }

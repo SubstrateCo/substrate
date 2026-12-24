@@ -17,7 +17,6 @@ import { createLibraryRoutes } from "./v1/files/library-routes";
 import { createPictureRoutes } from "./v1/files/pictures/routes";
 import { createFilesRoutes } from "./v1/files/routes";
 import { createIntegrationRoutes } from "./v1/integrations/routes";
-import { createInterfacesRoutes } from "./v1/interfaces/routes";
 import { createLinkMetadataRoutes } from "./v1/links/routes";
 import { createManagedConnectionRoutes } from "./v1/mcp-connections/routes";
 import { createManagedGatewayRoutes } from "./v1/mcp-gateway/routes";
@@ -54,7 +53,6 @@ export function createProductRoutes(services: Services, scopes: Scopes) {
     .route("/file-library", createLibraryRoutes(services.library, scopes))
     .route("/tasks", createTasksRoutes(services.tasks, scopes))
     .route("/tables", createTablesRoutes(services.tables, scopes))
-    .route("/interfaces", createInterfacesRoutes(services.interfaces, scopes))
     .route("/record-sidebar", createRecordSidebarRoutes(services.recordSidebar, scopes))
     .route("/links", createLinkMetadataRoutes(services.linkMetadata, scopes))
     .route("/contacts", createContactsExportRoutes(services.contacts, scopes))

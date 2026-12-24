@@ -35,7 +35,6 @@ import { agentWrites } from "./projects/writes";
 import { creationMetadata } from "./records/metadata";
 import { mcpRecordTools } from "./records/records";
 import { mcpSearchQueries } from "./records/search";
-import { mcpInterfaceTools } from "./tables/interfaces";
 import { mcpTableTools } from "./tables/tables";
 
 type Agent = Parameters<typeof agentActions>[2];
@@ -55,11 +54,9 @@ export type ToolRun =
       turnId: string;
       userAgentId: string;
       agentReview?: ProposalAction["agentReview"];
-    }
-  | { kind: "interface" };
+    };
 
-const needsLiveTurn =
-  "This tool needs an agent execution context. It cannot run from a proposal or interface.";
+const needsLiveTurn = "This tool needs an agent execution context. It cannot run from a proposal.";
 
 export function serverToolHandlers(
   ctx: RepositoryContext,
@@ -78,7 +75,6 @@ export function serverToolHandlers(
   const contacts = () => mcpContactTools(ctx, identity);
   const companies = () => mcpCompanyTools(ctx, identity);
   const tables = mcpTableTools(ctx, identity);
-  const interfaces = mcpInterfaceTools(ctx);
   const calendar = mcpCalendarTools(ctx);
   const records = mcpRecordTools(ctx, identity);
   const own = () => {
@@ -168,8 +164,6 @@ export function serverToolHandlers(
     update_table: (value) => tables.update(value),
     mutate_table_rows: (value) => tables.mutate(value),
     delete_table_rows: (value) => tables.mutate(value),
-    create_interface: (value) => interfaces.create(value),
-    update_interface: (value) => interfaces.update(value),
     list_calendars: () => calendar.list(),
     list_calendar_events: (value) => calendar.events(value),
     list_activity: (value) => records.activity(value),

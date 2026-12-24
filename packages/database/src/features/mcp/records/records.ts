@@ -22,7 +22,6 @@ import { contextContactInteractionRepository } from "../../context/interactions/
 import { related } from "../../context/records/related";
 import { attachReference, detachReference } from "../../context/service";
 import { libraryRepository } from "../../files/library/library";
-import { interfacesRepository } from "../../interfaces/repository";
 import { loadConversation } from "../../messaging/access";
 import { archiveChannel } from "../../messaging/channels";
 import { requireChannelRename } from "../../messaging/conversations/channel-names";
@@ -37,7 +36,6 @@ import { recordFiles } from "../files";
 import { iso, messageRef } from "../formatting";
 import { jsonCursor } from "../pagination";
 import { mcpTaskQueries } from "../projects/tasks";
-import { mcpInterfaceTools } from "../tables/interfaces";
 import { mcpTableTools } from "../tables/tables";
 import { recordMetadata } from "./metadata";
 
@@ -105,7 +103,6 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
             tableId: entity.accessEntityId,
             rowId: recordId,
           }),
-        interface: () => mcpInterfaceTools(ctx).get({ interfaceId: recordId }),
         file: () => libraryRepository(ctx).get(recordId),
         file_folder: () => libraryRepository(ctx).get(recordId),
         calendar_event: () => mcpCalendarTools(ctx).event({ eventId: recordId }),
@@ -234,7 +231,6 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
           if (recordType === "contact_interaction")
             await contextContactInteractionRepository(tx).deleteInteraction(recordId);
           if (recordType === "table") await tablesRepository(tx).delete(recordId);
-          if (recordType === "interface") await interfacesRepository(tx).delete(recordId);
         }
         return { deleted: true as const, recordType, recordIds };
       });
@@ -245,8 +241,6 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
       if (type === "project" && level) await projectRepository(ctx).share(recordId, actorId, level);
       if (type === "project" && !level) await projectRepository(ctx).revoke(recordId, actorId);
       if (type === "table") await tablesRepository(ctx).share({ ...change, tableId: recordId });
-      if (type === "interface")
-        await interfacesRepository(ctx).share({ ...change, interfaceId: recordId });
       if (type === "file" || type === "file_folder") {
         const permissions = permissionRepository(ctx);
         if (level) await permissions.grant({ entityId: recordId, actorEntityId: actorId, level });

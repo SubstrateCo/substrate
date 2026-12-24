@@ -8,7 +8,6 @@ export const defaultShortcuts = {
   "app.messages": ["G", "M"],
   "app.tasks": ["G", "T"],
   "app.tables": ["G", "B"],
-  "app.interfaces": ["G", "U"],
   "app.files": ["G", "F"],
 
   "app.interactions": ["G", "I"],

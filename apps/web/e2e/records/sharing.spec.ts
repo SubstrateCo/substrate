@@ -9,33 +9,20 @@ async function enable(actor: Actor) {
   const response = await actor.request.patch("/api/v1/organizations/apps", {
     data: {
       organizationId: actor.organizationId,
-      enabledApps: [...coreAppIds, "tasks", "tables", "interfaces"],
+      enabledApps: [...coreAppIds, "tasks", "tables"],
     },
   });
   expect(response.ok()).toBe(true);
 }
 
-async function create(actor: Actor, kind: "table" | "interface" | "folder") {
+async function create(actor: Actor, kind: "table" | "folder") {
   await enable(actor);
-  const names = { table: "Launch tracker", interface: "Launch overview", folder: "Launch files" };
+  const names = { table: "Launch tracker", folder: "Launch files" };
   const name = `${names[kind]} ${crypto.randomUUID().slice(-6)}`;
-  const path =
-    kind === "folder"
-      ? "file-library/folders"
-      : `${kind === "table" ? "tables" : "interfaces"}/mutations`;
+  const path = kind === "folder" ? "file-library/folders" : "tables/mutations";
   const inputs = {
     folder: { name },
     table: { action: "createTable", name, columns: [] },
-    interface: {
-      action: "createInterface",
-      name,
-      definition: {
-        spec: {
-          root: "text",
-          elements: { text: { type: "Text", props: { text: "Ready for launch." } } },
-        },
-      },
-    },
   };
   const record = await result<{ entityId: string }>(
     await actor.request.post(`/api/v1/${path}`, {
@@ -73,7 +60,7 @@ async function chooseAfterUnfinishedSearch(page: Page, person: Actor) {
   ).toBeVisible();
 }
 
-for (const kind of ["table", "interface", "folder"] as const) {
+for (const kind of ["table", "folder"] as const) {
   test(`consistent sharing: ${kind} shows access, confirms changes, and supports read-only viewers`, async ({
     actors,
     client,
@@ -82,7 +69,6 @@ for (const kind of ["table", "interface", "folder"] as const) {
     const owner = await client(actors.sender);
     const locations = {
       table: { pathname: "/tables", params: { tableId: record.entityId } },
-      interface: { pathname: "/interfaces", params: { interfaceId: record.entityId } },
       folder: { pathname: "/files", params: { record: record.entityId } },
     };
     const { pathname, params } = locations[kind];

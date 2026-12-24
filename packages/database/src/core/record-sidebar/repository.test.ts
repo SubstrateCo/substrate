@@ -40,7 +40,7 @@ const ordered = (sidebar: RecordSidebar, sectionId: string | null = null) =>
     .sort(compareSidebarOrder)
     .map((row) => row.id);
 
-for (const type of ["table", "interface", "project"] as const) {
+for (const type of ["table", "project"] as const) {
   test(`${type}: personal groups support rename, reorder, placement and deletion without changing records`, async () => {
     const a = await recordFixtures[type](context());
     const b = await recordFixtures[type](context());

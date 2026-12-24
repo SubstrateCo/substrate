@@ -137,7 +137,6 @@ export const fileTools = {
     title: "Upload file",
     description:
       "Upload a generated file (up to 5 MiB). Always give its full path; the file must be inside your working folder or your own agent folder. If it is elsewhere, copy it there first. It stays private to this agent until you publish it with reply attachments or attach_file. Pass the returned file locator unchanged. Uploading does not send a message.",
-    agentOnly: true,
     readOnly: false,
     idempotent: true,
     input: uploadFileBytesInput,
@@ -199,7 +198,6 @@ export const fileTools = {
     description: `Attach an uploaded file or a readable message or record attachment to a record. Everyone who can open the destination can then open the file, even if they cannot open the source. Use only when your owner asks for this sharing. Up to ${MAX_ATTACHMENTS} files per record. Needs edit access to the destination and read access to the source. Repeating the call changes nothing.`,
     readOnly: false,
     idempotent: true,
-    agentOnly: true,
     input: z
       .object({
         requestId,

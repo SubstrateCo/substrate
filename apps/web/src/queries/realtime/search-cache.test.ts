@@ -68,7 +68,6 @@ test.each([
   testChange({ domain: "records", entityType: "project", entityId: "new", aspects: ["detail"] }),
   testChange({ domain: "records", entityType: "project", entityId: "new", aspects: ["count"] }),
   testChange({ domain: "organization" }),
-  testChange({ domain: "interfaces", entityId: "new" }),
   testChange({ domain: "messaging", scope: "members" }),
   testChange({ domain: "messaging", scope: "messages", conversationId: "conversation" }),
 ])(

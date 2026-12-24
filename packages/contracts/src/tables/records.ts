@@ -2,6 +2,7 @@ import type { RecordTypes } from "../records/registry.ts";
 
 export const tableRecordTypes = {
   table: {
+    sidebar: true,
     label: "Table",
     plural: "Tables",
     apps: ["tables"],
@@ -9,7 +10,6 @@ export const tableRecordTypes = {
     context: true,
     search: true,
     managed: true,
-    interfaceLink: true,
     archive: false,
     discuss: false,
     attach: false,
@@ -25,7 +25,6 @@ export const tableRecordTypes = {
     context: true,
     search: true,
     managed: false,
-    interfaceLink: true,
     archive: false,
     discuss: true,
     attach: true,

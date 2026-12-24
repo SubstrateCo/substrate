@@ -39,7 +39,6 @@ const commands = {
     update: "mutate_table_rows",
     delete: "delete_table_rows",
   },
-  interface: { create: "create_interface", update: "update_interface" },
   file: { list: "list_file_records", create: "save_file", update: "update_file_record" },
   file_folder: { list: "list_file_records", create: "create_folder", update: "update_file_record" },
   calendar: { list: "list_calendars" },

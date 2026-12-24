@@ -906,23 +906,11 @@ view:target + .standalone-capture {
   --agent-ink: light-dark(#205c9e, #a0c9ff);
   --agent-icon: url("media/landing.svg#avatar-routine-bot");
 }
-#intake-demo,
-#intake-demo-title,
-.agent-link[href="#intake-demo"] {
-  --agent-ink: light-dark(#6942a2, #d0b3fa);
-  --agent-icon: url("media/landing.svg#avatar-intake-bot");
-}
 #capacity,
 #capacity-title,
 .agent-link[href="#capacity"] {
   --agent-ink: light-dark(#815407, #f5cd75);
   --agent-icon: url("media/landing.svg#avatar-seat-monitor");
-}
-#build,
-#build-title,
-.agent-link[href="#build"] {
-  --agent-ink: light-dark(#00675e, #83ddcb);
-  --agent-icon: url("media/landing.svg#avatar-app-builder");
 }
 .agent-name {
   color: var(--agent-ink);
@@ -1181,11 +1169,6 @@ view:target + .standalone-capture {
   --frame-shadow:
     0 1px 3px light-dark(#172b4040, #0008), 0 14px 30px -9px light-dark(#15334159, #000a);
 }
-#agent-work {
-  --wash-edge: light-dark(#649dba, #183a55);
-  --wash-mid: light-dark(#a2d0cd, #295b61);
-  --wash-light: light-dark(#e8efac, #68734f);
-}
 #agent-result {
   --wash-edge: light-dark(#c28784, #4c3443);
   --wash-mid: light-dark(#e4b892, #6a4944);
@@ -1271,7 +1254,7 @@ view:target + .standalone-capture {
   .agent-line {
     justify-self: stretch;
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0;
   }
 }
@@ -1289,7 +1272,7 @@ view:target + .standalone-capture {
 }
 @media (max-width: 650px) {
   .agent-line {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     row-gap: 2px;
   }
   .agent-link {

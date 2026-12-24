@@ -31,15 +31,8 @@ export const coreScenarios = [
   "table-update-cells",
   "table-schema-change",
   "table-large-total",
-  // Interfaces
-  "interface-meeting-brief",
-  "interface-table-intake",
-  "interface-update",
-  "interface-vendor-spend",
   // Work across apps
-  "meeting-notes-hub",
   "review-then-act",
-  "vendor-renewals",
   "overdue-to-table",
   "prep-tasks-then-revise",
   "todo-list-is-a-task",

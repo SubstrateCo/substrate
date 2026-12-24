@@ -691,5 +691,5 @@ test("0010 databases upgrade to the record platform without losing data or store
           "CREATE INDEX entities_organization_access_idx ON public.entities USING btree (organization_id, access_entity_id, entity_type)",
       },
     ]);
-  });
+  }, "0098_breezy_skreet");
 }, 60_000);

@@ -22,7 +22,6 @@ import type { ObjectStorage } from "../storage/types";
 import type { PostWake } from "../v1/external-assistants/wake/challenge";
 import { storageFileReader } from "../v1/files/agent-file-reader";
 import type { ImageCodec } from "../v1/files/images/codec";
-import { validateWorkspaceToolCall } from "../v1/mcp/validation";
 import { createEventSubscriptions } from "./event-subscriptions";
 import { externalFileStorage, storeExternalUpload } from "./files";
 
@@ -124,7 +123,6 @@ export function createExternalMcpService({
             serverUrl: apiURL,
             reader,
             files: { ...files, completed },
-            validateInput: validateWorkspaceToolCall,
             receiving: externalReceivingTools(assistant, { signalBaseUrl: apiURL }),
           },
         ),

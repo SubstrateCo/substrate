@@ -18,7 +18,6 @@ import type { ObjectStorage } from "../../storage/types";
 import { storageFileReader } from "../files/agent-file-reader";
 import { prepareAgentFileUpload } from "../files/agent-file-upload";
 import type { ImageCodec } from "../files/images/codec";
-import { validateWorkspaceToolCall } from "./validation";
 
 export type ApprovalPending = {
   success: false;
@@ -48,7 +47,6 @@ export function createMcpService({
     ): Promise<ServiceResult<unknown> | { pending: ApprovalPending }> {
       const result = await serviceResult(async () => {
         await admitTool(rateLimiter, scope.userId, call.tool, call.input);
-        validateWorkspaceToolCall(call.tool, call.input);
         const { organizationId, userId, installationId } = scope;
         const owner = { organizationId, userId, userAgentId: call.agentId, installationId };
         let content = reader;

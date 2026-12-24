@@ -4,74 +4,40 @@ import {
   type McpOutput,
   type ServerToolName,
 } from "@substrate/contracts/agent-tools/tools";
-import { createInterface } from "@substrate/contracts/interfaces/definition";
 
-import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError } from "../../../errors";
 import {
   entities,
   entityActivity,
   messagingMessages,
   messagingParticipants,
-  organizationApps,
 } from "../../../schema";
 import { executionFixture } from "../../../testing/agent-work/execution";
-import { unexpectedFileReader } from "../../../testing/agent-work/tool-execution";
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { executeExternalTool } from "../../external-assistants/execution/execution";
 import { externalAssistant } from "../../external-assistants/inbox/test-support";
-import { executeInterfaceCall } from "../../interfaces/calls";
-import { interfacesRepository } from "../../interfaces/repository";
 import { expect, test } from "bun:test";
 import { and, eq, inArray } from "drizzle-orm";
 
 const f = setupDatabase();
 const { fixture } = executionFixture(f);
-const transports = ["agent", "external", "interface"] as const;
+const transports = ["agent", "external"] as const;
 
 async function tools(transport: (typeof transports)[number] = "agent") {
   if (transport === "agent") return (await fixture()).call;
   await f.verifyEmails();
-  if (transport === "external") {
-    const assistant = await externalAssistant(f);
-    return async <K extends ServerToolName>(tool: K, input: WorkspaceApiRequest["input"]) =>
-      // SAFETY: the result is parsed with the output schema registered for tool K.
-      mcpTools[tool].output.parse(
-        (
-          await executeExternalTool(
-            f.db,
-            assistant.identity,
-            { name: tool, input },
-            { serverUrl: "https://api.example.test/" },
-          )
-        ).result,
-      ) as McpOutput<K>;
-  }
-  await f.db.insert(organizationApps).values({
-    organizationId: f.orgA,
-    appId: "interfaces",
-    enabled: true,
-  });
-  const board = await interfacesRepository(
-    new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice }),
-  ).create(
-    createInterface.parse({
-      requestId: crypto.randomUUID(),
-      name: "Replay",
-      definition: { spec: { root: "page", elements: { page: { type: "Separator" } } } },
-    }),
-  );
+  const assistant = await externalAssistant(f);
   return async <K extends ServerToolName>(tool: K, input: WorkspaceApiRequest["input"]) =>
     // SAFETY: the result is parsed with the output schema registered for tool K.
     mcpTools[tool].output.parse(
       (
-        await executeInterfaceCall(
+        await executeExternalTool(
           f.db,
-          { userId: "alice", organizationId: f.orgA },
-          { organizationId: f.orgA, interfaceId: board.entityId, version: 1, tool, input },
-          unexpectedFileReader,
+          assistant.identity,
+          { name: tool, input },
+          { serverUrl: "https://api.example.test/" },
         )
       ).result,
     ) as McpOutput<K>;

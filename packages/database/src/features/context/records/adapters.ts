@@ -5,7 +5,6 @@ import { extensionObjectKeys } from "../../../core/objects/extensions/definition
 import { calendarRecordAdapters } from "../../calendar/record-adapters";
 import { contactRecordAdapters } from "../../contacts/record-adapters";
 import { attachedFilesEdge, fileRecordAdapters } from "../../files/record-adapters";
-import { interfaceRecordAdapters } from "../../interfaces/record-adapters";
 import { messagingRecordAdapters } from "../../messaging/record-adapters";
 import {
   extensionReferencesEdge,
@@ -30,7 +29,6 @@ const recordAdapters = {
   ...contactRecordAdapters,
   ...calendarRecordAdapters,
   ...tableRecordAdapters,
-  ...interfaceRecordAdapters,
   ...fileRecordAdapters,
   ...messagingRecordAdapters,
 } as const satisfies RecordAdapters;

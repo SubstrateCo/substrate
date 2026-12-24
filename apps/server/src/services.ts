@@ -47,7 +47,6 @@ import { createLibraryService } from "./v1/files/library-service";
 import { createPictureService } from "./v1/files/pictures/service";
 import { createFileService } from "./v1/files/service";
 import { createIntegrationService } from "./v1/integrations/service";
-import { createInterfacesService } from "./v1/interfaces/service";
 import { createLinkMetadataService } from "./v1/links/service";
 import { createManagedConnectionService } from "./v1/mcp-connections/service";
 import { createManagedGatewayService } from "./v1/mcp-gateway/service";
@@ -122,7 +121,6 @@ export function createServices(deps: {
     billing: createBillingService({ db: deps.db, apiURL: deps.apiURL, stripe: deps.stripe }),
     presence: createPresenceService(deps),
     tables: createTablesService(deps),
-    interfaces: createInterfacesService(deps),
     recordSidebar: createRecordSidebarService(deps),
     linkMetadata: createLinkMetadataService({
       fetchTitles: deps.fetchLinkTitles,

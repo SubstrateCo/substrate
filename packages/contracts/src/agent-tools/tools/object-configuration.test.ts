@@ -10,9 +10,8 @@ const { canEdit, revision, catalogRevision, extensionSchemaVersion, ...taskConfi
   standardTaskConfiguration(scopeId);
 const nativeConfiguration = { ...taskConfiguration, expectedRevision: 0 };
 
-test("configuration tools exclude human-backed interfaces but remain available to agents and assistants", () => {
+test("configuration tools remain available to agents and assistants", () => {
   for (const name of ["read_object_configuration", "publish_object_configuration"] as const) {
-    expect(toolCallPolicy(name, "interface")).toBe("deny");
     expect(leaseTools("main", ["tasks"])).toContain(name);
     expect(externalServerTools(["tables"])).toContain(name);
     expect(toolCallPolicy(name, "agent")).toBe("allow");

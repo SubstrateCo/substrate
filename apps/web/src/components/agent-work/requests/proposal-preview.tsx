@@ -59,7 +59,6 @@ const deleteEffects = {
   file: "Permanently deletes these saved files. Copies attached elsewhere remain.",
   file_folder: "Permanently deletes these empty folders.",
   table: "Permanently deletes these tables and all their rows.",
-  interface: "Permanently deletes these interfaces and all their versions.",
 };
 
 type TaskChanges = Extract<

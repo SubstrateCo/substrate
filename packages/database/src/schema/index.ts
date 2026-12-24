@@ -59,5 +59,4 @@ export * from "../features/calendar/schema";
 export * from "../features/tables/schema";
 export * from "../features/objects/variants/schema";
 export * from "../features/agent-work/subscriptions/object-bindings.schema";
-export * from "../features/interfaces/schema";
 export * from "../features/mcp-connections/schema";

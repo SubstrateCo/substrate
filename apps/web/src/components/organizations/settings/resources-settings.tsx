@@ -294,14 +294,14 @@ function ManagedResources({ organizationId }: { organizationId: string }) {
       columns={resourceColumns}
       getRowId={(row) => row.entityId}
       getName={(row) => row.name}
-      description="Archive, restore or delete projects, tables, interfaces and channels."
+      description="Archive, restore or delete projects, tables and channels."
       singular="resource"
       plural="resources"
       unavailable="Organization admin access is required."
       icon={Blocks}
       tableName="Organization resources"
       emptyTitle="No resources"
-      emptyDescription="Projects, tables, interfaces and channels appear here."
+      emptyDescription="Projects, tables and channels appear here."
       filteredDescription="Try another search or clear your filters."
       renderActions={(row) =>
         managedResourceActions(row).map((action) => {

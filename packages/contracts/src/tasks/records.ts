@@ -2,6 +2,7 @@ import type { RecordTypes } from "../records/registry.ts";
 
 export const taskRecordTypes = {
   project: {
+    sidebar: true,
     extensions: true,
     label: "Project",
     plural: "Projects",
@@ -10,7 +11,6 @@ export const taskRecordTypes = {
     context: true,
     search: true,
     managed: true,
-    interfaceLink: true,
     archive: true,
     discuss: false,
     attach: false,
@@ -27,7 +27,6 @@ export const taskRecordTypes = {
     context: true,
     search: true,
     managed: false,
-    interfaceLink: true,
     archive: true,
     discuss: true,
     attach: true,

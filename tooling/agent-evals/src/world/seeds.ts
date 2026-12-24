@@ -14,7 +14,7 @@ import { account, calendars } from "@substrate/database/schema";
 import { day, type World } from "./world.ts";
 import { eq } from "drizzle-orm";
 
-export type OptionalApp = "calendar" | "tables" | "interfaces";
+export type OptionalApp = "calendar" | "tables";
 
 /** Turns optional apps on, next to the Tasks app of every world. */
 export const enable = (world: World, ...apps: OptionalApp[]) =>
@@ -408,39 +408,6 @@ export async function rowsBy(world: World, tableId: string, columnId: string) {
       return [text, row];
     }),
   );
-}
-
-/** Creates the Customer overview interface with a company count. */
-export async function seedCustomerInterface(world: World) {
-  const { result } = await world.owner.interfaces.create({
-    requestId: crypto.randomUUID(),
-    name: "Customer overview",
-    description: "Company count.",
-    definition: {
-      spec: {
-        root: "page",
-        state: { total: 0 },
-        elements: {
-          page: { type: "Stack", props: { gap: "lg" }, children: ["numbers"] },
-          numbers: { type: "Grid", props: { columns: 2 }, children: ["total"] },
-          total: {
-            type: "Metric",
-            props: {
-              label: "Companies",
-              value: { $state: "/total" },
-            },
-            children: [],
-          },
-        },
-      },
-      scripts: {
-        load: "const page = await substrate.list_companies({})\nreturn { total: page.items.length }",
-        actions: {},
-      },
-      network: { hosts: [] },
-    },
-  });
-  return result.entityId;
 }
 
 /** The amount of order `index` and whether it is in the West region. */

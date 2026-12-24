@@ -13,7 +13,6 @@ import * as updatesIPC from "@substrate/contracts/desktop/updates-ipc";
 import * as windowIPC from "@substrate/contracts/desktop/window-ipc";
 import * as cacheIPC from "@substrate/contracts/desktop/workspace-cache-ipc";
 import * as harnessIPC from "@substrate/contracts/harness/ipc";
-import * as interfacesIPC from "@substrate/contracts/interfaces/ipc";
 import {
   realtimeChannel,
   realtimeEventChannel,
@@ -151,14 +150,6 @@ if (isTrustedFrame()) {
     },
   };
   contextBridge.exposeInMainWorld("substrateHarness", api);
-  contextBridge.exposeInMainWorld(
-    "substrateInterfaces",
-    exposeBridge(
-      interfacesIPC.channel,
-      interfacesIPC.methods,
-      ipcRenderer.invoke.bind(ipcRenderer),
-    ),
-  );
   contextBridge.exposeInMainWorld("substrateAgentWork", {
     ...exposeBridge(
       agentWorkIPC.channel,

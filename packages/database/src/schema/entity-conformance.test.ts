@@ -114,7 +114,6 @@ const nonEntityOrgTables = {
   contact_urls: "join_or_child_attribute",
   discussion_agent_defaults: "join_or_child_attribute",
   interaction_participants: "join_or_child_attribute",
-  interface_versions: "join_or_child_attribute",
   table_columns: "join_or_child_attribute",
   table_row_actors: "join_or_child_attribute",
   table_row_references: "join_or_child_attribute",

@@ -24,7 +24,6 @@ import { createCacheRecovery } from "./cache/recovery.ts";
 import { openThreadedWorkspaceCache } from "./cache/threaded-store.ts";
 import { registerDictationBridge } from "./dictation/bridge.ts";
 import { HarnessCommandError } from "./harness/controller/harness-controller.ts";
-import { registerInterfacesBridge } from "./interfaces/bridge.ts";
 import { createNativeAttentionBadge } from "./notifications/attention/native-badge.ts";
 import { createAttentionSession } from "./notifications/attention/session.ts";
 import { flashNotification } from "./notifications/flash.ts";
@@ -455,7 +454,6 @@ function main() {
           return dispatchAttention(method, value);
         });
         registerWindowBridge(rendererURL, backend, () => mainWindow);
-        registerInterfacesBridge(rendererURL, () => mainWindow);
         const desktopSession = session.fromPartition(sessionPartition);
         // A meeting window in an older release could register the browser's caching worker.
         // Remove it before any renderer loads, without clearing cookies or other app storage.

@@ -75,14 +75,14 @@ test("fixed-window denials do not extend expiry and a new window restores the al
 test("idle token buckets expire and reconnecting an API does not reset a shared allowance", async () => {
   const { first, second, client, prefix } = await fixture();
   const policy: RatePolicy = {
-    name: "interface",
+    name: "tool",
     kind: "bucket",
     capacity: 3,
     refillPerSecond: 0.5,
   };
-  expect((await first.consume(policy, ["org", "user", "interface"], 3)).allowed).toBe(true);
+  expect((await first.consume(policy, ["org", "user", "tool"], 3)).allowed).toBe(true);
   first.close();
-  expect((await second.consume(policy, ["org", "user", "interface"])).allowed).toBe(false);
+  expect((await second.consume(policy, ["org", "user", "tool"])).allowed).toBe(false);
   const keys = await client.send("KEYS", [`${prefix}:*`]);
   if (!Array.isArray(keys)) throw new Error("Expected keys.");
   const ttl = Number(await client.send("PTTL", [String(keys[0])]));

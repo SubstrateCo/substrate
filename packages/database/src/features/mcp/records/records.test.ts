@@ -123,7 +123,7 @@ test("get_record reuses authorized container archive state without extra archive
   }
 });
 
-test.each(["file", "file_folder", "table", "interface"] as const)(
+test.each(["file", "file_folder", "table"] as const)(
   "a %s batch waits for approval and deletes every selected record",
   async (recordType) => {
     const fixture = await mcpFixture(f);
@@ -154,7 +154,7 @@ test.each(["file", "file_folder", "table", "interface"] as const)(
   },
 );
 
-test.each(["table", "interface"] as const)(
+test.each(["table"] as const)(
   "a %s deletion needs owner access, not edit access",
   async (recordType) => {
     const fixture = await mcpFixture(f);
@@ -374,7 +374,7 @@ test("generic verbs reject a record type they do not cover and name the types th
     ],
     [
       () => tools.share({ requestId, recordId: contact.entityId, actorId: f.bob, level: "view" }),
-      "share_record does not work for a contact. It works for project, table, interface, file, file_folder.",
+      "share_record does not work for a contact. It works for project, table, file, file_folder.",
     ],
   ] as const;
   for (const [call, message] of cases) {

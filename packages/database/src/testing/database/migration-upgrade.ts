@@ -18,6 +18,7 @@ export async function withMigrationUpgrade(
     sql: postgres.Sql,
     upgrade: (...pauses: UpgradePause[]) => Promise<void>,
   ) => Promise<void>,
+  through?: string,
 ) {
   const base = testDatabaseURL();
   const admin = postgres(base.href, { max: 1 });
@@ -62,7 +63,13 @@ export async function withMigrationUpgrade(
         await migrate(db, { migrationsFolder: await firstMigrations(index + 1) });
         await pause.run();
       }
-      await migrate(db, { migrationsFolder });
+      let targetFolder = migrationsFolder;
+      if (through) {
+        const index = journal.entries.findIndex(({ tag }) => tag === through);
+        if (index < 0) throw new Error(`Unknown migration ${through}.`);
+        targetFolder = await firstMigrations(index + 1);
+      }
+      await migrate(db, { migrationsFolder: targetFolder });
     });
   } finally {
     try {

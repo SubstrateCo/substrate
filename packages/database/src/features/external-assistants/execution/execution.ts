@@ -80,7 +80,6 @@ export interface ExternalToolOptions {
    * Checks of a server tool's input that need server capabilities. Runs after the app check, so
    * an assistant without the tool's app learns that first.
    */
-  validateInput?: (tool: ServerToolName, input: ExternalToolArguments) => void;
 }
 
 type DirectHandlers = {
@@ -260,7 +259,6 @@ async function runServerTool(
   const tool = name as ServerToolName;
   // Before any input check: an assistant without the app learns that first.
   await run.requireApps(toolApps(tool));
-  run.options.validateInput?.(tool, raw);
   const definition: ToolDefinition = mcpTools[tool];
   const input = parseAgentToolInput(tool, raw);
   if (tool === "read_object_configuration" || tool === "publish_object_configuration") {

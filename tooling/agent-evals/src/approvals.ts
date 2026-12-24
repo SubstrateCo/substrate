@@ -61,23 +61,13 @@ allow(
   "contact-correct-interaction contact-reclassify-interaction meeting-outcome",
   "update_interactions",
 );
+allow("table-number-formats table-from-file overdue-to-table", "create_table", "mutate_table_rows");
+allow("table-schema-change table-saved-view", "update_table");
 allow(
-  "table-number-formats table-from-file overdue-to-table meeting-notes-hub",
-  "create_table",
+  "table-update-cells table-fill-empty table-schema-change meetings-to-table hard-table-reconcile-current-state frontier-table-paginated-bulk",
   "mutate_table_rows",
 );
-allow("table-schema-change table-saved-view vendor-renewals", "update_table");
-allow(
-  "table-update-cells table-fill-empty table-schema-change meetings-to-table vendor-renewals hard-table-reconcile-current-state frontier-table-paginated-bulk",
-  "mutate_table_rows",
-);
-allow("vendor-page-revise", "create_interface");
 allow("file-log", "attach_file");
-allow(
-  "interface-calendar-and-table interface-task-board interface-table-intake interface-github-widget interface-vendor-spend interface-meeting-brief vendor-renewals meeting-notes-hub customer-page",
-  "create_interface",
-);
-allow("interface-update vendor-page-revise", "update_interface");
 allow("file-library-move-rename file-library-organize", "create_folder", "update_file_record");
 allow("file-library-organize", "link_records");
 allow("file-overwrite-report file-library-organize file-generated-delivery", "save_file");

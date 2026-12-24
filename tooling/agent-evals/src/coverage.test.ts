@@ -41,8 +41,6 @@ const coverage = {
   "file-overwrite-report": "upload_file",
   "file-log": "list_files read_file attach_file",
   "file-download-inspect": "download_file",
-  "interface-task-board": "create_interface",
-  "interface-update": "update_interface",
   "remember-preference": "remember",
   "forget-preference": "forget",
   "memory-applies": "search_memory",

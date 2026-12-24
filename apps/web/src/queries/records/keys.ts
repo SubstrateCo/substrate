@@ -33,8 +33,6 @@ export function recordListKey(
         "rows",
         ...(location ? [{ tableId: location }] : []),
       ];
-    case "interface":
-      return [...queryKeys.interfaces(organizationId), "list"];
     case "file":
     case "file_folder":
       return [...queryKeys.fileLibrary(organizationId), "list"];
@@ -74,8 +72,6 @@ function recordDetailKey(
       return [...queryKeys.tables(organizationId), "table", entityId];
     case "table_row":
       return [...queryKeys.tables(organizationId), "row", entityId];
-    case "interface":
-      return [...queryKeys.interfaces(organizationId), "interface", entityId];
     case "file":
     case "file_folder":
       return [...queryKeys.fileLibrary(organizationId), "record", entityId];

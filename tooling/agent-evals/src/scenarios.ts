@@ -36,7 +36,6 @@ import {
   tasksIn,
 } from "./scenarios/helpers.ts";
 import { integrationScenarios } from "./scenarios/integrations.ts";
-import { interfaceScenarios } from "./scenarios/interfaces.ts";
 import { marketplaceScenarios } from "./scenarios/marketplace.ts";
 import { memoryScenarios } from "./scenarios/memory.ts";
 import { messagingScenarios } from "./scenarios/messaging.ts";
@@ -1730,7 +1729,6 @@ export const scenarios: Scenario[] = [
   ...agentWorkScenarios,
   ...memoryScenarios,
   ...dynamicScenarios,
-  ...interfaceScenarios,
   ...fileScenarios,
   ...calendarScenarios,
   ...tableScenarios,

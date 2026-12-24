@@ -92,7 +92,6 @@ export interface Check {
 export const areas = [
   "calendar",
   "tables",
-  "interfaces",
   "contacts",
   "workflows",
   "records",

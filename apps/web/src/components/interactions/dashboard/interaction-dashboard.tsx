@@ -27,6 +27,7 @@ import {
   type InteractionRow,
   type InteractionSources,
 } from "../interaction-types";
+import { cartesianAxis, cartesianYScale, chartTheme, chartTooltipBase } from "./chart-theme";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
 import {
   AppTable,
@@ -38,12 +39,6 @@ import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
-import {
-  cartesianAxis,
-  cartesianYScale,
-  chartTheme,
-  chartTooltipBase,
-} from "@/components/interfaces/catalog/chart-tooltip";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";

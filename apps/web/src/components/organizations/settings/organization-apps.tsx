@@ -48,11 +48,6 @@ const catalogEntries: readonly [id: AppId, description: string, skill?: string][
     "substrate-tables",
   ],
   [
-    "interfaces",
-    "Let agents build dashboards, boards and small tools that run on each person's device with their own access.",
-    "substrate-interfaces",
-  ],
-  [
     "tasks",
     "Plan projects, assign tasks, and track work. Includes Projects and follow-up tasks.",
     "substrate-tasks",
@@ -69,8 +64,6 @@ const catalog = catalogEntries.map(([id, description, skill]) => {
 });
 
 const disableCopy: Record<OptionalAppId, string> = {
-  interfaces:
-    "Interfaces will be unavailable to everyone in this organization, and agents cannot build them. Their definitions and the records they show are preserved. Enable Interfaces again to restore access.",
   tables:
     "Tables and their rows will be unavailable to everyone in this organization. Existing data is preserved. Enable Tables again to restore access.",
   tasks:

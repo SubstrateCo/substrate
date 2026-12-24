@@ -69,7 +69,7 @@ export function RecordSidebarGroups({
   search = "",
 }: {
   dialog: ReturnType<typeof useRecordGroupDialog>;
-  entityType: "table" | "interface" | "project";
+  entityType: RecordSidebarType;
   items: SidebarItem[];
   selectedId?: string;
   onSelect?: (id: string) => void;
@@ -545,3 +545,4 @@ function moveBetweenRows(event: KeyboardEvent<HTMLDivElement>) {
   event.preventDefault();
   rows[index].focus();
 }
+import type { RecordSidebarType } from "@substrate/contracts/record-sidebar";

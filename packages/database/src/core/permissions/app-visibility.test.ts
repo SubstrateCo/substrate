@@ -46,7 +46,6 @@ const appStates = (shift: number): Record<OptionalAppId, AppState> => ({
   tasks: stateAt(shift),
   calendar: stateAt(shift + 2),
   tables: stateAt(shift + 3),
-  interfaces: stateAt(shift + 4),
 });
 
 test("every entity type follows its apps: enabled, disabled, or without a row, per organization", async () => {
@@ -137,7 +136,6 @@ test("a disabled app hides a record alike from reads, access levels, readers, li
   ] as const) {
     await setApps(f.orgA, {
       calendar: "missing",
-      interfaces: "missing",
       ...apps,
     });
     const shown = (app: "tasks" | "tables" | null) => app === null || apps[app] === "enabled";

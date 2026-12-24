@@ -3,7 +3,7 @@ import { z } from "zod";
 
 const scope = {
   organizationId,
-  entityType: z.enum(["table", "interface", "project"]),
+  entityType: z.enum(sidebarRecordTypes),
 };
 const name = z.string().trim().min(1).max(80);
 export const recordSidebarRequest = z.object(scope);
@@ -24,3 +24,4 @@ export const recordSidebarMutation = z.discriminatedUnion("action", [
     afterEntityId: z.uuid().nullable(),
   }),
 ]);
+import { sidebarRecordTypes } from "../records/registry";

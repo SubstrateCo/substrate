@@ -9,7 +9,6 @@ import { contactTools } from "./contacts.ts";
 import { contextTools } from "./context.ts";
 import { fileLibraryTools } from "./file-library.ts";
 import { fileTools } from "./files.ts";
-import { interfaceTools } from "./interfaces.ts";
 import { localTools } from "./local.ts";
 import { messagingTools } from "./messaging.ts";
 import { objectConfigurationTools } from "./object-configuration.ts";
@@ -30,7 +29,6 @@ const serverTools = {
   ...objectConfigurationTools,
   ...required(taskTools, ["tasks"]),
   ...required(tableTools, ["tables"]),
-  ...required(interfaceTools, ["interfaces"]),
   ...required(calendarTools, ["calendar"]),
   ...messagingTools,
   ...fileTools,
@@ -122,21 +120,18 @@ const externalUnavailable: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * One execution policy for every transport. Interfaces deny calls that agents must propose.
+ * One execution policy for every transport.
  * External assistants have an agent's access: a call that needs approval waits for the owner as an
  * external request. An inbox item identifies the work, not the assistant's permissions.
  */
 export function toolCallPolicy(
   name: McpToolName,
-  caller: "agent" | "interface" | "external",
+  caller: "agent" | "external",
 ): "allow" | "approval" | "deny" {
   const tool: ToolDefinition & { scope: ToolScope } = mcpTools[name];
   if (caller === "external" && (tool.scope !== "server" || externalUnavailable.has(name)))
     return "deny";
-  if (caller === "interface" && (tool.scope !== "server" || tool.agentOnly || tool.ownWork))
-    return "deny";
-  if (!tool.ownWork && tool.approval === "owner")
-    return caller === "interface" ? "deny" : "approval";
+  if (!tool.ownWork && tool.approval === "owner") return "approval";
   return "allow";
 }
 

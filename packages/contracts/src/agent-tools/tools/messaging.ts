@@ -88,7 +88,6 @@ const replyResult = z.object({
 
 export const messagingTools = {
   create_channel: {
-    agentOnly: true,
     title: "Create channel",
     description:
       "Create an empty channel on request. First search type conversation, match name. Your owner owns and joins it. Public by default; private restricts reading to members. Add named workspace humans via memberActorIds from list_assignees. Mention @[channel:<conversationId>]. Only if asked, post with reply, to.conversationId and topLevel.",
@@ -307,7 +306,6 @@ export const messagingTools = {
     }),
   },
   move_messages: {
-    agentOnly: true,
     targets: [
       { field: "messageIds[]", access: "message" },
       { field: "threadId", access: "message" },
@@ -352,7 +350,6 @@ export const messagingTools = {
     }),
   },
   settle_thread: {
-    agentOnly: true,
     targets: [{ field: "messageId", access: "message" }],
     title: "Settle thread",
     description:
@@ -380,7 +377,6 @@ export const messagingTools = {
       { field: "attachments[].recordId", access: "view", type: [...attachmentTypes, "file"] },
       { field: "to.recordId", access: "view", type: discussionTypes },
     ],
-    agentOnly: true,
     publishes: [
       {
         kind: "message",
@@ -447,7 +443,6 @@ export const messagingTools = {
     output: replyResult,
   },
   edit_message: {
-    agentOnly: true,
     targets: [{ field: "messageId", access: "message" }],
     title: "Edit your message",
     description:

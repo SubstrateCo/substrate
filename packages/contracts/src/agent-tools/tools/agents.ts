@@ -15,7 +15,6 @@ export const agentTools = {
     title: "List agents",
     description:
       "Find your owner's agents in this workspace, including yourself and disabled agents. Filter by partial name or agentId. Set includeInstructions only to inspect responsibilities or revise instructions. Keep instructions private.",
-    agentOnly: true,
     readOnly: true,
     input: z.strictObject({
       query: z.string().trim().max(200).optional(),
@@ -28,7 +27,6 @@ export const agentTools = {
     title: "Create agent",
     description:
       "Propose a persistent agent for your owner, with your home desktop and runtime and its default model. Give it a name and standing instructions. Wait for owner approval; creation does not start work.",
-    agentOnly: true,
     approval: "owner",
     readOnly: false,
     idempotent: true,
@@ -39,7 +37,6 @@ export const agentTools = {
     title: "Update agent",
     description:
       "Apply authorized changes to your own or another of your owner's agents by id from list_agents (not actorId). Only supplied fields change. Instructions replace the full text: read first and preserve unrelated rules.",
-    agentOnly: true,
     readOnly: false,
     idempotent: true,
     destructive: true,

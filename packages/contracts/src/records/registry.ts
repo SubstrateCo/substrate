@@ -3,7 +3,6 @@ import type { OptionalAppId } from "../apps/index.ts";
 import { calendarRecordTypes } from "../calendar/records.ts";
 import { contactRecordTypes } from "../contacts/records.ts";
 import { fileRecordTypes } from "../files/records.ts";
-import { interfaceRecordTypes } from "../interfaces/records.ts";
 import { messagingRecordTypes } from "../messaging/records.ts";
 import { tableRecordTypes } from "../tables/records.ts";
 import { taskRecordTypes } from "../tasks/records.ts";
@@ -20,7 +19,6 @@ export const entityTypes = [
   "calendar_event",
   "table",
   "table_row",
-  "interface",
   "file",
   "file_folder",
   "channel",
@@ -53,8 +51,6 @@ export type RecordType = {
   search: boolean;
   /** Admins archive, restore or delete these roots in the organization's resource settings. */
   managed: boolean;
-  /** Interfaces can show a link that opens a record of this type. */
-  interfaceLink: boolean;
   /** People archive and restore these records. An archived record takes no edits or new links. */
   archive: boolean;
   /**
@@ -68,6 +64,8 @@ export type RecordType = {
   share: boolean;
   /** People and agents delete the record for good. An agent's deletion waits for its owner. */
   delete: boolean;
+  /** Containers people organize into personal sidebar groups. */
+  sidebar?: true;
   /** Native records that support organization-defined extension fields. */
   extensions?: true;
   /** Records that support organization-defined variants and lifecycles. */
@@ -93,7 +91,6 @@ const coreRecordTypes = {
     context: false,
     search: false,
     managed: false,
-    interfaceLink: false,
     archive: false,
     discuss: false,
     attach: false,
@@ -121,7 +118,6 @@ export const recordTypes = {
   table_row: tableRecordTypes.table_row,
   calendar_event: calendarRecordTypes.calendar_event,
   calendar: calendarRecordTypes.calendar,
-  interface: interfaceRecordTypes.interface,
   file: fileRecordTypes.file,
   file_folder: fileRecordTypes.file_folder,
   actor: coreRecordTypes.actor,
@@ -133,12 +129,12 @@ type RecordFlag =
   | "context"
   | "search"
   | "managed"
-  | "interfaceLink"
   | "archive"
   | "discuss"
   | "attach"
   | "share"
   | "delete"
+  | "sidebar"
   | "extensions"
   | "variants";
 
@@ -173,6 +169,9 @@ export const discussionAgentContainerTypes = ["project"] as const satisfies read
 /** Record types that take file attachments. */
 export const attachmentTypes = recordTypesWith("attach", true);
 export type AttachmentType = (typeof attachmentTypes)[number];
+
+export const sidebarRecordTypes = recordTypesWith("sidebar", true);
+export type SidebarRecordType = (typeof sidebarRecordTypes)[number];
 
 export const variantObjectKeys = recordTypesWith("variants", true);
 export type VariantObjectKey = (typeof variantObjectKeys)[number];

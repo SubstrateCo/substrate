@@ -52,7 +52,6 @@ export const queryKeys = {
       ...(entityType ? [entityType] : []),
     ] as const,
   tables: workspaceKey("tables"),
-  interfaces: workspaceKey("interfaces"),
   featureFlags: (organizationId: string, userId?: string) =>
     [
       ...queryKeys.organization(organizationId),

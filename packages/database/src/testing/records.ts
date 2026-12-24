@@ -1,6 +1,5 @@
 import type { OptionalAppId } from "@substrate/contracts/apps";
 import { createFolder, saveFile } from "@substrate/contracts/files/library";
-import { createInterface } from "@substrate/contracts/interfaces/definition";
 import type { EntityType, recordTypes } from "@substrate/contracts/records";
 import { createTable, mutateRows } from "@substrate/contracts/tables/input";
 
@@ -14,7 +13,6 @@ import { companiesRepository } from "../features/contacts/companies";
 import { contactApplicationRepository } from "../features/contacts/repository";
 import { contextContactInteractionRepository } from "../features/context/interactions/contact-interactions";
 import { libraryRepository } from "../features/files/library/library";
-import { interfacesRepository } from "../features/interfaces/repository";
 import { createMessagingService } from "../features/messaging/service";
 import { projectRepository } from "../features/projects/repository";
 import { tablesRepository } from "../features/tables/repository";
@@ -199,23 +197,6 @@ export const recordFixtures: Record<CreatedType, (ctx: RepositoryContext) => Pro
         .from(calendarEvents)
         .where(eq(calendarEvents.calendarEntityId, entityId));
       return { entityId: row!.entityId, title: "Standup", contentQuery: "blockers" };
-    },
-    interface: async (ctx) => {
-      await enable(ctx, "interfaces");
-      const row = await interfacesRepository(ctx).create(
-        createInterface.parse({
-          requestId: crypto.randomUUID(),
-          name: "Pipeline board",
-          description: "Executive forecast overview.",
-          definition: {
-            spec: {
-              root: "heading",
-              elements: { heading: { type: "Heading", props: { text: "Pipeline" } } },
-            },
-          },
-        }),
-      );
-      return { entityId: row.entityId, title: "Pipeline board", contentQuery: "forecast" };
     },
   };
 

@@ -38,7 +38,7 @@ for (const [catalog, toolsFor] of [
   ["native", (apps: readonly AppId[]) => leaseTools("main", apps)],
   ["external", externalServerTools],
 ] as const) {
-  for (const apps of [[], ["calendar", "interfaces"]] as const) {
+  for (const apps of [[], ["calendar"]] as const) {
     test(`${catalog} catalogs omit configuration tools without a variant app (${apps.join(",")})`, () => {
       const tools = toolsFor(apps);
       expect(tools).not.toContain("read_object_configuration");

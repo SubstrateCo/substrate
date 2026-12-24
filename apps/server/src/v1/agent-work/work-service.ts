@@ -18,7 +18,6 @@ import { ServiceError, serviceResult } from "../../shared/service-result";
 import type { ObjectStorage } from "../../storage/types";
 import { storageFileReader } from "../files/agent-file-reader";
 import type { ImageCodec } from "../files/images/codec";
-import { validateWorkspaceToolCall } from "../mcp/validation";
 import type { z } from "zod";
 
 type Repository = WorkspaceScope["repositories"]["agentWork"];
@@ -76,7 +75,6 @@ export function createWorkService({
         await admitTool(rateLimiter, userId, action.tool, action.input);
         if (action.tool === "upload_file")
           throw new ServiceError("INVALID_INPUT", "Upload the file privately before sharing it.");
-        validateWorkspaceToolCall(action.tool, action.input);
         const owner = { userId, organizationId };
         const result = await publish(
           await executeOwnerInstruction(
