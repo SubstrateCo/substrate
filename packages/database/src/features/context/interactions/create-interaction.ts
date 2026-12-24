@@ -1,12 +1,12 @@
 import type { InteractionKind } from "@substrate/contracts/context/interactions";
 
-import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
 import {
   requireParticipants,
   writeParticipants,
   type ParticipantInput,
 } from "../../../core/contacts/interactions/participants";
 import { interactionTitle } from "../../../core/contacts/interactions/title";
+import { workspaceContacts } from "../../../core/contacts/workspace";
 import { recordCreatedFrom } from "../../../core/links/repository";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { ValidationError } from "../../../errors";
@@ -36,6 +36,7 @@ export type NewInteraction = {
  * participant's history. Callers check origin-specific rules, such as message access.
  */
 export async function createInteraction(ctx: RepositoryContext, input: NewInteraction) {
+  const { contactInteractions } = workspaceContacts(ctx.scope.organizationId);
   const summary = input.summary.trim();
   if (!summary) throw new ValidationError("Write a summary.");
   if (input.endedAt && input.endedAt < input.occurredAt)

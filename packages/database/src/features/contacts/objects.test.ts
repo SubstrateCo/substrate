@@ -1,8 +1,8 @@
 import { companyFields } from "@substrate/contracts/contacts/input";
 
-import { companies } from "../../core/contacts/companies.schema";
 import { companyObject, contactObject } from "../../core/contacts/objects";
 import { companyHeader, companyHeaderOn } from "../../core/contacts/record";
+import { workspaceContacts } from "../../core/contacts/workspace";
 import { compileObjectQuery, normalizeObjectPatch, prepareObjectPatch } from "../../core/objects";
 import { organizationApps } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
@@ -10,6 +10,7 @@ import { expect, test } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
+const { companies } = workspaceContacts(f.orgA);
 
 test("company native projections stay identical in list, detail, writes and affiliations", async () => {
   const a = f.forActor(f.alice);
@@ -70,7 +71,7 @@ test("company write partitions do not rewrite domain columns for a name-only edi
   const company = await a.companies.createCompany({ name: "Customer", summary: "Original" });
   const tuple = () =>
     f.db.execute(
-      sql`SELECT xmin::text, ctid::text FROM companies WHERE entity_id = ${company.entityId}`,
+      sql`SELECT xmin::text, ctid::text FROM ${companies} WHERE entity_id = ${company.entityId}`,
     );
   const before = await tuple();
   const renamed = await a.companies.updateCompany(company.entityId, {
@@ -110,7 +111,7 @@ test("company definition binds normalization, projection and filtering to native
   const selected = await f.db
     .select(query.selection)
     .from(companies)
-    .innerJoin(companyHeader, companyHeaderOn)
+    .innerJoin(companyHeader, companyHeaderOn(companies))
     .where(and(eq(companies.organizationId, f.orgA), query.where));
   expect(selected).toEqual([{ name: "Customer", domain: "example.com" }]);
 });

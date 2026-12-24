@@ -1,6 +1,6 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { companies, contactAffiliations } from "../../core/contacts/companies.schema";
+import { workspaceContacts } from "../../core/contacts/workspace";
 import { ActorRepositories } from "../../repositories";
 import { actors } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
@@ -11,6 +11,7 @@ import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
+const { companies, contactAffiliations } = workspaceContacts(f.orgA);
 // Tests compare the whole history before and after a write, so both reads use one order.
 const activityRows = () => f.db.select().from(entityActivity).orderBy(entityActivity.id);
 

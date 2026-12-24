@@ -1,7 +1,7 @@
+import { workspaceContacts } from "../../../core/contacts/workspace";
 import { AccessDeniedError, ConflictError } from "../../../errors";
 import {
   member,
-  contactInteractions,
   agentWorkItems,
   messageEntityReferences,
   messagingMessages,
@@ -169,7 +169,7 @@ test("MCP message associations link only the chosen record without publishing or
     { entityId: account.record.entityId, purpose: "association" },
   ]);
   expect(await f.db.select().from(agentWorkItems)).toEqual(wakes);
-  expect(await f.db.select().from(contactInteractions)).toEqual([]);
+  expect(await f.db.select().from(workspaceContacts(f.orgA).contactInteractions)).toEqual([]);
   const thread = await call("read_thread", { messageId: reply.id });
   expect(thread.replies.items.find((item) => item.id === reply.id)?.records).toEqual([
     { type: "company", id: account.record.entityId, title: "Customer", kind: "attachment" },

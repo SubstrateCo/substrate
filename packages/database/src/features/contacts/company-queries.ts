@@ -1,6 +1,6 @@
-import { companies } from "../../core/contacts/companies.schema";
 import { companyProjections } from "../../core/contacts/objects";
 import { companyHeader, companyHeaderOn, type CompanyRow } from "../../core/contacts/record";
+import { workspaceContacts } from "../../core/contacts/workspace";
 import type { AuthorizedAccess, RepositoryContext } from "../../core/repository-context";
 import { entityCursor } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
@@ -13,6 +13,7 @@ export function companyPageWhere(
   conditions: (SQL | undefined)[] = [],
 ) {
   const after = entityCursor(afterEntityId);
+  const { companies } = workspaceContacts(ctx.scope.organizationId);
   return and(
     eq(companies.organizationId, ctx.scope.organizationId),
     ctx.readable(companies.entityId, "view", "company"),
@@ -26,10 +27,11 @@ export async function readAuthorizedCompany(
   ctx: RepositoryContext,
   access: AuthorizedAccess<"view">,
 ): Promise<CompanyRow> {
+  const { companies } = workspaceContacts(ctx.scope.organizationId);
   const [row] = await ctx.db
     .select(companyProjections(ctx.scope.organizationId).full)
     .from(companies)
-    .innerJoin(companyHeader, companyHeaderOn)
+    .innerJoin(companyHeader, companyHeaderOn(companies))
     .where(
       and(
         eq(companies.organizationId, ctx.scope.organizationId),

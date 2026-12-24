@@ -3,13 +3,13 @@ import type { InteractionParticipantRole } from "@substrate/contracts/context/in
 
 import { matchPeopleByEmail, type EmailContactMatch } from "../../../core/contacts/email";
 import { normalizedIdentifier } from "../../../core/contacts/inputs";
-import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
 import {
   participantIds,
   requireParticipants,
   writeParticipants,
   type ParticipantInput,
 } from "../../../core/contacts/interactions/participants";
+import { workspaceContacts } from "../../../core/contacts/workspace";
 import { commit, type Committed } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { createdFromLink, recordCreatedFrom } from "../../../core/links/repository";
@@ -274,6 +274,7 @@ function meetingSourceKey(event: { icalUid: string | null; startsAt: Date }) {
  */
 async function recordMeeting(ctx: RepositoryContext, event: EventRow, people: ParticipantInput[]) {
   const { organizationId, actorEntityId } = ctx.scope;
+  const { contactInteractions } = workspaceContacts(organizationId);
   const sourceKey = meetingSourceKey(event);
   const [existing] = await ctx.db
     .select({ entityId: contactInteractions.entityId, occurredAt: contactInteractions.occurredAt })
