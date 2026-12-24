@@ -251,7 +251,8 @@ const incompatibleFields = sql`EXISTS (
     WHEN 'company' THEN 'companies' WHEN 'contact_interaction' THEN 'contact_interactions' END
   LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
     AND a.attname = 'f_' || replace(f.field_id::text, '-', '') AND NOT a.attisdropped
-  WHERE f.definition->>'type' IS DISTINCT FROM 'record' AND (
+  WHERE f.definition->>'type' IS DISTINCT FROM 'record'
+    AND f.definition->>'type' IS DISTINCT FROM 'lookup' AND (
     a.attnum IS NULL OR a.attnotnull OR a.atthasdef OR a.atttypmod <> -1 OR
     a.atttypid IS DISTINCT FROM CASE f.definition->>'type'
       WHEN 'text' THEN 'text'::regtype WHEN 'url' THEN 'text'::regtype
