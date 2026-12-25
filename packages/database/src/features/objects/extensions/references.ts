@@ -21,7 +21,7 @@ import {
 import { isWorkspaceObject } from "../../../core/objects/storage/migrations/plan";
 import { entityAppsEnabled } from "../../../core/permissions/app-visibility";
 import { readableJoinedEntity } from "../../../core/permissions/visibility";
-import type { RepositoryContext } from "../../../core/repository-context";
+import type { AuthorizedAccess, RepositoryContext } from "../../../core/repository-context";
 import {
   AccessDeniedError,
   AppDisabledError,
@@ -124,11 +124,8 @@ export async function storedExtensionReferences(
       ),
     )
     .orderBy(asc(objectExtensionReferences.position));
-  const values: RowValues = {};
-  for (const row of rows) {
-    const cell = values[row.fieldId];
-    values[row.fieldId] = [...(Array.isArray(cell) ? cell : []), row.entityId];
-  }
+  const values: Record<string, string[]> = {};
+  for (const row of rows) (values[row.fieldId] ??= []).push(row.entityId);
   return values;
 }
 
@@ -163,7 +160,7 @@ function submittedTargets(schema: ExtensionSchema, before: RowValues, set: RowVa
 async function requireTargets(
   ctx: RepositoryContext,
   targets: Target[],
-  scopes?: Map<string, string>,
+  previous?: ReadonlyMap<string, AuthorizedAccess<"view">>,
 ) {
   const people = new Set<string>();
   const records = targets.filter(({ id, definition }) => {
@@ -190,11 +187,11 @@ async function requireTargets(
         !definition.types.some((type) => type === access.entity.entityType)
       )
         throw new ValidationError("A referenced record has the wrong type.");
-      if (scopes && scopes.get(id) !== access.entity.accessEntityId)
+      if (previous && previous.get(id)?.entity.accessEntityId !== access.entity.accessEntityId)
         throw new ConflictError("A referenced record moved. Reload the record and try again.");
       if (added) requireOpenAccess(access);
     }
-    return new Map(accesses.map(({ entity }) => [entity.entityId, entity.accessEntityId]));
+    return byId;
   }
 }
 
@@ -225,7 +222,7 @@ export async function prepareReferenceWrite(
       for (const id of nextIds)
         if (!previousIds.has(id)) targets.push({ id, definition, added: true });
   }
-  const scopes = await requireTargets(ctx, targets);
+  const previousAccess = await requireTargets(ctx, targets);
   // Visibility can expand without a record version change. Compare only after authorizing
   // submitted and removed targets so a guessed hidden ID cannot be confirmed.
   for (const [fieldId, expected] of Object.entries(expectedValues ?? {})) {
@@ -280,6 +277,6 @@ export async function prepareReferenceWrite(
       await ctx.db.insert(objectExtensionReferences).values(rows);
     },
     // A replacement may have waited for another writer. Recheck even on clear or reorder.
-    recheck: () => requireTargets(ctx, targets, scopes),
+    recheck: () => requireTargets(ctx, targets, previousAccess),
   };
 }

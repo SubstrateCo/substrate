@@ -20,8 +20,9 @@ import { entityCursor, pageSize, type RepositoryContext } from "../../../core/re
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
 import { nativeTaskSelection } from "../../tasks/configuration";
-import { hintExtensionChanges, prepareVariant } from "../variants/records";
+import { prepareVariant } from "../variants/records";
 import { claimExtensionSchema, readExtensionSchema } from "./catalog";
+import { extensionAudit, hintExtensionChanges } from "./changes";
 import { resolveLookupValues } from "./lookups";
 import { inScopeExtensionReference } from "./record-adapters";
 import {
@@ -318,18 +319,11 @@ export function patchObjectExtensions(
       await tx.touch(input.entityId, []);
       const source = await checkSource();
       await links?.recheck();
-      hintExtensionChanges(tx, schema, source, before, values, changedFields);
+      const changes = extensionAudit(before, values, changedFields);
+      hintExtensionChanges(tx, schema, source, changes);
       await recordActivity(
         tx,
-        {
-          entityId: input.entityId,
-          action: "updated",
-          variantChange,
-          changes: {
-            before: Object.fromEntries(changedFields.map((id) => [id, before[id] ?? null])),
-            after: Object.fromEntries(changedFields.map((id) => [id, values[id] ?? null])),
-          },
-        },
+        { entityId: input.entityId, action: "updated", variantChange, changes },
         access,
       );
     } else {

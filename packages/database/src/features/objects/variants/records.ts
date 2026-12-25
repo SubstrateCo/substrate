@@ -5,21 +5,17 @@ import type {
   VariantSelection,
   VariantWrite,
 } from "@substrate/contracts/objects/variants";
-import { recordHint } from "@substrate/contracts/realtime";
 
 import type { VariantChange } from "../../../core/objects/events";
-import {
-  extensionDefinition,
-  extensionPatch,
-  type ExtensionSchema,
-} from "../../../core/objects/extensions/definition";
+import { extensionDefinition, extensionPatch } from "../../../core/objects/extensions/definition";
 import { availableStateIds, planVariant } from "../../../core/objects/variants/rules";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
 import { claimExtensionSchema, loadExtensionSchemas } from "../extensions/catalog";
+import { extensionAudit, hintExtensionChanges } from "../extensions/changes";
 import { storedExtensionReferences, prepareReferenceWrite } from "../extensions/references";
-import { editableRelation, referencePatch } from "../extensions/relation-fields";
+import { referencePatch } from "../extensions/relation-fields";
 import { scopedExtensionSchema } from "../extensions/scope";
 import {
   requireExtensionSource,
@@ -34,39 +30,6 @@ import {
 } from "./catalog";
 import { objectVariantCatalogs, objectVariantRecords } from "./schema";
 import { and, eq, sql } from "drizzle-orm";
-
-/** Only name an endpoint to its own readers. The write already checked both sets of targets. */
-export function hintExtensionChanges(
-  ctx: RepositoryContext,
-  schema: ExtensionSchema,
-  source: Awaited<ReturnType<typeof requireExtensionSource>>,
-  before: RowValues,
-  after: RowValues,
-  changedFields: string[],
-) {
-  const org = ctx.scope.organizationId;
-  const { entityId } = source;
-  ctx.effects.hint(recordHint(org, source, ["detail"]));
-  const changed = new Set(changedFields);
-  const hinted = new Set([entityId]);
-  for (const { definition } of schema.fields) {
-    if (!changed.has(definition.id)) continue;
-    const field = editableRelation(definition);
-    if (!field) continue;
-    ctx.effects.hint(recordHint(org, { entityId, entityType: schema.objectKey }, ["related"]));
-    if (field.type !== "record") continue;
-    for (const ids of [before[field.id], after[field.id]]) {
-      if (!Array.isArray(ids)) continue;
-      for (const id of ids) {
-        if (hinted.has(id)) continue;
-        hinted.add(id);
-        ctx.effects.hint(
-          recordHint(org, { entityId: id, entityType: field.targetObjectKey }, ["related"]),
-        );
-      }
-    }
-  }
-}
 
 export interface PreparedVariant {
   category?: string;
@@ -213,10 +176,7 @@ export async function prepareVariant(
     );
   }
   const extensionChanges = final?.changedFields.length
-    ? {
-        before: Object.fromEntries(final.changedFields.map((id) => [id, before[id] ?? null])),
-        after: Object.fromEntries(final.changedFields.map((id) => [id, final.values[id] ?? null])),
-      }
+    ? extensionAudit(before, final.values, final.changedFields)
     : undefined;
   const after = planned.selection;
   const change: VariantChange | undefined =
@@ -319,7 +279,7 @@ export async function prepareVariant(
       await ctx.touch(entityId, []);
       const source = await requireExtensionSource(ctx, schema, entityId, scope.scopeId);
       await links?.recheck();
-      hintExtensionChanges(ctx, schema, source, before, final.values, final.changedFields);
+      hintExtensionChanges(ctx, schema, source, extensionChanges);
       await recordActivity(
         ctx,
         { entityId, action: "updated", changes: extensionChanges },
