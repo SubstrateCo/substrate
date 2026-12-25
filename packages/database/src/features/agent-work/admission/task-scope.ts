@@ -19,9 +19,9 @@ import { Effect } from "effect";
 
 export const hasTaskWork = sql<boolean>`entity_activity.entity_type = 'task' and exists (
   select 1 from ${agentSessions} s where s.organization_id=entity_activity.organization_id and s.kind='task'
-  and (s.key='task:' || entity_activity.entity_id or exists (
+  and (s.task_entity_id=entity_activity.entity_id or exists (
     select 1 from ${entityLinks} l where l.organization_id=s.organization_id and l.relation_type='blocks'
-    and l.source_entity_id=entity_activity.entity_id and s.key='task:' || l.target_entity_id
+    and l.source_entity_id=entity_activity.entity_id and s.task_entity_id=l.target_entity_id
   ))
 )`;
 
@@ -56,7 +56,7 @@ const taskWorkChangedEffect = Effect.fn("taskWorkChangedEffect")(function* (
         tasks,
         and(
           eq(tasks.organizationId, agentSessions.organizationId),
-          sql`${agentSessions.key} = 'task:' || ${tasks.entityId}`,
+          eq(agentSessions.taskEntityId, tasks.entityId),
         ),
       )
       .innerJoin(entities, eq(entities.entityId, tasks.entityId))
@@ -156,7 +156,7 @@ export function currentTaskScope(sessionId: SQLWrapper) {
       select 1 from ${entities} h
       join ${userAgents} task_agent on task_agent.id = s.user_agent_id
       join ${entities} hc on hc.organization_id = h.organization_id and hc.entity_id = h.access_entity_id
-      where h.organization_id = s.organization_id and h.entity_id = split_part(s.key, ':', 2)::uuid
+      where h.organization_id = s.organization_id and h.entity_id = s.task_entity_id
         and h.responsible_actor_entity_id = s.agent_actor_entity_id
         and h.archived_at is null and hc.archived_at is null and h.entity_type = 'task'
         and public.workspace_task_status(h.organization_id, h.entity_id) not in ('completed','canceled')

@@ -86,7 +86,7 @@ export const reviewCheckpoint = Effect.fn("reviewCheckpoint")(function* (
           lte(messagingMessages.createdAt, through),
           sql`exists (select 1 from ${agentWorkItems} i
           where i.turn_id=${agentTurns.id} and i.source='subscription_event'
-            and ${inArray(sql`i.source_ref->>'subscriptionId'`, [...subscriptionIds])})`,
+            and ${inArray(sql`i.subscription_id`, [...subscriptionIds])})`,
         ),
       )
       .orderBy(asc(messagingMessages.createdAt), asc(messagingMessages.id))

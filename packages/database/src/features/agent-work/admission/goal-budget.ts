@@ -7,7 +7,6 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import { ConflictError, ValidationError } from "../../../errors";
 import type { ItemRow } from "../queue/items";
 import { agentSessions } from "../queue/sessions.schema";
-import { sourceRefSql } from "../queue/source-ref-sql";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentRequests } from "../requests/requests.schema";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
@@ -59,7 +58,7 @@ export function exhausted(sessionId: SQLWrapper, itemGoal?: SQLWrapper) {
   const goal = itemGoal
     ? sql`coalesce(${itemGoal}, case when ${agentWorkItems.source}='self_wake'
     then (select coalesce(parent.goal_turn_id, parent.id) from ${agentTurns} parent
-      where parent.session_id=${sessionId} and parent.id=${sourceRefSql.setInTurnIdUuid}) end)`
+      where parent.session_id=${sessionId} and parent.id=${agentWorkItems.parentTurnId}) end)`
     : currentGoal(sessionId);
   return sql<boolean>`exists (select 1 from ${agentTurns} budget
     join ${userAgents} policy on policy.id=budget.user_agent_id where budget.id=${goal}

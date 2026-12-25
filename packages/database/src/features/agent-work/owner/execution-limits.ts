@@ -25,7 +25,7 @@ export async function refreshLimitWarnings(db: DatabaseExecutor, agentId: string
       destinationConversationId: agentSubscriptions.destinationConversationId,
     })
     .from(agentWorkItems)
-    .innerJoin(agentSubscriptions, eq(agentSubscriptions.id, sourceRefSql.subscriptionIdUuid))
+    .innerJoin(agentSubscriptions, eq(agentSubscriptions.id, agentWorkItems.subscriptionId))
     .where(
       and(
         eq(agentWorkItems.userAgentId, agentId),
@@ -84,11 +84,11 @@ export function heldReplies(
       agentSubscriptions,
       and(
         eq(agentSubscriptions.userAgentId, userAgents.id),
-        eq(agentSubscriptions.id, sourceRefSql.subscriptionIdUuid),
+        eq(agentSubscriptions.id, agentWorkItems.subscriptionId),
         conversationId ? eq(agentSubscriptions.scopeConversationId, conversationId) : undefined,
         isNotNull(agentSubscriptions.automaticSlot),
         sql`${agentSubscriptions.status} = 'active'`,
-        eq(agentSubscriptions.revision, sourceRefSql.revision),
+        eq(agentSubscriptions.revision, agentWorkItems.subscriptionRevision),
         sql`(${agentSubscriptions.expiresAt} is null or ${agentSubscriptions.expiresAt} > now())`,
       ),
     )

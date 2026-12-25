@@ -108,6 +108,8 @@ export const mergeSubscriptionEventsEffect = Effect.fn("mergeSubscriptionEvents"
   goalTurnId: string | null,
   collaborationRootTurnId: string | null,
 ) {
+  const revision = ref.revision;
+  if (revision === undefined) return undefined;
   for (;;) {
     const [open] = yield* step(() =>
       db
@@ -125,8 +127,8 @@ export const mergeSubscriptionEventsEffect = Effect.fn("mergeSubscriptionEvents"
             eq(agentWorkItems.source, "subscription_event"),
             eq(agentWorkItems.status, "pending"),
             isNull(agentWorkItems.turnId),
-            eq(sourceRefSql.subscriptionIdText, ref.subscriptionId),
-            eq(sourceRefSql.revision, ref.revision),
+            eq(agentWorkItems.subscriptionId, ref.subscriptionId),
+            eq(agentWorkItems.subscriptionRevision, revision),
             ref.thread
               ? and(
                   eq(sourceRefSql.threadIdText, ref.thread.id),

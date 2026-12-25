@@ -19,7 +19,6 @@ import { agentTurns } from "../turns/turns.schema";
 import { failWork, runWorkflow, step } from "../workflow";
 import type { ItemRow } from "./items";
 import type { SessionRow } from "./sessions";
-import { sourceRefSql } from "./source-ref-sql";
 import { agentWorkItems } from "./work-items.schema";
 import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { Effect } from "effect";
@@ -37,7 +36,8 @@ const pendingWake = (userAgentId: string) =>
     eq(agentWorkItems.status, "pending"),
   );
 
-const setIn = (turnId: string) => eq(sourceRefSql.setInTurnIdText, turnId);
+const setIn = (turnId: string) =>
+  and(eq(agentWorkItems.source, "self_wake"), eq(agentWorkItems.parentTurnId, turnId));
 
 /** A recovery of a timer check is still the same check. Several timers batched
  * into one turn count once, using the longest delay for the next backoff. */
@@ -131,8 +131,9 @@ const setWakeEffect = Effect.fn("setWakeEffect")(function* (
         .where(
           and(
             eq(agentWorkItems.userAgentId, session.userAgentId),
+            eq(agentWorkItems.sessionId, session.id),
             eq(agentWorkItems.source, "self_wake"),
-            sql`${sourceRefSql.setInTurnIdUuid} in (
+            sql`${agentWorkItems.parentTurnId} in (
             ${automaticAncestors(sql`${turnId}`, sql`${session.id}::uuid`, true)}
             select id from ancestors
           )`,

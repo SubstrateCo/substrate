@@ -4,7 +4,6 @@ import {
   conversationFilterRefused,
   conversationKindRefused,
   policyForSubscription,
-  sessionKeys,
   subscriptionConditionError,
   subscriptionKindOf,
   subscriptionLimits,
@@ -35,7 +34,6 @@ import { inStates } from "../machine-sql";
 import { resolveAgentDestination } from "../place";
 import type { AgentOwner, AgentRef } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
-import { sourceRefSql } from "../queue/source-ref-sql";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { insertSubscription } from "./creation";
 import { claimResumedObjectFields } from "./object-bindings";
@@ -382,10 +380,10 @@ async function dropQueued(db: DatabaseExecutor, row: SubscriptionRow, reason: st
         or(
           and(
             eq(agentWorkItems.source, "subscription_event"),
-            eq(sourceRefSql.subscriptionIdText, row.id),
+            eq(agentWorkItems.subscriptionId, row.id),
           ),
           and(
-            eq(agentSessions.key, sessionKeys.subscription(row.id)),
+            eq(agentSessions.subscriptionId, row.id),
             inArray(agentWorkItems.source, ["self_wake", "recovery"]),
           ),
         ),
@@ -541,7 +539,7 @@ export async function updateSubscription(
       .where(
         and(
           eq(agentSessions.userAgentId, updated.userAgentId),
-          eq(agentSessions.key, sessionKeys.subscription(updated.id)),
+          eq(agentSessions.subscriptionId, updated.id),
         ),
       );
   hintAgentWork(db, updated);

@@ -1,8 +1,4 @@
-import {
-  automaticThreadFollow,
-  liveTurnStatuses,
-  sessionKeys,
-} from "@substrate/contracts/agent-work";
+import { automaticThreadFollow, liveTurnStatuses } from "@substrate/contracts/agent-work";
 
 import { commit } from "../../../core/effects";
 import type { Database, DatabaseExecutor } from "../../../core/executor";
@@ -42,7 +38,7 @@ const dropQueued = Effect.fn("dropQueued")(function* (
             ...rows.map((row) =>
               and(
                 eq(agentSessions.userAgentId, row.userAgentId),
-                eq(agentSessions.key, sessionKeys.subscription(row.id)),
+                eq(agentSessions.subscriptionId, row.id),
               ),
             ),
           ),
@@ -233,7 +229,7 @@ const deleteExpired = Effect.fn("deleteExpired")(function* (
             .where(
               and(
                 eq(agentSessions.userAgentId, agentSubscriptions.userAgentId),
-                sql`${agentSessions.key} = 'subscription:' || ${agentSubscriptions.id}::text`,
+                eq(agentSessions.subscriptionId, agentSubscriptions.id),
                 inArray(agentTurns.status, [...liveTurnStatuses]),
               ),
             ),

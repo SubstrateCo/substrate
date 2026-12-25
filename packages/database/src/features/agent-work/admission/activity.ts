@@ -11,7 +11,6 @@ import {
 } from "../../messaging/schema";
 import { invalidateUnstarted } from "../host/lifecycle/invalidation";
 import { agentSessions } from "../queue/sessions.schema";
-import { sourceRefSql } from "../queue/source-ref-sql";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { objectBindingLive } from "../subscriptions/object-binding-live";
 import { subscriptionPolicySql } from "../subscriptions/policy-sql";
@@ -50,7 +49,7 @@ const discardObservationsEffect = Effect.fn("discardObservationsEffect")(functio
       agentSubscriptions,
       and(
         eq(agentSubscriptions.userAgentId, userAgents.id),
-        eq(agentSubscriptions.id, sourceRefSql.subscriptionIdUuid),
+        eq(agentSubscriptions.id, agentWorkItems.subscriptionId),
       ),
     )
     .where(
@@ -88,7 +87,7 @@ export function liveParent(sessionId: SQLWrapper) {
     select 1 from ${agentSessions} parent
     where parent.id = ${sessionId} and parent.status <> 'closed' and not (
       (parent.kind = 'subscription' and not exists (
-        select 1 from ${agentSubscriptions} w where 'subscription:' || w.id = parent.key
+        select 1 from ${agentSubscriptions} w where w.id = parent.subscription_id
         and w.user_agent_id = parent.user_agent_id and w.status = 'active'
         and w.revision = parent.source_revision
         and (w.expires_at is null or w.expires_at > now())
@@ -105,7 +104,7 @@ export function automaticAncestors(turnId: SQLWrapper, sessionId: SQLWrapper, st
   return sql`with recursive ancestors(id) as (
     select ${turnId}::uuid
     union
-    select coalesce(i.source_ref->>'setInTurnId', i.source_ref->>'turnId', i.goal_turn_id::text)::uuid
+    select coalesce(i.parent_turn_id, i.goal_turn_id)
     from ancestors a join ${agentWorkItems} i on i.turn_id=a.id
     where i.session_id=${sessionId} and i.source in ('self_wake','recovery','epoch')
       ${stopAtWake ? sql`and i.source<>'self_wake'` : sql``}
@@ -128,10 +127,10 @@ export function activeLineage(turnId: SQLWrapper, sessionId: SQLWrapper) {
         where input.turn_id=t.id and input.status in ('submitted','consumed','uncertain')
           and input.source='subscription_event' and not exists (
             select 1 from ${agentSubscriptions} w
-            where w.id=(input.source_ref->>'subscriptionId')::uuid
+            where w.id=input.subscription_id
               and w.user_agent_id=s.user_agent_id and w.organization_id=s.organization_id
               and w.status='active' and (w.expires_at is null or w.expires_at>now())
-              and w.revision=coalesce((input.source_ref->>'revision')::integer,s.source_revision)
+              and w.revision=coalesce(input.subscription_revision,s.source_revision)
           )
       )
   )`;
@@ -186,7 +185,7 @@ function subscriptionWatchLivePredicate(db: DatabaseExecutor, phase: DeliveryPha
   const sameWatch = and(
     eq(agentSubscriptions.userAgentId, agentWorkItems.userAgentId),
     eq(agentSubscriptions.organizationId, agentWorkItems.organizationId),
-    eq(agentSubscriptions.id, sourceRefSql.subscriptionIdUuid),
+    eq(agentSubscriptions.id, agentWorkItems.subscriptionId),
   );
   return and(
     objectBindingLive(
@@ -204,7 +203,7 @@ function subscriptionWatchLivePredicate(db: DatabaseExecutor, phase: DeliveryPha
             or(
               eq(agentSubscriptions.status, "paused"),
               peerFollowRevokedPredicate(),
-              ne(agentSubscriptions.revision, sourceRefSql.revision),
+              ne(agentSubscriptions.revision, agentWorkItems.subscriptionRevision),
             ),
           ),
         ),
@@ -228,7 +227,9 @@ function subscriptionWatchLivePredicate(db: DatabaseExecutor, phase: DeliveryPha
 
 /** Checks whether a `self_wake`, `recovery`, or `epoch` item's parent session and lineage remain live. */
 function continuationLineageHeldPredicate() {
-  const parentTurn = sourceRefSql.lineageParentTurnIdText;
+  const parentTurn = sql<
+    string | null
+  >`coalesce(${agentWorkItems.parentTurnId}, ${agentWorkItems.goalTurnId})`;
   return sql`${agentWorkItems.source} in ('self_wake','recovery','epoch') and (
     not (${liveParent(agentWorkItems.sessionId)}) or
     ((${agentWorkItems.source}<>'epoch' or ${parentTurn} is not null)

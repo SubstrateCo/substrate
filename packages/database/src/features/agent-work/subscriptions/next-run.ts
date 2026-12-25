@@ -6,7 +6,6 @@ import {
 } from "@substrate/contracts/agent-work";
 
 import type { DatabaseExecutor } from "../../../core/executor";
-import { sourceRefSql } from "../queue/source-ref-sql";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { deliversToInbox, type SubscriptionRow } from "./subscriptions";
@@ -37,7 +36,7 @@ export async function subscriptionNextRuns(
 ): Promise<Map<string, NextRun>> {
   const heard = rows.filter((row) => row.lastEventAt && !deliversToInbox(row));
   if (!heard.length) return new Map<string, NextRun>();
-  const subscriptionId = sourceRefSql.subscriptionIdText;
+  const subscriptionId = agentWorkItems.subscriptionId;
   const pending = await db
     .selectDistinctOn([subscriptionId], {
       subscriptionId,
@@ -70,12 +69,18 @@ export async function subscriptionNextRuns(
     .orderBy(subscriptionId, asc(agentWorkItems.availableAt));
   const byId = new Map(heard.map((row) => [row.id, row]));
   return new Map(
-    pending.map((item) => [
-      item.subscriptionId,
-      {
-        startsAt: item.availableAt.toISOString(),
-        waitingFor: waitingFor(byId.get(item.subscriptionId)!, item, now),
-      },
-    ]),
+    pending.flatMap((item) =>
+      item.subscriptionId
+        ? [
+            [
+              item.subscriptionId,
+              {
+                startsAt: item.availableAt.toISOString(),
+                waitingFor: waitingFor(byId.get(item.subscriptionId)!, item, now),
+              },
+            ] as const,
+          ]
+        : [],
+    ),
   );
 }

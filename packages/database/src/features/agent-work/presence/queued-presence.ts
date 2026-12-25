@@ -1,5 +1,4 @@
 import {
-  sessionKeys,
   subscriptionEarliestStart,
   type AgentPresenceView,
   type InboxSourceRef,
@@ -71,7 +70,7 @@ export async function queuedConversationPresence(
       agentSessions,
       and(
         eq(agentSessions.userAgentId, agentSubscriptions.userAgentId),
-        sql`${agentSessions.key} = ${sessionKeys.subscription("")} || ${agentSubscriptions.id}::text`,
+        eq(agentSessions.subscriptionId, agentSubscriptions.id),
       ),
     )
     .innerJoin(
@@ -80,8 +79,8 @@ export async function queuedConversationPresence(
         eq(agentWorkItems.sessionId, agentSessions.id),
         eq(agentWorkItems.userAgentId, agentSubscriptions.userAgentId),
         eq(agentWorkItems.source, "subscription_event"),
-        sql`${agentWorkItems.sourceRef}->>'subscriptionId' = ${agentSubscriptions.id}::text`,
-        sql`(${agentWorkItems.sourceRef}->>'revision')::integer = ${agentSubscriptions.revision}`,
+        eq(agentWorkItems.subscriptionId, agentSubscriptions.id),
+        eq(agentWorkItems.subscriptionRevision, agentSubscriptions.revision),
         or(
           and(eq(agentWorkItems.status, "pending"), isNull(agentWorkItems.turnId)),
           and(

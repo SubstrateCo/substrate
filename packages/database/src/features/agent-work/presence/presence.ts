@@ -204,10 +204,7 @@ export async function hintTurnPresence(
         eq(agentWorkItems.source, "subscription_event"),
       ),
     )
-    .leftJoin(
-      agentSubscriptions,
-      sql`${agentWorkItems.sourceRef}->>'subscriptionId' = ${agentSubscriptions.id}::text`,
-    )
+    .leftJoin(agentSubscriptions, eq(agentWorkItems.subscriptionId, agentSubscriptions.id))
     .where(inArray(agentSessions.id, [...new Set(turns.map((turn) => turn.sessionId))]));
   hintPresence(
     db,

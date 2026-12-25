@@ -224,7 +224,7 @@ export const resolveAgentCallEffect = Effect.fn("resolveAgentCallEffect")(functi
           eq(agentSubscriptions.userAgentId, agentTurns.userAgentId),
           eq(agentSubscriptions.organizationId, agentTurns.organizationId),
           eq(agentSubscriptions.revision, agentSessions.sourceRevision),
-          sql`${agentSessions.key}='subscription:' || ${agentSubscriptions.id}`,
+          eq(agentSessions.subscriptionId, agentSubscriptions.id),
         ),
       )
       .leftJoin(
