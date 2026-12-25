@@ -1,4 +1,12 @@
-import { fakeAuth, fakeNewSession, fakeRecorder, promptText } from "./fake-agent-record.ts";
+import {
+  fakeAcpServers,
+  fakeAuth,
+  fakeNewSession,
+  fakeRecorder,
+  fakeSteps,
+  promptText,
+  updateSelectOption,
+} from "./fake-agent-record.ts";
 import type {
   FakeAgentRecord,
   FakeAgentScript,
@@ -21,6 +29,7 @@ import {
   type AgentContext,
   type BackgroundWork,
   type ElicitationSchema,
+  type McpServer,
   type PromptResponse,
   type SessionUpdate,
   type StateUpdate,
@@ -90,18 +99,8 @@ function idleState(
   reason: NonNullable<FakeAgentScript["stopReason"]>,
   usage?: Usage | null,
 ): StateUpdate {
-  switch (reason) {
-    case "end_turn":
-      return { state: "idle", stopReason: "end_turn", usage };
-    case "max_tokens":
-      return { state: "idle", stopReason: "max_tokens", usage };
-    case "max_turn_requests":
-      return { state: "idle", stopReason: "max_turn_requests", usage };
-    case "refusal":
-      return { state: "idle", stopReason: "refusal", usage };
-    case "cancelled":
-      return { state: "idle", stopReason: "cancelled", usage };
-  }
+  // SAFETY: every v1 StopReason value maps to a non-error IdleStateUpdate variant in v2.
+  return { state: "idle", stopReason: reason, usage } as StateUpdate;
 }
 
 export function fakeAgentAppV2(
@@ -118,17 +117,8 @@ export function fakeAgentAppV2(
   let configOptions = structuredClone(options.configOptions ?? []);
   let running: Run | undefined;
   const held: HeldPrompt[] = [];
-  const acpServers = new Map<string, Map<string, string>>();
+  const acpServers = fakeAcpServers<McpServer>(isMcpServerAcp);
   const caller = new McpOverAcpCaller({ clientInfo: { name: "fake-agent", version: "1.0.0" } });
-  const declare = (sessionId: string, servers: unknown[] | undefined) =>
-    acpServers.set(
-      sessionId,
-      new Map(
-        (servers ?? []).flatMap((server) =>
-          isMcpServerAcp(server) ? [[server.name, server.serverId] as const] : [],
-        ),
-      ),
-    );
   const { log, wait } = fakeRecorder(record, changed);
   const send = (client: AgentContext, sessionId: string, update: SessionUpdate) =>
     client.notify("session/update", { sessionId, update });
@@ -139,19 +129,17 @@ export function fakeAgentAppV2(
     log,
     auth.require,
     (value: InitialSessionConfigOption) => {
-      configOptions = configOptions.map((option) =>
-        option.configId === value.configId && option.type === "select" && value.type === "id"
-          ? { ...option, currentValue: String(value.value) }
-          : option,
-      );
+      if (value.type === "id")
+        configOptions = updateSelectOption(
+          configOptions,
+          (option) => option.configId === value.configId,
+          String(value.value),
+        );
     },
   );
   const availableCommands = () =>
     (script.commands ?? []).map((name) => ({ type: "command" as const, name, description: name }));
-  const stepsFor = (text: string): FakeStep[] =>
-    text === "/compact" && script.commands?.includes("compact")
-      ? [{ compaction: "in_progress" }, { compaction: "completed" }]
-      : (script.turns?.[text] ?? script.defaultTurn ?? [{ text: "ok" }]);
+  const stepsFor = (text: string) => fakeSteps(script, text);
 
   async function insert(client: AgentContext, sessionId: string, text: string) {
     const messageId = `user-${++messages}`;
@@ -271,7 +259,7 @@ export function fakeAgentAppV2(
       }
       if (!run.cancelled) await state(client, sessionId, { state: "running" });
     } else if ("mcp" in entry) {
-      const serverId = acpServers.get(sessionId)?.get(entry.mcp.server) ?? entry.mcp.server;
+      const serverId = acpServers.resolve(sessionId, entry.mcp.server);
       record.mcp.push(await caller.request(client, serverId, entry.mcp.method, entry.mcp.params));
     } else if ("waitForCancel" in entry) {
       wait("waitForCancel");
@@ -362,7 +350,7 @@ export function fakeAgentAppV2(
     })
     .onRequest("session/new", async ({ params, client }) => {
       const sessionId = newSession(params);
-      declare(sessionId, params.mcpServers);
+      acpServers.declare(sessionId, params.mcpServers);
       for (const entry of options.newSessionUpdates ?? [])
         await send(client, entry.sessionId ?? sessionId, entry.update);
       return {
@@ -378,7 +366,7 @@ export function fakeAgentAppV2(
     .onRequest("session/resume", async ({ params, client }) => {
       log("session/resume", params);
       auth.require();
-      declare(params.sessionId, params.mcpServers);
+      acpServers.declare(params.sessionId, params.mcpServers);
       if (params.replayFrom) {
         for (const update of options.replay ?? []) await send(client, params.sessionId, update);
         if (options.rejectResume) throw new Error("Resume failed");
@@ -404,7 +392,7 @@ export function fakeAgentAppV2(
       log("session/set_title", params);
       return { title: params.title };
     })
-    .onRequest("session/close", async ({ params }) => {
+    .onRequest("session/close", ({ params }) => {
       log("session/close", params);
       dropHeld();
       const run = running;
@@ -418,10 +406,10 @@ export function fakeAgentAppV2(
     .onRequest("session/set_config_option", ({ params }) => {
       log("session/set_config_option", params);
       if (!script.ignoreConfigChanges && params.type === "id")
-        configOptions = configOptions.map((option) =>
-          option.configId === params.configId && option.type === "select"
-            ? { ...option, currentValue: String(params.value) }
-            : option,
+        configOptions = updateSelectOption(
+          configOptions,
+          (option) => option.configId === params.configId,
+          String(params.value),
         );
       return { configOptions };
     })

@@ -2,7 +2,15 @@ import type { QuotaSnapshot, QuotaFailure } from "@substrate/contracts/harness-r
 
 import type { AcpProcess } from "../acp/connection/connection.ts";
 import type { JsonValue } from "../json.ts";
-import { fakeAuth, fakeNewSession, fakeRecorder, promptText } from "./fake-agent-record.ts";
+import {
+  fakeAcpServers,
+  fakeAuth,
+  fakeNewSession,
+  fakeRecorder,
+  fakeSteps,
+  promptText,
+  updateSelectOption,
+} from "./fake-agent-record.ts";
 import {
   fakeAgentAppV2,
   fakeGate,
@@ -28,6 +36,7 @@ import {
   type InitialSessionConfigOption,
   type CreateElicitationResponse,
   type McpOutcome,
+  type McpServer,
   type ElicitationSchema,
   type PermissionOption,
   type RequestPermissionResponse,
@@ -148,17 +157,8 @@ function fakeAgentApp(
   let running:
     | { sessionId: string; cancelled: boolean; cancel(): void; steer(): void; done: Promise<void> }
     | undefined;
-  const acpServers = new Map<string, Map<string, string>>();
+  const acpServers = fakeAcpServers<McpServer>(isMcpServerAcp);
   const caller = new McpOverAcpCaller({ clientInfo: { name: "fake-agent", version: "1.0.0" } });
-  const declare = (sessionId: string, servers: unknown[]) =>
-    acpServers.set(
-      sessionId,
-      new Map(
-        servers.flatMap((server) =>
-          isMcpServerAcp(server) ? [[server.name, server.serverId] as const] : [],
-        ),
-      ),
-    );
   const { log, wait } = fakeRecorder(record, changed);
   const send = (client: AgentContext, sessionId: string, update: V1Update) =>
     "method" in update
@@ -169,11 +169,12 @@ function fakeAgentApp(
     log,
     auth.require,
     (value: InitialSessionConfigOption) => {
-      configOptions = configOptions.map((option) =>
-        option.id === value.configId && option.type === "select" && !("type" in value)
-          ? { ...option, currentValue: value.value }
-          : option,
-      );
+      if (!("type" in value))
+        configOptions = updateSelectOption(
+          configOptions,
+          (option) => option.id === value.configId,
+          value.value,
+        );
     },
   );
   const announceCommands = (client: AgentContext, sessionId: string) => {
@@ -278,7 +279,7 @@ function fakeAgentApp(
             record.elicitations.push({ action: "cancel" });
           }
         } else if ("mcp" in step) {
-          const serverId = acpServers.get(sessionId)?.get(step.mcp.server) ?? step.mcp.server;
+          const serverId = acpServers.resolve(sessionId, step.mcp.server);
           try {
             record.mcp.push(
               await caller.request(client, serverId, step.mcp.method, step.mcp.params),
@@ -349,7 +350,7 @@ function fakeAgentApp(
     })
     .onRequest("session/new", async ({ params, client }) => {
       const sessionId = newSession(params);
-      declare(sessionId, params.mcpServers);
+      acpServers.declare(sessionId, params.mcpServers);
       for (const entry of script.newSessionUpdates ?? [])
         await send(client, entry.sessionId ?? sessionId, entry.update);
       announceCommands(client, sessionId);
@@ -358,7 +359,7 @@ function fakeAgentApp(
     .onRequest("session/load", async ({ params, client }) => {
       log("session/load", params);
       auth.require();
-      declare(params.sessionId, params.mcpServers);
+      acpServers.declare(params.sessionId, params.mcpServers);
       await send(client, params.sessionId, {
         sessionUpdate: "agent_message_chunk",
         content: { type: "text", text: "replayed history" },
@@ -373,7 +374,7 @@ function fakeAgentApp(
     .onRequest("session/resume", ({ params, client }) => {
       log("session/resume", params);
       auth.require();
-      declare(params.sessionId, params.mcpServers ?? []);
+      acpServers.declare(params.sessionId, params.mcpServers ?? []);
       announceCommands(client, params.sessionId);
       return { configOptions };
     })
@@ -398,10 +399,10 @@ function fakeAgentApp(
     .onRequest("session/set_config_option", ({ params }) => {
       log("session/set_config_option", params);
       if (!script.ignoreConfigChanges && !("type" in params))
-        configOptions = configOptions.map((option) =>
-          option.id === params.configId && option.type === "select"
-            ? { ...option, currentValue: params.value }
-            : option,
+        configOptions = updateSelectOption(
+          configOptions,
+          (option) => option.id === params.configId,
+          params.value,
         );
       return { configOptions };
     })
@@ -419,10 +420,7 @@ function fakeAgentApp(
     .onRequest("session/prompt", async ({ params, client }) => {
       log("session/prompt", params);
       const text = promptText(params.prompt);
-      const steps =
-        text === "/compact" && script.commands?.includes("compact")
-          ? [{ compaction: "in_progress" }, { compaction: "completed" }]
-          : (script.turns?.[text] ?? script.defaultTurn ?? [{ text: "ok" }]);
+      const steps = fakeSteps(script, text);
       const cancelled = await run(client, params.sessionId, steps);
       if (script.promptQuotaFailure)
         throw new RequestError(-32003, "Usage limit reached", script.promptQuotaFailure);

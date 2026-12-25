@@ -1,4 +1,4 @@
-import { HarnessError, unsupported } from "../../errors.ts";
+import { HarnessError } from "../../errors.ts";
 import { type NativeLifecycleError } from "../../native.ts";
 import type { AcpLaunch, AcpPeer, OpenAcpPeer } from "../api.ts";
 import { isAntigravityTerminalLogin } from "../auth/auth.ts";
@@ -66,22 +66,36 @@ export const openAcpPeerWith = Effect.fn("harness.openPeer")(function* (
       // AuthMethodTerminal: the client MUST NOT pass it to authenticate
       // (dist/v1/unstable/schema/types.gen.d.ts:2148).
       if (method.type === "terminal")
-        unsupported("Run terminal sign-in in a terminal with the method's launch args.");
+        return yield* Effect.fail(
+          new HarnessError(
+            "unsupported-capability",
+            "Run terminal sign-in in a terminal with the method's launch args.",
+          ),
+        );
       yield* cancellableCall(signal, (request) => connection.authenticate(methodId, request));
     }),
     // RFD get-auth-state: clients MUST check the auth.status capability before the call.
     authStatus: Effect.fnUntraced(function* (signal: AbortSignal) {
-      if (!capabilities.authStatus) unsupported("The agent does not report auth status.");
+      if (!capabilities.authStatus)
+        return yield* Effect.fail(
+          new HarnessError("unsupported-capability", "The agent does not report auth status."),
+        );
       return yield* cancellableCall(signal, (request) => connection.authStatus(request));
     }),
     sessionStatus: Effect.fnUntraced(function* (sessionId: string, signal: AbortSignal) {
-      if (!capabilities.sessionStatus) unsupported("The agent does not report session status.");
+      if (!capabilities.sessionStatus)
+        return yield* Effect.fail(
+          new HarnessError("unsupported-capability", "The agent does not report session status."),
+        );
       return yield* cancellableCall(signal, (request) =>
         connection.sessionStatus(sessionId, request),
       );
     }),
     logout: Effect.fnUntraced(function* (signal: AbortSignal) {
-      if (!capabilities.logout) unsupported("The agent does not support logout.");
+      if (!capabilities.logout)
+        return yield* Effect.fail(
+          new HarnessError("unsupported-capability", "The agent does not support logout."),
+        );
       return yield* cancellableCall(signal, (request) => connection.logout(request));
     }),
     close: () => live.close(),

@@ -1,9 +1,14 @@
 import { HarnessError } from "../../errors.ts";
-import { NativeLifecycleError, nativeCall } from "../../native.ts";
+import { nativeCall } from "../../native.ts";
 import { type AcpAuthMethod } from "../api.ts";
-import { authSnapshot, requestUrl } from "../auth/auth.ts";
+import { requestUrl } from "../auth/auth.ts";
 import { antigravityPromptAppend, peerCapabilitiesV1 } from "../capabilities.ts";
-import { bounded, DriverSessions, sessionParameters } from "../driver-sessions.ts";
+import {
+  bounded,
+  capabilitiesWithUrl,
+  DriverSessions,
+  sessionParameters,
+} from "../driver-sessions.ts";
 import type {
   AcpDriverConnection,
   AcpDriverHandlers,
@@ -13,10 +18,14 @@ import type {
   ProtocolDriver,
 } from "../driver.ts";
 import { promptResult } from "../events.ts";
-import { quotaSnapshot } from "../quota.ts";
+import { elicitationRequest } from "../requests/elicitation-request.ts";
 import { permissionRequest } from "../requests/permission-request.ts";
-import { native, requestError, unsupportedVersion } from "../requests/request-errors.ts";
-import { sessionOperations } from "../session-operations.ts";
+import { native, unsupportedVersion } from "../requests/request-errors.ts";
+import {
+  mapPromptError,
+  registerCommonNotifications,
+  sessionOperations,
+} from "../session-operations.ts";
 import { antigravityChildSessionId } from "./antigravity-children.ts";
 import { antigravityForwardedChildV1, childUpdateV1, configOptionsV1, updateV1 } from "./events.ts";
 import {
@@ -26,7 +35,6 @@ import {
   openCodeChildUpdate,
   type OpenCodeChildUpdate,
 } from "./opencode-children.ts";
-import { elicitationRequestV1 } from "./requests.ts";
 import { SessionTurnsV1 } from "./turns.ts";
 import {
   client,
@@ -46,6 +54,8 @@ import { z } from "zod";
 const terminalMethod = z.object({ type: z.literal("terminal") });
 const steerMethod = "_session/steering";
 const steerResponse = z.object({ outcome: z.string() });
+// ElicitationContentValue (dist/v1/unstable/schema/types.gen.d.ts:6632).
+const elicitationValue = z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]);
 
 /**
  * Advertised client capabilities, from dist/v1/unstable/schema/types.gen.d.ts:
@@ -216,14 +226,19 @@ function connectionV1(
   const antigravityAppend = antigravityPromptAppend(initialized);
   const call = <T>(run: (signal: AbortSignal) => Promise<T>) =>
     nativeCall((signal) => native(() => run(signal), connection.signal));
-  void connection.closed.then(() =>
-    sessions.failAll(new HarnessError("disconnected", "The ACP connection closed.")),
-  );
   const driverConnection: AcpDriverConnection = {
     protocolVersion: 1,
     capabilities,
     authMethods: authMethodsV1(initialized.authMethods),
-    closed: connection.closed,
+    ...sessionOperations(
+      connection,
+      agent,
+      sessions,
+      call,
+      configOptionsV1,
+      (sessionId) => sessions.get(sessionId),
+      (target) => agent.notify("session/cancel", { sessionId: target.sessionId }),
+    ),
     newSession: (setup, signal) =>
       call(async () => {
         const created = await sessions.create(() =>
@@ -258,12 +273,6 @@ function connectionV1(
         }));
         return { sessionId, configOptions: configOptionsV1(resumed.configOptions) };
       }),
-    ...sessionOperations(agent, sessions, call),
-    sessionOptions: (cwd, signal) =>
-      call(async () => {
-        const options = await agent.request("session/options", { cwd }, bounded(signal));
-        return configOptionsV1(options.configOptions);
-      }),
     setConfigOption: (sessionId, configId, value, signal) =>
       call(async () => {
         const updated = await agent.request(
@@ -276,44 +285,23 @@ function connectionV1(
         return configOptionsV1(updated.configOptions);
       }),
     prompt: (sessionId, text) =>
-      Effect.suspend(() =>
-        sessions.associations.run(
-          sessionId,
-          Effect.suspend(() => {
-            sessions.cancellation.start(sessionId);
-            return sessions
-              .get(sessionId)
-              .runPrompt(
-                (signal) => sendPrompt(sessionId, text, signal),
-                steersWithPrompt,
-                sessions.antigravity ? sessionId : undefined,
-              );
-          }),
+      mapPromptError(
+        Effect.suspend(() =>
+          sessions.associations.run(
+            sessionId,
+            Effect.suspend(() => {
+              sessions.cancellation.start(sessionId);
+              return sessions
+                .get(sessionId)
+                .runPrompt(
+                  (signal) => sendPrompt(sessionId, text, signal),
+                  steersWithPrompt,
+                  sessions.antigravity ? sessionId : undefined,
+                );
+            }),
+          ),
         ),
-      ).pipe(
-        Effect.mapError(
-          (error) =>
-            new NativeLifecycleError({ cause: requestError(error, undefined, connection.signal) }),
-        ),
-      ),
-    cancel: (sessionId) =>
-      call(async () => {
-        sessions.get(sessionId).beginCancel();
-        const delegated = sessions.cancellation.interrupt(sessionId, (target) =>
-          agent.notify("session/cancel", { sessionId: target.sessionId }),
-        );
-        try {
-          await Promise.all([agent.notify("session/cancel", { sessionId }), delegated]);
-        } finally {
-          sessions.get(sessionId).cancel();
-        }
-      }),
-    cancellable: (sessionId) => sessions.cancellation.cancellable(sessionId),
-    cancelWork: (sessionId, target) =>
-      call(() =>
-        sessions.cancellation.cancel(sessionId, target, (child) =>
-          agent.notify("session/cancel", { sessionId: child.sessionId }),
-        ),
+        connection.signal,
       ),
     // claude-agent-acp 0.117.1 dist/v1/acp-agent.js:1970-1973: with
     // idleBehavior "promptRequired" an idle session returns promptRequired instead of
@@ -350,13 +338,6 @@ function connectionV1(
       call(async () => {
         await agent.request("logout", {}, bounded(signal));
       }),
-    authStatus: (signal) =>
-      call(async () => {
-        const status = await agent.request("auth/status", {}, bounded(signal));
-        return authSnapshot(status);
-      }),
-    quotaStatus: (signal) =>
-      call(async () => quotaSnapshot(await agent.request("quota/status", {}, bounded(signal)))),
     sessionStatus: (sessionId, signal) =>
       call(async () => {
         const snapshot = await agent.request("session/status", { sessionId }, bounded(signal));
@@ -364,7 +345,6 @@ function connectionV1(
         return { status: snapshot.status === "open" ? "open" : "saved" };
       }),
     provideMcpServer: (name, handler) => mcp.registerServer(agent, { name, handler }),
-    close: (error) => connection.close(error),
   };
   if (initialized.agentInfo)
     return {
@@ -384,16 +364,11 @@ async function initialize(
   let quotaSupported = false;
   // Serves servers registered through provideMcpServer.
   const mcp = new McpOverAcpProvider();
-  const app = client({ name: "substrate" })
-    .onNotification("quota/status_update", ({ params }) => {
-      if (quotaSupported) handlers.quotaStatus?.(quotaSnapshot(params));
-    })
-    .onNotification("auth/status_update", ({ params }) =>
-      handlers.authStatus?.(authSnapshot(params)),
-    )
-    .onNotification("elicitation/complete", ({ params }) =>
-      handlers.urlComplete?.(params.elicitationId),
-    )
+  const app = registerCommonNotifications(
+    client({ name: "substrate" }),
+    handlers,
+    () => quotaSupported,
+  )
     .onRequest("mcp/message", mcp.handleRequest)
     .onNotification(openCodeChildMethod, openCodeChildUpdate, ({ params }) => {
       if (childUpdates) sessions.childUpdate(params);
@@ -416,7 +391,11 @@ async function initialize(
     })
     .onRequest("elicitation/create", ({ params, signal: request }) =>
       params.mode === "form"
-        ? sessions.associations.request(elicitationRequestV1(params), request, handlers)
+        ? sessions.associations.request(
+            elicitationRequest(params, elicitationValue),
+            request,
+            handlers,
+          )
         : requestUrl(params, request, handlers),
     );
   const connection = app.connect(ndJsonStream(transport.output, transport.input));
@@ -426,9 +405,7 @@ async function initialize(
       "initialize",
       {
         protocolVersion: PROTOCOL_VERSION,
-        clientCapabilities: handlers.urlRequest
-          ? { ...clientCapabilities, elicitation: { ...clientCapabilities.elicitation, url: {} } }
-          : clientCapabilities,
+        clientCapabilities: capabilitiesWithUrl(clientCapabilities, handlers),
         clientInfo: { name: "substrate", version: "1.0.0" },
       },
       bounded(signal),

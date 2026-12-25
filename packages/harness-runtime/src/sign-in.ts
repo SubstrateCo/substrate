@@ -15,7 +15,7 @@ import {
 import { HarnessError } from "./errors.ts";
 import { readJob } from "./host/job-history.ts";
 import { runtimeLimits } from "./limits.ts";
-import { type Lifecycle } from "./native.ts";
+import { NativeLifecycleError, type Lifecycle } from "./native.ts";
 import { Effect, Exit, Fiber, Scope } from "effect";
 import { randomUUID } from "node:crypto";
 
@@ -95,9 +95,18 @@ export function createSignIns(options: SignInOptions) {
     if (settle(login, status)) options.onJobChange?.(snapshot(login));
   }
 
-  function find(loginId: string) {
+  const unknownSignInError = () =>
+    new HarnessError("unknown-request", "That sign-in is not known.");
+
+  function lookup(loginId: string) {
     for (const login of logins.values()) if (login.id === loginId) return login;
-    throw new HarnessError("unknown-request", "That sign-in is not known.");
+    return undefined;
+  }
+
+  function find(loginId: string) {
+    const login = lookup(loginId);
+    if (!login) throw unknownSignInError();
+    return login;
   }
 
   const stop = Effect.fnUntraced(function* (login: Login) {
@@ -230,19 +239,21 @@ export function createSignIns(options: SignInOptions) {
     yield* close;
     const log = diagnosticLog(options.log, { harness: input.harness });
     log("acp.operation.started", { level: "info", operation: "terminalSignIn" });
-    try {
-      login.terminal = startTerminal(launch, method, {
-        cwd: options.cwd,
-        onOutput: (text) => append(active, text),
-      });
-    } catch (error) {
-      log("acp.operation.failed", {
-        level: "error",
-        operation: "terminalSignIn",
-        ...diagnosticError(error),
-      });
-      throw error;
-    }
+    login.terminal = yield* Effect.try({
+      try: () =>
+        startTerminal(launch, method, {
+          cwd: options.cwd,
+          onOutput: (text) => append(active, text),
+        }),
+      catch: (cause) => {
+        log("acp.operation.failed", {
+          level: "error",
+          operation: "terminalSignIn",
+          ...diagnosticError(cause),
+        });
+        return cause instanceof HarnessError ? cause : new NativeLifecycleError({ cause });
+      },
+    });
     yield* register(login);
     const terminal = login.terminal;
     if (active.status === "running")
@@ -283,7 +294,9 @@ export function createSignIns(options: SignInOptions) {
       login.terminal.write(input.text);
     },
     cancel: Effect.fnUntraced(function* (input: { loginId: string }) {
-      yield* stop(find(input.loginId));
+      const login = lookup(input.loginId);
+      if (!login) return yield* Effect.fail(unknownSignInError());
+      yield* stop(login);
     }),
     signOut: (input: { harness: HarnessKind }) => signOut(input.harness),
     dispose: Effect.fnUntraced(

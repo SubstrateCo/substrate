@@ -1,3 +1,5 @@
+import type { ToolProgress } from "@substrate/contracts/harness-runtime";
+
 import type { HarnessError } from "../../errors.ts";
 import type { AcpConfigOption, AcpConfigSelectValue } from "../api.ts";
 import { diagnosticLog, type AcpDiagnosticLog } from "../connection/diagnostics.ts";
@@ -234,4 +236,3 @@ export class SessionUpdatesV2 {
     this.summaries.clear();
   }
 }
-import type { ToolProgress } from "@substrate/contracts/harness-runtime";

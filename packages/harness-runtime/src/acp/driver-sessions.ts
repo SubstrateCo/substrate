@@ -9,6 +9,15 @@ export const bounded = (signal: AbortSignal) => ({
   stopWaitingOnCancel: true,
 });
 
+export function capabilitiesWithUrl<T extends { elicitation?: object | null }>(
+  capabilities: T,
+  handlers: AcpDriverHandlers,
+): T {
+  return handlers.urlRequest
+    ? { ...capabilities, elicitation: { ...capabilities.elicitation, url: {} } }
+    : capabilities;
+}
+
 export function sessionParameters({ cwd, additionalDirectories, systemPrompt }: AcpSessionSetup) {
   const params: Pick<NewSessionRequest, "cwd" | "additionalDirectories" | "systemPrompt"> = { cwd };
   if (additionalDirectories?.length) params.additionalDirectories = additionalDirectories;

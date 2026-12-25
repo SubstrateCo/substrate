@@ -704,7 +704,6 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
           const live = sessions.get(command.sessionId);
           if (live && live.ref.organizationId === command.organizationId)
             yield* closeSession(live, "closed");
-          return;
         }
       }
     }),

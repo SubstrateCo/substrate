@@ -8,7 +8,3 @@ export class HarnessError extends Error {
   }
   readonly code: HarnessErrorCode;
 }
-
-export function unsupported(message: string): never {
-  throw new HarnessError("unsupported-capability", message);
-}

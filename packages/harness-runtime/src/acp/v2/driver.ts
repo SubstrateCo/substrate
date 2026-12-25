@@ -8,9 +8,14 @@ import type {
 import { HarnessError } from "../../errors.ts";
 import { NativeLifecycleError, nativeCall } from "../../native.ts";
 import { type AcpAuthMethod } from "../api.ts";
-import { authSnapshot, requestUrl } from "../auth/auth.ts";
+import { requestUrl } from "../auth/auth.ts";
 import { peerCapabilitiesV2 } from "../capabilities.ts";
-import { bounded, DriverSessions, sessionParameters } from "../driver-sessions.ts";
+import {
+  bounded,
+  capabilitiesWithUrl,
+  DriverSessions,
+  sessionParameters,
+} from "../driver-sessions.ts";
 import type {
   AcpDriverConnection,
   AcpDriverHandlers,
@@ -22,12 +27,15 @@ import type {
   AcpTransport,
   ProtocolDriver,
 } from "../driver.ts";
-import { quotaSnapshot } from "../quota.ts";
+import { elicitationRequest } from "../requests/elicitation-request.ts";
 import { permissionRequest } from "../requests/permission-request.ts";
 import { requestError, native, unsupportedVersion } from "../requests/request-errors.ts";
-import { sessionOperations } from "../session-operations.ts";
+import {
+  mapPromptError,
+  registerCommonNotifications,
+  sessionOperations,
+} from "../session-operations.ts";
 import { childUpdateV2, commandNamesV2, configOptionsV2, SessionUpdatesV2 } from "./events.ts";
-import { elicitationRequestV2 } from "./requests.ts";
 import { SessionTurns } from "./turns.ts";
 import {
   AuthMethod,
@@ -69,6 +77,15 @@ const clientCapabilities: ClientCapabilities = {
   elicitation: { form: {} },
   auth: { terminal: {} },
 };
+
+const TERMINAL_TOOL_STATUSES = new Set<string>(["completed", "failed", "cancelled"]);
+
+function isKnownState(
+  state: StateUpdate,
+): state is Extract<StateUpdate, { state: "running" | "requires_action" | "idle" | "unknown" }> {
+  if (StateUpdate.isRunning(state) || StateUpdate.isRequiresAction(state)) return true;
+  return StateUpdate.isIdle(state) || StateUpdate.isUnknown(state);
+}
 
 function childActivity(state: StateUpdate | null | undefined) {
   if (!state) return;
@@ -216,9 +233,7 @@ class Sessions extends DriverSessions<SessionUpdate> {
   }
 
   private state(sessionId: string, update: StateUpdate): StateUpdate {
-    if (!StateUpdate.isRunning(update) && !StateUpdate.isRequiresAction(update)) {
-      if (!StateUpdate.isIdle(update) && !StateUpdate.isUnknown(update)) return update;
-    }
+    if (!isKnownState(update)) return update;
     const nested = this.nested.get(sessionId);
     if (!update.background || !nested?.size) return update;
     const background = [...update.background];
@@ -252,9 +267,7 @@ class Sessions extends DriverSessions<SessionUpdate> {
   }
 
   private trackState(sessionId: string, state: StateUpdate) {
-    if (!StateUpdate.isRunning(state) && !StateUpdate.isRequiresAction(state)) {
-      if (!StateUpdate.isIdle(state) && !StateUpdate.isUnknown(state)) return;
-    }
+    if (!isKnownState(state)) return;
     if (!this.associations.isRoot(sessionId))
       this.cancellation.update({ type: "subagent", sessionId }, undefined, childActivity(state));
     if (!state.background) return;
@@ -299,15 +312,14 @@ class Sessions extends DriverSessions<SessionUpdate> {
     }
     if (this.associations.ownedRoot(sessionId) && !this.replaying.has(sessionId)) {
       if (SessionUpdate.isToolCallUpdate(update)) {
+        const terminal = update.status != null && TERMINAL_TOOL_STATUSES.has(update.status);
         // Tool controls are per-call replacement patches (:174-204).
         this.cancellation.update(
           { type: "tool_call", sessionId, toolCallId: update.toolCallId },
           update.capabilities,
-          update.status === undefined
-            ? undefined
-            : !["completed", "failed", "cancelled"].includes(update.status ?? "pending"),
+          update.status === undefined ? undefined : !terminal,
         );
-        if (["completed", "failed", "cancelled"].includes(update.status ?? ""))
+        if (terminal)
           this.entries.get(sessionId)?.turns.onWorkFinished("tool_call", update.toolCallId);
       } else if (SessionUpdate.isTerminalUpdate(update)) {
         // Only a concrete exitStatus confirms completion (:4781-4797).
@@ -363,25 +375,23 @@ function connectionV2(
   const cancelWork = async (target: HarnessCancellationTarget, signal: AbortSignal) => {
     switch (target.type) {
       case "subagent":
-        return agent.notify("session/cancel", { sessionId: target.sessionId });
+        await agent.notify("session/cancel", { sessionId: target.sessionId });
+        break;
       case "tool_call":
         await agent.request(
           "tool_call/cancel",
           { sessionId: target.sessionId, toolCallId: target.toolCallId },
           bounded(signal),
         );
-        return;
+        break;
       case "terminal":
         await agent.request(
           "terminal/cancel",
           { sessionId: target.sessionId, terminalId: target.terminalId },
           bounded(signal),
         );
-        return;
     }
   };
-  const disconnected = () => new HarnessError("disconnected", "The ACP connection closed.");
-  void connection.closed.then(() => sessions.failAll(disconnected()));
   /** A setup response replaces the command list the client holds (types.gen.d.ts:3039). */
   const opened = (
     sessionId: string,
@@ -431,7 +441,15 @@ function connectionV2(
     capabilities: peerCapabilitiesV2(initialized),
     authMethods: authMethodsV2(initialized.authMethods),
     agentInfo: { name: initialized.info.name, version: initialized.info.version },
-    closed: connection.closed,
+    ...sessionOperations(
+      connection,
+      agent,
+      sessions,
+      call,
+      configOptionsV2,
+      (sessionId) => sessions.get(sessionId).turns,
+      cancelWork,
+    ),
     newSession: (setup, signal) =>
       call(async () => {
         const created = await sessions.create(() =>
@@ -443,12 +461,6 @@ function connectionV2(
     // v2 has no session/load: resume with a replay from the start.
     loadSession: (sessionId, setup, signal) => resumeSession(sessionId, setup, signal, "start"),
     resumeSession,
-    ...sessionOperations(agent, sessions, call),
-    sessionOptions: (cwd, signal) =>
-      call(async () => {
-        const options = await agent.request("session/options", { cwd }, bounded(signal));
-        return configOptionsV2(options.configOptions);
-      }),
     setConfigOption: (sessionId, configId, value, signal) =>
       call(async () => {
         const updated = await agent.request(
@@ -462,36 +474,21 @@ function connectionV2(
       }),
     // The turn ends with the idle state_update, not the prompt response (see turns.ts).
     prompt: (sessionId, text, submissionId, awaitFollowUp) =>
-      Effect.suspend(() =>
-        sessions.run(
-          sessionId,
-          sessions
-            .get(sessionId)
-            .turns.runPrompt(
-              prompt(sessionId, text, "prompt", submissionId),
-              submissionId !== undefined,
-              awaitFollowUp,
-            ),
+      mapPromptError(
+        Effect.suspend(() =>
+          sessions.run(
+            sessionId,
+            sessions
+              .get(sessionId)
+              .turns.runPrompt(
+                prompt(sessionId, text, "prompt", submissionId),
+                submissionId !== undefined,
+                awaitFollowUp,
+              ),
+          ),
         ),
-      ).pipe(
-        Effect.mapError(
-          (error) =>
-            new NativeLifecycleError({ cause: requestError(error, undefined, connection.signal) }),
-        ),
+        connection.signal,
       ),
-    cancel: (sessionId) =>
-      call(async () => {
-        sessions.get(sessionId).turns.beginCancel();
-        const delegated = sessions.cancellation.interrupt(sessionId, cancelWork);
-        try {
-          await Promise.all([agent.notify("session/cancel", { sessionId }), delegated]);
-        } finally {
-          sessions.get(sessionId).turns.cancel();
-        }
-      }),
-    cancellable: (sessionId) => sessions.cancellation.cancellable(sessionId),
-    cancelWork: (sessionId, target) =>
-      call(() => sessions.cancellation.cancel(sessionId, target, cancelWork)),
     // Native steering: a prompt during the turn joins it. Without a turn the agent would
     // start a detached one, so nothing is sent.
     steer: (sessionId, text, submissionId) =>
@@ -513,13 +510,6 @@ function connectionV2(
       call(async () => {
         await agent.request("auth/logout", {}, bounded(signal));
       }),
-    authStatus: (signal) =>
-      call(async () => {
-        const status = await agent.request("auth/status", {}, bounded(signal));
-        return authSnapshot(status);
-      }),
-    quotaStatus: (signal) =>
-      call(async () => quotaSnapshot(await agent.request("quota/status", {}, bounded(signal)))),
     sessionStatus: (sessionId, signal) =>
       call(async () => {
         const snapshot = await agent.request("session/status", { sessionId }, bounded(signal));
@@ -532,8 +522,7 @@ function connectionV2(
         if (StateUpdate.isRunning(state)) normalized.state = "running";
         else if (StateUpdate.isIdle(state)) normalized.state = "idle";
         else if (StateUpdate.isRequiresAction(state)) normalized.state = "requires_action";
-        const active = StateUpdate.isRunning(state) || StateUpdate.isRequiresAction(state);
-        if (active || StateUpdate.isIdle(state) || StateUpdate.isUnknown(state)) {
+        if (isKnownState(state)) {
           if (state.background != null)
             normalized.background = state.background.map<HarnessSessionBackgroundWork>((work) => {
               if (BackgroundWork.isTerminal(work))
@@ -553,7 +542,6 @@ function connectionV2(
         return result;
       }),
     provideMcpServer: (name, handler) => mcp.registerServer(agent, { name, handler }),
-    close: (error) => connection.close(error),
   };
   return driverConnection;
 }
@@ -567,16 +555,11 @@ async function initialize(
   let quotaSupported = false;
   // Serves servers registered through provideMcpServer.
   const mcp = new McpOverAcpProvider();
-  const app = client({ name: "substrate" })
-    .onNotification("quota/status_update", ({ params }) => {
-      if (quotaSupported) handlers.quotaStatus?.(quotaSnapshot(params));
-    })
-    .onNotification("auth/status_update", ({ params }) =>
-      handlers.authStatus?.(authSnapshot(params)),
-    )
-    .onNotification("elicitation/complete", ({ params }) =>
-      handlers.urlComplete?.(params.elicitationId),
-    )
+  const app = registerCommonNotifications(
+    client({ name: "substrate" }),
+    handlers,
+    () => quotaSupported,
+  )
     .onRequest("mcp/message", mcp.handleRequest)
     .onNotification("session/update", ({ params }) => {
       sessions.update(params.sessionId, params.update);
@@ -586,7 +569,7 @@ async function initialize(
     )
     .onRequest("elicitation/create", ({ params, signal: request }) =>
       params.mode === "form"
-        ? sessions.request(elicitationRequestV2(params), request)
+        ? sessions.request(elicitationRequest(params, z.json()), request)
         : requestUrl(params, request, handlers),
     );
   // A v1 agent answers a v2 initialize with protocolVersion 1 and a v1 result, which the v2
@@ -612,9 +595,7 @@ async function initialize(
       {
         protocolVersion: PROTOCOL_VERSION,
         info: { name: "substrate", version: "1.0.0" },
-        capabilities: handlers.urlRequest
-          ? { ...clientCapabilities, elicitation: { ...clientCapabilities.elicitation, url: {} } }
-          : clientCapabilities,
+        capabilities: capabilitiesWithUrl(clientCapabilities, handlers),
       },
       bounded(signal),
     );

@@ -103,13 +103,13 @@ export function cancellableCall<A>(
   signal: AbortSignal,
   run: (signal: AbortSignal) => DriverCall<A>,
 ) {
+  if (signal.aborted) return Effect.fail(new NativeLifecycleError({ cause: signal.reason }));
   const cancelled = Effect.callback<never, NativeLifecycleError>((resume) => {
     const abort = () => resume(Effect.fail(new NativeLifecycleError({ cause: signal.reason })));
     if (signal.aborted) return abort();
     signal.addEventListener("abort", abort, { once: true });
     return Effect.sync(() => signal.removeEventListener("abort", abort));
   });
-  if (signal.aborted) return Effect.fail(new NativeLifecycleError({ cause: signal.reason }));
   return Effect.scoped(
     Effect.abortSignal.pipe(
       Effect.flatMap((local) => run(AbortSignal.any([local, signal]))),

@@ -28,6 +28,7 @@ import type {
   AcpOutput,
 } from "./driver.ts";
 import { acpToolServer, type AcpToolServer } from "./mcp-provider.ts";
+import { quotaFailure } from "./quota.ts";
 import {
   acpRequestData,
   acpRequestResponse,
@@ -413,7 +414,7 @@ class AcpAdapter {
           (error instanceof HarnessError && error.code === "request-cancelled")
         )
           return { status: "interrupted", consumedInputIds: turn.consumed };
-        const quota = this.client.turnQuotaFailure(error);
+        const quota = quotaFailure(error, this.harness);
         const confirmedSteers = turn.promptSteers ? turn.consumed.slice(input.inputIds.length) : [];
         return {
           status: "failed",
@@ -525,12 +526,14 @@ class AcpAdapter {
     if (this.turnState || this.isCompacting())
       return yield* Effect.fail(new HarnessError("turn-active", "Compact between turns."));
     this.compactCommandActive = true;
-    try {
-      yield* this.connection.prompt(this.client.sessionId, "/compact");
-      this.transcript.flush();
-    } finally {
-      this.compactCommandActive = false;
-    }
+    yield* this.connection.prompt(this.client.sessionId, "/compact").pipe(
+      Effect.tap(() => Effect.sync(() => this.transcript.flush())),
+      Effect.ensuring(
+        Effect.sync(() => {
+          this.compactCommandActive = false;
+        }),
+      ),
+    );
   });
 
   private readonly inspect = Effect.fnUntraced({ self: this }, function* () {

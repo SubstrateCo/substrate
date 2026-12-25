@@ -54,7 +54,6 @@ export class AcpTranscript {
           { type: "notice", severity: update.severity, message: update.message },
           this.scope(),
         );
-        return;
     }
   }
 

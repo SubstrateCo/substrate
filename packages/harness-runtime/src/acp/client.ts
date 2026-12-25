@@ -21,7 +21,6 @@ import type {
   AcpUpdate,
 } from "./driver.ts";
 import { normalizePromptUsage } from "./events.ts";
-import { quotaFailure } from "./quota.ts";
 import { Effect } from "effect";
 import { z } from "zod";
 
@@ -119,11 +118,6 @@ export class AcpClient {
           : result,
       ),
     );
-  }
-
-  // oxlint-disable-next-line deslop/no-unknown-parameters -- Native failures are decoded at the ACP boundary.
-  turnQuotaFailure(error: unknown) {
-    return quotaFailure(error, this.harness);
   }
 
   owns(sessionId: string | undefined) {

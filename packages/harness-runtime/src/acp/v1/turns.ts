@@ -2,17 +2,25 @@ import type { Usage } from "@substrate/contracts/harness-runtime";
 
 import { HarnessError } from "../../errors.ts";
 import { runtimeLimits } from "../../limits.ts";
-import { NativeLifecycleError, nativeCall } from "../../native.ts";
+import { type NativeLifecycleError, nativeCall } from "../../native.ts";
 import {
   diagnosticError,
   diagnosticLog,
   type AcpDiagnosticLog,
 } from "../connection/diagnostics.ts";
 import type { AcpPromptResult, AcpSteerOutcome } from "../driver.ts";
-import { promptError, requestError } from "../requests/request-errors.ts";
+import { requestError } from "../requests/request-errors.ts";
+import {
+  cancelTimer,
+  delegatedCancelError,
+  markCancelling,
+  runTurnPrompt,
+  subagentTimeoutError,
+  type TurnScope,
+} from "../turn-scope.ts";
 import { AntigravityChildWork } from "./antigravity-children.ts";
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
-import { Deferred, Effect, FiberSet, type Fiber } from "effect";
+import { Deferred, Effect, type Fiber } from "effect";
 
 const { quietGraceMs, subagentWaitMs } = runtimeLimits.acp;
 
@@ -49,10 +57,7 @@ function addTokens(total: Usage, usage: Usage | undefined) {
   }
 }
 
-interface Turn {
-  run(effect: Effect.Effect<void>): Fiber.Fiber<void>;
-  deadline(milliseconds: number, expire: () => void): Fiber.Fiber<void>;
-  done: Deferred.Deferred<AcpPromptResult, HarnessError>;
+interface Turn extends TurnScope {
   subagents: Set<string>;
   foregroundTools: Set<string>;
   tools: Set<string>;
@@ -104,8 +109,7 @@ export class SessionTurnsV1 {
       return;
     }
     if (managed) {
-      turn.quiet?.interruptUnsafe();
-      turn.quiet = undefined;
+      turn.quiet = cancelTimer(turn.quiet);
       this.finish(turn);
       return;
     }
@@ -153,8 +157,7 @@ export class SessionTurnsV1 {
       case "cursor_update":
         return;
     }
-    turn.quiet?.interruptUnsafe();
-    turn.quiet = undefined;
+    turn.quiet = cancelTimer(turn.quiet);
     this.finish(turn);
   }
 
@@ -169,57 +172,46 @@ export class SessionTurnsV1 {
   }
 
   runPrompt(send: SendPrompt, steersWithPrompt = false, antigravityRoot?: string) {
-    return Effect.gen({ self: this }, function* () {
-      if (this.turn)
-        return yield* Effect.fail(new HarnessError("turn-active", "A turn is already running."));
-      const done = yield* Deferred.make<AcpPromptResult, HarnessError>();
-      const tasks = yield* FiberSet.make();
-      const fork = yield* FiberSet.runtime(tasks)();
-      const turn: Turn = {
-        run: fork,
-        deadline: (milliseconds, expire) =>
-          fork(Effect.sleep(milliseconds).pipe(Effect.andThen(Effect.sync(expire)))),
-        done,
-        subagents: new Set(),
-        foregroundTools: new Set(),
-        tools: new Set(),
-        heldForSubagents: false,
-        cancelled: false,
-      };
-      if (antigravityRoot) turn.children = new AntigravityChildWork(antigravityRoot);
-      if (steersWithPrompt)
-        turn.steering = {
-          started: Deferred.makeUnsafe(),
-          pending: new Set(),
-          submissions: new Map<string, SteerReceipt>(),
-          sequence: 0,
-          tokens: {},
+    return runTurnPrompt({
+      hasTurn: () => this.turn !== undefined,
+      create: (scope): Turn => {
+        const turn: Turn = {
+          ...scope,
+          subagents: new Set(),
+          foregroundTools: new Set(),
+          tools: new Set(),
+          heldForSubagents: false,
+          cancelled: false,
         };
-      this.turn = turn;
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          if (this.turn === turn) this.clear(turn);
-        }),
-      );
-      this.log("acp.turn.started", { level: "info" });
-      fork(
-        nativeCall(send).pipe(
-          Effect.match({
-            onSuccess: (result) => {
-              if (this.turn !== turn) return;
-              turn.result = result;
-              if (turn.steering) {
-                addTokens(turn.steering.tokens, result.usage);
-                Deferred.doneUnsafe(turn.steering.started, Effect.succeed(true));
-              }
-              this.finish(turn);
-            },
-            onFailure: (error) => this.end(turn, promptError(error)),
-          }),
-        ),
-      );
-      return yield* Deferred.await(done);
-    }).pipe(Effect.scoped);
+        if (antigravityRoot) turn.children = new AntigravityChildWork(antigravityRoot);
+        if (steersWithPrompt)
+          turn.steering = {
+            started: Deferred.makeUnsafe(),
+            pending: new Set(),
+            submissions: new Map<string, SteerReceipt>(),
+            sequence: 0,
+            tokens: {},
+          };
+        return turn;
+      },
+      register: (turn) => {
+        this.turn = turn;
+      },
+      isCurrent: (turn) => this.turn === turn,
+      clear: (turn) => this.clear(turn),
+      log: this.log,
+      send,
+      onSuccess: (turn, result) => {
+        if (this.turn !== turn) return;
+        turn.result = result;
+        if (turn.steering) {
+          addTokens(turn.steering.tokens, result.usage);
+          Deferred.doneUnsafe(turn.steering.started, Effect.succeed(true));
+        }
+        this.finish(turn);
+      },
+      onFailure: (turn, error) => this.end(turn, error),
+    });
   }
 
   readonly steer = Effect.fnUntraced(
@@ -243,8 +235,7 @@ export class SessionTurnsV1 {
       if (submissionId) steering.submissions.set(submissionId, receipt);
       const order = ++steering.sequence;
       steering.pending.add(receipt);
-      turn.quiet?.interruptUnsafe();
-      turn.quiet = undefined;
+      turn.quiet = cancelTimer(turn.quiet);
       steering.deadline ??= turn.deadline(subagentWaitMs, () =>
         this.end(
           turn,
@@ -287,21 +278,15 @@ export class SessionTurnsV1 {
 
   private steerSettled(turn: Turn, steering: PromptSteering, receipt: SteerReceipt) {
     steering.pending.delete(receipt);
-    if (!steering.pending.size) {
-      steering.deadline?.interruptUnsafe();
-      steering.deadline = undefined;
-    }
+    if (!steering.pending.size) steering.deadline = cancelTimer(steering.deadline);
     this.finish(turn);
   }
 
   beginCancel() {
     if (!this.turn) return;
-    this.turn.cancelled = true;
-    this.turn.cancelling = true;
+    markCancelling(this.turn);
     const steering = this.turn.steering;
     if (steering) Deferred.doneUnsafe(steering.started, Effect.succeed(false));
-    this.turn.quiet?.interruptUnsafe();
-    this.turn.quiet = undefined;
   }
 
   cancel() {
@@ -310,10 +295,7 @@ export class SessionTurnsV1 {
     turn.cancelled = true;
     turn.cancelling = false;
     if (turn.heldForSubagents || turn.children?.expectsFollowUp) {
-      this.end(
-        turn,
-        new HarnessError("request-cancelled", "Interrupted before delegated work settled."),
-      );
+      this.end(turn, delegatedCancelError());
       return;
     }
     if (turn.steering?.pending.size) {
@@ -333,21 +315,17 @@ export class SessionTurnsV1 {
     if (turn.cancelling || turn.steering?.pending.size) return;
     const stopReason = this.stopReason(turn, turn.result);
     if (stopReason === "cancelled" && turn.heldForSubagents) {
-      this.end(
-        turn,
-        new HarnessError("request-cancelled", "Interrupted before delegated work settled."),
-      );
+      this.end(turn, delegatedCancelError());
       return;
     }
     if (stopReason === "end_turn" && turn.heldForSubagents) {
       // Bound the entire background/follow-up wait, including continuous parent traffic.
       turn.childDeadline ??= turn.deadline(subagentWaitMs, () => {
         this.log("acp.turn.wait-expired", { level: "warn", reason: "subagents" });
-        this.end(turn, new HarnessError("timeout", "Timed out waiting for subagents to finish."));
+        this.end(turn, subagentTimeoutError());
       });
       if (hasBackgroundWork(turn)) {
-        turn.quiet?.interruptUnsafe();
-        turn.quiet = undefined;
+        turn.quiet = cancelTimer(turn.quiet);
         this.log("acp.turn.waiting", { level: "info", reason: "subagents" });
         return;
       }

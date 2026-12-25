@@ -7,7 +7,9 @@ import {
   type ToolServerIdentity,
 } from "@substrate/contracts/harness-runtime";
 
+import { diagnosticLog } from "../acp/connection/diagnostics.ts";
 import type { HarnessError } from "../errors.ts";
+import type { JsonValue } from "../json.ts";
 import { runtimeLimits } from "../limits.ts";
 import {
   closeFailures,
@@ -142,10 +144,13 @@ function jsonResult(structured: NonNullable<McpToolResult["structuredContent"]>)
   };
 }
 
-function toolError(code: string, message: string, hint: string): McpToolResult {
+function toolError(
+  error: { code: string; message: string; [field: string]: JsonValue },
+  hint: string,
+): McpToolResult {
   return {
     isError: true,
-    content: [{ type: "text", text: JSON.stringify({ code, message, hint }) }],
+    content: [{ type: "text", text: JSON.stringify({ ...error, hint }) }],
   };
 }
 
@@ -198,19 +203,10 @@ function callTool<Binding>(
     const turn = lease.context;
     const outputs = lease.outputs;
     if (!turn)
-      return {
-        isError: true,
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify({
-              code: "NO_TURN",
-              message: "No turn is running for this session.",
-              hint: provider.errorHint("NO_TURN"),
-            }),
-          },
-        ],
-      };
+      return toolError(
+        { code: "NO_TURN", message: "No turn is running for this session." },
+        provider.errorHint("NO_TURN"),
+      );
     if (provider.available && !provider.available(name, turn.binding)) return unavailable;
     const result = yield* nativeCall(() =>
       provider.call({
@@ -236,18 +232,7 @@ function callTool<Binding>(
     if (!result.success) {
       // The code only: a message can carry workspace content.
       failed("mcp.tool.rejected", "warn", { code: result.error.code });
-      return {
-        isError: true,
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify({
-              ...result.error,
-              hint: provider.errorHint(result.error.code),
-            }),
-          },
-        ],
-      };
+      return toolError(result.error, provider.errorHint(result.error.code));
     }
     const file = yield* fileResult(result, folder, turn.turnId);
     if (file) return file;
@@ -284,11 +269,7 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
   options: { leaseTtlMs?: number; log?: McpLog } = {},
 ) {
   const ttl = options.leaseTtlMs ?? leaseIdleTtlMs;
-  const log: McpLog = (event, fields) => {
-    try {
-      options.log?.(event, fields);
-    } catch {}
-  };
+  const log = diagnosticLog(options.log);
   const leases = new Map<string, LeaseState<Binding>>();
   const valid = (lease: LeaseState<Binding>) =>
     lease.context !== undefined || lease.expires > Date.now();
@@ -429,8 +410,7 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
                 agentId: options.agentId,
               });
               return toolError(
-                "NO_TURN",
-                "No turn is running for this session.",
+                { code: "NO_TURN", message: "No turn is running for this session." },
                 provider.errorHint("NO_TURN"),
               );
             }
@@ -445,8 +425,10 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
               return runTool(callTool(state, provider, live, name, input, log));
             } catch (error) {
               return toolError(
-                "INVALID_INPUT",
-                error instanceof Error ? error.message : "Invalid operation input.",
+                {
+                  code: "INVALID_INPUT",
+                  message: error instanceof Error ? error.message : "Invalid operation input.",
+                },
                 provider.errorHint("INVALID_INPUT"),
               );
             }

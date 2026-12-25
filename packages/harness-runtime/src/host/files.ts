@@ -14,8 +14,8 @@ import {
 import * as skillPackages from "../agent-folder/skill-packages.ts";
 import { skillUpdateDue } from "../agent-folder/skill-updates.ts";
 import { HarnessError } from "../errors.ts";
-import { nativeCall, runLifecycle, type NativeLifecycleError } from "../native.ts";
-import { safeId, resolveAgentDirectory } from "../paths.ts";
+import { nativeCall, NativeLifecycleError, runLifecycle } from "../native.ts";
+import { safeIdEffect, resolveAgentDirectory } from "../paths.ts";
 import type { HostSessions } from "./sessions.ts";
 import type { HostClock, HarnessHostOptions } from "./types.ts";
 import { Effect } from "effect";
@@ -48,15 +48,21 @@ type FileMethods = Pick<
 export function createHostFiles(options: HostFileOptions) {
   const { accountDirectory, configurations, clock, sessions } = options;
   const directory = Effect.fnUntraced(function* (scope: HarnessLocalScope, create = false) {
-    options.assertOpen();
+    yield* Effect.try({
+      try: () => options.assertOpen(),
+      catch: (cause) =>
+        cause instanceof HarnessError ? cause : new NativeLifecycleError({ cause }),
+    });
     if (!harnessKinds.includes(scope.harness))
-      throw new HarnessError("invalid-harness", "Unknown harness.");
-    safeId(scope.organizationId);
-    safeId(scope.agentId);
+      return yield* Effect.fail(new HarnessError("invalid-harness", "Unknown harness."));
+    yield* safeIdEffect(scope.organizationId);
+    yield* safeIdEffect(scope.agentId);
     const configuration = configurations.get(scope.organizationId);
     const agent = configuration?.agents.find((agent) => agent.id === scope.agentId);
     if (!agent)
-      throw new HarnessError("agent-not-found", "Agent is not configured in this organization.");
+      return yield* Effect.fail(
+        new HarnessError("agent-not-found", "Agent is not configured in this organization."),
+      );
     const path = yield* resolveAgentDirectory(
       accountDirectory,
       scope.organizationId,
@@ -65,7 +71,7 @@ export function createHostFiles(options: HostFileOptions) {
       create,
     );
     if ((yield* nativeCall(() => realpath(path))) !== path)
-      throw new HarnessError("unsafe-path", "Agent folder is not canonical.");
+      return yield* Effect.fail(new HarnessError("unsafe-path", "Agent folder is not canonical."));
     return path;
   });
 
@@ -76,7 +82,9 @@ export function createHostFiles(options: HostFileOptions) {
         .get(scope.organizationId)
         ?.agents.some((agent) => agent.id === scope.agentId && agent.harness === scope.harness)
     )
-      throw new HarnessError("invalid-harness", "Use this agent's configured harness.");
+      return yield* Effect.fail(
+        new HarnessError("invalid-harness", "Use this agent's configured harness."),
+      );
     return root;
   });
 
@@ -86,6 +94,17 @@ export function createHostFiles(options: HostFileOptions) {
   ) {
     return sessions.changeFiles(scope, packageDirectory(scope), action);
   }
+
+  const assertCustomSkill = Effect.fnUntraced(function* (
+    root: string,
+    skillId: string,
+    message: string,
+  ) {
+    if (
+      (yield* skillPackages.scanSkillPackages(root)).skills.some((skill) => skill.name === skillId)
+    )
+      return yield* Effect.fail(new HarnessError("invalid-skill", message));
+  });
 
   const methods: FileMethods = {
     scanConfiguration(scope) {
@@ -156,15 +175,11 @@ export function createHostFiles(options: HostFileOptions) {
       return runLifecycle(
         Effect.gen(function* () {
           const root = yield* directory(input);
-          if (
-            (yield* skillPackages.scanSkillPackages(root)).skills.some(
-              (skill) => skill.name === input.skill.id,
-            )
-          )
-            throw new HarnessError(
-              "invalid-skill",
-              "Catalog skills cannot be edited. Create a custom skill instead.",
-            );
+          yield* assertCustomSkill(
+            root,
+            input.skill.id,
+            "Catalog skills cannot be edited. Create a custom skill instead.",
+          );
           yield* saveNativeSkill(root, input.harness, input.skill);
         }),
       );
@@ -173,12 +188,7 @@ export function createHostFiles(options: HostFileOptions) {
       return runLifecycle(
         Effect.gen(function* () {
           const root = yield* directory(input);
-          if (
-            (yield* skillPackages.scanSkillPackages(root)).skills.some(
-              (skill) => skill.name === input.id,
-            )
-          )
-            throw new HarnessError("invalid-skill", "Remove catalog skills through the catalog.");
+          yield* assertCustomSkill(root, input.id, "Remove catalog skills through the catalog.");
           yield* deleteNativeSkill(root, input.harness, input.id);
         }),
       );

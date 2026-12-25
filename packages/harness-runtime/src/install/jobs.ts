@@ -204,15 +204,23 @@ export function createInstalls(options: InstallOptions) {
         }),
       ),
       Effect.ignore,
-      Effect.asVoid,
       Effect.forkIn(scope, { startImmediately: true }),
     );
     return state(job);
   });
 
-  function find(jobId: string) {
+  const unknownInstallError = () =>
+    new HarnessError("unknown-request", "That install is not known.");
+
+  function lookup(jobId: string) {
     for (const job of jobs.values()) if (job.id === jobId) return job;
-    throw new HarnessError("unknown-request", "That install is not known.");
+    return undefined;
+  }
+
+  function find(jobId: string) {
+    const job = lookup(jobId);
+    if (!job) throw unknownInstallError();
+    return job;
   }
 
   return {
@@ -236,7 +244,8 @@ export function createInstalls(options: InstallOptions) {
       return state(find(input.jobId), input.cursor);
     },
     cancel: Effect.fnUntraced(function* (input: { jobId: string }) {
-      const job = find(input.jobId);
+      const job = lookup(input.jobId);
+      if (!job) return yield* Effect.fail(unknownInstallError());
       if (job.status === "running" && job.task) yield* Fiber.interrupt(job.task);
     }),
     /** True while an install or update of the harness runs. */

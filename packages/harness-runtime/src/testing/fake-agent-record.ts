@@ -1,4 +1,9 @@
-import type { FakeAgentRecord, FakeAgentScript, FakeRecordChanged } from "./fake-agent.ts";
+import type {
+  FakeAgentRecord,
+  FakeAgentScript,
+  FakeRecordChanged,
+  FakeStep,
+} from "./fake-agent.ts";
 
 interface FakeAuthClient {
   request(
@@ -80,6 +85,43 @@ export function fakeRecorder(record: FakeAgentRecord, changed: FakeRecordChanged
 
 export function promptText(prompt: { type: string; text?: string }[]) {
   return prompt.map((block) => (block.type === "text" ? (block.text ?? "") : "")).join("");
+}
+
+export function fakeSteps(script: FakeAgentScript, text: string): FakeStep[] {
+  return text === "/compact" && script.commands?.includes("compact")
+    ? [{ compaction: "in_progress" }, { compaction: "completed" }]
+    : (script.turns?.[text] ?? script.defaultTurn ?? [{ text: "ok" }]);
+}
+
+export function fakeAcpServers<S>(
+  isAcp: (server: S) => server is S & { name: string; serverId: string },
+) {
+  const servers = new Map<string, Map<string, string>>();
+  return {
+    declare(sessionId: string, list: readonly S[] | undefined) {
+      servers.set(
+        sessionId,
+        new Map(
+          (list ?? []).flatMap((server) =>
+            isAcp(server) ? [[server.name, server.serverId] as const] : [],
+          ),
+        ),
+      );
+    },
+    resolve(sessionId: string, name: string) {
+      return servers.get(sessionId)?.get(name) ?? name;
+    },
+  };
+}
+
+export function updateSelectOption<T extends { type: string }>(
+  options: T[],
+  matches: (option: T) => boolean,
+  currentValue: string,
+): T[] {
+  return options.map((option) =>
+    option.type === "select" && matches(option) ? { ...option, currentValue } : option,
+  );
 }
 
 export function fakeNewSession<Config>(

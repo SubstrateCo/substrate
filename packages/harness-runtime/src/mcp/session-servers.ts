@@ -81,17 +81,14 @@ export function createSessionServers(
             }
             current = yield* proxy;
             yield* assertOpen();
-            const ready = current;
-            return yield* Effect.sync(() =>
-              ready.issue({
-                organizationId: command.organizationId,
-                connectionId: server.id,
-                name: server.name,
-                transport: server.transport,
-                url: server.url,
-                headers: server.headers ?? {},
-              }),
-            );
+            return current.issue({
+              organizationId: command.organizationId,
+              connectionId: server.id,
+              name: server.name,
+              transport: server.transport,
+              url: server.url,
+              headers: server.headers ?? {},
+            });
           }).pipe(
             Effect.catchCause((cause) => {
               if (Cause.hasInterrupts(cause) || closed) return Effect.failCause(cause);

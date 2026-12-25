@@ -14,14 +14,23 @@ export async function readOptional(path: string): Promise<string | undefined> {
   });
 }
 
+function isSafeId(value: string): boolean {
+  return (
+    harnessIdSchema.safeParse(value).success &&
+    !/^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i.test(value)
+  );
+}
+
+const invalidIdError = () =>
+  new HarnessError("invalid-id", "IDs must be safe, non-reserved path segments.");
+
 export function safeId(value: string): string {
-  if (
-    !harnessIdSchema.safeParse(value).success ||
-    /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i.test(value)
-  ) {
-    throw new HarnessError("invalid-id", "IDs must be safe, non-reserved path segments.");
-  }
+  if (!isSafeId(value)) throw invalidIdError();
   return value;
+}
+
+export function safeIdEffect(value: string): Effect.Effect<string, HarnessError> {
+  return isSafeId(value) ? Effect.succeed(value) : Effect.fail(invalidIdError());
 }
 
 export const managedPath = Effect.fnUntraced(function* (
@@ -119,7 +128,11 @@ export const resolveOrganizationDirectory = Effect.fnUntraced(function* (
   organizationId: string,
 ) {
   yield* nativeCall(() => mkdir(accountDirectory, { recursive: true }));
-  return yield* managedPath(accountDirectory, join("orgs", safeId(organizationId)), true);
+  return yield* managedPath(
+    accountDirectory,
+    join("orgs", yield* safeIdEffect(organizationId)),
+    true,
+  );
 });
 
 const directoryAssignments = Semaphore.makeUnsafe(1);
@@ -145,12 +158,12 @@ export const resolveAgentDirectory = Effect.fnUntraced(
     name?: string,
     create = true,
   ) {
-    safeId(agentId);
+    yield* safeIdEffect(agentId);
     const root = yield* resolveOrganizationDirectory(accountDirectory, organizationId);
     const assignment = yield* managedPath(root, `.agent-${agentId}.directory`);
     const saved = yield* nativeCall(() => readOptional(assignment));
     if (saved !== undefined)
-      return yield* managedPath(root, join("_agents", safeId(saved)), create);
+      return yield* managedPath(root, join("_agents", yield* safeIdEffect(saved)), create);
     const original = yield* managedPath(root, agentId);
     const exists = yield* nativeCall(() =>
       lstat(original).catch((error: NodeJS.ErrnoException) => {
@@ -163,7 +176,7 @@ export const resolveAgentDirectory = Effect.fnUntraced(
     const base = folderName(name);
     for (let index = 0; ; index++) {
       const suffix = index === 0 ? "" : `--${agentId.slice(0, 8)}${index > 1 ? `-${index}` : ""}`;
-      const candidate = safeId(`${base}${suffix}`);
+      const candidate = yield* safeIdEffect(`${base}${suffix}`);
       const path = yield* managedPath(namedRoot, candidate);
       const created = yield* nativeCall(() =>
         mkdir(path).then(
@@ -190,7 +203,7 @@ export const resolveKeeperDirectory = Effect.fnUntraced(function* (
 ) {
   return yield* managedPath(
     yield* resolveOrganizationDirectory(accountDirectory, organizationId),
-    join("_memory", safeId(agentId)),
+    join("_memory", yield* safeIdEffect(agentId)),
     true,
   );
 });
@@ -205,8 +218,4 @@ export function organizationDirectory(...args: Parameters<typeof resolveOrganiza
 
 export function agentDirectory(...args: Parameters<typeof resolveAgentDirectory>) {
   return runLifecycle(resolveAgentDirectory(...args));
-}
-
-export function keeperDirectory(...args: Parameters<typeof resolveKeeperDirectory>) {
-  return runLifecycle(resolveKeeperDirectory(...args));
 }
