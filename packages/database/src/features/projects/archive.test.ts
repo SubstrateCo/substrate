@@ -1,6 +1,8 @@
 import { entities } from "../../core/entities/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
+import { ActorRepositories } from "../../repositories";
 import { setupDatabase } from "../../testing/database/database";
+import { recordQueries, selectsFrom } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -116,6 +118,39 @@ test("an archived project and its tasks are readable but take no changes until r
 
   await alice.projects.restore(project.entityId);
   expect((await alice.tasks.update(task.entityId, { title: "Reopened" })).title).toBe("Reopened");
+});
+
+test("project updates and sharing reject archived projects from the access read alone", async () => {
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Archived", description: "Keep this" });
+  await alice.projects.archive(project.entityId);
+  const { db, queries } = recordQueries();
+  const repos = new ActorRepositories(db, { organizationId: f.orgA, actorEntityId: f.alice });
+  const writes = [
+    () => repos.projects.update(project.entityId, { name: "Changed" }),
+    () =>
+      repos.projects.update(project.entityId, {
+        taskLabelChanges: { add: [{ name: "Bug", color: "#ef4444" }] },
+      }),
+    () => repos.projects.share(project.entityId, f.bob, "view"),
+  ];
+  for (const write of writes) {
+    queries.length = 0;
+    expect(await rejection(write())).toMatchObject({
+      constructor: ValidationError,
+      message: "Restore the project first.",
+    });
+    // One entity read authorizes the caller and supplies the archive state; no second probe.
+    expect(queries.filter((query) => selectsFrom(query, "entities"))).toHaveLength(1);
+  }
+  expect(await alice.projects.get(project.entityId)).toMatchObject({
+    name: "Archived",
+    description: "Keep this",
+    taskLabels: [],
+  });
+  expect(await rejection(f.forActor(f.bob).projects.get(project.entityId))).toBeInstanceOf(
+    AccessDeniedError,
+  );
 });
 
 test("archived task discussions and linked messages are read-only", async () => {

@@ -469,7 +469,7 @@ export function projectRepository(context: RepositoryContext) {
     share(entityId: string, actorEntityId: string, level: PermissionLevel) {
       return context.transaction(async (ctx) => {
         const access = await ctx.requireStructuralAccess(entityId, "owner", { type: "project" });
-        await requireUnarchived(ctx, [entityId]);
+        requireOpenAccess(access);
         await changeResourceAccess(ctx, access, { actorEntityId, level });
       });
     },
@@ -720,7 +720,7 @@ export function projectRepository(context: RepositoryContext) {
         const access = input.taskLabelChanges
           ? await ctx.requireStructuralAccess(entityId, "edit", { type: "project" })
           : await ctx.requireAccess(entityId, "edit", { type: "project" });
-        await requireUnarchived(ctx, [entityId]);
+        requireOpenAccess(access);
         const before = await readProject(ctx, entityId);
         const taskLabels = input.taskLabelChanges
           ? await changeTaskLabels(ctx, access, input.taskLabelChanges, before.taskLabels)

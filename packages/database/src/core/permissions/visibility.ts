@@ -80,7 +80,7 @@ export function organizationAdminCondition(scope: ScopeExpression) {
 
 /**
  * Computes the effective permission level for an already-joined container and grant row, avoiding
- * a correlated re-join of `entities` and `activeScopeActorCondition` inside `readAccess`.
+ * a correlated re-join of `entities` and `activeScopeActorCondition` inside `authorizeAll`.
  */
 export function inlineContainerAccessLevel(
   scope: ScopeExpression,
@@ -239,26 +239,17 @@ function memberReachesCondition(
   ))`;
 }
 
-function readableFrom(scope: ScopeExpression, branches: SQL[]) {
-  return sql`(${activeScopeActorCondition(scope)} AND (${sql.join(branches, sql` OR `)}))`;
-}
-
 export function readableCondition(
   scope: ScopeExpression,
   entityId: SQLWrapper,
   minimum: PermissionLevel = "view",
   type?: EntityType,
 ) {
-  if (type)
-    return readableFrom(scope, [
-      isMemberEdited(type)
-        ? memberReachesCondition(scope, entityId, minimum, type)
-        : grantReachesCondition(scope, entityId, minimum, type),
-    ]);
-  return readableFrom(scope, [
-    grantReachesCondition(scope, entityId, minimum),
-    memberReachesCondition(scope, entityId, minimum),
-  ]);
+  const checks = type
+    ? [isMemberEdited(type) ? memberReachesCondition : grantReachesCondition]
+    : [grantReachesCondition, memberReachesCondition];
+  const branches = checks.map((check) => check(scope, entityId, minimum, type));
+  return sql`(${activeScopeActorCondition(scope)} AND (${sql.join(branches, sql` OR `)}))`;
 }
 
 export function entityReaders(
@@ -374,14 +365,10 @@ function appAllowedFromCte(
   organizationId: SQLWrapper,
   entityType: SQLWrapper,
 ) {
-  return access.multiWorkspace
-    ? sql`NOT EXISTS (
-        SELECT 1 FROM ${access.disabledTypesRef} dt
-        WHERE dt.organization_id = ${organizationId} AND dt.entity_type = ${entityType}
-      )`
-    : sql`NOT EXISTS (
-        SELECT 1 FROM ${access.disabledTypesRef} dt WHERE dt.entity_type = ${entityType}
-      )`;
+  return sql`NOT EXISTS (
+    SELECT 1 FROM ${access.disabledTypesRef} dt WHERE dt.entity_type = ${entityType}
+      ${access.multiWorkspace ? sql`AND dt.organization_id = ${organizationId}` : sql``}
+  )`;
 }
 
 /**

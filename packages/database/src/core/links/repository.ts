@@ -1,3 +1,4 @@
+import { atLeast } from "@substrate/contracts/access/levels";
 import { recordHint } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
@@ -73,9 +74,9 @@ export async function requireLinkEnds(
 ): Promise<LinkEnds> {
   const ends = await ctx.requireAccessAll([input.entityId, input.otherEntityId], "view", options);
   const first = ends[0]!;
-  if (first.level !== "edit" && first.level !== "owner") throw new AccessDeniedError();
+  if (!atLeast(first.level, "edit")) throw new AccessDeniedError();
   for (const access of ends) requireOpenAccess(access);
-  // SAFETY: first.level was just verified to be "edit" or "owner".
+  // SAFETY: The first record passed the edit check above.
   return [first as AuthorizedAccess<"edit">, ends[1] ?? first];
 }
 

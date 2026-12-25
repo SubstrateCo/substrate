@@ -1,3 +1,4 @@
+import { atLeast, permissionLevels, type PermissionLevel } from "@substrate/contracts/access/levels";
 import { requiredAppsForEntityType, type OptionalAppId } from "@substrate/contracts/apps";
 import { newId } from "@substrate/contracts/ids";
 import type { ManagedResourceType } from "@substrate/contracts/organizations/resources";
@@ -14,7 +15,6 @@ import { rootEntityValues } from "./entities/identity";
 import { entities } from "./entities/schema";
 import type { DatabaseExecutor } from "./executor";
 import { entityAppsEnabled } from "./permissions/app-visibility";
-import { permissionLevel } from "./permissions/level";
 import { entityGrants } from "./permissions/schema";
 import {
   activeScopeActorCondition,
@@ -48,8 +48,7 @@ export interface EntityHeader {
   responsibleActorEntityId?: string | null;
 }
 
-export type PermissionLevel = (typeof permissionLevel.enumValues)[number];
-const permissionRank: Record<PermissionLevel, number> = { view: 0, comment: 1, edit: 2, owner: 3 };
+export type { PermissionLevel };
 
 type AtLeast = {
   view: PermissionLevel;
@@ -196,8 +195,14 @@ export class RepositoryContext {
     return !!actor?.admin && (!human || actor.type === "human");
   }
 
-  private async readAccess(entityIds: string[], minimum: PermissionLevel, options: AccessOptions) {
-    if (!Object.hasOwn(permissionRank, minimum)) throw new AccessDeniedError();
+  private async authorizeAll<Minimum extends PermissionLevel>(
+    entityIds: string[],
+    minimum: Minimum,
+    options: AccessOptions,
+    mode: "read" | "structural",
+  ): Promise<AuthorizedAccess<Minimum>[]> {
+    if (mode === "structural") this.writeEffects();
+    if (!permissionLevels.includes(minimum)) throw new AccessDeniedError();
     const ids = [...new Set(entityIds)];
     if (!ids.length) return [];
     const container = alias(entities, "access_container");
@@ -233,22 +238,28 @@ export class RepositoryContext {
           activeScopeActorCondition(this.scope),
         ),
       );
-    const granted = new Map(
-      rows.flatMap((row) =>
-        row.level && permissionRank[row.level] >= permissionRank[minimum]
-          ? [[row.entity.entityId, { ...row, level: row.level }] as const]
-          : [],
-      ),
-    );
+    const byId = new Map(rows.map((row) => [row.entity.entityId, row]));
     const types = options.type === undefined ? undefined : [options.type].flat();
     const accesses = ids.map((id) => {
-      const access = granted.get(id);
-      if (!access || (types && !types.includes(access.entity.entityType)))
+      const access = byId.get(id);
+      if (
+        !access ||
+        !atLeast(access.level, minimum) ||
+        (types && !types.includes(access.entity.entityType))
+      )
         throw new AccessDeniedError();
       return access;
     });
     if (accesses.some((access) => !access.appsEnabled)) throw new AppDisabledError();
-    return accesses;
+    if (mode === "structural") {
+      await this.claimContainers(
+        new Map(accesses.map((row) => [row.entity.accessEntityId, row.accessVersion])),
+      );
+    }
+    // SAFETY: Every requested entity passed the minimum level check above.
+    return accesses.map(
+      ({ entity, container, level }) => ({ entity, container, level }) as AuthorizedAccess<Minimum>,
+    );
   }
 
   async requireAccess<Minimum extends PermissionLevel>(
@@ -265,11 +276,7 @@ export class RepositoryContext {
     minimum: Minimum,
     options: AccessOptions = {},
   ): Promise<AuthorizedAccess<Minimum>[]> {
-    const rows = await this.readAccess(entityIds, minimum, options);
-    // SAFETY: readAccess granted at least `minimum`, which is what AuthorizedAccess records.
-    return rows.map(
-      ({ entity, container, level }) => ({ entity, container, level }) as AuthorizedAccess<Minimum>,
-    );
+    return this.authorizeAll(entityIds, minimum, options, "read");
   }
 
   async requireStructuralAccess<Minimum extends PermissionLevel>(
@@ -286,15 +293,7 @@ export class RepositoryContext {
     minimum: Minimum,
     options: AccessOptions = {},
   ): Promise<AuthorizedAccess<Minimum>[]> {
-    this.writeEffects();
-    const rows = await this.readAccess(entityIds, minimum, options);
-    await this.claimContainers(
-      new Map(rows.map((row) => [row.entity.accessEntityId, row.accessVersion])),
-    );
-    // SAFETY: readAccess granted at least `minimum`, which is what AuthorizedAccess records.
-    return rows.map(
-      ({ entity, container, level }) => ({ entity, container, level }) as AuthorizedAccess<Minimum>,
-    );
+    return this.authorizeAll(entityIds, minimum, options, "structural");
   }
 
   /**
@@ -351,7 +350,7 @@ export class RepositoryContext {
   }
 
   async actorsWithAccess(actorEntityIds: string[], entityId: string, minimum: PermissionLevel) {
-    if (!actorEntityIds.length || !Object.hasOwn(permissionRank, minimum)) return new Set<string>();
+    if (!actorEntityIds.length || !permissionLevels.includes(minimum)) return new Set<string>();
     const scope = { organizationId: this.scope.organizationId, actorEntityId: actors.entityId };
     const rows = await this.db
       .select({
@@ -374,11 +373,7 @@ export class RepositoryContext {
           isNull(entities.deletedAt),
         ),
       );
-    return new Set(
-      rows
-        .filter((row) => row.level && permissionRank[row.level] >= permissionRank[minimum])
-        .map((row) => row.entityId),
-    );
+    return new Set(rows.filter((row) => atLeast(row.level, minimum)).map((row) => row.entityId));
   }
 
   async createEntity(

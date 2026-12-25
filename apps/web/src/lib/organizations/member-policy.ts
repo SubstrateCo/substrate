@@ -1,9 +1,7 @@
 import { roles, type OrganizationRole } from "@substrate/contracts/auth/permissions";
-import {
-  invitableRoles,
-  primaryRole as storedPrimaryRole,
-  roleLabel as storedRoleLabel,
-} from "@substrate/contracts/auth/roles";
+import { invitableRoles, primaryRole, roleLabel } from "@substrate/contracts/auth/roles";
+
+export { primaryRole, roleLabel };
 
 const roleDescriptions = {
   member: "",
@@ -17,17 +15,9 @@ export const organizationRoles: readonly {
   description: string;
 }[] = (["member", "admin", "owner"] as const).map((value) => ({
   value,
-  label: storedRoleLabel(value),
+  label: roleLabel(value),
   description: roleDescriptions[value],
 }));
-
-export function primaryRole(role: string): OrganizationRole {
-  return storedPrimaryRole(role);
-}
-
-export function roleLabel(role: string) {
-  return storedRoleLabel(role);
-}
 
 export function invitationRoles(viewerRole: string) {
   const invitable = invitableRoles(viewerRole);

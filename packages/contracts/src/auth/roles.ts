@@ -25,9 +25,8 @@ const roleLabels = {
 } satisfies Record<OrganizationRole, string>;
 
 export function organizationSettingsAccess(role?: string) {
-  const stored = storedRoles(role);
-  const isOwner = stored.includes("owner");
-  return { allowed: isOwner || stored.includes("admin"), isOwner };
+  const viewer = primaryRole(role);
+  return { allowed: viewer === "owner" || viewer === "admin", isOwner: viewer === "owner" };
 }
 
 /** A human label for the most powerful stored role, such as "Admin". */
