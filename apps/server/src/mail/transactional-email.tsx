@@ -348,7 +348,7 @@ function TransactionalEmail({
   );
 }
 
-export async function renderTransactionalEmail(props: TransactionalEmailProps) {
+export async function renderTransactionalEmail(subject: string, props: TransactionalEmailProps) {
   const html = await render(<TransactionalEmail {...props} />);
-  return { html, text: toPlainText(html) };
+  return { subject, html, text: toPlainText(html) };
 }
