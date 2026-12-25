@@ -346,29 +346,20 @@ export async function readForViewers(
 ) {
   const at = sql`(SELECT ${messagingMessages.createdAt} FROM ${messagingMessages}
     WHERE ${messagingMessages.id} = ${message.id}::uuid)`;
-  const viewers = await (message.threadId
-    ? db
-        .update(messagingThreadReadPositions)
-        .set({ messageId: message.id, messageCreatedAt: at })
-        .where(
-          and(
-            eq(messagingThreadReadPositions.threadId, message.threadId),
-            gt(messagingThreadReadPositions.viewingUntil, sql`now()`),
-            before(messagingThreadReadPositions, at, message.id),
-          ),
-        )
-        .returning({ actorEntityId: messagingThreadReadPositions.actorEntityId })
-    : db
-        .update(messagingReadPositions)
-        .set({ messageId: message.id, messageCreatedAt: at })
-        .where(
-          and(
-            eq(messagingReadPositions.conversationId, message.conversationId),
-            gt(messagingReadPositions.viewingUntil, sql`now()`),
-            before(messagingReadPositions, at, message.id),
-          ),
-        )
-        .returning({ actorEntityId: messagingReadPositions.actorEntityId }));
+  const position = message.threadId ? messagingThreadReadPositions : messagingReadPositions;
+  const viewers = await db
+    .update(position)
+    .set({ messageId: message.id, messageCreatedAt: at })
+    .where(
+      and(
+        message.threadId
+          ? eq(messagingThreadReadPositions.threadId, message.threadId)
+          : eq(messagingReadPositions.conversationId, message.conversationId),
+        gt(position.viewingUntil, sql`now()`),
+        before(position, at, message.id),
+      ),
+    )
+    .returning({ actorEntityId: position.actorEntityId });
   return viewers.flatMap(({ actorEntityId }) =>
     actorEntityId === message.authorActorEntityId ? [] : [actorEntityId],
   );
