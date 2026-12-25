@@ -146,6 +146,28 @@ function mentionedIn(conversationTokens: Map<string, Set<string>>) {
   );
 }
 
+function resolvedMentions(
+  messages: { id: string; conversationId: string }[],
+  tokens: Map<string, Set<string>>,
+  profiles: { id: string; name: string; conversationId: string }[],
+) {
+  const byConversation = new Map<string, Map<string, string>>();
+  for (const { conversationId, id, name } of profiles) {
+    const members = byConversation.get(conversationId) ?? new Map<string, string>();
+    members.set(id, name);
+    byConversation.set(conversationId, members);
+  }
+  return new Map(
+    messages.map((message) => [
+      message.id,
+      [...tokens.get(message.id)!].flatMap((id) => {
+        const name = byConversation.get(message.conversationId)?.get(id);
+        return name === undefined ? [] : [{ id, name }];
+      }),
+    ]),
+  );
+}
+
 export async function messagePeople(
   db: DatabaseExecutor,
   scope: SessionIdentity,
@@ -165,22 +187,7 @@ export async function messagePeople(
         .innerJoin(messagingConversations, mentionedIn(conversationTokens))
         .where(mentionablePerson(db, scope.organizationId))
     : [];
-  const peopleByConversation = new Map<string, Map<string, (typeof people)[number]>>();
-  for (const person of people) {
-    const members =
-      peopleByConversation.get(person.conversationId) ?? new Map<string, (typeof people)[number]>();
-    members.set(person.id, person);
-    peopleByConversation.set(person.conversationId, members);
-  }
-  return new Map(
-    messages.map((message) => [
-      message.id,
-      [...tokens.get(message.id)!].flatMap((personId) => {
-        const person = peopleByConversation.get(message.conversationId)?.get(personId);
-        return person ? [{ id: person.id, name: person.name }] : [];
-      }),
-    ]),
-  );
+  return resolvedMentions(messages, tokens, people);
 }
 
 /**
@@ -260,20 +267,5 @@ export async function messageAgents(
           ),
         )
     : [];
-  const agentsByConversation = new Map<string, Map<string, (typeof agents)[number]>>();
-  for (const agent of agents) {
-    const found =
-      agentsByConversation.get(agent.conversationId) ?? new Map<string, (typeof agents)[number]>();
-    found.set(agent.id, agent);
-    agentsByConversation.set(agent.conversationId, found);
-  }
-  return new Map(
-    messages.map((message) => [
-      message.id,
-      [...tokens.get(message.id)!].flatMap((agentId) => {
-        const agent = agentsByConversation.get(message.conversationId)?.get(agentId);
-        return agent ? [{ id: agent.id, name: agent.name }] : [];
-      }),
-    ]),
-  );
+  return resolvedMentions(messages, tokens, agents);
 }

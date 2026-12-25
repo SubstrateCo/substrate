@@ -147,6 +147,25 @@ function messageView(message: typeof messagingMessages.$inferSelect) {
   };
 }
 
+function viewedMessage(
+  message: typeof messagingMessages.$inferSelect,
+  scope: SessionIdentity,
+  viewerActorEntityId: string,
+  authorOwnerUserId: string | null,
+  meeting: boolean,
+) {
+  return {
+    ...messageView(message),
+    canModify:
+      !meeting &&
+      !scope.actorEntityId &&
+      !message.deletedAt &&
+      (message.authorActorEntityId === viewerActorEntityId || authorOwnerUserId === scope.userId),
+    body: message.deletedAt ? "" : message.body,
+    originTurnId: authorOwnerUserId === scope.userId ? message.originTurnId : null,
+  };
+}
+
 /** Combined reply count and live-reply check in one correlated scan per root message. */
 function replySummary(conversationId: string, aliasName: string) {
   const ref = sql.raw(aliasName);
@@ -198,17 +217,16 @@ export async function messageViews(
     messageMeetings(db, messageIds),
   ]);
   return rows.map(({ message, authorOwnerUserId, ...author }) => ({
-    ...messageView(message),
-    canModify:
-      !meetings.has(message.id) &&
-      !scope.actorEntityId &&
-      !message.deletedAt &&
-      (message.authorActorEntityId === viewerActorEntityId || authorOwnerUserId === scope.userId),
-    body: message.deletedAt ? "" : message.body,
+    ...viewedMessage(
+      message,
+      scope,
+      viewerActorEntityId,
+      authorOwnerUserId,
+      meetings.has(message.id),
+    ),
     attachments: message.deletedAt
       ? []
       : attachments.filter((item) => item.messageId === message.id),
-    originTurnId: authorOwnerUserId === scope.userId ? message.originTurnId : null,
     ...author,
     ...summaries.get(message.id)!,
     ...meetings.get(message.id),
@@ -239,6 +257,22 @@ export async function sendMessageAs(
   const { db: tx } = ctx;
   const { actor, authorName } = author;
   const { conversationId, body, threadId, requestId, originTurnId } = message;
+  const sentView = (
+    sent: typeof messagingMessages.$inferSelect,
+    attachments: Awaited<ReturnType<typeof messageAttachmentMetadata>>,
+  ) => {
+    const reactions: { emoji: string; count: number; reacted: boolean }[] = [];
+    return {
+      ...messageView(sent),
+      attachments,
+      authorName,
+      authorType: actor.type,
+      reactions,
+      replyCount: 0,
+      hasLiveReplies: false,
+      settledByName: null,
+    };
+  };
   if (message.attachmentSources && (actor.type !== "agent" || message.attachmentFileIds))
     throw new ValidationError(
       "Attachment sources are only for agent replies, without attachmentFileIds.",
@@ -326,7 +360,6 @@ export async function sendMessageAs(
       existing.threadId !== (threadId ?? null)
     )
       throw new ConflictError("This request was already used for another message.");
-    const reactions: { emoji: string; count: number; reacted: boolean }[] = [];
     ctx.effects.replay(
       messageChangeHints({
         conversationId,
@@ -335,16 +368,7 @@ export async function sendMessageAs(
         threadId: existing.threadId,
       }),
     );
-    return {
-      ...messageView(existing),
-      attachments,
-      authorName,
-      authorType: actor.type,
-      reactions,
-      replyCount: 0,
-      hasLiveReplies: false,
-      settledByName: null,
-    };
+    return sentView(existing, attachments);
   };
   if (requestId && !message.freshRequest) {
     const existing = await findRequest(requestId);
@@ -435,17 +459,7 @@ export async function sendMessageAs(
     checkAddress: authored.checkAddress,
     attachmentCount: attachments.length,
   });
-  const initialReactions: { emoji: string; count: number; reacted: boolean }[] = [];
-  return {
-    ...messageView(created),
-    attachments,
-    authorName,
-    authorType: actor.type,
-    replyCount: 0,
-    hasLiveReplies: false,
-    reactions: initialReactions,
-    settledByName: null,
-  };
+  return sentView(created, attachments);
 }
 
 /** A message's reactions as a history page shows them; a deleted message shows none. */
@@ -651,15 +665,7 @@ export function messageOperations(
           message
             ? [
                 {
-                  ...messageView(message),
-                  canModify:
-                    !meeting &&
-                    !scope.actorEntityId &&
-                    !message.deletedAt &&
-                    (message.authorActorEntityId === actor.entityId ||
-                      authorOwnerUserId === scope.userId),
-                  body: message.deletedAt ? "" : message.body,
-                  originTurnId: authorOwnerUserId === scope.userId ? message.originTurnId : null,
+                  ...viewedMessage(message, scope, actor.entityId, authorOwnerUserId, !!meeting),
                   replyCount: replies.count,
                   hasLiveReplies: replies.hasLiveReplies,
                   ...view,
