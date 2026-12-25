@@ -57,6 +57,16 @@ export function createCalendarService(
     return { account, calendars };
   }
 
+  const requestSync =
+    (action: "backfill" | "syncNow") => (scope: WorkspaceScope, calendarEntityId: string) =>
+      serviceResult(async () => {
+        const calendar = await publish(
+          await scope.repositories.calendar[action]({ calendarEntityId }),
+        );
+        triggerSync();
+        return calendar;
+      });
+
   return {
     settings: (scope: WorkspaceScope) =>
       serviceResult(async () => ({
@@ -104,23 +114,8 @@ export function createCalendarService(
         publish(await scope.repositories.calendar.disconnect({ calendarEntityId })),
       ),
 
-    backfill: (scope: WorkspaceScope, calendarEntityId: string) =>
-      serviceResult(async () => {
-        const calendar = await publish(
-          await scope.repositories.calendar.backfill({ calendarEntityId }),
-        );
-        triggerSync();
-        return calendar;
-      }),
-
-    syncNow: (scope: WorkspaceScope, calendarEntityId: string) =>
-      serviceResult(async () => {
-        const calendar = await publish(
-          await scope.repositories.calendar.syncNow({ calendarEntityId }),
-        );
-        triggerSync();
-        return calendar;
-      }),
+    backfill: requestSync("backfill"),
+    syncNow: requestSync("syncNow"),
 
     events: (scope: WorkspaceScope, input: Omit<CalendarEventRangeInput, "organizationId">) =>
       serviceResult(() => scope.repositories.calendar.events(input)),
