@@ -165,11 +165,14 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
   // Records this call creates name the turn that created them.
   const ctx = workspace.forTurn(live.turnId, requestId ? { tool, requestId } : undefined);
   const replyInput = tool === "reply" ? mcpTools.reply.input.parse(input) : undefined;
+  const targetAgentId =
+    tool === "update_agent" ? mcpTools.update_agent.input.parse(input).agentId : undefined;
   const decision = decideToolCall(
     live,
     tool,
     replyInput,
     instruction?.tool === tool && instruction.input === input,
+    targetAgentId,
   );
   if (decision.type === "refuse") return yield* failWork(new ValidationError(decision.message));
   if (live.sessionKind === "memory" || !definition.readOnly) {

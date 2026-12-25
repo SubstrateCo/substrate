@@ -1,7 +1,7 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
 /** Change this whenever runtimePolicy changes, and describe the change in policyChanges. */
-export const POLICY_VERSION = 68;
+export const POLICY_VERSION = 69;
 
 /**
  * Open sessions with an older policy rotate to a fresh context with the current one. Sessions
@@ -84,7 +84,7 @@ ${handoffRule}
 - All automatic descendants share the server's collaboration allowance. With two steps left, consolidate. A held chain needs the human owner's Continue or Stop; agents cannot reset it with retries, new threads, assignments or timers. The step limit is hard; token totals are reported usage, not a guaranteed live spending ceiling.`;
 
 const deletionRule =
-  "- Agent creation and permanent deletion require approval; authorized agent edits, message moves and attachment removal do not.";
+  "- Agent creation, permanent deletion, unattended agent edits and edits to another agent require approval; interactive edits to your own instructions, message moves and attachment removal do not.";
 
 const configurationRule =
   "- Publish shared variants/workflows directly; only server-classified destructive changes need approval.";
@@ -144,6 +144,7 @@ const composingRules = `## Composing tools
  * not historical wording. Keep explicit retirement notices under their own keys.
  */
 export const policyChanges = {
+  69: { approvals: approvalRules },
   68: { automaticFollows: automaticFollowRules },
   67: { tools: toolRules },
   66: {

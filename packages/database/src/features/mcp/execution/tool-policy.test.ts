@@ -8,6 +8,7 @@ const interactive = {
   addressed: true,
   privateDestination: true,
   proactiveEnabled: true,
+  userAgentId: "self-agent",
 } as const;
 const unattended = {
   ...interactive,
@@ -16,12 +17,24 @@ const unattended = {
   privateDestination: false,
 } as const;
 
-test("agent changes use the same approval policy in interactive and background work", () => {
+test("agent creation requires approval; update_agent allows interactive self-edits and proposes unattended or cross-agent edits", () => {
   for (const turn of [interactive, unattended]) {
     expect(decideToolCall(turn, "create_agent").type).toBe("propose");
-    for (const tool of ["update_agent", "move_messages", "remove_message_attachments"] as const)
+    for (const tool of ["move_messages", "remove_message_attachments"] as const)
       expect(decideToolCall(turn, tool).type).toBe("execute");
   }
+  expect(decideToolCall(interactive, "update_agent", undefined, false, "self-agent").type).toBe(
+    "execute",
+  );
+  expect(decideToolCall(interactive, "update_agent", undefined, false, "other-agent").type).toBe(
+    "propose",
+  );
+  expect(decideToolCall(unattended, "update_agent", undefined, false, "self-agent").type).toBe(
+    "propose",
+  );
+  expect(decideToolCall(unattended, "update_agent", undefined, false, "other-agent").type).toBe(
+    "propose",
+  );
 });
 
 test("saved work can investigate and file tickets without bypassing mandatory approvals", () => {

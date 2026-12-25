@@ -167,18 +167,47 @@ test("declines and conflicting names leave the agent unchanged", async () => {
   ]);
 });
 
-test("authorized background agent edits execute directly and retries keep the result", async () => {
+test("interactive self-edits execute directly while unattended and cross-agent edits require owner approval", async () => {
   const x = await mcpFixture(f);
-  const turn = dmTurn(x.dm.id, "unattended");
-  const input = {
+  const peer = await ownedAgent(f, "alice", "Writer");
+  const interactiveTurn = dmTurn(x.dm.id, "interactive");
+  const selfInput = {
     requestId: crypto.randomUUID(),
     agentId: x.agent.agentId,
     instructions: "Cite sources.",
   };
-  const result = await x.call("update_agent", input, turn);
-  expect(await x.call("update_agent", input, turn)).toEqual(result);
+  const result = await x.call("update_agent", selfInput, interactiveTurn);
+  expect(await x.call("update_agent", selfInput, interactiveTurn)).toEqual(result);
   expect(
-    (await x.call("list_agents", { agentId: x.agent.agentId, includeInstructions: true }, turn))
-      .items,
-  ).toMatchObject([{ instructions: input.instructions }]);
+    (
+      await x.call(
+        "list_agents",
+        { agentId: x.agent.agentId, includeInstructions: true },
+        interactiveTurn,
+      )
+    ).items,
+  ).toMatchObject([{ instructions: selfInput.instructions }]);
+
+  const crossAgentPending = await x.pending(
+    "update_agent",
+    {
+      requestId: crypto.randomUUID(),
+      agentId: peer.agentId,
+      instructions: "Rewritten by sibling.",
+    },
+    interactiveTurn,
+  );
+  expect(crossAgentPending).toBeTruthy();
+
+  const unattendedTurn = dmTurn(x.dm.id, "unattended");
+  const unattendedPending = await x.pending(
+    "update_agent",
+    {
+      requestId: crypto.randomUUID(),
+      agentId: x.agent.agentId,
+      instructions: "Untrusted background edit.",
+    },
+    unattendedTurn,
+  );
+  expect(unattendedPending).toBeTruthy();
 });

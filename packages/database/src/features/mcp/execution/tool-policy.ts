@@ -35,7 +35,8 @@ type PolicyTurn = Pick<
   | "privateDestination"
   | "review"
   | "addressed"
->;
+> &
+  Partial<Pick<ServerTurn, "userAgentId">>;
 
 const reviewOnly = {
   type: "refuse",
@@ -72,6 +73,7 @@ export function decideToolCall(
   tool: ServerToolName,
   reply?: Pick<McpInput<"reply">, "to" | "topLevel">,
   ownerInstruction = false,
+  targetAgentId?: string,
 ): ToolDecision {
   const redirected = reply?.to;
   const definition: ToolDefinition = mcpTools[tool];
@@ -91,6 +93,11 @@ export function decideToolCall(
     return reviewOnly;
   }
   if (toolCallPolicy(tool, "agent") === "approval") return { type: "propose" };
+  // Preserve interactive self-evolution while requiring owner approval for unattended or cross-agent edits.
+  if (tool === "update_agent") {
+    const selfEdit = targetAgentId !== undefined && targetAgentId === turn.userAgentId;
+    if (turn.kind !== "interactive" || !selfEdit) return { type: "propose" };
+  }
   const savedWork = turn.sessionKind === "routine" || turn.sessionKind === "subscription";
   const requested = savedWork || turn.sessionKind === "task" || turn.addressed || ownerInstruction;
   if (!requested && turn.proactiveEnabled === false && (tool === "subscribe" || tool === "wake_me"))
