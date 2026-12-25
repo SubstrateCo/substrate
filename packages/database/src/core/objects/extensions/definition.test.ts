@@ -101,6 +101,10 @@ test("sparse patches use shared codecs and diffs without dropping omitted values
 
 test("extensions cannot write native fields or claim another owner's field", () => {
   expect(() => extensionPatch(definition, {}, { title: "Bypass" }, [])).toThrow(ValidationError);
+  expect(() => extensionPatch(definition, {}, {}, ["title"])).toThrow(ValidationError);
+  expect(() => extensionPatch(definition, {}, { [number.id]: 0 }, ["title", number.id])).toThrow(
+    "An extension field cannot be set and cleared together.",
+  );
   expect(() =>
     validateExtensionRefresh([{ owner: "other", definition: text }], "workspace", [text]),
   ).toThrow(ValidationError);

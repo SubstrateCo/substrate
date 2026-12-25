@@ -6,7 +6,7 @@ import {
 
 import { ValidationError } from "../../../errors";
 import { fieldColumnName } from "./names";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 const scalarTypes = {
@@ -20,6 +20,12 @@ const scalarTypes = {
   select: sql`text`,
   multi_select: sql`text[]`,
 };
+
+/** JSON ->> already returns text. Cast other single values to their physical column type. */
+export function castScalarText(type: Exclude<keyof typeof scalarTypes, "multi_select">, text: SQL) {
+  if (type === "text" || type === "url" || type === "select") return text;
+  return sql`(${text})::${scalarTypes[type]}`;
+}
 
 /** Use the same type for a physical column and the operands written to it. Null clears a cell. */
 export function scalarColumn(field: ObjectFieldDefinition) {

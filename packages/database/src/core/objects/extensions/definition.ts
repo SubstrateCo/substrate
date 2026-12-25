@@ -12,7 +12,7 @@ import type { ObjectDefinition, ObjectFields } from "../api";
 import { detectObjectChanges, normalizeObjectPatch } from "../changes";
 import { extendObject, objectField } from "../definition";
 import { scalarFieldBinding } from "../query";
-import { scalarColumn } from "../storage/columns";
+import { castScalarText, scalarColumn } from "../storage/columns";
 import { isWorkspaceObject, workspaceObjectTable } from "../storage/migrations/plan";
 import { objectExtensionValues } from "./schema";
 import { extensionReference, type ExtensionColumn } from "./types";
@@ -183,7 +183,7 @@ export function extensionDefinition(
           : (operator, value) => {
               if (operator === "is_empty") return sql`${cell} IS NULL`;
               if (operator === "is_not_empty") return sql`${cell} IS NOT NULL`;
-              const parsed = fields[field.id]!.codec.parse(value);
+              const parsed = codec.parse(value);
               const operand = column
                 ? sql`${sql.param(parsed)}::${column.type}`
                 : sql`${JSON.stringify(parsed)}::jsonb`;
@@ -193,30 +193,12 @@ export function extensionDefinition(
             },
       };
     } else {
-      const text = sql`${objectExtensionValues.values}->>${field.id}`;
-      let scalar = text;
-      switch (field.type) {
-        case "number":
-          scalar = sql`(${text})::double precision`;
-          break;
-        case "checkbox":
-          scalar = sql`(${text})::boolean`;
-          break;
-        case "date":
-          scalar = sql`(${text})::date`;
-          break;
-        case "datetime":
-          scalar = sql`(${text})::timestamptz`;
-          break;
-        case "select":
-        case "text":
-        case "url":
-          break;
-      }
       binding = scalarFieldBinding({
         key: field.id,
         partition: "extensions",
-        select: physical ?? scalar,
+        select:
+          physical ??
+          castScalarText(field.type, sql`${objectExtensionValues.values}->>${field.id}`),
         type: field.type,
         codec,
         read: (record) => record[field.id],
@@ -272,12 +254,12 @@ export function extensionPatch(
   const values: RowValues = { ...before, ...normalized };
   if (new Set(clear).size !== clear.length)
     throw new ValidationError("Clear each extension field once.");
-  for (const id of [...Object.keys(set), ...clear]) {
+  if (clear.some((id) => Object.hasOwn(set, id)))
+    throw new ValidationError("An extension field cannot be set and cleared together.");
+  for (const id of clear) {
     objectField(definition, id, "write");
-    if (clear.includes(id) && Object.hasOwn(set, id))
-      throw new ValidationError("An extension field cannot be set and cleared together.");
+    delete values[id];
   }
-  for (const id of clear) delete values[id];
   const changedFields = detectObjectChanges(definition, before, values).map(
     (change) => change.fieldId,
   );
