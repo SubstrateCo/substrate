@@ -108,6 +108,7 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
             tools={{
               open: event.htmlLink && (
                 <IconAction label={openLabel} asChild>
+                  {/* oxlint-disable-next-line design/no-native-element -- TextLink replaces the button styles passed by IconAction. */}
                   <a href={event.htmlLink} target="_blank" rel="noreferrer">
                     <ArrowUpRight aria-hidden="true" />
                   </a>

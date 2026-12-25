@@ -15,10 +15,9 @@ export function collectionOptions(
   archived = false,
   afterEntityId?: string,
 ) {
-  const section = view === "contacts" ? "list" : "companies";
   const queryKey = [
     ...queryKeys.contacts(organizationId),
-    section,
+    view === "contacts" ? "list" : "companies",
     search,
     archived,
     afterEntityId ?? "",

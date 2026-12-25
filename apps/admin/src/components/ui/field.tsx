@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { Label as LabelPrimitive } from "radix-ui";
+import { Label } from "radix-ui";
 
 function Field(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
@@ -14,11 +14,9 @@ function Field(props: Omit<React.ComponentProps<"div">, "className" | "style">) 
   );
 }
 
-function FieldLabel(
-  props: Omit<React.ComponentProps<typeof LabelPrimitive.Root>, "className" | "style">,
-) {
+function FieldLabel(props: Omit<React.ComponentProps<typeof Label.Root>, "className" | "style">) {
   return (
-    <LabelPrimitive.Root
+    <Label.Root
       {...props}
       data-slot="field-label"
       className={cn(
