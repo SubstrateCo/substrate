@@ -19,37 +19,29 @@ export const taskUpdateFields = {
   assignee_changed: "assigneeActorEntityId",
 } as const satisfies Partial<Record<TaskActivityAction, keyof TaskFields>>;
 
+export function taskDescriptiveFields(input: Partial<TaskFields>) {
+  return {
+    title: input.title,
+    description: input.description,
+    priority: input.priority,
+    dueDate: input.dueDate,
+  };
+}
+
 /** Sparse scalar patches for the existing per-field task activities. */
 export function taskObjectChanges(
   task: TaskRow,
   input: Partial<TaskFields>,
   descriptiveChanges?: readonly ObjectChange[],
 ): ObjectEventChange[] {
+  const definition = taskObject(task.organizationId);
+  const before = taskDescriptiveFields(task);
   const changes =
     descriptiveChanges ??
-    prepareObjectPatch(
-      taskObject(task.organizationId),
-      {
-        title: task.title,
-        description: task.description,
-        priority: task.priority,
-        dueDate: task.dueDate,
-      },
-      {
-        title: input.title,
-        description: input.description,
-        priority: input.priority,
-        dueDate: input.dueDate,
-      },
-    ).changes;
+    prepareObjectPatch(definition, before, taskDescriptiveFields(input)).changes;
   return objectChanges(
-    taskObject(task.organizationId),
-    {
-      title: task.title,
-      description: task.description,
-      priority: task.priority,
-      dueDate: task.dueDate,
-    },
+    definition,
+    before,
     Object.fromEntries(changes.map(({ fieldId, after }) => [fieldId, after])),
   );
 }

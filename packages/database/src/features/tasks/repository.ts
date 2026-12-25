@@ -27,7 +27,12 @@ import type { CreateTaskInput, TaskFields } from "./contracts";
 import { ensureTaskDiscussion } from "./discussion";
 import { prepareTaskThreadCompletion } from "./discussion-completion";
 import { requireAssignee } from "./lifecycle/assignment";
-import { taskChanges, taskObjectChanges, taskUpdateFields } from "./lifecycle/changes";
+import {
+  taskChanges,
+  taskDescriptiveFields,
+  taskObjectChanges,
+  taskUpdateFields,
+} from "./lifecycle/changes";
 import { taskLifecycle } from "./lifecycle/lifecycle";
 import { addTaskLink, linksOfTask, removeTaskLink } from "./links";
 import { taskObject, taskProjection, taskScalars } from "./object";
@@ -143,12 +148,10 @@ export async function createTaskInProject(
   if (project.entity.entityType !== "project" || project.entity.entityId !== input.projectEntityId)
     throw new AccessDeniedError();
   requireOpenAccess(project, archivedProjectMessage);
-  const fields = normalizeObjectPatch(taskObject(ctx.scope.organizationId), {
-    title: input.title,
-    description: input.description,
-    priority: input.priority,
-    dueDate: input.dueDate,
-  });
+  const fields = normalizeObjectPatch(
+    taskObject(ctx.scope.organizationId),
+    taskDescriptiveFields(input),
+  );
   await validate(ctx, input.projectEntityId, input);
   if (input.parentTaskEntityId) {
     if (!input.assigneeActorEntityId) await claimProjectChange(ctx, input.projectEntityId);
@@ -274,18 +277,8 @@ export async function updateTaskFields(
   }
   const plan = prepareObjectPatch(
     taskObject(scope.organizationId),
-    {
-      title: task.title,
-      description: task.description,
-      priority: task.priority,
-      dueDate: task.dueDate,
-    },
-    {
-      title: input.title,
-      description: input.description,
-      priority: input.priority,
-      dueDate: input.dueDate,
-    },
+    taskDescriptiveFields(task),
+    taskDescriptiveFields(input),
   );
   input = { ...input, ...plan.normalized };
   await validate(ctx, task.projectEntityId, input, task.assigneeActorEntityId);

@@ -5,6 +5,7 @@ import type {
   CalendarConnectionState,
 } from "@substrate/contracts/calendar";
 
+import type { eventSummaryProjection } from "./objects";
 import type { CalendarRow, EventRow } from "./record";
 
 export function effectiveSyncStatus(row: CalendarConnectionState) {
@@ -34,20 +35,7 @@ export function presentCalendar(row: CalendarRow): CalendarView {
 }
 
 export function presentEventSummary(
-  event: Pick<
-    EventRow,
-    | "entityId"
-    | "calendarEntityId"
-    | "title"
-    | "startsAt"
-    | "endsAt"
-    | "allDay"
-    | "status"
-    | "kind"
-    | "location"
-    | "conferenceUrl"
-    | "icalUid"
-  >,
+  event: Pick<EventRow, keyof ReturnType<typeof eventSummaryProjection>>,
   calendar: Pick<CalendarRow, "name" | "color">,
   attendeeCount: number,
   selfResponseStatus: AttendeeResponseStatus | null,
