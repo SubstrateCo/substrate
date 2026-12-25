@@ -1,25 +1,13 @@
 import { workspaceCacheHeader } from "@substrate/contracts/workspace-cache";
 
 import { result } from "../test-support/api";
-import { provisionVerifiedAccount } from "../test-support/auth";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
-import { Mailpit } from "../test-support/mailpit";
-import { provisionWorkspaceSession } from "../test-support/organizations";
 import { expect } from "@playwright/test";
 
-test("a saved timeline validates only until a new message commits", async ({ request }) => {
-  const suffix = crypto.randomUUID();
-  await provisionVerifiedAccount({ request }, new Mailpit(request), {
-    name: "Timeline reader",
-    email: `timeline-${suffix}@example.test`,
-    password: `Integration-${suffix}!`,
-  });
-  const { id: organizationId } = await provisionWorkspaceSession(
-    request,
-    "History",
-    `history-${suffix}`,
-  );
+test("a saved timeline validates only until a new message commits", async ({
+  account: { request, organizationId },
+}) => {
   const headers = { origin: appOrigin };
   const channel = await result<{ id: string }>(
     await request.post("/api/v1/messaging/conversations", {

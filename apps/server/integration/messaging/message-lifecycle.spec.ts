@@ -215,33 +215,17 @@ test("internal member removal revokes private access but not public read access"
       const target = members.find((item) => item.name === member.name)!;
       const host = members.find((item) => item.name === owner.name)!;
       await concurrently(
-        async () =>
-          expect(
-            (
-              await write(member, "members/remove", {
-                conversationId: channel.id,
-                actorId: host.actorId,
-              })
-            ).status(),
-          ).toBe(404),
-        async () =>
-          expect(
-            (
-              await write(owner, "members/remove", {
-                conversationId: channel.id,
-                actorId: host.actorId,
-              })
-            ).status(),
-          ).toBe(404),
-        async () =>
-          expect(
-            (
-              await write(outsider, "members/remove", {
-                conversationId: channel.id,
-                actorId: target.actorId,
-              })
-            ).status(),
-          ).toBe(404),
+        ...[
+          { actor: member, actorId: host.actorId, label: "member cannot remove owner" },
+          { actor: owner, actorId: host.actorId, label: "owner cannot remove self" },
+          { actor: outsider, actorId: target.actorId, label: "outsider cannot remove member" },
+        ].map(({ actor, actorId, label }) => async () => {
+          const response = await write(actor, "members/remove", {
+            conversationId: channel.id,
+            actorId,
+          });
+          expect(response.status(), label).toBe(404);
+        }),
       );
       const removed = await write(owner, "members/remove", {
         conversationId: channel.id,
