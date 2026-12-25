@@ -6,65 +6,51 @@ import { contactRepository } from "../../core/contacts/repository";
 import type { RepositoryContext } from "../../core/repository-context";
 import { recordActivity } from "../activity/activity";
 
-type Action =
-  | "addIdentifier"
-  | "updateIdentifier"
-  | "removeIdentifier"
-  | "addAddress"
-  | "updateAddress"
-  | "removeAddress"
-  | "addUrl"
-  | "updateUrl"
-  | "removeUrl";
+type Action = `${"add" | "update" | "remove"}${"Identifier" | "Address" | "Url"}`;
 type Input = Extract<ContactWrite, { action: Action }>;
-function collectionOf(action: Action) {
-  if (action.endsWith("Identifier")) return "identifiers";
-  if (action.endsWith("Address")) return "addresses";
-  return "urls";
-}
-async function contentKey(ctx: RepositoryContext, contactId: string, action: Action) {
-  const rows = await contactDetailRows(ctx, contactId)[collectionOf(action)]();
-  return JSON.stringify(
-    rows.map((row) => ({ ...row, createdAt: undefined, updatedAt: undefined })),
-  );
+function detailOf(action: Action, rows: ReturnType<typeof contactDetailRows>) {
+  if (action.endsWith("Identifier"))
+    return { field: "identifier", read: rows.identifiers } as const;
+  if (action.endsWith("Address")) return { field: "address", read: rows.addresses } as const;
+  return { field: "url", read: rows.urls } as const;
 }
 export function mutateContactDetail(context: RepositoryContext, input: Input) {
   return context.transaction(async (ctx) => {
     const checked = await ctx.authorize(input.contactEntityId, "edit", { type: "contact" });
     const repo = contactRepository(ctx, checked);
     await readContactProfile(ctx, input.contactEntityId);
-    const before = await contentKey(ctx, input.contactEntityId, input.action);
+    const { field, read } = detailOf(input.action, contactDetailRows(ctx, input.contactEntityId));
+    async function contentKey() {
+      const rows = await read();
+      return JSON.stringify(
+        rows.map((row) => ({ ...row, createdAt: undefined, updatedAt: undefined })),
+      );
+    }
+    const before = await contentKey();
     async function write() {
       switch (input.action) {
         case "addIdentifier":
           return repo.addIdentifier(input.contactEntityId, input);
         case "updateIdentifier":
           return repo.updateIdentifier(input.contactEntityId, input.id, input);
-        case "removeIdentifier":
-          await repo.removeIdentifier(input.contactEntityId, input.id);
-          return { entityId: input.contactEntityId };
         case "addAddress":
           return repo.addAddress(input.contactEntityId, input);
         case "updateAddress":
           return repo.updateAddress(input.contactEntityId, input.id, input);
-        case "removeAddress":
-          await repo.removeAddress(input.contactEntityId, input.id);
-          return { entityId: input.contactEntityId };
         case "addUrl":
           return repo.addUrl(input.contactEntityId, input);
         case "updateUrl":
           return repo.updateUrl(input.contactEntityId, input.id, input);
+        case "removeIdentifier":
+        case "removeAddress":
         case "removeUrl":
-          await repo.removeUrl(input.contactEntityId, input.id);
+          await repo[input.action](input.contactEntityId, input.id);
           return { entityId: input.contactEntityId };
       }
     }
     const result = await write();
-    const after = await contentKey(ctx, input.contactEntityId, input.action);
+    const after = await contentKey();
     if (before !== after) {
-      let field: "identifier" | "address" | "url" = "url";
-      if (input.action.endsWith("Identifier")) field = "identifier";
-      else if (input.action.endsWith("Address")) field = "address";
       await recordActivity(ctx, {
         entityId: input.contactEntityId,
         action: "updated",
