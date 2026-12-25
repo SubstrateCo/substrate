@@ -1,7 +1,7 @@
 import { AccessDeniedError } from "../../errors";
 import { user, userAgents, messagingMessages } from "../../schema";
 import { agentWorkFixture } from "../../testing/agent-work/agent-work";
-import { insertAgentActor } from "../../testing/agent-work/agents";
+import { agentIdentity } from "../../testing/agent-work/agents";
 import { threadTurn } from "../../testing/agent-work/turns";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
@@ -42,21 +42,7 @@ test("only the agent's owner sees which turn published an agent reply", async ()
 
 test("agent messages retain agent authorship and use their owner's conversation access", async () => {
   await f.db.update(user).set({ emailVerified: true });
-  const [agent] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "alice",
-      organizationId: f.orgA,
-      name: "Research",
-      instructions: "",
-      avatarCode: "100000",
-      harness: "opencode",
-    })
-    .returning();
-  const actor = await insertAgentActor(f.db, {
-    organizationId: f.orgA,
-    userAgentId: agent!.id,
-  });
+  const { actor, agentId } = await agentIdentity(f);
   const human = createMessagingService(f.db, { organizationId: f.orgA, userId: "alice" });
   const channel = await human.createConversation({ kind: "channel", name: "general" });
   const privateChannel = await human.createConversation({
@@ -97,7 +83,7 @@ test("agent messages retain agent authorship and use their owner's conversation 
     await rejection(chat.sendMessage(bobsChannel.id, "no", crypto.randomUUID())),
   ).toBeInstanceOf(AccessDeniedError);
   expect((await chat.listConversations()).map((item) => item.id)).not.toContain(bobsChannel.id);
-  await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, agent!.id));
+  await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, agentId));
   expect(await rejection(chat.sendMessage(channel.id, "disabled"))).toBeInstanceOf(
     AccessDeniedError,
   );

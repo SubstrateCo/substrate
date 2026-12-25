@@ -1,8 +1,7 @@
-import { userAgents } from "../../../core/actors/user-agents.schema";
 import { entities } from "../../../core/entities/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { ActorRepositories } from "../../../repositories";
-import { insertAgentActor, ownedAgent } from "../../../testing/agent-work/agents";
+import { agentIdentity, ownedAgent } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
@@ -165,20 +164,10 @@ test("access removal also checks assignments to the person’s agents, but ignor
     actorEntityId: f.bob,
     level: "edit",
   });
-  const [definition] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "bob",
-      organizationId: f.orgA,
-      name: "Helper",
-      instructions: "Help",
-      avatarCode: "100000",
-      harness: "opencode",
-    })
-    .returning();
-  const agent = await insertAgentActor(f.db, {
-    userAgentId: definition!.id,
-    organizationId: f.orgA,
+  const { actor: agent } = await agentIdentity(f, {
+    userId: "bob",
+    name: "Helper",
+    instructions: "Help",
   });
   await f.db
     .update(entities)

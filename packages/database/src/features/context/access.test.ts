@@ -1,7 +1,7 @@
 import { workspaceContext } from "../../core/session/workspace";
 import { AccessDeniedError } from "../../errors";
 import { actors, entities, entityGrants, member, user, userAgents } from "../../schema";
-import { insertAgentActor } from "../../testing/agent-work/agents";
+import { agentIdentity } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
@@ -75,21 +75,7 @@ for (const invalid of ["unverified", "removed", "disabled", "deleted", "foreign"
 
 test("an agent actor is verified in one statement", async () => {
   await f.db.update(user).set({ emailVerified: true });
-  const [agent] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "alice",
-      organizationId: f.orgA,
-      name: "Research",
-      instructions: "",
-      avatarCode: "100000",
-      harness: "opencode",
-    })
-    .returning();
-  const actor = await insertAgentActor(f.db, {
-    organizationId: f.orgA,
-    userAgentId: agent!.id,
-  });
+  const { actor, agentId } = await agentIdentity(f);
   const scope = { userId: "alice", organizationId: f.orgA, actorEntityId: actor.entityId };
   const { db, queries } = recordQueries();
   expect((await workspaceContext(db, scope)).actor).toEqual({
@@ -104,7 +90,7 @@ test("an agent actor is verified in one statement", async () => {
   expect(
     await rejection(workspaceContext(f.db, { ...scope, actorEntityId: f.alice })),
   ).toBeInstanceOf(AccessDeniedError);
-  await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, agent!.id));
+  await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, agentId));
   expect(await rejection(workspaceContext(f.db, scope))).toBeInstanceOf(AccessDeniedError);
 });
 

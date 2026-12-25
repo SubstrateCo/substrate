@@ -1,6 +1,6 @@
 import { AccessDeniedError } from "../../errors";
-import { user, userAgents } from "../../schema";
-import { insertAgentActor } from "../../testing/agent-work/agents";
+import { user } from "../../schema";
+import { agentIdentity } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
@@ -85,22 +85,10 @@ test("external authors keep their name without contact details", async () => {
 
 test("agent profiles show the owner to members and configuration only to the owner", async () => {
   await f.db.update(user).set({ emailVerified: true });
-  const [definition] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "alice",
-      organizationId: f.orgA,
-      name: "Research",
-      instructions: "",
-      avatarCode: "100000",
-      harness: "claude",
-      model: "sonnet",
-      memoryModel: "haiku",
-    })
-    .returning();
-  const agent = await insertAgentActor(f.db, {
-    organizationId: f.orgA,
-    userAgentId: definition!.id,
+  const { actor: agent } = await agentIdentity(f, {
+    harness: "claude",
+    model: "sonnet",
+    memoryModel: "haiku",
   });
   const general = await chat("alice").createConversation({ kind: "channel", name: "general" });
   expect((await chat("alice").getProfile(general.id, agent.entityId)).type).toBe("agent");
@@ -130,20 +118,9 @@ test("agent profiles show the owner to members and configuration only to the own
 
 test("agent profiles resolve for members while the agent is a live member, before it writes", async () => {
   await f.db.update(user).set({ emailVerified: true });
-  const [definition] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "alice",
-      organizationId: f.orgA,
-      name: "Research",
-      instructions: "",
-      avatarCode: "100000",
-      harness: "claude",
-    })
-    .returning();
-  await insertAgentActor(f.db, { organizationId: f.orgA, userAgentId: definition!.id });
+  const { agentId } = await agentIdentity(f, { harness: "claude" });
   const general = await chat("alice").createConversation({ kind: "channel", name: "general" });
-  const { actorId } = await chat("alice").addAgent(general.id, definition!.id);
+  const { actorId } = await chat("alice").addAgent(general.id, agentId);
   expect(await chat("bob").getProfile(general.id, actorId)).toMatchObject({
     type: "agent",
     name: "Research",

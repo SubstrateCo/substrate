@@ -1,5 +1,5 @@
 import { user, userAgents } from "../../../schema";
-import { insertAgentActor } from "../../../testing/agent-work/agents";
+import { agentIdentity } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { createAcceptedMessagingService } from "../../../testing/messaging";
 import { expect, test } from "bun:test";
@@ -62,21 +62,7 @@ test("renamed human authors agree across send, read, and replay for roots and re
 
 test("agent messages show the agent's current name, not its owner's", async () => {
   await f.db.update(user).set({ emailVerified: true });
-  const [agent] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "alice",
-      organizationId: f.orgA,
-      name: "Research",
-      instructions: "",
-      avatarCode: "100000",
-      harness: "opencode",
-    })
-    .returning();
-  const actor = await insertAgentActor(f.db, {
-    organizationId: f.orgA,
-    userAgentId: agent!.id,
-  });
+  const { actor, agentId } = await agentIdentity(f);
   const human = service("alice");
   const channel = await human.createConversation({ kind: "channel", name: "general" });
   await f.db.update(user).set({ name: "Alice renamed" }).where(eq(user.id, "alice"));
@@ -100,7 +86,7 @@ test("agent messages show the agent's current name, not its owner's", async () =
   expect(await human.listMessages(channel.id, root.id)).toMatchObject([
     { id: reply.id, ...attribution, authorExternal: false },
   ]);
-  await f.db.update(userAgents).set({ name: "Scout" }).where(eq(userAgents.id, agent!.id));
+  await f.db.update(userAgents).set({ name: "Scout" }).where(eq(userAgents.id, agentId));
   expect(await human.listMessages(channel.id, root.id)).toMatchObject([
     { id: reply.id, authorName: "Scout", authorType: "agent" },
   ]);

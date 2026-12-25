@@ -1,6 +1,6 @@
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { entities, member, messagingMessages, user, userAgents } from "../../../schema";
-import { insertAgentActor } from "../../../testing/agent-work/agents";
+import { entities, member, messagingMessages, user } from "../../../schema";
+import { agentIdentity } from "../../../testing/agent-work/agents";
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
 import { createAcceptedMessagingService } from "../../../testing/messaging";
@@ -277,21 +277,7 @@ test("message targets use current human names for the root and partner reply", a
 
 test("related discussions and message targets retain agent attribution after owner rename", async () => {
   const { chat, project } = await setup();
-  const [agent] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "alice",
-      organizationId: f.orgA,
-      name: "Research",
-      instructions: "",
-      avatarCode: "100000",
-      harness: "opencode",
-    })
-    .returning();
-  const actor = await insertAgentActor(f.db, {
-    organizationId: f.orgA,
-    userAgentId: agent!.id,
-  });
+  const { actor } = await agentIdentity(f);
   const conversation = await chat.createConversation({ kind: "channel", name: "Agent discussion" });
   const agentChat = createAcceptedMessagingService(f.db, {
     userId: "alice",

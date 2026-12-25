@@ -1,10 +1,9 @@
-import { userAgents } from "../../core/actors/user-agents.schema";
 import { organizationApps } from "../../core/apps/schema";
 import { entities } from "../../core/entities/schema";
 import { member } from "../../core/organizations/schema";
 import { AccessDeniedError, AppDisabledError } from "../../errors";
 import { ActorRepositories, createRepositories } from "../../repositories";
-import { insertAgentActor } from "../../testing/agent-work/agents";
+import { agentIdentity } from "../../testing/agent-work/agents";
 import { fourAtATime } from "../../testing/concurrent";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
@@ -18,21 +17,7 @@ test("export startup reads one bounded page with the same export fields as expor
   await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Export", description: "Project details" });
-  const [definition] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "alice",
-      organizationId: f.orgA,
-      name: "Helper",
-      instructions: "Help",
-      avatarCode: "100000",
-      harness: "opencode",
-    })
-    .returning();
-  const agent = await insertAgentActor(f.db, {
-    userAgentId: definition!.id,
-    organizationId: f.orgA,
-  });
+  const { actor } = await agentIdentity(f, { name: "Helper", instructions: "Help" });
   const parent = await alice.tasks.create({
     projectEntityId: project.entityId,
     title: "Human",
@@ -49,7 +34,7 @@ test("export startup reads one bounded page with the same export fields as expor
   });
   await f.db
     .update(entities)
-    .set({ responsibleActorEntityId: agent.entityId })
+    .set({ responsibleActorEntityId: actor.entityId })
     .where(eq(entities.entityId, legacy.entityId));
   const unassigned = await alice.tasks.create({ projectEntityId: project.entityId, title: "None" });
   await f.db

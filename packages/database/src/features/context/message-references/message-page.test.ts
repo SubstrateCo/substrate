@@ -1,6 +1,6 @@
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { entities, member, actors, userAgents } from "../../../schema";
-import { insertAgentActor } from "../../../testing/agent-work/agents";
+import { agentIdentity } from "../../../testing/agent-work/agents";
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
@@ -259,21 +259,7 @@ test("page people resolve parsed tokens in sets and clear inactive, deleted and 
 test("page agents resolve mentions with constant reads under the same rules as conversation profiles", async () => {
   const { chat, conversation } = await setup();
   await chat.addMembers(conversation.id, ["bob@example.com"]);
-  const [definition] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "alice",
-      organizationId: f.orgA,
-      name: "Research",
-      instructions: "",
-      avatarCode: "100000",
-      harness: "claude",
-    })
-    .returning();
-  const agent = await insertAgentActor(f.db, {
-    organizationId: f.orgA,
-    userAgentId: definition!.id,
-  });
+  const { actor: agent, agentId } = await agentIdentity(f, { harness: "claude" });
   const rows = await insertMessages(
     conversation.id,
     Array.from({ length: 50 }, () => `@[agent:${agent.entityId}] @[agent:${f.bob}]`),
@@ -315,7 +301,7 @@ test("page agents resolve mentions with constant reads under the same rules as c
     .messaging("alice", f.orgA, agent.entityId)
     .sendMessage(conversation.id, "agent work", ids[0]!);
   expect(await agentsFor("bob")).toEqual(research);
-  await f.db.update(userAgents).set({ name: "Renamed" }).where(eq(userAgents.id, definition!.id));
+  await f.db.update(userAgents).set({ name: "Renamed" }).where(eq(userAgents.id, agentId));
   expect(await agentsFor("bob")).toEqual([{ id: agent.entityId, name: "Renamed" }]);
   const other = await chat.createConversation({ kind: "channel", name: "Other agents" });
   const [elsewhere] = await insertMessages(other.id, [`@[agent:${agent.entityId}]`]);
@@ -325,19 +311,8 @@ test("page agents resolve mentions with constant reads under the same rules as c
 test("page agents resolve for every member while the agent is a live member, before it writes", async () => {
   const { chat, conversation } = await setup();
   await chat.addMembers(conversation.id, ["bob@example.com"]);
-  const [definition] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "alice",
-      organizationId: f.orgA,
-      name: "Research",
-      instructions: "",
-      avatarCode: "100000",
-      harness: "claude",
-    })
-    .returning();
-  await insertAgentActor(f.db, { organizationId: f.orgA, userAgentId: definition!.id });
-  const { actorId } = await chat.addAgent(conversation.id, definition!.id);
+  const { agentId } = await agentIdentity(f, { harness: "claude" });
+  const { actorId } = await chat.addAgent(conversation.id, agentId);
   const [mention] = await insertMessages(conversation.id, [`@[agent:${actorId}]`]);
   const agentsFor = async () => (await context("bob").messagePage([mention!.id]))[0]!.agents;
   expect(await agentsFor()).toEqual([{ id: actorId, name: "Research" }]);

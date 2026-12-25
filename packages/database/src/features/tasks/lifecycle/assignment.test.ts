@@ -1,12 +1,11 @@
 import { actors } from "../../../core/actors/schema";
-import { userAgents } from "../../../core/actors/user-agents.schema";
 import { user } from "../../../core/authentication/schema";
 import { entities } from "../../../core/entities/schema";
 import { member } from "../../../core/organizations/schema";
 import { entityGrants } from "../../../core/permissions/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError } from "../../../errors";
-import { insertAgentActor } from "../../../testing/agent-work/agents";
+import { agentIdentity } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
@@ -43,20 +42,10 @@ test("an agent's owner or same-owner delegates can assign it, with current acces
     actorEntityId: f.bob,
     level: "edit",
   });
-  const [definition] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "bob",
-      organizationId: f.orgA,
-      name: "Helper",
-      instructions: "Help",
-      avatarCode: "100000",
-      harness: "opencode",
-    })
-    .returning();
-  const agent = await insertAgentActor(f.db, {
-    userAgentId: definition!.id,
-    organizationId: f.orgA,
+  const { actor: agent } = await agentIdentity(f, {
+    userId: "bob",
+    name: "Helper",
+    instructions: "Help",
   });
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Original" });
   expect(

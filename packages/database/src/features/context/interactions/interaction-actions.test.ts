@@ -1,7 +1,6 @@
-import { userAgents } from "../../../core/actors/user-agents.schema";
 import { member } from "../../../core/organizations/schema";
 import { RepositoryContext } from "../../../core/repository-context";
-import { insertAgentActor } from "../../../testing/agent-work/agents";
+import { agentIdentity } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { backendOf, untilBlockedBy } from "../../../testing/locks";
 import { rejection } from "../../../testing/rejection";
@@ -135,21 +134,7 @@ test("any member can correct an interaction, but only its author or an admin can
 });
 
 test("an agent's interaction belongs to its owner for deletion", async () => {
-  const [definition] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "bob",
-      organizationId: f.orgA,
-      name: "Assistant",
-      instructions: "",
-      avatarCode: "100000",
-      harness: "opencode",
-    })
-    .returning();
-  const agent = await insertAgentActor(f.db, {
-    organizationId: f.orgA,
-    userAgentId: definition!.id,
-  });
+  const { actor: agent } = await agentIdentity(f, { userId: "bob", name: "Assistant" });
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
   const contact = await f.forActor(f.alice).contacts.createContact({ displayName: "Customer" });
   const interaction = await f

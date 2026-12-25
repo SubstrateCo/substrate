@@ -1,5 +1,5 @@
-import { member, messagingParticipants, user, userAgents } from "../../../schema";
-import { insertAgentActor } from "../../../testing/agent-work/agents";
+import { member, messagingParticipants, user } from "../../../schema";
+import { agentIdentity } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { createMessagingService } from "../service";
@@ -33,24 +33,13 @@ test("joined member metadata keeps partner pictures and other owners' agent IDs 
   await f.verifyEmails();
   const image = `/api/v1/files/pictures/avatar/alice?v=${crypto.randomUUID()}`;
   await f.db.update(user).set({ image }).where(eq(user.id, "alice"));
-  const [agent] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "alice",
-      organizationId: f.orgA,
-      name: "Scout",
-      instructions: "",
-      avatarCode: "100000",
-      harness: "opencode",
-    })
-    .returning();
-  await insertAgentActor(f.db, { organizationId: f.orgA, userAgentId: agent!.id });
+  const { agentId } = await agentIdentity(f, { name: "Scout" });
   const chat = f.messaging("alice");
   const conversation = await chat.createConversation({
     kind: "channel",
     name: "Partners",
     emails: ["outside@example.com"],
-    agentIds: [agent!.id],
+    agentIds: [agentId],
   });
   const own = (
     await activeMembers(f.db, [conversation.id], { userId: "alice", organizationId: f.orgA })
@@ -62,7 +51,7 @@ test("joined member metadata keeps partner pictures and other owners' agent IDs 
   expect(partner.find((row) => row.userId === "alice")?.image).toBeNull();
   expect(own.find((row) => row.type === "agent")).toMatchObject({
     name: "Scout",
-    agentId: agent!.id,
+    agentId,
   });
   expect(partner.find((row) => row.type === "agent")).toMatchObject({
     name: "Scout",
@@ -120,23 +109,12 @@ test("the conversation list carries channel member counts, not every channel mem
 
 test("an agent names its owner only while the owner is a member", async () => {
   await f.verifyEmails();
-  const [agent] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "alice",
-      organizationId: f.orgA,
-      name: "Scout",
-      instructions: "",
-      avatarCode: "100000",
-      harness: "opencode",
-    })
-    .returning();
-  await insertAgentActor(f.db, { organizationId: f.orgA, userAgentId: agent!.id });
+  const { agentId } = await agentIdentity(f, { name: "Scout" });
   const conversation = await f.messaging("alice").createConversation({
     kind: "channel",
     name: "Team",
     emails: ["bob@example.com"],
-    agentIds: [agent!.id],
+    agentIds: [agentId],
   });
   const members = async () =>
     (await activeMembers(f.db, [conversation.id], { userId: "bob", organizationId: f.orgA })).get(

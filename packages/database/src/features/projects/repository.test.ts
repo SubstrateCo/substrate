@@ -1,7 +1,6 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
-import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
 import { member } from "../../core/organizations/schema";
@@ -9,7 +8,7 @@ import { entityGrants } from "../../core/permissions/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { ActorRepositories } from "../../repositories";
-import { insertAgentActor } from "../../testing/agent-work/agents";
+import { agentIdentity } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { recordFixtures } from "../../testing/records";
@@ -180,23 +179,9 @@ test("project sharing claims the project once and keeps grant rules", async () =
   ).toEqual([
     expect.objectContaining({ entityId: account.entityId, actorEntityId: f.alice, level: "owner" }),
   ]);
-  const [definition] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "bob",
-      organizationId: f.orgA,
-      name: "Helper",
-      instructions: "Help",
-      avatarCode: "100000",
-      harness: "opencode",
-    })
-    .returning();
-  const agent = await insertAgentActor(f.db, {
-    userAgentId: definition!.id,
-    organizationId: f.orgA,
-  });
+  const { actor } = await agentIdentity(f, { userId: "bob", name: "Helper", instructions: "Help" });
   expect(
-    await rejection(alice.projects.share(project.entityId, agent.entityId, "view")),
+    await rejection(alice.projects.share(project.entityId, actor.entityId, "view")),
   ).toBeInstanceOf(ValidationError);
   expect(
     await rejection(alice.projects.share(project.entityId, f.outsider, "view")),

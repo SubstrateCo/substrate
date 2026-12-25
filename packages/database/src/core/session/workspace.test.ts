@@ -1,10 +1,9 @@
 import { AccessDeniedError } from "../../errors";
 import { createRepositories } from "../../repositories";
-import { insertAgentActor } from "../../testing/agent-work/agents";
+import { agentIdentity } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { actors } from "../actors/schema";
-import { userAgents } from "../actors/user-agents.schema";
 import { user } from "../authentication/schema";
 import { member } from "../organizations/schema";
 import { RepositoryContext } from "../repository-context";
@@ -96,21 +95,7 @@ test("human workspace names preserve provisioning when the actor is missing", as
 
 test("agent workspace names remain distinct from the owner's name", async () => {
   await f.verifyEmails();
-  const [agent] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "alice",
-      organizationId: f.orgA,
-      name: "Writer",
-      instructions: "",
-      avatarCode: "100000",
-      harness: "opencode",
-    })
-    .returning();
-  const actor = await insertAgentActor(f.db, {
-    organizationId: f.orgA,
-    userAgentId: agent!.id,
-  });
+  const { actor } = await agentIdentity(f, { name: "Writer" });
   expect(
     await workspaceContext(f.db, {
       userId: "alice",

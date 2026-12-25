@@ -14,6 +14,42 @@ export function insertAgentActor(
   return createActor(db, { ...input, type: "agent" });
 }
 
+/** Insert the agent and its actor without changing the owner's account. */
+export async function agentIdentity(
+  f: Fixture,
+  values: Partial<
+    Pick<
+      typeof userAgents.$inferInsert,
+      | "userId"
+      | "organizationId"
+      | "name"
+      | "instructions"
+      | "harness"
+      | "homeDeviceId"
+      | "model"
+      | "memoryModel"
+    >
+  > = {},
+) {
+  const [agent] = await f.db
+    .insert(userAgents)
+    .values({
+      userId: "alice",
+      organizationId: f.orgA,
+      name: "Research",
+      instructions: "",
+      avatarCode: "100000",
+      harness: "opencode",
+      ...values,
+    })
+    .returning();
+  const actor = await insertAgentActor(f.db, {
+    organizationId: agent!.organizationId,
+    userAgentId: agent!.id,
+  });
+  return { agentId: agent!.id, actor };
+}
+
 export async function ownedAgent(
   f: Fixture,
   userId = "alice",
@@ -27,21 +63,15 @@ export async function ownedAgent(
     name: `${userId}'s laptop`,
     platform: "win32",
   });
-  const [agent] = await f.db
-    .insert(userAgents)
-    .values({
-      userId,
-      organizationId,
-      name,
-      instructions: "",
-      avatarCode: "100000",
-      harness: "claude",
-      homeDeviceId: device.id,
-    })
-    .returning();
-  const actor = await insertAgentActor(f.db, { organizationId, userAgentId: agent!.id });
+  const { agentId, actor } = await agentIdentity(f, {
+    userId,
+    organizationId,
+    name,
+    harness: "claude",
+    homeDeviceId: device.id,
+  });
   return {
-    agentId: agent!.id,
+    agentId,
     actorId: actor.entityId,
     device,
     identity: { userId, organizationId, installationId },

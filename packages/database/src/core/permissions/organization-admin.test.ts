@@ -1,5 +1,5 @@
 import { AccessDeniedError, ValidationError } from "../../errors";
-import { ownedAgent } from "../../testing/agent-work/agents";
+import { agentIdentity } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { entities } from "../entities/schema";
@@ -116,19 +116,23 @@ test("admins do not gain owner access to other people's actor records", async ()
 });
 
 test("an admin's agent follows live grants, independently of role changes", async () => {
-  const agent = await ownedAgent(f);
+  const { actor } = await agentIdentity(f, { name: "Assistant" });
   const project = await f.forActor(f.bob).projects.create({ name: "Bob's project" });
   await f
     .forActor(f.bob)
     .permissions.grant({ entityId: project.entityId, actorEntityId: f.alice, level: "edit" });
-  expect((await context(agent.actorId).requireAccess(project.entityId, "edit")).level).toBe("edit");
+  expect((await context(actor.entityId).requireAccess(project.entityId, "edit")).level).toBe(
+    "edit",
+  );
   await promote("alice", "member");
-  expect((await context(agent.actorId).requireAccess(project.entityId, "edit")).level).toBe("edit");
+  expect((await context(actor.entityId).requireAccess(project.entityId, "edit")).level).toBe(
+    "edit",
+  );
   await f
     .forActor(f.bob)
     .permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice });
   expect(
-    await rejection(context(agent.actorId).requireAccess(project.entityId, "view")),
+    await rejection(context(actor.entityId).requireAccess(project.entityId, "view")),
   ).toBeInstanceOf(AccessDeniedError);
 });
 
