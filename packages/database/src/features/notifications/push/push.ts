@@ -71,6 +71,20 @@ export async function claimPushes(db: DatabaseExecutor, limit = 30): Promise<Cla
   return [...claimed, ...(await claimAgentPushes(db, limit - claimed.length))];
 }
 
+function claimRows(table: typeof notifications | typeof agentPushes, limit: number) {
+  return sql`
+    WITH candidate AS (
+      SELECT ${table.id} AS id FROM ${table}
+      WHERE ${table.pushDueAt} <= now()
+      ORDER BY ${table.pushDueAt}
+      FOR UPDATE SKIP LOCKED LIMIT ${limit}
+    )
+    UPDATE ${table}
+    SET push_attempts = ${table.pushAttempts} + 1,
+      push_due_at = now() + interval '5 minutes'
+    FROM candidate WHERE ${table.id} = candidate.id`;
+}
+
 async function claimNotificationPushes(db: DatabaseExecutor, limit: number) {
   await db
     .update(notifications)
@@ -84,16 +98,7 @@ async function claimNotificationPushes(db: DatabaseExecutor, limit: number) {
       ),
     );
   const claimed = await db.execute<Extract<ClaimedPush, { kind: "notification" }>>(sql`
-    WITH candidate AS (
-      SELECT ${notifications.id} AS id FROM ${notifications}
-      WHERE ${notifications.pushDueAt} <= now()
-      ORDER BY ${notifications.pushDueAt}
-      FOR UPDATE SKIP LOCKED LIMIT ${limit}
-    )
-    UPDATE ${notifications}
-    SET push_attempts = ${notifications.pushAttempts} + 1,
-      push_due_at = now() + interval '5 minutes'
-    FROM candidate WHERE ${notifications.id} = candidate.id
+    ${claimRows(notifications, limit)}
     RETURNING 'notification' AS kind, ${notifications.id} AS id,
       ${notifications.pushAttempts} AS attempt,
       ${notifications.organizationId} AS "organizationId",
@@ -117,16 +122,7 @@ async function claimAgentPushes(db: DatabaseExecutor, limit: number) {
       ),
     );
   const claimed = await db.execute<Extract<ClaimedPush, { kind: "agent" }>>(sql`
-    WITH candidate AS (
-      SELECT ${agentPushes.id} AS id FROM ${agentPushes}
-      WHERE ${agentPushes.pushDueAt} <= now()
-      ORDER BY ${agentPushes.pushDueAt}
-      FOR UPDATE SKIP LOCKED LIMIT ${limit}
-    )
-    UPDATE ${agentPushes}
-    SET push_attempts = ${agentPushes.pushAttempts} + 1,
-      push_due_at = now() + interval '5 minutes'
-    FROM candidate WHERE ${agentPushes.id} = candidate.id
+    ${claimRows(agentPushes, limit)}
     RETURNING 'agent' AS kind, ${agentPushes.id} AS id, ${agentPushes.pushAttempts} AS attempt,
       ${agentPushes.organizationId} AS "organizationId", ${agentPushes.userId} AS "userId",
       ${agentPushes.key} AS key
@@ -196,18 +192,11 @@ export async function finishPush(
 ) {
   const delay = retry ? pushRetryDelayMs(claimed.attempt) : null;
   const pushDueAt = delay === null ? null : new Date(now.getTime() + delay);
-  if (claimed.kind === "agent")
-    await db
-      .update(agentPushes)
-      .set({ pushDueAt })
-      .where(and(eq(agentPushes.id, claimed.id), eq(agentPushes.pushAttempts, claimed.attempt)));
-  else
-    await db
-      .update(notifications)
-      .set({ pushDueAt })
-      .where(
-        and(eq(notifications.id, claimed.id), eq(notifications.pushAttempts, claimed.attempt)),
-      );
+  const table = claimed.kind === "agent" ? agentPushes : notifications;
+  await db
+    .update(table)
+    .set({ pushDueAt })
+    .where(and(eq(table.id, claimed.id), eq(table.pushAttempts, claimed.attempt)));
 }
 
 /** Removes a subscription that its push service reports as gone. */

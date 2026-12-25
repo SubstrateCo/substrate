@@ -79,6 +79,34 @@ function notificationConversationVisible(scope: SessionIdentity, access: Precomp
   });
 }
 
+function notificationMessageJoins(
+  entityId: SQLWrapper = notifications.entityId,
+  messageId: SQLWrapper = notifications.messageId,
+) {
+  return sql`
+    LEFT JOIN ${messagingMessages}
+      ON ${entityId} IS NULL AND ${messagingMessages.id} = ${messageId}
+    LEFT JOIN ${messagingConversations} ON ${messagingConversations.id} = ${messagingMessages.conversationId}
+    LEFT JOIN ${messagingParticipants} own_p
+      ON own_p.conversation_id = ${messagingConversations.id}
+      AND own_p.actor_entity_id = va.permission_actor_id
+      AND own_p.left_at IS NULL`;
+}
+
+function notificationVisible(
+  scope: SessionIdentity,
+  access: PrecomputedAccessColumns,
+  kind: SQLWrapper = notifications.kind,
+  entityId: SQLWrapper = notifications.entityId,
+) {
+  return sql`(
+    (${entityId} IS NOT NULL AND ${precomputedNotificationRecordVisible(access, kind, entityId)})
+    OR (${entityId} IS NULL AND ${messagingConversations.id} IS NOT NULL
+      AND ${messagingMessages.deletedAt} IS NULL
+      AND ${notificationConversationVisible(scope, access)})
+  )`;
+}
+
 function eligible(
   ctx: RepositoryContext,
   scope: SessionIdentity,
@@ -96,7 +124,6 @@ function eligible(
 ) {
   const keyFilter = groupKeyCondition(groupKey);
   const access = precomputedNotificationAccess(scope);
-  const conversationVisible = notificationConversationVisible(scope, access);
   return sql`
     SELECT ${notifications.id} AS id, ${notifications.createdAt} AS created_at,
       ${notifications.readAt} AS read_at, ${notifications.kind} AS kind,
@@ -113,21 +140,10 @@ function eligible(
     }${notifications.organizationId} = ${scope.organizationId}
       AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
       ${unreadOnly ? sql`AND ${notifications.readAt} IS NULL` : sql``}
-    LEFT JOIN ${messagingMessages}
-      ON ${notifications.entityId} IS NULL AND ${messagingMessages.id} = ${notifications.messageId}
-    LEFT JOIN ${messagingConversations} ON ${messagingConversations.id} = ${messagingMessages.conversationId}
-    LEFT JOIN ${messagingParticipants} own_p
-      ON own_p.conversation_id = ${messagingConversations.id}
-      AND own_p.actor_entity_id = va.permission_actor_id
-      AND own_p.left_at IS NULL
+    ${notificationMessageJoins()}
     WHERE true
       ${keyFilter ? sql`AND ${keyFilter}` : sql``}
-      AND (
-        (${notifications.entityId} IS NOT NULL AND ${precomputedNotificationRecordVisible(access)})
-        OR (${notifications.entityId} IS NULL AND ${messagingConversations.id} IS NOT NULL
-          AND ${messagingMessages.deletedAt} IS NULL
-          AND ${conversationVisible})
-      )
+      AND ${notificationVisible(scope, access)}
       ${direct ? sql`AND ${directNotification()}` : sql``}`;
 }
 
@@ -170,14 +186,7 @@ function unreadGroupCandidatesCtes(
             JOIN ${notifications} ON ${notifications.organizationId} = ${scope.organizationId}
               AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
               AND ${notifications.readAt} IS NULL
-            LEFT JOIN ${messagingMessages}
-              ON ${notifications.entityId} IS NULL AND ${messagingMessages.id} = ${notifications.messageId}
-            LEFT JOIN ${messagingConversations}
-              ON ${messagingConversations.id} = ${messagingMessages.conversationId}
-            LEFT JOIN ${messagingParticipants} own_p
-              ON own_p.conversation_id = ${messagingConversations.id}
-              AND own_p.actor_entity_id = va.permission_actor_id
-              AND own_p.left_at IS NULL
+            ${notificationMessageJoins()}
             WHERE ${matchingKinds(kinds, notifications.kind)}
               AND ${directNotification()}
           `
@@ -210,7 +219,6 @@ function recentAllGroupCandidatesCtes(
   }: { direct: boolean; kinds?: string; limit: number; windowLimit: number },
 ) {
   const access = precomputedNotificationAccess(scope);
-  const conversationVisible = notificationConversationVisible(scope, access);
   return sql`
     recent_raw AS (
       SELECT ${notifications.id} AS id, ${notifications.createdAt} AS created_at,
@@ -227,20 +235,8 @@ function recentAllGroupCandidatesCtes(
       SELECT r.id, r.created_at, r.group_key
       FROM viewer_access va
       JOIN recent_raw r ON true
-      LEFT JOIN ${messagingMessages}
-        ON r.entity_id IS NULL AND ${messagingMessages.id} = r.message_id
-      LEFT JOIN ${messagingConversations}
-        ON ${messagingConversations.id} = ${messagingMessages.conversationId}
-      LEFT JOIN ${messagingParticipants} own_p
-        ON own_p.conversation_id = ${messagingConversations.id}
-        AND own_p.actor_entity_id = va.permission_actor_id
-        AND own_p.left_at IS NULL
-      WHERE (
-        (r.entity_id IS NOT NULL AND (${precomputedNotificationRecordVisible(access, sql`r.kind`, sql`r.entity_id`)}))
-        OR (r.entity_id IS NULL AND ${messagingConversations.id} IS NOT NULL
-          AND ${messagingMessages.deletedAt} IS NULL
-          AND ${conversationVisible})
-      )
+      ${notificationMessageJoins(sql`r.entity_id`, sql`r.message_id`)}
+      WHERE ${notificationVisible(scope, access, sql`r.kind`, sql`r.entity_id`)}
       ${direct ? sql`AND ${directNotification(sql`r.kind`)}` : sql``}
     ),
     recent_top_groups AS (
@@ -260,6 +256,10 @@ function recentAllGroupCandidatesCtes(
 
 // Preserve PostgreSQL microseconds, including when several events share a millisecond.
 const positionText = sql`to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+const groupColumns = sql`id, ${positionText} AS at, group_key AS "groupKey", count,
+  unread_count AS "unreadCount",
+  greatest(0, actor_count - CASE WHEN actor_id IS NULL THEN 0 ELSE 1 END)::int AS "otherActorCount",
+  mixed_kinds AS "mixedKinds"`;
 const encode = (row: { id: string; at: string }) => JSON.stringify({ at: row.at, id: row.id });
 function boundary(after?: string) {
   if (!after) return sql`true`;
@@ -334,11 +334,7 @@ export function createNotificationGroups(
           ${recentAllGroupCandidatesCtes(ctx, scope, { direct, kinds, limit, windowLimit })},
           ${groupedBody(sql`candidate_ids`)},
           final_rows AS (
-            SELECT id, ${positionText} AS at, group_key AS "groupKey", count,
-              unread_count AS "unreadCount",
-              greatest(0, actor_count - CASE WHEN actor_id IS NULL THEN 0 ELSE 1 END)::int AS "otherActorCount",
-              mixed_kinds AS "mixedKinds",
-              created_at
+            SELECT ${groupColumns}, created_at
             FROM newest JOIN totals USING (group_key)
             ORDER BY created_at DESC, id DESC LIMIT ${limit + 1}
           )
@@ -363,10 +359,7 @@ export function createNotificationGroups(
           WITH ${notificationAccessCtes(ctx, scope)},
           ${unreadPruning ? sql`${unreadGroupCandidatesCtes(ctx, scope, { direct, kinds })},` : sql``}
           ${groupedBody(unreadPruning ? sql`candidate_ids` : undefined)}
-          SELECT id, ${positionText} AS at, group_key AS "groupKey", count,
-            unread_count AS "unreadCount",
-            greatest(0, actor_count - CASE WHEN actor_id IS NULL THEN 0 ELSE 1 END)::int AS "otherActorCount",
-            mixed_kinds AS "mixedKinds"
+          SELECT ${groupColumns}
           FROM newest JOIN totals USING (group_key)
           WHERE ${boundary(after)} AND ${readCondition}
           ORDER BY created_at DESC, id DESC LIMIT ${limit + 1}
