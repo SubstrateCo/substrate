@@ -34,7 +34,7 @@ import {
   readableCondition,
 } from "./permissions/visibility";
 import type { WorkspaceScope } from "./session/identity";
-import { and, eq, exists, inArray, is, isNull, sql, type SQLWrapper } from "drizzle-orm";
+import { and, eq, exists, inArray, is, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias, PgTransaction } from "drizzle-orm/pg-core";
 
 export interface ActorScope {
@@ -547,30 +547,17 @@ export class RepositoryContext {
   async touchAll(entityIds: string[], aspects: RecordAspect[] = ["detail"]) {
     const ids = [...new Set(entityIds)];
     if (!ids.length) return;
-    this.writeEffects();
-    const updated = await this.db
-      .update(entities)
-      .set({ updatedAt: new Date() })
-      .where(
-        and(
-          eq(entities.organizationId, this.scope.organizationId),
-          inArray(entities.entityId, ids),
-        ),
-      )
-      .returning({
-        entityId: entities.entityId,
-        entityType: entities.entityType,
-        accessEntityId: entities.accessEntityId,
-      });
-    if (aspects.length)
-      for (const record of updated)
-        this.effects.hint(recordHint(this.scope.organizationId, record, aspects));
+    await this.updateHeaders(inArray(entities.entityId, ids), {}, aspects);
   }
 
   /** Changes the header fields that are set and marks the entity as updated. */
   async updateHeader(entityId: string, header: EntityHeader, aspects: RecordAspect[] = ["detail"]) {
+    await this.updateHeaders(eq(entities.entityId, entityId), header, aspects);
+  }
+
+  private async updateHeaders(target: SQL, header: EntityHeader, aspects: RecordAspect[]) {
     this.writeEffects();
-    const [record] = await this.db
+    const records = await this.db
       .update(entities)
       // Drizzle leaves out fields that are undefined, so only the supplied ones change.
       .set({
@@ -578,20 +565,16 @@ export class RepositoryContext {
         title: header.title,
         responsibleActorEntityId: header.responsibleActorEntityId,
       })
-      .where(
-        and(
-          eq(entities.organizationId, this.scope.organizationId),
-          eq(entities.entityId, entityId),
-        ),
-      )
+      .where(and(eq(entities.organizationId, this.scope.organizationId), target))
       .returning({
         entityId: entities.entityId,
         entityType: entities.entityType,
         accessEntityId: entities.accessEntityId,
       });
     // No aspects: the caller sends the record's hint itself.
-    if (record && aspects.length)
-      this.effects.hint(recordHint(this.scope.organizationId, record, aspects));
+    if (aspects.length)
+      for (const record of records)
+        this.effects.hint(recordHint(this.scope.organizationId, record, aspects));
   }
 }
 

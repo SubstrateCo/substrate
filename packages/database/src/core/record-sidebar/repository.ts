@@ -96,6 +96,19 @@ export function recordSidebarRepository(context: RepositoryContext) {
       const requireRecord = async (id: string) => {
         requireOpenAccess(await ctx.requireAccess(id, "view", { type }));
       };
+      const positionSections = async (ids: string[]) => {
+        for (const [position, id] of ids.entries())
+          await ctx.db
+            .update(recordSidebarSections)
+            .set({ position })
+            .where(and(owned(recordSidebarSections, type), eq(recordSidebarSections.id, id)));
+      };
+      const sectionNameError = (error: Error) =>
+        mapPostgresError(error, {
+          uniqueConstraint: {
+            record_sidebar_sections_name_unique: "You already have a section with this name.",
+          },
+        });
       const place = async (
         entityId: string,
         sectionId: string | null,
@@ -142,13 +155,7 @@ export function recordSidebarRepository(context: RepositoryContext) {
               position: before.sections.length,
             })
             .returning({ id: recordSidebarSections.id })
-            .catch((error: Error) =>
-              mapPostgresError(error, {
-                uniqueConstraint: {
-                  record_sidebar_sections_name_unique: "You already have a section with this name.",
-                },
-              }),
-            );
+            .catch(sectionNameError);
           if (action.entityId) {
             before.sections.push({ id: section!.id, name: action.name });
             await place(action.entityId, section!.id, null);
@@ -166,13 +173,7 @@ export function recordSidebarRepository(context: RepositoryContext) {
                 eq(recordSidebarSections.id, action.sectionId),
               ),
             )
-            .catch((error: Error) =>
-              mapPostgresError(error, {
-                uniqueConstraint: {
-                  record_sidebar_sections_name_unique: "You already have a section with this name.",
-                },
-              }),
-            );
+            .catch(sectionNameError);
           break;
         case "delete":
           requireSection(action.sectionId);
@@ -192,15 +193,11 @@ export function recordSidebarRepository(context: RepositoryContext) {
                 eq(recordSidebarSections.id, action.sectionId),
               ),
             );
-          for (const [position, section] of before.sections
-            .filter((section) => section.id !== action.sectionId)
-            .entries())
-            await ctx.db
-              .update(recordSidebarSections)
-              .set({ position })
-              .where(
-                and(owned(recordSidebarSections, type), eq(recordSidebarSections.id, section.id)),
-              );
+          await positionSections(
+            before.sections
+              .filter((section) => section.id !== action.sectionId)
+              .map((section) => section.id),
+          );
           break;
         case "reorder":
           if (
@@ -209,11 +206,7 @@ export function recordSidebarRepository(context: RepositoryContext) {
             before.sections.some((section) => !action.sectionIds.includes(section.id))
           )
             throw new ValidationError("The order must list each of your sections once.");
-          for (const [position, id] of action.sectionIds.entries())
-            await ctx.db
-              .update(recordSidebarSections)
-              .set({ position })
-              .where(and(owned(recordSidebarSections, type), eq(recordSidebarSections.id, id)));
+          await positionSections(action.sectionIds);
           break;
         case "place":
           await place(action.entityId, action.sectionId, action.afterEntityId);
