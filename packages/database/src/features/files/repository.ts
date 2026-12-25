@@ -47,7 +47,7 @@ export function createAttachmentRepository(context: RepositoryContext) {
 
   /** A record of a type with `attach` that the caller can edit and that is not archived. */
   async function editableRecord(ctx: RepositoryContext, entityId: string) {
-    const access = await ctx.requireOpenRecord(entityId, "edit", {
+    const access = await ctx.authorize(entityId, "edit", {
       type: attachmentTypes,
       archivedMessage: archivedRecordMessage,
     });

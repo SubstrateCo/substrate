@@ -1,13 +1,10 @@
-import { requireOpenAccess } from "../../../core/entities/archive";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { fileFolders, libraryFiles } from "./library.schema";
 import { sql } from "drizzle-orm";
 
 export async function requireFolder(ctx: RepositoryContext, parentFolderId: string | null) {
   if (!parentFolderId) return null;
-  const folder = await ctx.requireStructuralAccess(parentFolderId, "edit", { type: "file_folder" });
-  requireOpenAccess(folder);
-  return folder;
+  return ctx.authorize(parentFolderId, "edit", { type: "file_folder", structural: true });
 }
 
 /** The caller claims the folder's access container before checking for any direct child. */

@@ -1,4 +1,3 @@
-import { archiveLevels, deleteLevels } from "@substrate/contracts/access/capabilities";
 import type { ReadWriteLevel } from "@substrate/contracts/access/levels";
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import {
@@ -27,7 +26,7 @@ import { joinedActorName } from "../../core/actors/joined-profile";
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
-import { requireOpenAccess, requireUnarchived } from "../../core/entities/archive";
+import { requireUnarchived } from "../../core/entities/archive";
 import { entities } from "../../core/entities/schema";
 import { fieldActive, requireActiveFields } from "../../core/objects/availability";
 import { normalizeObjectPatch, prepareObjectPatch } from "../../core/objects/changes";
@@ -381,7 +380,7 @@ export function projectRepository(context: RepositoryContext) {
     });
   function setArchived(entityId: string, archived: boolean) {
     return context.transaction(async (ctx) => {
-      await ctx.requireStructuralAccess(entityId, archiveLevels.project, { type: "project" });
+      await ctx.authorize(entityId, "archive", { type: "project" });
       await setProjectArchived(ctx, entityId, archived);
     });
   }
@@ -443,7 +442,7 @@ export function projectRepository(context: RepositoryContext) {
     /** Deletes an archived project. Archive it first. */
     async delete(entityId: string) {
       return context.transaction(async (ctx) => {
-        await ctx.requireStructuralAccess(entityId, deleteLevels.project, { type: "project" });
+        await ctx.authorize(entityId, "delete", { type: "project" });
         await deleteArchivedProject(ctx, entityId);
       });
     },
@@ -451,7 +450,7 @@ export function projectRepository(context: RepositoryContext) {
       return changeRecordAccess(context, { type: "project", entityId, actorEntityId, level });
     },
     async previewRevocation(entityId: string, actorEntityId: string) {
-      const access = await context.requireOpenRecord(entityId, "manage", { type: "project" });
+      const access = await context.authorize(entityId, "manage", { type: "project" });
       const remainingLevel = await accessWithoutGrant(context, access, actorEntityId);
       const counts = remainingLevel
         ? { assignedTasks: 0, archivedTasks: 0 }
@@ -686,10 +685,10 @@ export function projectRepository(context: RepositoryContext) {
       input: { name?: string; description?: string; taskLabelChanges?: TaskLabelChanges },
     ) {
       return context.transaction(async (ctx) => {
-        const access = input.taskLabelChanges
-          ? await ctx.requireStructuralAccess(entityId, "edit", { type: "project" })
-          : await ctx.requireAccess(entityId, "edit", { type: "project" });
-        requireOpenAccess(access);
+        const access = await ctx.authorize(entityId, "edit", {
+          type: "project",
+          structural: !!input.taskLabelChanges,
+        });
         const before = await readProject(ctx, entityId);
         const taskLabels = input.taskLabelChanges
           ? await changeTaskLabels(ctx, access, input.taskLabelChanges, before.taskLabels)

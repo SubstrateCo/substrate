@@ -1,4 +1,3 @@
-import { archiveLevels } from "@substrate/contracts/access/capabilities";
 import { companyFields } from "@substrate/contracts/contacts/input";
 import { recordHint } from "@substrate/contracts/realtime";
 import type { RecordArchiveState } from "@substrate/contracts/workspace";
@@ -132,7 +131,7 @@ export function companiesRepository(context: RepositoryContext) {
         summary: input.summary,
       };
       return context.transaction(async (ctx) => {
-        const access = await ctx.requireOpenRecord(id, "edit", { type: "company" });
+        const access = await ctx.authorize(id, "edit", { type: "company" });
         await requireActiveFields(ctx, "company", value);
         const previous = await readAuthorizedCompany(ctx, access);
         const before = readObjectValues(definition, previous);
@@ -201,7 +200,7 @@ export function companiesRepository(context: RepositoryContext) {
     },
     archiveCompany(id: string, archived: boolean) {
       return context.transaction(async (ctx) => {
-        const access = await ctx.requireAccess(id, archiveLevels.company, { type: "company" });
+        const access = await ctx.authorize(id, "archive", { type: "company" });
         const written = await setArchived(ctx, access, archived);
         if (written) {
           changed(ctx, id);

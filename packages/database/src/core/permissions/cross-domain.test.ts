@@ -48,6 +48,16 @@ async function checkAccess(
     const actions = recordCapabilities(type, { level: expected, archived: false });
     expect(actions.canView).toBe(expected !== null);
     expect(actions.canEdit).toBe(expected === "edit" || expected === "owner");
+    for (const [action, allowed] of [
+      ["view", actions.canView],
+      ["comment", actions.canComment],
+      ["edit", actions.canEdit],
+      ["manage", actions.canManageAccess],
+    ] as const) {
+      const authorized = ctx.authorize(entityId, action, { type });
+      if (allowed && expected) expect((await authorized).level).toBe(expected);
+      else expect(await rejection(authorized)).toBeInstanceOf(AccessDeniedError);
+    }
     expect(actions.canComment).toBe(
       type !== "file" && type !== "file_folder" && expected !== null && expected !== "view",
     );
@@ -107,6 +117,22 @@ async function checkDiscovery(
 
 const owner = () =>
   new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice, userId: "alice" });
+
+test("denied actions leave the project version available for a subsequent owner claim", async () => {
+  const ctx = owner();
+  const { entityId } = await recordFixtures.project(ctx);
+  const version = async () => (await ctx.requireAccess(entityId, "view")).entity.accessVersion;
+  const before = await version();
+  await ctx.transaction(async (tx) => {
+    expect(await rejection(tx.authorize(entityId, "delete"))).toBeInstanceOf(ValidationError);
+    expect(await rejection(tx.authorize(entityId, "share", { type: "file" }))).toBeInstanceOf(
+      AccessDeniedError,
+    );
+  });
+  expect(await version()).toBe(before);
+  await ctx.transaction((tx) => tx.authorize(entityId, "archive"));
+  expect(await version()).toBe(before + 1);
+});
 
 // SAFETY: policies is keyed by every created record type.
 for (const type of Object.keys(policies) as CreatedType[]) {

@@ -69,7 +69,7 @@ export async function requireDiscussionPost(
       archivedAt: conversation.archivedAt,
     });
   if (!conversation.subjectEntityId) return;
-  await ctx.requireOpenRecord(conversation.subjectEntityId, "comment");
+  await ctx.authorize(conversation.subjectEntityId, "comment");
 }
 
 /** Reads the subject's discussion ID, if it has one. The caller authorizes. */

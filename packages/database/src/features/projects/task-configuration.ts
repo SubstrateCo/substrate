@@ -412,7 +412,7 @@ function publishConfiguration(
     const actor = await tx.requireActiveActor();
     if (actor.type !== (agent ? "agent" : "human")) throw new AccessDeniedError();
     await requireAppsEnabled(tx, requiredAppsForEntityType("task"));
-    const access = await tx.requireOpenRecord(projectEntityId, "manage", { type: "project" });
+    const access = await tx.authorize(projectEntityId, "manage", { type: "project" });
     await tx.claimRoot(access);
     const parsed = configurationInput.safeParse(supplied);
     if (!parsed.success) throw new ValidationError("Invalid project task configuration.");

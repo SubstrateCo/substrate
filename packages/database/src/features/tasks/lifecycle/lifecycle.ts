@@ -1,9 +1,7 @@
-import { archiveLevels, deleteLevels } from "@substrate/contracts/access/capabilities";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import {
   requireOpenAccess,
-  requireUnarchived,
   requireUnarchivedId,
   setArchived,
 } from "../../../core/entities/archive";
@@ -13,7 +11,6 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../../erro
 import { recordActivity } from "../../activity/activity";
 import { applicationEvents } from "../../events";
 import { objectVariantCatalogs, objectVariantRecords } from "../../objects/variants/schema";
-import { archivedProjectMessage } from "../../projects/archive";
 import { workHint } from "../../realtime/routing";
 import { archivedTaskMessage, liveTask } from "../access";
 import { nativeTaskSelection, releaseNativeTaskVariants } from "../configuration";
@@ -88,11 +85,11 @@ export function taskLifecycle(context: RepositoryContext) {
     async setArchived(taskId: string, archived: boolean, expectedProjectEntityId?: string) {
       return context.transaction(async (ctx) => {
         // A live task's container is its project: the task row's key to its entity says so.
-        const access = await ctx.requireAccess(taskId, archiveLevels.task, { type: "task" });
+        const access = await ctx.authorize(taskId, "archive", {
+          type: "task",
+          containerId: expectedProjectEntityId,
+        });
         const projectId = access.entity.accessEntityId;
-        if (expectedProjectEntityId && projectId !== expectedProjectEntityId)
-          throw new AccessDeniedError();
-        requireUnarchived(access.container, archivedProjectMessage);
         if (!(await setArchived(ctx, access, archived))) return;
         await recordActivity(
           ctx,
@@ -106,9 +103,8 @@ export function taskLifecycle(context: RepositoryContext) {
     async delete(taskId: string, projectId: string) {
       return context.transaction(async (ctx) => {
         const tx = ctx.db;
-        const project = await ctx.requireStructuralAccess(projectId, deleteLevels.task);
+        await ctx.authorize(taskId, "delete", { type: "task", containerId: projectId });
         await requireTask(ctx, taskId, projectId);
-        requireOpenAccess(project);
         const subtree = await taskSubtree(ctx, projectId, taskId);
         ctx.effects.hint({
           audience: realtimeKeys.entity(scope.organizationId, projectId),

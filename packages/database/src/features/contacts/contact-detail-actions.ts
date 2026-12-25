@@ -30,7 +30,7 @@ async function contentKey(ctx: RepositoryContext, contactId: string, action: Act
 }
 export function mutateContactDetail(context: RepositoryContext, input: Input) {
   return context.transaction(async (ctx) => {
-    const checked = await ctx.requireOpenRecord(input.contactEntityId, "edit", { type: "contact" });
+    const checked = await ctx.authorize(input.contactEntityId, "edit", { type: "contact" });
     const repo = contactRepository(ctx, checked);
     await readContactProfile(ctx, input.contactEntityId);
     const before = await contentKey(ctx, input.contactEntityId, input.action);

@@ -3,7 +3,7 @@ import { interactionKinds } from "@substrate/contracts/context/interactions";
 import { AccessDeniedError } from "../../../errors";
 import { entities } from "../../entities/schema";
 import { RepositoryContext, pageSize, type EntityAccess } from "../../repository-context";
-import { deletableAuthors, requireInteraction } from "../access";
+import { requireInteraction } from "../access";
 import { parseInput } from "../inputs";
 import { workspaceContacts } from "../workspace";
 import { interactionWorkspaceRepository } from "./interaction-workspace.repository";
@@ -110,10 +110,7 @@ export function contactInteractionRepository(context: RepositoryContext) {
     /** Deletes an interaction its author's person wrote, or any one for an admin. */
     async softDelete(entityId: string) {
       return context.transaction(async (ctx) => {
-        const { interaction: existing, access } = await requireInteraction(ctx, entityId);
-        await ctx.claimRoot(access);
-        const author = existing.createdByActorEntityId;
-        if (!(await deletableAuthors(ctx, [author])).has(author)) throw new AccessDeniedError();
+        const { interaction: existing } = await requireInteraction(ctx, entityId, "delete");
         const deleted = await ctx.db
           .update(entities)
           .set({ deletedAt: new Date(), updatedAt: new Date() })

@@ -37,37 +37,72 @@ export function entityCapabilities({ level, archived }: RecordAccess) {
   };
 }
 
-/** Resolve actions after membership, app access and the container grant have been checked. */
-export function recordCapabilities(
-  type: ContentType,
-  access: RecordAccess & {
-    containerArchived?: boolean;
-    inherited?: boolean;
-    canDeleteInteraction?: boolean;
-  },
-) {
-  const { level, archived, containerArchived = false } = access;
-  const open = !archived && !containerArchived;
-  const { canEdit, canManageAccess } = entityCapabilities({ level, archived: !open });
+/** Lower bounds for the access proof. Lifecycle actions also check the specific record type. */
+export const recordActionLevels = {
+  view: "view",
+  ...openRecordLevels,
+  share: openRecordLevels.manage,
+  archive: "edit",
+  delete: "edit",
+} as const satisfies Record<string, PermissionLevel>;
+export type RecordAction = keyof typeof recordActionLevels;
+type RecordFacts = RecordAccess & {
+  containerArchived?: boolean;
+  inherited?: boolean;
+  canDeleteInteraction?: boolean;
+};
+
+/** The same decision drives repository authorization and visible record actions. */
+export function recordDenial(type: EntityType, action: RecordAction, facts: RecordFacts) {
+  const { level, archived, containerArchived } = facts;
+  if (type === "actor" || type === "channel" || type === "calendar") return "denied";
+  if (!Object.hasOwn(recordActionLevels, action) || !atLeast(level, recordActionLevels[action]))
+    return "denied";
   const rule = recordTypes[type];
-  const archiveLevel = minimumFor(archiveLevels, type);
-  const deleteLevel = minimumFor(deleteLevels, type);
-  const canDelete =
-    type === "contact_interaction"
-      ? canEdit && !!access.canDeleteInteraction
-      : !!deleteLevel &&
-        atLeast(level, deleteLevel) &&
-        (type !== "project" || archived) &&
-        (type !== "task" || !containerArchived);
+  switch (action) {
+    case "view":
+      return null;
+    case "archive": {
+      const minimum = minimumFor(archiveLevels, type);
+      if (!minimum || !atLeast(level, minimum)) return "denied";
+      return containerArchived ? "containerArchived" : null;
+    }
+    case "delete": {
+      if (type === "contact_interaction") {
+        if (!facts.canDeleteInteraction) return "denied";
+        break;
+      }
+      const minimum = minimumFor(deleteLevels, type);
+      if (!minimum || !atLeast(level, minimum)) return "denied";
+      if (type === "project" && !archived) return "archiveFirst";
+      return type === "task" && containerArchived ? "containerArchived" : null;
+    }
+    case "share":
+      if (!rule.share) return "denied";
+      if (archived || containerArchived) return "archived";
+      if (type !== "project" && facts.inherited !== false) return "inherited";
+      return null;
+    case "comment":
+    case "edit":
+    case "manage":
+      if (action === "comment" && !rule.discuss && type !== "project") return "denied";
+      break;
+    default:
+      return "denied";
+  }
+  return archived || containerArchived ? "archived" : null;
+}
+
+export function recordCapabilities(type: ContentType, access: RecordFacts) {
+  const can = (action: RecordAction) => recordDenial(type, action, access) === null;
   return {
-    canView: atLeast(level, "view"),
-    canComment:
-      open && (rule.discuss || type === "project") && atLeast(level, openRecordLevels.comment),
-    canEdit,
-    canManageAccess,
-    canShare: rule.share && (type === "project" || access.inherited === false) && canManageAccess,
-    canArchive: !!archiveLevel && !containerArchived && atLeast(level, archiveLevel),
-    canDelete,
+    canView: can("view"),
+    canComment: can("comment"),
+    canEdit: can("edit"),
+    canManageAccess: can("manage"),
+    canShare: can("share"),
+    canArchive: can("archive"),
+    canDelete: can("delete"),
   };
 }
 

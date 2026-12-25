@@ -1,4 +1,9 @@
-import { openRecordLevels } from "@substrate/contracts/access/capabilities";
+import {
+  recordActionLevels,
+  recordDenial,
+  type openRecordLevels,
+  type RecordAction,
+} from "@substrate/contracts/access/capabilities";
 import { atLeast, permissionLevels } from "@substrate/contracts/access/levels";
 import { requiredAppsForEntityType, type OptionalAppId } from "@substrate/contracts/apps";
 import { newId } from "@substrate/contracts/ids";
@@ -10,6 +15,7 @@ import { AccessDeniedError, AppDisabledError, ConflictError, ValidationError } f
 import { activeActorCondition, permissionActorEntityId } from "./actors/access";
 import { actors } from "./actors/schema";
 import { requireAppsEnabled } from "./apps/access";
+import { canDeleteInteraction } from "./contacts/access";
 import { collectedEffects, effectExecutor, effectsFor, type RepositoryEffects } from "./effects";
 import { requireOpenAccess } from "./entities/archive";
 import { accessContainerOn } from "./entities/header";
@@ -76,6 +82,12 @@ export type AuthorizedAccess<Minimum extends PermissionLevel> = Authorized<Entit
 
 export interface AccessOptions {
   type?: EntityType | readonly EntityType[];
+}
+
+interface ActionOptions extends AccessOptions {
+  containerId?: string;
+  archivedMessage?: string;
+  structural?: boolean;
 }
 
 const activeActor = alias(actors, "active_actor");
@@ -197,13 +209,11 @@ export class RepositoryContext {
     return !!actor?.admin && (!human || actor.type === "human");
   }
 
-  private async authorizeAll<Minimum extends PermissionLevel>(
+  private async accessRows<Minimum extends PermissionLevel>(
     entityIds: string[],
     minimum: Minimum,
     options: AccessOptions,
-    mode: "read" | "structural",
-  ): Promise<AuthorizedAccess<Minimum>[]> {
-    if (mode === "structural") this.writeEffects();
+  ) {
     if (!permissionLevels.includes(minimum)) throw new AccessDeniedError();
     const ids = [...new Set(entityIds)];
     if (!ids.length) return [];
@@ -242,7 +252,7 @@ export class RepositoryContext {
       );
     const byId = new Map(rows.map((row) => [row.entity.entityId, row]));
     const types = options.type === undefined ? undefined : [options.type].flat();
-    const accesses = ids.map((id) => {
+    return ids.map((id) => {
       const access = byId.get(id);
       if (
         !access ||
@@ -250,29 +260,82 @@ export class RepositoryContext {
         (types && !types.includes(access.entity.entityType))
       )
         throw new AccessDeniedError();
-      return access;
+      const { entity, container, level, appsEnabled, accessVersion } = access;
+      // SAFETY: The active actor and requested minimum were checked above.
+      return {
+        access: { entity, container, level } as AuthorizedAccess<Minimum>,
+        appsEnabled,
+        accessVersion,
+      };
     });
+  }
+
+  private async authorizeAll<Minimum extends PermissionLevel>(
+    entityIds: string[],
+    minimum: Minimum,
+    options: AccessOptions,
+    mode: "read" | "structural",
+  ) {
+    if (mode === "structural") this.writeEffects();
+    const accesses = await this.accessRows(entityIds, minimum, options);
     if (accesses.some((access) => !access.appsEnabled)) throw new AppDisabledError();
     if (mode === "structural") {
       await this.claimContainers(
-        new Map(accesses.map((row) => [row.entity.accessEntityId, row.accessVersion])),
+        new Map(accesses.map((row) => [row.access.container.entityId, row.accessVersion])),
       );
     }
-    // SAFETY: Every requested entity passed the minimum level check above.
-    return accesses.map(
-      ({ entity, container, level }) => ({ entity, container, level }) as AuthorizedAccess<Minimum>,
-    );
+    return accesses.map((row) => row.access);
   }
 
-  /** Check the grant before disclosing whether a record or its container is archived. */
+  /** Authorize a record action using the stored type, container, grant and lifecycle state. */
+  async authorize<Action extends RecordAction>(
+    entityId: string,
+    action: Action,
+    options: ActionOptions = {},
+  ) {
+    const rows = await this.accessRows([entityId], recordActionLevels[action], options);
+    const { access, appsEnabled, accessVersion } = rows[0]!;
+    const { entity, container, level } = access;
+    if (options.containerId !== undefined && container.entityId !== options.containerId)
+      throw new AccessDeniedError();
+    const inherited = entity.entityId !== container.entityId;
+    const reason = recordDenial(entity.entityType, action, {
+      level,
+      archived: !!entity.archivedAt,
+      containerArchived: inherited && !!container.archivedAt,
+      inherited,
+      canDeleteInteraction:
+        action === "delete" &&
+        entity.entityType === "contact_interaction" &&
+        (await canDeleteInteraction(this, entityId)),
+    });
+    if (reason === "denied") throw new AccessDeniedError();
+    if (!appsEnabled) throw new AppDisabledError();
+    if (reason !== null) {
+      if (reason === "archived" || reason === "containerArchived")
+        requireOpenAccess(access, options.archivedMessage);
+      if (reason === "archiveFirst") throw new ValidationError("Archive the project first.");
+      if (reason === "inherited")
+        throw new ValidationError("This record inherits its access. Share its parent instead.");
+      throw new AccessDeniedError();
+    }
+    const structuralAction =
+      action === "share" ||
+      action === "delete" ||
+      (action === "archive" && entity.entityType === "project");
+    if (structuralAction || options.structural) {
+      this.writeEffects();
+      await this.claimContainers(new Map([[container.entityId, accessVersion]]));
+    }
+    return access;
+  }
+
   async requireOpenRecord<Action extends keyof typeof openRecordLevels>(
     entityId: string,
     action: Action,
     options: AccessOptions & { archivedMessage?: string } = {},
   ) {
-    const access = await this.requireAccess(entityId, openRecordLevels[action], options);
-    requireOpenAccess(access, options.archivedMessage);
-    return access;
+    return this.authorize(entityId, action, options);
   }
 
   async requireAccess<Minimum extends PermissionLevel>(

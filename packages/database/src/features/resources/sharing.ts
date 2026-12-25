@@ -1,8 +1,6 @@
-import { openRecordLevels } from "@substrate/contracts/access/capabilities";
 import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import type { RecordTypesWith } from "@substrate/contracts/records";
 
-import { requireOpenAccess } from "../../core/entities/archive";
 import { permissionRepository } from "../../core/permissions/repository";
 import type { RepositoryContext } from "../../core/repository-context";
 import { ConflictError } from "../../errors";
@@ -31,8 +29,7 @@ export function changeRecordAccess(
 ) {
   const { entityId, actorEntityId, level, type } = input;
   return context.transaction(async (ctx) => {
-    const access = await ctx.requireStructuralAccess(entityId, openRecordLevels.manage, { type });
-    requireOpenAccess(access);
+    const access = await ctx.authorize(entityId, "share", { type });
     const revokingProject = access.entity.entityType === "project" && level === null;
     if (
       revokingProject &&
