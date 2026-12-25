@@ -1,6 +1,6 @@
 import type {
   OperatorIdentity,
-  OperatorUserStatus,
+  operatorUsersInput,
   operatorDestructiveInput,
 } from "@substrate/contracts/operator";
 import {
@@ -33,13 +33,13 @@ export function createOperatorManagement(
       throw new ServiceError("FORBIDDEN", "The signed-in account changed.");
     return authorize(scope, true);
   }
+  async function organizationImpact(organizationId: string) {
+    const impact = await operatorOrganizationImpact(deps.db, organizationId);
+    if (!impact) throw new ServiceError("NOT_FOUND", "Organization not found.");
+    return impact;
+  }
   return {
-    users: (
-      scope: IdentityScope,
-      query: string,
-      offset: number,
-      status: OperatorUserStatus = "all",
-    ) =>
+    users: (scope: IdentityScope, { query, offset, status }: z.output<typeof operatorUsersInput>) =>
       serviceResult(async () => {
         await authorize(scope);
         return operatorUsers(deps.db, query, offset, status);
@@ -74,46 +74,30 @@ export function createOperatorManagement(
     deletionImpact: (scope: IdentityScope, organizationId: string) =>
       serviceResult(async () => {
         await authorize(scope);
-        const impact = await operatorOrganizationImpact(deps.db, organizationId);
-        if (!impact) throw new ServiceError("NOT_FOUND", "Organization not found.");
-        return impact;
+        return organizationImpact(organizationId);
       }),
     deleteOrganization: (scope: IdentityScope, organizationId: string, input: Input) =>
       serviceResult(async () => {
         const operator = await confirm(scope, input);
-        const impact = await operatorOrganizationImpact(deps.db, organizationId);
-        if (!impact) throw new ServiceError("NOT_FOUND", "Organization not found.");
+        const impact = await organizationImpact(organizationId);
         if (input.confirmation !== impact.slug)
           throw new ServiceError(
             "INVALID_INPUT",
             "The organization slug confirmation does not match.",
           );
-        securityEvent({
+        const audit = {
           event: "operator.action",
-          outcome: "accepted",
           operation: "organization.delete",
           userId: operator.user.id,
           organizationId,
-          reason: input.reason,
-        });
+        } as const;
+        securityEvent({ ...audit, outcome: "accepted", reason: input.reason });
         try {
           const result = await deps.organizationPurge.purge(organizationId);
-          securityEvent({
-            event: "operator.action",
-            outcome: "success",
-            operation: "organization.delete",
-            userId: operator.user.id,
-            organizationId,
-          });
+          securityEvent({ ...audit, outcome: "success" });
           return result;
         } catch (error) {
-          securityEvent({
-            event: "operator.action",
-            outcome: "error",
-            operation: "organization.delete",
-            userId: operator.user.id,
-            organizationId,
-          });
+          securityEvent({ ...audit, outcome: "error" });
           throw error;
         }
       }),

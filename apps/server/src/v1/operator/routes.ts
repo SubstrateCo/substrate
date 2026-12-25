@@ -39,15 +39,7 @@ export function createOperatorRoutes(service: OperatorService, scopes: Scopes) {
     )
     .get("/me", async (c) => respond(c, await service.me(c.var.scope)))
     .get("/users", v("query", operatorUsersInput), async (c) =>
-      respond(
-        c,
-        await service.management.users(
-          c.var.scope,
-          c.req.valid("query").query,
-          c.req.valid("query").offset,
-          c.req.valid("query").status,
-        ),
-      ),
+      respond(c, await service.management.users(c.var.scope, c.req.valid("query"))),
     )
     .get("/users/:userId", v("param", operatorUserInput), async (c) =>
       respond(c, await service.management.banImpact(c.var.scope, c.req.valid("param").userId)),

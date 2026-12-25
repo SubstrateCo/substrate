@@ -15,7 +15,7 @@ test("directory browsing and deletion previews require MFA", async () => {
   const api = service();
   for (const result of [
     await api.lookup(scope, ""),
-    await api.management.users(scope, "", 0),
+    await api.management.users(scope, { query: "", offset: 0, status: "all" }),
     await api.management.banImpact(scope, "bob"),
     await api.management.deletionImpact(scope, f.orgA),
     await api.management.ban(scope, "bob", {
@@ -83,7 +83,9 @@ test("bans bind the operator confirmation and preserve organization memberships"
     await api.management.ban(scope, "bob", { ...input, expectedUserId: "previous" }),
   ).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
   expect(await api.management.ban(scope, "bob", input)).toEqual({ success: true, data: null });
-  expect(await api.management.users(scope, "bob", 0)).toMatchObject({
+  expect(
+    await api.management.users(scope, { query: "bob", offset: 0, status: "all" }),
+  ).toMatchObject({
     success: true,
     data: { users: [{ id: "bob", banned: true, memberships: [{ organizationId: f.orgA }] }] },
   });
