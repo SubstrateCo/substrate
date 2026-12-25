@@ -12,7 +12,7 @@ import type {
 } from "@substrate/contracts/agent-work/control";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import type { CommittedPublisher } from "../../shared/committed";
+import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import type { DeviceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import type { QuotaStore } from "./quota-store";
@@ -30,6 +30,7 @@ export function createHostService({
   publish: CommittedPublisher;
   quotas: QuotaStore;
 }) {
+  const mutate = committedMutation(publish);
   return {
     quota(this: void, scope: DeviceScope, input: z.output<typeof hostQuotaInput>) {
       return serviceResult(async () => {
@@ -64,10 +65,10 @@ export function createHostService({
       });
     },
     reconcile(this: void, scope: DeviceScope, input: z.output<typeof hostReconcileInput>) {
-      return serviceResult(async () => publish(await scope.device.host.reconcile(body(input))));
+      return mutate(() => scope.device.host.reconcile(body(input)));
     },
     start(this: void, scope: DeviceScope, turnId: string, input: z.output<typeof hostStartInput>) {
-      return serviceResult(async () => publish(await scope.device.host.start(turnId, body(input))));
+      return mutate(() => scope.device.host.start(turnId, body(input)));
     },
     progress(
       this: void,
@@ -75,9 +76,7 @@ export function createHostService({
       turnId: string,
       input: z.output<typeof hostProgressInput>,
     ) {
-      return serviceResult(async () =>
-        publish(await scope.device.host.progress(turnId, body(input))),
-      );
+      return mutate(() => scope.device.host.progress(turnId, body(input)));
     },
     finish(
       this: void,
@@ -85,9 +84,7 @@ export function createHostService({
       turnId: string,
       input: z.output<typeof hostFinishInput>,
     ) {
-      return serviceResult(async () =>
-        publish(await scope.device.host.finish(turnId, body(input))),
-      );
+      return mutate(() => scope.device.host.finish(turnId, body(input)));
     },
     retryLater(
       this: void,
@@ -95,9 +92,7 @@ export function createHostService({
       turnId: string,
       input: z.output<typeof hostRetryLaterInput>,
     ) {
-      return serviceResult(async () =>
-        publish(await scope.device.host.retryLater(turnId, body(input))),
-      );
+      return mutate(() => scope.device.host.retryLater(turnId, body(input)));
     },
     recover(
       this: void,
@@ -105,25 +100,21 @@ export function createHostService({
       turnId: string,
       input: z.output<typeof hostRecoverInput>,
     ) {
-      return serviceResult(async () =>
-        publish(await scope.device.host.recover(turnId, body(input))),
-      );
+      return mutate(() => scope.device.host.recover(turnId, body(input)));
     },
     receipt(this: void, scope: DeviceScope, input: z.output<typeof hostReceiptInput>) {
-      return serviceResult(async () => publish(await scope.device.host.receipt(body(input))));
+      return mutate(() => scope.device.host.receipt(body(input)));
     },
     submitReflect(this: void, scope: DeviceScope, input: z.output<typeof hostSubmitReflectInput>) {
-      return serviceResult(async () => publish(await scope.device.host.submitReflect(body(input))));
+      return mutate(() => scope.device.host.submitReflect(body(input)));
     },
     submitItem(this: void, scope: DeviceScope, input: z.output<typeof hostSubmitItemInput>) {
-      return serviceResult(async () =>
-        publish(
-          await scope.device.host.submitEpoch({
-            sessionId: input.sessionId,
-            fromEpoch: input.fromEpoch,
-            body: input.body,
-          }),
-        ),
+      return mutate(() =>
+        scope.device.host.submitEpoch({
+          sessionId: input.sessionId,
+          fromEpoch: input.fromEpoch,
+          body: input.body,
+        }),
       );
     },
   };

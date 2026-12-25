@@ -10,7 +10,7 @@ import type {
 import { executeOwnerInstruction } from "@substrate/database/mcp";
 import type { Database } from "@substrate/database/trusted";
 
-import type { CommittedPublisher } from "../../shared/committed";
+import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import { admitTool } from "../../shared/rate-limit/admission";
 import type { RateLimiter } from "../../shared/rate-limit/types";
 import type { WorkspaceScope } from "../../shared/scope/types";
@@ -37,6 +37,7 @@ export function createWorkService({
   storage: ObjectStorage;
   images: ImageCodec;
 }) {
+  const mutate = committedMutation(publish);
   const repository = (scope: WorkspaceScope): Repository => scope.repositories.agentWork;
   return {
     decideCollaboration(
@@ -46,9 +47,7 @@ export function createWorkService({
       revision: number,
       action: CollaborationDecision,
     ) {
-      return serviceResult(async () =>
-        publish(await repository(scope).decideCollaboration(rootId, revision, action)),
-      );
+      return mutate(() => repository(scope).decideCollaboration(rootId, revision, action));
     },
     activity(
       this: void,
@@ -91,10 +90,10 @@ export function createWorkService({
       });
     },
     turnCommand(this: void, scope: WorkspaceScope, command: TurnCommand, turnId: string) {
-      return serviceResult(async () => publish(await repository(scope)[command](turnId)));
+      return mutate(() => repository(scope)[command](turnId));
     },
     itemCommand(this: void, scope: WorkspaceScope, command: ItemCommand, itemId: string) {
-      return serviceResult(async () => publish(await repository(scope)[command](itemId)));
+      return mutate(() => repository(scope)[command](itemId));
     },
     listRoutines(this: void, scope: WorkspaceScope, agentId: string) {
       return serviceResult(() => repository(scope).listRoutines(agentId));
@@ -105,9 +104,7 @@ export function createWorkService({
       input: z.output<typeof ownerCreateRoutineInput>,
     ) {
       const { organizationId: _, agentId, ...routine } = input;
-      return serviceResult(async () =>
-        publish(await repository(scope).createRoutine(agentId, routine)),
-      );
+      return mutate(() => repository(scope).createRoutine(agentId, routine));
     },
     updateRoutine(
       this: void,
@@ -115,17 +112,13 @@ export function createWorkService({
       routineId: string,
       input: z.output<typeof ownerUpdateRoutineInput>,
     ) {
-      return serviceResult(async () =>
-        publish(await repository(scope).updateRoutine(routineId, input.changes)),
-      );
+      return mutate(() => repository(scope).updateRoutine(routineId, input.changes));
     },
     deleteRoutine(this: void, scope: WorkspaceScope, routineId: string) {
-      return serviceResult(async () => publish(await repository(scope).deleteRoutine(routineId)));
+      return mutate(() => repository(scope).deleteRoutine(routineId));
     },
     approveRoutine(this: void, scope: WorkspaceScope, routineId: string, revision: number) {
-      return serviceResult(async () =>
-        publish(await repository(scope).approveRoutine(routineId, revision)),
-      );
+      return mutate(() => repository(scope).approveRoutine(routineId, revision));
     },
     listSubscriptions(this: void, scope: WorkspaceScope, userAgentId: string) {
       return serviceResult(() => repository(scope).listSubscriptions(userAgentId));
@@ -136,9 +129,7 @@ export function createWorkService({
       input: z.output<typeof ownerCreateSubscriptionInput>,
     ) {
       const { organizationId: _, ...subscription } = input;
-      return serviceResult(async () =>
-        publish(await repository(scope).createSubscription(subscription)),
-      );
+      return mutate(() => repository(scope).createSubscription(subscription));
     },
     updateSubscription(
       this: void,
@@ -146,19 +137,13 @@ export function createWorkService({
       subscriptionId: string,
       input: z.output<typeof ownerUpdateSubscriptionInput>,
     ) {
-      return serviceResult(async () =>
-        publish(await repository(scope).updateSubscription(subscriptionId, input.changes)),
-      );
+      return mutate(() => repository(scope).updateSubscription(subscriptionId, input.changes));
     },
     deleteSubscription(this: void, scope: WorkspaceScope, subscriptionId: string) {
-      return serviceResult(async () =>
-        publish(await repository(scope).deleteSubscription(subscriptionId)),
-      );
+      return mutate(() => repository(scope).deleteSubscription(subscriptionId));
     },
     requestSubscriptionReview(this: void, scope: WorkspaceScope, userAgentId: string) {
-      return serviceResult(async () =>
-        publish(await repository(scope).requestSubscriptionReview(userAgentId)),
-      );
+      return mutate(() => repository(scope).requestSubscriptionReview(userAgentId));
     },
   };
 }

@@ -17,8 +17,11 @@ import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { DeviceScope } from "../../shared/scope/types";
 import type { HostService } from "./host-service";
 import { Hono } from "hono";
+import type { z } from "zod";
 
 export function createHostRoutes(host: HostService, scopes: Scopes) {
+  const command = <P extends string, S extends z.ZodType>(path: P, schema: S) =>
+    [path, v("param", workParams), v("json", schema), scopes.device("json")] as const;
   return new Hono<ScopeEnv<DeviceScope>>()
     .post("/host/quota", v("json", hostQuotaInput), scopes.device("json"), async (c) =>
       respond(c, await host.quota(c.var.scope, c.req.valid("json"))),
@@ -26,48 +29,20 @@ export function createHostRoutes(host: HostService, scopes: Scopes) {
     .post("/host/reconcile", v("json", hostReconcileInput), scopes.device("json"), async (c) =>
       respond(c, await host.reconcile(c.var.scope, c.req.valid("json"))),
     )
-    .post(
-      "/host/turns/:id/start",
-      v("param", workParams),
-      v("json", hostStartInput),
-      scopes.device("json"),
-      async (c) =>
-        respond(c, await host.start(c.var.scope, c.req.valid("param").id, c.req.valid("json"))),
+    .post(...command("/host/turns/:id/start", hostStartInput), async (c) =>
+      respond(c, await host.start(c.var.scope, c.req.valid("param").id, c.req.valid("json"))),
     )
-    .post(
-      "/host/turns/:id/progress",
-      v("param", workParams),
-      v("json", hostProgressInput),
-      scopes.device("json"),
-      async (c) =>
-        respond(c, await host.progress(c.var.scope, c.req.valid("param").id, c.req.valid("json"))),
+    .post(...command("/host/turns/:id/progress", hostProgressInput), async (c) =>
+      respond(c, await host.progress(c.var.scope, c.req.valid("param").id, c.req.valid("json"))),
     )
-    .post(
-      "/host/turns/:id/finish",
-      v("param", workParams),
-      v("json", hostFinishInput),
-      scopes.device("json"),
-      async (c) =>
-        respond(c, await host.finish(c.var.scope, c.req.valid("param").id, c.req.valid("json"))),
+    .post(...command("/host/turns/:id/finish", hostFinishInput), async (c) =>
+      respond(c, await host.finish(c.var.scope, c.req.valid("param").id, c.req.valid("json"))),
     )
-    .post(
-      "/host/turns/:id/retry-later",
-      v("param", workParams),
-      v("json", hostRetryLaterInput),
-      scopes.device("json"),
-      async (c) =>
-        respond(
-          c,
-          await host.retryLater(c.var.scope, c.req.valid("param").id, c.req.valid("json")),
-        ),
+    .post(...command("/host/turns/:id/retry-later", hostRetryLaterInput), async (c) =>
+      respond(c, await host.retryLater(c.var.scope, c.req.valid("param").id, c.req.valid("json"))),
     )
-    .post(
-      "/host/turns/:id/recover",
-      v("param", workParams),
-      v("json", hostRecoverInput),
-      scopes.device("json"),
-      async (c) =>
-        respond(c, await host.recover(c.var.scope, c.req.valid("param").id, c.req.valid("json"))),
+    .post(...command("/host/turns/:id/recover", hostRecoverInput), async (c) =>
+      respond(c, await host.recover(c.var.scope, c.req.valid("param").id, c.req.valid("json"))),
     )
     .post("/host/receipts", v("json", hostReceiptInput), scopes.device("json"), async (c) =>
       respond(c, await host.receipt(c.var.scope, c.req.valid("json"))),
