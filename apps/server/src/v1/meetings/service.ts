@@ -27,7 +27,7 @@ import {
   type Database,
 } from "@substrate/database/trusted";
 
-import type { CommittedPublisher } from "../../shared/committed";
+import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import { createMeetingIceLimit } from "./ice/limit";
@@ -54,6 +54,7 @@ export function createMeetingService({
   ice: MeetingIce;
   now?: () => number;
 }) {
+  const mutate = committedMutation(publish);
   const limitIce = createMeetingIceLimit(now);
   async function revokeIssued(username?: string) {
     if (username) await ice.revoke(username).catch(() => undefined);
@@ -358,10 +359,10 @@ export function createMeetingService({
       });
     },
     heartbeat(this: void, scope: WorkspaceScope, input: z.output<typeof meetingHeartbeatInput>) {
-      return serviceResult(() => scope.repositories.meetings.heartbeat(input).then(publish));
+      return mutate(() => scope.repositories.meetings.heartbeat(input));
     },
     extend(this: void, scope: WorkspaceScope, input: z.output<typeof meetingExtendInput>) {
-      return serviceResult(() => scope.repositories.meetings.extend(input).then(publish));
+      return mutate(() => scope.repositories.meetings.extend(input));
     },
     leave(this: void, scope: WorkspaceScope, input: Participant) {
       return serviceResult(async () => {

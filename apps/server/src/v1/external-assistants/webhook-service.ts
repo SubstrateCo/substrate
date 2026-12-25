@@ -5,7 +5,7 @@ import type {
 import { ValidationError } from "@substrate/database";
 import type { WakeChannelRepositories } from "@substrate/database/external-assistants";
 
-import type { CommittedPublisher } from "../../shared/committed";
+import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import type { SecretBox } from "../../shared/secret-box";
 import { serviceResult } from "../../shared/service-result";
@@ -28,6 +28,7 @@ export function createExternalWebhookService(deps: {
   unusableUrl?: (url: string) => Promise<string | null>;
   apiURL: string;
 }) {
+  const mutate = committedMutation(deps.publish);
   const own = (scope: Owner) => deps.channels(scope.userId, scope.organizationId);
   const unusable = deps.unusableUrl ?? ((url: string) => unusableWakeUrl(url));
   return {
@@ -42,7 +43,7 @@ export function createExternalWebhookService(deps: {
       });
     },
     remove(this: void, scope: Owner, id: string) {
-      return serviceResult(async () => deps.publish(await own(scope).removeWebhook(id)));
+      return mutate(() => own(scope).removeWebhook(id));
     },
     /**
      * Sends one test wake now and records its outcome as a wake's, so the settings show it. The

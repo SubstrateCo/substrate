@@ -1,10 +1,11 @@
 import type { RecordSidebarAction, RecordSidebarType } from "@substrate/contracts/record-sidebar";
 
-import type { CommittedPublisher } from "../../shared/committed";
+import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 
 export function createRecordSidebarService(deps: { publish: CommittedPublisher }) {
+  const mutate = committedMutation(deps.publish);
   return {
     get: (scope: WorkspaceScope, input: { entityType: RecordSidebarType }) =>
       serviceResult(() => scope.repositories.recordSidebar.get(input.entityType)),
@@ -12,11 +13,9 @@ export function createRecordSidebarService(deps: { publish: CommittedPublisher }
       scope: WorkspaceScope,
       input: RecordSidebarAction & { entityType: RecordSidebarType },
     ) =>
-      serviceResult(async () =>
-        deps.publish(
-          await scope.repositories.transaction((repos) =>
-            repos.recordSidebar.mutate(input.entityType, input),
-          ),
+      mutate(() =>
+        scope.repositories.transaction((repos) =>
+          repos.recordSidebar.mutate(input.entityType, input),
         ),
       ),
   };

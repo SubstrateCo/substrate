@@ -3,7 +3,7 @@ import { canShareInvitation, organizationSettingsAccess } from "@substrate/contr
 import { desktopHandoffURL } from "@substrate/contracts/desktop/links";
 import type { manageResource } from "@substrate/contracts/organizations/resources";
 
-import type { CommittedPublisher } from "../../shared/committed";
+import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import type { SettingsScope, WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import { FeatureFlags, withFeatureFlags } from "../feature-flags/service";
@@ -11,6 +11,7 @@ import { Effect } from "effect";
 import type { z } from "zod";
 
 export function createOrganizationService(deps: { apiURL: string; publish: CommittedPublisher }) {
+  const mutate = committedMutation(deps.publish);
   return {
     featureFlags(scope: WorkspaceScope) {
       return withFeatureFlags(
@@ -25,17 +26,13 @@ export function createOrganizationService(deps: { apiURL: string; publish: Commi
       return serviceResult(() => scope.repositories.resources.list());
     },
     manageResource(scope: WorkspaceScope, input: z.output<typeof manageResource>) {
-      return serviceResult(async () =>
-        deps.publish(await scope.repositories.resources.manage(input)),
-      );
+      return mutate(() => scope.repositories.resources.manage(input));
     },
     apps(scope: WorkspaceScope) {
       return serviceResult(() => scope.repositories.organizations.apps());
     },
     updateApps(scope: WorkspaceScope, apps: AppId[]) {
-      return serviceResult(async () =>
-        deps.publish(await scope.repositories.organizations.updateApps(apps)),
-      );
+      return mutate(() => scope.repositories.organizations.updateApps(apps));
     },
     settingsAccess({ session, role }: SettingsScope) {
       return serviceResult(async () => {

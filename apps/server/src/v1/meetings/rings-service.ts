@@ -6,7 +6,7 @@ import type {
 } from "@substrate/contracts/meetings";
 import type { workspaceInput } from "@substrate/contracts/workspace";
 
-import type { CommittedPublisher } from "../../shared/committed";
+import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import type { z } from "zod";
@@ -18,9 +18,10 @@ const withServerNow = <T extends object>(result: T) => ({
 });
 
 export function createMeetingRingService({ publish }: { publish: CommittedPublisher }) {
+  const mutate = committedMutation(publish);
   return {
     create(this: void, scope: WorkspaceScope, input: z.output<typeof meetingRingCreateInput>) {
-      return serviceResult(() => scope.repositories.meetingRings.create(input).then(publish));
+      return mutate(() => scope.repositories.meetingRings.create(input));
     },
     inbox(this: void, scope: WorkspaceScope, _input: z.output<typeof workspaceInput>) {
       return serviceResult(() =>
@@ -33,10 +34,10 @@ export function createMeetingRingService({ publish }: { publish: CommittedPublis
       );
     },
     respond(this: void, scope: WorkspaceScope, input: z.output<typeof meetingRingRespondInput>) {
-      return serviceResult(() => scope.repositories.meetingRings.respond(input).then(publish));
+      return mutate(() => scope.repositories.meetingRings.respond(input));
     },
     cancel(this: void, scope: WorkspaceScope, input: z.output<typeof meetingRingCancelInput>) {
-      return serviceResult(() => scope.repositories.meetingRings.cancel(input).then(publish));
+      return mutate(() => scope.repositories.meetingRings.cancel(input));
     },
   };
 }
