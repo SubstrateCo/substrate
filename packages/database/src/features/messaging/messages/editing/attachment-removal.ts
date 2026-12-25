@@ -12,7 +12,7 @@ import { requireMutableMeetingMessages } from "../../../meetings/messages";
 import { requireMessage } from "../../access";
 import { hintDiscussionChange, requireDiscussionPost } from "../../discussions";
 import { messagingMessages } from "../../schema";
-import { ownsAgentAuthor } from "./message-mutations";
+import { canModifyMessage } from "./author-access";
 import { and, eq, isNull } from "drizzle-orm";
 
 interface AttachmentSelection {
@@ -44,8 +44,7 @@ export async function checkAttachmentRemoval(
     if (
       message.deletedAt ||
       !inOrganization ||
-      (message.authorActorEntityId !== owner.actor.entityId &&
-        !(await ownsAgentAuthor(ctx.db, identity, message.authorActorEntityId)))
+      !(await canModifyMessage(ctx.db, identity, message.authorActorEntityId, owner.actor))
     )
       throw new AccessDeniedError();
     await requireDiscussionPost(owner.context, conversation);

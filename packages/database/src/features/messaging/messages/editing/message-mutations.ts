@@ -1,7 +1,5 @@
 import type { ActorType } from "@substrate/contracts/records";
 
-import { actors } from "../../../../core/actors/schema";
-import { userAgents } from "../../../../core/actors/user-agents.schema";
 import { inTransaction, type DatabaseExecutor } from "../../../../core/executor";
 import type { RepositoryContext } from "../../../../core/repository-context";
 import type { SessionIdentity } from "../../../../core/session/identity";
@@ -14,32 +12,10 @@ import { requireMessage } from "../../access";
 import { requireDiscussionPost } from "../../discussions";
 import { validateBody } from "../../policy";
 import { messagingMessages } from "../../schema";
+import { canModifyMessage } from "./author-access";
 import { moveMessages } from "./message-moves";
 import { setMessageSettled } from "./message-settlement";
 import { and, eq, isNull } from "drizzle-orm";
-
-/** Whether the person in scope owns the agent whose actor wrote a message. */
-export async function ownsAgentAuthor(
-  tx: DatabaseExecutor,
-  scope: Readonly<SessionIdentity>,
-  authorActorEntityId: string,
-) {
-  const [owned] = await tx
-    .select({ id: userAgents.id })
-    .from(actors)
-    .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
-    .where(
-      and(
-        eq(actors.organizationId, scope.organizationId),
-        eq(actors.entityId, authorActorEntityId),
-        eq(actors.type, "agent"),
-        eq(userAgents.organizationId, scope.organizationId),
-        eq(userAgents.userId, scope.userId),
-      ),
-    )
-    .limit(1);
-  return !!owned;
-}
 
 /**
  * Edits a message, or deletes it when body is undefined. Its author can, and so can the person
@@ -57,10 +33,7 @@ export async function mutateMessageAs(
   const { message, conversation } = await requireMessage(tx, scope, messageId);
   await requireDiscussionPost(context, conversation);
   if (message.deletedAt) throw new AccessDeniedError();
-  if (
-    message.authorActorEntityId !== actor.entityId &&
-    (actor.type !== "human" || !(await ownsAgentAuthor(tx, scope, message.authorActorEntityId)))
-  )
+  if (!(await canModifyMessage(tx, scope, message.authorActorEntityId, actor)))
     throw new AccessDeniedError();
   await requireMutableMeetingMessages(tx, [messageId]);
   const deleting = body === undefined;
