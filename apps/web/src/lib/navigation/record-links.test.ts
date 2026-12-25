@@ -4,8 +4,10 @@ import {
   assistantLink,
   calendarLink,
   contactLink,
+  filesLink,
   interactionLink,
   messageLink,
+  recordIntent,
   recordLink,
   taskLink,
   workLink,
@@ -19,10 +21,18 @@ test("temporary records open the exact record over the current app and preserve 
     "contact",
     "contact_interaction",
     "calendar_event",
+    "file",
   ];
   for (const entityType of kinds) {
     const link = recordLink("team", { entityType, entityId: "record", location: "parent" });
     expect(link.to).toBe(".");
+    expect(link).toMatchObject({ resetScroll: false });
+    expect(link).not.toHaveProperty("replace");
+    expect(recordIntent("team", { entityType, entityId: "record", location: "parent" })).toEqual({
+      organizationId: "team",
+      kind: "record",
+      id: "record",
+    });
     // oxlint-disable-next-line deslop/no-runtime-typeof -- Narrow the router's search union so the test can verify our state-preserving reducer.
     if (typeof link.search !== "function") throw new Error("Expected an overlay search reducer");
     expect(
@@ -48,6 +58,15 @@ test("containers still open their own app", () => {
   expect(recordLink("team", { entityType: "project", entityId: "project" })).toEqual(
     workLink("team", "project"),
   );
+  expect(recordIntent("team", { entityType: "project", entityId: "project" })).toEqual({
+    organizationId: "team",
+    kind: "project",
+    id: "project",
+  });
+  expect(recordLink("team", { entityType: "file_folder", entityId: "folder" })).toEqual(
+    filesLink("team", "folder"),
+  );
+  expect(recordIntent("team", { entityType: "file_folder", entityId: "folder" })).toBeUndefined();
 });
 
 test("app deep links preserve their original workspace and exact targets", () => {

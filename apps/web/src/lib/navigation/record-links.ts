@@ -19,38 +19,33 @@ export type RecordTarget = {
   location?: string | null;
 };
 
+const recordDestinations = {
+  project: "project",
+  file_folder: "folder",
+  task: "record",
+  contact: "record",
+  contact_interaction: "record",
+  company: "record",
+  calendar_event: "record",
+  file: "record",
+} satisfies Record<ContextEntityType, "project" | "folder" | "record">;
+
 /** The page that opens a record of any context type. */
 export function recordLink(organizationId: string, record: RecordTarget): RecordLink {
-  switch (record.entityType) {
+  switch (recordDestinations[record.entityType]) {
     case "project":
       return workLink(organizationId, record.entityId);
-    case "file_folder":
+    case "folder":
       return filesLink(organizationId, record.entityId);
-    case "task":
-    case "contact":
-    case "contact_interaction":
-    case "company":
-    case "calendar_event":
-    case "file":
+    case "record":
       return recordOverlayLink(organizationId, record.entityId);
   }
 }
 
 /** Match the actual destination: a project's app, or the resolver-backed record sheet. */
 export function recordIntent(organizationId: string, record: RecordTarget) {
-  switch (record.entityType) {
-    case "project":
-      return { organizationId, kind: "project" as const, id: record.entityId };
-    case "file_folder":
-      return undefined;
-    case "task":
-    case "contact":
-    case "company":
-    case "contact_interaction":
-    case "calendar_event":
-    case "file":
-      return { organizationId, kind: "record" as const, id: record.entityId };
-  }
+  const kind = recordDestinations[record.entityType];
+  return kind === "folder" ? undefined : { organizationId, kind, id: record.entityId };
 }
 
 /** Open a temporary record without losing the current app's location or filters. */
