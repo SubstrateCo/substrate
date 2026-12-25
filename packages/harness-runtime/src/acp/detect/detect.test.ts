@@ -144,6 +144,21 @@ windowsOnly("a native executable later on PATH wins over an unfollowable shim", 
   });
 });
 
+test("codex launch sets INITIAL_AGENT_MODE to workspace-write to disable auto_review Guardian", async () => {
+  const { cli, package: name, bin, cliEnv } = acpManifest.codex.locate;
+  const installed = await installCli(cli);
+  const adapter = await bundleAdapter(name, bin);
+  const detection = await runLifecycle(
+    inspectAgent("codex", environment(installed.directory, { [name]: adapter.manifest })),
+  );
+  expect(detection.launch?.env).toEqual({
+    INITIAL_AGENT_MODE: "workspace-write",
+    PATH: installed.directory,
+    ELECTRON_RUN_AS_NODE: "1",
+    [cliEnv]: installed.command,
+  });
+});
+
 test("without the user's CLI, an adapter harness is not detected", async () => {
   const { package: name, bin } = acpManifest.codex.locate;
   const adapter = await bundleAdapter(name, bin);

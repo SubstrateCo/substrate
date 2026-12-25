@@ -10,6 +10,7 @@ export interface AcpManifestEntry {
   registryId: string;
   minVersion?: string;
   prefixChannel: AcpPrefixChannel;
+  env?: Record<string, string>;
   locate: AcpLocate;
 }
 
@@ -29,6 +30,9 @@ export const acpManifest = {
   codex: {
     registryId: "codex-acp",
     prefixChannel: "systemPrompt",
+    // codex-acp defaults to mode "agent" (approvalsReviewer: "auto_review"), which spawns the
+    // Codex Guardian subagent on routine tool calls. "workspace-write" uses user approvals.
+    env: { INITIAL_AGENT_MODE: "workspace-write" },
     locate: {
       kind: "adapter",
       cli: "codex",

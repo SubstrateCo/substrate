@@ -198,7 +198,7 @@ export const inspectAgent = Effect.fn("harness.detect")(function* (
         harness,
         command: cli.command,
         args: [...locate.args],
-        env: { PATH: path },
+        env: { ...entry.env, PATH: path },
         version: cli.version,
       },
     };
@@ -217,7 +217,7 @@ export const inspectAgent = Effect.fn("harness.detect")(function* (
       harness,
       command: environment.execPath,
       args: [script],
-      env: { PATH: path, ELECTRON_RUN_AS_NODE: "1", [locate.cliEnv]: cli.command },
+      env: { ...entry.env, PATH: path, ELECTRON_RUN_AS_NODE: "1", [locate.cliEnv]: cli.command },
       version: cli.version,
     },
   };

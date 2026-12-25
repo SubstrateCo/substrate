@@ -255,6 +255,33 @@ export class AcpClient {
         );
       }
       if (!this.configOptions.length) this.configOptions = opened.configOptions;
+      if (this.harness === "codex") {
+        const modeOption = this.configOptions.find(
+          (entry) =>
+            entry.category === "mode" &&
+            entry.type === "select" &&
+            entry.currentValue === "agent" &&
+            entry.values.some((value) => value.value === "workspace-write"),
+        );
+        if (modeOption) {
+          this.configOptions = yield* setupCall((signal) =>
+            connection.setConfigOption(
+              this.sessionId,
+              modeOption.id,
+              { type: "select", value: "workspace-write" },
+              signal,
+            ),
+          ).pipe(
+            Effect.catch(() => {
+              this.live?.log("acp.session.mode.unavailable", {
+                level: "warn",
+                nativeSessionId: this.sessionId,
+              });
+              return Effect.succeed(this.configOptions);
+            }),
+          );
+        }
+      }
       if (model) {
         if (!setup.configOptions && this.currentModel !== model) {
           const option = yield* this.modelOption(this.configOptions, model);

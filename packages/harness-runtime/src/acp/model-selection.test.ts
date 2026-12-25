@@ -272,4 +272,37 @@ for (const version of [1, 2] as const) {
       await adapter.disconnect();
     }
   });
+
+  for (const resumeId of [undefined, "saved-codex-session"]) {
+    test(`v${version} switches Codex mode from agent (auto_review) to workspace-write on ${resumeId ? "resume" : "new"}`, async () => {
+      const modeOption = {
+        name: "Mode",
+        category: "mode",
+        type: "select" as const,
+        currentValue: "agent",
+        options: [
+          { value: "read-only", name: "Read-only" },
+          { value: "workspace-write", name: "Workspace access" },
+          { value: "agent", name: "Auto review" },
+        ],
+      };
+      const f = fixture(version, false, {
+        configOptions: [{ ...modeOption, id: "mode" }],
+        v2: { configOptions: [{ ...modeOption, configId: "mode" }] },
+      });
+      const adapter = await f.connect("", resumeId);
+      try {
+        expect(f.calls("session/set_config_option")).toEqual([
+          {
+            sessionId: resumeId ?? "fake-session-1",
+            ...(version === 2
+              ? { configId: "mode", type: "id", value: "workspace-write" }
+              : { configId: "mode", value: "workspace-write" }),
+          },
+        ]);
+      } finally {
+        await adapter.disconnect();
+      }
+    });
+  }
 }
