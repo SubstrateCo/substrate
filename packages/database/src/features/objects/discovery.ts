@@ -1,9 +1,9 @@
 import { fieldDeletionPolicy, isScalarField } from "@substrate/contracts/objects/fields";
 
-import type { ObjectDefinition, ObjectIdentity, ObjectReference } from "../../core/objects";
+import type { ObjectIdentity } from "../../core/objects";
 import type { ExtensionObjectKey, ExtensionSchema } from "../../core/objects/extensions/definition";
 import type { RepositoryContext } from "../../core/repository-context";
-import type { DiscoveredField, DiscoveredObject, ObjectDiscoveryPage } from "./api";
+import type { DiscoveredObject, ObjectDiscoveryPage } from "./api";
 import {
   authorizedObjectDefinition,
   authorizeObjectDefinitions,
@@ -12,55 +12,40 @@ import {
 import { nativeObjectDefinition, nativeObjectDefinitions } from "./native";
 import type { VariantScope } from "./variants/catalog";
 
-function describe(
-  definition: ObjectDefinition,
-  name: string,
-  extensionRevision = 0,
-  references: ReadonlyMap<string, ObjectReference> = new Map<string, ObjectReference>(),
-): DiscoveredObject {
+function describe({
+  definition,
+  name,
+  revision,
+  extensionRevision,
+}: Awaited<ReturnType<typeof authorizedObjectDefinition>>): DiscoveredObject {
   return {
     identity: definition.identity,
     name,
-    revision: definition.revision,
+    revision,
     extensionRevision,
     primaryFieldId: definition.primaryFieldId,
-    fields: Object.entries(definition.fields).map(([id, field]) => ({
-      id,
-      owner: field.owner,
-      label: field.label,
-      type: field.type,
-      cardinality: field.cardinality,
-      operations: field.operations.filter((operation) => operation !== "write" || !field.protected),
-      operators: field.operators,
-      protected: field.protected ?? false,
-      ...fieldDeletionPolicy(definition, id),
-      reference: references.get(id) ?? field.reference,
-    })),
-  };
-}
-
-async function describeNative(ctx: RepositoryContext, definitions: readonly ObjectDefinition[]) {
-  return (await resolveNativeDefinitions(ctx, definitions)).map(
-    ({ definition, name, revision, extensionRevision }) => ({
-      ...describe(definition, name, extensionRevision),
-      revision,
-    }),
-  );
-}
-
-/** Fail closed for retired exact-table targets rather than broadening their relationship. */
-async function readableTargets(ctx: RepositoryContext, objects: readonly DiscoveredObject[]) {
-  return objects.map((object) => ({
-    ...object,
-    fields: object.fields.map((field): DiscoveredField => {
+    fields: Object.entries(definition.fields).map(([id, field]) => {
       const reference = field.reference;
-      if (reference?.target.type !== "table") return field;
       return {
-        ...field,
-        reference: { inverse: reference.inverse, target: { type: "unavailable" } },
+        id,
+        owner: field.owner,
+        label: field.label,
+        type: field.type,
+        cardinality: field.cardinality,
+        operations: field.operations.filter(
+          (operation) => operation !== "write" || !field.protected,
+        ),
+        operators: field.operators,
+        protected: field.protected ?? false,
+        ...fieldDeletionPolicy(definition, id),
+        // Fail closed for retired exact-table targets rather than broadening their relationship.
+        reference:
+          reference?.target.type === "table"
+            ? { inverse: reference.inverse, target: { type: "unavailable" } }
+            : reference,
       };
     }),
-  }));
+  };
 }
 
 function scalarExtensionMetadata(schema: ExtensionSchema | undefined) {
@@ -82,15 +67,8 @@ export async function readNativeMetadata(
     return definition ? [definition] : [];
   });
   const resolved = await resolveNativeDefinitions(ctx, definitions, variantScope);
-  const objects = await readableTargets(
-    ctx,
-    resolved.map(({ definition, name, revision, extensionRevision }) => ({
-      ...describe(definition, name, extensionRevision),
-      revision,
-    })),
-  );
-  return resolved.map((entry, index) => ({
-    object: objects[index]!,
+  return resolved.map((entry) => ({
+    object: describe(entry),
     extensionSchema: entry.extensionSchema,
     extensions: scalarExtensionMetadata(entry.extensionSchema),
     variantsConfigured: entry.variantsConfigured,
@@ -99,45 +77,30 @@ export async function readNativeMetadata(
 
 /** For the existing human/interface or agent context. This returns no record values or SQL bindings. */
 export function objectsRepository(ctx: RepositoryContext) {
-  async function read(identity: ObjectIdentity) {
-    const resolved = await authorizedObjectDefinition(ctx, identity);
-    const { definition, name, revision, extensionRevision, references } = resolved;
-    const [object] = await readableTargets(ctx, [
-      { ...describe(definition, name, extensionRevision, references), revision },
-    ]);
-    return {
-      object: object!,
-      extensionSchema: "extensionSchema" in resolved ? resolved.extensionSchema : undefined,
-      variantsConfigured: resolved.variantsConfigured,
-    };
-  }
   return {
     async discover(): Promise<ObjectDiscoveryPage> {
       const enabled = await authorizeObjectDefinitions(ctx);
-      const builtins = await describeNative(
+      const resolved = await resolveNativeDefinitions(
         ctx,
         nativeObjectDefinitions(ctx.scope.organizationId, enabled),
       );
-      const visible = await readableTargets(ctx, builtins);
-      return {
-        builtins: visible,
-      };
+      return { builtins: resolved.map(describe) };
     },
 
     async get(identity: ObjectIdentity): Promise<DiscoveredObject> {
-      return (await read(identity)).object;
+      return describe(await authorizedObjectDefinition(ctx, identity));
     },
 
     async getWithVariantConfiguration(identity: ObjectIdentity) {
-      const { object, variantsConfigured } = await read(identity);
-      return { object, variantsConfigured };
+      const resolved = await authorizedObjectDefinition(ctx, identity);
+      return { object: describe(resolved), variantsConfigured: resolved.variantsConfigured };
     },
 
     /** Safe discovery and scalar schema from one authorized catalog snapshot. */
     async getWithScalarExtensions(key: ExtensionObjectKey) {
-      const result = await read({ kind: "builtin", key });
+      const result = await authorizedObjectDefinition(ctx, { kind: "builtin", key });
       return {
-        object: result.object,
+        object: describe(result),
         extensions: scalarExtensionMetadata(result.extensionSchema),
       };
     },

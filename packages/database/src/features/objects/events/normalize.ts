@@ -1,4 +1,4 @@
-import type { ActivityAction } from "@substrate/contracts/activity";
+import { activityEventGroup, type ActivityAction } from "@substrate/contracts/activity";
 
 import {
   changedObjectEventFields,
@@ -28,12 +28,6 @@ const taskActionFields: Partial<Record<ActivityAction, string>> = {
   project_changed: "projectEntityId",
 };
 
-function nativeActionField(event: ObjectActivity) {
-  // tasks/lifecycle/changes.ts emits field actions without an audit patch.
-  if (event.entityType === "task") return taskActionFields[event.action];
-  return undefined;
-}
-
 function normalizeValues(event: ObjectActivity, values: ObjectEventValues) {
   return Object.fromEntries(
     Object.entries(values).map(([id, value]) => [
@@ -47,14 +41,15 @@ function normalizeValues(event: ObjectActivity, values: ObjectEventValues) {
 export function normalizeObjectEvent(event: ObjectActivity): ObjectEvent | null {
   const historical = objectActivityHistory(event);
   if (historical.group === null) return null;
-  const values = objectEventAudit.safeParse(event.changes);
-  const before = normalizeValues(event, values.success ? (values.data.before ?? {}) : {});
-  const after = normalizeValues(event, values.success ? (values.data.after ?? {}) : {});
+  const audit = objectEventAudit.safeParse(event.changes).data;
+  const before = normalizeValues(event, audit?.before ?? {});
+  const after = normalizeValues(event, audit?.after ?? {});
   for (const change of event.objectChanges ?? []) {
     before[change.fieldId] = change.before;
     after[change.fieldId] = change.after;
   }
-  const named = nativeActionField(event);
+  // tasks/lifecycle/changes.ts emits field actions without an audit patch.
+  const named = event.entityType === "task" ? taskActionFields[event.action] : undefined;
   const changedFieldIds = [
     ...new Set([
       ...historical.changedFields.map((id) => objectActivityFieldId(event.entityType, id)),
@@ -81,6 +76,6 @@ export function normalizeObjectEvent(event: ObjectActivity): ObjectEvent | null 
 
 /** Existing object bindings authorize content only; normalization does not expand that coverage. */
 export function objectCandidate(event: ObjectActivity) {
-  if (!event.variantChange && objectActivityHistory(event).group !== "content") return null;
+  if (!event.variantChange && activityEventGroup[event.action] !== "content") return null;
   return normalizeObjectEvent(event);
 }

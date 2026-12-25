@@ -57,5 +57,5 @@ export async function authorizedObjectDefinition(ctx: RepositoryContext, identit
   const enabled = await authorizeObjectDefinitions(ctx);
   const native = nativeObjectDefinition(ctx.scope.organizationId, identity.key, enabled);
   if (!native) throw new AccessDeniedError();
-  return { ...(await resolveNativeDefinitions(ctx, [native]))[0]!, references: undefined };
+  return (await resolveNativeDefinitions(ctx, [native]))[0]!;
 }
