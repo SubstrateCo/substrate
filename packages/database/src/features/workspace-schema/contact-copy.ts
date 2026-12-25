@@ -1,16 +1,14 @@
 import type { DatabaseExecutor, Transaction } from "../../core/executor";
-import { parseExtensionFields } from "../../core/objects/extensions/definition";
-import { objectExtensionFields } from "../../core/objects/extensions/schema";
 import { workspaceSchemaName } from "../../core/objects/storage/names";
-import { copyContactCells, verifyContactCells } from "./contact-copy-cells";
 import {
   checkContactDependencies,
   contactColumns,
   contactTables,
   type ContactTable,
 } from "./contact-copy-schema";
+import { copyCells, copyFields, verifyContactCells } from "./copy-cells";
 import { provisionWorkspaceContacts } from "./provision-contacts";
-import { and, eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 
 // SAFETY: The fixed manifest lists roots before their children.
 const tables = Object.keys(contactTables) as ContactTable[];
@@ -107,21 +105,7 @@ async function copyTable(
   initial: boolean,
 ) {
   const key = contactTables[table];
-  // Read the complete catalog, including retired fields, without changing their availability.
-  const rows = key
-    ? await tx
-        .select({ definition: objectExtensionFields.definition })
-        .from(objectExtensionFields)
-        .where(
-          and(
-            eq(objectExtensionFields.organizationId, organizationId),
-            eq(objectExtensionFields.objectKey, key),
-          ),
-        )
-    : [];
-  const fields = parseExtensionFields(rows.map((row) => row.definition)).filter(
-    (field) => field.type !== "record",
-  );
+  const fields = key ? await copyFields(tx, organizationId, key) : [];
   const { writable, all } = await contactColumns(tx, organizationId, table, fields, initial);
   const target = sql`${sql.identifier(workspaceSchemaName({ organizationId }))}.${sql.identifier(table)}`;
   const source = sql`public.${sql.identifier(table)} WHERE organization_id = ${organizationId}`;
@@ -131,7 +115,7 @@ async function copyTable(
       INSERT INTO ${target} (${writable}) SELECT ${writable} FROM ${source}
     `);
     count = inserted.count;
-    if (key) await copyContactCells(tx, organizationId, key, target, fields);
+    if (key) await copyCells(tx, organizationId, key, target, fields);
     const mismatch = await tx.execute(sql`
       WITH original AS (SELECT ${all} FROM ${source}), copied AS (SELECT ${all} FROM ${target})
       SELECT FROM (

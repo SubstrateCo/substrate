@@ -1,13 +1,11 @@
 import type { DatabaseExecutor, Transaction } from "../../core/executor";
-import { parseExtensionFields } from "../../core/objects/extensions/definition";
-import { objectExtensionFields, objectExtensionValues } from "../../core/objects/extensions/schema";
-import type { ExtensionColumn } from "../../core/objects/extensions/types";
-import { scalarColumn } from "../../core/objects/storage/columns";
 import { workspaceValues } from "../../core/objects/storage/fields";
+import { workspaceObjectTable } from "../../core/objects/storage/migrations/plan";
 import { fieldColumnName, workspaceSchemaName } from "../../core/objects/storage/names";
+import { copyCells, copyFields } from "./copy-cells";
 import { checkCopyColumns } from "./copy-columns";
 import { provisionWorkspaceTables } from "./provision";
-import { and, eq, gt, sql, type SQL } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 
 const native = {
   project: sql`entity_id, organization_id, description, image, task_labels,
@@ -99,20 +97,9 @@ async function copyTable(
   initial: boolean,
 ) {
   const table = sql.identifier(`${key}s`);
-  const target = sql`${sql.identifier(workspaceSchemaName({ organizationId }))}.${table}`;
-  // Include all owners, even fields hidden by a layout or a previous project.
-  const rows = await tx
-    .select({ definition: objectExtensionFields.definition })
-    .from(objectExtensionFields)
-    .where(
-      and(
-        eq(objectExtensionFields.organizationId, organizationId),
-        eq(objectExtensionFields.objectKey, key),
-      ),
-    );
-  const fields = parseExtensionFields(rows.map((row) => row.definition));
-  const decoded = workspaceValues(organizationId, key, fields);
-  const scalars = fields.filter((field) => field.type !== "record");
+  const target = workspaceObjectTable(organizationId, key);
+  const scalars = await copyFields(tx, organizationId, key);
+  const decoded = workspaceValues(organizationId, key, scalars);
   await checkCopyColumns(tx, organizationId, key, scalars, initial);
   if (!copying) {
     // Local edits advance extension_version without changing the shared reference anchor.
@@ -179,45 +166,4 @@ async function copyTable(
   `);
   if (failure) throw new Error(`Workspace ${key} copy mismatch: ${failure.entity_id}`);
   return copied.count;
-}
-
-async function copyCells(
-  tx: Transaction,
-  organizationId: string,
-  key: Key,
-  target: SQL,
-  fields: readonly ExtensionColumn[],
-) {
-  const columns = fields.map((field) => ({ id: field.id, ...scalarColumn(field) }));
-  const source = objectExtensionValues;
-  let cursor: string | undefined;
-  for (;;) {
-    const batch = await tx
-      .select()
-      .from(source)
-      .where(
-        and(
-          eq(source.organizationId, organizationId),
-          eq(source.objectKey, key),
-          cursor ? gt(source.entityId, cursor) : undefined,
-        ),
-      )
-      .orderBy(source.entityId)
-      .limit(250);
-    if (!batch.length) return;
-    const names = [sql`extension_version`, ...columns.map((column) => column.name)];
-    const values = batch.map((row) => {
-      const cells = columns.map((column) => column.value(row.values[column.id] ?? null));
-      return sql`(${sql.join([sql`${row.entityId}::uuid`, sql`${row.version}::integer`, ...cells], sql`, `)})`;
-    });
-    await tx.execute(sql`
-      UPDATE ${target} SET ${sql.join(
-        names.map((name) => sql`${name} = src.${name}`),
-        sql`, `,
-      )}
-      FROM (VALUES ${sql.join(values, sql`, `)}) AS src(id, ${sql.join(names, sql`, `)})
-      WHERE entity_id = src.id
-    `);
-    cursor = batch.at(-1)!.entityId;
-  }
 }

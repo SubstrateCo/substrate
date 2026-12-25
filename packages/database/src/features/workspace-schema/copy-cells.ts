@@ -1,20 +1,38 @@
 import type { Transaction } from "../../core/executor";
-import { objectExtensionValues } from "../../core/objects/extensions/schema";
+import { parseExtensionFields } from "../../core/objects/extensions/definition";
+import { objectExtensionFields, objectExtensionValues } from "../../core/objects/extensions/schema";
 import type { ExtensionColumn } from "../../core/objects/extensions/types";
 import { scalarColumn } from "../../core/objects/storage/columns";
 import { workspaceValues } from "../../core/objects/storage/fields";
+import type { WorkspaceObject } from "../../core/objects/storage/migrations/plan";
 import type { ContactKey } from "./contact-copy-schema";
 import { and, eq, gt, sql, type SQL } from "drizzle-orm";
 
-export async function copyContactCells(
+/** Include retired fields and all owners, even fields hidden by a previous project. */
+export async function copyFields(tx: Transaction, organizationId: string, key: WorkspaceObject) {
+  const rows = await tx
+    .select({ definition: objectExtensionFields.definition })
+    .from(objectExtensionFields)
+    .where(
+      and(
+        eq(objectExtensionFields.organizationId, organizationId),
+        eq(objectExtensionFields.objectKey, key),
+      ),
+    );
+  return parseExtensionFields(rows.map((row) => row.definition)).filter(
+    (field) => field.type !== "record",
+  );
+}
+
+export async function copyCells(
   tx: Transaction,
   organizationId: string,
-  key: ContactKey,
+  key: WorkspaceObject,
   target: SQL,
   fields: readonly ExtensionColumn[],
 ) {
   const source = objectExtensionValues;
-  const columns = fields.map((field) => ({ id: field.id, ...scalarColumn(field) }));
+  const columns = fields.map(scalarColumn);
   const names = [sql`extension_version`, ...columns.map((column) => column.name)];
   let cursor: string | undefined;
   for (;;) {
@@ -32,7 +50,7 @@ export async function copyContactCells(
       .limit(250);
     if (!batch.length) return;
     const values = batch.map((row) => {
-      const cells = columns.map((column) => column.value(row.values[column.id] ?? null));
+      const cells = columns.map(({ field, value }) => value(row.values[field.id] ?? null));
       return sql`(${sql.join([sql`${row.entityId}::uuid`, sql`${row.version}::integer`, ...cells], sql`, `)})`;
     });
     await tx.execute(sql`
