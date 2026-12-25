@@ -3,6 +3,7 @@ import {
   messagingLimits,
   type ConversationKind,
 } from "@substrate/contracts/messaging/input";
+import { canManage, hosts, owns } from "@substrate/contracts/messaging/permissions";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 
@@ -31,21 +32,6 @@ export function viewerOf(
     admin,
   };
 }
-
-export const hosts = (conversation: ConversationFacts, viewer: Viewer) =>
-  conversation.organizationId === viewer.organizationId;
-
-const owns = (conversation: ConversationFacts, viewer: Viewer) =>
-  !viewer.agent && hosts(conversation, viewer) && conversation.createdBy === viewer.userId;
-
-/**
- * Only resource owners manage membership and ownership. Organization roles do not grant it.
- */
-export const canManage = (conversation: ConversationFacts, viewer: Viewer) =>
-  conversation.kind !== "discussion" &&
-  !viewer.agent &&
-  !isDirectConversation(conversation.kind) &&
-  owns(conversation, viewer);
 
 /** Renaming delegates only the resource owner's authority, not membership or sharing powers. */
 export const canRenameChannel = (conversation: ConversationFacts, viewer: Viewer) =>

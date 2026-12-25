@@ -61,7 +61,7 @@ export function contactDetailsRepository(
   async function edit<T>(contactId: string, work: (ctx: RepositoryContext) => Promise<T>) {
     return context.transaction(async (ctx) => {
       if (checked?.entity.entityId !== contactId)
-        await ctx.requireAccess(contactId, "edit", { type: "contact" });
+        await ctx.requireOpenRecord(contactId, "edit", { type: "contact" });
       const [contact] = await ctx.db
         .select()
         .from(contacts)

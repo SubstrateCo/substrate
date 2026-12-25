@@ -134,7 +134,7 @@ type RecordFlag =
   | "variants";
 
 /** The record types whose `Flag` is one of `Value`. */
-type RecordTypesWith<Flag extends RecordFlag, Value extends RecordType[Flag]> = {
+export type RecordTypesWith<Flag extends RecordFlag, Value extends RecordType[Flag]> = {
   [Type in EntityType]: Registry[Type] extends Record<Flag, Value> ? Type : never;
 }[EntityType];
 

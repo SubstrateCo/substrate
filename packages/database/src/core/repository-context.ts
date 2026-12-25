@@ -1,4 +1,5 @@
-import { atLeast, permissionLevels, type PermissionLevel } from "@substrate/contracts/access/levels";
+import { openRecordLevels } from "@substrate/contracts/access/capabilities";
+import { atLeast, permissionLevels } from "@substrate/contracts/access/levels";
 import { requiredAppsForEntityType, type OptionalAppId } from "@substrate/contracts/apps";
 import { newId } from "@substrate/contracts/ids";
 import type { ManagedResourceType } from "@substrate/contracts/organizations/resources";
@@ -10,6 +11,7 @@ import { activeActorCondition, permissionActorEntityId } from "./actors/access";
 import { actors } from "./actors/schema";
 import { requireAppsEnabled } from "./apps/access";
 import { collectedEffects, effectExecutor, effectsFor, type RepositoryEffects } from "./effects";
+import { requireOpenAccess } from "./entities/archive";
 import { accessContainerOn } from "./entities/header";
 import { rootEntityValues } from "./entities/identity";
 import { entities } from "./entities/schema";
@@ -48,7 +50,7 @@ export interface EntityHeader {
   responsibleActorEntityId?: string | null;
 }
 
-export type { PermissionLevel };
+export type PermissionLevel = (typeof permissionLevels)[number];
 
 type AtLeast = {
   view: PermissionLevel;
@@ -260,6 +262,17 @@ export class RepositoryContext {
     return accesses.map(
       ({ entity, container, level }) => ({ entity, container, level }) as AuthorizedAccess<Minimum>,
     );
+  }
+
+  /** Check the grant before disclosing whether a record or its container is archived. */
+  async requireOpenRecord<Action extends keyof typeof openRecordLevels>(
+    entityId: string,
+    action: Action,
+    options: AccessOptions & { archivedMessage?: string } = {},
+  ) {
+    const access = await this.requireAccess(entityId, openRecordLevels[action], options);
+    requireOpenAccess(access, options.archivedMessage);
+    return access;
   }
 
   async requireAccess<Minimum extends PermissionLevel>(

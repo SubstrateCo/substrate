@@ -1,8 +1,6 @@
 import { roles, type OrganizationRole } from "@substrate/contracts/auth/permissions";
 import { invitableRoles, primaryRole, roleLabel } from "@substrate/contracts/auth/roles";
 
-export { primaryRole, roleLabel };
-
 const roleDescriptions = {
   member: "",
   admin: "Manages settings and conversations, invites people, and can remove members.",

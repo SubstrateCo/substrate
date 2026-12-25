@@ -1,9 +1,9 @@
 import { messagingLimits, type ConversationKind } from "@substrate/contracts/messaging/input";
+import { canManage } from "@substrate/contracts/messaging/permissions";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import {
   canDelete,
-  canManage,
   canRenameChannel,
   canShare,
   leaveBlocked,

@@ -41,18 +41,12 @@ export function createLibraryService(deps: {
       serviceResult(async () => {
         await deps.publish(
           await scope.repositories.transaction((repos) =>
-            level
-              ? repos.permissions.grant({
-                  entityId: recordId,
-                  actorEntityId,
-                  level,
-                  type: libraryRecordTypes,
-                })
-              : repos.permissions.revoke({
-                  entityId: recordId,
-                  actorEntityId,
-                  type: libraryRecordTypes,
-                }),
+            repos.permissions.change({
+              entityId: recordId,
+              actorEntityId,
+              level,
+              type: libraryRecordTypes,
+            }),
           ),
         );
         return { shared: true };

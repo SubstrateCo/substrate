@@ -2,7 +2,7 @@ import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools
 import { askRequestPayload, parseSessionKey } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { archivedRecordMessage, requireOpenAccess } from "../../../core/entities/archive";
+import { archivedRecordMessage } from "../../../core/entities/archive";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { messageReferences } from "../../../core/text/references";
@@ -43,8 +43,9 @@ export async function fixedReplyTarget(
   input: McpInput<"reply">,
 ) {
   if (!input.to?.recordId) return;
-  const access = await ctx.requireAccess(input.to.recordId, "comment");
-  requireOpenAccess(access, archivedRecordMessage);
+  await ctx.requireOpenRecord(input.to.recordId, "comment", {
+    archivedMessage: archivedRecordMessage,
+  });
   const fixed = await sourceThreadDiscussion(ctx, identity, input.to.recordId);
   if (!fixed) return;
   if (!fixed.conversationId || !fixed.threadId) throw new AccessDeniedError();

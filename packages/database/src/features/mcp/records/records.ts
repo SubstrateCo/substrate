@@ -10,7 +10,6 @@ import { taskLinkRelation } from "@substrate/contracts/tasks/links";
 
 import { displayTitleOf } from "../../../core/entities/header";
 import { linkRepository } from "../../../core/links/repository";
-import { permissionRepository } from "../../../core/permissions/repository";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
@@ -26,6 +25,7 @@ import { loadConversation } from "../../messaging/access";
 import { archiveChannel } from "../../messaging/channels";
 import { requireChannelRename } from "../../messaging/conversations/channel-names";
 import { projectRepository } from "../../projects/repository";
+import { changeRecordAccess } from "../../resources/sharing";
 import { linksOfTask } from "../../tasks/links";
 import { taskRepository } from "../../tasks/repository";
 import { mcpCalendarTools } from "../calendar";
@@ -228,13 +228,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
     },
     async share({ recordId, actorId, level }: McpInput<"share_record">) {
       const type = await typeOf(ctx, recordId, shareableTypes, "share_record");
-      if (type === "project" && level) await projectRepository(ctx).share(recordId, actorId, level);
-      if (type === "project" && !level) await projectRepository(ctx).revoke(recordId, actorId);
-      if (type === "file" || type === "file_folder") {
-        const permissions = permissionRepository(ctx);
-        if (level) await permissions.grant({ entityId: recordId, actorEntityId: actorId, level });
-        else await permissions.revoke({ entityId: recordId, actorEntityId: actorId });
-      }
+      await changeRecordAccess(ctx, { type, entityId: recordId, actorEntityId: actorId, level });
       return { recordId, actorId, level };
     },
     async activity({ recordId, cursor, limit, since, until }: McpInput<"list_activity">) {

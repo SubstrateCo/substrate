@@ -1,4 +1,4 @@
-import { entityCapabilities } from "@substrate/contracts/access/capabilities";
+import { recordCapabilities } from "@substrate/contracts/access/capabilities";
 import {
   fileNameFormSchema,
   listLibrary,
@@ -122,7 +122,7 @@ export function FilesWorkspace({
   const limit = useUploadLimit(organizationId);
   const showStorage = !!storage.data || storage.isPending;
   const canEdit =
-    !folderId || entityCapabilities({ level: folder.data?.level, archived: false }).canEdit;
+    !folderId || (!!folder.data && recordCapabilities("file_folder", folder.data).canEdit);
   const uploads = useMutation({
     mutationFn: async (files: File[]) => {
       for (const file of files) {

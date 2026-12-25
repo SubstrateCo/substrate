@@ -1,3 +1,4 @@
+import { hosts } from "@substrate/contracts/messaging/permissions";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { connectedOrganizations } from "../../../core/connections/access";
@@ -9,7 +10,7 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { workspaceContext } from "../../../core/session/workspace";
 import { AccessDeniedError } from "../../../errors";
 import type { Conversation } from "../access";
-import { canShare, hosts, viewerOf, type Viewer } from "../policy";
+import { canShare, viewerOf, type Viewer } from "../policy";
 import { messagingConnections, messagingSharingEvents } from "../sharing.schema";
 import { and, eq, isNull } from "drizzle-orm";
 

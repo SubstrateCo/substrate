@@ -1,3 +1,4 @@
+import { archiveLevels, deleteLevels } from "@substrate/contracts/access/capabilities";
 import type { ReadWriteLevel } from "@substrate/contracts/access/levels";
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import {
@@ -41,13 +42,13 @@ import { RepositoryContext, type PermissionLevel } from "../../core/repository-c
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { recordActivities, recordActivity } from "../activity/activity";
 import { messagingConversations } from "../messaging/schema";
-import { changeResourceAccess } from "../notifications/access-changes";
 import { objectVariantCatalogs } from "../objects/variants/schema";
 import { workHint } from "../realtime/routing";
+import { changeRecordAccess, type RevocationOptions } from "../resources/sharing";
 import { liveProjectTasks } from "../tasks/access";
 import { taskConfigurations } from "../tasks/configuration";
 import type { TaskConfigurationMetadata } from "../tasks/contracts";
-import { assignmentCounts, resolveRevokedAssignments } from "../tasks/lifecycle/assignment";
+import { assignmentCounts } from "../tasks/lifecycle/assignment";
 import { namedTaskLinkRows, projectTaskLinkRows, toLinkView } from "../tasks/links";
 import { taskObject, taskScalars } from "../tasks/object";
 import { firstTaskExportPage } from "../tasks/queries/export-query";
@@ -59,7 +60,7 @@ import { deleteArchivedProject, setProjectArchived } from "./lifecycle";
 import { projectObject, projectProjection } from "./object";
 import { queryProjects, taskDestinations } from "./queries";
 import { projectHeader, projectHeaderOn } from "./record";
-import { type projects, workspaceProjects } from "./schema";
+import { workspaceProjects } from "./schema";
 import {
   readProjectTaskConfiguration,
   publishProjectTaskConfiguration,
@@ -380,7 +381,7 @@ export function projectRepository(context: RepositoryContext) {
     });
   function setArchived(entityId: string, archived: boolean) {
     return context.transaction(async (ctx) => {
-      await ctx.requireStructuralAccess(entityId, "owner", { type: "project" });
+      await ctx.requireStructuralAccess(entityId, archiveLevels.project, { type: "project" });
       await setProjectArchived(ctx, entityId, archived);
     });
   }
@@ -442,52 +443,27 @@ export function projectRepository(context: RepositoryContext) {
     /** Deletes an archived project. Archive it first. */
     async delete(entityId: string) {
       return context.transaction(async (ctx) => {
-        await ctx.requireStructuralAccess(entityId, "owner", { type: "project" });
+        await ctx.requireStructuralAccess(entityId, deleteLevels.project, { type: "project" });
         await deleteArchivedProject(ctx, entityId);
       });
     },
     share(entityId: string, actorEntityId: string, level: PermissionLevel) {
-      return context.transaction(async (ctx) => {
-        const access = await ctx.requireStructuralAccess(entityId, "owner", { type: "project" });
-        requireOpenAccess(access);
-        await changeResourceAccess(ctx, access, { actorEntityId, level });
-      });
+      return changeRecordAccess(context, { type: "project", entityId, actorEntityId, level });
     },
     async previewRevocation(entityId: string, actorEntityId: string) {
-      const access = await context.requireAccess(entityId, "owner", { type: "project" });
-      requireOpenAccess(access);
+      const access = await context.requireOpenRecord(entityId, "manage", { type: "project" });
       const remainingLevel = await accessWithoutGrant(context, access, actorEntityId);
       const counts = remainingLevel
         ? { assignedTasks: 0, archivedTasks: 0 }
         : await assignmentCounts(context, entityId, actorEntityId);
       return { accessVersion: access.entity.accessVersion, remainingLevel, ...counts };
     },
-    async revoke(
-      entityId: string,
-      actorEntityId: string,
-      options: {
-        expectedAccessVersion?: number;
-        expectedArchivedTasks?: number;
-        unassignTasks?: true;
-      } = {},
-    ) {
-      return context.transaction(async (ctx) => {
-        const access = await ctx.requireStructuralAccess(entityId, "owner", { type: "project" });
-        requireOpenAccess(access);
-        if (
-          (options.unassignTasks || options.expectedAccessVersion !== undefined) &&
-          options.expectedAccessVersion !== access.entity.accessVersion
-        )
-          throw new ConflictError("Project access or assignments changed. Review access again.");
-        const removed = await changeResourceAccess(ctx, access, { actorEntityId });
-        if (!removed || (await ctx.actorCanAccess(actorEntityId, entityId, "view"))) return;
-        await resolveRevokedAssignments(
-          ctx,
-          entityId,
-          actorEntityId,
-          options.unassignTasks === true ? (options.expectedArchivedTasks ?? 0) : undefined,
-        );
-      });
+    revoke(entityId: string, actorEntityId: string, options?: RevocationOptions) {
+      return changeRecordAccess(
+        context,
+        { type: "project", entityId, actorEntityId, level: null },
+        options,
+      );
     },
     async getPicture(entityId: string, minimum: ReadWriteLevel = "view") {
       const [row] = await db
@@ -508,7 +484,8 @@ export function projectRepository(context: RepositoryContext) {
         throw new ValidationError("Use an uploaded icon for this project.");
       return context.transaction(async (ctx) => {
         const { container } = await ctx.requireAccess(entityId, "edit");
-        if (container.entityType === "project") requireUnarchived(container, archivedProjectMessage);
+        if (container.entityType === "project")
+          requireUnarchived(container, archivedProjectMessage);
         const [project] = await ctx.db
           .update(projects)
           .set({ image })

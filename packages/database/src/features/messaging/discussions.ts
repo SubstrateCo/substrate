@@ -69,8 +69,7 @@ export async function requireDiscussionPost(
       archivedAt: conversation.archivedAt,
     });
   if (!conversation.subjectEntityId) return;
-  const access = await ctx.requireAccess(conversation.subjectEntityId, "comment");
-  requireOpenAccess(access);
+  await ctx.requireOpenRecord(conversation.subjectEntityId, "comment");
 }
 
 /** Reads the subject's discussion ID, if it has one. The caller authorizes. */

@@ -18,6 +18,25 @@ type MemberFacts = {
   agentId?: string | null;
 };
 
+type ViewerFacts = {
+  userId: string;
+  organizationId: string;
+  agent: boolean;
+};
+
+export const hosts = (conversation: ConversationFacts, viewer: ViewerFacts) =>
+  conversation.organizationId === viewer.organizationId;
+
+/** Ownership belongs to a person in the host organization, never their agent. */
+export const owns = (conversation: ConversationFacts, viewer: ViewerFacts) =>
+  !viewer.agent && hosts(conversation, viewer) && conversation.createdBy === viewer.userId;
+
+/** Only host owners manage membership; DMs and record discussions have no membership managers. */
+export const canManage = (conversation: ConversationFacts, viewer: ViewerFacts) =>
+  conversation.kind !== "discussion" &&
+  !isDirectConversation(conversation.kind) &&
+  owns(conversation, viewer);
+
 /** Public channels can be joined; private conversations need an invitation, discussions inherit access. */
 export function canJoin(conversation: ConversationFacts & { private?: boolean }) {
   return conversation.kind === "channel" && conversation.private === false && !conversation.joined;

@@ -1,4 +1,5 @@
 import { isDirectConversation, type ConversationKind } from "@substrate/contracts/messaging/input";
+import { canManage, canRemovePerson } from "@substrate/contracts/messaging/permissions";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import { discussionTypes, type EntityType } from "@substrate/contracts/records";
 import type { RecordArchiveState } from "@substrate/contracts/workspace";
@@ -32,7 +33,6 @@ import { archiveChannel, deleteChannel } from "../channels";
 import { messagingChannels } from "../channels.schema";
 import { requireDiscussionPost } from "../discussions";
 import {
-  canManage,
   canDelete,
   canShare,
   leaveBlocked,
@@ -522,10 +522,13 @@ export function conversationOperations(
       return inTransaction(db, async (tx) => {
         const { actor, viewer } = await authenticate(tx);
         const conversation = await requireManaged(tx, viewer, conversationId);
-        if (isDirectConversation(conversation.kind) || actorId === actor.entityId)
-          throw new AccessDeniedError();
+        if (actorId === actor.entityId) throw new AccessDeniedError();
         const [target] = await tx
-          .select({ userId: actors.userId })
+          .select({
+            userId: actors.userId,
+            type: actors.type,
+            organizationId: messagingParticipants.organizationId,
+          })
           .from(messagingParticipants)
           .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
           .innerJoin(
@@ -541,7 +544,14 @@ export function conversationOperations(
               isNull(messagingParticipants.leftAt),
             ),
           );
-        if (!target || target.userId === conversation.createdBy || target.userId === scope.userId)
+        if (
+          !target ||
+          !canRemovePerson(
+            { ...conversation, canManage: canManage(conversation, viewer) },
+            scope.userId,
+            target,
+          )
+        )
           throw new AccessDeniedError();
         const accessRevoked = conversation.kind !== "channel" || conversation.private;
         await endParticipation(

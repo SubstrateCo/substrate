@@ -1,4 +1,4 @@
-import { memberActions, primaryRole, roleLabel } from "./member-policy";
+import { memberActions } from "./member-policy";
 import { describe, expect, test } from "bun:test";
 
 const actions = (viewerRole: string, memberRole: string, self = false) =>
@@ -32,13 +32,5 @@ describe("memberActions", () => {
   test("a multi-role viewer acts with their strongest role", () => {
     expect(actions("member,owner", "owner").canChangeRole).toBe(true);
     expect(actions("admin,member", "member,owner").canRemove).toBe(false);
-  });
-});
-
-describe("roles", () => {
-  test("picks the strongest stored role and labels it", () => {
-    expect(primaryRole("member, admin")).toBe("admin");
-    expect(roleLabel("owner")).toBe("Owner");
-    expect(roleLabel("unknown")).toBe("Member");
   });
 });

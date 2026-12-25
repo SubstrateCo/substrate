@@ -1,4 +1,4 @@
-import { atLeast } from "@substrate/contracts/access/levels";
+import { recordCapabilities } from "@substrate/contracts/access/capabilities";
 import {
   backfillPastDays,
   calendarProviders,
@@ -654,7 +654,7 @@ export function calendarRepository(context: RepositoryContext) {
         })),
         outcome,
         interactions,
-        canEdit: atLeast(level, "edit"),
+        canEdit: recordCapabilities("calendar_event", { level, archived: false }).canEdit,
       };
     },
 

@@ -177,6 +177,32 @@ test("moves require an editable destination and keep existing comment grants rea
   expect((await reader.get(file.entityId)).level).toBe("comment");
 });
 
+test("archived folders and access roots reject new folders and uploads", async () => {
+  const root = await folder("Shared");
+  const nested = await folder("Target", root.entityId);
+  for (const id of [nested.entityId, root.entityId]) {
+    await f.db.update(entities).set({ archivedAt: new Date() }).where(eq(entities.entityId, id));
+    expect(await rejection(folder("Child", nested.entityId))).toBeInstanceOf(ValidationError);
+    expect(await rejection(savedFile(nested.entityId))).toBeInstanceOf(ValidationError);
+    expect(
+      await rejection(
+        f.forActor(f.alice).permissions.change({
+          type: "file_folder",
+          entityId: id,
+          actorEntityId: f.bob,
+          level: "view",
+        }),
+      ),
+    ).toBeInstanceOf(ValidationError);
+    expect(await rejection(libraryRepository(ctx(f.bob)).get(id))).toBeInstanceOf(
+      AccessDeniedError,
+    );
+    const page = await repo().list(listLibrary.parse({ parentFolderId: nested.entityId }));
+    expect(page.items).toHaveLength(0);
+    await f.db.update(entities).set({ archivedAt: null }).where(eq(entities.entityId, id));
+  }
+});
+
 test("moves respect archived destinations, sources and access roots", async () => {
   const root = await folder("Shared");
   const target = await folder("Target", root.entityId);

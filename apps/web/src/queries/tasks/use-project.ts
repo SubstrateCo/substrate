@@ -1,4 +1,4 @@
-import { projectCapabilities } from "@substrate/contracts/access/capabilities";
+import { recordCapabilities } from "@substrate/contracts/access/capabilities";
 
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
@@ -18,7 +18,7 @@ export function useLoadedProject(organizationId: string, projectEntityId: string
 
 function projectState(query: UseQueryResult<Awaited<ReturnType<typeof getProject>>>) {
   const resource = resourceState(query);
-  const capabilities = projectCapabilities({
+  const capabilities = recordCapabilities("project", {
     level: resource.data?.level,
     archived: !!resource.data?.project.archivedAt,
   });

@@ -1,4 +1,5 @@
 import type { OrganizationRole } from "@substrate/contracts/auth/permissions";
+import { primaryRole, roleLabel } from "@substrate/contracts/auth/roles";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -18,8 +19,6 @@ import {
   invitationRoles,
   memberActions,
   organizationRoles,
-  primaryRole,
-  roleLabel,
 } from "@/lib/organizations/member-policy";
 import { resourceState } from "@/lib/resource-state";
 import { sessionQueryOptions } from "@/queries/auth/session";

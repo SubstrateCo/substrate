@@ -2,9 +2,11 @@ import {
   canJoin,
   canLeave,
   canManageOwnAgents,
+  canManage,
   canRemoveMember,
   isOwner,
   ownerCandidates,
+  owns,
 } from "./permissions";
 import { expect, test } from "bun:test";
 
@@ -23,6 +25,29 @@ const ownAgent = {
 };
 const human = { ...ownAgent, type: "human" as const, userId: "member", agentId: null };
 const discussion = { kind: "discussion" as const };
+const viewer = { userId: "owner", organizationId: "workspace", agent: false };
+
+test("only the human host owner manages channel and group membership", () => {
+  for (const kind of ["channel", "group"] as const) {
+    const facts = { ...conversation, kind };
+    expect(canManage(facts, viewer)).toBe(true);
+    expect(canManage(facts, { ...viewer, userId: "member" })).toBe(false);
+    expect(canManage(facts, { ...viewer, organizationId: "partner" })).toBe(false);
+    expect(canManage(facts, { ...viewer, agent: true })).toBe(false);
+  }
+  for (const kind of ["dm", "agent_dm", "discussion"] as const)
+    expect(canManage({ ...conversation, kind }, viewer)).toBe(false);
+});
+
+test("host ownership is distinct from membership management for direct conversations", () => {
+  for (const kind of ["dm", "agent_dm"] as const) {
+    const facts = { ...conversation, kind };
+    expect(owns(facts, viewer)).toBe(true);
+    expect(owns(facts, { ...viewer, userId: "member" })).toBe(false);
+    expect(owns(facts, { ...viewer, organizationId: "partner" })).toBe(false);
+    expect(owns(facts, { ...viewer, agent: true })).toBe(false);
+  }
+});
 
 test("only unjoined public channels offer self-join, never members or inherited discussions", () => {
   expect(canJoin({ ...conversation, joined: false, private: false })).toBe(true);

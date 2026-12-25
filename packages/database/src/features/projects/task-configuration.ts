@@ -1,3 +1,4 @@
+import { recordCapabilities } from "@substrate/contracts/access/capabilities";
 import { requiredAppsForEntityType } from "@substrate/contracts/apps";
 import { columnDefinition } from "@substrate/contracts/objects/fields";
 import {
@@ -9,7 +10,6 @@ import {
 import { taskLayoutItemValues } from "@substrate/contracts/tasks/layouts";
 
 import { requireAppsEnabled } from "../../core/apps/access";
-import { requireOpenAccess } from "../../core/entities/archive";
 import {
   activeExtensionSchema,
   parseExtensionFields,
@@ -157,7 +157,10 @@ export async function readProjectTaskConfiguration(
     extensionSchemaVersion: schema.revision,
     fields,
     ...(targets.length && { lookupTargets: targets }),
-    canEdit: access.level === "owner" && !access.entity.archivedAt && !access.container.archivedAt,
+    canEdit: recordCapabilities("project", {
+      level: access.level,
+      archived: !!(access.entity.archivedAt || access.container.archivedAt),
+    }).canManageAccess,
   };
 }
 
@@ -409,8 +412,7 @@ function publishConfiguration(
     const actor = await tx.requireActiveActor();
     if (actor.type !== (agent ? "agent" : "human")) throw new AccessDeniedError();
     await requireAppsEnabled(tx, requiredAppsForEntityType("task"));
-    const access = await tx.requireAccess(projectEntityId, "owner", { type: "project" });
-    requireOpenAccess(access);
+    const access = await tx.requireOpenRecord(projectEntityId, "manage", { type: "project" });
     await tx.claimRoot(access);
     const parsed = configurationInput.safeParse(supplied);
     if (!parsed.success) throw new ValidationError("Invalid project task configuration.");

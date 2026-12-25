@@ -1,3 +1,4 @@
+import { archiveLevels } from "@substrate/contracts/access/capabilities";
 import { recordHint } from "@substrate/contracts/realtime";
 
 import { contactDetailRows } from "../../core/contacts/details/profile";
@@ -174,7 +175,7 @@ export function contactApplicationRepository(context: RepositoryContext) {
     },
     archive(id: string, archived: boolean) {
       return context.transaction(async (ctx) => {
-        const access = await ctx.requireAccess(id, "edit", { type: "contact" });
+        const access = await ctx.requireAccess(id, archiveLevels.contact, { type: "contact" });
         const written = await setArchived(ctx, access, archived);
         if (written) {
           changed(ctx, id);

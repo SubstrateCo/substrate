@@ -1,3 +1,4 @@
+import { roleLabel } from "@substrate/contracts/auth/roles";
 import { createOrganizationFormSchema } from "@substrate/contracts/organizations/forms";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
@@ -24,7 +25,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Heading } from "@/components/ui/heading";
 import { Item, ItemActions, ItemContent, ItemDescription } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { roleLabel } from "@/lib/organizations/member-policy";
 import { resourceState } from "@/lib/resource-state";
 import { organizationsQueryOptions } from "@/queries/organizations/options";
 import {

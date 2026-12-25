@@ -1,16 +1,20 @@
-import { AccessDeniedError } from "../../errors";
+import { recordCapabilities } from "@substrate/contracts/access/capabilities";
+
+import { AccessDeniedError, ValidationError } from "../../errors";
 import { recordLabels } from "../../features/context/records/labels";
 import { related } from "../../features/context/records/related";
+import { searchableTypes, searchRecords } from "../../features/context/records/search";
 import { contextSearch } from "../../features/context/search";
 import { ownedAgent } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { connectOrganizations } from "../../testing/messaging";
-import { recordFixtures, type CreatedType } from "../../testing/records";
+import { recordFixtures, type CreatedType, type MadeRecord } from "../../testing/records";
 import { rejection } from "../../testing/rejection";
 import { createActor } from "../actors/provisioning/provisioning";
 import { linkRepository } from "../links/repository";
 import { member } from "../organizations/schema";
 import { RepositoryContext, type PermissionLevel } from "../repository-context";
+import { wordPrefixQuery } from "../search/matching";
 import { readableCondition, readableSearchEntity } from "./visibility";
 import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
@@ -40,6 +44,14 @@ async function checkAccess(
   expected: PermissionLevel | null,
 ) {
   const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId });
+  if (type !== "channel" && type !== "calendar") {
+    const actions = recordCapabilities(type, { level: expected, archived: false });
+    expect(actions.canView).toBe(expected !== null);
+    expect(actions.canEdit).toBe(expected === "edit" || expected === "owner");
+    expect(actions.canComment).toBe(
+      type !== "file" && type !== "file_folder" && expected !== null && expected !== "view",
+    );
+  }
   for (const minimum of levels) {
     const allowed = expected !== null && levels.indexOf(minimum) <= levels.indexOf(expected);
     const point = ctx.requireAccess(entityId, minimum, { type });
@@ -64,6 +76,35 @@ async function checkAccess(
   }
 }
 
+async function checkDiscovery(
+  actorEntityId: string,
+  type: CreatedType,
+  record: MadeRecord,
+  level: PermissionLevel | null,
+) {
+  const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId });
+  const searchable = searchableTypes.find((candidate) => candidate === type);
+  if (!searchable) return;
+  for (const minimum of ["view", "edit"] as const) {
+    const visible = level !== null && levels.indexOf(level) >= levels.indexOf(minimum);
+    for (const query of ["", record.title, ...(record.contentQuery ? [record.contentQuery] : [])]) {
+      const rows = await searchRecords(ctx, {
+        types: [searchable],
+        query,
+        words: wordPrefixQuery(query),
+        match: "either",
+        minimum,
+        order: { by: "id" },
+        limit: 30,
+      });
+      expect(
+        rows.some((row) => row.id === record.entityId),
+        `${type}: ${minimum} query ${query}`,
+      ).toBe(visible);
+    }
+  }
+}
+
 const owner = () =>
   new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice, userId: "alice" });
 
@@ -71,24 +112,62 @@ const owner = () =>
 for (const type of Object.keys(policies) as CreatedType[]) {
   test(`${type}: point, list and search access follow the expected container`, async () => {
     const ctx = owner();
-    const { entityId } = await recordFixtures[type](ctx);
+    const record = await recordFixtures[type](ctx);
+    const { entityId } = record;
     const { root, member: memberLevel } = policies[type];
     const { container } = await ctx.requireAccess(entityId, "owner");
     expect(container.entityType).toBe(root);
     expect(container.entityId === entityId).toBe(root === type);
-    await checkAccess(f.bob, type, entityId, memberLevel);
     await checkAccess(f.outsider, type, entityId, null);
+    await checkDiscovery(f.outsider, type, record, null);
     const agent = await ownedAgent(f, "bob");
-    if (memberLevel) {
-      await checkAccess(agent.actorId, type, entityId, memberLevel);
-      return;
-    }
+    const checkReaders = async (level: PermissionLevel | null) => {
+      for (const actorEntityId of [f.bob, agent.actorId]) {
+        await checkAccess(actorEntityId, type, entityId, level);
+        await checkDiscovery(actorEntityId, type, record, level);
+      }
+    };
+    await checkReaders(memberLevel);
     const grant = { entityId: container.entityId, actorEntityId: f.bob };
     const permissions = f.forActor(f.alice).permissions;
-    await permissions.grant({ ...grant, level: "view" });
-    await checkAccess(agent.actorId, type, entityId, "view");
+    if (memberLevel) {
+      expect(await rejection(permissions.grant({ ...grant, level: "owner" }))).toBeInstanceOf(
+        ValidationError,
+      );
+      expect(await rejection(permissions.revoke(grant))).toBeInstanceOf(ValidationError);
+      await checkReaders(memberLevel);
+      return;
+    }
+    expect(
+      await rejection(
+        permissions.grant({
+          entityId: container.entityId,
+          actorEntityId: agent.actorId,
+          level: "owner",
+        }),
+      ),
+    ).toBeInstanceOf(ValidationError);
+    const agentPermissions = f.forActor(agent.actorId).permissions;
+    for (const level of ["view", "edit", "owner", "comment"] as const) {
+      await permissions.grant({ ...grant, level });
+      if (level === "owner") {
+        await agentPermissions.revoke(grant);
+        await checkReaders(null);
+        await permissions.grant({ ...grant, level });
+      } else {
+        expect(
+          await rejection(agentPermissions.grant({ ...grant, level: "owner" })),
+        ).toBeInstanceOf(AccessDeniedError);
+        expect(
+          await rejection(
+            agentPermissions.revoke({ entityId: container.entityId, actorEntityId: f.alice }),
+          ),
+        ).toBeInstanceOf(AccessDeniedError);
+      }
+      await checkReaders(level);
+    }
     await permissions.revoke(grant);
-    await checkAccess(agent.actorId, type, entityId, null);
+    await checkReaders(null);
   });
 }
 

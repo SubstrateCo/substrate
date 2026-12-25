@@ -21,9 +21,12 @@ test.each(["file", "file_folder"] as const)(
     const alice = await f.forSession("alice");
     const bob = await f.forSession("bob");
     const change = (level: PermissionLevel | null) => {
-      return level
-        ? alice.permissions.grant({ entityId: record.entityId, actorEntityId: f.bob, level })
-        : alice.permissions.revoke({ entityId: record.entityId, actorEntityId: f.bob });
+      return alice.permissions.change({
+        entityId: record.entityId,
+        actorEntityId: f.bob,
+        type,
+        level,
+      });
     };
     await change("edit");
     await change("edit");

@@ -170,7 +170,7 @@ export function TaskDetailContent({
   const focusAfterRender = useFocusAfterRender();
 
   const archived = isArchivedTask(task);
-  const { canEdit, canArchive } = taskCapabilities({
+  const { canEdit, canArchive, canDelete } = taskCapabilities({
     level: detail.level,
     archived,
     projectArchived: !!detail.project.archivedAt,
@@ -474,13 +474,18 @@ export function TaskDetailContent({
                     Share task link
                   </Button>
                 )}
-                {canArchive && (
+                {(canArchive || canDelete) && (
                   <TaskActions
-                    canMove={display.project && display.parent}
+                    canMove={canEdit && display.project && display.parent}
+                    canDelete={canDelete}
                     task={task}
                     embedded={mobile}
                     archivePending={archivePending}
-                    onArchive={() => (archived ? archive.restore(task) : archive.archive(task))}
+                    onArchive={
+                      canArchive
+                        ? () => (archived ? archive.restore(task) : archive.archive(task))
+                        : undefined
+                    }
                   />
                 )}
               </>

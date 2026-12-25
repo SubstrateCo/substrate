@@ -1,3 +1,4 @@
+import { archiveLevels, deleteLevels } from "@substrate/contracts/access/capabilities";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import {
@@ -87,7 +88,7 @@ export function taskLifecycle(context: RepositoryContext) {
     async setArchived(taskId: string, archived: boolean, expectedProjectEntityId?: string) {
       return context.transaction(async (ctx) => {
         // A live task's container is its project: the task row's key to its entity says so.
-        const access = await ctx.requireAccess(taskId, "edit", { type: "task" });
+        const access = await ctx.requireAccess(taskId, archiveLevels.task, { type: "task" });
         const projectId = access.entity.accessEntityId;
         if (expectedProjectEntityId && projectId !== expectedProjectEntityId)
           throw new AccessDeniedError();
@@ -105,7 +106,7 @@ export function taskLifecycle(context: RepositoryContext) {
     async delete(taskId: string, projectId: string) {
       return context.transaction(async (ctx) => {
         const tx = ctx.db;
-        const project = await ctx.requireStructuralAccess(projectId, "edit");
+        const project = await ctx.requireStructuralAccess(projectId, deleteLevels.task);
         await requireTask(ctx, taskId, projectId);
         requireOpenAccess(project);
         const subtree = await taskSubtree(ctx, projectId, taskId);
@@ -145,7 +146,9 @@ export function taskLifecycle(context: RepositoryContext) {
       return context.transaction(async (ctx) => {
         const tx = ctx.db;
         const projectIds = [projectId, destinationProjectId];
-        const projects = await ctx.requireStructuralAccessAll(projectIds, "edit", { type: "project" });
+        const projects = await ctx.requireStructuralAccessAll(projectIds, "edit", {
+          type: "project",
+        });
         const task = await requireTask(ctx, taskId, projectId);
         for (const project of projects) requireOpenAccess(project);
         await requireUnarchivedId(ctx, taskId, archivedTaskMessage);

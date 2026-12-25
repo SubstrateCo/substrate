@@ -26,6 +26,47 @@ const ownerContext = () =>
     userId: "alice",
   });
 
+test.each(["file", "file_folder"] as const)(
+  "share_record uses the %s sharing activity and notification path",
+  async (type) => {
+    const fixture = await mcpFixture(f);
+    const turn = dmTurn(fixture.dm.id);
+    const record = await recordFixtures[type](ownerContext());
+    const bob = await f.forSession("bob");
+    const share = (level: "edit" | "view" | null) =>
+      fixture.call(
+        "share_record",
+        {
+          requestId: crypto.randomUUID(),
+          recordId: record.entityId,
+          actorId: f.bob,
+          level,
+        },
+        turn,
+      );
+    await share("edit");
+    await share("edit");
+    await share("view");
+    expect((await bob.feed.list()).map((item) => item.kind)).toEqual([
+      "access_changed",
+      "access_granted",
+    ]);
+    expect(await f.accessLevel(f.bob, record.entityId)).toBe("view");
+    await share(null);
+    expect((await bob.feed.list()).map((item) => item.kind)).toEqual([
+      "access_removed",
+      "access_changed",
+      "access_granted",
+    ]);
+    expect(
+      (await f.forActor(f.alice).activity.list(record.entityId)).items.map((item) => item.action),
+    ).toEqual(["unshared", "shared", "shared", "created"]);
+    expect(await rejection(f.accessLevel(f.bob, record.entityId))).toBeInstanceOf(
+      AccessDeniedError,
+    );
+  },
+);
+
 test("generic record reads and archive actions use a channel's shared identity", async () => {
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);

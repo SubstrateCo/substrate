@@ -1,3 +1,4 @@
+import { archiveLevels } from "@substrate/contracts/access/capabilities";
 import { companyFields } from "@substrate/contracts/contacts/input";
 import { recordHint } from "@substrate/contracts/realtime";
 import type { RecordArchiveState } from "@substrate/contracts/workspace";
@@ -12,7 +13,7 @@ import {
   type CompanyRow,
 } from "../../core/contacts/record";
 import { workspaceContacts } from "../../core/contacts/workspace";
-import { archiveFilter, requireUnarchived, setArchived } from "../../core/entities/archive";
+import { archiveFilter, setArchived } from "../../core/entities/archive";
 import { prepareObjectPatch, readObjectValues } from "../../core/objects";
 import { fieldActive, requireActiveFields } from "../../core/objects/availability";
 import { objectChanges } from "../../core/objects/events";
@@ -131,8 +132,7 @@ export function companiesRepository(context: RepositoryContext) {
         summary: input.summary,
       };
       return context.transaction(async (ctx) => {
-        const access = await ctx.requireAccess(id, "edit", { type: "company" });
-        requireUnarchived(access.entity, "Restore the company first.");
+        const access = await ctx.requireOpenRecord(id, "edit", { type: "company" });
         await requireActiveFields(ctx, "company", value);
         const previous = await readAuthorizedCompany(ctx, access);
         const before = readObjectValues(definition, previous);
@@ -201,7 +201,7 @@ export function companiesRepository(context: RepositoryContext) {
     },
     archiveCompany(id: string, archived: boolean) {
       return context.transaction(async (ctx) => {
-        const access = await ctx.requireAccess(id, "edit", { type: "company" });
+        const access = await ctx.requireAccess(id, archiveLevels.company, { type: "company" });
         const written = await setArchived(ctx, access, archived);
         if (written) {
           changed(ctx, id);

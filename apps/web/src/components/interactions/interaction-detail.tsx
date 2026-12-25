@@ -1,4 +1,4 @@
-import { entityCapabilities } from "@substrate/contracts/access/capabilities";
+import { recordCapabilities } from "@substrate/contracts/access/capabilities";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -91,7 +91,11 @@ export function InteractionDetail({
       </div>
     );
   const { interaction } = data;
-  const { canEdit } = entityCapabilities({ level: data.level, archived: false });
+  const { canEdit, canDelete } = recordCapabilities("contact_interaction", {
+    level: data.level,
+    archived: false,
+    canDeleteInteraction: interaction.canDelete,
+  });
   const open = (action: InteractionChange["action"]) => {
     const fallback = () => change.open({ ...interaction, entityId, action });
     if (action === "edit" && fields.create)
@@ -116,7 +120,7 @@ export function InteractionDetail({
             canEdit && hasInteractionEdits(fields, interaction)
               ? { onEdit: () => open("edit"), disabled: false }
               : undefined,
-          menu: interaction.canDelete && (
+          menu: canDelete && (
             <DropdownMenu>
               <MoreActionsTrigger />
               <DropdownMenuContent align="end">

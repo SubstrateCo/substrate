@@ -21,7 +21,6 @@ import { entityRepository } from "./core/entities/repository";
 import { isInTransaction, type DatabaseExecutor } from "./core/executor";
 import { linkRepository } from "./core/links/repository";
 import { organizationRepository } from "./core/organizations/repository";
-import { permissionRepository } from "./core/permissions/repository";
 import { recordSidebarRepository } from "./core/record-sidebar/repository";
 import { RepositoryContext, type ActorScope } from "./core/repository-context";
 import { requireDevice, type DeviceIdentity } from "./core/session/device";
@@ -65,7 +64,6 @@ import {
   createSharingService,
   createSharingRepository,
 } from "./features/messaging/sharing/service";
-import { changeResourceAccess } from "./features/notifications/access-changes";
 import {
   accountNotificationRepository,
   notificationPreferencesRepository,
@@ -78,6 +76,7 @@ import { readFieldManagement } from "./features/objects/field-management";
 import { relationsRepository } from "./features/objects/relations";
 import { projectRepository } from "./features/projects/repository";
 import { resourceRepository } from "./features/resources/repository";
+import { resourcePermissionRepository } from "./features/resources/sharing";
 import { taskRepository } from "./features/tasks/repository";
 
 /** Reads any record's activity. Message events show to the scope's person when it has one. */
@@ -162,7 +161,7 @@ export class ActorRepositories {
   private _contactInteractions?: ReturnType<typeof contextContactInteractionRepository>;
   private _entities?: ReturnType<typeof entityRepository>;
   private _links?: ReturnType<typeof linkRepository>;
-  private _permissions?: ReturnType<typeof permissionRepository>;
+  private _permissions?: ReturnType<typeof resourcePermissionRepository>;
   private _projects?: ReturnType<typeof projectRepository>;
   private _tasks?: ReturnType<typeof taskRepository>;
   private _contactRecords?: ReturnType<typeof contactRecordsRepository>;
@@ -200,10 +199,7 @@ export class ActorRepositories {
     return (this._links ??= linkRepository(this.repositoryContext));
   }
   get permissions() {
-    return (this._permissions ??= permissionRepository(
-      this.repositoryContext,
-      changeResourceAccess,
-    ));
+    return (this._permissions ??= resourcePermissionRepository(this.repositoryContext));
   }
   get projects() {
     return (this._projects ??= projectRepository(this.repositoryContext));

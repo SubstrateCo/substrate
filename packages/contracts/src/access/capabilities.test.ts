@@ -1,5 +1,80 @@
-import { contactRecordCapabilities, projectCapabilities, taskCapabilities } from "./capabilities";
+import {
+  contactRecordCapabilities,
+  projectCapabilities,
+  recordCapabilities,
+  taskCapabilities,
+} from "./capabilities";
 import { expect, test } from "bun:test";
+
+test("an absent grant exposes no record actions, even with an author flag", () => {
+  for (const type of ["task", "project", "file", "contact_interaction", "calendar_event"] as const)
+    expect(
+      recordCapabilities(type, { level: null, archived: false, canDeleteInteraction: true }),
+    ).toEqual({
+      canView: false,
+      canComment: false,
+      canEdit: false,
+      canManageAccess: false,
+      canShare: false,
+      canArchive: false,
+      canDelete: false,
+    });
+});
+
+test("only direct file owners can share; inherited owners can still delete", () => {
+  for (const type of ["file", "file_folder"] as const) {
+    const owner = { level: "owner", archived: false } as const;
+    expect(recordCapabilities(type, { ...owner, inherited: false }).canShare).toBe(true);
+    expect(recordCapabilities(type, { ...owner, inherited: true })).toMatchObject({
+      canShare: false,
+      canEdit: true,
+      canDelete: true,
+      canArchive: false,
+      canComment: false,
+    });
+    expect(recordCapabilities(type, { ...owner, archived: true, inherited: false })).toMatchObject({
+      canShare: false,
+      canEdit: false,
+      canDelete: true,
+    });
+  }
+});
+
+test("project ownership permits deletion only after archive", () => {
+  const owner = { level: "owner", archived: false } as const;
+  expect(recordCapabilities("project", owner)).toMatchObject({ canShare: true, canDelete: false });
+  expect(recordCapabilities("project", { ...owner, archived: true })).toMatchObject({
+    canShare: false,
+    canComment: false,
+    canDelete: true,
+  });
+  expect(recordCapabilities("project", { level: "edit", archived: true }).canDelete).toBe(false);
+});
+
+test("commenting follows the record and container; sharing stays on shareable roots", () => {
+  for (const type of [
+    "task",
+    "contact",
+    "company",
+    "calendar_event",
+    "contact_interaction",
+  ] as const) {
+    const access = { level: "comment", archived: false } as const;
+    expect(recordCapabilities(type, access)).toMatchObject({ canComment: true, canEdit: false });
+    expect(recordCapabilities(type, { ...access, containerArchived: true }).canComment).toBe(false);
+    expect(recordCapabilities(type, { ...access, level: "owner", inherited: false }).canShare).toBe(
+      false,
+    );
+  }
+});
+
+test("interaction deletion also requires the server's author or admin decision", () => {
+  const editor = { level: "edit", archived: false } as const;
+  expect(recordCapabilities("contact_interaction", editor).canDelete).toBe(false);
+  expect(
+    recordCapabilities("contact_interaction", { ...editor, canDeleteInteraction: true }).canDelete,
+  ).toBe(true);
+});
 
 test.each([
   [undefined, false, false, false],

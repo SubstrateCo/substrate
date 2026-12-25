@@ -276,12 +276,10 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                 />
               )}
               {canEdit && <ProjectLabelSettings project={detail.project} />}
-              {capabilities.canArchive &&
-                (archivedAt ? (
-                  <ProjectDelete project={detail.project} />
-                ) : (
-                  <ProjectArchive project={detail.project} />
-                ))}
+              {capabilities.canDelete && <ProjectDelete project={detail.project} />}
+              {!archivedAt && capabilities.canArchive && (
+                <ProjectArchive project={detail.project} />
+              )}
             </ProjectSettings>
           </div>
         </PageBody>

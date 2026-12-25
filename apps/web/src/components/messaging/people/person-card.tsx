@@ -1,4 +1,5 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import { roleLabel } from "@substrate/contracts/auth/roles";
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import type { ActorType } from "@substrate/contracts/records";
 
@@ -26,7 +27,6 @@ import {
 } from "@/lib/external-assistants/status";
 import { formatDateTime, formatRelativeTime } from "@/lib/format/date";
 import { assistantLink } from "@/lib/navigation/record-links";
-import { roleLabel } from "@/lib/organizations/member-policy";
 import { ownAgentStatusQueryOptions } from "@/queries/agents/catalog";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { messagingProfileOptions } from "@/queries/messaging/profiles";

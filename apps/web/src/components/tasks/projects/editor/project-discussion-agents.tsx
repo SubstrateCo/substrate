@@ -1,4 +1,3 @@
-import { atLeast } from "@substrate/contracts/access/levels";
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 
 import { useQuery } from "@tanstack/react-query";
@@ -30,9 +29,9 @@ function discussionAgentMeta(agent: { agentId: string | null; provider: External
 /** The agents that join every task discussion in a project. Commenters add their own agents. */
 export function ProjectDiscussionAgents({ projectEntityId }: { projectEntityId: string }) {
   const { organizationId, userId } = useWorkspaceScope();
-  const { resource } = useLoadedProject(organizationId, projectEntityId);
+  const { resource, capabilities } = useLoadedProject(organizationId, projectEntityId);
   const detail = resource.data;
-  const canAdd = !!detail && !detail.project.archivedAt && atLeast(detail.level, "comment");
+  const canAdd = capabilities.canComment;
   const defaults = useQuery(discussionAgentsQueryOptions(organizationId, projectEntityId));
   const own = useOwnAgentTargets(userId, organizationId, canAdd);
   const { add, remove } = useDiscussionAgentMutations(organizationId, projectEntityId);

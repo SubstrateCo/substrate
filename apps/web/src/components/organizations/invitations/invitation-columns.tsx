@@ -1,7 +1,8 @@
+import { roleLabel } from "@substrate/contracts/auth/roles";
+
 import { createAppColumnHelper, dateTimeColumn } from "../../data-table/index";
 import { InvitationStatus } from "./invitation-details";
 import { invitationState } from "./invitation-state";
-import { roleLabel } from "@/lib/organizations/member-policy";
 
 export type InvitationDetail = { role: string; expired: boolean; expiresAt: Date | string };
 

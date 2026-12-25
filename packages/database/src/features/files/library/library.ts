@@ -1,3 +1,4 @@
+import { deleteLevels } from "@substrate/contracts/access/capabilities";
 import {
   createFolder,
   saveFile,
@@ -302,7 +303,7 @@ export function libraryRepository(ctx: RepositoryContext) {
         ? await editableFileNamed(tx, title, input.parentFolderId)
         : undefined;
       if (existing) {
-        const access = await tx.requireAccess(existing, "edit", { type: "file" });
+        const access = await tx.requireOpenRecord(existing, "edit", { type: "file" });
         if (publish) await publishFiles(tx, access, [fileId]);
         await tx.db
           .update(libraryFiles)
@@ -476,7 +477,7 @@ export function libraryRepository(ctx: RepositoryContext) {
 
   async function remove(recordId: string) {
     return ctx.transaction(async (tx) => {
-      const access = await tx.requireStructuralAccess(recordId, "owner", { type: types });
+      const access = await tx.requireStructuralAccess(recordId, deleteLevels.file, { type: types });
       if (access.entity.entityType === "file_folder" && (await folderHasChildren(tx, recordId)))
         throw new ValidationError("Move or delete this folder's contents first.");
       const table = access.entity.entityType === "file_folder" ? fileFolders : libraryFiles;

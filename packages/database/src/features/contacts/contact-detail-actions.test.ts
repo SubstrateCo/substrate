@@ -1,4 +1,4 @@
-import { AccessDeniedError, ConflictError } from "../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { ActorRepositories } from "../../repositories";
 import { actors, entities } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
@@ -98,6 +98,24 @@ test("detail snapshots read only the affected collection and record only real ch
   expect(detailReads("contact_addresses")).toEqual([]);
   expect((await updates(contact.entityId)).at(-1)).toEqual(["url"]);
   expect(detail.addresses).toHaveLength(5);
+});
+
+test("contact details are read-only while the contact is archived", async () => {
+  const contacts = f.forActor(f.alice).contacts;
+  const { entityId } = await contacts.createContact({ displayName: "Archived" });
+  const add = () =>
+    contacts.mutateContactDetail({
+      organizationId: f.orgA,
+      contactEntityId: entityId,
+      action: "addUrl",
+      url: "https://customer.example",
+    });
+  await contacts.archive(entityId, true);
+  expect(await rejection(add())).toBeInstanceOf(ValidationError);
+  expect((await contacts.getDetail(entityId)).urls).toHaveLength(0);
+  await contacts.archive(entityId, false);
+  await add();
+  expect((await contacts.getDetail(entityId)).urls).toHaveLength(1);
 });
 
 test("failed detail mutations roll back without activity, and access rules are unchanged", async () => {

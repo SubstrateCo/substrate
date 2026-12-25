@@ -16,7 +16,7 @@ await mock.module("@/queries/tasks/use-project", () => ({
         members: [{ actorEntityId: "external", name: "Outside member", level: "view" }],
       },
     },
-    capabilities: { canManageAccess: true },
+    capabilities: { canShare: true },
   }),
 }));
 await mock.module("@/queries/tasks/mutations", () => ({

@@ -1,3 +1,5 @@
+import { roleLabel } from "@substrate/contracts/auth/roles";
+
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
@@ -15,7 +17,6 @@ import { Button } from "@/components/ui/button";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
 import { isDesktop } from "@/lib/desktop/bridges";
 import { invitationScreenState } from "@/lib/organizations/invitations";
-import { roleLabel } from "@/lib/organizations/member-policy";
 import { sessionQueryOptions } from "@/queries/auth/session";
 import { invitationQueryOptions } from "@/queries/organizations/invitations/options";
 import {

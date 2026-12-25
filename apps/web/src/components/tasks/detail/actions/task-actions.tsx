@@ -33,15 +33,17 @@ import { Archive, FolderInput, RotateCcw, Trash2 } from "lucide-react";
 
 export function TaskActions({
   canMove,
+  canDelete,
   task,
   archivePending,
   onArchive,
   embedded = false,
 }: {
   canMove: boolean;
+  canDelete: boolean;
   task: Task;
   archivePending: boolean;
-  onArchive: () => void;
+  onArchive?: () => void;
   embedded?: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
@@ -91,26 +93,30 @@ export function TaskActions({
           </>,
           () => open("move", menuFocus),
         )}
-      {actionItem(
-        <>
-          {archived ? <RotateCcw aria-hidden="true" /> : <Archive aria-hidden="true" />}
-          {archived ? "Restore task" : "Archive task"}
-        </>,
-        onArchive,
-        { disabled: archivePending },
-      )}
-      {embedded ? <Separator /> : <DropdownMenuSeparator />}
-      {actionItem(
-        <>
-          <Trash2 aria-hidden="true" />
-          Delete task
-        </>,
-        () => {
-          remove.reset();
-          open("delete", menuFocus);
-        },
-        { destructive: true },
-      )}
+      {onArchive &&
+        actionItem(
+          <>
+            {archived ? <RotateCcw aria-hidden="true" /> : <Archive aria-hidden="true" />}
+            {archived ? "Restore task" : "Archive task"}
+          </>,
+          onArchive,
+          { disabled: archivePending },
+        )}
+      {canDelete &&
+        (onArchive || canMove) &&
+        (embedded ? <Separator /> : <DropdownMenuSeparator />)}
+      {canDelete &&
+        actionItem(
+          <>
+            <Trash2 aria-hidden="true" />
+            Delete task
+          </>,
+          () => {
+            remove.reset();
+            open("delete", menuFocus);
+          },
+          { destructive: true },
+        )}
     </>
   );
   return (
@@ -126,7 +132,7 @@ export function TaskActions({
       {canMove && action === "move" && (
         <TaskMoveDialog task={task} onClose={close} onRestoreFocus={restoreFocus} />
       )}
-      {action === "delete" && (
+      {canDelete && action === "delete" && (
         <ConfirmDialog
           title={`Delete “${task.title}”?`}
           description="This task and all its subtasks will be removed, including access to their comments and attachments. This cannot be undone in the app."

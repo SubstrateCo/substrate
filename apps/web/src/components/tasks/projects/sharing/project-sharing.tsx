@@ -43,7 +43,7 @@ export function ProjectSharing({ projectEntityId }: { projectEntityId: string })
   });
   const detail = resource.data;
   if (!detail) return null;
-  const canManage = capabilities.canManageAccess;
+  const canManage = capabilities.canShare;
   const project = detail.project.name;
   const scope = { organizationId, projectEntityId };
   const label = canManage ? "Share" : "View access";
