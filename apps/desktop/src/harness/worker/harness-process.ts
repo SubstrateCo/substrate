@@ -115,7 +115,7 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
     park(): void;
   },
 ): Effect.fn.Return<HarnessWorker> {
-  const services = yield* Effect.context<never>();
+  const services = yield* Effect.context();
   const runSync = Effect.runSyncWith(services);
   const runFork = Effect.runForkWith(services);
   const runPromiseExit = Effect.runPromiseExitWith(services);
@@ -217,7 +217,9 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
     for (const event of open.exited()) {
       try {
         onEvent(event);
-      } catch {}
+      } catch (error) {
+        log("harness.worker.event-failed", { level: "error", ...diagnosticError(error) });
+      }
     }
   }
   function answer<Request, Result>(
@@ -357,21 +359,14 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
       ...request.fields,
       ms: clock.currentTimeMillisUnsafe() - request.started,
     };
-    if (message.error)
-      log("harness.worker.request-failed", {
-        ...fields,
-        level: "error",
-        code: isHarnessErrorCode(message.code) ? message.code : "harness-error",
-      });
-    else log("harness.worker.request-completed", { ...fields, level: "info" });
-    if (message.error)
-      Deferred.doneUnsafe(
-        request.response,
-        Effect.fail(
-          new HarnessWorkerError(isHarnessErrorCode(message.code) ? message.code : "harness-error"),
-        ),
-      );
-    else Deferred.doneUnsafe(request.response, Effect.succeed(message.result));
+    if (message.error) {
+      const code = isHarnessErrorCode(message.code) ? message.code : "harness-error";
+      log("harness.worker.request-failed", { ...fields, level: "error", code });
+      Deferred.doneUnsafe(request.response, Effect.fail(new HarnessWorkerError(code)));
+    } else {
+      log("harness.worker.request-completed", { ...fields, level: "info" });
+      Deferred.doneUnsafe(request.response, Effect.succeed(message.result));
+    }
   }
   child.on("exit", onExit);
   child.on("message", onMessage);
@@ -467,14 +462,12 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
       if (disposed) return;
       options.retention?.delete(retention);
       clearTimeout(idleTimer);
-      const shutdown = send({ method: "dispose" });
       // A failed send can close the scope before the shutdown fiber starts.
-      void shutdown.catch(() => {});
+      const shutdown = send({ method: "dispose" }).catch(() => {});
       disposed = true;
       closeOpenSessions();
       runSync(
-        Effect.tryPromise({ try: () => shutdown, catch: () => undefined }).pipe(
-          Effect.ignore,
+        Effect.promise(() => shutdown).pipe(
           Effect.timeoutOrElse({ duration: shutdownTimeoutMs, orElse: () => Effect.void }),
           Effect.andThen(Effect.sync(stopped)),
           Effect.forkIn(scope, { startImmediately: true }),

@@ -314,17 +314,13 @@ export function createMcpConnectionService(options: {
     if (owner.signal.aborted) return;
     const found = await store.get(organizationId, id);
     if (!found) return;
-    await Effect.runPromise(
-      Effect.promise((signal) =>
-        connect(
-          store,
-          organizationId,
-          found.connection,
-          owner,
-          AbortSignal.any([signal, owner.signal]),
-        ).catch(() => undefined),
-      ).pipe(Effect.timeoutOption(iconWaitMs)),
-    );
+    await connect(
+      store,
+      organizationId,
+      found.connection,
+      owner,
+      AbortSignal.any([owner.signal, AbortSignal.timeout(iconWaitMs)]),
+    ).catch(() => undefined);
   }
 
   return {

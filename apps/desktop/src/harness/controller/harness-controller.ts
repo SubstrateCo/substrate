@@ -261,11 +261,7 @@ export function createHarnessController(options: {
         if (catalog.harness !== input.harness) throw new Error("Invalid model catalog.");
         return catalog;
       }
-      case "saveSkill": {
-        const { agentId } = rendererLocalSchemas[method].parse(value);
-        const organizationId = await requireAgent(agentId);
-        return target.request(method, prepareLocalInput(method, value, organizationId));
-      }
+      case "saveSkill":
       case "deleteSkill":
       case "resetDefaults": {
         const { agentId } = rendererLocalSchemas[method].parse(value);
@@ -295,13 +291,12 @@ export function createHarnessController(options: {
       }
       case "sendSignInInput":
         await target.request(method, rendererSignInSchemas.sendSignInInput.parse(value));
-        return;
+        break;
       case "cancelSignIn":
         await target.request(method, rendererSignInSchemas.cancelSignIn.parse(value));
-        return;
+        break;
       case "signOut":
         await target.request(method, rendererSignInSchemas.signOut.parse(value));
-        return;
     }
   }
 
@@ -325,8 +320,30 @@ export function createHarnessController(options: {
       }
       case "cancelInstall":
         await target.request(method, rendererInstallSchemas.cancelInstall.parse(value));
-        return;
     }
+  }
+
+  function broadcastHarnessChange(
+    sync: ReturnType<typeof capture>,
+    auth: Authorization,
+    notify: ((change: HarnessChange) => void) | undefined,
+  ) {
+    return (harness: HarnessKind) => {
+      if (sync.current !== generation || identity !== auth.identity) return;
+      for (const organizationId of configured.size ? configured : [auth.organizationId])
+        notify?.({ organizationId, harness });
+    };
+  }
+
+  async function runWorkerMethod<T>(
+    auth: Authorization,
+    run: (target: HarnessWorker) => Promise<T>,
+  ) {
+    if (!worker || identity !== auth.identity) throw new Error("Organization unavailable.");
+    const local = capture();
+    const result = await run(worker);
+    local.assertCurrent(auth.identity);
+    return result;
   }
 
   async function perform(method: HarnessMethod, value?: IpcValue) {
@@ -375,16 +392,8 @@ export function createHarnessController(options: {
             approval: options.approval,
           }),
           localTools(sync.current),
-          (harness) => {
-            if (sync.current !== generation || identity !== auth.identity) return;
-            for (const organizationId of configured.size ? configured : [auth.organizationId])
-              options.onAuthChange?.({ organizationId, harness });
-          },
-          (harness) => {
-            if (sync.current !== generation || identity !== auth.identity) return;
-            for (const organizationId of configured.size ? configured : [auth.organizationId])
-              options.onStatusChange?.({ organizationId, harness });
-          },
+          broadcastHarnessChange(sync, auth, options.onAuthChange),
+          broadcastHarnessChange(sync, auth, options.onStatusChange),
           options.installationId
             ? createManagedGatewayProxy({
                 backend: options.backend,
@@ -410,29 +419,18 @@ export function createHarnessController(options: {
         return { connected: true, organizationId: auth.organizationId };
       }
       const signInMethod = signInMethodSchema.safeParse(method);
-      if (signInMethod.success) {
-        if (!worker || identity !== auth.identity) throw new Error("Organization unavailable.");
-        const local = capture();
-        const result = await runSignIn(worker, signInMethod.data, value);
-        local.assertCurrent(auth.identity);
-        return result;
-      }
+      if (signInMethod.success)
+        return await runWorkerMethod(auth, (target) => runSignIn(target, signInMethod.data, value));
       const installMethod = installMethodSchema.safeParse(method);
-      if (installMethod.success) {
-        if (!worker || identity !== auth.identity) throw new Error("Organization unavailable.");
-        const local = capture();
-        const result = await runInstall(worker, installMethod.data, value);
-        local.assertCurrent(auth.identity);
-        return result;
-      }
+      if (installMethod.success)
+        return await runWorkerMethod(auth, (target) =>
+          runInstall(target, installMethod.data, value),
+        );
       const localMethod = localMethodSchema.safeParse(method);
-      if (localMethod.success) {
-        if (!worker || identity !== auth.identity) throw new Error("Organization unavailable.");
-        const local = capture();
-        const result = await runLocal(worker, localMethod.data, value, auth);
-        local.assertCurrent(auth.identity);
-        return result;
-      }
+      if (localMethod.success)
+        return await runWorkerMethod(auth, (target) =>
+          runLocal(target, localMethod.data, value, auth),
+        );
       if (!worker || identity !== auth.identity) return { connected: false };
       const inspection = capture();
       const result = await worker

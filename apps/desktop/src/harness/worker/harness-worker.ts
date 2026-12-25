@@ -153,41 +153,33 @@ port.on(
         });
         return;
       }
-      switch (data.method) {
-        case "inspect":
-          void reply(data, () => current.inspect(data.value));
-          return;
-        case "execute":
-          void reply(data, () => current.execute(data.value));
-          return;
-        case "listModels":
-          void reply(data, () => current.listModels(data.value));
-          return;
-        case "signIn":
-          void reply(data, () => current.signIn(data.value));
-          return;
-        case "readSignIn":
-          void reply(data, () => current.readSignIn(data.value));
-          return;
-        case "sendSignInInput":
-          void reply(data, () => current.sendSignInInput(data.value));
-          return;
-        case "cancelSignIn":
-          void reply(data, () => current.cancelSignIn(data.value));
-          return;
-        case "signOut":
-          void reply(data, () => current.signOut(data.value));
-          return;
-        case "installHarness":
-          void reply(data, () => current.installHarness(data.value));
-          return;
-        case "readInstall":
-          void reply(data, () => current.readInstall(data.value));
-          return;
-        case "cancelInstall":
-          void reply(data, () => current.cancelInstall(data.value));
-          return;
-      }
+      void reply(data, () => {
+        switch (data.method) {
+          case "inspect":
+            return current.inspect(data.value);
+          case "execute":
+            return current.execute(data.value);
+          case "listModels":
+            return current.listModels(data.value);
+          case "signIn":
+            return current.signIn(data.value);
+          case "readSignIn":
+            return current.readSignIn(data.value);
+          case "sendSignInInput":
+            return current.sendSignInInput(data.value);
+          case "cancelSignIn":
+            return current.cancelSignIn(data.value);
+          case "signOut":
+            return current.signOut(data.value);
+          case "installHarness":
+            return current.installHarness(data.value);
+          case "readInstall":
+            return current.readInstall(data.value);
+          case "cancelInstall":
+            return current.cancelInstall(data.value);
+        }
+      });
+      return;
     }
     queue = queue.then(() =>
       reply(data, async () => {

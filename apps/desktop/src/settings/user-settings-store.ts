@@ -5,7 +5,7 @@ import {
   type ShortcutSettings,
 } from "@substrate/contracts/desktop/shortcuts";
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
 
@@ -15,9 +15,16 @@ const settingsFile = z.looseObject({
 });
 
 function read(path: string) {
-  if (!existsSync(path)) return settingsFile.parse({});
+  let text: string;
   try {
-    return settingsFile.parse(JSON.parse(readFileSync(path, "utf8")));
+    text = readFileSync(path, "utf8");
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT")
+      return settingsFile.parse({});
+    throw error;
+  }
+  try {
+    return settingsFile.parse(JSON.parse(text));
   } catch {
     return undefined;
   }

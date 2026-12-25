@@ -2,7 +2,7 @@ import * as agentWorkIPC from "@substrate/contracts/agent-work/ipc";
 import * as attentionIPC from "@substrate/contracts/desktop/attention-ipc";
 import * as compatibilityIPC from "@substrate/contracts/desktop/compatibility-ipc";
 import { desktopIdentity } from "@substrate/contracts/desktop/identity";
-import { handleBridge } from "@substrate/contracts/desktop/ipc";
+import { handleBridge, type IpcValue } from "@substrate/contracts/desktop/ipc";
 import { resolveDesktopLink } from "@substrate/contracts/desktop/links";
 import { defaultMeetingReminderSettings } from "@substrate/contracts/desktop/screen-notifications-ipc";
 import * as settingsIPC from "@substrate/contracts/desktop/settings-ipc";
@@ -444,15 +444,25 @@ function main() {
             return user ? { userId: user.id, verified: user.emailVerified } : null;
           },
         });
+        function handleTrustedIpc<T>(
+          channel: string,
+          unavailable: () => Error,
+          dispatch: (method: string, value?: IpcValue) => T,
+        ) {
+          ipcMain.handle(channel, (event, method, value) => {
+            if (!trustedSender(event, mainWindow?.webContents, rendererURL)) throw unavailable();
+            return dispatch(method, value);
+          });
+        }
         const badgeSession = attentionSession;
         const dispatchAttention = handleBridge(attentionIPC.channel, attentionIPC.methods, {
           set: (input) => badgeSession.set(input),
         });
-        ipcMain.handle(attentionIPC.channel, (event, method, value) => {
-          if (!trustedSender(event, mainWindow?.webContents, rendererURL))
-            throw new Error("Attention unavailable.");
-          return dispatchAttention(method, value);
-        });
+        handleTrustedIpc(
+          attentionIPC.channel,
+          () => new Error("Attention unavailable."),
+          dispatchAttention,
+        );
         registerWindowBridge(rendererURL, backend, () => mainWindow);
         const desktopSession = session.fromPartition(sessionPartition);
         // A meeting window in an older release could register the browser's caching worker.
@@ -486,11 +496,11 @@ function main() {
           clearMedia: () => desktopSession.clearCache(),
           recover,
         });
-        ipcMain.handle(cacheIPC.channel, (event, method, value) => {
-          if (!trustedSender(event, mainWindow?.webContents, rendererURL))
-            throw new Error("Workspace cache unavailable.");
-          return dispatchCache(method, value);
-        });
+        handleTrustedIpc(
+          cacheIPC.channel,
+          () => new Error("Workspace cache unavailable."),
+          dispatchCache,
+        );
         const fetchAPI = desktopAPITransport({
           workspaceCache: records,
           onIncompatible: compatibility.block,
@@ -583,11 +593,11 @@ function main() {
             },
           },
         );
-        ipcMain.handle(compatibilityIPC.channel, (event, method, value) => {
-          if (!trustedSender(event, mainWindow?.webContents, rendererURL))
-            throw new Error("Compatibility unavailable.");
-          return dispatchCompatibility(method, value);
-        });
+        handleTrustedIpc(
+          compatibilityIPC.channel,
+          () => new Error("Compatibility unavailable."),
+          dispatchCompatibility,
+        );
         const clearMeetingAlert = registerMeetingAlert({
           rendererURL,
           backend,
@@ -605,19 +615,20 @@ function main() {
           watchPresence: (input) => composed.realtime.watchPresence(input),
           setViewing: (input) => composed.realtime.setViewing(input),
         });
-        ipcMain.handle(realtimeChannel, (event, method, value) => {
-          if (!trustedSender(event, mainWindow?.webContents, rendererURL))
-            throw new Error("Realtime unavailable.");
-          return dispatchRealtime(method, value);
-        });
+        handleTrustedIpc(
+          realtimeChannel,
+          () => new Error("Realtime unavailable."),
+          dispatchRealtime,
+        );
         void compatibility.check();
-        ipcMain.handle(agentWorkIPC.channel, (event, method, value) => {
-          if (!trustedSender(event, mainWindow?.webContents, rendererURL))
-            throw new Error("Agent work unavailable.");
-          if (!agentWork) throw new Error("Agent work unavailable.");
-          if (!compatibility.available()) throw new Error("Update the app to continue.");
-          return agentWork.call(method, value);
-        });
+        handleTrustedIpc(
+          agentWorkIPC.channel,
+          () => new Error("Agent work unavailable."),
+          (method, value) => {
+            if (!compatibility.available()) throw new Error("Update the app to continue.");
+            return composed.agentWork.call(method, value);
+          },
+        );
         const userSettings = createUserSettingsStore(
           join(app.getPath("userData"), "user-settings.json"),
         );
@@ -647,11 +658,11 @@ function main() {
           getShortcuts: () => userSettings.shortcuts(),
           setShortcuts: (value) => userSettings.setShortcuts(value),
         });
-        ipcMain.handle(settingsIPC.channel, (event, method, value) => {
-          if (!trustedSender(event, mainWindow?.webContents, rendererURL))
-            throw new Error("Settings unavailable.");
-          return dispatchSettings(method, value);
-        });
+        handleTrustedIpc(
+          settingsIPC.channel,
+          () => new Error("Settings unavailable."),
+          dispatchSettings,
+        );
         const dispatchHarness = handleBridge(harnessIPC.channel, harnessIPC.methods, {
           status: (input) => composed.harness.run("status", input),
           synchronize: () => composed.harness.run("synchronize"),
@@ -688,13 +699,15 @@ function main() {
           readInstall: (input) => composed.harness.run("readInstall", input),
           cancelInstall: (input) => composed.harness.run("cancelInstall", input),
         });
-        ipcMain.handle(harnessIPC.channel, (event, method, value) => {
-          if (!trustedSender(event, mainWindow?.webContents, rendererURL))
-            throw new HarnessCommandError("harness-unavailable", "Harness unavailable.");
-          if (!compatibility.available())
-            throw new HarnessCommandError("harness-unavailable", "Update the app to continue.");
-          return dispatchHarness(method, value);
-        });
+        handleTrustedIpc(
+          harnessIPC.channel,
+          () => new HarnessCommandError("harness-unavailable", "Harness unavailable."),
+          (method, value) => {
+            if (!compatibility.available())
+              throw new HarnessCommandError("harness-unavailable", "Update the app to continue.");
+            return dispatchHarness(method, value);
+          },
+        );
         configureProtocols({
           desktopSession,
           bundled,

@@ -57,21 +57,15 @@ export function homedAgentsByOrganization(catalog: HarnessCatalog) {
   return organizations;
 }
 
-export function prepareLocalInput(
-  method: "saveSkill",
-  value: IpcValue,
-  organizationId: string,
-): HarnessLocalScope & { skill: HarnessSkill };
-export function prepareLocalInput<M extends Exclude<NativeLocalMethod, "saveSkill">>(
+type PreparedLocalInput<M extends NativeLocalMethod> = M extends "saveSkill"
+  ? HarnessLocalScope & { skill: HarnessSkill }
+  : z.output<(typeof rendererLocalSchemas)[M]> & { organizationId: string };
+
+export function prepareLocalInput<M extends NativeLocalMethod>(
   method: M,
   value: IpcValue,
   organizationId: string,
-): z.output<(typeof rendererLocalSchemas)[M]> & { organizationId: string };
-export function prepareLocalInput(
-  method: NativeLocalMethod,
-  value: IpcValue,
-  organizationId: string,
-): object;
+): PreparedLocalInput<M>;
 export function prepareLocalInput(
   method: NativeLocalMethod,
   value: IpcValue,

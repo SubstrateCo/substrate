@@ -9,7 +9,9 @@ export function installationId(userDataDirectory: string) {
   try {
     const existing = readFileSync(file, "utf8").trim();
     if (uuid.test(existing)) return existing.toLowerCase();
-  } catch {}
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+  }
   const created = randomUUID();
   mkdirSync(userDataDirectory, { recursive: true });
   writeFileSync(file, created, { encoding: "utf8", mode: 0o600 });

@@ -2,7 +2,7 @@ import type { AgentWorkRuntime } from "@substrate/agent-host";
 import { channel, methods } from "@substrate/contracts/agent-work/ipc";
 import { handleBridge, type IpcValue } from "@substrate/contracts/desktop/ipc";
 
-export async function dispatchAgentWork(
+export function dispatchAgentWork(
   runtime: Pick<
     AgentWorkRuntime,
     "turnEvents" | "turnRuns" | "homedAgents" | "memoryList" | "memoryUpdate" | "memoryRemove"

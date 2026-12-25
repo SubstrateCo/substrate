@@ -361,7 +361,7 @@ export function createAgentWorkService(options: {
     forAgent: async (organizationId, agentId) =>
       (await organizationStore(organizationId)).mcpConnections.forAgent(organizationId, agentId),
   };
-  /** The active organization's MCP connections. Fails for any other organization. */
+  /** The account's MCP connections for an organization with agents here or the active one. */
   const mcpConnections = async (organizationId: string) =>
     (await organizationStore(organizationId)).mcpConnections;
 

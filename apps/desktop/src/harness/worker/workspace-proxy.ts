@@ -19,24 +19,16 @@ const localToolTimeoutMs = 30_000;
 /** A token refresh can take a few round trips to the authorization server. */
 const credentialTimeoutMs = 60_000;
 
-export type WorkspaceApiResponse = { apiResponse: number } & (
-  | { result: WorkspaceApiResult; error?: undefined }
-  | { error: string }
-);
-export type LocalToolResponse = { localResponse: number } & (
-  | { result: WorkspaceApiResult; error?: undefined }
-  | { error: string }
-);
-export type CredentialResponse = { credentialResponse: number } & (
-  | { result: McpCredentials; error?: undefined }
-  | { error: string }
-);
-export type GatewayResponse = { gatewayResponse: number } & (
-  | { result: ToolCallResult; error?: undefined }
-  | { error: string }
-);
+type OutboundResponse<K extends string, R> = Record<K, number> &
+  ({ result: R; error?: undefined } | { error: string });
 
-function outbound<Request, Result = WorkspaceApiResult>(
+export type WorkspaceApiResponse = OutboundResponse<"apiResponse", WorkspaceApiResult>;
+export type LocalToolResponse = OutboundResponse<"localResponse", WorkspaceApiResult>;
+export type CredentialResponse = OutboundResponse<"credentialResponse", McpCredentials>;
+export type GatewayResponse = OutboundResponse<"gatewayResponse", ToolCallResult>;
+
+function channelProxy<ResKey extends string, Request, Result = WorkspaceApiResult>(
+  resKey: ResKey,
   post: (id: number, request: Request) => void,
   timeoutMs: number,
 ) {
@@ -61,10 +53,10 @@ function outbound<Request, Result = WorkspaceApiResult>(
     });
   return {
     request,
-    receive: (id: number, data: { result?: Result; error?: string }) => {
-      const entry = pending.get(id);
+    receive: (data: OutboundResponse<ResKey, Result>) => {
+      const entry = pending.get(data[resKey]);
       if (!entry) return;
-      pending.delete(id);
+      pending.delete(data[resKey]);
       clearTimeout(entry.timer);
       if (data.error !== undefined || !data.result) entry.reject(new Error(data.error));
       else entry.resolve(data.result);
@@ -82,60 +74,51 @@ function outbound<Request, Result = WorkspaceApiResult>(
 export function createWorkspaceProxy(
   postMessage: (message: { id: number; api: WorkspaceApiRequest }) => void,
 ) {
-  const proxy = outbound<WorkspaceApiRequest>(
+  const proxy = channelProxy<"apiResponse", WorkspaceApiRequest>(
+    "apiResponse",
     (id, api) => postMessage({ id, api }),
     workspaceRequestTimeoutMs,
   );
   const request: WorkspaceApiProxy = proxy.request;
-  return {
-    request,
-    receive: (data: WorkspaceApiResponse) => proxy.receive(data.apiResponse, data),
-    dispose: proxy.dispose,
-  };
+  return { ...proxy, request };
 }
 
 export function createGatewayProxy(
   postMessage: (message: { id: number; gateway: ManagedGatewayRequest }) => void,
 ) {
-  const proxy = outbound<ManagedGatewayRequest, ToolCallResult>(
+  const proxy = channelProxy<"gatewayResponse", ManagedGatewayRequest, ToolCallResult>(
+    "gatewayResponse",
     (id, gateway) => postMessage({ id, gateway }),
     workspaceRequestTimeoutMs,
   );
   const request: ManagedGatewayPort = proxy.request;
-  return {
-    request,
-    receive: (data: GatewayResponse) => proxy.receive(data.gatewayResponse, data),
-    dispose: proxy.dispose,
-  };
+  return { ...proxy, request };
 }
 
 export function createLocalToolProxy(
   postMessage: (message: { id: number; local: LocalToolRequest }) => void,
 ) {
-  const proxy = outbound<LocalToolRequest>(
+  const proxy = channelProxy<"localResponse", LocalToolRequest>(
+    "localResponse",
     (id, local) => postMessage({ id, local }),
     localToolTimeoutMs,
   );
   const request: LocalToolProxy = proxy.request;
-  return {
-    request,
-    receive: (data: LocalToolResponse) => proxy.receive(data.localResponse, data),
-    dispose: proxy.dispose,
-  };
+  return { ...proxy, request };
 }
 
 /** Asks main for a connection's credentials from the vault. */
 export function createCredentialProxy(
   postMessage: (message: { id: number; credential: McpCredentialRequest }) => void,
 ) {
-  const proxy = outbound<McpCredentialRequest, McpCredentials>(
+  const proxy = channelProxy<"credentialResponse", McpCredentialRequest, McpCredentials>(
+    "credentialResponse",
     (id, credential) => postMessage({ id, credential }),
     credentialTimeoutMs,
   );
   return {
+    ...proxy,
     request: async (request: McpCredentialRequest) =>
       mcpCredentialsSchema.parse(await proxy.request(request)),
-    receive: (data: CredentialResponse) => proxy.receive(data.credentialResponse, data),
-    dispose: proxy.dispose,
   };
 }

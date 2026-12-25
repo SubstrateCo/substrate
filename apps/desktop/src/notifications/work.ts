@@ -1,6 +1,4 @@
-import { Cause, Data, Effect, Exit, Fiber, Scope, Semaphore } from "effect";
-
-class FeedReadError extends Data.TaggedError("FeedReadError")<{ cause: unknown }> {}
+import { Cause, Effect, Exit, Fiber, Scope, Semaphore } from "effect";
 
 /** A superseded notification is a normal completion at the Electron boundary. */
 export async function runNotification<A>(scope: Scope.Scope, task: Effect.Effect<A>) {
@@ -17,8 +15,10 @@ export function createNotificationFeed() {
   return {
     scope,
     async refresh(read: (signal: AbortSignal) => Promise<void>) {
-      const task = Effect.tryPromise({ try: read, catch: (cause) => new FeedReadError({ cause }) });
-      await runNotification(scope, reads.withPermit(Effect.ignore(task)));
+      await runNotification(
+        scope,
+        reads.withPermit(Effect.promise((signal) => read(signal).catch(() => undefined))),
+      );
     },
     close() {
       Effect.runFork(Scope.close(scope, Exit.void));

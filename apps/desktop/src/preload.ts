@@ -30,89 +30,71 @@ import { contextBridge, ipcRenderer } from "electron";
 if (isTrustedFrame()) {
   observeRenderer("workspace");
   setupRenderer();
+  const invoke = ipcRenderer.invoke.bind(ipcRenderer);
   const dictation: dictationIPC.DictationAPI = {
-    ...exposeBridge(
-      dictationIPC.channel,
-      dictationIPC.methods,
-      ipcRenderer.invoke.bind(ipcRenderer),
-    ),
+    ...exposeBridge(dictationIPC.channel, dictationIPC.methods, invoke),
     onChange: (callback) => subscribe(dictationIPC.statusChannel, callback),
   };
   contextBridge.exposeInMainWorld("substrateDictation", dictation);
   contextBridge.exposeInMainWorld(
     "substrateAttention",
-    exposeBridge(attentionIPC.channel, attentionIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
+    exposeBridge(attentionIPC.channel, attentionIPC.methods, invoke),
   );
   const realtime: RealtimeAPI = {
-    ...exposeBridge(realtimeChannel, realtimeMethods, ipcRenderer.invoke.bind(ipcRenderer)),
+    ...exposeBridge(realtimeChannel, realtimeMethods, invoke),
     onEvent: (callback) => subscribe(realtimeEventChannel, callback),
   };
   contextBridge.exposeInMainWorld("substrateRealtime", realtime);
   const windowAPI: windowIPC.DesktopWindowAPI = {
     platform: process.platform,
     production: process.argv.includes("--substrate-production"),
-    ...exposeBridge(windowIPC.channel, windowIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
+    ...exposeBridge(windowIPC.channel, windowIPC.methods, invoke),
     onFullscreenChange: (callback) => subscribe(windowIPC.fullscreenChannel, callback),
   };
   contextBridge.exposeInMainWorld("substrateWindow", windowAPI);
   exposeMediaBridge();
   contextBridge.exposeInMainWorld(
     "substrateMeetingAlert",
-    exposeBridge(
-      meetingAlertIPC.channel,
-      meetingAlertIPC.methods,
-      ipcRenderer.invoke.bind(ipcRenderer),
-    ),
+    exposeBridge(meetingAlertIPC.channel, meetingAlertIPC.methods, invoke),
   );
   const settings: settingsIPC.DesktopSettingsAPI = exposeBridge(
     settingsIPC.channel,
     settingsIPC.methods,
-    ipcRenderer.invoke.bind(ipcRenderer),
+    invoke,
   );
   contextBridge.exposeInMainWorld("substrateDesktopSettings", settings);
   contextBridge.exposeInMainWorld(
     "substrateWorkspaceCache",
-    exposeBridge(cacheIPC.channel, cacheIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
+    exposeBridge(cacheIPC.channel, cacheIPC.methods, invoke),
   );
   const compatibility: compatibilityIPC.DesktopCompatibilityAPI = {
-    ...exposeBridge(
-      compatibilityIPC.channel,
-      compatibilityIPC.methods,
-      ipcRenderer.invoke.bind(ipcRenderer),
-    ),
+    ...exposeBridge(compatibilityIPC.channel, compatibilityIPC.methods, invoke),
     onChange: (callback) => subscribe(compatibilityIPC.statusChannel, callback),
   };
   contextBridge.exposeInMainWorld("substrateCompatibility", compatibility);
   const updates: updatesIPC.DesktopUpdatesAPI = {
-    ...exposeBridge(updatesIPC.channel, updatesIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
+    ...exposeBridge(updatesIPC.channel, updatesIPC.methods, invoke),
     onChange: (callback) => subscribe(updatesIPC.statusChannel, callback),
-    onPrepare: (callback) => {
-      const listener = (_event: Electron.IpcRendererEvent, value: { id: string }) => {
+    onPrepare: (callback) =>
+      subscribe<{ id: string }>(updatesIPC.prepareChannel, (value) => {
         void Promise.resolve()
           .then(callback)
           .then(
             (ready) => ipcRenderer.send(updatesIPC.prepareReplyChannel, { id: value.id, ready }),
             () => ipcRenderer.send(updatesIPC.prepareReplyChannel, { id: value.id, ready: false }),
           );
-      };
-      ipcRenderer.on(updatesIPC.prepareChannel, listener);
-      return () => ipcRenderer.removeListener(updatesIPC.prepareChannel, listener);
-    },
+      }),
   };
   contextBridge.exposeInMainWorld("substrateUpdates", updates);
   const api: harnessIPC.HarnessAPI = {
-    ...exposeBridge(harnessIPC.channel, harnessIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
+    ...exposeBridge(harnessIPC.channel, harnessIPC.methods, invoke),
     onStatusChange: (callback) => subscribe(harnessIPC.statusChangeChannel, callback),
     onAuthChange: (callback) => subscribe(harnessIPC.authChangeChannel, callback),
     onSkillsChange: (callback) => subscribe(harnessIPC.skillsChangeChannel, callback),
   };
   contextBridge.exposeInMainWorld("substrateHarness", api);
   contextBridge.exposeInMainWorld("substrateAgentWork", {
-    ...exposeBridge(
-      agentWorkIPC.channel,
-      agentWorkIPC.methods,
-      ipcRenderer.invoke.bind(ipcRenderer),
-    ),
+    ...exposeBridge(agentWorkIPC.channel, agentWorkIPC.methods, invoke),
     onChange: (callback: (change: AgentWorkChange) => void) =>
       subscribe(agentWorkChangeChannel, callback),
   });

@@ -1,8 +1,7 @@
 import { navigationTarget } from "./navigation.ts";
 
 export function allowedMediaPermission(
-  // Unknown Electron permissions must reach the deny-by-default branch.
-  // oxlint-disable-next-line deslop/prefer-literal-union
+  // oxlint-disable-next-line deslop/prefer-literal-union -- Unknown Electron permissions must reach the deny-by-default branch.
   permission: string,
   details: {
     isMainFrame: boolean;
