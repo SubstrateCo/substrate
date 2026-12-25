@@ -1,13 +1,6 @@
-import type { Lifecycle } from "@substrate/contracts/objects/variants";
-
-import { arrangeWorkflowGraph } from "./workflow-arrangement";
 import type { XYPosition } from "@xyflow/react";
 
-type WorkflowPositions = ReturnType<typeof arrangeWorkflowGraph>;
-
-export function arrangeWorkflow(lifecycle: Lifecycle): WorkflowPositions {
-  return arrangeWorkflowGraph(lifecycle);
-}
+export { arrangeWorkflowGraph as arrangeWorkflow } from "./workflow-arrangement";
 
 type Obstacle = XYPosition & { id: string; width: number; height: number };
 type Rectangle = { left: number; right: number; top: number; bottom: number };

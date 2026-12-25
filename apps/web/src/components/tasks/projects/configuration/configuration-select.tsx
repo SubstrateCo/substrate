@@ -14,19 +14,25 @@ export function ConfigurationSelect({
   value,
   options,
   onChange,
+  disabled,
+  placeholder,
+  width,
 }: {
   label: string;
   value: string;
   options: { id: string; name: string }[];
   onChange: (value: string) => void;
+  disabled?: boolean;
+  placeholder?: string;
+  width?: "fill";
 }) {
   const id = useId();
   return (
     <Field>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id={id}>
-          <SelectValue />
+      <Select value={value} onValueChange={onChange} disabled={disabled}>
+        <SelectTrigger id={id} width={width}>
+          <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
           {options.map((option) => (

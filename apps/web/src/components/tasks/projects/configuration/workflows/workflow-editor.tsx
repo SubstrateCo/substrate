@@ -19,7 +19,7 @@ import {
   unrestricted,
   workflowIssues,
 } from "./workflow-model";
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { GroupTitle } from "@/components/layout/settings";
 import { isScalarTaskField } from "@/components/objects/field-types";
@@ -167,18 +167,14 @@ export function WorkflowEditor({
             <Plus />
             Add status
           </Button>
-          <ActionTooltip label="Workflow help">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Workflow help"
-              aria-expanded={help}
-              onClick={() => setHelp(!help)}
-            >
-              <CircleHelp />
-            </Button>
-          </ActionTooltip>
+          <IconAction
+            type="button"
+            label="Workflow help"
+            aria-expanded={help}
+            onClick={() => setHelp(!help)}
+          >
+            <CircleHelp />
+          </IconAction>
           <Button
             type="button"
             variant="outline"

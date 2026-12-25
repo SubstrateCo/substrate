@@ -19,7 +19,6 @@ import {
 import { NotSet, Property, PropertyList, RecordSection } from "@/components/layout/record-section";
 import { PersonAvatar } from "@/components/people/person-avatar";
 import { RecordDescription } from "@/components/records/detail/record-description";
-import { RecordTitle } from "@/components/records/detail/record-detail-layout";
 import { DateProperty } from "@/components/records/properties/date-property";
 import { orderedTaskFields } from "@/components/tasks/configured/field-order";
 import { TaskConfiguredLayout } from "@/components/tasks/detail/task-layout";
@@ -71,26 +70,6 @@ export function LayoutPreview({
         ]),
       )}
     />
-  );
-}
-
-export function LayoutSampleTitle({
-  variant,
-  mode = "populated",
-  children,
-}: {
-  variant?: RecordVariant;
-  mode?: SampleContentMode;
-  children?: ReactNode;
-}) {
-  return (
-    <RecordTitle name={sampleTaskContent[mode].title} archived={false}>
-      {children ? (
-        <div className="-ml-2 grid w-fit justify-self-start">{children}</div>
-      ) : (
-        <p className="text-xs text-muted-foreground">{variant?.name ?? "Task"} · Sample data</p>
-      )}
-    </RecordTitle>
   );
 }
 

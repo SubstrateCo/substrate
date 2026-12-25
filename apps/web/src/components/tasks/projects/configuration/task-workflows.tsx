@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useWorkflowHistory } from "./workflows/use-workflow-history";
 import { WorkflowEditor } from "./workflows/workflow-editor";
 import { autoPositions, newWorkflow } from "./workflows/workflow-model";
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { ArrowLeft, ArrowRight, GitBranch, Plus, Redo2, Undo2 } from "lucide-react";
@@ -59,17 +59,13 @@ export function TaskWorkflows({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-2">
           {workflow && (
-            <ActionTooltip label="All workflows">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="All workflows"
-                onClick={() => setSelectedId(undefined)}
-              >
-                <ArrowLeft />
-              </Button>
-            </ActionTooltip>
+            <IconAction
+              type="button"
+              label="All workflows"
+              onClick={() => setSelectedId(undefined)}
+            >
+              <ArrowLeft />
+            </IconAction>
           )}
           <div>
             <Heading level={3} variant="title">
@@ -79,30 +75,24 @@ export function TaskWorkflows({
         </div>
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-0.5" role="group" aria-label="Workflow history">
-            <ActionTooltip label="Undo workflow change (⌘/Ctrl Z)">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Undo workflow change"
-                disabled={!history.canUndo}
-                onClick={history.undo}
-              >
-                <Undo2 />
-              </Button>
-            </ActionTooltip>
-            <ActionTooltip label="Redo workflow change (⌘/Ctrl Shift Z)">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Redo workflow change"
-                disabled={!history.canRedo}
-                onClick={history.redo}
-              >
-                <Redo2 />
-              </Button>
-            </ActionTooltip>
+            <IconAction
+              type="button"
+              label="Undo workflow change (⌘/Ctrl Z)"
+              aria-label="Undo workflow change"
+              disabled={!history.canUndo}
+              onClick={history.undo}
+            >
+              <Undo2 />
+            </IconAction>
+            <IconAction
+              type="button"
+              label="Redo workflow change (⌘/Ctrl Shift Z)"
+              aria-label="Redo workflow change"
+              disabled={!history.canRedo}
+              onClick={history.redo}
+            >
+              <Redo2 />
+            </IconAction>
           </div>
           {!workflow && (
             <Button type="button" size="sm" disabled={!value.canEdit} onClick={create}>
