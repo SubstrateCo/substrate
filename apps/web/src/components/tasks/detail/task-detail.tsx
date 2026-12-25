@@ -7,7 +7,7 @@ import { createContext, Fragment, useContext, useId, useState, type ReactNode } 
 
 import { archivedByName, useTaskArchive } from "../archive/archive-actions";
 import { ArchivedNotice } from "../archive/archived-task-list";
-import { isScalarTaskField, orderedTaskFields } from "../configured/field-order";
+import { orderedTaskFields } from "../configured/field-order";
 import { TaskEditForm } from "../editor/task-form";
 import { TaskLinks } from "../links/task-links";
 import { ProjectIcon } from "../projects/project-icon";
@@ -44,6 +44,7 @@ import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-chang
 import { useRegisterDraft } from "@/components/feedback/unsaved/unsaved-drafts-context";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { MessageAttachments } from "@/components/messaging/messages/attachments/message-attachments";
+import { isScalarTaskField } from "@/components/objects/field-types";
 import { useRecordFieldValues } from "@/components/objects/use-record-field-values";
 import {
   RecordDetailLayout,

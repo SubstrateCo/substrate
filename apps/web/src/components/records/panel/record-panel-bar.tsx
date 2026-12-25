@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from "react";
 
 import { useRecordPanel } from "./record-panel-context";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { ButtonContent } from "@/components/feedback/actions/button-content";
 import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
 import { usePageSheet } from "@/components/layout/sheet/page-sheet-context";
 import { Button } from "@/components/ui/button";
@@ -140,11 +141,10 @@ function CustomizePanel({ labelled = false }: { labelled?: boolean }) {
           <PopoverTrigger asChild>
             <Button variant="ghost" size={labelled ? "sm" : "icon-sm"} aria-label="Customize panel">
               {labelled ? (
-                // oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap.
-                <span className="flex w-full min-w-0 items-center gap-[inherit]">
+                <ButtonContent>
                   <SlidersHorizontal aria-hidden="true" />
                   Customize panel
-                </span>
+                </ButtonContent>
               ) : (
                 <SlidersHorizontal aria-hidden="true" />
               )}

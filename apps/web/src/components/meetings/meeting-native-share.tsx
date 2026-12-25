@@ -6,7 +6,6 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { MeetingDialog } from "@/components/meetings/session/meeting-device-dialog";
 import { Button } from "@/components/ui/button";
 import { Image } from "@/components/ui/image";
-/* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "cn";
@@ -87,6 +86,7 @@ function MeetingSharePicker({
                       return (
                         <span key={source.id} className="grid min-w-0 grid-cols-1">
                           <Pressable
+                            // oxlint-disable-next-line deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy.
                             focusShape="card"
                             aria-pressed={active}
                             title={source.name}

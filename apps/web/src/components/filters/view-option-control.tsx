@@ -8,7 +8,6 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-/* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";
 import { Separator } from "@/components/ui/separator";
 import { ArrowUpDown, type LucideIcon } from "lucide-react";
@@ -45,6 +44,7 @@ export function ViewOptionControl<Value extends string>({
       ) : (
         <span className="grid max-w-full min-w-0 shrink-0 grid-cols-1 rounded-md bg-card">
           <DropdownMenuTrigger asChild>
+            {/* oxlint-disable-next-line deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */}
             <Pressable aria-label={accessibleLabel} variant="segment" focusShape="control">
               <FilterControlShell className="bg-transparent">
                 <span className="flex items-center gap-1 px-2 text-muted-foreground">

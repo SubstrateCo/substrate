@@ -5,6 +5,7 @@ import { messageAuthor, messageAuthorName } from "../message-author";
 import type { MessageAction } from "./message-actions";
 import type { Message } from "@/api/messaging/requests";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { ButtonContent } from "@/components/feedback/actions/button-content";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
@@ -262,13 +263,12 @@ export function MessageActionSheet({
                       disabled={action.disabled}
                       onClick={() => choose(action)}
                     >
-                      {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
-                      <span className="flex min-w-0 flex-col items-center gap-[inherit]">
+                      <ButtonContent orientation="column">
                         <Icon aria-hidden="true" className="size-5" />
                         <span className="mt-1 text-xs text-balance whitespace-normal">
                           {action.shortcut}
                         </span>
-                      </span>
+                      </ButtonContent>
                     </Button>
                   </div>
                 );
@@ -293,11 +293,10 @@ export function MessageActionSheet({
                       disabled={action.disabled}
                       onClick={() => choose(action)}
                     >
-                      {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
-                      <span className="flex w-full min-w-0 items-center gap-[inherit]">
+                      <ButtonContent>
                         <Icon aria-hidden="true" />
                         {action.label}
-                      </span>
+                      </ButtonContent>
                     </Button>
                   </div>
                 );

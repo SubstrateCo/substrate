@@ -8,7 +8,6 @@ import { LabeledField } from "@/components/forms/labeled-field";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Heading } from "@/components/ui/heading";
-/* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";
 import { Textarea } from "@/components/ui/textarea";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -48,13 +47,14 @@ export function InstructionsField({
   const { organizationId } = useWorkspaceScope();
   const titleId = useId();
   const invalid = !field.state.meta.isValid;
-  const startupText = rules && harness
-    ? startupInstructions({
-        name: name.trim() || "Your agent’s name",
-        id: agentId ?? "Assigned when saved",
-        organizationId,
-      }).trimEnd()
-    : "";
+  const startupText =
+    rules && harness
+      ? startupInstructions({
+          name: name.trim() || "Your agent’s name",
+          id: agentId ?? "Assigned when saved",
+          organizationId,
+        }).trimEnd()
+      : "";
 
   return (
     <div
@@ -103,6 +103,7 @@ export function InstructionsField({
           >
             <div className="grid text-muted-foreground hover:text-foreground">
               <CollapsibleTrigger asChild>
+                {/* oxlint-disable-next-line deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */}
                 <Pressable focusShape="control">
                   <span className="flex items-center gap-2 rounded-md py-2 text-sm select-none">
                     <ChevronRight

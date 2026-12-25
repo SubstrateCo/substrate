@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { contactsApp, notificationsApp, workspaceApps } from "./apps/workspace-apps";
 import type { AppBadge, WorkspaceNavigationProps } from "./workspace-navigation";
 import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-updates";
+import { ButtonContent } from "@/components/feedback/actions/button-content";
 import { useWorkspaceSearch } from "@/components/search/workspace-search-request";
 import { Button } from "@/components/ui/button";
 import {
@@ -52,8 +53,7 @@ function Destination({
           title={label}
           onClick={onSelect}
         >
-          {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
-          <span className="flex w-full min-w-0 flex-col items-center gap-[inherit] text-center">
+          <ButtonContent orientation="column" className="w-full text-center">
             <span className="relative">
               <Icon aria-hidden="true" className="size-5" />
               {badge?.unread && (
@@ -67,7 +67,7 @@ function Destination({
               )}
             </span>
             <span className="mt-1 w-full truncate text-xs">{label}</span>
-          </span>
+          </ButtonContent>
         </Link>
       </Button>
     </div>
@@ -131,11 +131,10 @@ export function MobileWorkspaceNav({
     searchable && (
       <div className="grid min-w-0 grid-cols-1">
         <Button variant="rail" size="selection" aria-label="Search workspace" onClick={openSearch}>
-          {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
-          <span className="flex min-w-0 flex-col items-center gap-[inherit]">
+          <ButtonContent orientation="column">
             <Search aria-hidden="true" className="size-5" />
             <span className="mt-1 text-xs">Search</span>
-          </span>
+          </ButtonContent>
         </Button>
       </div>
     );
@@ -171,11 +170,10 @@ export function MobileWorkspaceNav({
               aria-label="All apps"
               aria-current={secondaryActive ? "page" : undefined}
             >
-              {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
-              <span className="flex min-w-0 flex-col items-center gap-[inherit]">
+              <ButtonContent orientation="column">
                 <LayoutGrid aria-hidden="true" className="size-5" />
                 <span className="mt-1 text-xs">Apps</span>
-              </span>
+              </ButtonContent>
             </Button>
           </DialogTrigger>
         </div>

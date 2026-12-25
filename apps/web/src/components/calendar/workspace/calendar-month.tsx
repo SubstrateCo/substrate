@@ -1,6 +1,7 @@
 import { CalendarAgenda } from "./calendar-agenda";
 import { CalendarEventChip } from "./calendar-event-chip";
 import type { CalendarGridProps } from "./calendar-week";
+import { ButtonContent } from "@/components/feedback/actions/button-content";
 import { Button } from "@/components/ui/button";
 import { agendaTimeLabel, eventsByDay, eventTitle } from "@/lib/calendar/events/days";
 import { formatDateOnly, formatDayLabel, formatWeekdayShort, isSameDay } from "@/lib/format/date";
@@ -42,8 +43,7 @@ export function CalendarMonth({
                   aria-pressed={selected}
                   onClick={() => pick(day)}
                 >
-                  {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
-                  <span className="flex min-w-0 flex-col items-center gap-[inherit]">
+                  <ButtonContent orientation="column">
                     <time
                       dateTime={formatDateOnly(day)}
                       aria-current={isSameDay(day, now) ? "date" : undefined}
@@ -53,7 +53,7 @@ export function CalendarMonth({
                     <span className="h-2 text-xs leading-none" aria-hidden="true">
                       {count > 0 ? "•" : ""}
                     </span>
-                  </span>
+                  </ButtonContent>
                 </Button>
               </div>
             );

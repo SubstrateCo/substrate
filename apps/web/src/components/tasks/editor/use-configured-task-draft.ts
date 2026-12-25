@@ -2,9 +2,9 @@ import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/config
 
 import { useState } from "react";
 
-import { isScalarTaskField } from "../configured/field-order";
 import { missingTaskFields, variantDefaults, variantLifecycle } from "../configured/task-runtime";
 import type { TaskDraft } from "../types";
+import { isScalarTaskField } from "@/components/objects/field-types";
 
 export function useConfiguredTaskDraft(
   configuration: ProjectTaskConfiguration | undefined,

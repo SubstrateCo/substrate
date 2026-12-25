@@ -26,7 +26,6 @@ import {
 } from "@/components/ui/dialog";
 import { FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-/* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";
 import { TextLink } from "@/components/ui/text-link";
 import {
@@ -62,6 +61,7 @@ function PickerCard(props: {
 }) {
   return (
     <li className="grid min-w-0 grid-cols-1">
+      {/* oxlint-disable-next-line deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */}
       <Pressable focusShape="card" disabled={props.disabled} onClick={props.onClick}>
         <span
           className={cn(

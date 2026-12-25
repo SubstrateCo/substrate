@@ -7,6 +7,7 @@ import { useState, type KeyboardEvent } from "react";
 
 import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { ButtonContent } from "@/components/feedback/actions/button-content";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import {
   availabilityChange,
@@ -126,21 +127,19 @@ export function UserMenu({
         <div data-user-menu-navigation="" className="flex flex-col [&_svg]:text-muted-foreground">
           <Button variant="ghost" asChild>
             <Link to="/settings/user" onClick={close}>
-              {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
-              <span className="flex w-full min-w-0 items-center gap-[inherit]">
+              <ButtonContent>
                 <Settings aria-hidden="true" />
                 User settings
-              </span>
+              </ButtonContent>
             </Link>
           </Button>
           {showOrganizationSettings && (
             <Button variant="ghost" asChild>
               <Link to="/settings/organization" onClick={close}>
-                {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
-                <span className="flex w-full min-w-0 items-center gap-[inherit]">
+                <ButtonContent>
                   <Building2 aria-hidden="true" />
                   Organization settings
-                </span>
+                </ButtonContent>
               </Link>
             </Button>
           )}
@@ -152,11 +151,10 @@ export function UserMenu({
                 void promptInstall();
               }}
             >
-              {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
-              <span className="flex w-full min-w-0 items-center gap-[inherit]">
+              <ButtonContent>
                 <Download aria-hidden="true" />
                 Install app
-              </span>
+              </ButtonContent>
             </Button>
           )}
         </div>

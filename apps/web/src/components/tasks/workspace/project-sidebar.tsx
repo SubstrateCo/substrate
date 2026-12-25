@@ -9,6 +9,7 @@ import { useProjectRestore } from "../archive/archive-actions";
 import { projectName } from "../display-names";
 import { ProjectIcon } from "../projects/project-icon";
 import type { Project } from "../types";
+import { ButtonContent } from "@/components/feedback/actions/button-content";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
@@ -302,12 +303,11 @@ function ProjectNavItem({
           aria-current={selected ? "page" : undefined}
           onClick={onClick}
         >
-          {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Inherit the Button size's row and column gaps while the native row owns start alignment. */}
-          <span className="flex w-full min-w-0 items-center gap-[inherit]">
+          <ButtonContent>
             <ProjectIcon image={project.image} />
             <span className="min-w-0 flex-1 truncate">{projectName(project)}</span>
             <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground md:hidden" />
-          </span>
+          </ButtonContent>
         </IntentLink>
       </Button>
     </div>

@@ -1,8 +1,9 @@
 import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
-import { isScalarTaskField, orderedTaskFields } from "../configured/field-order";
+import { orderedTaskFields } from "../configured/field-order";
 import type { useConfiguredTaskDraft } from "./use-configured-task-draft";
 import { SelectField } from "@/components/forms/select-field";
+import { isScalarTaskField } from "@/components/objects/field-types";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";

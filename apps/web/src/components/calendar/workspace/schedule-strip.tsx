@@ -1,6 +1,7 @@
 import { useRef } from "react";
 
 import type { CalendarGridProps } from "./calendar-week";
+import { ButtonContent } from "@/components/feedback/actions/button-content";
 import { Button } from "@/components/ui/button";
 import { eventsByDay } from "@/lib/calendar/events/days";
 import { formatDayLabel, formatWeekdayShort, isSameDay } from "@/lib/format/date";
@@ -50,15 +51,14 @@ export function ScheduleStrip({
               aria-pressed={selected}
               onClick={() => pick(day)}
             >
-              {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
-              <span className="flex min-w-0 flex-col items-center gap-[inherit]">
+              <ButtonContent orientation="column">
                 <span className="text-xs text-muted-foreground">{formatWeekdayShort(day)}</span>
                 <span className={cn(isSameDay(day, now) && "text-primary")}>{day.getDate()}</span>
                 <span
                   aria-hidden
                   className={cn("size-1 rounded-full", count > 0 && "bg-primary")}
                 />
-              </span>
+              </ButtonContent>
             </Button>
           </div>
         );

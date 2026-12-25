@@ -12,19 +12,25 @@ import { usePhone } from "@/hooks/media/use-media-query";
 import { cn } from "cn";
 import { AudioLines, FileText, Play } from "lucide-react";
 
+function useObjectUrl(file: File | null) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    const url = file ? URL.createObjectURL(file) : null;
+    // oxlint-disable-next-line react/set-state-in-effect -- Bind this browser resource after commit so abandoned renders cannot leak blob URLs; effect cleanup releases it.
+    setSrc(url);
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [file]);
+  return src;
+}
+
 export function AttachmentDraftMedia({ file, compact = false }: { file: File; compact?: boolean }) {
   const image = imagePreviewType(file.type, file.name);
   const media = fileMediaKind(file.type);
-  const [src, setSrc] = useState<string | null>(null);
+  const src = useObjectUrl((image || media) && media !== "audio" ? file : null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const phone = usePhone();
-  useEffect(() => {
-    if ((!image && !media) || media === "audio") return;
-    const url = URL.createObjectURL(file);
-    // oxlint-disable-next-line react/set-state-in-effect -- Bind this browser resource after commit so abandoned renders cannot leak blob URLs; effect cleanup releases it.
-    setSrc(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file, image, media]);
 
   const fallback = <FileText aria-hidden="true" className="text-muted-foreground" />;
   if (media === "audio")
@@ -98,12 +104,6 @@ export function AttachmentDraftMedia({ file, compact = false }: { file: File; co
 }
 
 export function AudioDraftPreview({ file }: { file: File }) {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    const url = URL.createObjectURL(file);
-    // oxlint-disable-next-line react/set-state-in-effect -- Release this preview's blob URL when its file changes or the draft is removed.
-    setSrc(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+  const src = useObjectUrl(file);
   return src ? <MediaPlayer src={src} filename={file.name} contentType={file.type} /> : null;
 }

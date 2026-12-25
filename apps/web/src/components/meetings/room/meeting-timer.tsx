@@ -1,5 +1,6 @@
 import { meetingExtraMinutes, type MeetingExtraMinutes } from "@substrate/contracts/meetings";
 
+import { ButtonContent } from "@/components/feedback/actions/button-content";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -67,11 +68,10 @@ export function MeetingTimer({
                     title={tooltipText}
                     disabled={pending || remaining === 0}
                   >
-                    {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
-                    <span className="flex w-full min-w-0 items-center justify-between gap-[inherit]">
+                    <ButtonContent className="justify-between">
                       {countdown}
                       <ChevronDown aria-hidden="true" />
-                    </span>
+                    </ButtonContent>
                   </Button>
                 </DropdownMenuTrigger>
               </TooltipTrigger>

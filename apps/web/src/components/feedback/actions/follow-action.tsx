@@ -1,3 +1,4 @@
+import { ButtonContent } from "@/components/feedback/actions/button-content";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Bell, BellOff } from "lucide-react";
 
@@ -28,11 +29,10 @@ export function FollowAction({
       onClick={() => onToggle(!following)}
     >
       {labelled ? (
-        // oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap.
-        <span className="flex w-full min-w-0 items-center gap-[inherit]">
+        <ButtonContent>
           {icon}
           {label}
-        </span>
+        </ButtonContent>
       ) : (
         icon
       )}

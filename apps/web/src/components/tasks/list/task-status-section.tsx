@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import { TaskGroupHeaderLayout } from "./task-list-layout";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Heading } from "@/components/ui/heading";
-/* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import { ChevronRight, Plus } from "lucide-react";
@@ -39,6 +38,7 @@ export function TaskStatusSection({
           <Heading level={2} variant="inherit">
             <span className="grid w-fit max-w-full min-w-0 grid-cols-1">
               <Pressable
+                // oxlint-disable-next-line deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy.
                 focusShape="control"
                 aria-expanded={open}
                 aria-controls={id}

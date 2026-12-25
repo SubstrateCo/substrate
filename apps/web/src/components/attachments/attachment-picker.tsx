@@ -6,6 +6,7 @@ import {
   AttachmentDraftMedia,
   AudioDraftPreview,
 } from "@/components/attachments/attachment-draft-media";
+import { ButtonContent } from "@/components/feedback/actions/button-content";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Button } from "@/components/ui/button";
@@ -104,11 +105,10 @@ export function AttachFilesButton({
                       setOpen(false);
                     }}
                   >
-                    {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
-                    <span className="flex w-full min-w-0 items-center gap-[inherit]">
+                    <ButtonContent>
                       <Icon />
                       {label}
-                    </span>
+                    </ButtonContent>
                   </Button>
                 ))}
               </div>

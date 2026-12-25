@@ -8,6 +8,7 @@ import { conversationPresenceActor } from "../sidebar/sidebar-groups";
 import { AgentWorkHeader } from "@/components/agent-work/conversation/header-activity";
 import { MobileActivityTarget } from "@/components/agent-work/mobile-activity-target";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { ButtonContent } from "@/components/feedback/actions/button-content";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
@@ -215,10 +216,9 @@ function MemberRows({
       {onInvite && (
         <div className="grid grid-cols-1 border-t p-1">
           <Button variant="ghost" onClick={() => onInvite()}>
-            {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
-            <span className="flex w-full min-w-0 items-center gap-[inherit]">
+            <ButtonContent>
               <UserPlus aria-hidden="true" /> Invite people and agents
-            </span>
+            </ButtonContent>
           </Button>
         </div>
       )}
