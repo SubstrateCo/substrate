@@ -17,6 +17,7 @@ import { agentRoutines } from "../../../agent-work/routines/routines.schema";
 import { agentSubscriptions } from "../../../agent-work/subscriptions/subscriptions.schema";
 import { messageEntityReferences } from "../../../context/schema";
 import { requireMutableMeetingMessages } from "../../../meetings/messages";
+import { notifications } from "../../../notifications/schema";
 import { guardConversationWrite, loadConversation, requireMessage } from "../../access";
 import { hintDiscussionChange, requireDiscussionPost } from "../../discussions";
 import { messagingMessages } from "../../schema";
@@ -27,7 +28,7 @@ import {
   planConversationTransfer,
   prepareConversationTransfer,
 } from "./thread-transfers";
-import { and, asc, eq, inArray, isNull, notInArray, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 
 export interface MessageMove {
   messageIds: string[];
@@ -307,6 +308,7 @@ export async function moveMessages(
     if (!root) throw new ConflictError(changed);
   }
   const currentThreads = new Map([...rows, ...children].map((row) => [row.id, row.threadId]));
+  const initialThreads = new Map(currentThreads);
   // Reply-to links must not pull messages across conversations through ON UPDATE CASCADE.
   // Clear links crossing the selection, and clear reply-only links on promoted messages.
   if (
@@ -396,6 +398,18 @@ export async function moveMessages(
       throw new ConflictError(changed);
     throw error;
   }
+  const rethreadedIds = allIds.filter((id) => initialThreads.get(id) !== currentThreads.get(id));
+  if (rethreadedIds.length)
+    await db.execute(sql`
+      UPDATE ${notifications}
+      SET group_key = 'thread:' || coalesce(${messagingMessages.threadId}, ${messagingMessages.id})::text
+      FROM ${messagingMessages}
+      WHERE ${notifications.messageId} = ${messagingMessages.id}
+        AND ${notifications.messageId} IS NOT NULL
+        AND ${notifications.messageId} = ANY(${sql.param(rethreadedIds)}::uuid[])
+        AND ${notifications.entityId} IS NULL
+        AND ${notifications.kind} <> 'reaction'
+    `);
   if (anchored.length)
     await db
       .update(agentRequests)

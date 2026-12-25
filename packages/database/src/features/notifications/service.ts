@@ -16,7 +16,6 @@ import { effectsFor } from "../../core/effects";
 import { displayTitle } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
-import { canonicalUuid } from "../../core/ids";
 import { disabledEntityTypesQuery } from "../../core/permissions/app-visibility";
 import { entityGrants } from "../../core/permissions/schema";
 import {
@@ -236,35 +235,22 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
         .leftJoin(
           entityActivity,
           and(
-            inArray(notifications.kind, [
-              "assignment",
-              "update",
-              "access_granted",
-              "access_changed",
-              "access_removed",
-            ]),
             eq(entityActivity.organizationId, notifications.organizationId),
-            eq(entityActivity.entityId, notifications.entityId),
-            eq(entityActivity.id, canonicalUuid(notifications.eventKey)),
+            eq(entityActivity.id, notifications.activityId),
           ),
         )
         .leftJoin(
           accessRequests,
           and(
-            inArray(notifications.kind, ["access_requested", "access_denied", "access_granted"]),
             eq(accessRequests.organizationId, notifications.organizationId),
-            eq(accessRequests.resourceEntityId, notifications.entityId),
-            eq(
-              accessRequests.id,
-              canonicalUuid(sql`regexp_replace(${notifications.eventKey}, ':decision$', '')`),
-            ),
+            eq(accessRequests.id, notifications.accessRequestId),
           ),
         )
         .leftJoin(
           actor,
           eq(
             actor.entityId,
-            sql`coalesce(${notifications.reactionActorEntityId},
+            sql`coalesce(${notifications.actorEntityId}, ${notifications.reactionActorEntityId},
               ${messagingMessages.authorActorEntityId}, ${entityActivity.actorEntityId},
               CASE WHEN ${notifications.kind} = 'access_requested'
                 THEN ${accessRequests.requesterActorEntityId} ELSE ${accessRequests.decidedByActorEntityId} END)`,

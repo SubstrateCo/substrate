@@ -35,6 +35,7 @@ async function setup() {
     kind: "assignment",
     entityId: task!.entityId,
     eventKey: "earlier",
+    groupKey: `entity:${task!.entityId}`,
   });
   const update = (input: Parameters<ReturnType<typeof taskRepository>["update"]>[1]) =>
     commit(f.db, (tx) =>

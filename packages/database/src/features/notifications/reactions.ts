@@ -14,6 +14,10 @@ export async function notifyReaction(
   emoji: string,
 ) {
   if (message.authorActorEntityId === ctx.scope.actorEntityId) return;
+  const reactionActor = {
+    organizationId: ctx.scope.organizationId,
+    entityId: ctx.scope.actorEntityId,
+  };
   await notify(
     ctx,
     [{ kind: "reaction", recipients: [{ actorEntityId: message.authorActorEntityId }] }],
@@ -26,10 +30,8 @@ export async function notifyReaction(
     },
     {
       reactionEmoji: emoji,
-      reactionActor: {
-        organizationId: ctx.scope.organizationId,
-        entityId: ctx.scope.actorEntityId,
-      },
+      reactionActor,
+      actor: reactionActor,
     },
   );
 }

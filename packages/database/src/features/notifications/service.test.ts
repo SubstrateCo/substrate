@@ -121,6 +121,10 @@ test("joined notification projections show agent avatars to every recipient", as
       entityId: task.entityId,
       kind: "assignment" as const,
       eventKey: event!.id,
+      groupKey: `entity:${task.entityId}`,
+      activityId: event!.id,
+      actorOrganizationId: f.orgA,
+      actorEntityId: agent.actorId,
     })),
   );
   const shown = { actorName: "Research", actorImage: null, actorAvatar: avatar };
@@ -247,13 +251,17 @@ test("marking a single group read keeps unrelated alerts out of the shared eligi
   const other = await alice.tasks.create({ projectEntityId: project.entityId, title: "Other" });
   await f.db.delete(notifications);
   await f.db.insert(notifications).values(
-    Array.from({ length: 101 }, (_, i) => ({
-      organizationId: f.orgA,
-      recipientActorEntityId: f.alice,
-      entityId: i ? other.entityId : task.entityId,
-      kind: "assignment" as const,
-      eventKey: `notice-${i}`,
-    })),
+    Array.from({ length: 101 }, (_, i) => {
+      const entityId = i ? other.entityId : task.entityId;
+      return {
+        organizationId: f.orgA,
+        recipientActorEntityId: f.alice,
+        entityId,
+        kind: "assignment" as const,
+        eventKey: `notice-${i}`,
+        groupKey: `entity:${entityId}`,
+      };
+    }),
   );
   const group = (await feed("alice").groups({ filter: "all", limit: 2 })).items.find(
     (item) => item.entityId === task.entityId,
@@ -298,6 +306,7 @@ test("work groups use entity identity, page tied timestamps after a deleted anch
       entityId: task.entityId,
       kind: "assignment" as const,
       eventKey: `group-task-${index}`,
+      groupKey: `entity:${task.entityId}`,
       createdAt: new Date("2026-11-10T10:00:00Z"),
       readAt: index === 0 ? new Date() : null,
     })),
@@ -350,6 +359,7 @@ test("the unread indicator ignores readable targets that the feed cannot show", 
     entityId: f.alice,
     kind: "mention",
     eventKey: "actor-mention",
+    groupKey: `entity:${f.alice}`,
   });
   const service = feed("alice");
   expect(await service.list()).toEqual([]);
@@ -367,6 +377,7 @@ test("the unread indicator includes readable records outside tasks when the feed
     entityId: contact.entityId,
     kind: "mention",
     eventKey: "contact-mention",
+    groupKey: `entity:${contact.entityId}`,
   });
   const service = feed("alice");
   expect(await service.list()).toMatchObject([
@@ -399,6 +410,7 @@ for (const lost of ["grant", "app", "task", "container"] as const)
         entityId,
         kind: "mention" as const,
         eventKey: `visibility-${entityId}`,
+        groupKey: `entity:${entityId}`,
       })),
     );
     const service = feed("bob");
@@ -519,15 +531,19 @@ test("notification pages scan past inaccessible targets and filter unread before
     .set({ deletedAt: new Date() })
     .where(eq(entities.entityId, hidden.entityId));
   await f.db.insert(notifications).values(
-    Array.from({ length: 125 }, (_, index) => ({
-      organizationId: f.orgA,
-      recipientActorEntityId: f.bob,
-      kind: "assignment" as const,
-      entityId: index < 100 ? hidden.entityId : visible.entityId,
-      eventKey: `page-${index}`,
-      createdAt: new Date(1800000000000 - index * 1000),
-      readAt: index === 100 ? new Date() : null,
-    })),
+    Array.from({ length: 125 }, (_, index) => {
+      const entityId = index < 100 ? hidden.entityId : visible.entityId;
+      return {
+        organizationId: f.orgA,
+        recipientActorEntityId: f.bob,
+        kind: "assignment" as const,
+        entityId,
+        eventKey: `page-${index}`,
+        groupKey: `entity:${entityId}`,
+        createdAt: new Date(1800000000000 - index * 1000),
+        readAt: index === 100 ? new Date() : null,
+      };
+    }),
   );
   const service = feed("bob");
   const first = await service.list(undefined, { limit: 21, unread: true });
@@ -557,6 +573,7 @@ test("feed queries stay bounded as targets grow without changing page order", as
         kind: "assignment" as const,
         entityId,
         eventKey: `work-${index}`,
+        groupKey: `entity:${entityId}`,
         createdAt: new Date(1800000000000 - index * 1000),
       })),
       ...messageIds.map((messageId, index) => ({
@@ -565,6 +582,7 @@ test("feed queries stay bounded as targets grow without changing page order", as
         kind: "mention" as const,
         messageId,
         eventKey: `message-${index}`,
+        groupKey: `thread:${messageId}`,
         createdAt: new Date(1800000000500 - index * 1000),
       })),
     ]);
@@ -680,16 +698,20 @@ test("feed fills readable pages and keeps tied timestamp ID order across hidden 
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Visible" });
   const timestamp = new Date("2026-01-01T00:00:00Z");
   await f.db.insert(notifications).values(
-    Array.from({ length: 101 }, (_, index) => ({
-      id: `00000000-0000-4000-8000-${index.toString().padStart(12, "0")}`,
-      organizationId: f.orgA,
-      recipientActorEntityId: f.bob,
-      kind: "assignment" as const,
-      entityId:
-        index === 0 || index === 100 || index === 99 ? task.entityId : hiddenProject.entityId,
-      eventKey: `page-${index}`,
-      createdAt: timestamp,
-    })),
+    Array.from({ length: 101 }, (_, index) => {
+      const entityId =
+        index === 0 || index === 100 || index === 99 ? task.entityId : hiddenProject.entityId;
+      return {
+        id: `00000000-0000-4000-8000-${index.toString().padStart(12, "0")}`,
+        organizationId: f.orgA,
+        recipientActorEntityId: f.bob,
+        kind: "assignment" as const,
+        entityId,
+        eventKey: `page-${index}`,
+        groupKey: `entity:${entityId}`,
+        createdAt: timestamp,
+      };
+    }),
   );
   const page = await feed("bob").list();
   expect(page.map((row) => row.id)).toEqual([
@@ -959,6 +981,7 @@ test("mark all read covers more than one page, preserves read timestamps, and is
       kind: "assignment" as const,
       entityId: task.entityId,
       eventKey: `bulk-${index}`,
+      groupKey: `entity:${task.entityId}`,
       readAt: index === 0 ? readAt : null,
     })),
     {
@@ -967,6 +990,7 @@ test("mark all read covers more than one page, preserves read timestamps, and is
       kind: "assignment",
       entityId: task.entityId,
       eventKey: "alice-unread",
+      groupKey: `entity:${task.entityId}`,
     },
     {
       organizationId: f.orgB,
@@ -974,6 +998,7 @@ test("mark all read covers more than one page, preserves read timestamps, and is
       kind: "assignment",
       entityId: outsideTask.entityId,
       eventKey: "outside-unread",
+      groupKey: `entity:${outsideTask.entityId}`,
     },
   ]);
   await feed("bob").markAllRead();
@@ -1007,6 +1032,7 @@ test("marking a record read reads only the caller's notifications for that recor
     kind: "assignment" as const,
     entityId,
     eventKey: key,
+    groupKey: `entity:${entityId}`,
   });
   await f.db
     .insert(notifications)

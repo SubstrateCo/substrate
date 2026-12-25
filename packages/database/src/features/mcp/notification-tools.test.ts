@@ -60,6 +60,7 @@ test("the agent never sees the notifications sent to its own actor as its owner'
     kind: "message",
     eventKey: crypto.randomUUID(),
     messageId: sent.id,
+    groupKey: `thread:${sent.id}`,
   });
   expect((await list({ unreadOnly: false })).items).toEqual([]);
 });
@@ -75,6 +76,7 @@ test("record updates, which the tool does not name, stay out of the owner's noti
     kind: "update",
     eventKey: crypto.randomUUID(),
     entityId: task.entityId,
+    groupKey: `entity:${task.entityId}`,
   });
   expect((await list({ unreadOnly: false })).items).toEqual([]);
 });

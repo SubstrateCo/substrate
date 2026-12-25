@@ -19,8 +19,9 @@ test("the deleted-record prune reads the deleted records, not every record", asy
       FROM (SELECT gen_random_uuid() id, n FROM generate_series(1, 4_000) n) s
       RETURNING entity_id)
     INSERT INTO notifications (organization_id, recipient_actor_entity_id, kind, event_key,
-      entity_id)
-    SELECT ${f.orgA}, ${f.alice}::uuid, 'record', 'k:' || entity_id, entity_id FROM made`);
+      entity_id, group_key)
+    SELECT ${f.orgA}, ${f.alice}::uuid, 'record', 'k:' || entity_id, entity_id,
+      'entity:' || entity_id::text FROM made`);
   for (const table of ["entities", "notifications"])
     await f.db.execute(sql`ANALYZE ${sql.identifier(table)}`);
 

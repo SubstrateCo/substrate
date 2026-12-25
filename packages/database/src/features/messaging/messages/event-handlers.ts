@@ -124,6 +124,12 @@ async function handleMessageChange(event: MessageEvents["message.updated" | "mes
           conversationOrganizationId: conversation.organizationId,
           eventKey: `${after.id}:mention`,
         },
+        {
+          actor: {
+            organizationId: after.authorOrganizationId,
+            entityId: after.authorActorEntityId,
+          },
+        },
       );
     trackMessages(context, "message_edited", changed, conversation, {
       referencedAgentIds: effects.referencedAgentIds,

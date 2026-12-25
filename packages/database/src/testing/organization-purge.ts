@@ -633,6 +633,9 @@ export async function organizationPurgeFixture(f: Fixture) {
       reactionActorOrganizationId: f.orgA,
       reactionActorEntityId: f.alice,
       reactionEmoji: "👍",
+      groupKey: `reaction:${keptInB.id}:👍`,
+      actorOrganizationId: f.orgA,
+      actorEntityId: f.alice,
     },
     {
       organizationId: f.orgA,
@@ -643,6 +646,9 @@ export async function organizationPurgeFixture(f: Fixture) {
       reactionActorOrganizationId: f.orgB,
       reactionActorEntityId: f.outsider,
       reactionEmoji: "👍",
+      groupKey: `reaction:${rootInA.id}:👍`,
+      actorOrganizationId: f.orgB,
+      actorEntityId: f.outsider,
     },
   ]);
   await db

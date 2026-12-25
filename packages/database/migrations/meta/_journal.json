@@ -771,6 +771,13 @@
       "when": 1798145521019,
       "tag": "0108_workspace_lookup_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1798232339674,
+      "tag": "0110_query_storage_optimizations",
+      "breakpoints": true
     }
   ]
 }

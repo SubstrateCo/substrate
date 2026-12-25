@@ -66,6 +66,7 @@ test("disabling Tasks hides direct IDs, discussion messages, search, backlinks, 
     entityId: task.entityId,
     kind: "assignment",
     eventKey: "app-test",
+    groupKey: `entity:${task.entityId}`,
   });
   expect((await session.context.messagePage([reference.id]))[0]!.links).toMatchObject([
     { title: task.title },

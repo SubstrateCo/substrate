@@ -5,7 +5,6 @@ import {
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { effectsFor } from "../../core/effects";
-import { canonicalUuid, isUuid } from "../../core/ids";
 import { disabledEntityTypesQuery } from "../../core/permissions/app-visibility";
 import {
   viewerAccessQuery,
@@ -14,7 +13,6 @@ import {
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError } from "../../errors";
-import { entityActivity } from "../activity/schema";
 import { precomputedConversationVisible } from "../messaging/access";
 import { advanceReadPosition } from "../messaging/read-state/read-position";
 import {
@@ -47,27 +45,7 @@ function directNotification(kindColumn: SQLWrapper = notifications.kind) {
 }
 
 function groupKeyCondition(groupKey?: string) {
-  if (!groupKey) return undefined;
-  if (groupKey.startsWith("entity:")) {
-    const id = groupKey.slice("entity:".length);
-    return isUuid(id) ? sql`${notifications.entityId} = ${id}::uuid` : sql`false`;
-  }
-  if (groupKey.startsWith("thread:")) {
-    const id = groupKey.slice("thread:".length);
-    return isUuid(id)
-      ? sql`${notifications.entityId} IS NULL AND ${notifications.kind} <> 'reaction'
-          AND (${messagingMessages.id} = ${id}::uuid OR ${messagingMessages.threadId} = ${id}::uuid)`
-      : sql`false`;
-  }
-  if (groupKey.startsWith("reaction:")) {
-    const id = groupKey.slice("reaction:".length, "reaction:".length + 36);
-    const emoji = groupKey.slice("reaction:".length + 37);
-    return isUuid(id)
-      ? sql`${notifications.kind} = 'reaction' AND ${notifications.messageId} = ${id}::uuid
-          AND ${notifications.reactionEmoji} = ${emoji}`
-      : sql`false`;
-  }
-  return sql`false`;
+  return groupKey ? sql`${notifications.groupKey} = ${groupKey}` : undefined;
 }
 
 function notificationAccessCtes(ctx: RepositoryContext, scope: SessionIdentity) {
@@ -122,14 +100,12 @@ function eligible(
   return sql`
     SELECT ${notifications.id} AS id, ${notifications.createdAt} AS created_at,
       ${notifications.readAt} AS read_at, ${notifications.kind} AS kind,
-      ${notifications.eventKey} AS event_key, ${notifications.entityId} AS entity_id,
-      coalesce(${notifications.reactionActorEntityId}, ${messagingMessages.authorActorEntityId}) AS message_actor,
-      CASE WHEN ${notifications.entityId} IS NOT NULL
-        THEN 'entity:' || ${notifications.entityId}::text
-        WHEN ${notifications.kind} = 'reaction' THEN 'reaction:' || ${notifications.messageId}::text
-          || ':' || ${notifications.reactionEmoji}
-        ELSE 'thread:' || coalesce(${messagingMessages.threadId}, ${messagingMessages.id})::text
-      END AS group_key
+      ${notifications.groupKey} AS group_key,
+      coalesce(
+        ${notifications.actorEntityId},
+        ${notifications.reactionActorEntityId},
+        ${messagingMessages.authorActorEntityId}
+      ) AS actor_id
     FROM viewer_access va
     ${candidateIdsRef ? sql`JOIN ${candidateIdsRef} cid ON true` : sql``}
     JOIN ${notifications} ON ${
@@ -156,65 +132,21 @@ function eligible(
 }
 
 /**
- * Expands a small seed CTE (`entity_id`, `kind`, `message_id`, `reaction_emoji`,
- * `conversation_id`, `thread_root_id`) into all notification IDs belonging to those groups, using
- * targeted indexes instead of scanning full notification history.
+ * Expands a small seed CTE (`group_key`) into all notification IDs belonging to those groups,
+ * using `notification_recipient_group_idx` instead of scanning full notification history.
  */
 function groupCandidatesCtes(ctx: RepositoryContext, scope: SessionIdentity, seedsRef: SQLWrapper) {
   return sql`
-    seed_entities AS MATERIALIZED (
-      SELECT DISTINCT entity_id
+    seed_groups AS MATERIALIZED (
+      SELECT DISTINCT group_key
       FROM ${seedsRef}
-      WHERE entity_id IS NOT NULL
-    ),
-    seed_reactions AS MATERIALIZED (
-      SELECT DISTINCT message_id, reaction_emoji
-      FROM ${seedsRef}
-      WHERE entity_id IS NULL AND kind = 'reaction' AND message_id IS NOT NULL
-    ),
-    seed_threads AS MATERIALIZED (
-      SELECT DISTINCT conversation_id, thread_root_id
-      FROM ${seedsRef}
-      WHERE entity_id IS NULL AND kind <> 'reaction'
-        AND conversation_id IS NOT NULL AND thread_root_id IS NOT NULL
     ),
     candidate_ids AS MATERIALIZED (
       SELECT ${notifications.id} AS id
-      FROM seed_entities se
+      FROM seed_groups sg
       JOIN ${notifications} ON ${notifications.organizationId} = ${scope.organizationId}
-        AND ${notifications.entityId} = se.entity_id
-        AND ${notifications.entityId} IS NOT NULL
         AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
-      UNION
-      SELECT ${notifications.id} AS id
-      FROM seed_reactions sr
-      JOIN ${notifications} ON ${notifications.messageId} = sr.message_id
-        AND ${notifications.messageId} IS NOT NULL
-        AND ${notifications.reactionEmoji} = sr.reaction_emoji
-        AND ${notifications.organizationId} = ${scope.organizationId}
-        AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
-        AND ${notifications.kind} = 'reaction'
-      UNION
-      SELECT ${notifications.id} AS id
-      FROM seed_threads st
-      JOIN ${messagingMessages} tm ON tm.id = st.thread_root_id
-      JOIN ${notifications} ON ${notifications.messageId} = tm.id
-        AND ${notifications.messageId} IS NOT NULL
-        AND ${notifications.organizationId} = ${scope.organizationId}
-        AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
-        AND ${notifications.entityId} IS NULL
-        AND ${notifications.kind} <> 'reaction'
-      UNION
-      SELECT ${notifications.id} AS id
-      FROM seed_threads st
-      JOIN ${messagingMessages} tm ON tm.conversation_id = st.conversation_id
-        AND tm.thread_id = st.thread_root_id
-      JOIN ${notifications} ON ${notifications.messageId} = tm.id
-        AND ${notifications.messageId} IS NOT NULL
-        AND ${notifications.organizationId} = ${scope.organizationId}
-        AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
-        AND ${notifications.entityId} IS NULL
-        AND ${notifications.kind} <> 'reaction'
+        AND ${notifications.groupKey} = sg.group_key
     )
   `;
 }
@@ -230,26 +162,33 @@ function unreadGroupCandidatesCtes(
 ) {
   return sql`
     unread_seeds AS (
-      SELECT ${notifications.entityId} AS entity_id,
-        ${notifications.kind} AS kind,
-        ${notifications.messageId} AS message_id,
-        ${notifications.reactionEmoji} AS reaction_emoji,
-        ${messagingMessages.conversationId} AS conversation_id,
-        coalesce(${messagingMessages.threadId}, ${messagingMessages.id}) AS thread_root_id
-      FROM viewer_access va
-      JOIN ${notifications} ON ${notifications.organizationId} = ${scope.organizationId}
-        AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
-        AND ${notifications.readAt} IS NULL
-      LEFT JOIN ${messagingMessages}
-        ON ${notifications.entityId} IS NULL AND ${messagingMessages.id} = ${notifications.messageId}
-      LEFT JOIN ${messagingConversations}
-        ON ${messagingConversations.id} = ${messagingMessages.conversationId}
-      LEFT JOIN ${messagingParticipants} own_p
-        ON own_p.conversation_id = ${messagingConversations.id}
-        AND own_p.actor_entity_id = va.permission_actor_id
-        AND own_p.left_at IS NULL
-      WHERE ${matchingKinds(kinds, notifications.kind)}
-        ${direct ? sql`AND ${directNotification()}` : sql``}
+      SELECT ${notifications.groupKey} AS group_key
+      ${
+        direct
+          ? sql`
+            FROM viewer_access va
+            JOIN ${notifications} ON ${notifications.organizationId} = ${scope.organizationId}
+              AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
+              AND ${notifications.readAt} IS NULL
+            LEFT JOIN ${messagingMessages}
+              ON ${notifications.entityId} IS NULL AND ${messagingMessages.id} = ${notifications.messageId}
+            LEFT JOIN ${messagingConversations}
+              ON ${messagingConversations.id} = ${messagingMessages.conversationId}
+            LEFT JOIN ${messagingParticipants} own_p
+              ON own_p.conversation_id = ${messagingConversations.id}
+              AND own_p.actor_entity_id = va.permission_actor_id
+              AND own_p.left_at IS NULL
+            WHERE ${matchingKinds(kinds, notifications.kind)}
+              AND ${directNotification()}
+          `
+          : sql`
+            FROM ${notifications}
+            WHERE ${notifications.organizationId} = ${scope.organizationId}
+              AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
+              AND ${notifications.readAt} IS NULL
+              AND ${matchingKinds(kinds, notifications.kind)}
+          `
+      }
     ),
     ${groupCandidatesCtes(ctx, scope, sql`unread_seeds`)}
   `;
@@ -276,7 +215,7 @@ function recentAllGroupCandidatesCtes(
     recent_raw AS (
       SELECT ${notifications.id} AS id, ${notifications.createdAt} AS created_at,
         ${notifications.kind} AS kind, ${notifications.entityId} AS entity_id,
-        ${notifications.messageId} AS message_id, ${notifications.reactionEmoji} AS reaction_emoji
+        ${notifications.messageId} AS message_id, ${notifications.groupKey} AS group_key
       FROM ${notifications}
       WHERE ${notifications.organizationId} = ${scope.organizationId}
         AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
@@ -285,14 +224,7 @@ function recentAllGroupCandidatesCtes(
       LIMIT ${windowLimit}
     ),
     recent_eligible AS (
-      SELECT r.id, r.created_at, r.kind, r.entity_id, r.message_id, r.reaction_emoji,
-        ${messagingMessages.conversationId} AS conversation_id,
-        coalesce(${messagingMessages.threadId}, ${messagingMessages.id}) AS thread_root_id,
-        CASE WHEN r.entity_id IS NOT NULL
-          THEN 'entity:' || r.entity_id::text
-          WHEN r.kind = 'reaction' THEN 'reaction:' || r.message_id::text || ':' || r.reaction_emoji
-          ELSE 'thread:' || coalesce(${messagingMessages.threadId}, ${messagingMessages.id})::text
-        END AS group_key
+      SELECT r.id, r.created_at, r.group_key
       FROM viewer_access va
       JOIN recent_raw r ON true
       LEFT JOIN ${messagingMessages}
@@ -312,13 +244,12 @@ function recentAllGroupCandidatesCtes(
       ${direct ? sql`AND ${directNotification(sql`r.kind`)}` : sql``}
     ),
     recent_top_groups AS (
-      SELECT DISTINCT ON (group_key) entity_id, kind, message_id, reaction_emoji,
-        conversation_id, thread_root_id, created_at, id
+      SELECT DISTINCT ON (group_key) group_key, created_at, id
       FROM recent_eligible
       ORDER BY group_key, created_at DESC, id DESC
     ),
     recent_seeds AS (
-      SELECT entity_id, kind, message_id, reaction_emoji, conversation_id, thread_root_id
+      SELECT group_key
       FROM recent_top_groups
       ORDER BY created_at DESC, id DESC
       LIMIT ${limit + 1}
@@ -377,14 +308,8 @@ export function createNotificationGroups(
       const groupedBody = (candidateIdsRef?: SQLWrapper) => sql`
         eligible AS (${eligible(ctx, scope, { direct, candidateIdsRef })}),
         events AS (
-          SELECT eligible.*, coalesce(
-            message_actor, ${entityActivity.actorEntityId}
-          ) AS actor_id
-          FROM eligible LEFT JOIN ${entityActivity}
-            ON eligible.kind IN ('assignment', 'update', 'access_granted', 'access_changed', 'access_removed')
-            AND ${entityActivity.organizationId} = ${scope.organizationId}
-            AND ${entityActivity.entityId} = eligible.entity_id
-            AND ${entityActivity.id} = ${canonicalUuid(sql`eligible.event_key`)}
+          SELECT *
+          FROM eligible
           WHERE ${matchingKinds(kinds)}
         ),
         totals AS (

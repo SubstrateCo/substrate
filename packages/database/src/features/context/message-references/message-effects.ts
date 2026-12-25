@@ -225,7 +225,13 @@ export async function applyMessageEffects(
       conversationOrganizationId,
       eventKey: message.id,
     },
-    { seenBy: options.seenBy },
+    {
+      seenBy: options.seenBy,
+      actor: {
+        organizationId: message.authorOrganizationId,
+        entityId: message.authorActorEntityId,
+      },
+    },
   );
   return { referenced, work, notified, referencedAgentIds };
 }

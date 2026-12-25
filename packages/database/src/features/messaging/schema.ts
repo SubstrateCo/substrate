@@ -147,6 +147,10 @@ export const messagingMessages = pgTable(
     authorActorEntityId: uuid("author_actor_entity_id").notNull(),
     authorOrganizationId: text("author_organization_id").notNull(),
     body: text("body").notNull(),
+    mentionedActorIds: uuid("mentioned_actor_ids")
+      .array()
+      .notNull()
+      .generatedAlwaysAs(sql`public.extract_person_mention_ids(body)`),
     requestId: uuid("request_id"),
     threadId: uuid("thread_id"),
     isRoot: boolean("is_root").generatedAlwaysAs(sql`thread_id IS NULL`),
@@ -209,6 +213,9 @@ export const messagingMessages = pgTable(
     check("messaging_thread_root_check", sql`${table.threadRoot}`),
     check("messaging_deleted_body_check", sql`${table.deletedAt} IS NULL OR ${table.body} = ''`),
     index("messaging_messages_search_idx").using("gin", searchDocument(table.body)),
+    index("messaging_message_mentioned_actors_idx")
+      .using("gin", table.mentionedActorIds)
+      .where(sql`cardinality(${table.mentionedActorIds}) > 0`),
     index("messaging_message_thread_idx").on(
       table.conversationId,
       table.threadId,

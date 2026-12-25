@@ -91,6 +91,13 @@ export async function notifyRecordUpdate(
     ctx,
     [{ kind: "update", recipients: people.map((actorEntityId) => ({ actorEntityId })) }],
     { entityId, eventKey: activityId },
+    {
+      activityId,
+      actor: {
+        organizationId: ctx.scope.organizationId,
+        entityId: ctx.scope.actorEntityId,
+      },
+    },
   );
 }
 
@@ -102,10 +109,16 @@ export async function notify(
     seenBy = [],
     reactionActor,
     reactionEmoji,
+    actor,
+    activityId,
+    accessRequestId,
   }: {
     seenBy?: string[];
     reactionActor?: { organizationId: string; entityId: string };
     reactionEmoji?: string;
+    actor?: { organizationId: string; entityId: string };
+    activityId?: string;
+    accessRequestId?: string;
   } = {},
 ) {
   const recipients = groups.flatMap((group) => group.recipients);
@@ -141,6 +154,19 @@ export async function notify(
     ? sql<Date | null>`NULL::timestamptz`
     : sql<Date | null>`CASE WHEN ${readAt} IS NULL
     AND (${kind}) NOT IN ('reaction', 'update', 'access_granted', 'access_changed', 'access_removed') THEN now() END`;
+  const resolvedActor =
+    actor ??
+    reactionActor ??
+    (ctx.scope.actorEntityId
+      ? { organizationId: ctx.scope.organizationId, entityId: ctx.scope.actorEntityId }
+      : undefined);
+  const groupKey =
+    "entityId" in target
+      ? sql<string>`${`entity:${target.entityId}`}::text`
+      : sql<string>`CASE WHEN (${kind}) = 'reaction'
+          THEN ${`reaction:${target.messageId}:${reactionEmoji ?? ""}`}::text
+          ELSE ${`thread:${target.threadId ?? target.messageId}`}::text
+        END`;
   const candidates = ctx.db
     .select({
       id: sql<string>`uuidv7()`.as("id"),
@@ -165,6 +191,15 @@ export async function notify(
         "reaction_actor_entity_id",
       ),
       reactionEmoji: sql<string | null>`${reactionEmoji ?? null}::text`.as("reaction_emoji"),
+      groupKey: groupKey.as("group_key"),
+      actorOrganizationId: sql<string | null>`${resolvedActor?.organizationId ?? null}::text`.as(
+        "actor_organization_id",
+      ),
+      actorEntityId: sql<string | null>`${resolvedActor?.entityId ?? null}::uuid`.as(
+        "actor_entity_id",
+      ),
+      activityId: sql<string | null>`${activityId ?? null}::uuid`.as("activity_id"),
+      accessRequestId: sql<string | null>`${accessRequestId ?? null}::uuid`.as("access_request_id"),
     })
     .from(actors)
     .innerJoin(user, and(eq(user.id, actors.userId), eq(user.emailVerified, true)))

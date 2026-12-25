@@ -1,12 +1,14 @@
+import { RepositoryContext } from "../../core/repository-context";
 import { setupDatabase } from "../../testing/database/database";
 import { explainAnalyze, rowsVisited } from "../../testing/plans";
 import { recordQueries } from "../../testing/queries";
 import { entityActivity } from "../activity/schema";
+import { moveMessages } from "../messaging/messages/editing/message-moves";
 import { messagingMessages } from "../messaging/schema";
 import { notifications } from "./schema";
 import { createFeedService } from "./service";
 import { expect, test } from "bun:test";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -38,6 +40,7 @@ test("one assignment group reads bounded activity rows even on a frequently edit
   let visited = 0;
   for (const [i, query] of recorded.queries.entries()) {
     if (!query.includes('"entity_activity"')) continue;
+    expect(query).not.toContain("DISTINCT ON (group_key)");
     const plan = await explainAnalyze(query, recorded.parameters[i]!);
     visited += rowsVisited(plan, (node) => node["Relation Name"] === "entity_activity");
   }
@@ -72,9 +75,11 @@ test("unread and first-page all group reads stay bounded as read history grows",
       SELECT id, created_at, row_number() OVER (ORDER BY created_at) AS rn FROM made
     )
     INSERT INTO notifications (
-      organization_id, recipient_actor_entity_id, kind, event_key, message_id, created_at, read_at
+      organization_id, recipient_actor_entity_id, kind, event_key, message_id, group_key,
+      actor_organization_id, actor_entity_id, created_at, read_at
     )
-    SELECT ${f.orgA}, ${f.bob}::uuid, 'message', 'msg:' || id::text, id, created_at,
+    SELECT ${f.orgA}, ${f.bob}::uuid, 'message', 'msg:' || id::text, id, 'thread:' || id::text,
+      ${f.orgA}, ${f.alice}::uuid, created_at,
       CASE WHEN rn <= ${totalHistory} THEN created_at + interval '500 milliseconds' END
     FROM numbered
   `);
@@ -174,6 +179,9 @@ test("first-page all group reads fall back cleanly when one busy thread fills th
       kind: "message",
       eventKey: `msg:${olderRoot!.id}`,
       messageId: olderRoot!.id,
+      groupKey: `thread:${olderRoot!.id}`,
+      actorOrganizationId: f.orgA,
+      actorEntityId: f.alice,
       createdAt: olderRoot!.createdAt,
     },
     {
@@ -182,6 +190,9 @@ test("first-page all group reads fall back cleanly when one busy thread fills th
       kind: "message",
       eventKey: `msg:${busyRoot!.id}`,
       messageId: busyRoot!.id,
+      groupKey: `thread:${busyRoot!.id}`,
+      actorOrganizationId: f.orgA,
+      actorEntityId: f.alice,
       createdAt: busyRoot!.createdAt,
     },
     ...replies.map((reply) => ({
@@ -190,6 +201,9 @@ test("first-page all group reads fall back cleanly when one busy thread fills th
       kind: "reply" as const,
       eventKey: `reply:${reply.id}`,
       messageId: reply.id,
+      groupKey: `thread:${busyRoot!.id}`,
+      actorOrganizationId: f.orgA,
+      actorEntityId: f.alice,
       createdAt: reply.createdAt,
     })),
   ]);
@@ -208,4 +222,56 @@ test("first-page all group reads fall back cleanly when one busy thread fills th
     count: 1,
     unreadCount: 1,
   });
+});
+
+test("moving messages updates thread notification group keys without changing reactions", async () => {
+  await f.verifyEmails();
+  const alice = f.messaging("alice");
+  const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  const target = await alice.sendMessage(dm.id, "Target thread");
+  const moved = await alice.sendMessage(dm.id, "Standalone message");
+  await f.messaging("bob").toggleReaction(moved.id, "👍");
+
+  const identity = { userId: "alice", organizationId: f.orgA };
+  await f.db.transaction((tx) =>
+    moveMessages(
+      new RepositoryContext(tx, {
+        organizationId: f.orgA,
+        actorEntityId: f.alice,
+        userId: "alice",
+      }),
+      identity,
+      { messageIds: [moved.id], to: "thread", threadId: target.id },
+    ),
+  );
+
+  const bobFeed = createFeedService(f.db, { userId: "bob", organizationId: f.orgA });
+  const grouped = await bobFeed.groups({ filter: "all", limit: 10 });
+  expect(grouped.items).toHaveLength(1);
+  expect(grouped.items[0]).toMatchObject({
+    groupKey: `thread:${target.id}`,
+    count: 2,
+    unreadCount: 2,
+  });
+  const [reactionNotice] = await f.db
+    .select({ groupKey: notifications.groupKey })
+    .from(notifications)
+    .where(eq(notifications.kind, "reaction"));
+  expect(reactionNotice?.groupKey).toBe(`reaction:${moved.id}:👍`);
+
+  await f.db.transaction((tx) =>
+    moveMessages(
+      new RepositoryContext(tx, {
+        organizationId: f.orgA,
+        actorEntityId: f.alice,
+        userId: "alice",
+      }),
+      identity,
+      { messageIds: [moved.id], to: "top_level" },
+    ),
+  );
+  const split = await bobFeed.groups({ filter: "all", limit: 10 });
+  expect(split.items.map((item) => item.groupKey).sort()).toEqual(
+    [`thread:${moved.id}`, `thread:${target.id}`].sort(),
+  );
 });

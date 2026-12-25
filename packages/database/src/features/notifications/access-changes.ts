@@ -49,6 +49,13 @@ export async function changeResourceAccess(
         },
       ],
       { entityId: access.entity.entityId, eventKey: event.id },
+      {
+        activityId: event.id,
+        actor: {
+          organizationId: ctx.scope.organizationId,
+          entityId: ctx.scope.actorEntityId,
+        },
+      },
     );
   }
   return change;

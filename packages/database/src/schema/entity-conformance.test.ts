@@ -53,6 +53,8 @@ const otherOrganizationColumns = {
     "The approved channel caller is bound to caller_organization_id.",
   "meeting_rings.target_actor_entity_id":
     "The approved channel recipient is bound to target_organization_id.",
+  "notifications.actor_entity_id":
+    "An actor in an explicitly shared conversation is bound to actor_organization_id.",
   "notifications.reaction_actor_entity_id":
     "A reactor in an explicitly shared conversation is bound to reaction_actor_organization_id.",
 } satisfies Record<string, string>;

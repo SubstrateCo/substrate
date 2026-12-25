@@ -35,6 +35,15 @@ export const agentWorkItems = pgTable(
     collaborationRootTurnId: uuid("collaboration_root_turn_id"),
     source: text("source").$type<InboxSource>().notNull(),
     sourceRef: jsonb("source_ref").$type<InboxSourceRef>().notNull(),
+    subscriptionId: uuid("subscription_id").generatedAlwaysAs(
+      sql`substring(source_ref->>'subscriptionId' from '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')::uuid`,
+    ),
+    subscriptionRevision: integer("subscription_revision").generatedAlwaysAs(
+      sql`CASE WHEN (source_ref->>'revision') ~ '^[0-9]+$' THEN (source_ref->>'revision')::integer END`,
+    ),
+    parentTurnId: uuid("parent_turn_id").generatedAlwaysAs(
+      sql`substring(coalesce(source_ref->>'setInTurnId', source_ref->>'turnId') from '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')::uuid`,
+    ),
     body: text("body"),
     lane: text("lane").$type<InboxLane>().notNull(),
     dedupeKey: text("dedupe_key").notNull(),
@@ -76,8 +85,8 @@ export const agentWorkItems = pgTable(
     uniqueIndex("agent_work_items_pending_thread_unique")
       .on(
         table.sessionId,
-        sql`(${table.sourceRef}->>'subscriptionId')`,
-        sql`(${table.sourceRef}->>'revision')`,
+        table.subscriptionId,
+        table.subscriptionRevision,
         sql`(${table.sourceRef}->'thread'->>'id')`,
         sql`coalesce(${table.goalTurnId}, ${table.sessionId})`,
         sql`coalesce(${table.collaborationRootTurnId}, ${table.sessionId})`,
@@ -112,6 +121,14 @@ export const agentWorkItems = pgTable(
       .on(table.userAgentId, table.source, table.createdAt)
       .where(sql`${table.source} IN ('self_wake', 'reflect', 'subscription_review')`),
     index("agent_work_items_turn_idx").on(table.turnId),
+    index("agent_work_items_subscription_idx")
+      .on(table.userAgentId, table.subscriptionId)
+      .where(
+        sql`${table.subscriptionId} IS NOT NULL AND ${table.status} IN ('pending', 'submitted', 'confirmed_unconsumed', 'uncertain')`,
+      ),
+    index("agent_work_items_parent_turn_idx")
+      .on(table.sessionId, table.parentTurnId)
+      .where(sql`${table.parentTurnId} IS NOT NULL`),
     check("agent_work_items_dedupe_check", sql`length(${table.dedupeKey}) BETWEEN 1 AND 300`),
     check(
       "agent_work_items_body_check",

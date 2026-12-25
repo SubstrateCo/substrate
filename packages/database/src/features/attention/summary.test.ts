@@ -87,6 +87,7 @@ test("channel messages at level all and record updates do not count", async () =
     kind: "update",
     entityId: task.entityId,
     eventKey: "update",
+    groupKey: `entity:${task.entityId}`,
   });
   const kinds = (await f.db.select().from(notifications))
     .filter((row) => row.recipientActorEntityId === f.bob && !row.readAt)

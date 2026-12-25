@@ -184,6 +184,13 @@ export function accessRequestRepository(context: RepositoryContext) {
             },
           ],
           { entityId: resource.id, eventKey: created.id },
+          {
+            accessRequestId: created.id,
+            actor: {
+              organizationId: ctx.scope.organizationId,
+              entityId: requester.id,
+            },
+          },
         );
         return { status: "pending" as const, accessRequestId: created.id };
       });
@@ -258,6 +265,13 @@ export function accessRequestRepository(context: RepositoryContext) {
               },
             ],
             { entityId: request.resourceEntityId, eventKey: `${id}:decision` },
+            {
+              accessRequestId: id,
+              actor: {
+                organizationId: ctx.scope.organizationId,
+                entityId: person.entityId,
+              },
+            },
           );
         await ctx.db
           .update(notifications)

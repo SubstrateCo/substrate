@@ -182,6 +182,7 @@ test("reaction notices require a reactor bound to its own workspace", async () =
     messageId: message.id,
     eventKey: `reaction:${message.id}:${f.outsider}`,
     reactionEmoji: "👍",
+    groupKey: `reaction:${message.id}:👍`,
   };
   expect(
     await rejection(

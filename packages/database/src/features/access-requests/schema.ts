@@ -9,6 +9,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -28,6 +29,7 @@ export const accessRequests = pgTable(
     decidedAt: timestamp("decided_at", { withTimezone: true }),
   },
   (table) => [
+    unique("access_requests_organization_id_unique").on(table.organizationId, table.id),
     foreignKey({
       columns: [table.organizationId, table.resourceEntityId],
       foreignColumns: [entities.organizationId, entities.entityId],

@@ -228,6 +228,7 @@ export async function attentionScenario(f: Fixture) {
     kind: "update",
     entityId: review.entityId,
     eventKey: "review-update",
+    groupKey: `entity:${review.entityId}`,
   });
 
   // Workspace A, a routine Alice's agent changed and a sharing request.

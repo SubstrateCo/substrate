@@ -4,6 +4,7 @@ import type {
   AgentSessionStatus,
 } from "@substrate/contracts/agent-work";
 
+import { entities } from "../../../core/entities/schema";
 import { idColumn } from "../../../core/ids";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { agentWorkColumns, agentWorkForeignKeys } from "../provenance.schema";
@@ -27,6 +28,12 @@ export const agentSessions = pgTable(
     ...agentWorkColumns(),
     key: text("key").notNull(),
     kind: text("kind").$type<AgentSessionKind>().notNull(),
+    taskEntityId: uuid("task_entity_id").generatedAlwaysAs(
+      sql`CASE WHEN kind = 'task' THEN substring(split_part(key, ':', 2) from '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')::uuid END`,
+    ),
+    subscriptionId: uuid("subscription_id").generatedAlwaysAs(
+      sql`CASE WHEN kind = 'subscription' THEN substring(split_part(key, ':', 2) from '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')::uuid END`,
+    ),
     originConversationId: uuid("origin_conversation_id"),
     originThreadId: uuid("origin_thread_id"),
     destinationConversationId: uuid("destination_conversation_id"),
@@ -70,6 +77,17 @@ export const agentSessions = pgTable(
     })
       .onDelete("cascade")
       .onUpdate("cascade"),
+    foreignKey({
+      name: "agent_sessions_task_entity_fk",
+      columns: [table.organizationId, table.taskEntityId],
+      foreignColumns: [entities.organizationId, entities.entityId],
+    }).onDelete("cascade"),
+    index("agent_sessions_task_entity_idx")
+      .on(table.organizationId, table.taskEntityId)
+      .where(sql`${table.taskEntityId} IS NOT NULL`),
+    index("agent_sessions_subscription_idx")
+      .on(table.userAgentId, table.subscriptionId)
+      .where(sql`${table.subscriptionId} IS NOT NULL`),
     index("agent_sessions_origin_idx").on(table.originConversationId),
     index("agent_sessions_destination_idx").on(table.destinationConversationId),
     // Status views read max(updated_at) per agent inside an organization.

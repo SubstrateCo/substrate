@@ -7,7 +7,16 @@ import { idColumn } from "../../core/ids";
 import { organization } from "../../core/organizations/schema";
 import { messagingMessages } from "../messaging/schema";
 import { sql } from "drizzle-orm";
-import { foreignKey, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  foreignKey,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 /** The history of every record type: one row for each change an actor made. */
 export const entityActivity = pgTable(
@@ -33,6 +42,7 @@ export const entityActivity = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
+    unique("entity_activity_organization_id_unique").on(t.organizationId, t.id),
     foreignKey({
       name: "entity_activity_entity_fk",
       columns: [t.organizationId, t.entityId, t.entityType],
@@ -64,9 +74,5 @@ export const entityActivity = pgTable(
     index("entity_activity_related_idx")
       .on(t.organizationId, t.relatedEntityId)
       .where(sql`${t.relatedEntityId} IS NOT NULL`),
-    // A table write's retry reads the rows its request changed.
-    index("entity_activity_request_idx")
-      .on(t.organizationId, t.entityId, t.requestId)
-      .where(sql`${t.requestId} IS NOT NULL`),
   ],
 );
