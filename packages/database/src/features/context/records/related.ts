@@ -81,19 +81,8 @@ const recordColumns = sql`rel.entity_id AS "entityId", rel.entity_type AS "entit
   (rel.archived_at IS NOT NULL OR rel_container.archived_at IS NOT NULL) AS archived,
   CASE WHEN rel.access_entity_id <> rel.entity_id THEN rel.access_entity_id END AS location`;
 
-const relColumns = {
-  organizationId: sql`rel.organization_id`,
-  entityId: sql`rel.entity_id`,
-  entityType: sql`rel.entity_type`,
-  deletedAt: sql`rel.deleted_at`,
-};
-const relContainerColumns = {
-  organizationId: sql`rel_container.organization_id`,
-  entityId: sql`rel_container.entity_id`,
-  entityType: sql`rel_container.entity_type`,
-  deletedAt: sql`rel_container.deleted_at`,
-  workspaceLevel: sql`rel_container.workspace_level`,
-};
+const relColumns = alias(entities, "rel");
+const relContainerColumns = alias(entities, "rel_container");
 
 function relatedEntity(ctx: RepositoryContext, id: SQL) {
   return sql`JOIN entities rel ON rel.organization_id = ${ctx.scope.organizationId} AND rel.entity_id = ${id}

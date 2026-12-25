@@ -18,6 +18,7 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../errors"
 import { recordActivities } from "../activity/activity";
 import { type tasks, workspaceTasks } from "./tasks.schema";
 import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 type Task = typeof tasks.$inferSelect;
 
@@ -59,25 +60,11 @@ export type TaskLinkRow = {
   targetProjectName: string;
 };
 
-const joinedCols = (prefix: string) => ({
-  organizationId: sql.raw(`${prefix}.organization_id`),
-  entityId: sql.raw(`${prefix}.entity_id`),
-  entityType: sql.raw(`${prefix}.entity_type`),
-  deletedAt: sql.raw(`${prefix}.deleted_at`),
-  workspaceLevel: sql.raw(`${prefix}.workspace_level`),
-});
-const srcHeaderCols = joinedCols("src_header");
-const srcProjectCols = joinedCols("src_project");
-const tgtHeaderCols = joinedCols("tgt_header");
-const tgtProjectCols = joinedCols("tgt_project");
-
 function linkEnd(ctx: RepositoryContext, side: "src" | "tgt", entityIdCol: SQL) {
   const tasks = workspaceTasks(ctx.scope.organizationId);
-  const headerCols = side === "src" ? srcHeaderCols : tgtHeaderCols;
-  const projectCols = side === "src" ? srcProjectCols : tgtProjectCols;
   const taskAlias = sql.raw(`${side}_task`);
-  const headerAlias = sql.raw(`${side}_header`);
-  const projectAlias = sql.raw(`${side}_project`);
+  const headerAlias = alias(entities, `${side}_header`);
+  const projectAlias = alias(entities, `${side}_project`);
   // LATERAL + LIMIT 1 resolves each candidate link's endpoint by PK instead of letting Postgres
   // reorder entity_grants -> project -> tasks across unrelated projects.
   return sql`JOIN LATERAL (
@@ -92,7 +79,7 @@ function linkEnd(ctx: RepositoryContext, side: "src" | "tgt", entityIdCol: SQL) 
       AND ${projectAlias}.deleted_at IS NULL
     WHERE ${taskAlias}.organization_id = link.organization_id
       AND ${taskAlias}.entity_id = ${entityIdCol}
-      AND ${readableJoinedEntity(ctx.scope, headerCols, projectCols, "view", ["task"])}
+      AND ${readableJoinedEntity(ctx.scope, headerAlias, projectAlias, "view", ["task"])}
     LIMIT 1
   ) ${sql.raw(side)} ON true`;
 }

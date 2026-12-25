@@ -15,6 +15,7 @@ import { stopTurnsWorkflow } from "../turns/stop";
 import { agentTurns } from "../turns/turns.schema";
 import { runWorkflow, step } from "../workflow";
 import { and, eq, inArray, isNull, notInArray, or, sql, type SQLWrapper } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { Effect } from "effect";
 
 export const hasTaskWork = sql<boolean>`entity_activity.entity_type = 'task' and exists (
@@ -166,19 +167,8 @@ export function currentTaskScope(sessionId: SQLWrapper) {
             actorEntityId: sql`s.agent_actor_entity_id`,
             disabledApps: sql`task_agent.disabled_apps`,
           },
-          {
-            organizationId: sql`h.organization_id`,
-            entityId: sql`h.entity_id`,
-            entityType: sql`h.entity_type`,
-            deletedAt: sql`h.deleted_at`,
-          },
-          {
-            organizationId: sql`hc.organization_id`,
-            entityId: sql`hc.entity_id`,
-            entityType: sql`hc.entity_type`,
-            deletedAt: sql`hc.deleted_at`,
-            workspaceLevel: sql`hc.workspace_level`,
-          },
+          alias(entities, "h"),
+          alias(entities, "hc"),
           "view",
           ["task"],
         )}

@@ -1,8 +1,7 @@
 import { AccessDeniedError, ValidationError } from "../../errors";
-import { insertAgentActor } from "../../testing/agent-work/agents";
+import { ownedAgent } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
-import { userAgents } from "../actors/user-agents.schema";
 import { entities } from "../entities/schema";
 import { member } from "../organizations/schema";
 import { RepositoryContext } from "../repository-context";
@@ -10,6 +9,7 @@ import { entityGrants } from "./schema";
 import { entityAccessLevel, readableCondition, readableJoinedEntity } from "./visibility";
 import { expect, test } from "bun:test";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 const f = setupDatabase();
 
@@ -70,19 +70,8 @@ test("a stored owner grant cannot elevate a member on a workspace-wide contact",
     level: "owner",
   });
   const scope = { organizationId: f.orgA, actorEntityId: f.bob };
-  const entityCols = {
-    organizationId: sql`e.organization_id`,
-    entityId: sql`e.entity_id`,
-    entityType: sql`e.entity_type`,
-    deletedAt: sql`e.deleted_at`,
-  };
-  const containerCols = {
-    organizationId: sql`c.organization_id`,
-    entityId: sql`c.entity_id`,
-    entityType: sql`c.entity_type`,
-    deletedAt: sql`c.deleted_at`,
-    workspaceLevel: sql`c.workspace_level`,
-  };
+  const entityCols = alias(entities, "e");
+  const containerCols = alias(entities, "c");
   for (const minimum of ["view", "comment", "edit", "owner"] as const) {
     const [seen] = await f.db.execute<{
       readable: boolean;
@@ -127,37 +116,19 @@ test("admins do not gain owner access to other people's actor records", async ()
 });
 
 test("an admin's agent follows live grants, independently of role changes", async () => {
-  const [agent] = await f.db
-    .insert(userAgents)
-    .values({
-      userId: "alice",
-      organizationId: f.orgA,
-      name: "Assistant",
-      instructions: "",
-      avatarCode: "100000",
-      harness: "opencode",
-    })
-    .returning();
-  const actor = await insertAgentActor(f.db, {
-    organizationId: f.orgA,
-    userAgentId: agent!.id,
-  });
+  const agent = await ownedAgent(f);
   const project = await f.forActor(f.bob).projects.create({ name: "Bob's project" });
   await f
     .forActor(f.bob)
     .permissions.grant({ entityId: project.entityId, actorEntityId: f.alice, level: "edit" });
-  expect((await context(actor.entityId).requireAccess(project.entityId, "edit")).level).toBe(
-    "edit",
-  );
+  expect((await context(agent.actorId).requireAccess(project.entityId, "edit")).level).toBe("edit");
   await promote("alice", "member");
-  expect((await context(actor.entityId).requireAccess(project.entityId, "edit")).level).toBe(
-    "edit",
-  );
+  expect((await context(agent.actorId).requireAccess(project.entityId, "edit")).level).toBe("edit");
   await f
     .forActor(f.bob)
     .permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice });
   expect(
-    await rejection(context(actor.entityId).requireAccess(project.entityId, "view")),
+    await rejection(context(agent.actorId).requireAccess(project.entityId, "view")),
   ).toBeInstanceOf(AccessDeniedError);
 });
 

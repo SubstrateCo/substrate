@@ -177,19 +177,8 @@ export function readableSearchEntity(
 ) {
   return readableJoinedEntity(
     scope,
-    {
-      organizationId: sql`rec.organization_id`,
-      entityId: sql`rec.entity_id`,
-      entityType: sql`rec.entity_type`,
-      deletedAt: sql`rec.deleted_at`,
-    },
-    {
-      organizationId: sql`loc.organization_id`,
-      entityId: sql`loc.entity_id`,
-      entityType: sql`loc.entity_type`,
-      deletedAt: sql`loc.deleted_at`,
-      workspaceLevel: sql`loc.workspace_level`,
-    },
+    alias(entities, "rec"),
+    alias(entities, "loc"),
     minimum,
     types,
   );
@@ -291,9 +280,9 @@ export function entityReaders(
 export function entityAccessLevel(
   scope: ScopeExpression,
   entityId: SQLWrapper | string,
-  { apps = true, withoutGrant = false }: { apps?: boolean; withoutGrant?: boolean } = {},
+  { withoutGrant = false }: { withoutGrant?: boolean } = {},
 ) {
-  return sql`(SELECT ${inlineContainerAccessLevel(scope, { entityType: sql`c.entity_type`, workspaceLevel: sql`c.workspace_level` }, sql`g.level`)}
+  return sql`(SELECT ${inlineContainerAccessLevel(scope, alias(entities, "c"), sql`g.level`)}
     FROM ${entities} e
     JOIN ${entities} c ON c.organization_id = e.organization_id AND c.entity_id = e.access_entity_id
       AND c.deleted_at IS NULL
@@ -302,7 +291,7 @@ export function entityAccessLevel(
       ${withoutGrant ? sql`AND false` : sql``}
     WHERE e.organization_id = ${scope.organizationId} AND e.entity_id = ${entityId}
       AND e.deleted_at IS NULL AND ${activeScopeActorCondition(scope)}
-      ${apps ? sql`AND ${entityAppsEnabled(scope.organizationId, sql`e.entity_type`, scope.disabledApps)}` : sql``})`;
+      AND ${entityAppsEnabled(scope.organizationId, sql`e.entity_type`, scope.disabledApps)})`;
 }
 
 /**
@@ -428,13 +417,7 @@ export function precomputedEntityReadable(
 ) {
   const allowed = allowedTypes ? sql`AND re.entity_type IN (${typeList(allowedTypes)})` : sql``;
   const branches = joinedEntityAccessBranches(
-    {
-      organizationId: sql`rc.organization_id`,
-      entityId: sql`rc.entity_id`,
-      entityType: sql`rc.entity_type`,
-      deletedAt: sql`rc.deleted_at`,
-      workspaceLevel: sql`rc.workspace_level`,
-    },
+    alias(entities, "rc"),
     minimum,
     allowedTypes,
     () => access.permissionActorId,

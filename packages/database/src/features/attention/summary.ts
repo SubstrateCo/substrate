@@ -84,15 +84,8 @@ export async function attentionWorkspaces(db: DatabaseExecutor, userId: string) 
 
 const accessRequesterActor = alias(actors, "req_actor");
 
-function joinedEntityColumns(tableAlias: string) {
-  return {
-    organizationId: sql.raw(`${tableAlias}.organization_id`),
-    entityId: sql.raw(`${tableAlias}.entity_id`),
-    entityType: sql.raw(`${tableAlias}.entity_type`),
-    deletedAt: sql.raw(`${tableAlias}.deleted_at`),
-    workspaceLevel: sql.raw(`${tableAlias}.workspace_level`),
-  };
-}
+const accessEntityCols = alias(entities, "ae");
+const projectEntityCols = alias(entities, "pe");
 
 /**
  * Every Focus key of the account, as `(organization_id, key)` rows. A key names one row a person
@@ -116,8 +109,6 @@ async function focusKeyQuery(db: DatabaseExecutor, userId: string) {
     disabledTypesRef: sql`disabled_entity_types`,
     multiWorkspace: true,
   };
-  const accessEntityCols = joinedEntityColumns("ae");
-  const projectEntityCols = joinedEntityColumns("pe");
   const held = heldReplies(
     db,
     undefined,
