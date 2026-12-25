@@ -1,10 +1,7 @@
 import { environment } from "../../environment";
-import { requireOrigin as checkOrigin } from "../origin/origin";
-import { ServiceError } from "../service-result";
+import { isTrustedOrigin } from "../origin/check";
 import { requireVerified, requireWorkspace } from "./workspace";
 import { expect, test } from "bun:test";
-
-const requireOrigin = (headers: Headers) => checkOrigin(headers, environment.trustedOrigins);
 
 test("a banned account cannot use a verified session snapshot", () => {
   expect(() => requireVerified({ user: { emailVerified: true, banned: true } })).toThrow(
@@ -28,14 +25,10 @@ test("writes require an exact trusted frontend origin", () => {
     "https://foreign.test",
     "https://foreign.test.attacker.test",
   ]) {
-    expect(() => requireOrigin(new Headers(origin ? { origin } : {}))).toThrow(
-      "Invalid request origin.",
-    );
+    expect(isTrustedOrigin(origin, environment.trustedOrigins)).toBe(false);
   }
   for (const origin of environment.trustedOrigins) {
-    expect(() => requireOrigin(new Headers({ origin }))).not.toThrow();
-    expect(() => requireOrigin(new Headers({ origin: `${origin}.attacker.test` }))).toThrow(
-      ServiceError,
-    );
+    expect(isTrustedOrigin(origin, environment.trustedOrigins)).toBe(true);
+    expect(isTrustedOrigin(`${origin}.attacker.test`, environment.trustedOrigins)).toBe(false);
   }
 });
