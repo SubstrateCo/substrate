@@ -27,6 +27,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
 import { usePersistentToast } from "@/hooks/feedback/use-persistent-toast";
 import { updatesBridge } from "@/lib/desktop/bridges";
@@ -56,13 +57,25 @@ function UpdateNoticeToast({ bridge }: { bridge: DesktopUpdatesAPI }) {
   usePersistentToast(
     toastId,
     shown ? (
-      <div className="flex w-full min-w-0 items-start gap-2">
-        {shown.tone === "error" && (
-          <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
-        )}
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p className="text-sm font-medium wrap-anywhere">{shown.title}</p>
-          <p className="text-sm wrap-anywhere text-muted-foreground">{shown.description}</p>
+      <div className="flex w-full min-w-0 items-start gap-3">
+        <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-inset">
+          {shown.tone === "error" ? (
+            <CircleAlert aria-hidden="true" className="size-4 text-destructive" />
+          ) : (
+            <CircleArrowUp aria-hidden="true" className="size-4 text-muted-foreground" />
+          )}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <p className="text-sm leading-5 font-medium wrap-anywhere">{shown.title}</p>
+          <p className="text-sm leading-5 wrap-anywhere text-muted-foreground">
+            {shown.description}
+          </p>
+          {shown.progress !== undefined && (
+            <div className="mt-2 flex flex-col gap-2">
+              <Progress value={shown.progress} aria-label="Downloading update" />
+              <span className="text-xs text-muted-foreground tabular-nums">{shown.progress}%</span>
+            </div>
+          )}
           {shown.action && (
             <div className="mt-3 flex gap-2">
               <PendingButton
@@ -81,7 +94,7 @@ function UpdateNoticeToast({ bridge }: { bridge: DesktopUpdatesAPI }) {
         </div>
         <div className="absolute top-2 right-2 flex">
           <IconAction
-            label="Close"
+            label="Dismiss update"
             type="button"
             size="icon-xs"
             onClick={() => toast.dismiss(toastId)}

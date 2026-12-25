@@ -42,6 +42,9 @@ describe("updateNoticeContent", () => {
     );
     const ready = updateNoticeContent(status("automatic", { status: "ready", version: "0.2.0" }));
     expect(late?.key).toBe(early?.key);
+    expect(early?.progress).toBe(5);
+    expect(late?.progress).toBe(80);
+    expect(ready?.progress).toBeUndefined();
     expect(ready?.key).not.toBe(early?.key);
   });
 

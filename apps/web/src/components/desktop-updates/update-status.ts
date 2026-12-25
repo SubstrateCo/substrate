@@ -72,6 +72,7 @@ interface UpdateNoticeContent {
   tone: NonNullable<ComponentProps<typeof ContentNotice>["tone"]>;
   title: string;
   description: string;
+  progress?: number;
   action?: { kind: UpdateNoticeAction; label: string };
 }
 
@@ -84,23 +85,24 @@ export function updateNoticeContent(status: DesktopUpdateStatus): UpdateNoticeCo
       return {
         key: `available:${state.version}`,
         tone: "default",
-        title: `Substrate ${state.version} is available`,
-        description: "Download the new version and replace the app in Applications.",
+        title: "Update available",
+        description: `Version ${state.version}. Download and replace Substrate in Applications.`,
         action: { kind: "download", label: "Download" },
       };
     case "downloading":
       return {
         key: `downloading:${state.version}`,
         tone: "default",
-        title: `Downloading Substrate ${state.version}`,
-        description: `${Math.floor(state.percent)}% done. You can keep working.`,
+        title: "Downloading update",
+        description: "You can keep working.",
+        progress: Math.floor(state.percent),
       };
     case "ready":
       return {
         key: `ready:${state.version}`,
         tone: "default",
         title: "Update ready",
-        description: `Restart Substrate to update to version ${state.version}.`,
+        description: `Version ${state.version} is ready. Restart when it suits you.`,
         action: { kind: "install", label: "Restart to update" },
       };
     case "error":
