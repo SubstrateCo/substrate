@@ -5,6 +5,11 @@ import type { RecordArchiveView } from "@substrate/contracts/workspace";
 import type { QueryKey } from "@tanstack/react-query";
 
 const organization = (organizationId: string) => ["organizations", organizationId] as const;
+const user = (userId: string) => ["users", userId] as const;
+const userKey =
+  <const Name extends string>(name: Name) =>
+  (userId: string) =>
+    [...user(userId), name] as const;
 const workspaceKey =
   <const Parts extends string[]>(...parts: Parts) =>
   (organizationId: string) =>
@@ -71,14 +76,8 @@ export const queryKeys = {
       userId,
       ...(entityType ? [entityType] : []),
     ] as const,
-  featureFlags: (organizationId: string, userId?: string) =>
-    [
-      ...queryKeys.organization(organizationId),
-      "feature-flags",
-      ...(userId ? [userId] : []),
-    ] as const,
-  organizationApps: (organizationId: string, userId?: string) =>
-    [...queryKeys.organization(organizationId), "apps", ...(userId ? [userId] : [])] as const,
+  featureFlags: workspaceItem("feature-flags"),
+  organizationApps: workspaceItem("apps"),
   messageUnread: workspaceKey("messaging", "unread"),
   threadFollowing: (organizationId: string, conversationId?: string, threadId?: string) =>
     [
@@ -92,18 +91,17 @@ export const queryKeys = {
   desktopShortcuts: ["desktop", "shortcuts"] as const,
   sharingInvitations: ["sharing-invitations"] as const,
   session: ["auth", "session"] as const,
-  user: (userId: string) => ["users", userId] as const,
+  user,
   incomingShare: (userId: string, draftId: string) =>
     [...queryKeys.user(userId), "incoming-share", draftId] as const,
-  recentShareChannels: (userId: string) =>
-    [...queryKeys.user(userId), "recent-share-channels"] as const,
-  attention: (userId: string) => [...queryKeys.user(userId), "attention"] as const,
+  recentShareChannels: userKey("recent-share-channels"),
+  attention: userKey("attention"),
   /** Under attention, so every change that refreshes the count refreshes the list. */
   attentionFocus: (userId: string, organizationId: string) =>
     [...queryKeys.attention(userId), "focus", organizationId] as const,
   mail: (userId: string, organizationId: string) =>
     [...queryKeys.user(userId), "mail", organizationId] as const,
-  agents: (userId: string) => [...queryKeys.user(userId), "agents"] as const,
+  agents: userKey("agents"),
   agentDevices: (userId: string) => [...queryKeys.agents(userId), "devices"] as const,
   skillCatalog: (userId: string, query: string) =>
     [...queryKeys.agents(userId), "skill-catalog", query] as const,
@@ -120,8 +118,7 @@ export const queryKeys = {
   /** Whether a signed connection request is one the provider accepts now. */
   externalAssistantRequest: (oauthQuery: string) =>
     ["external-assistant-request", oauthQuery] as const,
-  notificationPreferences: (userId: string) =>
-    [...queryKeys.user(userId), "notification-preferences"] as const,
+  notificationPreferences: userKey("notification-preferences"),
   workspaceNotificationPreferences: (userId: string, organizationId: string) =>
     [...queryKeys.notificationPreferences(userId), organizationId, "workspace"] as const,
   conversationNotificationPreferences: (
@@ -136,28 +133,27 @@ export const queryKeys = {
       conversationId,
     ] as const,
   // This browser's push subscription, which only this browser knows.
-  pushState: (userId: string) => [...queryKeys.user(userId), "push-state"] as const,
-  allHarnessModels: (userId: string) => [...queryKeys.user(userId), "harness-models"] as const,
+  pushState: userKey("push-state"),
+  allHarnessModels: userKey("harness-models"),
   harnessModels: (userId: string, organizationId: string, harness: string, agentId?: string) =>
     [...queryKeys.allHarnessModels(userId), organizationId, harness, agentId ?? ""] as const,
-  allHarnessStatus: (userId: string) => [...queryKeys.user(userId), "harness-status"] as const,
-  allHarnessSignIns: (userId: string) => [...queryKeys.user(userId), "harness-sign-in"] as const,
+  allHarnessStatus: userKey("harness-status"),
+  allHarnessSignIns: userKey("harness-sign-in"),
   harnessSignIn: (userId: string, organizationId: string, loginId: string) =>
     [...queryKeys.allHarnessSignIns(userId), organizationId, loginId] as const,
-  allHarnessInstalls: (userId: string) => [...queryKeys.user(userId), "harness-install"] as const,
+  allHarnessInstalls: userKey("harness-install"),
   harnessInstall: (userId: string, organizationId: string, jobId: string) =>
     [...queryKeys.allHarnessInstalls(userId), organizationId, jobId] as const,
   harnessStatus: (userId: string, organizationId: string) =>
     [...queryKeys.allHarnessStatus(userId), organizationId] as const,
-  localAgentConfigurations: (userId: string) =>
-    [...queryKeys.user(userId), "local-agent-configuration"] as const,
+  localAgentConfigurations: userKey("local-agent-configuration"),
   localAgentConfiguration: (
     userId: string,
     organizationId: string,
     agentId: string,
     harness: string,
   ) => [...queryKeys.localAgentConfigurations(userId), organizationId, agentId, harness] as const,
-  allMcpConnections: (userId: string) => [...queryKeys.user(userId), "mcp-connections"] as const,
+  allMcpConnections: userKey("mcp-connections"),
   managedMcpConnections: (userId: string, organizationId: string) =>
     [...queryKeys.user(userId), "managed-mcp-connections", organizationId] as const,
   mcpConnections: (userId: string, organizationId: string) =>
@@ -174,9 +170,8 @@ export const queryKeys = {
       managedUpdatedAt,
       desktopUpdatedAt,
     ] as const,
-  mcpCatalogLogos: (userId: string) => [...queryKeys.user(userId), "mcp-catalog-logos"] as const,
-  allMcpConnectionTests: (userId: string) =>
-    [...queryKeys.user(userId), "mcp-connection-test"] as const,
+  mcpCatalogLogos: userKey("mcp-catalog-logos"),
+  allMcpConnectionTests: userKey("mcp-connection-test"),
   mcpConnectionTest: (userId: string, organizationId: string, connectionId: string) =>
     [...queryKeys.allMcpConnectionTests(userId), organizationId, connectionId] as const,
   agentWork: (userId: string, organizationId?: string) =>
