@@ -12,14 +12,14 @@ export const openRecordLevels = {
 } as const satisfies Record<string, PermissionLevel>;
 
 /** Lifecycle actions can apply to archived records. Channels use conversation membership. */
-export const archiveLevels = {
+const archiveLevels = {
   project: "owner",
   task: "edit",
   contact: "edit",
   company: "edit",
 } as const satisfies Record<Exclude<RecordTypesWith<"archive", true>, "channel">, PermissionLevel>;
 
-export const deleteLevels = {
+const deleteLevels = {
   project: "owner",
   task: "edit",
   file: "owner",
@@ -28,14 +28,6 @@ export const deleteLevels = {
   Exclude<RecordTypesWith<"delete", true>, "contact_interaction">,
   PermissionLevel
 >;
-
-/** What the reader may do in a record. An archived record is read-only until it is restored. */
-export function entityCapabilities({ level, archived }: RecordAccess) {
-  return {
-    canEdit: !archived && atLeast(level, openRecordLevels.edit),
-    canManageAccess: !archived && atLeast(level, openRecordLevels.manage),
-  };
-}
 
 /** Lower bounds for the access proof. Lifecycle actions also check the specific record type. */
 export const recordActionLevels = {
