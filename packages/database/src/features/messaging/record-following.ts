@@ -91,7 +91,7 @@ export function recordFollowed(
               and(
                 eq(mention.conversationId, conversationId),
                 isNull(mention.deletedAt),
-                mentionsActor(mention.body, actorEntityId),
+                mentionsActor(mention.mentionedActorIds, actorEntityId),
               ),
             ),
         )

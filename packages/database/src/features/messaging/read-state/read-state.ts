@@ -52,9 +52,9 @@ export function readOperations(
   async function unreadConditions(conversationId?: string) {
     const { actor } = await authenticate(db);
     if (scope.actorEntityId) throw new AccessDeniedError();
-    const mention = `@[person:${actor.entityId.toLowerCase()}]`;
-    const mentions = (body: AnyPgColumn) => sql`strpos(lower(${body}), ${mention}) > 0`;
-    const mentionCount = sql<number>`(count(*) FILTER (WHERE ${mentions(messagingMessages.body)}))::int`;
+    const mentions = (mentionedActorIds: AnyPgColumn) =>
+      sql`${mentionedActorIds} @> ARRAY[${actor.entityId}::uuid]`;
+    const mentionCount = sql<number>`(count(*) FILTER (WHERE ${mentions(messagingMessages.mentionedActorIds)}))::int`;
     const level = sql`coalesce(${messagingParticipants.notificationLevel},
       CASE WHEN ${messagingConversations.kind} = 'channel'
         THEN coalesce((SELECT ${notificationWorkspacePreferences.channels}
@@ -64,7 +64,7 @@ export function readOperations(
           ${defaultWorkspaceNotificationPreferences.channels})
         ELSE 'all' END)`;
     const badgeCount = (badged: SQL) =>
-      sql<number>`(count(*) FILTER (WHERE ${mentions(messagingMessages.body)} OR ${badged}))::int`;
+      sql<number>`(count(*) FILTER (WHERE ${mentions(messagingMessages.mentionedActorIds)} OR ${badged}))::int`;
     const timelineBadgeCount = badgeCount(sql`${level} = 'all'`);
     const unreadFromOthers = () =>
       and(
@@ -88,7 +88,7 @@ export function readOperations(
     const timeline = and(
       unreadFromOthers(),
       isNull(messagingMessages.threadId),
-      or(isNull(messagingMessages.settledAt), mentions(messagingMessages.body)),
+      or(isNull(messagingMessages.settledAt), mentions(messagingMessages.mentionedActorIds)),
       sql`${messagingMessages.createdAt} >= coalesce((SELECT bound.message_created_at
               FROM ${messagingReadPositions} bound
               WHERE bound.conversation_id = ${messagingConversations.id}
@@ -119,7 +119,7 @@ export function readOperations(
         threadId: messagingMessages.threadId,
         createdAt: messagingMessages.createdAt,
         kind: messagingConversations.kind,
-        mentioned: sql<boolean>`${mentions(messagingMessages.body)}`.as("mentioned"),
+        mentioned: sql<boolean>`${mentions(messagingMessages.mentionedActorIds)}`.as("mentioned"),
       };
       const selectColumns = includeBadge
         ? { ...baseColumns, badged: sql<boolean>`${level} <> 'nothing'`.as("badged") }

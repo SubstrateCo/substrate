@@ -13,9 +13,9 @@ import { alias, PgTransaction } from "drizzle-orm/pg-core";
 
 type Value = string | SQLWrapper;
 
-/** Whether a message body mentions the actor, as `@[person:<actor>]` in any case. */
-export const mentionsActor = (body: SQLWrapper, actorEntityId: Value) =>
-  sql`strpos(lower(${body}), '@[person:' || lower(${actorEntityId}::text) || ']') > 0`;
+/** Whether a message mentions the actor, using its stored `@[person:<actor>]` actor array. */
+export const mentionsActor = (mentionedActorIds: SQLWrapper, actorEntityId: Value) =>
+  sql`(cardinality(${mentionedActorIds}) > 0 AND ${mentionedActorIds} @> ARRAY[${actorEntityId}::uuid])`;
 
 /**
  * Whether the actor follows the thread. An explicit follow or unfollow wins. Otherwise a person
@@ -50,7 +50,7 @@ export function threadFollowed(
             isNull(inThread.deletedAt),
             or(
               eq(inThread.authorActorEntityId, actorEntityId),
-              mentionsActor(inThread.body, actorEntityId),
+              mentionsActor(inThread.mentionedActorIds, actorEntityId),
             ),
           ),
         ),
