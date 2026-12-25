@@ -5,21 +5,20 @@ import { applyWorkspaceFields } from "../../core/objects/storage/migrations/appl
 import { fieldColumnName, workspaceSchemaName } from "../../core/objects/storage/names";
 import { sql } from "drizzle-orm";
 
-/** Match LIKE public.<table> INCLUDING ALL, plus the version and nullable scalar columns. */
-export async function checkCopyColumns(
-  tx: Transaction,
+/** Pass null for tables without extension support. An empty catalog still needs a version. */
+export function copyColumnInventory(
   organizationId: string,
-  key: "project" | "task",
-  fields: readonly ExtensionColumn[],
-  initialize: boolean,
+  table: string,
+  fields: readonly ExtensionColumn[] | null,
 ) {
-  const template = `public.${key}s`;
-  const target = `${workspaceSchemaName({ organizationId })}.${key}s`;
-  const columns = fields.map((field) => {
-    const { type } = scalarColumn(field);
-    return sql`(${fieldColumnName(field.id)}::text, pg_typeof(NULL::${type})::oid, false, NULL::text)`;
+  const template = `public.${table}`;
+  const target = `${workspaceSchemaName({ organizationId })}.${table}`;
+  const additions = (fields ?? []).map((field) => {
+    const { name, type } = scalarColumn(field);
+    return sql`(${name.value}::text, pg_typeof(NULL::${type})::oid, false, NULL::text)`;
   });
-  const differences = await tx.execute<{ name: string; missing: boolean }>(sql`
+  if (fields) additions.push(sql`('extension_version', 'integer'::regtype::oid, true, '0')`);
+  return sql`
     WITH inventory AS (
       SELECT a.attrelid, a.attname::text AS name, a.atttypid, a.atttypmod, a.attcollation,
         a.attnotnull, a.attgenerated::text, a.attidentity::text,
@@ -28,24 +27,39 @@ export async function checkCopyColumns(
         ON d.adrelid = a.attrelid AND d.adnum = a.attnum
       WHERE a.attrelid IN (${template}::regclass, ${target}::regclass)
         AND a.attnum > 0 AND NOT a.attisdropped
-    ), additions(name, type_id, required, expression) AS (
-      VALUES ${sql.join(
-        [sql`('extension_version', 'integer'::regtype::oid, true, '0')`, ...columns],
-        sql`, `,
-      )}
     ), expected AS (
       SELECT name, atttypid, atttypmod, attcollation, attnotnull, attgenerated, attidentity, expression
       FROM inventory WHERE attrelid = ${template}::regclass
-      UNION ALL
-      SELECT name, type_id, -1, typcollation, required, '', '', expression
-      FROM additions JOIN pg_catalog.pg_type ON oid = type_id
+      ${
+        additions.length
+          ? sql`UNION ALL
+        SELECT name, type_id, -1, typcollation, required, '', '', expression
+        FROM (VALUES ${sql.join(additions, sql`, `)}) extras(name, type_id, required, expression)
+        JOIN pg_catalog.pg_type ON oid = type_id`
+          : sql``
+      }
     ), actual AS (
       SELECT name, atttypid, atttypmod, attcollation, attnotnull, attgenerated, attidentity, expression
       FROM inventory WHERE attrelid = ${target}::regclass
+    ), comparison AS (
+      SELECT name, name IN (SELECT name FROM inventory WHERE attrelid = ${template}::regclass) AS native,
+        expected.expression, actual.name IS NULL AS missing,
+        expected IS NOT DISTINCT FROM actual AS valid
+      FROM expected FULL JOIN actual USING (name)
     )
-    SELECT name, actual.name IS NULL AS missing
-    FROM expected FULL JOIN actual USING (name)
-    WHERE expected IS DISTINCT FROM actual
+  `;
+}
+
+export async function checkCopyColumns(
+  tx: Transaction,
+  organizationId: string,
+  key: "project" | "task",
+  fields: readonly ExtensionColumn[],
+  initialize: boolean,
+) {
+  const differences = await tx.execute<{ name: string; missing: boolean }>(sql`
+    ${copyColumnInventory(organizationId, `${key}s`, fields)}
+    SELECT name, missing FROM comparison WHERE NOT valid
   `);
   const missing = [];
   for (const difference of differences) {

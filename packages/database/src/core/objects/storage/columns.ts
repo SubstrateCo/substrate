@@ -32,7 +32,7 @@ export function scalarColumn(field: ObjectFieldDefinition) {
     field,
     name,
     type,
-    value(input: CellValue | null) {
+    value(this: void, input: CellValue | null) {
       if (input === null) return sql`NULL::${type}`;
       try {
         const parsed = validateCellValue(field, input);

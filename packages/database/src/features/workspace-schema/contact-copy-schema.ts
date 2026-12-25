@@ -7,9 +7,9 @@ import {
 import { contactIdentifiers, contacts } from "../../core/contacts/schema";
 import type { Transaction } from "../../core/executor";
 import type { ExtensionColumn } from "../../core/objects/extensions/types";
-import { scalarColumn } from "../../core/objects/storage/columns";
 import { applyWorkspaceFields } from "../../core/objects/storage/migrations/apply";
-import { fieldColumnName, workspaceSchemaName } from "../../core/objects/storage/names";
+import { fieldColumnName } from "../../core/objects/storage/names";
+import { copyColumnInventory } from "./copy-columns";
 import { getTableColumns, sql } from "drizzle-orm";
 
 export const contactTables = {
@@ -108,13 +108,6 @@ export async function contactColumns(
   initial: boolean,
 ) {
   const key = contactTables[table];
-  const template = `public.${table}`;
-  const target = `${workspaceSchemaName({ organizationId })}.${table}`;
-  const additions = fields.map((field) => {
-    const column = scalarColumn(field);
-    return sql`(${fieldColumnName(field.id)}::text, pg_typeof(NULL::${column.type})::oid, false, NULL::text)`;
-  });
-  if (key) additions.push(sql`('extension_version', 'integer'::regtype::oid, true, '0')`);
   const attributes = await tx.execute<{
     name: string;
     native: boolean;
@@ -122,32 +115,8 @@ export async function contactColumns(
     missing: boolean;
     valid: boolean;
   }>(sql`
-    WITH inventory AS (
-      SELECT a.attrelid, a.attname::text AS name, a.atttypid, a.atttypmod, a.attcollation,
-        a.attnotnull, a.attgenerated::text, a.attidentity::text,
-        pg_get_expr(d.adbin, d.adrelid) AS expression
-      FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
-      WHERE a.attrelid IN (${template}::regclass, ${target}::regclass)
-        AND a.attnum > 0 AND NOT a.attisdropped
-    ), expected AS (
-      SELECT name, atttypid, atttypmod, attcollation, attnotnull, attgenerated, attidentity, expression
-      FROM inventory WHERE attrelid = ${template}::regclass
-      ${
-        additions.length
-          ? sql`UNION ALL
-        SELECT name, type_id, -1, typcollation, required, '', '', expression
-        FROM (VALUES ${sql.join(additions, sql`, `)}) extras(name, type_id, required, expression)
-        JOIN pg_type ON oid = type_id`
-          : sql``
-      }
-    ), actual AS (
-      SELECT name, atttypid, atttypmod, attcollation, attnotnull, attgenerated, attidentity, expression
-      FROM inventory WHERE attrelid = ${target}::regclass
-    )
-    SELECT name, name IN (SELECT name FROM inventory WHERE attrelid = ${template}::regclass) AS native,
-      expected.expression, actual.name IS NULL AS missing,
-      expected IS NOT DISTINCT FROM actual AS valid
-    FROM expected FULL JOIN actual USING (name)
+    ${copyColumnInventory(organizationId, table, key ? fields : null)}
+    SELECT * FROM comparison
   `);
   const native = Object.values(getTableColumns(templates[table]));
   const missing = [];
