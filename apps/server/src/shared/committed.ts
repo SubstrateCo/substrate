@@ -3,6 +3,7 @@ import type { Committed } from "@substrate/database";
 
 import type { Analytics } from "../integrations/posthog/analytics";
 import { securityEvent } from "./security/events";
+import { serviceResult } from "./service-result";
 
 export function createCommittedPublisher(dependencies: {
   publish: (hints: RealtimeHint[], stored?: Committed<unknown>["outbox"]) => Promise<void>;
@@ -45,3 +46,7 @@ export function createCommittedPublisher(dependencies: {
 }
 
 export type CommittedPublisher = ReturnType<typeof createCommittedPublisher>;
+
+export function committedMutation(publish: CommittedPublisher) {
+  return <T>(work: () => Promise<Committed<T>>) => serviceResult(async () => publish(await work()));
+}

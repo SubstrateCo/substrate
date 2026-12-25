@@ -26,17 +26,14 @@ import type {
 } from "@substrate/contracts/messaging/input";
 import type { conversationLinksInput } from "@substrate/contracts/urls/input";
 
-import type { createCommittedPublisher } from "../../shared/committed";
+import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import type { UserScope, WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import { contentLinks } from "./link-content";
 import type { z } from "zod";
 
-export function createMessagingService({
-  publish,
-}: {
-  publish: ReturnType<typeof createCommittedPublisher>;
-}) {
+export function createMessagingService({ publish }: { publish: CommittedPublisher }) {
+  const mutate = committedMutation(publish);
   return {
     recentShareChannels(this: void, scope: UserScope) {
       return serviceResult(() => scope.owner.recentShareChannels());
@@ -46,51 +43,36 @@ export function createMessagingService({
       scope: WorkspaceScope,
       input: z.output<typeof archiveChannelInput>,
     ) {
-      return serviceResult(async () =>
-        publish(
-          await scope.repositories.messaging.setChannelArchived(
-            input.conversationId,
-            input.archived,
-          ),
-        ),
+      return mutate(() =>
+        scope.repositories.messaging.setChannelArchived(input.conversationId, input.archived),
       );
     },
     editMessage(this: void, scope: WorkspaceScope, input: z.output<typeof editMessageInput>) {
-      return serviceResult(async () =>
-        publish(await scope.repositories.messaging.editMessage(input.messageId, input.body)),
-      );
+      return mutate(() => scope.repositories.messaging.editMessage(input.messageId, input.body));
     },
     deleteMessage(this: void, scope: WorkspaceScope, input: z.output<typeof messageTargetInput>) {
-      return serviceResult(async () =>
-        publish(await scope.repositories.messaging.deleteMessage(input.messageId)),
-      );
+      return mutate(() => scope.repositories.messaging.deleteMessage(input.messageId));
     },
     settleMessage(this: void, scope: WorkspaceScope, input: z.output<typeof settleMessageInput>) {
       const { messaging } = scope.repositories;
-      return serviceResult(async () =>
-        publish(
-          await (input.settled
-            ? messaging.settleMessage(input.messageId)
-            : messaging.reopenMessage(input.messageId)),
-        ),
+      return mutate(() =>
+        input.settled
+          ? messaging.settleMessage(input.messageId)
+          : messaging.reopenMessage(input.messageId),
       );
     },
     moveThread(this: void, scope: WorkspaceScope, input: z.output<typeof moveThreadInput>) {
-      return serviceResult(async () =>
-        publish(
-          await scope.repositories.messaging.moveThread(
-            input.messageId,
-            input.conversationId,
-            input.threadId,
-          ),
+      return mutate(() =>
+        scope.repositories.messaging.moveThread(
+          input.messageId,
+          input.conversationId,
+          input.threadId,
         ),
       );
     },
     removeMember(this: void, scope: WorkspaceScope, input: z.output<typeof removeMemberInput>) {
-      return serviceResult(async () =>
-        publish(
-          await scope.repositories.messaging.removeMember(input.conversationId, input.actorId),
-        ),
+      return mutate(() =>
+        scope.repositories.messaging.removeMember(input.conversationId, input.actorId),
       );
     },
     listConversations(
@@ -173,9 +155,7 @@ export function createMessagingService({
       scope: WorkspaceScope,
       input: z.output<typeof conversationInput>,
     ) {
-      return serviceResult(async () =>
-        publish(await scope.repositories.messaging.createConversation(input)),
-      );
+      return mutate(() => scope.repositories.messaging.createConversation(input));
     },
     sendMessage(this: void, scope: WorkspaceScope, input: z.output<typeof messageInput>) {
       return serviceResult(async () => {
@@ -199,15 +179,13 @@ export function createMessagingService({
       });
     },
     addAgent(this: void, scope: WorkspaceScope, input: z.output<typeof addAgentInput>) {
-      return serviceResult(async () =>
-        publish(await scope.repositories.messaging.addAgent(input.conversationId, input.agentId)),
+      return mutate(() =>
+        scope.repositories.messaging.addAgent(input.conversationId, input.agentId),
       );
     },
     removeAgent(this: void, scope: WorkspaceScope, input: z.output<typeof removeAgentInput>) {
-      return serviceResult(async () =>
-        publish(
-          await scope.repositories.messaging.removeAgent(input.conversationId, input.actorId),
-        ),
+      return mutate(() =>
+        scope.repositories.messaging.removeAgent(input.conversationId, input.actorId),
       );
     },
     listDiscussionAgents(
@@ -224,13 +202,8 @@ export function createMessagingService({
       scope: WorkspaceScope,
       input: z.output<typeof addDiscussionAgentInput>,
     ) {
-      return serviceResult(async () =>
-        publish(
-          await scope.repositories.messaging.addDiscussionAgent(
-            input.containerEntityId,
-            input.agentId,
-          ),
-        ),
+      return mutate(() =>
+        scope.repositories.messaging.addDiscussionAgent(input.containerEntityId, input.agentId),
       );
     },
     removeDiscussionAgent(
@@ -238,13 +211,8 @@ export function createMessagingService({
       scope: WorkspaceScope,
       input: z.output<typeof removeDiscussionAgentInput>,
     ) {
-      return serviceResult(async () =>
-        publish(
-          await scope.repositories.messaging.removeDiscussionAgent(
-            input.containerEntityId,
-            input.actorId,
-          ),
-        ),
+      return mutate(() =>
+        scope.repositories.messaging.removeDiscussionAgent(input.containerEntityId, input.actorId),
       );
     },
     listReactions(this: void, scope: WorkspaceScope, input: z.output<typeof reactionListInput>) {
@@ -253,13 +221,13 @@ export function createMessagingService({
       );
     },
     toggleReaction(this: void, scope: WorkspaceScope, input: z.output<typeof reactionInput>) {
-      return serviceResult(async () =>
-        publish(await scope.repositories.messaging.toggleReaction(input.messageId, input.emoji)),
+      return mutate(() =>
+        scope.repositories.messaging.toggleReaction(input.messageId, input.emoji),
       );
     },
     addMembers(this: void, scope: WorkspaceScope, input: z.output<typeof membersInput>) {
-      return serviceResult(async () =>
-        publish(await scope.repositories.messaging.addMembers(input.conversationId, input.emails)),
+      return mutate(() =>
+        scope.repositories.messaging.addMembers(input.conversationId, input.emails),
       );
     },
     listManagedConversations(this: void, scope: WorkspaceScope) {
@@ -287,20 +255,13 @@ export function createMessagingService({
       });
     },
     leaveConversation(this: void, scope: WorkspaceScope, input: z.output<typeof leaveInput>) {
-      return serviceResult(async () =>
-        publish(
-          await scope.repositories.messaging.leaveConversation(
-            input.conversationId,
-            input.newOwnerUserId,
-          ),
-        ),
+      return mutate(() =>
+        scope.repositories.messaging.leaveConversation(input.conversationId, input.newOwnerUserId),
       );
     },
     transferOwnership(this: void, scope: WorkspaceScope, input: z.output<typeof ownerInput>) {
-      return serviceResult(async () =>
-        publish(
-          await scope.repositories.messaging.transferOwnership(input.conversationId, input.userId),
-        ),
+      return mutate(() =>
+        scope.repositories.messaging.transferOwnership(input.conversationId, input.userId),
       );
     },
     deleteImpact(

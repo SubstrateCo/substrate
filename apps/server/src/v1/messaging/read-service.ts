@@ -4,12 +4,13 @@ import type {
   threadFollowingInput,
 } from "@substrate/contracts/messaging/input";
 
-import type { createCommittedPublisher } from "../../shared/committed";
+import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import type { z } from "zod";
 
-export function createReadService(publish: ReturnType<typeof createCommittedPublisher>) {
+export function createReadService(publish: CommittedPublisher) {
+  const mutate = committedMutation(publish);
   return {
     unread(scope: WorkspaceScope, conversationId?: string) {
       return serviceResult(() => scope.repositories.messaging.unreadCounts(conversationId));
@@ -35,13 +36,11 @@ export function createReadService(publish: ReturnType<typeof createCommittedPubl
       );
     },
     followThread(scope: WorkspaceScope, input: z.output<typeof threadFollowInput>) {
-      return serviceResult(async () =>
-        publish(
-          await scope.repositories.messaging.setThreadFollowing(
-            input.conversationId,
-            input.threadId,
-            input.following,
-          ),
+      return mutate(() =>
+        scope.repositories.messaging.setThreadFollowing(
+          input.conversationId,
+          input.threadId,
+          input.following,
         ),
       );
     },
