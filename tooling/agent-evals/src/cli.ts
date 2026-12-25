@@ -1,40 +1,31 @@
+import { batchArgOptions, loadRuns, resolveBatchOptions, runBatch } from "./batch.ts";
 import { coreScenarios } from "./core.ts";
 import { frontierScenarios } from "./frontier.ts";
-import { positiveInteger, runLabel } from "./options.ts";
 import { priorityCoverage, priorityScenarios } from "./priority.ts";
 import { grade, markdown, summarize, type GradedRun } from "./report.ts";
-import { runDirectory, runScenario } from "./runner.ts";
 import { areas } from "./scenario.ts";
 import { scenarios } from "./scenarios.ts";
 import { stressScenarios } from "./stress.ts";
-import { accountsDirectory, pickTargets, targets } from "./targets.ts";
-import { createEvalDatabase } from "./world/database.ts";
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { targets } from "./targets.ts";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 const { values } = parseArgs({
   options: {
-    label: { type: "string", default: "run" },
-    models: { type: "string", default: targets.map((target) => target.label).join(",") },
+    ...batchArgOptions({
+      label: "run",
+      models: targets.map((target) => target.label).join(","),
+      concurrency: "6",
+    }),
     scenarios: { type: "string" },
     areas: { type: "string" },
     core: { type: "boolean", default: false },
     suite: { type: "string" },
-    concurrency: { type: "string", default: "6" },
-    repeat: { type: "string", default: "1" },
-    compare: { type: "string" },
   },
 });
 
-const root = resolve(import.meta.dirname, "../../../.runtime/evals");
-runLabel(values.label);
-if (values.compare) runLabel(values.compare);
-const repeat = positiveInteger(values.repeat, "repeat");
-const concurrency = positiveInteger(values.concurrency, "concurrency");
-const out = join(root, values.label);
-const picked = pickTargets(values.models);
-if (new Set(picked).size !== picked.length) throw new Error("Choose each model only once.");
+const options = resolveBatchOptions(values);
 const suites = new Map([
   ["priority", priorityScenarios],
   ["stress", stressScenarios],
@@ -61,79 +52,24 @@ const chosen = scenarios.filter(
     (!parts || (!!entry.area && parts.includes(entry.area))),
 );
 if (!chosen.length) throw new Error("No scenario matches.");
-await mkdir(root, { recursive: true });
-// Never overwrite earlier repeats: every invocation must use a fresh label.
-await mkdir(out).catch((error: NodeJS.ErrnoException) => {
-  if (error.code === "EEXIST")
-    throw new Error(
-      `Run label ${values.label} already exists. Choose a fresh label to preserve its evidence.`,
-    );
-  throw error;
-});
 
-const accounts = await accountsDirectory(values.label);
-await mkdir(join(out, "runs"), { recursive: true });
-
-const database = await createEvalDatabase();
-const jobs = chosen.flatMap((scenario) =>
-  picked.flatMap((target) =>
-    Array.from({ length: repeat }, (_, index) => ({ scenario, target, index })),
-  ),
-);
-const graded: GradedRun[] = [];
-let next = 0;
-async function worker() {
-  for (;;) {
-    const job = jobs.at(next++);
-    if (!job) return;
-    const { scenario, target, index } = job;
-    const directory = await runDirectory(accounts, scenario.id, target.label);
-    const { record, world, close } = await runScenario(database.db, directory, scenario, target);
-    let checks: GradedRun["checks"] = [];
-    if (world && !record.error)
-      try {
-        checks = await scenario.check(world, record);
-      } catch (error) {
-        record.error = `check failed: ${error instanceof Error ? error.message : String(error)}`;
-      }
-    await close().catch(() => {});
-    const result = grade(scenario, record, checks);
-    graded.push(result);
-    await writeFile(
-      join(out, "runs", `${scenario.id}.${target.label}.${index}.json`),
-      JSON.stringify(result, null, 2),
-    );
+const graded = await runBatch({
+  options,
+  scenarios: chosen,
+  grade: (scenario, _index, record, checks) => grade(scenario, record, checks),
+  formatLine: (scenario, target, _index, result) => {
     const failed = result.checks.filter((entry) => !entry.pass).map((entry) => entry.name);
-    console.log(
-      `${result.success ? "PASS" : "FAIL"} ${scenario.id} / ${target.label}  ${result.calls} calls, ${result.errors} failed, ${result.seconds}s${result.error ? `  ERROR ${result.error}` : ""}${failed.length ? `  [${failed.join("; ")}]` : ""}`,
-    );
-  }
-}
-try {
-  await Promise.all(Array.from({ length: concurrency }, worker));
-} finally {
-  await database.close();
-  await rm(accounts, { recursive: true, force: true }).catch(() => {});
-}
-
-const stored: GradedRun[] = [];
-for (const file of await readdir(join(out, "runs")))
-  stored.push(JSON.parse(await readFile(join(out, "runs", file), "utf8")));
-graded.length = 0;
-graded.push(...stored);
+    return `${result.success ? "PASS" : "FAIL"} ${scenario.id} / ${target.label}  ${result.calls} calls, ${result.errors} failed, ${result.seconds}s${result.error ? `  ERROR ${result.error}` : ""}${failed.length ? `  [${failed.join("; ")}]` : ""}`;
+  },
+});
 graded.sort((a, b) => a.scenario.localeCompare(b.scenario) || a.model.localeCompare(b.model));
-let previous: GradedRun[] | undefined;
-if (values.compare) {
-  const before = join(root, values.compare);
-  const prior: GradedRun[] = [];
-  for (const file of await readdir(join(before, "runs")))
-    prior.push(JSON.parse(await readFile(join(before, "runs", file), "utf8")));
-  previous = prior;
-}
+
+const previous = options.compare ? await loadRuns<GradedRun>(options.compare) : undefined;
 const summary = summarize(graded);
-await writeFile(join(out, "summary.json"), JSON.stringify(summary, null, 2));
+await writeFile(join(options.out, "summary.json"), JSON.stringify(summary, null, 2));
+const report = markdown(options.label, graded, previous);
 const coverage = values.suite === "priority" ? `\n${priorityCoverage(graded)}` : "";
-await writeFile(join(out, "summary.md"), markdown(values.label, graded, previous) + coverage);
-console.log(`\n${markdown(values.label, graded, previous).split("## By scenario")[0]}`);
-console.log(`Report: ${join(out, "summary.md")}`);
+await writeFile(join(options.out, "summary.md"), report + coverage);
+console.log(`\n${report.split("## By scenario")[0]}`);
+console.log(`Report: ${join(options.out, "summary.md")}`);
 process.exit(graded.every((run) => run.success) ? 0 : 1);

@@ -1,4 +1,4 @@
-import { grade, type GradedRun } from "../report.ts";
+import { failedToolCalls, grade, mean, percent, type GradedRun } from "../report.ts";
 import type { RunRecord, Snapshot } from "../runner.ts";
 import type { Check } from "../scenario.ts";
 import { byDimension, dimensionNames, dimensions, type Career, type Dimension } from "./career.ts";
@@ -49,9 +49,6 @@ export function gradeEvolution(
   };
 }
 
-const mean = (values: number[]) =>
-  values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
-const percent = (value: number | null) => (value === null ? "–" : `${Math.round(value * 100)}%`);
 /** The scores of the dimensions that a run measured. */
 const measured = (scores: Record<Dimension, number | null>) =>
   names.flatMap((name) => {
@@ -166,7 +163,7 @@ export function evolutionMarkdown(label: string, runs: EvolutionRun[], earlier?:
       `| ${entry.model} | ${entry.runs} | ${entry.overall}${delta(entry.model, entry.overall, (before) => before.overall)} | ${names
         .map(
           (name) =>
-            `${percent(entry.scores[name])}${delta(entry.model, (entry.scores[name] ?? 0) * 100, (before) => (before.scores[name] ?? 0) * 100)}`,
+            `${percent(entry.scores[name], 0)}${delta(entry.model, (entry.scores[name] ?? 0) * 100, (before) => (before.scores[name] ?? 0) * 100)}`,
         )
         .join(" | ")} |`,
     );
@@ -185,7 +182,7 @@ export function evolutionMarkdown(label: string, runs: EvolutionRun[], earlier?:
   );
   for (const run of runs)
     lines.push(
-      `| ${run.scenario} | ${run.model} | ${run.index} | ${run.overall} | ${names.map((name) => percent(run.scores[name])).join(" | ")} |`,
+      `| ${run.scenario} | ${run.model} | ${run.index} | ${run.overall} | ${names.map((name) => percent(run.scores[name], 0)).join(" | ")} |`,
     );
   const unstable = unstableChecks(runs);
   if (unstable.length) {
@@ -249,17 +246,10 @@ export function evolutionMarkdown(label: string, runs: EvolutionRun[], earlier?:
       lines.push(
         `- ${entry.createdBy}, ${entry.status}, ${entry.scope} ${entry.scopeRecord?.title ?? entry.entityTypes.join(",")} [${entry.groups.join(", ")}]: ${line(entry.instructions).slice(0, 200)}`,
       );
-    const failed = new Map<string, number>();
-    for (const turn of run.record.turns)
-      for (const call of turn.calls)
-        if (!call.ok && call.code !== "APPROVAL_PENDING") {
-          const key = `${call.tool} ${call.code}: ${call.message ?? ""}`.slice(0, 200);
-          failed.set(key, (failed.get(key) ?? 0) + 1);
-        }
-    if (failed.size) {
+    const failed = failedToolCalls([run]);
+    if (failed.length) {
       lines.push("", "### Failed tool calls", "");
-      for (const [key, count] of [...failed].sort((a, b) => b[1] - a[1]))
-        lines.push(`- ${count}× ${line(key)}`);
+      for (const [key, count] of failed) lines.push(`- ${count}× ${line(key)}`);
     }
   }
   return `${lines.join("\n")}\n`;

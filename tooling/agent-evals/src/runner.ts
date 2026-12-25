@@ -812,7 +812,7 @@ export async function runScenario(
             return;
           case "session.closed":
             settle({ status: "failed", error: `session closed: ${event.reason}` });
-            return;
+            break;
           case "compaction":
           case "error":
           case "notice":

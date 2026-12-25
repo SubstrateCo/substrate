@@ -1,22 +1,10 @@
-import type { GradedRun } from "./report.ts";
-import { readdir, readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { loadRuns } from "./batch.ts";
+import { mean, type GradedRun } from "./report.ts";
 
 /** Per-model cost of a run, with the change against an earlier run on the scenarios both ran. */
 const [label, before] = process.argv.slice(2);
 if (!label) throw new Error("Usage: compare.ts <label> [earlier-label]");
-const root = resolve(import.meta.dirname, "../../../.runtime/evals");
 
-async function load(name: string) {
-  const directory = join(root, name, "runs");
-  const runs: GradedRun[] = [];
-  for (const file of await readdir(directory))
-    runs.push(JSON.parse(await readFile(join(directory, file), "utf8")));
-  return runs;
-}
-
-const mean = (values: number[]) =>
-  values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
 const turns = (run: GradedRun) => run.record.turns;
 const metrics = {
   "Success %": (run: GradedRun) => (run.success ? 100 : 0),
@@ -40,8 +28,8 @@ const metrics = {
   Seconds: (run: GradedRun) => run.seconds,
 };
 
-const now = await load(label);
-const earlier = before ? await load(before) : [];
+const now = await loadRuns<GradedRun>(label);
+const earlier = before ? await loadRuns<GradedRun>(before) : [];
 const shared = new Set(earlier.map((run) => run.scenario));
 const compared = before ? now.filter((run) => shared.has(run.scenario)) : now;
 const kept = new Set(compared.map((run) => run.scenario));

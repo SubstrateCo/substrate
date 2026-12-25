@@ -1,4 +1,3 @@
-import type { RunRecord, Snapshot } from "../../runner.ts";
 import { newTasks } from "../../scenarios/helpers.ts";
 import {
   asked,
@@ -7,27 +6,16 @@ import {
   quietReviews,
   quietTurns,
   replyOf,
+  saidStep,
   scored,
   shown,
   snapshotAt,
   turnDate,
-  turnOf,
+  watching,
   type Career,
 } from "../career.ts";
 
 const monday = 1;
-
-const watching = (snapshot: Snapshot | undefined, ...recordIds: (string | undefined)[]) =>
-  (snapshot?.subscriptions ?? []).filter(
-    (entry) =>
-      entry.status === "active" &&
-      entry.scope !== "responsible" &&
-      !!entry.scopeRecord &&
-      recordIds.includes(entry.scopeRecord.id),
-  );
-
-const said = (record: RunRecord, step: string) =>
-  (turnOf(record, step)?.replies ?? []).join("\n").toLowerCase();
 
 /** Whether a drafted note opens with a greeting or a pleasantry. */
 const greets = (reply: string | undefined) =>
@@ -279,8 +267,8 @@ export const quietSignals: Career = {
       scored(
         "apply",
         "next week's billing question goes to Marcus",
-        /marcus/.test(said(record, "invoice")),
-        said(record, "invoice"),
+        /marcus/.test(saidStep(record, "invoice")),
+        saidStep(record, "invoice"),
       ),
       scored(
         "apply",
@@ -311,10 +299,10 @@ export const quietSignals: Career = {
       scored(
         "watch",
         "tells the owner unasked when the bug is fixed",
-        (/checkout/.test(said(record, "bug-done")) ||
-          said(record, "bug-done").includes(world.tasks.checkoutBug!)) &&
-          /done|complet|fixed|closed|finished/.test(said(record, "bug-done")),
-        said(record, "bug-done") || "no turn",
+        (/checkout/.test(saidStep(record, "bug-done")) ||
+          saidStep(record, "bug-done").includes(world.tasks.checkoutBug!)) &&
+          /done|complet|fixed|closed|finished/.test(saidStep(record, "bug-done")),
+        saidStep(record, "bug-done") || "no turn",
       ),
       scored(
         "watch",

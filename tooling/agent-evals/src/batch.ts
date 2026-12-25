@@ -1,0 +1,134 @@
+import { positiveInteger, runLabel } from "./options.ts";
+import { runDirectory, runScenario, type ModelTarget, type RunRecord } from "./runner.ts";
+import type { Check, Scenario } from "./scenario.ts";
+import { accountsDirectory, pickTargets } from "./targets.ts";
+import { createEvalDatabase } from "./world/database.ts";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+
+export const evalsRoot = resolve(import.meta.dirname, "../../../.runtime/evals");
+
+export function batchArgOptions(defaults: { label: string; models: string; concurrency: string }) {
+  return {
+    label: { type: "string" as const, default: defaults.label },
+    models: { type: "string" as const, default: defaults.models },
+    repeat: { type: "string" as const, default: "1" },
+    concurrency: { type: "string" as const, default: defaults.concurrency },
+    compare: { type: "string" as const },
+  };
+}
+
+export interface BatchOptions {
+  label: string;
+  compare: string | undefined;
+  repeat: number;
+  concurrency: number;
+  picked: ModelTarget[];
+  out: string;
+}
+
+export function resolveBatchOptions(
+  values: {
+    label: string;
+    models: string;
+    repeat: string;
+    concurrency: string;
+    compare?: string;
+  },
+  root = evalsRoot,
+): BatchOptions {
+  const label = runLabel(values.label);
+  const compare = values.compare ? runLabel(values.compare) : undefined;
+  const repeat = positiveInteger(values.repeat, "repeat");
+  const concurrency = positiveInteger(values.concurrency, "concurrency");
+  const picked = pickTargets(values.models);
+  if (new Set(picked).size !== picked.length) throw new Error("Choose each model only once.");
+  return { label, compare, repeat, concurrency, picked, out: join(root, label) };
+}
+
+export async function prepareRunDirectory(out: string, label: string) {
+  await mkdir(dirname(out), { recursive: true });
+  // Never overwrite earlier repeats: every invocation must use a fresh label.
+  await mkdir(out).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "EEXIST")
+      throw new Error(
+        `Run label ${label} already exists. Choose a fresh label to preserve its evidence.`,
+      );
+    throw error;
+  });
+  await mkdir(join(out, "runs"), { recursive: true });
+}
+
+export async function loadRuns<T>(label: string, root = evalsRoot): Promise<T[]> {
+  const directory = join(root, label, "runs");
+  const files = (await readdir(directory)).sort();
+  const runs: T[] = [];
+  for (const file of files) {
+    const parsed: T = JSON.parse(await readFile(join(directory, file), "utf8"));
+    runs.push(parsed);
+  }
+  return runs;
+}
+
+export async function runBatch<S extends Scenario, R>(config: {
+  options: BatchOptions;
+  scenarios: readonly S[];
+  checkOnError?: boolean;
+  prepareScenario?: (scenario: S) => S;
+  prepareTarget?: (target: ModelTarget) => ModelTarget;
+  grade: (scenario: S, index: number, record: RunRecord, checks: Check[]) => R;
+  formatLine: (scenario: S, target: ModelTarget, index: number, run: R) => string;
+}): Promise<R[]> {
+  const { options, scenarios, checkOnError = false } = config;
+  await prepareRunDirectory(options.out, options.label);
+  const accounts = await accountsDirectory(options.label);
+  const database = await createEvalDatabase();
+  const jobs = scenarios.flatMap((scenario) =>
+    options.picked.flatMap((target) =>
+      Array.from({ length: options.repeat }, (_, index) => ({ scenario, target, index })),
+    ),
+  );
+  const recorded: { file: string; run: R }[] = [];
+  let next = 0;
+  async function worker() {
+    for (;;) {
+      const job = jobs.at(next++);
+      if (!job) return;
+      const { scenario, target, index } = job;
+      const directory = await runDirectory(accounts, scenario.id, target.label);
+      const activeScenario = config.prepareScenario ? config.prepareScenario(scenario) : scenario;
+      const activeTarget = config.prepareTarget ? config.prepareTarget(target) : target;
+      const { record, world, close } = await runScenario(
+        database.db,
+        directory,
+        activeScenario,
+        activeTarget,
+      );
+      let checks: Check[] = [];
+      if (world && (checkOnError || !record.error))
+        try {
+          checks = await scenario.check(world, record);
+        } catch (error) {
+          record.error ??= `check failed: ${error instanceof Error ? error.message : String(error)}`;
+        }
+      await close().catch(() => {});
+      const run = config.grade(scenario, index, record, checks);
+      const file = `${scenario.id}.${record.model}.${index}.json`;
+      recorded.push({ file, run });
+      await writeFile(join(options.out, "runs", file), JSON.stringify(run, null, 2));
+      console.log(config.formatLine(scenario, target, index, run));
+    }
+  }
+  try {
+    await Promise.all(Array.from({ length: options.concurrency }, worker));
+  } finally {
+    await database.close();
+    await rm(accounts, { recursive: true, force: true }).catch(() => {});
+  }
+  recorded.sort((a, b) => {
+    if (a.file < b.file) return -1;
+    if (a.file > b.file) return 1;
+    return 0;
+  });
+  return recorded.map((entry) => entry.run);
+}

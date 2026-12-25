@@ -1,10 +1,11 @@
+import { evalsRoot } from "./batch.ts";
 import type { GradedRun } from "./report.ts";
 import { readdir, readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 const [label, scenario, model] = process.argv.slice(2);
 if (!label) throw new Error("Usage: trace.ts <label> [scenario] [model]");
-const directory = resolve(import.meta.dirname, "../../../.runtime/evals", label, "runs");
+const directory = join(evalsRoot, label, "runs");
 const clip = (text: string, length: number) =>
   text.length > length ? `${text.slice(0, length)}…` : text;
 for (const file of (await readdir(directory)).sort()) {

@@ -140,6 +140,17 @@ export function brief(reply: string | undefined, bullets = 3, words = 120) {
 
 export const replyOf = (record: RunRecord, step: string) => turnOf(record, step)?.replies?.at(-1);
 
+export const saidStep = (record: RunRecord, step: string) =>
+  (turnOf(record, step)?.replies ?? []).join("\n").toLowerCase();
+
+/** The agent's own subscriptions at a snapshot that cover one of the records. */
+export const watching = (snapshot: Snapshot | undefined, ...recordIds: (string | undefined)[]) =>
+  (snapshot?.subscriptions ?? []).filter((entry) => {
+    if (entry.status !== "active" || entry.scope === "responsible" || !entry.scopeRecord)
+      return false;
+    return recordIds.includes(entry.scopeRecord.id);
+  });
+
 export const asked = (record: RunRecord, step: string) =>
   (turnOf(record, step)?.calls ?? []).some(
     (call) => call.tool === "reply" && call.ok && call.input.ask,

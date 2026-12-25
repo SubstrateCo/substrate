@@ -66,10 +66,28 @@ export function grade(scenario: Scenario, record: RunRecord, checks: Check[]): G
   return graded;
 }
 
-const mean = (values: number[]) =>
+export const mean = (values: readonly number[]) =>
   values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
-const percent = (value: number) =>
-  `${value === 0 || value === 1 ? value * 100 : (value * 100).toFixed(1)}%`;
+
+export function percent(value: number | null, decimals = 1) {
+  if (value === null) return "–";
+  const scaled = value * 100;
+  if (decimals === 0) return `${Math.round(scaled)}%`;
+  return `${value === 0 || value === 1 ? scaled : scaled.toFixed(decimals)}%`;
+}
+
+export function failedToolCalls(runs: readonly Pick<GradedRun, "record">[]): [string, number][] {
+  const failed = new Map<string, number>();
+  for (const run of runs)
+    for (const turn of run.record.turns)
+      for (const call of turn.calls)
+        if (!call.ok && call.code !== "APPROVAL_PENDING") {
+          const key = `${call.tool} ${call.code}: ${call.message ?? ""}`.slice(0, 200);
+          failed.set(key, (failed.get(key) ?? 0) + 1);
+        }
+  return [...failed].sort((a, b) => b[1] - a[1]);
+}
+
 const fixed = (value: number) => value.toFixed(1);
 
 export interface ModelSummary {
@@ -244,17 +262,8 @@ export function markdown(label: string, runs: GradedRun[], previous?: GradedRun[
         `  - ${entry.name}${entry.detail ? `: \`${entry.detail.replaceAll("\n", " ").slice(0, 300)}\`` : ""}`,
       );
   }
-  const failed = new Map<string, number>();
-  for (const run of runs)
-    for (const turn of run.record.turns)
-      for (const call of turn.calls)
-        if (!call.ok && call.code !== "APPROVAL_PENDING") {
-          const key = `${call.tool} ${call.code}: ${call.message ?? ""}`.slice(0, 200);
-          failed.set(key, (failed.get(key) ?? 0) + 1);
-        }
   lines.push("", "## Failed tool calls", "");
-  for (const [key, count] of [...failed].sort((a, b) => b[1] - a[1]))
-    lines.push(`- ${count}× ${key}`);
+  for (const [key, count] of failedToolCalls(runs)) lines.push(`- ${count}× ${key}`);
   const used = new Map<string, number>();
   for (const run of runs)
     for (const turn of run.record.turns)
