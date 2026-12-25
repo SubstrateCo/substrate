@@ -29,6 +29,7 @@ export function scalarColumn(field: ObjectFieldDefinition) {
   const type = scalarTypes[field.type];
   const name = sql.identifier(fieldColumnName(field.id));
   return {
+    field,
     name,
     type,
     value(input: CellValue | null) {

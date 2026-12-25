@@ -9,18 +9,9 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import { ValidationError } from "../../../errors";
 import { and, eq, inArray } from "drizzle-orm";
 
-/** Actual domain membership, not an entity label or a caller-supplied table ID. */
-export async function requireExtensionTargetMembership(
-  ctx: RepositoryContext,
-  cells: { field: ExtensionColumn; entityIds: string[] }[],
-) {
-  const constrained = cells.flatMap(({ field, entityIds }) => {
-    const reference = extensionReference(field);
-    return reference?.target.type === "table"
-      ? [{ tableId: reference.target.tableId, entityIds }]
-      : [];
-  });
-  if (constrained.length) throw new ValidationError("Table reference targets are not supported.");
+export function requireSupportedTargets(fields: readonly ExtensionColumn[]) {
+  if (fields.some((field) => extensionReference(field)?.target.type === "table"))
+    throw new ValidationError("Table reference targets are not supported.");
 }
 
 /** Runs after the shared schema claim, so a concurrent cell write cannot bypass narrowing. */
@@ -29,17 +20,7 @@ export async function prepareExtensionReferenceRefresh(
   schema: ExtensionSchema,
   proposed: ExtensionColumn[],
 ) {
-  const tableIds = [
-    ...new Set(
-      proposed.flatMap((field) => {
-        const reference = extensionReference(field);
-        return reference?.target.type === "table" ? [reference.target.tableId] : [];
-      }),
-    ),
-  ];
-  if (tableIds.length) {
-    throw new ValidationError("Table reference targets are not supported.");
-  }
+  requireSupportedTargets(proposed);
   const changed = proposed.filter((field) => {
     const previous = schema.fields.find((item) => item.definition.id === field.id);
     return (
@@ -66,15 +47,6 @@ export async function prepareExtensionReferenceRefresh(
     })
     .from(objectExtensionReferences)
     .where(where);
-  await requireExtensionTargetMembership(
-    ctx,
-    changed.map((field) => ({
-      field,
-      entityIds: rows
-        .filter((row) => row.fieldId === field.id)
-        .map((row) => row.referencedEntityId),
-    })),
-  );
   if (rows.length) await ctx.db.delete(objectExtensionReferences).where(where);
   return rows.map((row) => ({
     ...row,

@@ -3,7 +3,7 @@ import { columnTypes } from "@substrate/contracts/objects/fields";
 import { ValidationError } from "../../../../errors";
 import type { ExtensionColumn } from "../../extensions/types";
 import { scalarColumn } from "../columns";
-import { fieldColumnName, workspaceSchemaName } from "../names";
+import { workspaceSchemaName } from "../names";
 import { sql } from "drizzle-orm";
 
 const tables = {
@@ -25,24 +25,19 @@ export function workspaceObjectTable(organizationId: string, key: WorkspaceObjec
   return sql`${schema}.${sql.identifier(tables[key])}`;
 }
 
-type AddColumn = {
-  kind: "addNullableColumn";
-  field: Exclude<ExtensionColumn, { type: "actor" | "record" | "lookup" }>;
-};
-
-export function planWorkspaceFields(fields: readonly ExtensionColumn[]): AddColumn[] {
+export function planWorkspaceFields(fields: readonly ExtensionColumn[]) {
   const names = new Set<string>();
-  const actions: AddColumn[] = [];
+  const columns = [];
   for (const field of fields) {
     if (field.type === "record" || field.type === "lookup") continue;
     if (field.type === "actor" || !columnTypes.includes(field.type))
       throw new ValidationError("Unsupported workspace column type.");
-    const name = fieldColumnName(field.id);
-    if (names.has(name)) throw new ValidationError("Duplicate workspace column.");
-    names.add(name);
-    actions.push({ kind: "addNullableColumn", field });
+    const column = scalarColumn(field);
+    if (names.has(column.name.value)) throw new ValidationError("Duplicate workspace column.");
+    names.add(column.name.value);
+    columns.push(column);
   }
-  return actions;
+  return columns;
 }
 
 export function workspaceFieldStatement(
@@ -51,10 +46,9 @@ export function workspaceFieldStatement(
   fields: readonly ExtensionColumn[],
 ) {
   const table = workspaceObjectTable(organizationId, key);
-  const additions = planWorkspaceFields(fields).map(({ field }) => {
-    const column = scalarColumn(field);
-    return sql`ADD COLUMN ${column.name} ${column.type}`;
-  });
+  const additions = planWorkspaceFields(fields).map(
+    ({ name, type }) => sql`ADD COLUMN ${name} ${type}`,
+  );
   if (!additions.length) return;
   return sql`ALTER TABLE ${table} ${sql.join(additions, sql`, `)}`;
 }

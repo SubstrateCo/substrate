@@ -29,7 +29,7 @@ import {
   ValidationError,
 } from "../../../errors";
 import { editableRelation } from "./relation-fields";
-import { requireExtensionTargetMembership } from "./targets";
+import { requireSupportedTargets } from "./targets";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -238,13 +238,7 @@ export async function prepareReferenceWrite(
       throw new ConflictError("The extension values changed. Reload them and try again.");
   }
   if (!fields.length && !targets.length) return;
-  await requireExtensionTargetMembership(
-    ctx,
-    fields.map(({ definition }) => {
-      const value = after[definition.id];
-      return { field: definition, entityIds: Array.isArray(value) ? value : [] };
-    }),
-  );
+  requireSupportedTargets(fields.map(({ definition }) => definition));
   return {
     save: async () => {
       if (!fields.length) return;
