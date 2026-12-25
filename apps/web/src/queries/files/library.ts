@@ -10,7 +10,7 @@ import { queryOptions, skipToken, type QueryClient } from "@tanstack/react-query
 
 import { useInvalidatingMutation } from "../invalidation";
 import { queryKeys } from "../keys";
-import { invalidateTargets, searchTargets } from "../targets";
+import { invalidateTargets, recordReferenceTargets, searchTargets } from "../targets";
 import { getStorageUsage } from "@/api/files/attachments";
 import {
   createFileFolder,
@@ -90,12 +90,7 @@ export function invalidateFileLibrary(
       { queryKey: queryKeys.related(organizationId, id) },
       { queryKey: queryKeys.activity(organizationId, id) },
     ]),
-    ...(ids.length
-      ? [
-          { queryKey: queryKeys.messagePages(organizationId), linksTo: ids },
-          { queryKey: queryKeys.recordLabels(organizationId), linksTo: ids },
-        ]
-      : []),
+    ...recordReferenceTargets(organizationId, ids),
     ...(touched.messageId
       ? [{ queryKey: queryKeys.messagePages(organizationId), withMessage: touched.messageId }]
       : []),

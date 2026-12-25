@@ -1,7 +1,7 @@
 import type { RecordDetail } from "@substrate/contracts/realtime";
 
 import { queryKeys } from "../keys";
-import { type QueryTarget, searchTargets } from "../targets";
+import { type QueryTarget, recordReferenceTargets, searchTargets } from "../targets";
 import { recordAspectKey, recordListKey } from "./keys";
 
 /** Only the named record's aspects; detail changes also stale its visible labels. */
@@ -39,7 +39,7 @@ export function recordTargets(organizationId: string, record: RecordDetail): Que
         withId: "relation-values",
         linksTo: [entityId],
       },
-      { queryKey: queryKeys.messagePages(organizationId), linksTo: [entityId] },
+      ...recordReferenceTargets(organizationId, [entityId]),
       { queryKey: [...queryKeys.calendar(organizationId), "event"], linksTo: [entityId] },
       { queryKey: queryKeys.contacts(organizationId), linksTo: [entityId] },
       { queryKey: queryKeys.notificationGroupLists(organizationId) },

@@ -24,6 +24,7 @@ test("a library write refreshes the library and the records it touched, not the 
     queryKeys.notifications("org"),
     queryKeys.conversations("org"),
     queryKeys.fileLibrary("other"),
+    queryKeys.fileStorage("org"),
   ];
   const search = [...queryKeys.search("org"), { kind: "file", query: "" }];
   const keys = [...affected, ...quiet, search];
@@ -46,6 +47,20 @@ test("a library write refreshes the library and the records it touched, not the 
     expect(client.getQueryState(search)?.isInvalidated).toBe(true);
   } finally {
     stops.forEach((stop) => stop());
+    client.clear();
+  }
+});
+
+test("a library write refreshes labels for both the saved file and its source, not unrelated batches", async () => {
+  const client = new QueryClient();
+  const labels = (id: string) => queryKeys.recordLabels("org", [id]);
+  for (const id of ["file", "source", "other"]) client.setQueryData(labels(id), [{ id }]);
+  try {
+    await invalidateFileLibrary(client, "org", { recordIds: ["file", "source"] });
+    expect(client.getQueryState(labels("file"))?.isInvalidated).toBe(true);
+    expect(client.getQueryState(labels("source"))?.isInvalidated).toBe(true);
+    expect(client.getQueryState(labels("other"))?.isInvalidated).toBe(false);
+  } finally {
     client.clear();
   }
 });

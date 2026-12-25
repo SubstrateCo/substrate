@@ -339,8 +339,7 @@ function workTargets(
       { queryKey: queryKeys.recordAttachments(organizationId) },
       { queryKey: queryKeys.related(organizationId, projectId) },
       { queryKey: queryKeys.activity(organizationId, projectId) },
-      { queryKey: queryKeys.messagePages(organizationId), linksTo: [projectId] },
-      { queryKey: queryKeys.recordLabels(organizationId), linksTo: [projectId] },
+      ...recordReferenceTargets(organizationId, [projectId]),
       { queryKey: queryKeys.notifications(organizationId) },
       ...shared,
     ];
@@ -363,8 +362,7 @@ function workTargets(
         : []),
       { queryKey: queryKeys.activity(organizationId, taskId) },
     ]),
-    { queryKey: queryKeys.messagePages(organizationId), linksTo: taskIds },
-    { queryKey: queryKeys.recordLabels(organizationId), linksTo: taskIds },
+    ...recordReferenceTargets(organizationId, taskIds),
     { queryKey: queryKeys.notificationGroupLists(organizationId) },
     { queryKey: queryKeys.notificationEvents(organizationId) },
     ...shared,
@@ -399,6 +397,14 @@ function messagePagesTarget(
   const target: QueryTarget = { queryKey: queryKeys.messagePages(organizationId, conversationId) };
   if (conversationId && messageId) target.withMessage = messageId;
   return target;
+}
+
+export function recordReferenceTargets(organizationId: string, linksTo: string[]): QueryTarget[] {
+  if (!linksTo.length) return [];
+  return [
+    { queryKey: queryKeys.messagePages(organizationId), linksTo },
+    { queryKey: queryKeys.recordLabels(organizationId), linksTo },
+  ];
 }
 
 export function searchTargets(organizationId: string): QueryTarget[] {

@@ -13,11 +13,46 @@ import { interactionsOptions, interactionProfileOptions } from "../context/inter
 import { filePreviewOptions } from "../files/library";
 import { queryKeys } from "../keys";
 import { changePolicy, type Change } from "../realtime/domain-policy";
+import { invalidateTargets } from "../targets";
 import { collectionOptions } from "./collection";
 import { invalidateRecord } from "./invalidation";
 import { recordAspectKey, recordListKey } from "./keys";
 import { recordTargets } from "./targets";
 import { expect, mock, test } from "bun:test";
+
+test.each(["file", "file_folder"] as const)(
+  "a remote %s rename invalidates only label batches that show it",
+  async (entityType) => {
+    const client = new QueryClient();
+    function batch(org: string, id: string, location: string | null = null) {
+      const key = queryKeys.recordLabels(org, [id]);
+      client.setQueryData(key, [{ id, location }]);
+      return key;
+    }
+    const affected = [batch("org", "changed"), batch("org", "child", "changed")];
+    const untouched = [batch("org", "unrelated"), batch("other", "changed")];
+    const event: Change = {
+      version: 1,
+      type: "change",
+      id: crypto.randomUUID(),
+      organizationId: "org",
+      domain: "records",
+      entityType,
+      entityId: "changed",
+      location: null,
+      aspects: ["detail"],
+    };
+    try {
+      await invalidateRecord(client, "org", entityType, "changed", ["count", "related"]);
+      for (const key of affected) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+      await invalidateTargets(client, changePolicy(event).targets(event, "user"));
+      for (const key of affected) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+      for (const key of untouched) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+    } finally {
+      client.clear();
+    }
+  },
+);
 
 test("a file detail hint replaces an already viewed preview without refreshing other files", async () => {
   const client = new QueryClient();
