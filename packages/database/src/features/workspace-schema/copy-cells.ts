@@ -3,9 +3,10 @@ import { parseExtensionFields } from "../../core/objects/extensions/definition";
 import { objectExtensionFields, objectExtensionValues } from "../../core/objects/extensions/schema";
 import type { ExtensionColumn } from "../../core/objects/extensions/types";
 import { scalarColumn } from "../../core/objects/storage/columns";
-import { workspaceValues } from "../../core/objects/storage/fields";
-import type { WorkspaceObject } from "../../core/objects/storage/migrations/plan";
-import type { ContactKey } from "./contact-copy-schema";
+import {
+  workspaceObjectTable,
+  type WorkspaceObject,
+} from "../../core/objects/storage/migrations/plan";
 import { and, eq, gt, sql, type SQL } from "drizzle-orm";
 
 /** Include retired fields and all owners, even fields hidden by a previous project. */
@@ -65,30 +66,35 @@ export async function copyCells(
   }
 }
 
-export async function verifyContactCells(
-  tx: Transaction,
-  organizationId: string,
-  key: ContactKey,
-  target: SQL,
-  fields: readonly ExtensionColumn[],
-  copying: boolean,
-) {
+/** Compare timestamps as instants, rejecting any precision lost by the millisecond projection. */
+export function copiedCellsDiffer(fields: readonly ExtensionColumn[]) {
   const timestampIds = fields.flatMap((field) => (field.type === "datetime" ? [field.id] : []));
   const timestamps = sql`${sql.param(timestampIds)}::text[]`;
-  // After cutover, scalar edits advance the local version only. A reference anchor may be older.
-  const invalid = copying
-    ? sql`
-    d.extension_version IS DISTINCT FROM coalesce(a.version, 0)
-    OR (coalesce(a.values, '{}') - ${timestamps}) IS DISTINCT FROM (d.cells - ${timestamps})
+  return sql`
+    copied.extension_version IS DISTINCT FROM coalesce(anchors.version, 0)
+    OR (coalesce(anchors.values, '{}') - ${timestamps}) IS DISTINCT FROM (copied.cells - ${timestamps})
     OR EXISTS (
       SELECT FROM unnest(${timestamps}) stamp(id)
-      WHERE a.values -> stamp.id = 'null'::jsonb
-        OR a.values ->> stamp.id ~ '[.][0-9]{3}[0-9]*[1-9]'
-        OR (a.values ->> stamp.id)::timestamptz IS DISTINCT FROM (d.cells ->> stamp.id)::timestamptz
+      WHERE anchors.values -> stamp.id = 'null'::jsonb
+        OR anchors.values ->> stamp.id ~ '[.][0-9]{3}[0-9]*[1-9]'
+        OR (anchors.values ->> stamp.id)::timestamptz
+          IS DISTINCT FROM (copied.cells ->> stamp.id)::timestamptz
     )
-  `
-    : sql`a.values <> '{}'::jsonb OR d.extension_version < coalesce(a.version, 0)
-    OR (d.extension_version = 0 AND a.entity_id IS NULL AND d.cells <> '{}'::jsonb)`;
+  `;
+}
+
+export async function findCellMismatch(
+  tx: Transaction,
+  organizationId: string,
+  key: WorkspaceObject,
+  decoded: SQL,
+  copiedFields?: readonly ExtensionColumn[],
+) {
+  // After cutover, scalar edits advance the local version only. A reference anchor may be older.
+  const invalid = copiedFields
+    ? copiedCellsDiffer(copiedFields)
+    : sql`anchors.values <> '{}'::jsonb OR copied.extension_version < coalesce(anchors.version, 0)
+    OR (copied.extension_version = 0 AND anchors.entity_id IS NULL AND copied.cells <> '{}'::jsonb)`;
   const [mismatch] = await tx.execute<{ entity_id: string }>(sql`
     WITH headers AS (
       SELECT entity_id FROM public.entities WHERE organization_id = ${organizationId} AND entity_type = ${key}
@@ -96,13 +102,14 @@ export async function verifyContactCells(
       SELECT entity_id, version, values FROM public.object_extension_values
       WHERE organization_id = ${organizationId} AND object_key = ${key}
     ), copied AS (
-      SELECT entity_id, extension_version, ${workspaceValues(organizationId, key, fields)} AS cells
-      FROM ${target}
+      SELECT entity_id, organization_id, extension_version, ${decoded} AS cells
+      FROM ${workspaceObjectTable(organizationId, key)}
     )
-    SELECT entity_id FROM headers h FULL JOIN copied d USING (entity_id)
-    FULL JOIN anchors a USING (entity_id)
-    WHERE h.entity_id IS NULL OR d.entity_id IS NULL OR (${invalid})
+    SELECT entity_id FROM headers FULL JOIN copied USING (entity_id)
+    FULL JOIN anchors USING (entity_id)
+    WHERE headers.entity_id IS NULL OR copied.organization_id IS DISTINCT FROM ${organizationId}
+      OR (${invalid})
     LIMIT 1
   `);
-  if (mismatch) throw new Error(`Invalid ${key} copy: ${mismatch.entity_id}`);
+  return mismatch;
 }

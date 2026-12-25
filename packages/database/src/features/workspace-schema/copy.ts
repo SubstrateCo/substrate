@@ -2,7 +2,7 @@ import type { DatabaseExecutor, Transaction } from "../../core/executor";
 import { workspaceValues } from "../../core/objects/storage/fields";
 import { workspaceObjectTable } from "../../core/objects/storage/migrations/plan";
 import { fieldColumnName, workspaceSchemaName } from "../../core/objects/storage/names";
-import { copyCells, copyFields } from "./copy-cells";
+import { copiedCellsDiffer, copyCells, copyFields, findCellMismatch } from "./copy-cells";
 import { checkCopyColumns } from "./copy-columns";
 import { provisionWorkspaceTables } from "./provision";
 import { sql } from "drizzle-orm";
@@ -102,22 +102,7 @@ async function copyTable(
   const decoded = workspaceValues(organizationId, key, scalars);
   await checkCopyColumns(tx, organizationId, key, scalars, initial);
   if (!copying) {
-    // Local edits advance extension_version without changing the shared reference anchor.
-    const [failure] = await tx.execute<{ entity_id: string }>(sql`
-      WITH headers AS (
-        SELECT entity_id FROM public.entities WHERE organization_id = ${organizationId} AND entity_type = ${key}
-      ), anchors AS (
-        SELECT * FROM public.object_extension_values
-        WHERE organization_id = ${organizationId} AND object_key = ${key}
-      )
-      SELECT entity_id FROM ${target} FULL JOIN headers USING (entity_id)
-      FULL JOIN anchors USING (entity_id)
-      WHERE headers.entity_id IS NULL OR ${table}.organization_id IS DISTINCT FROM ${organizationId}
-        OR extension_version < coalesce(anchors.version, 0)
-        OR anchors.values <> '{}'::jsonb
-        OR (extension_version = 0 AND anchors.entity_id IS NULL AND ${decoded} <> '{}'::jsonb)
-      LIMIT 1
-    `);
+    const failure = await findCellMismatch(tx, organizationId, key, decoded);
     if (failure) throw new Error(`Invalid migrated ${key}: ${failure.entity_id}`);
     return 0;
   }
@@ -137,7 +122,6 @@ async function copyTable(
   await copyCells(tx, organizationId, key, target, scalars);
 
   const extra = ["extension_version", ...scalars.map((field) => fieldColumnName(field.id))];
-  const timestamps = scalars.filter((field) => field.type === "datetime").map((field) => field.id);
   const [failure] = await tx.execute<{ entity_id: string }>(sql`
     WITH original AS (
       SELECT * FROM public.${table} WHERE organization_id = ${organizationId}
@@ -152,16 +136,7 @@ async function copyTable(
     FULL JOIN anchors USING (entity_id)
     WHERE original.entity_id IS NULL OR copied.entity_id IS NULL
       OR to_jsonb(original) IS DISTINCT FROM copied.builtins
-      OR coalesce(anchors.version, 0) IS DISTINCT FROM copied.extension_version
-      OR (coalesce(anchors.values, '{}') - ${sql.param(timestamps)}::text[])
-        IS DISTINCT FROM (copied.cells - ${sql.param(timestamps)}::text[])
-      OR EXISTS (
-        SELECT FROM unnest(${sql.param(timestamps)}::text[]) AS stamp(id)
-        WHERE anchors.values -> stamp.id = 'null'::jsonb
-          OR anchors.values ->> stamp.id ~ '[.][0-9]{3}[0-9]*[1-9]'
-          OR (anchors.values ->> stamp.id)::timestamptz
-          IS DISTINCT FROM (copied.cells ->> stamp.id)::timestamptz
-      )
+      OR (${copiedCellsDiffer(scalars)})
     LIMIT 1
   `);
   if (failure) throw new Error(`Workspace ${key} copy mismatch: ${failure.entity_id}`);

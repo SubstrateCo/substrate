@@ -1,4 +1,5 @@
 import type { DatabaseExecutor, Transaction } from "../../core/executor";
+import { workspaceValues } from "../../core/objects/storage/fields";
 import { workspaceSchemaName } from "../../core/objects/storage/names";
 import {
   checkContactDependencies,
@@ -6,7 +7,7 @@ import {
   contactTables,
   type ContactTable,
 } from "./contact-copy-schema";
-import { copyCells, copyFields, verifyContactCells } from "./copy-cells";
+import { copyCells, copyFields, findCellMismatch } from "./copy-cells";
 import { provisionWorkspaceContacts } from "./provision-contacts";
 import { sql } from "drizzle-orm";
 
@@ -129,6 +130,16 @@ async function copyTable(
       WHERE organization_id IS DISTINCT FROM ${organizationId} LIMIT 1`);
     if (other.length) throw new Error(`Foreign organization in ${table}`);
   }
-  if (key) await verifyContactCells(tx, organizationId, key, target, fields, copying);
+  if (key) {
+    const decoded = workspaceValues(organizationId, key, fields);
+    const mismatch = await findCellMismatch(
+      tx,
+      organizationId,
+      key,
+      decoded,
+      copying ? fields : undefined,
+    );
+    if (mismatch) throw new Error(`Invalid ${key} copy: ${mismatch.entity_id}`);
+  }
   return count;
 }
