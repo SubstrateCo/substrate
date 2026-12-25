@@ -49,6 +49,8 @@ export function SharingSettings({
   if (blocked && dialog.value) dialog.close();
   const admin = !!connections.data?.admin;
   const invitations = collaborationInvitations(connections.data?.invitations ?? []);
+  const manageId = dialog.value?.kind === "manage" ? dialog.value.id : undefined;
+  const selected = manageId && conversations.data?.find((row) => row.id === manageId);
 
   return (
     <SettingsPanel
@@ -137,20 +139,15 @@ export function SharingSettings({
               </div>
             </TabsContent>
           </Tabs>
-          {dialog.value?.kind === "manage" &&
-            (() => {
-              const manageId = dialog.value.id;
-              const selected = conversations.data?.find((row) => row.id === manageId);
-              return (
-                <SharingManager
-                  organizationId={organizationId}
-                  conversationId={manageId}
-                  name={selected && sharedConversationName(selected)}
-                  onClose={dialog.close}
-                  onRestoreFocus={dialog.restoreFocus}
-                />
-              );
-            })()}
+          {manageId !== undefined && (
+            <SharingManager
+              organizationId={organizationId}
+              conversationId={manageId}
+              name={selected && sharedConversationName(selected)}
+              onClose={dialog.close}
+              onRestoreFocus={dialog.restoreFocus}
+            />
+          )}
           {dialog.value?.kind === "invite" && (
             <ConnectOrganizationDialog
               pending={action.isPending}

@@ -3,7 +3,7 @@ import {
   type NotificationLevel,
 } from "@substrate/contracts/notifications/preferences";
 
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { dropdownMenuKit } from "@/components/layout/actions/menu-kit";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
@@ -57,6 +57,17 @@ export function ConversationActionsMenu({
   const management = onSharing || onLeave || onTransfer;
   const actions = management || onDelete || onArchive;
   const own = notifications || actions;
+  const items = [
+    { onSelect: onSharing, icon: Globe, label: "Share with organization" },
+    { onSelect: onLeave, icon: LogOut, label: leaveLabel },
+    { onSelect: onTransfer, icon: Crown, label: "Change owner" },
+    {
+      onSelect: onArchive,
+      icon: archived ? ArchiveRestore : Archive,
+      label: archived ? "Restore channel" : "Archive channel",
+    },
+    { onSelect: onDelete, icon: Trash2, label: deleteLabel, destructive: true },
+  ];
   if (!leading && !own) return null;
   return (
     <DropdownMenu onOpenChange={(open) => open && onIntent?.()}>
@@ -72,38 +83,16 @@ export function ConversationActionsMenu({
         {leading && own && <Separator />}
         {notifications && <NotificationItems {...notifications} />}
         {notifications && actions && <Separator />}
-        {onSharing && (
-          <Item onSelect={onSharing}>
-            <Globe />
-            Share with organization
-          </Item>
-        )}
-        {onLeave && (
-          <Item onSelect={onLeave}>
-            <LogOut />
-            {leaveLabel}
-          </Item>
-        )}
-        {onTransfer && (
-          <Item onSelect={onTransfer}>
-            <Crown />
-            Change owner
-          </Item>
-        )}
-        {onArchive && (
-          <Item onSelect={onArchive}>
-            {archived ? <ArchiveRestore /> : <Archive />}
-            {archived ? "Restore channel" : "Archive channel"}
-          </Item>
-        )}
-        {onDelete && (
-          <>
-            {management && <Separator />}
-            <Item variant="destructive" onSelect={onDelete}>
-              <Trash2 />
-              {deleteLabel}
-            </Item>
-          </>
+        {items.map(({ onSelect, icon: Icon, label, destructive }) =>
+          onSelect ? (
+            <Fragment key={label}>
+              {destructive && management && <Separator />}
+              <Item variant={destructive ? "destructive" : "default"} onSelect={onSelect}>
+                <Icon />
+                {label}
+              </Item>
+            </Fragment>
+          ) : null,
         )}
       </DropdownMenuContent>
     </DropdownMenu>
