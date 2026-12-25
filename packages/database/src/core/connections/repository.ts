@@ -170,32 +170,8 @@ export function connectionRepository(db: DatabaseExecutor, scope: SessionIdentit
           and(
             eq(connectionInvitations.status, "pending"),
             or(
-              and(
-                eq(connectionInvitations.organizationId, row.organizationId),
-                or(
-                  eq(connectionInvitations.targetOrganizationId, row.partnerOrganizationId),
-                  and(
-                    isNull(connectionInvitations.targetOrganizationId),
-                    inArray(
-                      connectionInvitations.email,
-                      connectionMemberEmails(db, row.partnerOrganizationId),
-                    ),
-                  ),
-                ),
-              ),
-              and(
-                eq(connectionInvitations.organizationId, row.partnerOrganizationId),
-                or(
-                  eq(connectionInvitations.targetOrganizationId, row.organizationId),
-                  and(
-                    isNull(connectionInvitations.targetOrganizationId),
-                    inArray(
-                      connectionInvitations.email,
-                      connectionMemberEmails(db, row.organizationId),
-                    ),
-                  ),
-                ),
-              ),
+              invitationsFromTo(db, row.organizationId, row.partnerOrganizationId),
+              invitationsFromTo(db, row.partnerOrganizationId, row.organizationId),
             ),
           ),
         );
@@ -207,4 +183,21 @@ export function connectionRepository(db: DatabaseExecutor, scope: SessionIdentit
       return { disconnected: true };
     },
   };
+}
+
+function invitationsFromTo(
+  db: DatabaseExecutor,
+  organizationId: string,
+  targetOrganizationId: string,
+) {
+  return and(
+    eq(connectionInvitations.organizationId, organizationId),
+    or(
+      eq(connectionInvitations.targetOrganizationId, targetOrganizationId),
+      and(
+        isNull(connectionInvitations.targetOrganizationId),
+        inArray(connectionInvitations.email, connectionMemberEmails(db, targetOrganizationId)),
+      ),
+    ),
+  );
 }
