@@ -1,8 +1,7 @@
 import { collaborationLimits, type InboxSource } from "@substrate/contracts/agent-work";
-import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
+import { hintAgentWork } from "../hints";
 import { agentTurns } from "../turns/turns.schema";
 import { and, eq, sql } from "drizzle-orm";
 
@@ -60,11 +59,6 @@ export async function chargeCollaborationStart(
     )
     .returning({ state: agentTurns.collaborationState });
   if (!charged) return false;
-  if (charged.state === "active")
-    effectsFor(db).hint({
-      audience: realtimeKeys.user(turn.ownerUserId),
-      domain: "agent-work",
-      workOrganizationId: turn.organizationId,
-    });
+  if (charged.state === "active") hintAgentWork(db, turn);
   return true;
 }

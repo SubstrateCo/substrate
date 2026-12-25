@@ -1,8 +1,6 @@
-import { realtimeKeys } from "@substrate/contracts/realtime";
-
 import { userAgents } from "../../../../core/actors/user-agents.schema";
-import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
+import { hintAgentWork } from "../../hints";
 import { inStates } from "../../machine-sql";
 import { hintTurnPresence, isPresent } from "../../presence/presence";
 import { agentTurns } from "../../turns/turns.schema";
@@ -33,12 +31,7 @@ function hint(
   db: DatabaseExecutor,
   turns: Iterable<{ ownerUserId: string; organizationId: string }>,
 ) {
-  for (const turn of turns)
-    effectsFor(db).hint({
-      audience: realtimeKeys.user(turn.ownerUserId),
-      domain: "agent-work",
-      workOrganizationId: turn.organizationId,
-    });
+  for (const turn of turns) hintAgentWork(db, turn);
 }
 
 export const turnAgent = eq(userAgents.id, agentTurns.userAgentId);

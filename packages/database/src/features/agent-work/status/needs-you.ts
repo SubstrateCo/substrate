@@ -277,27 +277,24 @@ export async function queryNeedsYou(
         : [],
     ),
     requests,
-    turns: turns.map(({ turn, session, agent }): AgentAttentionTurnView => ({
-      id: turn.id,
-      userAgentId: turn.userAgentId,
-      agent,
-      sessionId: turn.sessionId,
-      attentionReason: turn.attentionReason,
-      ...(turn.sessionKind === "memory" && { memoryReview: true }),
-      error:
-        workPlace(session, turn.kind, visible) ||
-        (!session.originConversationId && !session.destinationConversationId)
-          ? turn.error
-          : null,
-      quotaFailure:
-        workPlace(session, turn.kind, visible) ||
-        (!session.originConversationId && !session.destinationConversationId)
-          ? turn.quotaFailure
-          : null,
-      place: workPlace(session, turn.kind, visible),
-      createdAt: turn.createdAt.toISOString(),
-      finishedAt: toIsoOrNull(turn.finishedAt),
-    })),
+    turns: turns.map(({ turn, session, agent }): AgentAttentionTurnView => {
+      const place = workPlace(session, turn.kind, visible);
+      const showDetails =
+        place || (!session.originConversationId && !session.destinationConversationId);
+      return {
+        id: turn.id,
+        userAgentId: turn.userAgentId,
+        agent,
+        sessionId: turn.sessionId,
+        attentionReason: turn.attentionReason,
+        ...(turn.sessionKind === "memory" && { memoryReview: true }),
+        error: showDetails ? turn.error : null,
+        quotaFailure: showDetails ? turn.quotaFailure : null,
+        place,
+        createdAt: turn.createdAt.toISOString(),
+        finishedAt: toIsoOrNull(turn.finishedAt),
+      };
+    }),
     items: items.map(({ item, session, agent }): AgentUncertainItemView => ({
       id: item.id,
       userAgentId: item.userAgentId,

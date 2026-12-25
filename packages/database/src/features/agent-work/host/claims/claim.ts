@@ -18,6 +18,7 @@ import { activeChannel } from "../../../messaging/channel-record";
 import { deliverable } from "../../admission/activity";
 import { automaticClaimCapacity } from "../../admission/device-budget";
 import { oneTaskAtATime } from "../../device/home";
+import { hintAgentWork } from "../../hints";
 import { inStates } from "../../machine-sql";
 import {
   claimableStatuses,
@@ -409,12 +410,6 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
     claimed.push(turn.id);
     if (exclusiveDevice) break;
   }
-  if (claimed.length)
-    effectsFor(db).hint({
-      audience: realtimeKeys.user(identity.userId),
-      domain: "agent-work",
-      scope: "host",
-      workOrganizationId: identity.organizationId,
-    });
+  if (claimed.length) hintAgentWork(db, identity, "host");
   return done();
 });

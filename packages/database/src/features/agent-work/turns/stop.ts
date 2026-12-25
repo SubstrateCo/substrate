@@ -4,11 +4,10 @@ import {
   type TurnInterruption,
   type TurnStatus,
 } from "@substrate/contracts/agent-work";
-import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { trackTurnStopRequested } from "../analytics";
+import { hintAgentWork } from "../hints";
 import { liveStatuses, type TurnRow } from "../host/held-turn";
 import { neverStarted, requeueTurnEffect } from "../host/lifecycle/recovery";
 import { inStates } from "../machine-sql";
@@ -95,11 +94,7 @@ export const stopTurnsWorkflow = Effect.fn("stopTurns")(function* (
   if (interruption === "stop") yield* dropContinuationsEffect(db, stopped);
   for (const turn of stopped) {
     trackTurnStopRequested(db, turn, now);
-    effectsFor(db).hint({
-      audience: realtimeKeys.user(turn.ownerUserId),
-      domain: "agent-work",
-      workOrganizationId: turn.organizationId,
-    });
+    hintAgentWork(db, turn);
   }
   yield* step(() =>
     hintTurnPresence(
@@ -142,12 +137,7 @@ const endAgentTurnsWorkflow = Effect.fn("endAgentTurns")(function* (
       ),
       "stop",
     );
-  if (live.length)
-    effectsFor(db).hint({
-      audience: realtimeKeys.user(live[0]!.ownerUserId),
-      domain: "agent-work",
-      workOrganizationId: live[0]!.organizationId,
-    });
+  if (live.length) hintAgentWork(db, live[0]!);
   return live.length;
 });
 

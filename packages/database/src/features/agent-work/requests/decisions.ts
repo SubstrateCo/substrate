@@ -9,9 +9,7 @@ import {
   type ProposalOutcome,
   type ProposalDecision,
 } from "@substrate/contracts/agent-work";
-import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { workspaceContext } from "../../../core/session/workspace";
@@ -23,6 +21,7 @@ import {
 } from "../../../errors";
 import { deliverRequestResultToInbox } from "../../external-assistants/inbox/delivery";
 import { admitEffect } from "../admission/admission";
+import { hintAgentWork } from "../hints";
 import { inStates } from "../machine-sql";
 import { declinedOutcome } from "../views";
 import { runWorkflow, step, failWork } from "../workflow";
@@ -62,12 +61,7 @@ export async function cancelAgentRequests(
       ),
     )
     .returning({ id: agentRequests.id });
-  if (cancelled.length)
-    effectsFor(db).hint({
-      audience: realtimeKeys.user(agent.userId),
-      domain: "agent-work",
-      workOrganizationId: agent.organizationId,
-    });
+  if (cancelled.length) hintAgentWork(db, agent);
 }
 
 const requireOwnedRequest = Effect.fn("requireOwnedRequest")(function* (
@@ -145,11 +139,7 @@ const respondToRequestInTransactionEffect = Effect.fn("respondToRequestInTransac
     );
     if (!resolved) return yield* failWork(new ConflictError(closed));
     if (resolved.mode === "async") yield* deliverResult(tx, resolved, "answer");
-    effectsFor(tx).hint({
-      audience: realtimeKeys.user(identity.userId),
-      domain: "agent-work",
-      workOrganizationId: identity.organizationId,
-    });
+    hintAgentWork(tx, identity);
     return { status: resolved.status };
   },
 );
@@ -168,11 +158,7 @@ const declineProposalInTransactionEffect = Effect.fn("declineProposalInTransacti
     });
     const outcome = resolved.outcome!;
     yield* deliverResult(tx, resolved, "approval_result");
-    effectsFor(tx).hint({
-      audience: realtimeKeys.user(identity.userId),
-      domain: "agent-work",
-      workOrganizationId: identity.organizationId,
-    });
+    hintAgentWork(tx, identity);
     return { status: resolved.status, outcome };
   },
 );
@@ -262,11 +248,7 @@ const approveProposalInTransactionEffect = Effect.fn("approveProposalInTransacti
         .returning(),
     );
     yield* deliverResult(tx, finished!, "approval_result");
-    effectsFor(tx).hint({
-      audience: realtimeKeys.user(identity.userId),
-      domain: "agent-work",
-      workOrganizationId: identity.organizationId,
-    });
+    hintAgentWork(tx, identity);
     return { status: finished!.status, outcome };
   },
 );

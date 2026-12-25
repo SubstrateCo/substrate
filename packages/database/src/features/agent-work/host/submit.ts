@@ -1,5 +1,3 @@
-import { realtimeKeys } from "@substrate/contracts/realtime";
-
 import { actors } from "../../../core/actors/schema";
 import { harnessAgent, userAgents } from "../../../core/actors/user-agents.schema";
 import { effectsFor } from "../../../core/effects";
@@ -8,6 +6,7 @@ import type { ResolvedDeviceIdentity } from "../../../core/session/device";
 import { AccessDeniedError } from "../../../errors";
 import { admitEffect } from "../admission/admission";
 import { homeDeviceOf } from "../device/home";
+import { hintAgentWork } from "../hints";
 import { rerun } from "../owner/commands";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentTurns } from "../turns/turns.schema";
@@ -82,12 +81,7 @@ const submitReflectEffect = Effect.fn("AgentWork.submitReflect")(function* (
     );
     if (!blocked) return { created: false };
     const created = yield* rerun(db, blocked.turn, now, { automatic: true });
-    if (created)
-      effectsFor(db).hint({
-        audience: realtimeKeys.user(identity.userId),
-        domain: "agent-work",
-        workOrganizationId: identity.organizationId,
-      });
+    if (created) hintAgentWork(db, identity);
     return { created };
   }
   const { items, hints } = yield* admitEffect(

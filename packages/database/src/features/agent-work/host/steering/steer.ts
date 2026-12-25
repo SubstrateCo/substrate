@@ -4,14 +4,13 @@ import {
   type InboxStatus,
 } from "@substrate/contracts/agent-work";
 import type { InputReceipt } from "@substrate/contracts/agent-work/control";
-import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { AccessDeniedError } from "../../../../errors";
 import { deliverable } from "../../admission/activity";
 import { addGoalTime, addGoalTokens, timeAvailable } from "../../admission/goal-budget";
+import { hintAgentWork } from "../../hints";
 import { inStates } from "../../machine-sql";
 import {
   claimableStatuses,
@@ -342,13 +341,7 @@ const steerHeldTurn = Effect.fn("steerHeldTurn")(function* (
           and(inArray(agentWorkItems.id, hold), inArray(agentWorkItems.status, claimableStatuses)),
         ),
     );
-  if (steered.size || hold.length)
-    effectsFor(db).hint({
-      audience: realtimeKeys.user(turn.ownerUserId),
-      domain: "agent-work",
-      scope: "host",
-      workOrganizationId: turn.organizationId,
-    });
+  if (steered.size || hold.length) hintAgentWork(db, turn, "host");
   const items = eligible.flatMap((id) => {
     const item = steered.get(id);
     return item ? [item] : [];
@@ -406,12 +399,7 @@ export const reportSteerEffect = Effect.fn("reportSteer")(function* (
     yield* setItemStatusEffect(db, [item.id], "drop", { reason: "source_inaccessible" });
     yield* settleUncertainTurnEffect(db, turn.id, now);
   }
-  if (input.result !== "delivered")
-    effectsFor(db).hint({
-      audience: realtimeKeys.user(turn.ownerUserId),
-      domain: "agent-work",
-      workOrganizationId: turn.organizationId,
-    });
+  if (input.result !== "delivered") hintAgentWork(db, turn);
   const [current] = yield* step(() =>
     db
       .select({ status: agentWorkItems.status })

@@ -3,12 +3,11 @@ import {
   collaborationMachine,
   type CollaborationDecision,
 } from "@substrate/contracts/agent-work";
-import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ConflictError } from "../../../errors";
+import { hintAgentWork } from "../hints";
 import { setItemStatus } from "../queue/items";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { stopTurnsWorkflow } from "../turns/stop";
@@ -91,9 +90,5 @@ export async function decideCollaboration(
       );
     for (const turn of retries) await dismissTurn(db, identity, turn.id);
   }
-  effectsFor(db).hint({
-    audience: realtimeKeys.user(identity.userId),
-    domain: "agent-work",
-    workOrganizationId: identity.organizationId,
-  });
+  hintAgentWork(db, identity);
 }

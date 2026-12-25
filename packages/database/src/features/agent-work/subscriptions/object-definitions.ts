@@ -74,32 +74,29 @@ export function normalizeWorkflowCondition(
   if (field.binding.partition !== "extensions") {
     if (!nativeScalarField(definition.object, condition.fieldId))
       throw new ValidationError("This native field does not record scalar patches.");
-    return valueCondition.parse({
-      ...condition,
-      value: condition.value === null ? null : field.codec.parse(condition.value),
-    });
+  } else {
+    objectField(definition.object, condition.fieldId, "filter");
+    const operators = {
+      equals: "eq",
+      current_equals: "eq",
+      not_equals: "neq",
+      gt: "gt",
+      gte: "gte",
+      lt: "lt",
+      lte: "lte",
+    } as const;
+    let operation: FieldOperator = operators[condition.operator];
+    if (condition.value === null)
+      operation =
+        condition.operator === "equals" || condition.operator === "current_equals"
+          ? "is_empty"
+          : "is_not_empty";
+    if (field.operators && !field.operators.includes(operation))
+      throw new ValidationError("This field does not permit that condition.");
+    if (!field.binding.predicate) throw new ValidationError("This field has no condition binding.");
+    // Compile with the existing trusted binding to enforce its operator and value allowlists.
+    field.binding.predicate(operation, condition.value);
   }
-  objectField(definition.object, condition.fieldId, "filter");
-  const operators = {
-    equals: "eq",
-    current_equals: "eq",
-    not_equals: "neq",
-    gt: "gt",
-    gte: "gte",
-    lt: "lt",
-    lte: "lte",
-  } as const;
-  let operation: FieldOperator = operators[condition.operator];
-  if (condition.value === null)
-    operation =
-      condition.operator === "equals" || condition.operator === "current_equals"
-        ? "is_empty"
-        : "is_not_empty";
-  if (field.operators && !field.operators.includes(operation))
-    throw new ValidationError("This field does not permit that condition.");
-  if (!field.binding.predicate) throw new ValidationError("This field has no condition binding.");
-  // Compile with the existing trusted binding to enforce its operator and value allowlists.
-  field.binding.predicate(operation, condition.value);
   return valueCondition.parse({
     ...condition,
     value: condition.value === null ? null : field.codec.parse(condition.value),
