@@ -1,10 +1,19 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { ContactsWorkspace } from "@/components/contacts/contacts-workspace";
 import { recordCollectionSearch } from "@/components/contacts/records/collection/record-collection-search";
+import type { ContactsSection } from "@/lib/contacts/sections";
 import { preferences } from "@/lib/device-preferences";
-import { redirectToSection } from "@/routes/-helpers";
 import { z } from "zod";
+
+function redirectToSection(section: ContactsSection): never {
+  throw redirect({
+    to: ".",
+    search: (previous) => ({ ...previous, section }),
+    replace: true,
+    resetScroll: false,
+  });
+}
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/contacts/")({
   component: ContactsRoute,

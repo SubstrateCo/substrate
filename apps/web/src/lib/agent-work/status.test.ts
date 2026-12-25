@@ -3,7 +3,6 @@ import {
   agentStatus,
   attentionReasonText,
   itemStatus,
-  queueAhead,
   turnLabel,
   turnMood,
   turnTone,
@@ -131,20 +130,6 @@ describe("inbox item labels", () => {
       uncertain: true,
     });
     expect(itemStatus(item(), context).uncertain).toBe(false);
-  });
-});
-
-describe("queue position", () => {
-  test("counts other sessions whose oldest waiting owner item is older", () => {
-    const items = [
-      item({ id: "a", sessionId: "s1", availableAt: "2026-11-08T10:00:00Z" }),
-      item({ id: "b", sessionId: "s2", availableAt: "2026-11-08T10:00:01Z" }),
-      item({ id: "c", sessionId: "s3", availableAt: "2026-11-08T10:00:02Z" }),
-      item({ id: "d", sessionId: "s3", availableAt: "2026-11-08T09:59:00Z", held: true }),
-      item({ id: "e", sessionId: "s4", availableAt: "2026-11-08T09:00:00Z", lane: "background" }),
-    ];
-    expect(queueAhead(items[2]!, items)).toBe(2);
-    expect(queueAhead(items[0]!, items)).toBe(0);
   });
 });
 

@@ -12,39 +12,37 @@ export function workLink(organizationId: string, projectEntityId: string, taskEn
     search: { workspaceId: organizationId, projectId: projectEntityId, taskId: taskEntityId },
   });
 }
-/**
- * A record to open. `location` is the container of a child record, such as a task's project or a
- * row's table, when the caller knows it. `date` is a calendar event's day.
- */
+/** A record to open. */
 export type RecordTarget = {
   entityType: ContextEntityType;
   entityId: string;
   location?: string | null;
-  date?: string;
 };
-
-const recordLinks = {
-  task: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
-  project: (organizationId, { entityId }) => workLink(organizationId, entityId),
-  contact: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
-  contact_interaction: (organizationId, { entityId }) =>
-    recordOverlayLink(organizationId, entityId),
-  company: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
-  calendar_event: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
-  file: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
-  file_folder: (organizationId, { entityId }) => filesLink(organizationId, entityId),
-} satisfies Record<ContextEntityType, (organizationId: string, record: RecordTarget) => RecordLink>;
 
 /** The page that opens a record of any context type. */
 export function recordLink(organizationId: string, record: RecordTarget): RecordLink {
-  return recordLinks[record.entityType](organizationId, record);
+  switch (record.entityType) {
+    case "project":
+      return workLink(organizationId, record.entityId);
+    case "file_folder":
+      return filesLink(organizationId, record.entityId);
+    case "task":
+    case "contact":
+    case "contact_interaction":
+    case "company":
+    case "calendar_event":
+    case "file":
+      return recordOverlayLink(organizationId, record.entityId);
+  }
 }
 
 /** Match the actual destination: a project's app, or the resolver-backed record sheet. */
 export function recordIntent(organizationId: string, record: RecordTarget) {
-  if (record.entityType === "project")
-    return { organizationId, kind: "project" as const, id: record.entityId };
   switch (record.entityType) {
+    case "project":
+      return { organizationId, kind: "project" as const, id: record.entityId };
+    case "file_folder":
+      return undefined;
     case "task":
     case "contact":
     case "company":
@@ -52,8 +50,6 @@ export function recordIntent(organizationId: string, record: RecordTarget) {
     case "calendar_event":
     case "file":
       return { organizationId, kind: "record" as const, id: record.entityId };
-    case "file_folder":
-      return undefined;
   }
 }
 

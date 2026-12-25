@@ -1,12 +1,9 @@
 import type {
   AgentRequestView,
   AgentWorkItemView,
-  AgentWorkSessionView,
   AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
-import { activityThreadId } from "@substrate/contracts/agent-work";
 
-import { waits } from "../status";
 import { newest } from "../time";
 
 function add<T>(map: Map<string, T[]>, id: string, value: T) {
@@ -105,30 +102,6 @@ export function turnConversation(
   return newest(turn.sourceMessages)?.conversationId;
 }
 
-/** Headers follow the work's actual thread, even when it answers the thread's root message. */
-export function turnWorkThread(
-  turn: AgentWorkTurnView,
-  conversationId: string,
-  session: Pick<AgentWorkSessionView, "origin" | "destination"> | undefined,
-  items: readonly AgentWorkItemView[] = [],
-) {
-  const place =
-    session?.origin?.conversationId === conversationId ? session.origin : session?.destination;
-  const output = newest(
-    turn.outputs.filter(
-      (entry) => entry.kind === "message" && entry.conversationId === conversationId,
-    ),
-  );
-  const source = newest(
-    turn.sourceMessages.filter((entry) => entry.conversationId === conversationId),
-  );
-  return activityThreadId(
-    place?.threadId ?? null,
-    output?.kind === "message" ? output : null,
-    source ?? newestOwnerMessage(turn, items, conversationId),
-  );
-}
-
 export function turnPlacements(
   turns: readonly AgentWorkTurnView[],
   conversationId: string,
@@ -163,9 +136,4 @@ export function itemPlacements(
     add(placements, ref.messageId, item);
   }
   return placements;
-}
-
-export function queuedReplyItems(items: readonly AgentWorkItemView[]) {
-  const bySession = Map.groupBy(items.filter(waits), (item) => item.sessionId);
-  return new Set([...bySession.values()].flatMap((list) => newest(list)?.id ?? []));
 }

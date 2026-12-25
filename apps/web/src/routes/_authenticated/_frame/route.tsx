@@ -13,7 +13,7 @@ export const Route = createFileRoute("/_authenticated/_frame")({
   beforeLoad: async ({ context }) => ({
     activeOrganization: await loadActiveOrganization(context.queryClient, context.session),
   }),
-  loader: async ({ context }) => preloadOrganizationApps(context.queryClient, context.session),
+  loader: ({ context }) => preloadOrganizationApps(context.queryClient, context.session),
   component: FrameLayout,
 });
 

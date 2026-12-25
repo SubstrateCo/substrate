@@ -5,6 +5,7 @@ import type {
   PickerPerson,
 } from "@substrate/contracts/people/picker";
 
+import { normalize } from "./people-list";
 import type { ActorIdentity } from "@/lib/actors/identity";
 import { z } from "zod";
 
@@ -13,8 +14,6 @@ const emailSchema = z.email().max(320);
 export function isEmailAddress(value: string) {
   return emailSchema.safeParse(value.trim()).success;
 }
-
-const normalize = (value: string) => value.trim().toLowerCase();
 
 export function recipientFor(
   text: string,

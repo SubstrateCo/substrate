@@ -147,25 +147,6 @@ export type ItemStatus = WorkStatus & { sendNow: boolean; uncertain: boolean };
 const uncertainItemLabel = (agentName: string) =>
   `We couldn’t confirm ${agentName} received this message`;
 
-export const waits = (item: AgentWorkItemView) =>
-  item.lane === "owner" &&
-  !item.held &&
-  (item.status === "pending" || item.status === "confirmed_unconsumed");
-
-export function queueAhead(item: AgentWorkItemView, items: readonly AgentWorkItemView[]) {
-  const oldest = new Map<string, number>();
-  for (const entry of items) {
-    if (!waits(entry)) continue;
-    const at = Date.parse(entry.availableAt);
-    const current = oldest.get(entry.sessionId);
-    if (current === undefined || at < current) oldest.set(entry.sessionId, at);
-  }
-  const own = oldest.get(item.sessionId) ?? Date.parse(item.availableAt);
-  let ahead = 0;
-  for (const [sessionId, at] of oldest) if (sessionId !== item.sessionId && at < own) ahead++;
-  return ahead;
-}
-
 export function itemStatus(item: AgentWorkItemView, context: ItemContext): ItemStatus {
   const status = (tone: WorkTone, label: string, sendNow = false) => ({
     tone,

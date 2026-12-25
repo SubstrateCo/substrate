@@ -11,10 +11,8 @@ import {
 import {
   assistantRequestPlacements,
   itemPlacements,
-  queuedReplyItems,
   turnConversation,
   turnPlacements,
-  turnWorkThread,
 } from "./placement";
 import { describe, expect, test } from "bun:test";
 
@@ -80,68 +78,12 @@ describe("turn conversation", () => {
 });
 
 describe("turn placement", () => {
-  test("DM thread work follows its source before it has an output, even if the source is unloaded", () => {
+  test("turns whose source message is not loaded do not place an inline anchor", () => {
     const work = turn({
       sourceMessages: [{ ...source("reply", "2026-11-08T10:00:00Z"), threadId: "root" }],
     });
-    const session = { origin: { conversationId, threadId: null }, destination: null };
     const { anchors } = turnPlacements([work], conversationId, [], new Set(["unrelated"]), null);
     expect(anchors.size).toBe(0);
-    expect(turnWorkThread(work, conversationId, session)).toBe("root");
-  });
-
-  test("claimed DM work follows its input while source loading is pending", () => {
-    const input = item({
-      status: "submitted",
-      sourceRef: { source: "owner_message", conversationId, messageId: "reply", threadId: "root" },
-    });
-    const work = turn({ status: "assigned", itemIds: [input.id] });
-    const session = { origin: { conversationId, threadId: null }, destination: null };
-    expect(turnWorkThread(work, conversationId, session, [input])).toBe("root");
-  });
-
-  test("work sourced from a channel root stays in its channel header before publishing a reply", () => {
-    const work = turn({ sourceMessages: [source("root", "2026-11-08T10:00:00Z")] });
-    const session = { origin: { conversationId, threadId: "root" }, destination: null };
-    expect(turnWorkThread(work, conversationId, session)).toBeNull();
-    expect(turnPlacements([work], conversationId, [], new Set(["newer"]), null).anchors.size).toBe(
-      0,
-    );
-  });
-
-  test("destination work and posted replies select their own thread", () => {
-    const session = {
-      origin: null,
-      destination: { conversationId, threadId: "destination-thread" },
-    };
-    expect(turnWorkThread(turn(), conversationId, session)).toBe("destination-thread");
-    const work = turn({
-      outputs: [{ ...output("reply", "2026-11-08T10:01:00Z"), threadId: "reply-thread" }],
-    });
-    expect(turnWorkThread(work, conversationId, session)).toBe("reply-thread");
-  });
-
-  test("the latest output wins over the source, even when it returns to the top level", () => {
-    const session = { origin: { conversationId, threadId: null }, destination: null };
-    const work = turn({
-      sourceMessages: [{ ...source("ask", "2026-11-08T10:00:00Z"), threadId: "source-thread" }],
-      outputs: [
-        output("latest", "2026-11-08T10:02:00Z"),
-        { ...output("earlier", "2026-11-08T10:01:00Z"), threadId: "reply-thread" },
-      ],
-    });
-    expect(turnWorkThread(work, conversationId, session)).toBeNull();
-  });
-
-  test("DM work follows its newest source rather than an earlier thread in the shared session", () => {
-    const session = { origin: { conversationId, threadId: null }, destination: null };
-    const work = turn({
-      sourceMessages: [
-        source("latest", "2026-11-08T10:02:00Z"),
-        { ...source("earlier", "2026-11-08T10:01:00Z"), threadId: "root" },
-      ],
-    });
-    expect(turnWorkThread(work, conversationId, session)).toBeNull();
   });
 
   test("thread replies do not leave completed work rows under the channel parent", () => {
@@ -321,18 +263,5 @@ describe("inbox item placement", () => {
       conversationId,
     );
     expect(ids(placements)).toEqual({ m1: ["waiting"] });
-  });
-
-  test("only the newest waiting owner message of a session stands in for the agent's reply", () => {
-    const older = item({ id: "older", createdAt: "2026-11-08T10:00:00Z" });
-    const newer = item({ id: "newer", createdAt: "2026-11-08T10:00:05Z" });
-    const otherSession = item({ id: "other", sessionId: "s2" });
-    const held = item({ id: "held", sessionId: "s3", held: true });
-    const steered = item({ id: "steered", sessionId: "s4", status: "submitted" });
-    const background = item({ id: "background", sessionId: "s5", lane: "background" });
-    expect([...queuedReplyItems([older, newer, otherSession, held, steered, background])]).toEqual([
-      "newer",
-      "other",
-    ]);
   });
 });

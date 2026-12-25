@@ -34,7 +34,7 @@ export const Route = createFileRoute("/_authenticated/meeting")({
     if (!search.workspaceId) redirectToWorkspace(organizationId);
     return { activeOrganization, organizationId, userId: context.session.user.id };
   },
-  loader: async ({ context }) => preloadOrganizationApps(context.queryClient, context.session),
+  loader: ({ context }) => preloadOrganizationApps(context.queryClient, context.session),
 });
 
 function MeetingRoute() {
