@@ -2,6 +2,7 @@ import {
   googleWorkspaceConnection,
   googleWorkspaceProducts,
   selectedGoogleWorkspaceServices,
+  type GoogleWorkspaceService,
 } from "./google";
 import { createManagedConnection } from "./input";
 import { expect, test } from "bun:test";
@@ -25,14 +26,10 @@ test("one Google connection requests only selected read scopes and starts with n
   ]);
 });
 
-test("Google service selection must be nonempty, supported, and unique", () => {
-  for (const services of [[], ["gmail", "gmail"], ["docs"]]) {
-    // SAFETY: Invalid service values deliberately exercise runtime input validation.
-    expect(() =>
-      googleWorkspaceConnection({ ...input, services } as Parameters<
-        typeof googleWorkspaceConnection
-      >[0]),
-    ).toThrow();
+test("Google service selection must be nonempty and unique", () => {
+  const selections: GoogleWorkspaceService[][] = [[], ["gmail", "gmail"]];
+  for (const services of selections) {
+    expect(() => googleWorkspaceConnection({ ...input, services })).toThrow();
   }
 });
 

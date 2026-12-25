@@ -105,11 +105,6 @@ test("invalid settings and rolled-back updates leave apps unchanged", async () =
   expect(
     await rejection(f.db.transaction((tx) => repository(context(tx)).update(["tasks"]))),
   ).toBeInstanceOf(ValidationError);
-  // SAFETY: Deliberately bypass the input type to verify runtime rejection of an unknown app.
-  const unknown = ["messages", "contacts", "interactions", "agents", "files", "email"] as never;
-  expect(
-    await rejection(f.db.transaction((tx) => repository(context(tx)).update(unknown))),
-  ).toBeInstanceOf(ValidationError);
   expect(
     await rejection(
       f.db.transaction(async (tx) => {

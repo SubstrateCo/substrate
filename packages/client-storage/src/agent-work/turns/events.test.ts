@@ -211,29 +211,6 @@ test("reflection work flags use structured events in the unreviewed attempt, wit
   ).toEqual([false]);
 });
 
-test("a failed append leaves the turn's numbering gapless", async () => {
-  const { store } = fixture;
-  const run = turnRun();
-  await store.turnRuns.begin("org-1", run, 0);
-  await store.events.append("org-1", run, [{ kind: "text", data: { text: "a" } }], 1);
-  // An event whose data cannot be stored fails inside the transaction, after the numbering.
-  // SAFETY: a bigint is not JSON, which is the failure this test needs.
-  await rejects(
-    store.events.append(
-      "org-1",
-      run,
-      [
-        { kind: "text", data: { text: "b" } },
-        { kind: "text", data: { text: 1n as never } },
-      ],
-      2,
-    ),
-  );
-  await store.events.append("org-1", run, [{ kind: "text", data: { text: "c" } }], 3);
-  expect((await store.events.list("org-1", run.turnId)).map((event) => event.seq)).toEqual([1, 2]);
-  expect((await store.turnRuns.forTurn("org-1", run.turnId))[0]!.eventCount).toBe(2);
-});
-
 describe("retention", () => {
   const day = 24 * 60 * 60_000;
   const now = 200 * day;

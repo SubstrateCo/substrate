@@ -1,5 +1,7 @@
 import { openTestStore, turnRun } from "../test-support.ts";
 import { assert, choice, expect, host, test, type Choice } from "@anomaly/tear/mbt";
+import { rejects } from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 
 type Action = { op: "append"; slot: number } | { op: "page"; limit: number } | { op: "reject" };
 type App = Awaited<ReturnType<typeof openTestStore>>;
@@ -20,22 +22,22 @@ async function apply(app: App, action: Action) {
       1,
     );
   } else if (action.op === "reject") {
-    let rejected = false;
-    try {
-      // SAFETY: Force serialization to fail after the first event in the batch.
-      await store.events.append(
+    await rejects(
+      store.events.append(
         "org-1",
         { turnId: "turn-1", attempt: 1 },
         [
           { kind: "text", data: { text: "rolled back" } },
-          { kind: "text", data: { text: 1n as never } },
+          { kind: "text", data: { text: "storage failure" } },
         ],
         1,
-      );
-    } catch {
-      rejected = true;
-    }
-    assert(rejected, "invalid-append-rejected");
+      ),
+      (error) =>
+        error instanceof Error &&
+        error.cause instanceof Error &&
+        error.cause.message.includes("injected transcript storage failure"),
+    );
+    await apply(app, { op: "append", slot: 0 });
   } else {
     const through = await store.events.cursor("org-1", "agent-1");
     const whole = await store.events.forAgent("org-1", "agent-1", { through });
@@ -59,6 +61,16 @@ async function apply(app: App, action: Action) {
 const transcript = host({
   async open() {
     const app = await openTestStore();
+    const database = new DatabaseSync(app.path);
+    try {
+      database.exec(`
+        CREATE TRIGGER fail_transcript_insert BEFORE INSERT ON turn_events
+        WHEN json_extract(NEW.data, '$.text') = 'storage failure'
+        BEGIN SELECT RAISE(ABORT, 'injected transcript storage failure'); END
+      `);
+    } finally {
+      database.close();
+    }
     for (const [slot, r] of runs.entries()) {
       await app.store.turnRuns.begin(
         r.organizationId,

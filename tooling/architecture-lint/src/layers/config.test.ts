@@ -17,12 +17,12 @@ void test("a valid config has no problems", () => {
 });
 
 void test("config mistakes that would silently turn a rule off are problems", () => {
+  const misspelledRule = { ...rule, forbidImports: undefined, forbidPattern: ["x"] };
   const problems = configProblems({
     ...fixtureConfig,
     layers: [...fixtureConfig.layers, { name: "worker", files: ["jobs/**"], mayImport: ["queue"] }],
     rules: [
-      // SAFETY: the extra field is the misspelling under test; the type cannot express it.
-      { ...rule, forbidImports: undefined, forbidPattern: ["x"] } as LayerRule,
+      misspelledRule,
       { ...rule, id: "R9", layer: "routes" },
       { ...rule, id: "R8", forbidImports: ["routes"] },
     ],

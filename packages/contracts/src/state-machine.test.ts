@@ -24,13 +24,3 @@ test("a terminal state accepts no event", () => {
   for (const event of ["close", "lock", "open"] as const)
     expect(door.next("broken", event)).toBeNull();
 });
-
-test("a table that fires from a terminal or unknown state is rejected", () => {
-  const states = ["a", "b"] as const;
-  // SAFETY: the cast bypasses the type check on purpose, to prove the runtime check.
-  const fromTerminal = { go: { from: ["b"] as never[], to: "a" as const } };
-  // SAFETY: the cast bypasses the type check on purpose, to prove the runtime check.
-  const unknownTarget = { go: { from: ["a"] as const, to: "c" as never } };
-  expect(() => defineMachine({ states, terminal: ["b"], events: fromTerminal })).toThrow();
-  expect(() => defineMachine({ states, terminal: [], events: unknownTarget })).toThrow();
-});

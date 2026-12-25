@@ -1,10 +1,13 @@
 import type { WorkspaceApiRequest, WorkspaceApiResult } from "@substrate/contracts/agent-tools/mcp";
+import { mcpCall } from "@substrate/contracts/agent-tools/tools";
 import type { ProposalOutcome } from "@substrate/contracts/agent-work";
 
+import { createHarnessProcess } from "../worker/harness-process.ts";
 import { createMcpApiProxy, type ApprovalWaiter } from "./mcp-api-proxy.ts";
 import { approvalPollMs, approvalWaitMs, workspaceRequestTimeoutMs } from "./request-limits.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
+import { EventEmitter } from "node:events";
 
 const projects: WorkspaceApiRequest = {
   tool: "list_projects",
@@ -45,8 +48,7 @@ function fixture() {
     onResult: () => {},
     fetchAPI: async (url, init) => {
       requests.push({ url, init });
-      // SAFETY: the proxy sends the parsed WorkspaceApiRequest as the body.
-      const body = (await new Response(init.body).json()) as WorkspaceApiRequest;
+      const body = mcpCall.parse(await new Response(init.body).json());
       const result = body.organizationId === organizationId ? apiResult : workspaceDenied;
       afterRequest();
       return Response.json(result);
@@ -87,12 +89,39 @@ test("a call after a workspace switch tells the agent to start a new run", async
   ]);
 });
 
-test("calls without a turn context are rejected before the network", async () => {
+test("worker IPC calls without a turn context are rejected before the network", async () => {
   const f = fixture();
   const { turn: _turn, ...withoutTurn } = projects;
-  // SAFETY: the test sends a request that lacks turn on purpose; the proxy must reject it.
-  await rejects(f.proxy(withoutTurn as WorkspaceApiRequest), Error);
-  expect(f.requests).toEqual([]);
+  const response = Promise.withResolvers<unknown>();
+  class Child extends EventEmitter {
+    postMessage(message: { apiResponse?: number }) {
+      if (message.apiResponse !== undefined) response.resolve(message);
+    }
+    kill() {
+      this.emit("exit", 0);
+    }
+  }
+  const child = new Child();
+  const worker = createHarnessProcess(
+    { fork: () => child },
+    "entry",
+    "account",
+    () => {},
+    f.proxy,
+    async () => ({ success: true, data: {} }),
+  );
+  try {
+    child.emit("message", { id: 1, result: undefined });
+    child.emit("message", { id: 2, api: withoutTurn });
+    expect(await response.promise).toEqual({
+      apiResponse: 2,
+      error: expect.stringContaining("turn"),
+    });
+    expect(f.requests).toEqual([]);
+  } finally {
+    worker.dispose();
+    child.kill();
+  }
 });
 
 test("mutations use the agent endpoint with lease-bound scope and the turn context", async () => {

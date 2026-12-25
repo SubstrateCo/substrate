@@ -7,6 +7,9 @@ import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { createActor } from "../actors/provisioning/provisioning";
+import { RepositoryContext } from "../repository-context";
+import { gen, property } from "@anomaly/tear/pbt";
+import { propTest } from "@anomaly/tear/pbt/bun";
 import { describe, expect, test } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
 
@@ -21,20 +24,54 @@ describe("access controls", () => {
     expect(await f.forActor(f.bob).projects.list()).toEqual([]);
   });
 
-  test("rejects invalid permission levels from untyped callers", async () => {
-    const repo = f.forActor(f.alice);
-    const contact = await repo.contacts.create({ displayName: "Private" });
-    // SAFETY: Deliberately empty test input; grant must reject it rather than revoke ownership.
-    const emptyLevel = "" as PermissionLevel;
-    expect(() =>
-      repo.permissions.grant({
-        entityId: contact.entityId,
-        actorEntityId: f.alice,
-        level: emptyLevel,
-      }),
-    ).toThrow("Unknown permission level");
-    expect(await f.accessLevel(f.alice, contact.entityId)).toBe("owner");
-  });
+  propTest(
+    "permission change sequences preserve grants on rejection and enforce access ordering",
+    { seed: 42017, maxRuns: 8 },
+    property(
+      gen.array(
+        gen.record({
+          operation: gen.constantFrom("grant", "revoke", "share"),
+          authorized: gen.bool(),
+          level: gen.constantFrom("view", "comment", "edit"),
+        }),
+        { minLength: 1, maxLength: 12 },
+      ),
+      async (steps) => {
+        const project = await f.forActor(f.alice).projects.create({ name: "Private" });
+        const context = new RepositoryContext(f.db, {
+          organizationId: f.orgA,
+          actorEntityId: f.bob,
+        });
+        const ranks = { view: 1, comment: 2, edit: 3, owner: 4 };
+        let current: PermissionLevel | null = null;
+        for (const { operation, authorized, level } of steps) {
+          const repo = f.forActor(authorized ? f.alice : f.bob);
+          const input = { entityId: project.entityId, actorEntityId: f.bob, level };
+          const change = {
+            grant: () => repo.permissions.grant(input),
+            revoke: () => repo.permissions.revoke(input),
+            share: () => repo.projects.share(project.entityId, f.bob, level),
+          }[operation]();
+          if (authorized) {
+            await change;
+            current = operation === "revoke" ? null : level;
+          } else expect(await rejection(change)).toBeInstanceOf(AccessDeniedError);
+          const grants = await f.db
+            .select()
+            .from(entityGrants)
+            .where(eq(entityGrants.entityId, project.entityId));
+          const levels = new Map(grants.map((g) => [g.actorEntityId, g.level]));
+          expect(grants).toHaveLength(current ? 2 : 1);
+          expect(levels.get(f.alice)).toBe("owner");
+          expect(levels.get(f.bob) ?? null).toBe(current);
+          for (const minimum of ["view", "comment", "edit", "owner"] as const)
+            expect(await context.actorCanAccess(f.bob, project.entityId, minimum)).toBe(
+              current !== null && ranks[current] >= ranks[minimum],
+            );
+        }
+      },
+    ),
+  );
 
   test("enforces the view, comment, edit, owner hierarchy", async () => {
     const owner = f.forActor(f.alice);

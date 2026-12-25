@@ -158,11 +158,15 @@ test("agent analytics record creation, real enabled changes and deletion, withou
 test("changing an agent writes only its configuration fields", async () => {
   const owner = agents();
   const saved = await owner.saveAgent(agent);
-  const extra = { userId: "bob", deletedAt: new Date(), homeDeviceId: null };
-  // SAFETY: the extra fields skip route parsing on purpose, to test the repository whitelist.
-  await owner.updateAgent({ ...extra, id: saved.id, name: "Renamed" } as UpdateAgentValues);
+  const extra = { userId: "bob", deletedAt: new Date(), homeDeviceId: crypto.randomUUID() };
+  await owner.updateAgent({ ...extra, id: saved.id, name: "Renamed" });
   const [row] = await f.db.select().from(userAgents).where(eq(userAgents.id, saved.id));
-  expect(row).toMatchObject({ name: "Renamed", userId: "alice", deletedAt: null });
+  expect(row).toMatchObject({
+    name: "Renamed",
+    userId: "alice",
+    deletedAt: null,
+    homeDeviceId: null,
+  });
 });
 
 test("a new agent gets its actor in its workspace, even when it starts disabled", async () => {

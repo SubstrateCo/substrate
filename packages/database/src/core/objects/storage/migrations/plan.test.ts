@@ -2,7 +2,7 @@ import { columnDefinition } from "@substrate/contracts/objects/fields";
 
 import { ValidationError } from "../../../../errors";
 import { workspaceSchemaName } from "../names";
-import { workspaceFieldStatement } from "./plan";
+import { isWorkspaceObject, workspaceFieldStatement } from "./plan";
 import { gen, property } from "@anomaly/tear/pbt";
 import { propTest } from "@anomaly/tear/pbt/bun";
 import { expect } from "bun:test";
@@ -89,17 +89,14 @@ propTest(
 );
 
 propTest(
-  "malformed identifiers, unsupported types and aliases of the same physical name fail closed",
+  "unknown object keys, malformed identifiers, actor fields and physical aliases fail closed",
   { seed },
   property(id, hostile, (uuid, input) => {
     const field = { id: uuid, name: "Value", type: "date" } as const;
-    // SAFETY: Pass an untrusted object key to exercise the runtime DDL allowlist.
-    expect(() => workspaceFieldStatement("org", input as "task", [field])).toThrow(ValidationError);
+    expect(isWorkspaceObject(input)).toBe(false);
     for (const invalid of [
       { ...field, id: uuid + input },
       { ...field, type: "actor", multiple: false },
-      // SAFETY: Deliberately simulate a corrupt catalog entry to test runtime rejection.
-      { ...field, type: input as "date" },
     ] as const) {
       expect(() => workspaceFieldStatement("org", "project", [invalid])).toThrow(ValidationError);
     }

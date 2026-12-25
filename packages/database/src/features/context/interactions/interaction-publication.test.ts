@@ -108,7 +108,7 @@ test("publication is consented, idempotent, organization-visible, and cannot rev
   });
 });
 
-test("publication rejects a member without message access and false audience consent", async () => {
+test("publication requires source access even when the published interaction is visible", async () => {
   const { repos, reply } = await contextConversation(f);
   const contact = await repos.contacts.create({ displayName: "Customer" });
   const bob = await f.forSession("bob");
@@ -123,15 +123,17 @@ test("publication rejects a member without message access and false audience con
   expect(await rejection(bob.contactInteractions.publishInteraction(input))).toMatchObject({
     name: "AccessDeniedError",
   });
-  const alice = await f.forSession("alice");
-  // SAFETY: deliberately bypass the literal consent type to test the untrusted runtime boundary.
-  expect(
-    await rejection(
-      alice.contactInteractions.publishInteraction({
-        ...input,
-        consentToContactAudience: false as never,
-      }),
-    ),
-  ).toMatchObject({ name: "ValidationError" });
   expect(await f.db.select().from(contactInteractions)).toEqual([]);
+  expect(await f.db.select().from(messageEntityReferences)).toEqual([]);
+  const alice = await f.forSession("alice");
+  const published = await alice.contactInteractions.publishInteraction(input);
+  expect(await bob.contactInteractions.get(published.result.entityId)).toMatchObject({
+    summary: input.summary,
+  });
+  expect(
+    await rejection(bob.contactInteractions.publishInteraction({ ...input, summary: "Changed" })),
+  ).toMatchObject({ name: "AccessDeniedError" });
+  expect(
+    await f.db.select({ summary: contactInteractions.summary }).from(contactInteractions),
+  ).toEqual([{ summary: input.summary }]);
 });

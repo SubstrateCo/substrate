@@ -1,7 +1,10 @@
+import { handleBridge } from "@substrate/contracts/desktop/ipc";
+import { channel, methods } from "@substrate/contracts/desktop/settings-ipc";
 import { defaultShortcuts } from "@substrate/contracts/desktop/shortcuts";
 
 import { createUserSettingsStore } from "./user-settings-store.ts";
 import { afterEach, expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -73,12 +76,27 @@ test("a file that is not JSON is used as defaults and left alone until a save", 
   expect(saved(path).shortcuts["app.messages"]).toBe("Mod+1");
 });
 
-test("a saved change survives a restart, leaves no temporary file, and rejects bad input", () => {
+test("a saved change survives a restart and leaves no temporary file", () => {
   const path = file();
   const store = createUserSettingsStore(path);
   store.setShortcuts({ ...defaultShortcuts, "app.tasks": ["G", "K"] });
   expect(createUserSettingsStore(path).shortcuts()["app.tasks"]).toEqual(["G", "K"]);
   expect(readdirSync(join(path, ".."))).toEqual(["user-settings.json"]);
-  // SAFETY: an input outside the contract, to check that the store validates at runtime.
-  expect(() => store.setShortcuts({ "app.tasks": "T" } as never)).toThrow();
+});
+
+test("incomplete shortcuts from IPC leave saved shortcuts unchanged", async () => {
+  const path = file();
+  const store = createUserSettingsStore(path);
+  const shortcuts = { ...defaultShortcuts, "app.tasks": ["G", "K"] };
+  store.setShortcuts(shortcuts);
+  const text = readFileSync(path, "utf8");
+  const dispatch = handleBridge(
+    channel,
+    { setShortcuts: methods.setShortcuts },
+    { setShortcuts: (value) => store.setShortcuts(value) },
+  );
+  await rejects(dispatch("setShortcuts", { "app.tasks": "T" }), Error);
+  expect(store.shortcuts()).toEqual(shortcuts);
+  expect(readFileSync(path, "utf8")).toBe(text);
+  expect(createUserSettingsStore(path).shortcuts()).toEqual(shortcuts);
 });

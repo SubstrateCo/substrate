@@ -36,8 +36,9 @@ test("project edits accept only supplied fields, including label-only changes", 
     expect(tasksWrite.safeParse({ ...update, ...patch }).success).toBe(false);
 });
 
-test("a task update changes at least one task field", () => {
+test("a task update requires at least one valid task field", () => {
   expect(tasksWrite.safeParse({ ...updateTask, status: "completed" }).success).toBe(true);
+  expect(tasksWrite.safeParse({ ...updateTask, status: "blocked" }).success).toBe(false);
   expect(tasksWrite.safeParse(updateTask).success).toBe(false);
 });
 

@@ -63,7 +63,7 @@ describe("projects and tasks", () => {
     );
   });
 
-  test("tasks default to not started and reject statuses outside the standard set", async () => {
+  test("tasks default to not started and persist status changes", async () => {
     const alice = fixture.forActor(fixture.alice);
     const project = await alice.projects.create({ name: "One" });
     const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Default" });
@@ -71,10 +71,6 @@ describe("projects and tasks", () => {
     expect(await alice.tasks.update(task.entityId, { status: "canceled" })).toMatchObject({
       status: "canceled",
     });
-    // SAFETY: Deliberately bypass the input type to verify runtime rejection of an invalid status.
-    expect(
-      await rejection(alice.tasks.update(task.entityId, { status: "blocked" as never })),
-    ).toBeInstanceOf(ValidationError);
     expect((await alice.tasks.get(task.entityId)).status).toBe("canceled");
   });
 

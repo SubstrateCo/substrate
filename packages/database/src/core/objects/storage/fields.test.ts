@@ -2,7 +2,9 @@ import { columnDefinition, type RowValues } from "@substrate/contracts/objects/f
 
 import { ValidationError } from "../../../errors";
 import { setupDatabase } from "../../../testing/database/database";
+import { rejection } from "../../../testing/rejection";
 import { RepositoryContext } from "../../repository-context";
+import { objectExtensionSchemas } from "../extensions/schema";
 import { workspaceAssignments, workspaceValues } from "./fields";
 import { applyWorkspaceFields } from "./migrations/apply";
 import { workspaceSchemaName } from "./names";
@@ -123,10 +125,30 @@ test("invalid cells, unsupported fields and duplicate physical names fail before
   for (const invalid of [
     [text, { ...text, id: first.toUpperCase() }],
     [columnDefinition.parse({ id: first, type: "actor", name: "Person" })],
-    // SAFETY: Deliberately simulate an unsupported persisted definition to test rejection.
-    [{ ...text, type: "unknown" as typeof text.type }],
   ]) {
     expect(() => workspaceValues("org", "task", invalid)).toThrow(ValidationError);
     expect(() => workspaceAssignments(invalid, {})).toThrow(ValidationError);
+  }
+});
+
+test("the raw JSONB boundary rejects corrupt catalog definitions", async () => {
+  for (const type of ["unknown", 'text"; DROP TABLE tasks; --']) {
+    const id = crypto.randomUUID();
+    const definition = { id, name: "Corrupt", type };
+    const error = await rejection(
+      f.db.transaction(async (tx) => {
+        await tx
+          .insert(objectExtensionSchemas)
+          .values({ organizationId: f.orgA, objectKey: "task" })
+          .onConflictDoNothing();
+        await tx.execute(sql`
+          INSERT INTO object_extension_fields (organization_id, object_key, field_id, owner, definition)
+          VALUES (${f.orgA}, 'task', ${id}, 'workspace', ${JSON.stringify(definition)}::jsonb)
+        `);
+      }),
+    );
+    expect(error).toMatchObject({
+      cause: { code: "23514", message: "Invalid workspace field batch" },
+    });
   }
 });

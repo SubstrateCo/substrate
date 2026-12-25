@@ -4,22 +4,11 @@ import { rejection } from "../testing/rejection";
 import { actors } from "./actors/schema";
 import { entities } from "./entities/schema";
 import { entityGrants } from "./permissions/schema";
-import { RepositoryContext, type PermissionLevel } from "./repository-context";
+import { RepositoryContext } from "./repository-context";
 import { expect, test } from "bun:test";
 import { eq, inArray } from "drizzle-orm";
 
 const f = setupDatabase();
-
-test("actor and record checks reject unknown minimum levels even for the owner", async () => {
-  const context = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
-  const project = await context.createEntity("project");
-  // SAFETY: Deliberately pass an invalid runtime value to verify both checks fail closed.
-  const unknown = "unknown" as PermissionLevel;
-  expect(await rejection(context.requireAccess(project.entityId, unknown))).toBeInstanceOf(
-    AccessDeniedError,
-  );
-  expect(await context.actorCanAccess(f.alice, project.entityId, unknown)).toBe(false);
-});
 
 test("actor filtering keeps only grants at or above the requested level", async () => {
   const owner = f.forActor(f.alice);

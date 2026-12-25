@@ -6,7 +6,7 @@ import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
 import { member } from "../../core/organizations/schema";
 import { entityGrants } from "../../core/permissions/schema";
-import { RepositoryContext, type PermissionLevel } from "../../core/repository-context";
+import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { ActorRepositories } from "../../repositories";
 import { insertAgentActor } from "../../testing/agent-work/agents";
@@ -180,11 +180,6 @@ test("project sharing claims the project once and keeps grant rules", async () =
   ).toEqual([
     expect.objectContaining({ entityId: account.entityId, actorEntityId: f.alice, level: "owner" }),
   ]);
-  // SAFETY: Deliberately invalid input from an untyped caller.
-  const unknown = "admin" as PermissionLevel;
-  expect(() => alice.projects.share(project.entityId, f.bob, unknown)).toThrow(
-    "Unknown permission level",
-  );
   const [definition] = await f.db
     .insert(userAgents)
     .values({

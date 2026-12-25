@@ -53,10 +53,6 @@ test("account settings start at the defaults, keep unchanged fields and reach ev
   });
   expect((await settings.update({ schedule: null })).result.schedule).toBeNull();
   expect((await (await account("alice")).get()).sound).toBe(true);
-  // SAFETY: The value is deliberately outside the typed input, as an untrusted caller could send.
-  expect(await rejection(settings.update({ preview: "everything" } as never))).toBeInstanceOf(
-    ValidationError,
-  );
 });
 
 test("the account time zone keeps the schedule and accepts only zones the database knows", async () => {

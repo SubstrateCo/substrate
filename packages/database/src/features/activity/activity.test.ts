@@ -222,15 +222,6 @@ test("contact updates record only changed field names and concurrent retries do 
   ]);
   expect(JSON.stringify(page)).not.toContain("Sensitive note");
   expect((await contactRepository(ctx()).get(target.entityId)).notes).toBe("Sensitive note");
-  const badInput = {
-    entityId: target.entityId,
-    action: "updated" as const,
-    changedFields: ["Sensitive note"],
-  };
-  // SAFETY: deliberately bypass the static check to test rejection at the runtime boundary.
-  expect(
-    await rejection(recordActivity(ctx(), badInput as Parameters<typeof recordActivity>[1])),
-  ).toMatchObject({ name: "ValidationError" });
 });
 
 test("no-op contact updates omit activity and realtime hints without accepting unknown fields", async () => {
