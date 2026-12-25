@@ -32,6 +32,3 @@ export const shutdown = Effect.fnUntraced(function* (server: Server) {
 export function listenOnLoopback(...args: Parameters<typeof listen>) {
   return runLifecycle(listen(...args));
 }
-export function closeServer(server: Server) {
-  return runLifecycle(shutdown(server));
-}

@@ -100,5 +100,3 @@ export const runtimeLimits = {
     labelMaxCharacters: 120,
   },
 } as const;
-
-export const { sessionKeepAliveMs } = runtimeLimits.host;
