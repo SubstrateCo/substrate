@@ -2,7 +2,7 @@ import { POLICY_VERSION } from "@substrate/contracts/agent-tools";
 import { interruptionNote } from "@substrate/contracts/agent-work/control";
 import type { HarnessCommand } from "@substrate/contracts/harness-runtime";
 
-import { handoffInstruction } from "./epochs.ts";
+import { handoffDormantMs, handoffInstruction } from "./epochs.ts";
 import {
   agentId,
   CodeError,
@@ -763,6 +763,28 @@ test("a workspace rotation omits the workspace from the handoff and opens the ne
     await rm(before, { recursive: true, force: true });
     await rm(after, { recursive: true, force: true });
   }
+});
+
+test("dormant sessions older than 24h rotate locally on app change without firing handoff turns", async () => {
+  const f = await started();
+  const dormant = await f.message();
+  await f.completeWithReply(dormant.turnId);
+  await f.advance(handoffDormantMs);
+  const recent = await f.message();
+  await f.completeWithReply(recent.turnId);
+
+  f.apps.enabledApps = ["messages", "agents", "tasks"];
+  await f.runtime.sync();
+  await f.settle();
+
+  // Work budget: only the active session gets a handoff turn; dormant rotates locally for 0 turns.
+  expect(f.hostCalls("submitEpoch")).toHaveLength(1);
+  expect(f.hostCalls("submitEpoch")[0]?.body).toMatchObject({ sessionId: recent.sessionId });
+  expect(await f.store.nativeSessions.get(organizationId, dormant.sessionId)).toMatchObject({
+    epoch: 1,
+    nativeSessionId: null,
+    rotation: null,
+  });
 });
 
 test("app changes rotate the epoch without changing its frozen managed prefix", async () => {

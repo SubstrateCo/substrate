@@ -80,6 +80,7 @@ export function nativeSessionRepository(run: RunTransaction) {
             sessionId: nativeSessions.sessionId,
             workspace: nativeSessions.workspace,
             rotation: nativeSessions.rotation,
+            updatedAt: nativeSessions.updatedAt,
             hasLineStart:
               lineStart === null
                 ? sql<boolean>`1`.mapWith(Boolean)
@@ -245,7 +246,11 @@ export function nativeSessionRepository(run: RunTransaction) {
     outdatedPolicy: (organizationId: string, below: number) =>
       run((tx) =>
         tx
-          .select({ sessionId: nativeSessions.sessionId, userAgentId: nativeSessions.userAgentId })
+          .select({
+            sessionId: nativeSessions.sessionId,
+            userAgentId: nativeSessions.userAgentId,
+            updatedAt: nativeSessions.updatedAt,
+          })
           .from(nativeSessions)
           .where(
             and(

@@ -270,7 +270,7 @@ test("outdated policy lists open sessions of one organization that do not rotate
   await open(other, 1, "org-2");
   await store.nativeSessions.requestRotation("org-1", rotating, "policy", 2);
   expect(await store.nativeSessions.outdatedPolicy("org-1", 2)).toEqual([
-    { sessionId: outdated, userAgentId: "agent-1" },
+    { sessionId: outdated, userAgentId: "agent-1", updatedAt: 1 },
   ]);
   expect(await store.nativeSessions.get("org-2", current)).toBeUndefined();
 });
