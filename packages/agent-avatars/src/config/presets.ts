@@ -71,7 +71,7 @@ export const MOODS = [
 ] as const;
 export type Mood = (typeof MOODS)[number];
 
-export const GESTURES = [
+const GESTURES = [
   "nod",
   "shake",
   "wink",

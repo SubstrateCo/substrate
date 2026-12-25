@@ -29,7 +29,7 @@ import { resolvePalette, type AvatarConfig } from "./resolve.ts";
  * Preset slots are append-only and must never be reused.
  * A new layout needs a new version character.
  */
-export const AVATAR_CODE_PATTERN = /^1[0-9a-z]{5}$/;
+const AVATAR_CODE_PATTERN = /^1[0-9a-z]{5}$/;
 
 function digit(list: readonly (string | null)[], value: string): string {
   const index = list.indexOf(value);

@@ -1,5 +1,4 @@
 export {
-  AVATAR_CODE_PATTERN,
   decodeAvatarCode,
   encodeAvatarCode,
   isAvatarCode,
@@ -11,18 +10,10 @@ export {
   agentAvatarLook,
   generateAvatar,
   generateAvatarCode,
-  hashSeed,
   type AgentLookChoices,
   type GenerateOptions,
 } from "./generate.ts";
-export {
-  avatarConfigSchema,
-  DEFAULT_CONFIG,
-  resolveConfig,
-  resolvePalette,
-  type AvatarConfig,
-  type Palette,
-} from "./resolve.ts";
+export { DEFAULT_CONFIG, type AvatarConfig } from "./resolve.ts";
 export {
   AMBIENT_LEVELS,
   AVAILABLE_BODIES,
@@ -33,8 +24,6 @@ export {
   EYE_COLOR_NAMES,
   EYE_COLORS,
   EYE_STYLES,
-  FILLS,
-  GESTURES,
   MOODS,
   WORLDS,
   type AmbientLevel,
