@@ -1,6 +1,5 @@
+import { TAU } from "../math.ts";
 import type { Pose } from "../pose.ts";
-
-const TAU = Math.PI * 2;
 
 export class Breathing {
   private readonly amplitude: number;

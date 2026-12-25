@@ -50,7 +50,7 @@ export class FrameWriter {
     const prev = this.previous;
     if (frame.transform !== prev?.transform) n.group.setAttribute("transform", frame.transform);
     if (frame.body !== prev?.body) n.body.setAttribute("d", frame.body);
-    if (palette.from !== this.palette?.from) n.body.setAttribute("fill", palette.from);
+    if (palette.body !== this.palette?.body) n.body.setAttribute("fill", palette.body);
     if (outline !== this.outline) n.body.style.stroke = outline ?? "none";
     for (let i = 0; i < frame.eyes.length; i++) {
       this.writeEye(n.eyes[i]!, frame.eyes[i]!, prev?.eyes[i], palette);

@@ -1,6 +1,6 @@
 import { bodyGeometry } from "../../geometry/bodies.ts";
 import { BODY_RADIUS } from "../frame/frame.ts";
-import { MOTIONS } from "../gestures/gestures.ts";
+import { MOTIONS, pokeRecoil, settleBlink } from "../gestures/gestures.ts";
 import { bump, clamp01, easeInOutCubic, smoothstep } from "../math.ts";
 import type { MoodPose, PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
@@ -137,29 +137,22 @@ export const hexagon: BodyCharacter = {
     },
     poke: {
       duration: 0.8,
-      delta: (p, { x, y }) => {
-        const decay = (1 - p) ** 2;
+      delta: (p, params) => {
         const lean = 0.3 * arch(p, 0, 0.55) - 0.06 * arch(p, 0.55, 0.8);
         return {
-          ...tip(x * lean),
+          ...tip(params.x * lean),
           ...clack(bump(p, 0.55, 0.05) + 0.4 * bump(p, 0.8, 0.05)),
-          yaw: x * 0.4 * decay,
-          pitch: y * 0.3 * decay,
-          eyeKind: p < 0.4 ? "squeeze" : undefined,
+          ...pokeRecoil(p, params, { yaw: 0.4, pitch: 0.3 }),
         };
       },
     },
     settle: {
       duration: 0.5,
-      delta: (p) => {
-        const blink = 1 - 0.95 * bump(p, 0.3, 0.11);
-        return {
-          hop: 1.5 * arch(p, 0, 0.45),
-          ...clack(bump(p, 0.5, 0.07)),
-          openL: blink,
-          openR: blink,
-        };
-      },
+      delta: (p) => ({
+        hop: 1.5 * arch(p, 0, 0.45),
+        ...clack(bump(p, 0.5, 0.07)),
+        ...settleBlink(p),
+      }),
     },
   },
   moods: {

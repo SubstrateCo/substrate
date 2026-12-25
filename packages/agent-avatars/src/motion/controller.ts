@@ -1,7 +1,6 @@
 import { hashSeed, seededRandom } from "../config/generate.ts";
 import type { AmbientLevel, AvatarBody, EyeStyle, Mood, World } from "../config/presets.ts";
 import { PROFILE_SAMPLES, bodyGeometry, bodyRadii } from "../geometry/bodies.ts";
-import { bodyDetails } from "../geometry/details.ts";
 import { radialPath } from "../geometry/path.ts";
 import { Attention } from "./behaviors/attention.ts";
 import { Blinking } from "./behaviors/blinking.ts";
@@ -17,8 +16,7 @@ import {
   type Kick,
 } from "./gestures/choreography.ts";
 import { MOTIONS, type Motion, type MotionParams, type MotionSpec } from "./gestures/gestures.ts";
-import { LumenMotion } from "./lumen/lumen.ts";
-import { clamp01, shortAngle, smoothstepUnclamped } from "./math.ts";
+import { clamp01, shortAngle, smoothstepUnclamped, TAU } from "./math.ts";
 import { MOOD_TARGETS } from "./moods.ts";
 import { createNoise, type Noise } from "./noise.ts";
 import {
@@ -168,21 +166,14 @@ export class AvatarController {
   private pausedAt: number | null = null;
   private rendered: Frame | null = null;
   private semanticDirty = false;
-  private lumen: LumenMotion | null = null;
   private character: BodyCharacter;
   private bodyClock = 0;
   private readonly tempo: Spring;
   private drawnOutline = { clock: Number.NaN, flex: Number.NaN };
 
-  constructor(
-    private readonly seed: number,
-    input: ControllerInput,
-    now: number,
-    private readonly lumenRandom: () => number = Math.random,
-  ) {
+  constructor(seed: number, input: ControllerInput, now: number) {
     this.input = input;
     this.noise = createNoise(seed % 997);
-    if (input.body === "lumen") this.lumen = this.createLumen();
     this.random = seededRandom(seed);
     this.attention = new Attention(seededRandom(hashSeed(`${seed}:attention`)));
     this.breathing = new Breathing(seededRandom(hashSeed(`${seed}:breathing`)), now);
@@ -202,20 +193,13 @@ export class AvatarController {
     this.space = new SpaceMotion(
       seededRandom(hashSeed(`${seed}:space`)),
       now,
-      this.random() * Math.PI * 2,
+      this.random() * TAU,
       input.ambient,
     );
     this.nextAmbient = now + ambientDelay(input.mood, this.random, this.character.ambient) * 1000;
     this.eyeSwap = { current: "open", next: null, start: now, duration: 110, from: 1, value: 1 };
     const progress = new Spring(1, { stiffness: 300, damping: 35 });
     this.morph = { from: null, to: input.body, progress, startAt: now };
-  }
-
-  private createLumen(): LumenMotion {
-    return new LumenMotion(
-      seededRandom(hashSeed(`${this.seed}:lumen`))() * Math.PI * 2,
-      this.lumenRandom,
-    );
   }
 
   get currentMood(): Mood {
@@ -249,8 +233,6 @@ export class AvatarController {
     this.semanticDirty ||= appearanceChanged || behaviorChanged;
     if (this.pausedAt !== null && input.mood !== this.input.mood) this.reaction = null;
     if (input.body !== this.morph.to) {
-      this.lumen = input.body === "lumen" ? this.createLumen() : null;
-      this.lumen?.enter();
       this.morph.from = this.currentRadii(now / 1000);
       this.morph.to = input.body;
       this.morph.progress.settle(0);
@@ -275,10 +257,6 @@ export class AvatarController {
 
   private playRequested(name: Motion, now: number, params: MotionParams): void {
     this.attention.interact(now);
-    if (this.input.body === "lumen" && (name === "orbit" || name === "peek")) {
-      this.lumen?.play(now);
-      return;
-    }
     this.startMotion(name, now, params, true);
   }
 
@@ -715,10 +693,6 @@ export class AvatarController {
     const geometry = bodyGeometry(this.morph.to);
     return buildFrame({
       body: this.bodyPath(t, pose.flex),
-      fragments:
-        this.lumen?.sample(now, this.input.ambient, live, this.morph.progress.value === 1) ?? [],
-      details: bodyDetails(this.morph.to),
-      detailVisibility: clamp01((this.morph.progress.value - 0.65) / 0.35),
       geometry,
       eyes: this.input.eyes,
       world: this.input.world,

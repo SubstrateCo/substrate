@@ -11,7 +11,7 @@ import { BODY_RADIUS, type Frame } from "../frame/frame.ts";
 import { MOOD_TARGETS } from "../moods.ts";
 import { createNoise } from "../noise.ts";
 import { POSE_KEYS, type Pose, type PoseDelta } from "../pose.ts";
-import { pathExtent, Violations } from "../test-support.ts";
+import { frameMatrix, pathExtent, Violations } from "../test-support.ts";
 import { CHARACTERS } from "./registry.ts";
 import { describe, expect, test } from "bun:test";
 
@@ -237,7 +237,7 @@ export function describeCharacterContract(body: AvatarBody): void {
               pathExtent(frame.body) <= reach * BODY_RADIUS + 0.5,
               () => `${at}: body reaches ${pathExtent(frame.body)}`,
             );
-            violations.check(frame.matrix.every(Number.isFinite), () => `${at}: transform`);
+            violations.check(frameMatrix(frame).every(Number.isFinite), () => `${at}: transform`);
             if (previous) {
               const [x = 0, y = 0] = translation(frame);
               const [px = 0, py = 0] = translation(previous);

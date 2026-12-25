@@ -18,7 +18,7 @@ describe("avatarConfigSchema", () => {
     ).toEqual(DEFAULT_CONFIG);
   });
 
-  test("keeps preset names and hex colours", () => {
+  test("keeps preset names and hex colours and strips retired secondaryColor", () => {
     expect(
       avatarConfigSchema.parse({
         body: "drop",
@@ -31,7 +31,6 @@ describe("avatarConfigSchema", () => {
     ).toEqual({
       body: "drop",
       color: "#7c5cff",
-      secondaryColor: "#123",
       fill: "solid",
       eyes: "wide",
       eyeColor: "mint",
@@ -42,8 +41,7 @@ describe("avatarConfigSchema", () => {
 describe("resolvePalette", () => {
   test("a solid fill uses one colour for the whole body", () => {
     const palette = resolvePalette({ ...DEFAULT_CONFIG, color: "ocean", fill: "solid" });
-    expect(palette.from).toBe(palette.to);
-    expect(palette.from).toBe("#2f6fe4");
+    expect(palette.body).toBe("#2f6fe4");
   });
 
   test("stored gradient looks now use the same flat palette as solid looks", () => {
@@ -52,14 +50,12 @@ describe("resolvePalette", () => {
     );
   });
 
-  test("custom colors stay flat even with a secondary color", () => {
+  test("custom colors stay flat", () => {
     const palette = resolvePalette({
       ...DEFAULT_CONFIG,
       color: "#ff8800",
-      secondaryColor: "#220044",
       fill: "gradient",
     });
-    expect(palette.from).toBe("#ff8800");
-    expect(palette.to).toBe("#ff8800");
+    expect(palette.body).toBe("#ff8800");
   });
 });

@@ -1,6 +1,7 @@
 import { bodyGeometry } from "../../geometry/bodies.ts";
 import { BODY_RADIUS } from "../frame/frame.ts";
-import { bump, clamp01, easeInOutCubic, smoothstep01 } from "../math.ts";
+import { pokeRecoil, settleBlink } from "../gestures/gestures.ts";
+import { bump, clamp01, easeInOutCubic, smoothstep01, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
 import { radiusAt } from "./profile.ts";
@@ -9,7 +10,6 @@ import { radiusAt } from "./profile.ts";
 // above the 1.15 outline limit. It moves as a heavy cushion instead: it tips onto a corner
 // with that corner kept on the floor, and it always thuds back down flat.
 
-const TAU = Math.PI * 2;
 const QUARTER = Math.PI / 2;
 const STEP = Math.PI / 360;
 
@@ -155,17 +155,14 @@ const motions: BodyCharacter["motions"] = {
   },
   poke: {
     duration: 0.7,
-    delta: (p, { x, y }) => {
-      const decay = (1 - p) ** 2;
-      const press = Math.cos(p * TAU * 1.5) * decay;
-      const rock = rockAt(p * ROCK_SECONDS, Math.max(-1, Math.min(1, x)) * 0.8);
+    delta: (p, params) => {
+      const press = Math.cos(p * TAU * 1.5) * (1 - p) ** 2;
+      const rock = rockAt(p * ROCK_SECONDS, Math.max(-1, Math.min(1, params.x)) * 0.8);
       return {
         ...rock,
         squashY: (rock.squashY ?? 0) - 0.1 * press,
         squashX: (rock.squashX ?? 0) + 0.07 * press,
-        yaw: x * 0.45 * decay,
-        pitch: y * 0.35 * decay,
-        eyeKind: p < 0.4 ? "squeeze" : undefined,
+        ...pokeRecoil(p, params),
       };
     },
   },
@@ -173,12 +170,10 @@ const motions: BodyCharacter["motions"] = {
     duration: 0.5,
     delta: (p) => {
       const t = p * 0.5;
-      const blink = 1 - 0.95 * bump(p, 0.3, 0.11);
       return {
         hop: t < 0.2 ? Math.sin((t / 0.2) * Math.PI) * 1.5 : 0,
         ...thud(0.07 * bump(t, 0.22, THUD_WIDTH)),
-        openL: blink,
-        openR: blink,
+        ...settleBlink(p),
       };
     },
   },

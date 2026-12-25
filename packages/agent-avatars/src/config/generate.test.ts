@@ -1,7 +1,7 @@
 import { contrast } from "../color/color.ts";
 import { agentAvatarLook, generateAvatar } from "./generate.ts";
 import { AVAILABLE_BODIES, BODY_COLOR_NAMES, BODY_EYES } from "./presets.ts";
-import { eyeSurfaceColors, resolvePalette } from "./resolve.ts";
+import { resolvePalette } from "./resolve.ts";
 import { describe, expect, test } from "bun:test";
 
 const seeds = Array.from({ length: 400 }, (_, i) => `agent-${i}`);
@@ -10,9 +10,8 @@ describe("generateAvatar", () => {
   test("keeps the eyes readable on every body it generates", () => {
     for (const seed of seeds) {
       const config = generateAvatar(seed);
-      const eye = resolvePalette(config).eye;
-      const worst = Math.min(...eyeSurfaceColors(config).map((surface) => contrast(eye, surface)));
-      expect({ seed, readable: worst >= 3 }).toEqual({ seed, readable: true });
+      const { body, eye } = resolvePalette(config);
+      expect({ seed, readable: contrast(eye, body) >= 3 }).toEqual({ seed, readable: true });
     }
   });
 
@@ -39,8 +38,8 @@ describe("generateAvatar", () => {
 
 describe("agentAvatarLook", () => {
   const readable = (config: ReturnType<typeof agentAvatarLook>) => {
-    const eye = resolvePalette(config).eye;
-    return Math.min(...eyeSurfaceColors(config).map((surface) => contrast(eye, surface))) >= 3;
+    const { body, eye } = resolvePalette(config);
+    return contrast(eye, body) >= 3;
   };
 
   test("without choices it is the generated look, always in a preset colour", () => {

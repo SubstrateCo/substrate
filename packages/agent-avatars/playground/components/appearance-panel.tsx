@@ -40,14 +40,14 @@ export function AppearancePanel({ config, onChange, outline }: AppearancePanelPr
 
       <h2>Colour</h2>
       <div className="swatches">
-        {Object.entries(BODY_COLORS).map(([name, colors]) => (
+        {Object.entries(BODY_COLORS).map(([name, color]) => (
           <button
             key={name}
             type="button"
             title={label(name)}
             className={name === config.color ? "swatch selected" : "swatch"}
-            style={{ background: colors.solid }}
-            onClick={() => set({ color: name, secondaryColor: undefined })}
+            style={{ background: color }}
+            onClick={() => set({ color: name })}
           />
         ))}
         <label className={customBody ? "custom-color selected" : "custom-color"}>

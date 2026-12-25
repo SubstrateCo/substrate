@@ -1,11 +1,10 @@
-import { BODIES, WORLDS, type AmbientLevel } from "../config/presets.ts";
+import { AVAILABLE_BODIES, EYE_STYLES, WORLDS, type AmbientLevel } from "../config/presets.ts";
 import { bodyGeometry } from "../geometry/bodies.ts";
-import { bodyDetails } from "../geometry/details.ts";
 import { radialPath, fmt } from "../geometry/path.ts";
 import { AvatarController, type ControllerInput } from "./controller.ts";
 import { BODY_RADIUS, buildFrame, type Frame, type FrameInput } from "./frame/frame.ts";
 import { NEUTRAL_POSE } from "./pose.ts";
-import { eyeStyleFrames, eyeStyleRuns, pathExtent, Violations } from "./test-support.ts";
+import { eyeStyleFrames, frameMatrix, pathExtent, Violations } from "./test-support.ts";
 import { expect, test } from "bun:test";
 
 const INPUT: ControllerInput = {
@@ -79,12 +78,10 @@ for (const ambient of ["subtle", "lively"] as const) {
 }
 
 test("space depth scales about the body center while the floor contact pivot stays fixed", () => {
-  for (const body of BODIES) {
+  for (const body of AVAILABLE_BODIES) {
     const geometry = bodyGeometry(body);
     const input: FrameInput = {
       body: radialPath(geometry.radii, BODY_RADIUS),
-      details: bodyDetails(body),
-      detailVisibility: 1,
       geometry,
       eyes: "round",
       world: "space",
@@ -99,15 +96,13 @@ test("space depth scales about the body center while the floor contact pivot sta
       particleAge: 1,
       t: 0,
     };
-    const space = buildFrame(input);
-    expect(space.matrix[4]).toBe(2);
-    expect(space.matrix[5]).toBe(-2);
-    const floor = buildFrame({ ...input, world: "floor" });
+    const space = frameMatrix(buildFrame(input));
+    expect(space[4]).toBe(2);
+    expect(space[5]).toBe(-2);
+    const floor = frameMatrix(buildFrame({ ...input, world: "floor" }));
     const bottom = fmt(geometry.bottom * BODY_RADIUS);
     const baseY = fmt(1 + (1 - geometry.bottom) * BODY_RADIUS * 0.5 - 3);
-    expect(Math.abs(floor.matrix[3] * bottom + floor.matrix[5] - baseY - bottom)).toBeLessThan(
-      0.004,
-    );
+    expect(Math.abs(floor[3] * bottom + floor[5] - baseY - bottom)).toBeLessThan(0.004);
   }
 });
 
@@ -117,7 +112,7 @@ test("attention settles wandering without a teleport, including rapidly replaced
   for (let now = 0; now <= 6000; now += 16) avatar.frame(now, ENV);
   const before = avatar.frame(6000, ENV);
   const env = { ...ENV, look: { x: 0.7, y: 0.2 } };
-  expect(avatar.frame(6000, env).matrix).toEqual(before.matrix);
+  expect(avatar.frame(6000, env).transform).toBe(before.transform);
   let previous = position(before);
   for (let now = 6016; now <= 11000; now += 16) {
     env.look = { x: Math.sin(now / 140) * 0.7, y: 0.2 };
@@ -177,75 +172,56 @@ test("space presence is seed-repeatable and freezes its complete travel/rest pha
   }
 });
 
-// One test per ambient level, body, world and run keeps each test well inside the timeout.
+// One test per ambient level, body and world keeps each test well inside the timeout.
 for (const ambient of ["off", "subtle", "lively"] satisfies AmbientLevel[]) {
-  for (const body of BODIES) {
+  for (const body of AVAILABLE_BODIES) {
     for (const world of WORLDS) {
-      for (const run of eyeStyleRuns(body, `presence:${ambient}:${world}`)) {
-        // A run renders its eye styles; position and scale do not depend on them.
-        const styles = run.styles.length > 1 ? "every eye style" : run.styles[0];
-        test(`${ambient} autonomous presence stays finite and bounded: ${body}/${styles}/${world}${run.label}`, () => {
-          const violations = new Violations();
-          const rendered = eyeStyleFrames();
-          try {
-            const avatar = new AvatarController(
-              7,
-              { ...INPUT, mood: "waiting", body, eyes: run.styles[0]!, ambient, world },
-              0,
-              run.lumenRandom,
+      test(`${ambient} autonomous presence stays finite and bounded: ${body}/every eye style/${world}`, () => {
+        const violations = new Violations();
+        const rendered = eyeStyleFrames();
+        try {
+          const avatar = new AvatarController(
+            7,
+            { ...INPUT, mood: "waiting", body, eyes: EYE_STYLES[0], ambient, world },
+            0,
+          );
+          let maxRadius = 0;
+          let minScale = Infinity;
+          let maxScale = 0;
+          for (let now = 0; now <= 40000; now += 40) {
+            const frame = avatar.frame(now, ENV);
+            const p = position(frame);
+            maxRadius = Math.max(maxRadius, Math.hypot(p.x, p.y - 1));
+            minScale = Math.min(minScale, scaleX(frame));
+            maxScale = Math.max(maxScale, scaleX(frame));
+            if (now % 200 !== 0) continue;
+            const checkPath = (path: string, at: string) => {
+              violations.check(!/NaN|Infinity|undefined/.test(path), () => `${at}: path ${path}`);
+              const extent = pathExtent(path);
+              violations.check(extent < 60, () => `${at}: path extent ${extent}`);
+            };
+            // Everything except the eyes is the same for every eye style.
+            const at = `${body}/every eye style/${world} at ${now}ms`;
+            violations.check(frameMatrix(frame).every(Number.isFinite), () => `${at}: transform`);
+            violations.check(
+              !/NaN|Infinity|undefined/.test(frame.transform),
+              () => `${at}: transform ${frame.transform}`,
             );
-            let maxRadius = 0;
-            let minScale = Infinity;
-            let maxScale = 0;
-            for (let now = 0; now <= 40000; now += 40) {
-              const frame = avatar.frame(now, ENV);
-              const p = position(frame);
-              maxRadius = Math.max(maxRadius, Math.hypot(p.x, p.y - 1));
-              minScale = Math.min(minScale, scaleX(frame));
-              maxScale = Math.max(maxScale, scaleX(frame));
-              if (now % 200 !== 0) continue;
-              const checkPath = (path: string, at: string) => {
-                violations.check(!/NaN|Infinity|undefined/.test(path), () => `${at}: path ${path}`);
-                const extent = pathExtent(path);
-                violations.check(extent < 60, () => `${at}: path extent ${extent}`);
-              };
-              // Everything except the eyes is the same for every eye style.
-              const at = `${body}/${styles}/${world}${run.label} at ${now}ms`;
-              violations.check(frame.matrix.every(Number.isFinite), () => `${at}: matrix`);
-              violations.check(
-                !/NaN|Infinity|undefined/.test(frame.transform),
-                () => `${at}: transform ${frame.transform}`,
-              );
-              for (const path of [frame.body, ...frame.details.map((detail) => detail.d)]) {
-                checkPath(path, at);
-              }
-              violations.check(
-                Bun.deepEquals(frame.details, bodyDetails(body)),
-                () => `${at}: details`,
-              );
-              violations.check(
-                frame.detailOpacity >= 0 && frame.detailOpacity <= 1,
-                () => `${at}: detail opacity ${frame.detailOpacity}`,
-              );
-              violations.check(
-                (frame.shadow.opacity === 0) === (world === "space"),
-                () => `${at}: shadow opacity ${frame.shadow.opacity}`,
-              );
-              for (const { eyes, frame: styled } of rendered.render(frame, run.styles)) {
-                for (const eye of styled.eyes)
-                  checkPath(eye.d, `${body}/${eyes}/${world}${run.label} at ${now}ms`);
-              }
+            checkPath(frame.body, at);
+            for (const { eyes, frame: styled } of rendered.render(frame)) {
+              for (const eye of styled.eyes)
+                checkPath(eye.d, `${body}/${eyes}/${world} at ${now}ms`);
             }
-            const all = `${body}/${styles}/${world}${run.label}`;
-            violations.check(maxRadius < 14, () => `${all}: radius ${maxRadius}`);
-            violations.check(minScale > 0.65, () => `${all}: minimum scale ${minScale}`);
-            violations.check(maxScale < 1.3, () => `${all}: maximum scale ${maxScale}`);
-          } finally {
-            rendered.restore();
           }
-          expect(violations.list).toEqual([]);
-        });
-      }
+          const all = `${body}/every eye style/${world}`;
+          violations.check(maxRadius < 14, () => `${all}: radius ${maxRadius}`);
+          violations.check(minScale > 0.65, () => `${all}: minimum scale ${minScale}`);
+          violations.check(maxScale < 1.3, () => `${all}: maximum scale ${maxScale}`);
+        } finally {
+          rendered.restore();
+        }
+        expect(violations.list).toEqual([]);
+      });
     }
   }
 }

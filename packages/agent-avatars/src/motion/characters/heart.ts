@@ -1,12 +1,10 @@
 import { MOODS, type AmbientLevel, type Mood } from "../../config/presets.ts";
 import { bodyGeometry } from "../../geometry/bodies.ts";
-import { MOTIONS, type MotionSpec } from "../gestures/gestures.ts";
-import { bump } from "../math.ts";
+import { MOTIONS, pokeRecoil, type MotionSpec } from "../gestures/gestures.ts";
+import { bump, TAU } from "../math.ts";
 import type { MoodPose } from "../pose.ts";
 import type { BodyCharacter, MoodAdjust } from "./character.ts";
 import { profile } from "./profile.ts";
-
-const TAU = Math.PI * 2;
 
 // One beat is a lub and a softer dub. Like a real heart, the beat keeps its length and only
 // the rest between beats changes with the rate. These times match the eyes of the shared
@@ -143,16 +141,13 @@ export const heart: BodyCharacter = {
     // A poke makes the heart skip: it is squeezed, holds, then restarts with a hard lub-dub.
     poke: {
       duration: 0.9,
-      delta: (p, { x, y }) => {
-        const decay = (1 - p) ** 2;
+      delta: (p, params) => {
         const squeeze = Math.sin(Math.min(1, p / 0.3) * Math.PI);
         return {
           flex: -0.8 * squeeze + 0.8 * bump(p, 0.58, 0.05) + 0.45 * bump(p, 0.76, 0.05),
           squashY: -0.06 * squeeze,
           squashX: 0.04 * squeeze,
-          yaw: x * 0.45 * decay,
-          pitch: y * 0.35 * decay,
-          eyeKind: p < 0.4 ? "squeeze" : undefined,
+          ...pokeRecoil(p, params),
         };
       },
     },

@@ -1,10 +1,15 @@
-import { PROFILE_SAMPLES, profileAngle } from "../../geometry/bodies.ts";
-import type { Motion, MotionSpec } from "../gestures/gestures.ts";
-import { bump, clamp, shortAngle, smoothstep } from "../math.ts";
+import {
+  pokeRecoil,
+  settleBlink,
+  wakeEyes,
+  type Motion,
+  type MotionSpec,
+} from "../gestures/gestures.ts";
+import { bump, clamp, shortAngle, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
+import { profile } from "./profile.ts";
 
-const TAU = Math.PI * 2;
 const TIP = -Math.PI / 2;
 
 /** How far flex 1 lengthens the tip; flex -1 shortens it by as much. */
@@ -15,18 +20,12 @@ const SIDE_SPREAD = 0.06;
 const TIP_LEAN = 0.04;
 
 // Per-sample weights. All fall to zero under the belly, where the eyes sit.
-const offset = (index: number) => {
-  const angle = profileAngle(index) - TIP;
-  return shortAngle(angle);
-};
-const TIP_WEIGHT = Array.from({ length: PROFILE_SAMPLES }, (_, i) => bump(offset(i), 0, 0.45));
-const SIDE_WEIGHT = Array.from(
-  { length: PROFILE_SAMPLES },
-  (_, i) => Math.cos(profileAngle(i)) ** 2,
-);
+const offset = (angle: number) => shortAngle(angle - TIP);
+const TIP_WEIGHT = profile((angle) => bump(offset(angle), 0, 0.45));
+const SIDE_WEIGHT = profile((angle) => Math.cos(angle) ** 2);
 // A tilted tip: one flank of the tip grows while the other shrinks.
-const LEAN_WEIGHT = Array.from({ length: PROFILE_SAMPLES }, (_, i) => {
-  const x = offset(i) / 0.5;
+const LEAN_WEIGHT = profile((angle) => {
+  const x = offset(angle) / 0.5;
   return x * Math.exp(0.5 - 0.5 * x * x);
 });
 
@@ -108,16 +107,14 @@ const MOTIONS: Partial<Record<Motion, MotionSpec>> = {
   },
   poke: {
     duration: 0.8,
-    delta: (p, { x, y }) => {
+    delta: (p, params) => {
       const decay = (1 - p) ** 2;
       const jelly = Math.cos(p * TAU * 3) * decay;
       return {
         squashY: -0.16 * jelly,
         squashX: 0.12 * jelly,
         flex: -0.7 * Math.cos(p * TAU * 3 - 0.8) * decay,
-        yaw: x * 0.45 * decay,
-        pitch: y * 0.35 * decay,
-        eyeKind: p < 0.4 ? "squeeze" : undefined,
+        ...pokeRecoil(p, params),
       };
     },
   },
@@ -127,13 +124,11 @@ const MOTIONS: Partial<Record<Motion, MotionSpec>> = {
     delta: (p) => {
       const dip = Math.sin(clamp(p / 0.4, 0, 1) * Math.PI);
       const rebound = p > 0.4 ? Math.sin(((p - 0.4) / 0.6) * TAU) * (1 - p) : 0;
-      const blink = 1 - 0.95 * bump(p, 0.3, 0.11);
       return {
         squashY: -0.08 * dip + 0.05 * rebound,
         squashX: 0.07 * dip - 0.04 * rebound,
         flex: -0.3 * dip + 0.2 * rebound,
-        openL: blink,
-        openR: blink,
+        ...settleBlink(p),
       };
     },
   },
@@ -156,8 +151,7 @@ const MOTIONS: Partial<Record<Motion, MotionSpec>> = {
         hop: up * 7,
         squashY: up * 0.08 + (land.squashY ?? 0),
         flex: up * 0.7 + (land.flex ?? 0),
-        eyeScale: 0.3 * (1 - p),
-        eyeOpen: 0.2 * (1 - p),
+        ...wakeEyes(p),
       };
     },
   },

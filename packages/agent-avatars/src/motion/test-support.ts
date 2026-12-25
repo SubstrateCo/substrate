@@ -1,5 +1,4 @@
-import { hashSeed, seededRandom } from "../config/generate.ts";
-import { EYE_STYLES, type AvatarBody, type EyeStyle } from "../config/presets.ts";
+import { EYE_STYLES, type EyeStyle } from "../config/presets.ts";
 import * as frames from "./frame/frame.ts";
 import { spyOn } from "bun:test";
 
@@ -44,30 +43,64 @@ export function eyeStyleFrames(): EyeStyleFrames {
   };
 }
 
-export interface EyeStyleRun {
-  /** The eye styles this run renders. Create its controller with the first. */
-  styles: readonly EyeStyle[];
-  /** The Lumen random source for the controller. */
-  lumenRandom?: () => number;
-  /** Names the run's Lumen seed in failure messages. */
-  label: string;
-}
+export type FrameMatrix = [a: number, b: number, c: number, d: number, e: number, f: number];
 
-/**
- * The controller runs a sweep over every eye style needs for a body. One run renders
- * every eye style. Lumen motion is random unless seeded, so Lumen gets one run per eye
- * style, each on its own seeded path, as six separate avatars would follow six paths.
- * `key` names the configuration, so each configuration gets its own seeds.
- */
-export function eyeStyleRuns(body: AvatarBody, key: string): EyeStyleRun[] {
-  if (body !== "lumen") return [{ styles: EYE_STYLES, label: "" }];
-  return EYE_STYLES.map((eyes) => {
-    const seed = hashSeed(`${key}:${eyes}`);
-    return { styles: [eyes], lumenRandom: seededRandom(seed), label: ` (Lumen seed ${seed})` };
-  });
+const TRANSFORM =
+  /^translate\(([-\d.]+) ([-\d.]+)\) rotate\(([-\d.]+)\) translate\(0 ([-\d.]+)\) scale\(([-\d.]+) ([-\d.]+)\) translate\(0 ([-\d.]+)\)$/;
+
+/** Evaluates a frame's emitted SVG transform attribute into its 2D affine matrix. */
+export function frameMatrix(frame: frames.Frame): FrameMatrix {
+  const match = TRANSFORM.exec(frame.transform);
+  if (!match) return [Number.NaN, Number.NaN, Number.NaN, Number.NaN, Number.NaN, Number.NaN];
+  const tx = Number(match[1]);
+  const ty = Number(match[2]);
+  const degrees = Number(match[3]);
+  const pivot = Number(match[4]);
+  const sx = Number(match[5]);
+  const sy = Number(match[6]);
+  const rad = (degrees * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const c = -sin * sy;
+  const d = cos * sy;
+  return [
+    cos * sx,
+    sin === 0 ? 0 : sin * sx,
+    c === 0 ? 0 : c,
+    d,
+    c * -pivot + (-sin * pivot + tx),
+    d * -pivot + (cos * pivot + ty),
+  ];
 }
 
 const NUMBER = /-?\d+(?:\.\d+)?/g;
+
+/** Bounding box and center of an eye's emitted SVG path. */
+export function eyeBounds(eye: frames.EyeFrame) {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  NUMBER.lastIndex = 0;
+  let index = 0;
+  for (let match = NUMBER.exec(eye.d); match; match = NUMBER.exec(eye.d)) {
+    const value = Number(match[0]);
+    if (index % 2 === 0) {
+      if (value < minX) minX = value;
+      if (value > maxX) maxX = value;
+    } else {
+      if (value < minY) minY = value;
+      if (value > maxY) maxY = value;
+    }
+    index++;
+  }
+  return {
+    cx: (minX + maxX) / 2,
+    cy: (minY + maxY) / 2,
+    width: maxX - minX,
+    height: maxY - minY,
+  };
+}
 
 /** The largest absolute coordinate in an SVG path, or NaN for a path without numbers. */
 export function pathExtent(path: string): number {

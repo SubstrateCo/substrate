@@ -19,7 +19,6 @@ import { snowflake } from "./snowflake.ts";
 import { squircle } from "./squircle.ts";
 import { star } from "./star.ts";
 
-/** Lumen moves through `LumenMotion`, so its character is empty. */
 export const CHARACTERS: Record<AvatarBody, BodyCharacter> = {
   circle,
   squircle,
@@ -40,5 +39,6 @@ export const CHARACTERS: Record<AvatarBody, BodyCharacter> = {
   diamond,
   gear,
   ghost: { motions: cloud.motions, springs: cloud.springs },
-  lumen: {},
+  // Retired Lumen codes map to circle during config resolution.
+  lumen: circle,
 };

@@ -1,9 +1,8 @@
 import type { AmbientLevel } from "../../config/presets.ts";
-import { bump, clamp01, easeInOutCubic, smoothstep } from "../math.ts";
+import { pokeRecoil, settleBlink } from "../gestures/gestures.ts";
+import { bump, clamp01, easeInOutCubic, smoothstep, TAU } from "../math.ts";
 import type { MoodPose, PoseDelta } from "../pose.ts";
 import type { BodyCharacter, MoodAdjust } from "./character.ts";
-
-const TAU = Math.PI * 2;
 
 /**
  * The egg rocks on its round base like a roly-poly toy. The contact point stays put, so the
@@ -90,24 +89,18 @@ export const egg: BodyCharacter = {
     peek: { duration: 2, delta: peek },
     poke: {
       duration: 1.2,
-      delta: (p, { x, y }) => {
-        const side = x >= 0 ? 1 : -1;
-        const decay = (1 - p) ** 2;
+      delta: (p, params) => {
+        const side = params.x >= 0 ? 1 : -1;
         return {
           ...rock(wobble(p, 0.3 * side, 2.5)),
           ...press(bump(p, 0.04, 0.06)),
-          yaw: x * 0.3 * decay,
-          pitch: y * 0.25 * decay,
-          eyeKind: p < 0.25 ? "squeeze" : undefined,
+          ...pokeRecoil(p, params, { yaw: 0.3, pitch: 0.25, squeeze: 0.25 }),
         };
       },
     },
     settle: {
       duration: 0.9,
-      delta: (p) => {
-        const blink = 1 - 0.95 * bump(p, 0.2, 0.08);
-        return { ...rock(wobble(p, 0.05, 2)), openL: blink, openR: blink };
-      },
+      delta: (p) => ({ ...rock(wobble(p, 0.05, 2)), ...settleBlink(p, 0.2, 0.08) }),
     },
     slump: {
       duration: 1.4,

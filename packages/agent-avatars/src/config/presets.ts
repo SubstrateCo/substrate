@@ -114,25 +114,19 @@ export const BODY_COLOR_NAMES = [
 ] as const;
 export type BodyColorName = (typeof BODY_COLOR_NAMES)[number];
 
-export interface BodyColor {
-  from: string;
-  to: string;
-  solid: string;
-}
-
-/** Body colours. `from` and `to` make the gradient; `solid` is the flat fill. */
-export const BODY_COLORS: Record<BodyColorName, BodyColor> = {
-  slate: { from: "#6b7c92", to: "#2a3646", solid: "#3d4b5e" },
-  ink: { from: "#45454d", to: "#0c0c10", solid: "#1d1d22" },
-  ocean: { from: "#5cb8ff", to: "#1d47c9", solid: "#2f6fe4" },
-  teal: { from: "#4fe0c2", to: "#0b7480", solid: "#16a39a" },
-  moss: { from: "#a9d86e", to: "#336d2c", solid: "#5c9a3f" },
-  lemon: { from: "#ffe98a", to: "#f0a021", solid: "#f7c440" },
-  sunset: { from: "#ffb35c", to: "#e8406a", solid: "#f4725c" },
-  rose: { from: "#ffa6c9", to: "#d93a78", solid: "#ec6a9e" },
-  plum: { from: "#c09cff", to: "#5b34c9", solid: "#8458e6" },
-  clay: { from: "#eda67c", to: "#a34724", solid: "#c96c42" },
-  cloud: { from: "#ffffff", to: "#cfd5e2", solid: "#eef1f6" },
+/** Flat body colours. */
+export const BODY_COLORS: Record<BodyColorName, string> = {
+  slate: "#3d4b5e",
+  ink: "#1d1d22",
+  ocean: "#2f6fe4",
+  teal: "#16a39a",
+  moss: "#5c9a3f",
+  lemon: "#f7c440",
+  sunset: "#f4725c",
+  rose: "#ec6a9e",
+  plum: "#8458e6",
+  clay: "#c96c42",
+  cloud: "#eef1f6",
 };
 
 export const EYE_COLOR_NAMES = ["white", "cream", "mint", "sky", "amber", "ink"] as const;

@@ -1,6 +1,7 @@
 import * as paths from "../geometry/path.ts";
 import { AvatarController, type ControllerInput, type Environment } from "./controller.ts";
 import type { Frame } from "./frame/frame.ts";
+import { eyeBounds, frameMatrix } from "./test-support.ts";
 import { describe, expect, spyOn, test } from "bun:test";
 
 const INPUT: ControllerInput = {
@@ -83,11 +84,13 @@ describe("frames", () => {
     try {
       for (let t = 33; t < 330; t += 33) avatar.frame(t, env(0));
       const breathing = avatar.frame(330, env(0));
-      expect(breathing.matrix).not.toEqual(initial.matrix);
+      expect(breathing.transform).not.toBe(initial.transform);
       expect(angles.mock.calls.length).toBe(0);
       avatar.play("jump", 330);
-      expect(avatar.frame(330, env(0)).matrix).toEqual(breathing.matrix);
-      expect(avatar.frame(770, env(0)).matrix[5]).toBeLessThan(breathing.matrix[5] - 15);
+      expect(avatar.frame(330, env(0)).transform).toBe(breathing.transform);
+      expect(frameMatrix(avatar.frame(770, env(0)))[5]).toBeLessThan(
+        frameMatrix(breathing)[5] - 15,
+      );
     } finally {
       angles.mockRestore();
     }
@@ -110,22 +113,6 @@ describe("frames", () => {
     } finally {
       draw.mockRestore();
     }
-  });
-
-  test("only initializes orbits when a body needs fragments", () => {
-    let draws = 0;
-    const avatar = new AvatarController(1, INPUT, 0, () => {
-      draws++;
-      return 0.5;
-    });
-    avatar.frame(0, env(0));
-    avatar.update({ ...INPUT, body: "star" }, 1);
-    expect(avatar.frame(33, env(0)).fragments).toHaveLength(0);
-    expect(draws).toBe(0);
-    avatar.update({ ...INPUT, body: "lumen" }, 34);
-    for (let t = 66; t < 1500; t += 33) avatar.frame(t, env(t));
-    expect(avatar.frame(1500, env(1500)).fragments).toHaveLength(3);
-    expect(draws).toBeGreaterThan(0);
   });
 
   test("turning the head fully around hides the eyes", () => {
@@ -155,8 +142,8 @@ describe("listening", () => {
       lastActivity: 0,
       look: { x: 0.7, y: 0.5 },
     });
-    expect(right.eyes[0].glint.x - left.eyes[0].glint.x).toBeGreaterThan(5);
-    expect(right.eyes[0].glint.y - left.eyes[0].glint.y).toBeGreaterThan(3);
+    expect(eyeBounds(right.eyes[0]).cx - eyeBounds(left.eyes[0]).cx).toBeGreaterThan(5);
+    expect(eyeBounds(right.eyes[0]).cy - eyeBounds(left.eyes[0]).cy).toBeGreaterThan(3);
   });
 
   test("acknowledges occasionally and holds still between nods", () => {
@@ -169,7 +156,8 @@ describe("listening", () => {
     for (let i = 0; i < frames; i++) {
       const now = i * 16;
       const difference = Math.abs(
-        avatar.frame(now, env(now)).eyes[0].glint.y - quiet.frame(now, env(now)).eyes[0].glint.y,
+        eyeBounds(avatar.frame(now, env(now)).eyes[0]).cy -
+          eyeBounds(quiet.frame(now, env(now)).eyes[0]).cy,
       );
       if (difference > 1.5) acknowledging++;
       largest = Math.max(largest, difference);
@@ -180,13 +168,7 @@ describe("listening", () => {
   });
 });
 
-const displayedMotion = (frame: Frame) => [
-  ...frame.matrix,
-  frame.light.x,
-  frame.light.y,
-  frame.spec.x,
-  frame.spec.y,
-];
+const displayedMotion = (frame: Frame) => frameMatrix(frame);
 
 describe("motion interruptions", () => {
   const input: ControllerInput = { ...awake, mood: "listening", ambient: "off" };
@@ -284,13 +266,15 @@ describe("transitions", () => {
 });
 
 describe("space", () => {
-  test("floats around with no shadow, while the floor version casts one", () => {
+  test("floats around in space with a center pivot", () => {
     const floating = new AvatarController(1, { ...awake, world: "space" }, 0);
     const early = floating.frame(1000, env(0));
     const later = floating.frame(3000, env(0));
     expect(later.transform).not.toBe(early.transform);
-    expect(later.shadow.opacity).toBe(0);
-    expect(new AvatarController(1, awake, 0).frame(1000, env(0)).shadow.opacity).toBeGreaterThan(0);
+    expect(later.transform).toContain("translate(0 0) scale(");
+    expect(new AvatarController(1, awake, 0).frame(1000, env(0)).transform).not.toContain(
+      "translate(0 0) scale(",
+    );
   });
 
   test("a swoop comes up close, then pulls back into the distance", () => {

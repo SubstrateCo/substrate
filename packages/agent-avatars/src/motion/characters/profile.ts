@@ -1,10 +1,9 @@
 import { PROFILE_SAMPLES, profileAngle } from "../../geometry/bodies.ts";
-
-const TAU = Math.PI * 2;
+import { TAU } from "../math.ts";
 
 /** One value per profile sample, from the angle of the sample (0 is right, a quarter turn is down). */
-export function profile(value: (angle: number, index: number) => number): number[] {
-  const out = Array.from<number>({ length: PROFILE_SAMPLES });
+export function profile<T>(value: (angle: number, index: number) => T): T[] {
+  const out = Array.from<T>({ length: PROFILE_SAMPLES });
   for (let i = 0; i < PROFILE_SAMPLES; i++) out[i] = value(profileAngle(i), i);
   return out;
 }

@@ -268,7 +268,7 @@ function AgentAvatarView(props: AgentAvatarProps) {
         <g data-part="group">
           <path
             data-part="body"
-            fill={palette.from}
+            fill={palette.body}
             strokeWidth={LAYERS.outlineWidth}
             vectorEffect="non-scaling-stroke"
           />

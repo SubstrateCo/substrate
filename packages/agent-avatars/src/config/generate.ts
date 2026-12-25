@@ -10,7 +10,7 @@ import {
   type BodyColorName,
   type EyeStyle,
 } from "./presets.ts";
-import { eyeSurfaceColors, type AvatarConfig } from "./resolve.ts";
+import { resolvePalette, type AvatarConfig } from "./resolve.ts";
 
 /** A 32-bit hash of a string or number (cyrb-style mixing). */
 export function hashSeed(seed: string | number): number {
@@ -53,23 +53,13 @@ function pick<T>(random: () => number, list: readonly T[]): T {
   return item;
 }
 
-function inventedColors(random: () => number) {
-  const hue = random() * 360;
-  const shift = (random() < 0.5 ? -1 : 1) * (25 + random() * 35);
-  return {
-    color: hslToHex(hue, 0.72, 0.6),
-    secondaryColor: hslToHex((hue + shift + 360) % 360, 0.68, 0.38),
-  };
-}
-
 function readableEyeColor(random: () => number, config: AvatarConfig): string {
-  const surfaces = eyeSurfaceColors(config);
-  const score = (eye: string) => Math.min(...surfaces.map((surface) => contrast(eye, surface)));
+  const surface = resolvePalette(config).body;
   const names = EYE_COLOR_NAMES;
-  const readable = names.filter((name) => score(EYE_COLORS[name]) >= MIN_EYE_CONTRAST);
+  const readable = names.filter((name) => contrast(EYE_COLORS[name], surface) >= MIN_EYE_CONTRAST);
   if (readable.length > 0) return pick(random, readable);
   return names.reduce((best, name) =>
-    score(EYE_COLORS[name]) > score(EYE_COLORS[best]) ? name : best,
+    contrast(EYE_COLORS[name], surface) > contrast(EYE_COLORS[best], surface) ? name : best,
   );
 }
 
@@ -88,7 +78,9 @@ export function generateAvatar(seed: string | number, options: GenerateOptions =
     eyes: options.eyes ? pick(random, options.eyes) : BODY_EYES[body],
     eyeColor: "white",
   };
-  if (random() < (options.customColorShare ?? 0.3)) Object.assign(config, inventedColors(random));
+  if (random() < (options.customColorShare ?? 0.3)) {
+    config.color = hslToHex(random() * 360, 0.72, 0.6);
+  }
   config.eyeColor = readableEyeColor(random, config);
   return config;
 }
@@ -118,15 +110,15 @@ export function agentAvatarLook(seed: string, choices: AgentLookChoices = {}): A
   return config;
 }
 
+/** The stored code for a new agent: its generated look, fixed from then on. */
+export function generateAvatarCode(seed: string): string {
+  return encodeAvatarCode(generateAvatar(seed, { customColorShare: 0 }));
+}
+
 /**
  * A stored code for a look picked at random from the presets, with readable eyes. Pass a fresh
  * seed, such as a random UUID, for a new look each time.
  */
 export function randomAvatarCode(seed: string): string {
-  return encodeAvatarCode(generateAvatar(seed, { customColorShare: 0 }));
-}
-
-/** The stored code for a new agent: its generated look, fixed from then on. */
-export function generateAvatarCode(seed: string): string {
-  return encodeAvatarCode(agentAvatarLook(seed));
+  return generateAvatarCode(seed);
 }

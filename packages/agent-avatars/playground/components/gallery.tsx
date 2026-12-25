@@ -27,11 +27,7 @@ const randomName = () => `agent-${Math.random().toString(36).slice(2, 8)}`;
 const CHARACTERS: readonly { name: string; config: AvatarConfig }[] = [
   {
     name: "Prism",
-    config: { body: "prism", color: "slate", fill: "gradient", eyes: "tall", eyeColor: "white" },
-  },
-  {
-    name: "Lumen",
-    config: { body: "lumen", color: "ocean", fill: "gradient", eyes: "round", eyeColor: "white" },
+    config: { body: "prism", color: "slate", fill: "solid", eyes: "tall", eyeColor: "white" },
   },
 ];
 
@@ -47,7 +43,7 @@ export function Gallery({ onPick, outline, ambient }: GalleryProps) {
 
   return (
     <>
-      <h2>Meet Prism and Lumen</h2>
+      <h2>Meet Prism</h2>
       <div className="board">
         {CHARACTERS.map(({ name, config }) => (
           <button key={name} type="button" className="board-item" onClick={() => onPick(config)}>

@@ -1,12 +1,10 @@
 import { bodyGeometry } from "../../geometry/bodies.ts";
 import { BODY_RADIUS } from "../frame/frame.ts";
 import { MOTIONS, type Motion, type MotionSpec } from "../gestures/gestures.ts";
-import { bump, easeInOutSine, easeOutCubic, smoothstep } from "../math.ts";
+import { bump, easeInOutSine, easeOutCubic, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
 import { profile } from "./profile.ts";
-
-const TAU = Math.PI * 2;
 
 /** How far a tip grows at flex 1 and shrinks at flex -1, in body radii. */
 const FLARE = 0.09;

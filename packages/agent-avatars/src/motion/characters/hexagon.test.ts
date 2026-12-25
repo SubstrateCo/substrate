@@ -3,6 +3,7 @@ import { bodyRadii, profileAngle } from "../../geometry/bodies.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
 import { BODY_RADIUS, type Frame } from "../frame/frame.ts";
 import type { Motion } from "../gestures/gestures.ts";
+import { frameMatrix } from "../test-support.ts";
 import { describeCharacterContract } from "./contract.ts";
 import { hexagon } from "./hexagon.ts";
 import { describe, expect, test } from "bun:test";
@@ -25,7 +26,7 @@ const REST = bodyRadii("hexagon", 0);
 
 /** The lowest point of the drawn outline, in view units (y grows down). */
 function lowest(frame: Frame): number {
-  const [, b, , d, , f] = frame.matrix;
+  const [, b, , d, , f] = frameMatrix(frame);
   let low = -Infinity;
   REST.forEach((r, i) => {
     const angle = profileAngle(i);
@@ -35,7 +36,10 @@ function lowest(frame: Frame): number {
   });
   return low;
 }
-const tilt = (frame: Frame) => Math.abs(Math.atan2(frame.matrix[1], frame.matrix[0]));
+const tilt = (frame: Frame) => {
+  const [a, b] = frameMatrix(frame);
+  return Math.abs(Math.atan2(b, a));
+};
 
 /** How far the body leaves the floor (either way) and how far it tilts, over a run. */
 function onFloor(mood: Mood, motion: Motion | null, from: number, to: number) {

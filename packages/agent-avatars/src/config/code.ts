@@ -11,7 +11,7 @@ import {
   type BodyColorName,
   type EyeColorName,
 } from "./presets.ts";
-import { eyeSurfaceColors, resolvePalette, type AvatarConfig } from "./resolve.ts";
+import { resolvePalette, type AvatarConfig } from "./resolve.ts";
 
 /**
  * A look stored as a short code: a version character, then one base-36 character per choice,
@@ -69,8 +69,8 @@ export function isAvatarCode(value: string): boolean {
 }
 
 function eyesReadable(config: AvatarConfig): boolean {
-  const eye = resolvePalette(config).eye;
-  return eyeSurfaceColors(config).every((surface) => contrast(eye, surface) >= 3);
+  const { body, eye } = resolvePalette(config);
+  return contrast(eye, body) >= 3;
 }
 
 export interface AvatarChoices {

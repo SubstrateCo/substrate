@@ -1,9 +1,7 @@
-import { PROFILE_SAMPLES, profileAngle } from "../../geometry/bodies.ts";
-import { MOTIONS, type MotionSpec } from "../gestures/gestures.ts";
-import { clamp, smoothstep } from "../math.ts";
+import { MOTIONS, pokeRecoil, type MotionSpec } from "../gestures/gestures.ts";
+import { clamp, smoothstep, TAU } from "../math.ts";
 import type { BodyCharacter } from "./character.ts";
-
-const TAU = Math.PI * 2;
+import { profile } from "./profile.ts";
 
 /**
  * Each round end is an arc whose centre sits 0.3 radius from the body centre. Tipped onto that
@@ -27,7 +25,7 @@ const endOn = (spec: MotionSpec): MotionSpec => ({
 const STRETCH = 0.07;
 const SLIM = 0.05;
 
-const ALONG = Array.from({ length: PROFILE_SAMPLES }, (_, i) => Math.cos(profileAngle(i)));
+const ALONG = profile((angle) => Math.cos(angle));
 
 const HAPPY_ROCK = 0.22;
 const HAPPY_SECONDS = 0.95;
@@ -86,16 +84,13 @@ export const pill: BodyCharacter = {
     // A poke on one end tips it like a see-saw; along its length it gives more than across.
     poke: {
       duration: 0.8,
-      delta: (p, { x, y }) => {
-        const decay = (1 - p) ** 2;
-        const jelly = Math.cos(p * TAU * 2.5) * decay;
+      delta: (p, params) => {
+        const jelly = Math.cos(p * TAU * 2.5) * (1 - p) ** 2;
         return {
-          ...rock(x * 0.24 * Math.sin(p * TAU * 2) * (1 - p) ** 1.5),
+          ...rock(params.x * 0.24 * Math.sin(p * TAU * 2) * (1 - p) ** 1.5),
           squashX: 0.14 * jelly,
           squashY: -0.08 * jelly,
-          yaw: x * 0.3 * decay,
-          pitch: y * 0.35 * decay,
-          eyeKind: p < 0.4 ? "squeeze" : undefined,
+          ...pokeRecoil(p, params, { yaw: 0.3 }),
         };
       },
     },

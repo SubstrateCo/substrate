@@ -1,8 +1,9 @@
-import { BODIES, EYE_STYLES, WORLDS } from "../config/presets.ts";
+import { AVAILABLE_BODIES, EYE_STYLES, WORLDS } from "../config/presets.ts";
 import { bodyGeometry } from "../geometry/bodies.ts";
 import { AvatarController, type ControllerInput } from "./controller.ts";
 import { buildFrame, type FrameInput } from "./frame/frame.ts";
 import { NEUTRAL_POSE, type EyeKind } from "./pose.ts";
+import { frameMatrix } from "./test-support.ts";
 import { describe, expect, test } from "bun:test";
 
 const KINDS: EyeKind[] = ["open", "closed", "happy", "heart", "spiral", "squeeze"];
@@ -27,15 +28,13 @@ const MOODS: Record<EyeKind, ControllerInput["mood"]> = {
   squeeze: "listening",
 };
 
-const CONFIGS = BODIES.flatMap((body) =>
+const CONFIGS = AVAILABLE_BODIES.flatMap((body) =>
   EYE_STYLES.flatMap((eyes) => WORLDS.map((world) => ({ ...INPUT, body, eyes, world }))),
 );
 
 function eyeInput(config: ControllerInput, kind: EyeKind): FrameInput {
   return {
     body: new AvatarController(1, config, 0).still(0, ENV).body,
-    details: [],
-    detailVisibility: 1,
     geometry: bodyGeometry(config.body),
     eyes: config.eyes,
     world: config.world,
@@ -69,8 +68,7 @@ describe("eye transition concealment", () => {
         for (const visibility of [0, 0.25, 0.5, 1]) {
           const frame = buildFrame({ ...input, eyeVisibility: visibility });
           expect(frame.body).toBe(shown.body);
-          expect(frame.matrix).toEqual(shown.matrix);
-          expect(frame.shadow).toEqual(shown.shadow);
+          expect(frame.transform).toBe(shown.transform);
           for (let i = 0; i < 2; i++) {
             expect(frame.eyes[i]!.opacity).toBe(visibility);
             expect(frame.eyes[i]!.d).toBe(shown.eyes[i]!.d);
@@ -115,16 +113,12 @@ describe("eye transition concealment", () => {
             expect(reopened.eyes[i]!.stroked).toBe(expected.eyes[i]!.stroked);
           }
           for (const frame of [shown, before, hidden, opening, reopened]) {
-            expect(frame.matrix.every(Number.isFinite)).toBe(true);
+            expect(frameMatrix(frame).every(Number.isFinite)).toBe(true);
             expect(frame.body).not.toMatch(/NaN|Infinity/);
             expect(frame.transform).not.toMatch(/NaN|Infinity/);
             for (const eye of frame.eyes) {
               expect(eye.d).not.toMatch(/NaN|Infinity/);
-              expect(
-                [eye.opacity, eye.strokeWidth, eye.glint.x, eye.glint.y, eye.glint.r].every(
-                  Number.isFinite,
-                ),
-              ).toBe(true);
+              expect([eye.opacity, eye.strokeWidth].every(Number.isFinite)).toBe(true);
             }
           }
         }
@@ -172,7 +166,7 @@ describe("eye transition concealment", () => {
       avatar.play(motion, now);
       const replacement = avatar.frame(now, ENV);
       expect(replacement.eyes).toEqual(previous.eyes);
-      expect(replacement.matrix).toEqual(previous.matrix);
+      expect(replacement.transform).toBe(previous.transform);
       now += 32;
     }
     for (; now <= 1200; now += 16) avatar.frame(now, ENV);

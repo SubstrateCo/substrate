@@ -1,9 +1,7 @@
-import { PROFILE_SAMPLES, profileAngle } from "../../geometry/bodies.ts";
-import type { MotionSpec } from "../gestures/gestures.ts";
-import { bump, clamp01, easeInOutCubic, easeInOutSine } from "../math.ts";
+import { pokeRecoil, settleBlink, type MotionSpec } from "../gestures/gestures.ts";
+import { bump, clamp01, easeInOutCubic, easeInOutSine, TAU } from "../math.ts";
 import type { BodyCharacter } from "./character.ts";
-
-const TAU = Math.PI * 2;
+import { profile } from "./profile.ts";
 
 /** The top shoulder of the gem in `bodies.ts`, where the two upper facets meet the sides. */
 const SHOULDER_X = 0.65;
@@ -22,9 +20,9 @@ const RIGID = 0.25;
 const rigid = (value: number | undefined) => 1 + ((value ?? 1) - 1) * RIGID;
 
 // The samples whose ray meets one of the two upper facets, with their ray direction.
-const SPIRE = Array.from({ length: PROFILE_SAMPLES }, (_, i) => {
-  const dx = Math.cos(profileAngle(i));
-  const dy = Math.sin(profileAngle(i));
+const SPIRE = profile((angle) => {
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
   return dy < 0 && -dy * SHOULDER_X > -SHOULDER_Y * Math.abs(dx) ? { dx: Math.abs(dx), dy } : null;
 });
 
@@ -103,15 +101,12 @@ export const crystal: BodyCharacter = {
   motions: {
     poke: {
       duration: 0.7,
-      delta: (p, { x, y }) => {
-        const decay = (1 - p) ** 2;
+      delta: (p, params) => {
         const s = p * 0.7;
         return {
           roll: 0.05 * ring(s) * (1 - p),
           scale: 0.012 * ring(s + 0.02) * (1 - p),
-          yaw: x * 0.45 * decay,
-          pitch: y * 0.35 * decay,
-          eyeKind: p < 0.4 ? "squeeze" : undefined,
+          ...pokeRecoil(p, params),
         };
       },
     },
@@ -150,12 +145,10 @@ export const crystal: BodyCharacter = {
       duration: 0.5,
       delta: (p) => {
         const lift = Math.sin(clamp01(p / 0.4) * Math.PI);
-        const blink = 1 - 0.95 * bump(p, 0.3, 0.11);
         return {
           hop: 1.2 * lift,
           roll: 0.02 * ring((p - 0.4) * 0.5) * (1 - p),
-          openL: blink,
-          openR: blink,
+          ...settleBlink(p),
         };
       },
     },

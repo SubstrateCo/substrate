@@ -1,12 +1,10 @@
 import type { Mood } from "../../config/presets.ts";
-import { PROFILE_SAMPLES, profileAngle } from "../../geometry/bodies.ts";
 import type { Ambient } from "../gestures/choreography.ts";
-import type { Motion, MotionSpec } from "../gestures/gestures.ts";
-import { clamp, smoothstep } from "../math.ts";
+import { pokeRecoil, settleBlink, type Motion, type MotionSpec } from "../gestures/gestures.ts";
+import { clamp, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
-
-const TAU = Math.PI * 2;
+import { profile } from "./profile.ts";
 
 /** Flex 1 drops the top by twice this and widens the low sides by about this. */
 const POOL = 0.04;
@@ -17,16 +15,9 @@ const RIPPLE_LOBES = 3;
 
 // Flex above 0 pools: the top sinks and the low sides spread. Below 0 it stretches up.
 // The shape is 0 at the bottom, so the blob keeps its place on the floor.
-const POOL_WEIGHT = Array.from({ length: PROFILE_SAMPLES }, (_, i) => {
-  const a = profileAngle(i);
-  return Math.cos(2 * a) + Math.sin(a);
-});
-const RIPPLE_SIN = Array.from({ length: PROFILE_SAMPLES }, (_, i) =>
-  Math.sin(RIPPLE_LOBES * profileAngle(i)),
-);
-const RIPPLE_COS = Array.from({ length: PROFILE_SAMPLES }, (_, i) =>
-  Math.cos(RIPPLE_LOBES * profileAngle(i)),
-);
+const POOL_WEIGHT = profile((a) => Math.cos(2 * a) + Math.sin(a));
+const RIPPLE_SIN = profile((a) => Math.sin(RIPPLE_LOBES * a));
+const RIPPLE_COS = profile((a) => Math.cos(RIPPLE_LOBES * a));
 
 /** How jelly rings after one impact: it pools first, then swings past rest and decays. */
 const JIGGLE_RATE = TAU * 2.4;
@@ -100,22 +91,16 @@ const MOTIONS: Partial<Record<Motion, MotionSpec>> = {
   },
   poke: {
     duration: 0.9,
-    delta: (p, { x, y }) => {
-      const decay = (1 - p) ** 2;
-      return {
-        ...sag(1.2 * jiggle(p * 0.9 + 0.04) * (1 - smoothstep(0.8, 1, p))),
-        yaw: x * 0.45 * decay,
-        pitch: y * 0.35 * decay,
-        eyeKind: p < 0.35 ? "squeeze" : undefined,
-      };
-    },
+    delta: (p, params) => ({
+      ...sag(1.2 * jiggle(p * 0.9 + 0.04) * (1 - smoothstep(0.8, 1, p))),
+      ...pokeRecoil(p, params, { squeeze: 0.35 }),
+    }),
   },
   settle: {
     duration: 0.7,
     delta: (p) => {
-      const blink = 1 - 0.95 * Math.exp(-(((p - 0.25) / 0.09) ** 2));
       const plop = 0.5 * jiggle(p * 0.7) * (1 - smoothstep(0.75, 1, p));
-      return { ...sag(plop), openL: blink, openR: blink };
+      return { ...sag(plop), ...settleBlink(p, 0.25, 0.09) };
     },
   },
   slump: {

@@ -1,12 +1,10 @@
 import { bodyGeometry } from "../../geometry/bodies.ts";
 import { BODY_RADIUS } from "../frame/frame.ts";
-import type { MotionSpec } from "../gestures/gestures.ts";
-import { clamp01, easeOutCubic, smoothstep } from "../math.ts";
+import { pokeRecoil, wakeEyes, type MotionSpec } from "../gestures/gestures.ts";
+import { clamp01, easeOutCubic, smoothstep, TAU } from "../math.ts";
 import type { MoodPose } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
 import { profile } from "./profile.ts";
-
-const TAU = Math.PI * 2;
 
 /** From the centre down to the point the diamond stands on, in view units. */
 const PIVOT = BODY_RADIUS * bodyGeometry("diamond").bottom;
@@ -136,7 +134,7 @@ export const diamond: BodyCharacter = {
     wake: {
       duration: 0.8,
       delta: (p) => {
-        const eyes = { eyeScale: 0.3 * (1 - p), eyeOpen: 0.2 * (1 - p) };
+        const eyes = wakeEyes(p);
         if (p < 0.45) {
           const up = Math.sin((Math.PI * p) / 0.45);
           return { ...eyes, hop: 8 * up, flex: 0.6 * up };
@@ -147,16 +145,11 @@ export const diamond: BodyCharacter = {
     // A knock sets it rocking on its point; the points flare instead of a jelly squash.
     poke: {
       duration: 0.7,
-      delta: (p, { x, y }) => {
-        const decay = (1 - p) ** 2;
-        return {
-          ...onPoint(teeter(p, 0.22 * x, 3)),
-          yaw: x * 0.45 * decay,
-          pitch: y * 0.35 * decay,
-          flex: 0.7 * (1 - p) ** 3,
-          eyeKind: p < 0.4 ? "squeeze" : undefined,
-        };
-      },
+      delta: (p, params) => ({
+        ...onPoint(teeter(p, 0.22 * params.x, 3)),
+        ...pokeRecoil(p, params),
+        flex: 0.7 * (1 - p) ** 3,
+      }),
     },
   },
   moods: {

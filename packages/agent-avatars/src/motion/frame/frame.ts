@@ -1,6 +1,5 @@
 import type { EyeStyle, World } from "../../config/presets.ts";
 import type { BodyGeometry } from "../../geometry/bodies.ts";
-import type { BodyDetail } from "../../geometry/details.ts";
 import {
   arcEyePath,
   chevronEyePath,
@@ -10,21 +9,19 @@ import {
   spiralPath,
 } from "../../geometry/eyes.ts";
 import { fmt } from "../../geometry/path.ts";
-import type { LumenFragment } from "../lumen/lumen.ts";
 import { clamp, smoothstep } from "../math.ts";
 import type { EyeKind, ParticleKind, Pose } from "../pose.ts";
-import { bodyMatrix, transformValue, type Matrix } from "./matrix.ts";
 
 export const VIEW_BOX = "-50 -50 100 100";
 export const BODY_RADIUS = 33;
 const CENTER_Y = 1;
+const transformValue = (value: number) => Math.round(value * 10000) / 10000;
 
 export interface EyeFrame {
   d: string;
   stroked: boolean;
   strokeWidth: number;
   opacity: number;
-  glint: { x: number; y: number; r: number; opacity: number };
 }
 
 export interface ParticleFrame {
@@ -37,24 +34,14 @@ export interface ParticleFrame {
 }
 
 export interface Frame {
-  fragments: readonly LumenFragment[];
   body: string;
-  details: readonly BodyDetail[];
-  detailOpacity: number;
   transform: string;
-  matrix: Matrix;
-  light: { x: number; y: number };
-  spec: { x: number; y: number };
-  shadow: { cx: number; cy: number; rx: number; ry: number; opacity: number };
   eyes: [EyeFrame, EyeFrame];
   particles: ParticleFrame[];
 }
 
 export interface FrameInput {
-  fragments?: readonly LumenFragment[];
   body: string;
-  details: readonly BodyDetail[];
-  detailVisibility: number;
   geometry: BodyGeometry;
   eyes: EyeStyle;
   world: World;
@@ -69,12 +56,6 @@ export interface FrameInput {
   particleAge: number;
   t: number;
 }
-
-function rotate(x: number, y: number, c: number, s: number) {
-  return { x: fmt(x * c - y * s), y: fmt(x * s + y * c) };
-}
-
-const NO_GLINT = { x: 0, y: 0, r: 0, opacity: 0 };
 
 interface EyeDraw {
   kind: EyeKind;
@@ -123,28 +104,24 @@ function drawEye(e: EyeDraw): Omit<EyeFrame, "opacity"> {
         d: arcEyePath(e.cx, e.cy + e.fullH * 0.15, e.w * 1.1, -e.fullH * 0.22),
         stroked: true,
         strokeWidth: line,
-        glint: NO_GLINT,
       };
     case "happy":
       return {
         d: arcEyePath(e.cx, e.cy, e.w * 1.15, size * 0.42 * Math.min(1, e.h / e.fullH + 0.2)),
         stroked: true,
         strokeWidth: line,
-        glint: NO_GLINT,
       };
     case "squeeze":
       return {
         d: chevronEyePath(e.cx, e.cy, e.w * 0.8, e.fullH * 0.62, e.side < 0),
         stroked: true,
         strokeWidth: line,
-        glint: NO_GLINT,
       };
     case "spiral":
       return {
         d: spiralPath(e.cx, e.cy, size * 0.5, e.spin * e.side),
         stroked: true,
         strokeWidth: line * 0.7,
-        glint: NO_GLINT,
       };
     case "heart": {
       const heart = size * 1.25 * Math.min(1, e.h / e.fullH + 0.15);
@@ -152,12 +129,6 @@ function drawEye(e: EyeDraw): Omit<EyeFrame, "opacity"> {
         d: heartPath(e.cx, e.cy, heart),
         stroked: false,
         strokeWidth: 0,
-        glint: {
-          x: fmt(e.cx - heart * 0.2),
-          y: fmt(e.cy - heart * 0.2),
-          r: fmt(heart * 0.09),
-          opacity: 0.85,
-        },
       };
     }
     case "open":
@@ -165,12 +136,6 @@ function drawEye(e: EyeDraw): Omit<EyeFrame, "opacity"> {
         d: openEyePath(e.cx, e.cy, e.w, e.h, e.round, e.lidLeft, e.lidRight),
         stroked: false,
         strokeWidth: 0,
-        glint: {
-          x: fmt(e.cx - e.w * 0.2),
-          y: fmt(e.cy - e.h * 0.22 + (e.lidLeft + e.lidRight) * e.h * 0.25),
-          r: fmt(Math.min(e.w, e.h) * 0.15),
-          opacity: e.h > e.fullH * 0.45 ? 0.85 : 0,
-        },
       };
   }
 }
@@ -293,7 +258,6 @@ export function buildFrame(input: FrameInput): Frame {
   const degrees = fmt((roll * 180) / Math.PI);
   const floor = fmt(pivot);
   const transform = `translate(${tx} ${ty}) rotate(${degrees}) translate(0 ${floor}) scale(${sx} ${sy}) translate(0 ${-floor})`;
-  const matrix = bodyMatrix(tx, ty, degrees, floor, sx, sy);
 
   const faceScale = geometry.faceScale ?? 1;
   const ax = R * geometry.extentX * 0.96 * faceScale;
@@ -349,30 +313,9 @@ export function buildFrame(input: FrameInput): Frame {
     };
   };
 
-  const cosRoll = Math.cos(-roll);
-  const sinRoll = Math.sin(-roll);
-  const lift = Math.max(0, pose.hop);
-  const shadowScale = 1 - Math.min(0.6, lift / 40);
-  const R2 = geometry.extentX * R;
-
   return {
     body: input.body,
-    fragments: input.fragments ?? [],
-    details: input.details,
-    detailOpacity: fmt(
-      input.detailVisibility * smoothstep(0.2, 0.8, Math.cos(pose.yaw) * Math.cos(pose.pitch)),
-    ),
     transform,
-    matrix,
-    light: rotate(-0.34 * R2, -0.46 * R, cosRoll, sinRoll),
-    spec: rotate(-0.32 * R2, -0.6 * geometry.extentY * R, cosRoll, sinRoll),
-    shadow: {
-      cx: fmt(pose.x * 0.9),
-      cy: fmt(baseY + bottom + 3),
-      rx: fmt(R2 * 0.88 * shadowScale * pose.squashX),
-      ry: fmt(4.6 * shadowScale),
-      opacity: input.world === "space" ? 0 : fmt(0.9 * shadowScale ** 2),
-    },
     eyes: [eye(-1), eye(1)],
     particles: particleFrames(input.particles, input.t, input.particleAge, pose.x, centerY),
   };

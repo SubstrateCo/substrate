@@ -2,6 +2,7 @@ import type { Gesture } from "../../config/presets.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
 import { BODY_RADIUS, type Frame } from "../frame/frame.ts";
 import { MOTIONS } from "../gestures/gestures.ts";
+import { frameMatrix } from "../test-support.ts";
 import { describeCharacterContract } from "./contract.ts";
 import { egg } from "./egg.ts";
 import { describe, expect, test } from "bun:test";
@@ -22,7 +23,10 @@ const INPUT: ControllerInput = {
 const ENV = { lastActivity: 0, look: null };
 
 /** Where a point of the body, in body units from its centre, is drawn. */
-const drawnX = ({ matrix: [a, , c, , e] }: Frame, x: number, y: number) => a * x + c * y + e;
+const drawnX = (frame: Frame, x: number, y: number) => {
+  const [a, , c, , e] = frameMatrix(frame);
+  return a * x + c * y + e;
+};
 
 function run(gesture: Gesture, seconds: number): Frame[] {
   const avatar = new AvatarController(3, INPUT, 0);

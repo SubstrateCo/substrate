@@ -1,6 +1,6 @@
 import { BODY_RADIUS } from "../frame/frame.ts";
 import { MOTIONS } from "../gestures/gestures.ts";
-import { easeInOutSine, smoothstep } from "../math.ts";
+import { easeInOutSine, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter, MoodAdjust } from "./character.ts";
 
@@ -8,7 +8,6 @@ import type { BodyCharacter, MoodAdjust } from "./character.ts";
 // the arc it turns, x = radius * roll. The shared jump, bounce, poke and squash are already a
 // ball's, so they stay.
 
-const TAU = Math.PI * 2;
 const PEEK_TRAVEL = 13;
 const ROCK = 0.18;
 const ORBIT_TRAVEL = 13;

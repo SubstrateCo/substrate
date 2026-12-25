@@ -1,7 +1,6 @@
-import { seededRandom } from "../config/generate.ts";
-import { BODIES, EYE_STYLES, MOODS, WORLDS } from "../config/presets.ts";
+import { AVAILABLE_BODIES, EYE_STYLES, MOODS, WORLDS } from "../config/presets.ts";
 import { AvatarController, type ControllerInput } from "./controller.ts";
-import { eyeStyleFrames, Violations } from "./test-support.ts";
+import { eyeStyleFrames, frameMatrix, Violations } from "./test-support.ts";
 import { expect, test } from "bun:test";
 
 const INPUT: ControllerInput = {
@@ -61,14 +60,16 @@ test("initial still poses preserve every semantic mood and remain fully stable",
     const first = avatar.still(0, ENV);
     expect(avatar.currentMood).toBe(mood);
     expect(first.body.length).toBeGreaterThan(20);
-    expect(first.matrix.every(Number.isFinite)).toBe(true);
+    const firstMatrix = frameMatrix(first);
+    expect(firstMatrix.every(Number.isFinite)).toBe(true);
     for (const now of [4, 300, 10000, 600000]) expect(avatar.still(now, ENV)).toEqual(first);
     expect(avatar.frame(600004, ENV)).toEqual(first);
     const next = avatar.frame(600020, ENV);
-    expect(next.matrix.every(Number.isFinite)).toBe(true);
+    const nextMatrix = frameMatrix(next);
+    expect(nextMatrix.every(Number.isFinite)).toBe(true);
     expect(next.body).not.toMatch(/NaN|Infinity/);
     expect(
-      Math.max(...next.matrix.map((value, i) => Math.abs(value - first.matrix[i]!))),
+      Math.max(...nextMatrix.map((value, i) => Math.abs(value - firstMatrix[i]!))),
     ).toBeLessThan(0.5);
   }
 });
@@ -90,7 +91,7 @@ test("semantic changes while paused update once, then hold without refresh drift
     if ("mood" in change) expect(changed.eyes.every((eye) => eye.stroked)).toBe(true);
     if ("body" in change) expect(changed.body).not.toBe(previous.body);
     if ("eyes" in change) expect(changed.eyes[0].d).not.toBe(previous.eyes[0].d);
-    if ("world" in change) expect(changed.shadow.opacity).toBe(0);
+    if ("world" in change) expect(changed.transform).toContain("translate(0 0) scale(");
     for (const now of [10001, 50000, 600000]) {
       avatar.update({ ...input }, now);
       expect(avatar.still(now, ENV)).toEqual(changed);
@@ -99,8 +100,9 @@ test("semantic changes while paused update once, then hold without refresh drift
   }
   expect(avatar.frame(700000, ENV)).toEqual(previous);
   const next = avatar.frame(700016, ENV);
+  const previousMatrix = frameMatrix(previous);
   expect(
-    Math.max(...next.matrix.map((value, i) => Math.abs(value - previous.matrix[i]!))),
+    Math.max(...frameMatrix(next).map((value, i) => Math.abs(value - previousMatrix[i]!))),
   ).toBeLessThan(0.5);
 });
 
@@ -182,7 +184,7 @@ test("a second pause uses the current mapped animation phase rather than adding 
   expect(avatar.still(10324, ENV)).toEqual(second);
   expect(avatar.still(20000, ENV)).toEqual(second);
   expect(avatar.frame(20004, ENV)).toEqual(second);
-  expect(avatar.frame(20008, ENV).matrix.every(Number.isFinite)).toBe(true);
+  expect(frameMatrix(avatar.frame(20008, ENV)).every(Number.isFinite)).toBe(true);
 });
 
 test("wall inactivity still controls sleep without advancing paused animation phases", () => {
@@ -199,7 +201,7 @@ test("wall inactivity still controls sleep without advancing paused animation ph
 });
 
 // One test per body keeps each test well inside the timeout.
-test.each(BODIES)(
+test.each(AVAILABLE_BODIES)(
   "every %s variant freezes its complete frame and resumes at the same animation phase",
   (body) => {
     const violations = new Violations();
@@ -208,8 +210,8 @@ test.each(BODIES)(
       for (const world of WORLDS) {
         // One run renders every eye style; motion and timing do not depend on it.
         const input: ControllerInput = { ...INPUT, body, eyes: EYE_STYLES[0], world, mood: "love" };
-        const avatar = new AvatarController(7, input, 0, seededRandom(7));
-        const control = new AvatarController(7, input, 0, seededRandom(7));
+        const avatar = new AvatarController(7, input, 0);
+        const control = new AvatarController(7, input, 0);
         avatar.frame(0, ENV);
         control.frame(0, ENV);
         avatar.play("spin", 0);

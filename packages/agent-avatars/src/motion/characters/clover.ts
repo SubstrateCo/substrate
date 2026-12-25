@@ -1,10 +1,15 @@
-import { PROFILE_SAMPLES, profileAngle } from "../../geometry/bodies.ts";
-import { MOTIONS as SHARED, type Motion, type MotionSpec } from "../gestures/gestures.ts";
-import { bump, clamp01, smoothstep } from "../math.ts";
+import {
+  MOTIONS as SHARED,
+  pokeRecoil,
+  wakeEyes,
+  type Motion,
+  type MotionSpec,
+} from "../gestures/gestures.ts";
+import { bump, clamp01, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
+import { profile } from "./profile.ts";
 
-const TAU = Math.PI * 2;
 const QUARTER = Math.PI / 2;
 
 /** Folded leaves (flex -1) draw their tips in by this much, in body radii, toward the face. */
@@ -25,21 +30,13 @@ const STEM = 33;
 
 // Per sample: its leaf, the shapes the leaves move in, and how free it is of the floor. Every
 // shape but the fold is 0 at the notches, so the breeze and the opening never move a notch.
-const LEAF = new Int8Array(PROFILE_SAMPLES);
-const TIP = new Float64Array(PROFILE_SAMPLES);
-const FLANK = new Float64Array(PROFILE_SAMPLES);
-const SHOULDER = new Float64Array(PROFILE_SAMPLES);
-const FREE = new Float64Array(PROFILE_SAMPLES);
-for (let i = 0; i < PROFILE_SAMPLES; i++) {
-  const angle = profileAngle(i);
-  const leaf = Math.round((angle - Math.PI / 4) / QUARTER);
-  const off = angle - Math.PI / 4 - leaf * QUARTER;
-  LEAF[i] = ((leaf % 4) + 4) % 4;
-  FREE[i] = 1 - GROUNDED * Math.max(0, Math.sin(angle)) ** 2;
-  TIP[i] = Math.cos(2 * off) ** 2 * FREE[i]!;
-  FLANK[i] = Math.sin(4 * off) * FREE[i]!;
-  SHOULDER[i] = Math.sin(4 * off) ** 4 * FREE[i]!;
-}
+const leafIndex = (angle: number) => Math.round((angle - Math.PI / 4) / QUARTER);
+const leafOffset = (angle: number) => angle - Math.PI / 4 - leafIndex(angle) * QUARTER;
+const LEAF = profile((angle) => ((leafIndex(angle) % 4) + 4) % 4);
+const FREE = profile((angle) => 1 - GROUNDED * Math.max(0, Math.sin(angle)) ** 2);
+const TIP = profile((angle, i) => Math.cos(2 * leafOffset(angle)) ** 2 * (FREE[i] ?? 0));
+const FLANK = profile((angle, i) => Math.sin(4 * leafOffset(angle)) * (FREE[i] ?? 0));
+const SHOULDER = profile((angle, i) => Math.sin(4 * leafOffset(angle)) ** 4 * (FREE[i] ?? 0));
 
 /** A lean of the whole plant that turns about its base, so the leaves sway on their stem. */
 function sway(angle: number): PoseDelta {
@@ -84,16 +81,11 @@ const MOTIONS: Partial<Record<Motion, MotionSpec>> = {
   // Touched, the leaves flinch shut and the stem bows under the touched side, then both recover.
   poke: {
     duration: 0.9,
-    delta: (p, { x, y }) => {
-      const decay = (1 - p) ** 2;
-      return {
-        ...sway(0.22 * x * Math.sin(TAU * 1.75 * p) * decay),
-        flex: -0.8 * smoothstep(0, 0.08, p) * (1 - smoothstep(0.25, 0.85, p)),
-        yaw: x * 0.3 * decay,
-        pitch: y * 0.3 * decay,
-        eyeKind: p < 0.4 ? "squeeze" : undefined,
-      };
-    },
+    delta: (p, params) => ({
+      ...sway(0.22 * params.x * Math.sin(TAU * 1.75 * p) * (1 - p) ** 2),
+      flex: -0.8 * smoothstep(0, 0.08, p) * (1 - smoothstep(0.25, 0.85, p)),
+      ...pokeRecoil(p, params, { yaw: 0.3, pitch: 0.3 }),
+    }),
   },
   // Morning: the folded leaves open past wide, then rest.
   wake: {
@@ -104,8 +96,7 @@ const MOTIONS: Partial<Record<Motion, MotionSpec>> = {
         flex: -0.9 * (1 - smoothstep(0, 0.6, p)) + 0.45 * stretch,
         hop: 3 * stretch,
         squashY: 0.05 * stretch,
-        eyeScale: 0.3 * (1 - p),
-        eyeOpen: 0.2 * (1 - p),
+        ...wakeEyes(p),
       };
     },
   },
@@ -118,8 +109,8 @@ export const clover: BodyCharacter = {
     // All leaves start at rest, so a still avatar on a stopped clock shows the rest outline.
     const grow = LEAF_SPEEDS.map((speed) => GROW * Math.sin(speed * clock));
     const lean = LEAF_SPEEDS.map((speed) => LEAN * Math.sin(0.8 * speed * clock));
-    const out = Array.from<number>({ length: PROFILE_SAMPLES });
-    for (let i = 0; i < PROFILE_SAMPLES; i++) {
+    const out = Array.from<number>({ length: base.length });
+    for (let i = 0; i < base.length; i++) {
       const leaf = LEAF[i] ?? 0;
       out[i] =
         (base[i] ?? 0) +

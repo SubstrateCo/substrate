@@ -1,6 +1,8 @@
 import { bodyRadii } from "../../geometry/bodies.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
 import type { Frame } from "../frame/frame.ts";
+import { TAU } from "../math.ts";
+import { frameMatrix } from "../test-support.ts";
 import { describeCharacterContract } from "./contract.ts";
 import { diamond } from "./diamond.ts";
 import { describe, expect, test } from "bun:test";
@@ -19,15 +21,17 @@ const INPUT: ControllerInput = {
   level: null,
 };
 const ENV = { lastActivity: 0, look: null };
-const TAU = Math.PI * 2;
 const QUARTER = 18;
 
 /** A point of the body, given relative to its centre, in view coordinates. */
-const place = ({ matrix: [a, b, c, d, e, f] }: Frame, x: number, y: number) => [
-  a * x + c * y + e,
-  b * x + d * y + f,
-];
-const roll = ({ matrix: [a, b] }: Frame) => Math.atan2(b, a);
+const place = (frame: Frame, x: number, y: number) => {
+  const [a, b, c, d, e, f] = frameMatrix(frame);
+  return [a * x + c * y + e, b * x + d * y + f];
+};
+const roll = (frame: Frame) => {
+  const [a, b] = frameMatrix(frame);
+  return Math.atan2(b, a);
+};
 const lowest = (frame: Frame) => {
   const numbers = Array.from(frame.body.matchAll(/-?\d+(?:\.\d+)?/g), (m) => Number(m[0]));
   let low = -Infinity;

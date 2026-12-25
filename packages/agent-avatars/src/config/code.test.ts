@@ -14,12 +14,12 @@ import {
   EYE_STYLES,
   FILLS,
 } from "./presets.ts";
-import { eyeSurfaceColors, resolvePalette, type AvatarConfig } from "./resolve.ts";
+import { resolvePalette, type AvatarConfig } from "./resolve.ts";
 import { describe, expect, test } from "bun:test";
 
 const readable = (config: AvatarConfig) => {
-  const eye = resolvePalette(config).eye;
-  return eyeSurfaceColors(config).every((surface) => contrast(eye, surface) >= 3);
+  const { body, eye } = resolvePalette(config);
+  return contrast(eye, body) >= 3;
 };
 
 describe("avatar codes", () => {

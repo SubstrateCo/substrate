@@ -32,18 +32,17 @@ export interface AvatarModelProps extends Partial<AvatarConfig> {
 }
 
 export function useAvatarModel(props: AvatarModelProps, reducedMotion: boolean) {
-  const { body, color, secondaryColor, fill, eyes, eyeColor, level } = props;
+  const { body, color, fill, eyes, eyeColor, level } = props;
   const { mood = "waiting", world = "floor", ambient = "lively", animated = true } = props;
   const { sleepAfter = 0, drowsyFor = 8000, speaking = false } = props;
   const config = useMemo(
-    () => resolveConfig({ body, color, secondaryColor, fill, eyes, eyeColor }),
-    [body, color, secondaryColor, fill, eyes, eyeColor],
+    () => resolveConfig({ body, color, fill, eyes, eyeColor }),
+    [body, color, fill, eyes, eyeColor],
   );
   const palette = useMemo(() => resolvePalette(config), [config]);
   const input = useMemo(
     () =>
       controllerInput({
-        reducedMotion,
         mood,
         body: config.body,
         eyes: config.eyes,
@@ -54,18 +53,7 @@ export function useAvatarModel(props: AvatarModelProps, reducedMotion: boolean) 
         speaking,
         level,
       }),
-    [
-      reducedMotion,
-      mood,
-      config.body,
-      config.eyes,
-      world,
-      ambient,
-      sleepAfter,
-      drowsyFor,
-      speaking,
-      level,
-    ],
+    [mood, config.body, config.eyes, world, ambient, sleepAfter, drowsyFor, speaking, level],
   );
   const reactId = useId();
   const id = `agent-avatar-${reactId.replace(/[^\w-]/g, "")}`;

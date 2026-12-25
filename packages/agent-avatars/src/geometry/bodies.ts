@@ -1,7 +1,6 @@
 import type { AvatarBody } from "../config/presets.ts";
 
 export const PROFILE_SAMPLES = 72;
-export const LUMEN_FACE_SCALE = 0.58 * 0.9 * 0.9;
 
 const TAU = Math.PI * 2;
 const ANGLES = Array.from({ length: PROFILE_SAMPLES }, (_, i) => (i / PROFILE_SAMPLES) * TAU);
@@ -277,8 +276,10 @@ function coreFace(profile: BodyGeometry, eyeScale?: number): BodyGeometry {
   };
 }
 
-const profiles: Partial<Record<AvatarBody, BodyGeometry>> = {};
-const buildProfile: Record<AvatarBody, () => BodyGeometry> = {
+type ActiveBody = Exclude<AvatarBody, "lumen">;
+
+const profiles: Partial<Record<ActiveBody, BodyGeometry>> = {};
+const buildProfile: Record<ActiveBody, () => BodyGeometry> = {
   circle: () =>
     geometry(
       ANGLES.map(() => 1),
@@ -315,18 +316,11 @@ const buildProfile: Record<AvatarBody, () => BodyGeometry> = {
   diamond: () => coreFace(geometry(radialFromOutline(roundedPolygon(4, 1, 0.2, 0)), 0), 0.92),
   gear: () => coreFace(geometry(gear(8, 0.8), 0), 0.92),
   ghost: () => coreFace(geometry(radialFromOutline(ghost()), -0.12), 0.96),
-  lumen: () => ({
-    ...geometry(
-      ANGLES.map(() => 1),
-      -0.04,
-    ),
-    radii: ANGLES.map(() => LUMEN_FACE_SCALE),
-    faceScale: LUMEN_FACE_SCALE,
-  }),
 };
 
 export function bodyGeometry(body: AvatarBody): BodyGeometry {
-  return (profiles[body] ??= buildProfile[body]());
+  const active: ActiveBody = body === "lumen" ? "circle" : body;
+  return (profiles[active] ??= buildProfile[active]());
 }
 
 export function bodyRadii(body: AvatarBody, t: number): readonly number[] {

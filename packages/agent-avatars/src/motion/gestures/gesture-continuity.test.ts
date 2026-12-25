@@ -1,7 +1,7 @@
-import { BODIES, WORLDS } from "../../config/presets.ts";
+import { AVAILABLE_BODIES, EYE_STYLES, WORLDS } from "../../config/presets.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
 import type { Frame } from "../frame/frame.ts";
-import { eyeStyleFrames, eyeStyleRuns, Violations } from "../test-support.ts";
+import { eyeBounds, eyeStyleFrames, frameMatrix, Violations } from "../test-support.ts";
 import { MOTIONS } from "./gestures.ts";
 import { expect, test } from "bun:test";
 
@@ -60,7 +60,7 @@ test("fresh nonzero poke and bounce entries are continuous but reach their autho
     const before = avatar.frame(0, ENV);
     quiet.frame(0, ENV);
     avatar.play(motion, 0);
-    expect(avatar.frame(0, ENV).matrix).toEqual(before.matrix);
+    expect(avatar.frame(0, ENV).transform).toBe(before.transform);
     for (let now = 4; now <= 100; now += 4) {
       const frame = avatar.frame(now, ENV);
       const baseline = quiet.frame(now, ENV);
@@ -87,7 +87,7 @@ test("replacing an ascending jump preserves displayed position and near-boundary
   expect(Math.abs(velocity)).toBeGreaterThan(30);
   avatar.play("nod", 320);
   const replaced = avatar.frame(320, ENV);
-  expect(replaced.matrix).toEqual(before.matrix);
+  expect(replaced.transform).toBe(before.transform);
   expect(replaced.eyes).toEqual(before.eyes);
   const next = avatar.frame(324, ENV);
   const incomingVelocity = (height(next) - height(replaced)) / 0.004;
@@ -113,7 +113,7 @@ test("three between-frame replacements follow the last displayed motion rather t
     replacementAt += 32;
     const boundary = avatar.frame(now, ENV);
     avatar.play(motion, now);
-    expect(avatar.frame(now, ENV).matrix).toEqual(boundary.matrix);
+    expect(avatar.frame(now, ENV).transform).toBe(boundary.transform);
     current = avatar.frame(now + 4, ENV);
     expect(Math.abs(height(current) - height(boundary))).toBeLessThan(0.5);
   }
@@ -122,7 +122,7 @@ test("three between-frame replacements follow the last displayed motion rather t
     current = avatar.frame(now, ENV);
     quiet.frame(now, ENV);
   }
-  expect(current.matrix).toEqual(quiet.frame(2000, ENV).matrix);
+  expect(current.transform).toBe(quiet.frame(2000, ENV).transform);
 });
 
 test("a fresh wink closes on its authored timeline and an interruption preserves eye openness", () => {
@@ -131,17 +131,17 @@ test("a fresh wink closes on its authored timeline and an interruption preserves
   avatar.play("wink", 0);
   for (let now = 4; now <= 272; now += 4) avatar.frame(now, ENV);
   const shut = avatar.frame(272, ENV);
-  expect(shut.eyes[1].glint.r).toBeLessThan(0.2);
-  expect(shut.eyes[0].glint.r).toBeGreaterThan(0.4);
+  expect(eyeBounds(shut.eyes[1]).height).toBeLessThan(1.35);
+  expect(eyeBounds(shut.eyes[0]).height).toBeGreaterThan(2.7);
   avatar.play("nod", 272);
   expect(avatar.frame(272, ENV).eyes).toEqual(shut.eyes);
   const reopened: number[] = [];
   for (let now = 276; now <= 800; now += 4) {
-    const eye = avatar.frame(now, ENV).eyes[1];
-    expect(Number.isFinite(eye.glint.r)).toBe(true);
-    reopened.push(eye.glint.r);
+    const eyeHeight = eyeBounds(avatar.frame(now, ENV).eyes[1]).height;
+    expect(Number.isFinite(eyeHeight)).toBe(true);
+    reopened.push(eyeHeight);
   }
-  expect(Math.max(...reopened)).toBeGreaterThan(0.4);
+  expect(Math.max(...reopened)).toBeGreaterThan(2.7);
 });
 
 test("replacing a closing wink carries its closing direction instead of pausing or reopening", () => {
@@ -153,8 +153,8 @@ test("replacing a closing wink carries its closing direction instead of pausing 
   avatar.play("peek", 130);
   expect(avatar.frame(130, ENV).eyes).toEqual(before.eyes);
   const next = avatar.frame(134, ENV);
-  expect(next.eyes[1].glint.r).toBeLessThan(before.eyes[1].glint.r);
-  expect(next.eyes[0].glint.r).toBeGreaterThan(0.4);
+  expect(eyeBounds(next.eyes[1]).height).toBeLessThan(eyeBounds(before.eyes[1]).height);
+  expect(eyeBounds(next.eyes[0]).height).toBeGreaterThan(2.7);
 });
 
 test("near-complete turns use the short angular residual rather than unwinding a full revolution", () => {
@@ -198,41 +198,32 @@ test("replacement residuals stay finite for all body, eye-style and world combin
   const violations = new Violations();
   const rendered = eyeStyleFrames();
   try {
-    for (const body of BODIES) {
+    for (const body of AVAILABLE_BODIES) {
       for (const world of WORLDS) {
-        for (const run of eyeStyleRuns(body, `residuals:${world}`)) {
-          // A run renders its eye styles; gestures do not depend on them.
-          const named = run.styles.length > 1 ? "every eye style" : run.styles[0];
-          const avatar = new AvatarController(
-            1,
-            { ...INPUT, body, eyes: run.styles[0]!, world },
-            0,
-            run.lumenRandom,
+        const avatar = new AvatarController(1, { ...INPUT, body, eyes: EYE_STYLES[0], world }, 0);
+        avatar.frame(0, ENV);
+        avatar.play("jump", 0);
+        for (let now = 8; now <= 2000; now += 8) {
+          if (now === 320) avatar.play("wink", 317);
+          if (now === 352) avatar.play("peek", 349);
+          if (now === 384) avatar.play("nod", 381);
+          const frame = avatar.frame(now, ENV);
+          if (now % 80 !== 0) continue;
+          const at = `${body}/every eye style/${world} at ${now}ms`;
+          violations.check(frameMatrix(frame).every(Number.isFinite), () => `${at}: transform`);
+          violations.check(
+            !/NaN|Infinity/.test(frame.transform),
+            () => `${at}: transform ${frame.transform}`,
           );
-          avatar.frame(0, ENV);
-          avatar.play("jump", 0);
-          for (let now = 8; now <= 2000; now += 8) {
-            if (now === 320) avatar.play("wink", 317);
-            if (now === 352) avatar.play("peek", 349);
-            if (now === 384) avatar.play("nod", 381);
-            const frame = avatar.frame(now, ENV);
-            if (now % 80 !== 0) continue;
-            const at = `${body}/${named}/${world}${run.label} at ${now}ms`;
-            violations.check(frame.matrix.every(Number.isFinite), () => `${at}: matrix`);
-            violations.check(
-              !/NaN|Infinity/.test(frame.transform),
-              () => `${at}: transform ${frame.transform}`,
-            );
-            violations.check(!/NaN|Infinity/.test(frame.body), () => `${at}: body ${frame.body}`);
-            for (const { eyes, frame: styled } of rendered.render(frame, run.styles)) {
-              for (const eye of styled.eyes) {
-                const where = `${body}/${eyes}/${world}${run.label} at ${now}ms`;
-                violations.check(!/NaN|Infinity/.test(eye.d), () => `${where}: eye ${eye.d}`);
-                violations.check(
-                  [eye.opacity, eye.strokeWidth, eye.glint.r].every(Number.isFinite),
-                  () => `${where}: eye values`,
-                );
-              }
+          violations.check(!/NaN|Infinity/.test(frame.body), () => `${at}: body ${frame.body}`);
+          for (const { eyes, frame: styled } of rendered.render(frame)) {
+            for (const eye of styled.eyes) {
+              const where = `${body}/${eyes}/${world} at ${now}ms`;
+              violations.check(!/NaN|Infinity/.test(eye.d), () => `${where}: eye ${eye.d}`);
+              violations.check(
+                [eye.opacity, eye.strokeWidth, eyeBounds(eye).height].every(Number.isFinite),
+                () => `${where}: eye values`,
+              );
             }
           }
         }
@@ -265,7 +256,7 @@ test("interruptions around piecewise boundaries cannot turn scale discontinuitie
         for (let now = step; now < at; now += step) avatar.frame(now, ENV);
         const before = avatar.frame(at, ENV);
         avatar.play("nod", at);
-        expect(avatar.frame(at, ENV).matrix).toEqual(before.matrix);
+        expect(avatar.frame(at, ENV).transform).toBe(before.transform);
         for (let now = at + step; now <= at + 800; now += step) {
           const frame = avatar.frame(now, ENV);
           for (const scale of scales(frame)) {

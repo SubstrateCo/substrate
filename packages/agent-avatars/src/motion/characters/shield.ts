@@ -1,9 +1,8 @@
-import { bump, easeInOutCubic, shortAngle, smoothstep } from "../math.ts";
+import { settleBlink, wakeEyes } from "../gestures/gestures.ts";
+import { bump, easeInOutCubic, shortAngle, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
 import { profile } from "./profile.ts";
-
-const TAU = Math.PI * 2;
 
 /** A bell over the angular distance between two angles. */
 const near = (angle: number, center: number, width: number) =>
@@ -127,10 +126,7 @@ export const shield: BodyCharacter = {
     // It plants itself instead of dipping and popping.
     settle: {
       duration: 0.5,
-      delta: (p) => {
-        const blink = 1 - 0.95 * Math.exp(-(((p - 0.3) / 0.11) ** 2));
-        return { ...plant(p, 0.6), openL: blink, openR: blink };
-      },
+      delta: (p) => ({ ...plant(p, 0.6), ...settleBlink(p) }),
     },
     // It snaps to attention: stands tall with its guard up, then eases.
     wake: {
@@ -142,8 +138,7 @@ export const shield: BodyCharacter = {
           squashY: 0.06 * up,
           squashX: -0.03 * up,
           flex: 0.5 * up,
-          eyeScale: 0.3 * (1 - p),
-          eyeOpen: 0.2 * (1 - p),
+          ...wakeEyes(p),
         };
       },
     },

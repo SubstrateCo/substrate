@@ -1,7 +1,6 @@
-import { seededRandom } from "../config/generate.ts";
-import { BODIES, EYE_STYLES, WORLDS } from "../config/presets.ts";
+import { AVAILABLE_BODIES, EYE_STYLES, WORLDS } from "../config/presets.ts";
 import { AvatarController, type ControllerInput } from "./controller.ts";
-import { eyeStyleFrames, eyeStyleRuns, Violations } from "./test-support.ts";
+import { eyeStyleFrames, Violations } from "./test-support.ts";
 import { expect, test } from "bun:test";
 
 const INPUT: ControllerInput = {
@@ -20,13 +19,11 @@ test("an eye style changes only the eyes, so one run renders every eye style", (
   const violations = new Violations();
   const rendered = eyeStyleFrames();
   try {
-    for (const body of BODIES) {
+    for (const body of AVAILABLE_BODIES) {
       for (const world of WORLDS) {
         const input: ControllerInput = { ...INPUT, body, world };
-        const reference = new AvatarController(5, input, 0, seededRandom(5));
-        const avatars = EYE_STYLES.map(
-          (eyes) => new AvatarController(5, { ...input, eyes }, 0, seededRandom(5)),
-        );
+        const reference = new AvatarController(5, input, 0);
+        const avatars = EYE_STYLES.map((eyes) => new AvatarController(5, { ...input, eyes }, 0));
         for (let now = 0; now <= 3000; now += 40) {
           const all = [reference, ...avatars];
           if (now === 400) for (const avatar of all) avatar.play("spin", now);
@@ -59,7 +56,7 @@ test("an eye style changes only the eyes, so one run renders every eye style", (
 test("rendering refuses the stored frame that the first frame after a resume returns", () => {
   const rendered = eyeStyleFrames();
   try {
-    const avatar = new AvatarController(5, INPUT, 0, seededRandom(5));
+    const avatar = new AvatarController(5, INPUT, 0);
     expect(rendered.render(avatar.frame(0, { lastActivity: 0, look: null }))).toHaveLength(
       EYE_STYLES.length,
     );
@@ -71,12 +68,4 @@ test("rendering refuses the stored frame that the first frame after a resume ret
   } finally {
     rendered.restore();
   }
-});
-
-test("Lumen sweeps get one seeded random path per eye style and configuration", () => {
-  expect(eyeStyleRuns("circle", "a")).toEqual([{ styles: EYE_STYLES, label: "" }]);
-  const runs = eyeStyleRuns("lumen", "a");
-  expect(runs.map((run) => run.styles)).toEqual(EYE_STYLES.map((eyes) => [eyes]));
-  const seeds = [...runs, ...eyeStyleRuns("lumen", "b")].map((run) => run.label);
-  expect(new Set(seeds).size).toBe(EYE_STYLES.length * 2);
 });

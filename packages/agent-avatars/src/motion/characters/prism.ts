@@ -1,12 +1,11 @@
 import type { AmbientLevel } from "../../config/presets.ts";
 import { BODY_RADIUS } from "../frame/frame.ts";
-import { MOTIONS } from "../gestures/gestures.ts";
-import { bump, clamp, shortAngle, smoothstep } from "../math.ts";
+import { MOTIONS, pokeRecoil } from "../gestures/gestures.ts";
+import { bump, clamp, shortAngle, smoothstep, TAU } from "../math.ts";
 import type { MoodPose, PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
 import { profile } from "./profile.ts";
 
-const TAU = Math.PI * 2;
 const APEX = -Math.PI / 2;
 /** How far the apex reaches out at flex 1 and sinks at flex -1, as a share of its radius. */
 const APEX_RISE = 0.1;
@@ -110,7 +109,6 @@ export const prism: BodyCharacter = {
     poke: {
       duration: 0.8,
       delta: (p, params) => {
-        const decay = (1 - p) ** 2;
         const flinch = Math.sin(p * Math.PI) ** 0.6 * (1 - p);
         return {
           ...rock(p * 0.8, [
@@ -118,9 +116,7 @@ export const prism: BodyCharacter = {
             [params.x * 0.06, 0.3],
           ]),
           flex: -0.6 * flinch,
-          yaw: params.x * 0.45 * decay,
-          pitch: params.y * 0.35 * decay,
-          eyeKind: p < 0.4 ? "squeeze" : undefined,
+          ...pokeRecoil(p, params),
         };
       },
     },

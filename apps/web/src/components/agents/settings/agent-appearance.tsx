@@ -161,7 +161,7 @@ export function AvatarPicker({
             value={BODY_COLOR_NAMES.find((color) => color === look?.color)}
             disabled={!look}
             onChoose={(color) => choose({ color })}
-            renderOption={(color) => swatch(BODY_COLORS[color].solid)}
+            renderOption={(color) => swatch(BODY_COLORS[color])}
           />
           <ChoiceGrid<EyeColorName>
             legend="Eye colour"

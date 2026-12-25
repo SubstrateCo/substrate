@@ -9,7 +9,6 @@ export function UsageSnippet({ config, mood }: UsageSnippetProps) {
   const attributes = [
     `body="${config.body}"`,
     `color="${config.color}"`,
-    config.secondaryColor ? `secondaryColor="${config.secondaryColor}"` : null,
     `fill="${config.fill}"`,
     `eyes="${config.eyes}"`,
     `eyeColor="${config.eyeColor}"`,

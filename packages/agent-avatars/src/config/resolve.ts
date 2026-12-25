@@ -26,8 +26,6 @@ export const avatarConfigSchema = z.object({
     .transform((body): AvatarBody => (body === "lumen" ? "circle" : body)),
   /** A `BODY_COLORS` name or a hex colour. */
   color: z.union([z.enum(BODY_COLOR_NAMES), hexColor]).catch("slate"),
-  /** Accepted from stored looks; flat rendering uses only `color`. */
-  secondaryColor: hexColor.optional().catch(undefined),
   fill: z.enum(FILLS).catch("solid"),
   eyes: z.enum(EYE_STYLES).catch("tall"),
   /** An `EYE_COLORS` name or a hex colour. */
@@ -44,19 +42,12 @@ export function resolveConfig(input: Partial<AvatarConfig>): AvatarConfig {
 }
 
 export interface Palette {
-  /** Flat body color. Both endpoints are equal, including for stored gradient looks. */
-  from: string;
-  to: string;
+  body: string;
   eye: string;
 }
 
 export function resolvePalette(config: AvatarConfig): Palette {
-  const color = isBodyColorName(config.color) ? BODY_COLORS[config.color].solid : config.color;
+  const body = isBodyColorName(config.color) ? BODY_COLORS[config.color] : config.color;
   const eye = isEyeColorName(config.eyeColor) ? EYE_COLORS[config.eyeColor] : config.eyeColor;
-  return { from: color, to: color, eye };
-}
-
-export function eyeSurfaceColors(config: AvatarConfig): string[] {
-  const palette = resolvePalette(config);
-  return [palette.from];
+  return { body, eye };
 }

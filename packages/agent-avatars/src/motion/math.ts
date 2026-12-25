@@ -1,3 +1,4 @@
+export const TAU = Math.PI * 2;
 export const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
 export const clamp01 = (x: number) => clamp(x, 0, 1);
 export const shortAngle = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));

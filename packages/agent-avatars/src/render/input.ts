@@ -20,7 +20,6 @@ interface InputOptions {
   drowsyFor: number;
   speaking: boolean;
   level: number | undefined;
-  reducedMotion: boolean;
 }
 
 export function controllerInput(options: InputOptions): ControllerInput {

@@ -1,11 +1,11 @@
 import type { AmbientLevel } from "../../config/presets.ts";
 import { PROFILE_SAMPLES } from "../../geometry/bodies.ts";
-import { clamp, shortAngle, smoothstep } from "../math.ts";
+import { pokeRecoil, settleBlink } from "../gestures/gestures.ts";
+import { clamp, shortAngle, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter, OutlineState } from "./character.ts";
 import { profile } from "./profile.ts";
 
-const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
 
 const lively = (ambient: AmbientLevel) => ambient === "lively";
@@ -130,16 +130,13 @@ export const cloud: BodyCharacter = {
     // A finger sinks in and the vapour fills back once. It does not wobble.
     poke: {
       duration: 0.9,
-      delta: (p, { x, y }) => {
-        const decay = (1 - p) ** 2;
-        const dent = Math.cos(p * TAU) * decay;
+      delta: (p, params) => {
+        const dent = Math.cos(p * TAU) * (1 - p) ** 2;
         return {
           squashY: -0.12 * dent,
           squashX: 0.09 * dent,
           flex: -0.7 * dent,
-          yaw: x * 0.45 * decay,
-          pitch: y * 0.35 * decay,
-          eyeKind: p < 0.4 ? "squeeze" : undefined,
+          ...pokeRecoil(p, params),
         };
       },
     },
@@ -148,14 +145,12 @@ export const cloud: BodyCharacter = {
       duration: 0.7,
       delta: (p) => {
         const dip = Math.sin(p * Math.PI);
-        const blink = 1 - 0.95 * Math.exp(-(((p - 0.3) / 0.11) ** 2));
         return {
           squashY: -0.06 * dip,
           squashX: 0.05 * dip,
           flex: -0.3 * dip,
           hop: -1 * dip,
-          openL: blink,
-          openR: blink,
+          ...settleBlink(p),
         };
       },
     },

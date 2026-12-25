@@ -1,8 +1,6 @@
 import type { Gesture } from "../../config/presets.ts";
-import { bump, clamp01, easeInOutCubic, easeInOutSine, smoothstep } from "../math.ts";
+import { bump, clamp01, easeInOutCubic, easeInOutSine, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
-
-const TAU = Math.PI * 2;
 
 export type Motion =
   | Gesture
@@ -23,6 +21,28 @@ export interface MotionParams {
 export interface MotionSpec {
   duration: number;
   delta(p: number, params: MotionParams): PoseDelta;
+}
+
+export function pokeRecoil(
+  p: number,
+  { x, y }: MotionParams,
+  { yaw = 0.45, pitch = 0.35, squeeze = 0.4 } = {},
+): PoseDelta {
+  const decay = (1 - p) ** 2;
+  return {
+    yaw: x * yaw * decay,
+    pitch: y * pitch * decay,
+    eyeKind: p < squeeze ? "squeeze" : undefined,
+  };
+}
+
+export function settleBlink(p: number, center = 0.3, width = 0.11): PoseDelta {
+  const open = 1 - 0.95 * bump(p, center, width);
+  return { openL: open, openR: open };
+}
+
+export function wakeEyes(p: number): PoseDelta {
+  return { eyeScale: 0.3 * (1 - p), eyeOpen: 0.2 * (1 - p) };
 }
 
 const BOUNCES = [
@@ -191,13 +211,11 @@ export const MOTIONS: Record<Motion, MotionSpec> = {
     delta: (p) => {
       const dip = Math.sin(clamp01(p / 0.45) * Math.PI);
       const pop = p > 0.45 ? Math.sin(((p - 0.45) / 0.55) * Math.PI) * (1 - p) : 0;
-      const blink = 1 - 0.95 * bump(p, 0.3, 0.11);
       return {
         squashY: -0.07 * dip + 0.06 * pop,
         squashX: 0.05 * dip - 0.03 * pop,
         hop: 2.5 * pop,
-        openL: blink,
-        openR: blink,
+        ...settleBlink(p),
       };
     },
   },
@@ -225,15 +243,12 @@ export const MOTIONS: Record<Motion, MotionSpec> = {
   },
   poke: {
     duration: 0.7,
-    delta: (p, { x, y }) => {
-      const decay = (1 - p) ** 2;
-      const jelly = Math.cos(p * TAU * 2.5) * decay;
+    delta: (p, params) => {
+      const jelly = Math.cos(p * TAU * 2.5) * (1 - p) ** 2;
       return {
         squashY: -0.16 * jelly,
         squashX: 0.11 * jelly,
-        yaw: x * 0.45 * decay,
-        pitch: y * 0.35 * decay,
-        eyeKind: p < 0.4 ? "squeeze" : undefined,
+        ...pokeRecoil(p, params),
       };
     },
   },
@@ -241,7 +256,7 @@ export const MOTIONS: Record<Motion, MotionSpec> = {
     duration: 0.8,
     delta: (p) => {
       const up = p < 0.5 ? Math.sin((p / 0.5) * Math.PI) : 0;
-      return { hop: up * 7, eyeScale: 0.3 * (1 - p), eyeOpen: 0.2 * (1 - p), squashY: up * 0.06 };
+      return { hop: up * 7, ...wakeEyes(p), squashY: up * 0.06 };
     },
   },
 };

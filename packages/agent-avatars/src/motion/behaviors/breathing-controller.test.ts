@@ -1,10 +1,10 @@
-import { BODIES, WORLDS } from "../../config/presets.ts";
+import { AVAILABLE_BODIES, EYE_STYLES, WORLDS } from "../../config/presets.ts";
 import { CHARACTERS } from "../characters/registry.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
 import type { Frame } from "../frame/frame.ts";
 import { MOOD_TARGETS } from "../moods.ts";
 import { createNoise } from "../noise.ts";
-import { eyeStyleFrames, eyeStyleRuns, Violations } from "../test-support.ts";
+import { eyeBounds, eyeStyleFrames, frameMatrix, Violations } from "../test-support.ts";
 import { expect, test } from "bun:test";
 
 const INPUT: ControllerInput = {
@@ -19,8 +19,10 @@ const INPUT: ControllerInput = {
   level: null,
 };
 const ENV = { lastActivity: 0, look: null };
-const stretch = (frame: Frame) =>
-  Math.hypot(frame.matrix[2], frame.matrix[3]) / Math.hypot(frame.matrix[0], frame.matrix[1]);
+const stretch = (frame: Frame) => {
+  const [a, b, c, d] = frameMatrix(frame);
+  return Math.hypot(c, d) / Math.hypot(a, b);
+};
 
 test("mood targets retain emotional posture without a second breathing oscillator", () => {
   for (const mood of ["waiting", "sorry", "drowsy", "asleep"] as const) {
@@ -57,7 +59,7 @@ test("still refreshes keep a stable breath-free emotional posture", () => {
     const avatar = new AvatarController(9, { ...INPUT, mood }, 0);
     const first = avatar.still(0, ENV);
     for (const now of [17, 1200, 5100, 17313]) {
-      expect(avatar.still(now, ENV).matrix).toEqual(first.matrix);
+      expect(avatar.still(now, ENV).transform).toBe(first.transform);
     }
   }
 });
@@ -72,7 +74,7 @@ test("mood and attention changes do not restart the output breathing cycle", () 
       const before = avatar.frame(now, ENV);
       avatar.play("nod", now);
       avatar.update({ ...INPUT, mood: moods[index++ % moods.length]! }, now);
-      expect(avatar.frame(now, ENV).matrix).toEqual(before.matrix);
+      expect(avatar.frame(now, ENV).transform).toBe(before.transform);
     }
     const look = { x: Math.sin(now / 1000) * 0.4, y: 0.2 };
     const frame = avatar.frame(now, { ...ENV, look });
@@ -92,7 +94,7 @@ test("sleep strength blends smoothly and settles to a deeper breath without repl
       const before = sleepy.frame(now, ENV);
       sleepy.play("nod", now);
       sleepy.update({ ...INPUT, mood: now === 3200 ? "drowsy" : "asleep" }, now);
-      expect(sleepy.frame(now, ENV).matrix).toEqual(before.matrix);
+      expect(sleepy.frame(now, ENV).transform).toBe(before.transform);
     }
     const frame = sleepy.frame(now, ENV);
     const reference = awake.frame(now, ENV);
@@ -122,7 +124,7 @@ test("a gesture keeps its motion while the independent breathing cycle continues
     const frame = avatar.frame(now, ENV);
     const reference = quiet.frame(now, ENV);
     if (now > 960 && now < 1960) jump = Math.max(jump, height(reference) - height(frame));
-    if (now > 2000) expect(frame.matrix).toEqual(reference.matrix);
+    if (now > 2000) expect(frame.transform).toBe(reference.transform);
   }
   expect(jump).toBeGreaterThan(12);
 });
@@ -143,53 +145,50 @@ test("irregular frame gaps resume the current breathing phase instead of accumul
 });
 
 // One test per body keeps each test well inside the timeout.
-test.each(BODIES)(
+test.each(AVAILABLE_BODIES)(
   "every eye style and world of %s breathes without changing its body path",
   (body) => {
     const violations = new Violations();
     const rendered = eyeStyleFrames();
     try {
       for (const world of WORLDS) {
-        for (const run of eyeStyleRuns(body, `breathing:${world}`)) {
-          // A run renders its eye styles; breathing and the body path do not depend on them.
-          const named = run.styles.length > 1 ? "every eye style" : run.styles[0];
-          const input: ControllerInput = { ...INPUT, body, eyes: run.styles[0]!, world };
-          const avatar = new AvatarController(7, input, 0, run.lumenRandom);
-          const values: number[] = [];
-          for (let now = 0; now <= 8000; now += 16) {
-            const frame = avatar.frame(now, ENV);
-            if (now % 160 !== 0) continue;
-            const styles = rendered.render(frame, run.styles);
-            const at = `${body}/${named}/${world}${run.label} at ${now}ms`;
-            const still = new AvatarController(7, input, 0).still(now, ENV).body;
-            // A body with its own outline moves it with its flex; its breath is still a transform.
-            violations.check(
-              CHARACTERS[body].outline !== undefined || frame.body === still,
-              () => `${at}: body ${frame.body} != ${still}`,
-            );
-            violations.check(frame.matrix.every(Number.isFinite), () => `${at}: matrix`);
-            violations.check(
-              !/NaN|Infinity/.test(frame.transform),
-              () => `${at}: transform ${frame.transform}`,
-            );
-            for (const { eyes, frame: styled } of styles) {
-              for (const eye of styled.eyes) {
-                const where = `${body}/${eyes}/${world}${run.label} at ${now}ms`;
-                violations.check(!/NaN|Infinity/.test(eye.d), () => `${where}: eye ${eye.d}`);
-                violations.check(
-                  [eye.glint.x, eye.glint.y, eye.strokeWidth, eye.opacity].every(Number.isFinite),
-                  () => `${where}: eye values`,
-                );
-              }
-            }
-            if (now > 1000) values.push(stretch(frame));
-          }
-          const range = Math.max(...values) - Math.min(...values);
+        const input: ControllerInput = { ...INPUT, body, eyes: EYE_STYLES[0], world };
+        const avatar = new AvatarController(7, input, 0);
+        const values: number[] = [];
+        for (let now = 0; now <= 8000; now += 16) {
+          const frame = avatar.frame(now, ENV);
+          if (now % 160 !== 0) continue;
+          const styles = rendered.render(frame);
+          const at = `${body}/every eye style/${world} at ${now}ms`;
+          const still = new AvatarController(7, input, 0).still(now, ENV).body;
+          // A body with its own outline moves it with its flex; its breath is still a transform.
           violations.check(
-            range > 0.015 && range < 0.08,
-            () => `${body}/${named}/${world}${run.label}: breathing range ${range}`,
+            CHARACTERS[body].outline !== undefined || frame.body === still,
+            () => `${at}: body ${frame.body} != ${still}`,
           );
+          violations.check(frameMatrix(frame).every(Number.isFinite), () => `${at}: transform`);
+          violations.check(
+            !/NaN|Infinity/.test(frame.transform),
+            () => `${at}: transform ${frame.transform}`,
+          );
+          for (const { eyes, frame: styled } of styles) {
+            for (const eye of styled.eyes) {
+              const where = `${body}/${eyes}/${world} at ${now}ms`;
+              violations.check(!/NaN|Infinity/.test(eye.d), () => `${where}: eye ${eye.d}`);
+              const bounds = eyeBounds(eye);
+              violations.check(
+                [bounds.cx, bounds.cy, eye.strokeWidth, eye.opacity].every(Number.isFinite),
+                () => `${where}: eye values`,
+              );
+            }
+          }
+          if (now > 1000) values.push(stretch(frame));
         }
+        const range = Math.max(...values) - Math.min(...values);
+        violations.check(
+          range > 0.015 && range < 0.08,
+          () => `${body}/every eye style/${world}: breathing range ${range}`,
+        );
       }
     } finally {
       rendered.restore();

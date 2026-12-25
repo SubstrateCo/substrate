@@ -1,9 +1,7 @@
 import type { AmbientLevel, Mood } from "../config/presets.ts";
-import { bump } from "./math.ts";
+import { bump, TAU } from "./math.ts";
 import type { Noise } from "./noise.ts";
 import type { MoodPose } from "./pose.ts";
-
-const TAU = Math.PI * 2;
 
 const deadzone = (value: number, zone: number) => (Math.abs(value) < zone ? 0 : value);
 const sway = (t: number, period: number, sharpness = 3) =>

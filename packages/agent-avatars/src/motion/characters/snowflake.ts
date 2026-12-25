@@ -1,9 +1,9 @@
-import { bump, easeInOutCubic, smoothstep } from "../math.ts";
+import { pokeRecoil, settleBlink } from "../gestures/gestures.ts";
+import { easeInOutCubic, smoothstep, TAU } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
 import { turned } from "./profile.ts";
 
-const TAU = Math.PI * 2;
 /** One sixth of a turn brings every arm onto the next one. */
 const ARM_STEP = Math.PI / 3;
 /** The arms drift one arm step in this many seconds at tempo 1. */
@@ -112,30 +112,23 @@ export const snowflake: BodyCharacter = {
     // Glass: the arms flick round and ring back while the face only turns.
     poke: {
       duration: 0.8,
-      delta: (p, { x, y }) => {
-        const decay = (1 - p) ** 2;
-        const side = x < 0 ? -1 : 1;
+      delta: (p, params) => {
+        const side = params.x < 0 ? -1 : 1;
         return {
-          flex: side * 0.9 * Math.sin(p * TAU * 2.5) * decay,
+          flex: side * 0.9 * Math.sin(p * TAU * 2.5) * (1 - p) ** 2,
           hop: 3 * Math.sin(p * Math.PI) * (1 - p),
-          yaw: x * 0.45 * decay,
-          pitch: y * 0.35 * decay,
-          eyeKind: p < 0.4 ? "squeeze" : undefined,
+          ...pokeRecoil(p, params),
         };
       },
     },
     // It alights: a small lift, a rock of the arms, and no thud.
     settle: {
       duration: 0.6,
-      delta: (p) => {
-        const blink = 1 - 0.95 * bump(p, 0.3, 0.11);
-        return {
-          hop: 1.5 * Math.sin(Math.PI * p) ** 2,
-          flex: 0.3 * Math.sin(p * TAU * 1.5) * (1 - p),
-          openL: blink,
-          openR: blink,
-        };
-      },
+      delta: (p) => ({
+        hop: 1.5 * Math.sin(Math.PI * p) ** 2,
+        flex: 0.3 * Math.sin(p * TAU * 1.5) * (1 - p),
+        ...settleBlink(p),
+      }),
     },
     spinBounce: {
       duration: 2,

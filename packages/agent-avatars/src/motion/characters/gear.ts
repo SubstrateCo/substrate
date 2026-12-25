@@ -1,10 +1,9 @@
-import { PROFILE_SAMPLES, profileAngle } from "../../geometry/bodies.ts";
-import { MOTIONS, type MotionSpec } from "../gestures/gestures.ts";
-import { bump, clamp01, smoothstep01 } from "../math.ts";
+import { MOTIONS, pokeRecoil, type MotionSpec } from "../gestures/gestures.ts";
+import { bump, clamp01, smoothstep01, TAU } from "../math.ts";
 import type { MoodPose, PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
+import { profile } from "./profile.ts";
 
-const TAU = Math.PI * 2;
 const TEETH = 8;
 const CORE = 0.8;
 const TOOTH = TAU / TEETH;
@@ -20,7 +19,7 @@ const CRANK = 0.18;
 /** Share of the shared squash a steel body keeps. */
 const RIGID = 0.3;
 
-const SAMPLE_ANGLES = Array.from({ length: PROFILE_SAMPLES }, (_, i) => profileAngle(i));
+const SAMPLE_ANGLES = profile((angle) => angle);
 
 /** One escapement tick over u in 0..1: a slow start, one tooth of travel, a small overshoot. */
 const tick = (u: number) =>
@@ -117,16 +116,14 @@ const wiggle: MotionSpec = {
 /** A struck gear: a small hard flinch, and the teeth ring away from the poke. */
 const poke: MotionSpec = {
   duration: 0.7,
-  delta: (p, { x, y }) => {
+  delta: (p, params) => {
     const decay = (1 - p) ** 2;
     const ring = Math.cos(p * TAU * 3.5) * decay;
     return {
       squashY: -0.05 * ring,
       squashX: 0.035 * ring,
-      yaw: x * 0.35 * decay,
-      pitch: y * 0.3 * decay,
-      flex: -Math.sign(x || 1) * 0.8 * Math.sin(p * TAU * 3.5) * decay,
-      eyeKind: p < 0.35 ? "squeeze" : undefined,
+      flex: -Math.sign(params.x || 1) * 0.8 * Math.sin(p * TAU * 3.5) * decay,
+      ...pokeRecoil(p, params, { yaw: 0.35, pitch: 0.3, squeeze: 0.35 }),
     };
   },
 };
@@ -134,8 +131,8 @@ const poke: MotionSpec = {
 export const gear: BodyCharacter = {
   outline(_base, { clock, flex }) {
     const turn = turnAt(clock) + CRANK * flex;
-    const out = Array.from<number>({ length: PROFILE_SAMPLES });
-    for (let i = 0; i < PROFILE_SAMPLES; i++) {
+    const out = Array.from<number>({ length: SAMPLE_ANGLES.length });
+    for (let i = 0; i < SAMPLE_ANGLES.length; i++) {
       const angle = (SAMPLE_ANGLES[i] ?? 0) - turn;
       const tooth = clamp01(0.5 + 1.6 * Math.cos(TEETH * (angle + Math.PI / 2)));
       out[i] = CORE + (1 - CORE) * tooth;

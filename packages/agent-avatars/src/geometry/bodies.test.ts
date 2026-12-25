@@ -1,5 +1,5 @@
-import { BODIES } from "../config/presets.ts";
-import { PROFILE_SAMPLES, LUMEN_FACE_SCALE, profileAngle, bodyGeometry } from "./bodies.ts";
+import { AVAILABLE_BODIES } from "../config/presets.ts";
+import { PROFILE_SAMPLES, profileAngle, bodyGeometry } from "./bodies.ts";
 import { describe, expect, test } from "bun:test";
 
 describe("bodyGeometry", () => {
@@ -137,13 +137,12 @@ describe("bodyGeometry", () => {
     expect(radii).not.toEqual(bodyGeometry("flower").radii);
   });
 
-  test("Prism has a softened upward tip and Lumen has a smaller round face core", () => {
+  test("Prism has a softened upward tip and retired Lumen maps to circle geometry", () => {
     const prism = bodyGeometry("prism");
     expect(prism.radii[54]).toBeGreaterThan(prism.radii[18] ?? 0);
-    expect(bodyGeometry("lumen").radii.every((radius) => radius === LUMEN_FACE_SCALE)).toBe(true);
-    expect(bodyGeometry("lumen").faceScale).toBe(LUMEN_FACE_SCALE);
+    expect(bodyGeometry("lumen")).toBe(bodyGeometry("circle"));
   });
-  test.each([...BODIES])("%s fits the unit box and has no collapsed points", (body) => {
+  test.each([...AVAILABLE_BODIES])("%s fits the unit box and has no collapsed points", (body) => {
     const { radii, extentX, extentY, faceScale } = bodyGeometry(body);
     expect(radii).toHaveLength(PROFILE_SAMPLES);
     expect(Math.max(extentX, extentY)).toBeCloseTo(1, 2);

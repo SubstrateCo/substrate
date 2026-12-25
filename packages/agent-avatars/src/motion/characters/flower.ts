@@ -1,11 +1,9 @@
-import { bodyGeometry, PROFILE_SAMPLES, profileAngle } from "../../geometry/bodies.ts";
+import { bodyGeometry } from "../../geometry/bodies.ts";
 import { MOTIONS, type Motion, type MotionSpec } from "../gestures/gestures.ts";
-import { bump, clamp } from "../math.ts";
+import { bump, clamp, TAU } from "../math.ts";
 import type { MoodPose } from "../pose.ts";
 import type { BodyCharacter, MoodAdjust, OutlineState } from "./character.ts";
-import { radiusAt } from "./profile.ts";
-
-const TAU = Math.PI * 2;
+import { profile, radiusAt } from "./profile.ts";
 
 /** The petals grow out of the face core; only the part beyond it blooms or closes. */
 const CORE = bodyGeometry("flower").faceRadius ?? 0;
@@ -18,7 +16,7 @@ const PINWHEEL = 0.1;
 const BREEZE = 0.8;
 const GUST = 0.1;
 
-const ANGLES = Array.from({ length: PROFILE_SAMPLES }, (_, i) => profileAngle(i));
+const ANGLES = profile((angle) => angle);
 /** Petal length for a flex: open to 1 + OPEN, closed to 1 - CLOSE. */
 function bloom(flex: number): number {
   const f = clamp(flex, -1, 1);
@@ -29,8 +27,8 @@ function outline(base: readonly number[], { clock, flex }: OutlineState) {
   const length = bloom(flex);
   const turn = PINWHEEL * clock;
   const gust = BREEZE * clock;
-  const out = Array.from<number>({ length: PROFILE_SAMPLES });
-  for (let i = 0; i < PROFILE_SAMPLES; i++) {
+  const out = Array.from<number>({ length: base.length });
+  for (let i = 0; i < base.length; i++) {
     const angle = ANGLES[i] ?? 0;
     const lift = 1 + GUST * ((1 + Math.cos(angle - gust)) / 2) ** 4;
     out[i] = CORE + (radiusAt(base, angle - turn) - CORE) * length * lift;
