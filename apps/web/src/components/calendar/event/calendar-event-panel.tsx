@@ -6,7 +6,7 @@ import { useId } from "react";
 import { CalendarColorDot } from "../calendar-color";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { RecordDiscussion } from "@/components/discussions/record-discussion";
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { RecordOverlayLink } from "@/components/interactions/interaction-link";
@@ -28,7 +28,6 @@ import {
 } from "@/components/records/detail/record-detail-layout";
 import { PanelSection } from "@/components/records/panel/panel-section";
 import { RelatedPanel } from "@/components/records/related/related-panel";
-import { Button } from "@/components/ui/button";
 import {
   Item,
   ItemActions,
@@ -108,18 +107,11 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
             panel="calendar_event"
             tools={{
               open: event.htmlLink && (
-                <ActionTooltip label={openLabel}>
-                  <Button variant="ghost" size="icon-sm" asChild>
-                    <a
-                      href={event.htmlLink}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={openLabel}
-                    >
-                      <ArrowUpRight aria-hidden="true" />
-                    </a>
-                  </Button>
-                </ActionTooltip>
+                <IconAction label={openLabel} asChild>
+                  <a href={event.htmlLink} target="_blank" rel="noreferrer">
+                    <ArrowUpRight aria-hidden="true" />
+                  </a>
+                </IconAction>
               ),
             }}
             archived={false}

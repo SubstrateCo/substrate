@@ -1,11 +1,9 @@
 import type { CalendarAccountView, CalendarView } from "@substrate/contracts/calendar";
 import type { GoogleLinkOutcome } from "@substrate/contracts/integrations/google-link";
 
-import { useId } from "react";
-
 import { ProviderIcon } from "../provider-icon";
 import { CalendarRow } from "./calendar-row";
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { InlineNotice } from "@/components/feedback/inline-notice";
@@ -65,7 +63,6 @@ export function CalendarAccountCard({
   reconnect: "browser" | GoogleLinkOutcome | null;
   actions: CalendarAccountActions;
 }) {
-  const id = useId();
   const provider = providerLabels[account.provider];
   const name = calendarAccountName(account);
   const access = accountAccess(account);
@@ -80,7 +77,7 @@ export function CalendarAccountCard({
             <ProviderIcon provider={account.provider} />
           </div>
           <div className="min-w-0">
-            <Heading level={3} id={`${id}-title`} title={name}>
+            <Heading level={3} title={name}>
               <span className="block truncate">{name}</span>
             </Heading>
             <p className="text-xs text-muted-foreground">{`${provider} · ${count}`}</p>
@@ -88,17 +85,15 @@ export function CalendarAccountCard({
         </div>
         <div className="ml-auto flex min-w-0 items-center gap-2">
           {!needsAccess && (
-            <ActionTooltip label="Add calendars">
-              <Button
-                variant="outline"
-                size="sm"
-                aria-label="Add calendars"
-                onClick={() => actions.onAddCalendars(account)}
-              >
-                <Plus aria-hidden />
-                <span className="hidden @lg:inline">Add calendars</span>
-              </Button>
-            </ActionTooltip>
+            <IconAction
+              label="Add calendars"
+              variant="outline"
+              size="sm"
+              onClick={() => actions.onAddCalendars(account)}
+            >
+              <Plus aria-hidden />
+              <span className="hidden @lg:inline">Add calendars</span>
+            </IconAction>
           )}
           <DropdownMenu>
             <MoreActionsTrigger label={`More actions for ${name}`} />
