@@ -94,7 +94,7 @@ export async function readConnectionInvitation(db: DatabaseExecutor, userId: str
   };
 }
 
-export async function acceptConnectionInvitation(
+export function acceptConnectionInvitation(
   db: DatabaseExecutor,
   scope: SessionIdentity,
   id: string,
@@ -215,11 +215,7 @@ export async function acceptConnectionInvitation(
   });
 }
 
-export async function declineConnectionInvitation(
-  db: DatabaseExecutor,
-  userId: string,
-  id: string,
-) {
+export function declineConnectionInvitation(db: DatabaseExecutor, userId: string, id: string) {
   return db.transaction(async (tx) => {
     const [invite] = await tx
       .select()

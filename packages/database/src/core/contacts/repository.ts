@@ -11,9 +11,10 @@ import {
   pageSize,
   type AuthorizedAccess,
 } from "../repository-context";
+import { parseInput } from "../validation";
 import { contactDetailsRepository } from "./details/details.repository";
 import { readContactProfile } from "./details/profile";
-import { contactProfileInput, parseInput, type ContactInput } from "./inputs";
+import { contactProfileInput, type ContactInput } from "./inputs";
 import { contactObject, contactProjections } from "./objects";
 import { contactHeader, contactHeaderOn } from "./record";
 import { workspaceContacts } from "./workspace";
@@ -150,18 +151,16 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
         .limit(pageSize(options.limit));
     },
 
-    async update(entityId: string, input: Partial<ContactInput>) {
+    update: async (entityId: string, input: Partial<ContactInput>) => {
       const contact = await write(entityId, input);
       if (!contact) throw new AccessDeniedError();
       return contact;
     },
 
-    async updateChanged(
+    updateChanged: async (
       entityId: string,
       input: Partial<ContactInput>,
       previous?: Awaited<ReturnType<typeof readContactProfile>>,
-    ) {
-      return (await write(entityId, input, true, previous)) ?? null;
-    },
+    ) => (await write(entityId, input, true, previous)) ?? null,
   };
 }

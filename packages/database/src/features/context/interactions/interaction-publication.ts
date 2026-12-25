@@ -1,11 +1,11 @@
 import { interactionFields } from "@substrate/contracts/context/interactions";
 
-import { parseInput } from "../../../core/contacts/inputs";
 import { contactInteractionRepository } from "../../../core/contacts/interactions/interactions.repository";
 import { workspaceContacts } from "../../../core/contacts/workspace";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { recordRequest, requestFingerprint } from "../../../core/requests/once";
 import { idempotentRequests } from "../../../core/requests/schema";
+import { parseInput } from "../../../core/validation";
 import { AccessDeniedError } from "../../../errors";
 import { requireMessage } from "../../messaging/access";
 import { messageEntityReferences } from "../schema";

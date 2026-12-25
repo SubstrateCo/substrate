@@ -1,6 +1,7 @@
 import { contactIdentifierSearch } from "@substrate/contracts/contacts/input";
 
 import { ValidationError } from "../../errors";
+import { parseInput } from "../validation";
 import { normalizeEmail } from "./email";
 import { isSupportedCountry, parsePhoneNumberFromString } from "libphonenumber-js";
 import { z } from "zod";
@@ -59,13 +60,6 @@ export const addressInput = detailInput
 export const urlInput = detailInput.extend({
   url: z.url({ protocol: /^https?$/ }).max(4000),
 });
-
-export function parseInput<T extends z.ZodType>(schema: T, input: z.input<T>): z.output<T> {
-  const result = schema.safeParse(input);
-  if (!result.success)
-    throw new ValidationError(result.error.issues.map((issue) => issue.message).join(" "));
-  return result.data;
-}
 
 export function normalizedIdentifier(input: z.input<typeof identifierInput>) {
   const { countryCode, ...value } = parseInput(identifierInput, input);

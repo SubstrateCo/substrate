@@ -3,7 +3,6 @@ import {
   type InteractionDirectory,
 } from "@substrate/contracts/context/interactions";
 
-import { parseInput } from "../../../core/contacts/inputs";
 import {
   hasParticipant,
   readableInteractionPeriod,
@@ -13,6 +12,7 @@ import { headerOn } from "../../../core/entities/header";
 import { entities } from "../../../core/entities/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { containsText } from "../../../core/search/matching";
+import { parseInput } from "../../../core/validation";
 import { companyInteractionScope } from "./company-scope";
 import { interactionCalendarFilter } from "./interaction-calendar-filter";
 import { and, asc, desc, eq, sql } from "drizzle-orm";

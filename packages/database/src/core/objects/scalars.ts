@@ -1,7 +1,7 @@
 import type { FieldCodec } from "./api";
 
 export function fieldCodec<Value>(
-  // eslint-disable-next-line deslop/no-unknown-parameters -- A codec parses values at the field boundary.
+  // oxlint-disable-next-line deslop/no-unknown-parameters -- A codec parses values at the field boundary.
   parse: (value: unknown) => Value,
   equals: (before: Value, after: Value) => boolean = Object.is,
 ): FieldCodec<Value> {

@@ -16,13 +16,13 @@ import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
+import { toIsoOrNull } from "../../../core/values";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { messagingParticipants } from "../../messaging/schema";
 import { notificationPreferences, notificationWorkspacePreferences } from "./preferences.schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 
-const iso = (value: Date | null) => value?.toISOString() ?? null;
 const date = (value: string | null) => (value === null ? null : new Date(value));
 
 function scheduleColumns(schedule: NotificationSchedule | null) {
@@ -65,7 +65,7 @@ export function toAccount(
   const { scheduleDays, scheduleStart, scheduleEnd, scheduleTimeZone } = row;
   return {
     alertsEnabled: row.alertsEnabled,
-    pausedUntil: iso(row.pausedUntil),
+    pausedUntil: toIsoOrNull(row.pausedUntil),
     schedule:
       scheduleDays !== null &&
       scheduleStart !== null &&
@@ -100,7 +100,7 @@ export function toWorkspace(
     | undefined,
 ) {
   return row
-    ? { ...row, mutedUntil: iso(row.mutedUntil) }
+    ? { ...row, mutedUntil: toIsoOrNull(row.mutedUntil) }
     : defaultWorkspaceNotificationPreferences;
 }
 
@@ -108,7 +108,7 @@ export function toWorkspace(
 export function toConversation(
   row: { level: NotificationLevel | null; mutedUntil: Date | null } | null | undefined,
 ): ConversationNotificationPreferences | null {
-  return row ? { level: row.level, mutedUntil: iso(row.mutedUntil) } : null;
+  return row ? { level: row.level, mutedUntil: toIsoOrNull(row.mutedUntil) } : null;
 }
 
 /** Joins the account's own settings rows; their columns are null when no row exists. */

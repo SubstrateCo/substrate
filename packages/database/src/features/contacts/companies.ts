@@ -2,7 +2,6 @@ import { companyFields } from "@substrate/contracts/contacts/input";
 import { recordHint } from "@substrate/contracts/realtime";
 import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
-import { parseInput } from "../../core/contacts/inputs";
 import { companyObject, companyProjections, contactProjections } from "../../core/contacts/objects";
 import {
   companyHeader,
@@ -19,10 +18,12 @@ import { objectChanges } from "../../core/objects/events";
 import { pageSize, type RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { containsText } from "../../core/search/matching";
+import { parseInput } from "../../core/validation";
 import { ConflictError } from "../../errors";
 import { recordActivity } from "../activity/activity";
 import { companyPageWhere, readAuthorizedCompany } from "./company-queries";
 import { and, asc, eq, sql } from "drizzle-orm";
+import type { PgSelect } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
 type CompanyInput = z.input<typeof companyFields>;
@@ -53,27 +54,20 @@ export function companiesRepository(context: RepositoryContext) {
       options.search ? containsText(companyHeader.title, options.search) : undefined,
     ]);
   }
+  function listPage<T extends PgSelect>(query: T, options: RecordListOptions = {}) {
+    return query
+      .innerJoin(companyHeader, companyHeaderOn(companies))
+      .where(listWhere(options))
+      .orderBy(asc(companies.entityId))
+      .limit(pageSize(options.limit));
+  }
   return {
     /** Every field of each company, for export and agent tools. */
-    async listCompanies(options: RecordListOptions = {}) {
-      return db
-        .select(projection.full)
-        .from(companies)
-        .innerJoin(companyHeader, companyHeaderOn(companies))
-        .where(listWhere(options))
-        .orderBy(asc(companies.entityId))
-        .limit(pageSize(options.limit));
-    },
+    listCompanies: async (options?: RecordListOptions) =>
+      listPage(db.select(projection.full).from(companies).$dynamic(), options),
     /** The fields the company lists and pickers show. */
-    async companyListPage(options: RecordListOptions = {}) {
-      return db
-        .select(projection.picker)
-        .from(companies)
-        .innerJoin(companyHeader, companyHeaderOn(companies))
-        .where(listWhere(options))
-        .orderBy(asc(companies.entityId))
-        .limit(pageSize(options.limit));
-    },
+    companyListPage: async (options?: RecordListOptions) =>
+      listPage(db.select(projection.picker).from(companies).$dynamic(), options),
     async createCompany(input: CompanyInput & { requestId?: string }): Promise<CompanyRow> {
       // Capture explicit clears before parsing fills in defaults for omitted fields.
       const supplied = { website: input.website, domain: input.domain, summary: input.summary };

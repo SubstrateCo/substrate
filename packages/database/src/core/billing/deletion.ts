@@ -4,12 +4,11 @@ import {
   type SubscriptionStatus,
 } from "@substrate/contracts/billing";
 
-import { user } from "../authentication/schema";
 import type { DatabaseExecutor } from "../executor";
-import { member, organization } from "../organizations/schema";
 import { billingFactColumns } from "./access";
+import { organizationOwnerRows } from "./repository";
 import { organizationBilling } from "./schema";
-import { and, asc, eq, isNull, lte, notInArray, or } from "drizzle-orm";
+import { and, eq, isNull, lte, notInArray, or } from "drizzle-orm";
 
 const minute = 60_000;
 /**
@@ -178,13 +177,7 @@ export async function releaseDeletion(
 
 /** The organization's name and its owners' email addresses, or null when it is gone. */
 export async function organizationOwners(db: DatabaseExecutor, organizationId: string) {
-  const rows = await db
-    .select({ name: organization.name, email: user.email })
-    .from(organization)
-    .leftJoin(member, and(eq(member.organizationId, organization.id), eq(member.role, "owner")))
-    .leftJoin(user, eq(user.id, member.userId))
-    .where(eq(organization.id, organizationId))
-    .orderBy(asc(member.createdAt));
+  const rows = await organizationOwnerRows(db, organizationId);
   const [first] = rows;
   if (!first) return null;
   return {

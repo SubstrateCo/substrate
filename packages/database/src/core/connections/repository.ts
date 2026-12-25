@@ -70,7 +70,7 @@ export function connectionRepository(db: DatabaseExecutor, scope: SessionIdentit
         : [];
       return { connections, invitations, admin };
     },
-    async invite(email: string) {
+    invite(email: string) {
       return db.transaction(async (tx) => {
         await requireConnectionAdmin(tx, scope);
         const address = normalizeEmail(email);

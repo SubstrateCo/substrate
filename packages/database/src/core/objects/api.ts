@@ -18,12 +18,12 @@ export type FieldOperator =
   | "is_not_empty";
 
 export interface FieldCodec<Value = unknown> {
-  // eslint-disable-next-line deslop/no-unknown-parameters -- This is the field-level parsing boundary.
+  // oxlint-disable-next-line deslop/no-unknown-parameters -- This is the field-level parsing boundary.
   parse(value: unknown): Value;
   equals(before: Value, after: Value): boolean;
 }
 
-// eslint-disable-next-line deslop/no-unsafe-dictionary-type -- Definition-specific codecs own heterogeneous field values.
+// oxlint-disable-next-line deslop/no-unsafe-dictionary-type -- Definition-specific codecs own heterogeneous field values.
 export type ObjectRecord = Record<string, unknown>;
 
 /** Bindings are supplied by trusted code, never resolved as SQL identifiers from metadata. */
@@ -36,9 +36,9 @@ export interface FieldBinding<
   /** Native producers publish either private scalar patches or field names only. */
   readonly events?: "scalar" | "changed";
   readonly select: Selection;
-  // eslint-disable-next-line deslop/no-unsafe-dictionary-type -- A native binding resolves and decodes its own storage key.
+  // oxlint-disable-next-line deslop/no-unsafe-dictionary-type -- A native binding resolves and decodes its own storage key.
   readonly read: (record: Readonly<ObjectRecord>) => Value;
-  // eslint-disable-next-line deslop/no-unknown-parameters -- Bindings parse operands through their field codec.
+  // oxlint-disable-next-line deslop/no-unknown-parameters -- Bindings parse operands through their field codec.
   readonly predicate?: (operator: FieldOperator, value: unknown) => SQL;
   readonly sort?: SQL;
 }

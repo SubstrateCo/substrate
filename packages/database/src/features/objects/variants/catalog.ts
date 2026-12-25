@@ -18,6 +18,7 @@ import {
 } from "../../../core/objects/extensions/schema";
 import { validateVariantCatalog } from "../../../core/objects/variants/rules";
 import type { RepositoryContext } from "../../../core/repository-context";
+import { sameStringSet } from "../../../core/values";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { workspaceTasks } from "../../tasks/tasks.schema";
 import { claimExtensionSchema, readExtensionSchema } from "../extensions/catalog";
@@ -169,12 +170,7 @@ function validateRefresh(
         throw new ValidationError("A retired state cannot be reactivated.");
       if (preserveTransitions && !state.terminal && proposed.terminal)
         throw new ValidationError("Making an existing state terminal requires a migration.");
-      const required = new Set(state.requiredFieldIds ?? []);
-      const proposedRequired = proposed.requiredFieldIds ?? [];
-      if (
-        required.size !== proposedRequired.length ||
-        proposedRequired.some((id) => !required.has(id))
-      )
+      if (!sameStringSet(state.requiredFieldIds ?? [], proposed.requiredFieldIds ?? []))
         throw new ValidationError("Changing existing state requirements requires a migration.");
       if (!preserveTransitions || state.terminal) continue;
       for (const target of lifecycle.states) {
@@ -188,11 +184,11 @@ function validateRefresh(
         );
         if (next.transitions !== undefined && !nextTransition)
           throw new ValidationError("Restricting existing transitions requires a migration.");
-        const requiredBefore = new Set(previousTransition?.requiredFieldIds ?? []);
-        const requiredAfter = nextTransition?.requiredFieldIds ?? [];
         if (
-          requiredBefore.size !== requiredAfter.length ||
-          requiredAfter.some((id) => !requiredBefore.has(id))
+          !sameStringSet(
+            previousTransition?.requiredFieldIds ?? [],
+            nextTransition?.requiredFieldIds ?? [],
+          )
         )
           throw new ValidationError(
             "Changing existing transition requirements requires a migration.",

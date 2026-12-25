@@ -86,7 +86,8 @@ export type ObjectActivity = ObjectEventTarget & {
   objectOnly?: boolean;
 };
 
-export const objectEventValues = z.record(z.string(), z.union([objectScalar, z.array(z.uuid())]));
+export const objectEventValue = z.union([objectScalar, z.array(z.uuid())]);
+export const objectEventValues = z.record(z.string(), objectEventValue);
 export type ObjectEventValues = z.infer<typeof objectEventValues>;
 export const objectEventAudit = z.object({
   before: objectEventValues.nullable(),

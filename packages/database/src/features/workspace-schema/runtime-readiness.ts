@@ -305,8 +305,8 @@ export async function assertWorkspaceRuntimeReady(
   db: Database,
   analyticsRole?: string | null,
 ): Promise<void> {
-  const result = await verifyRuntime(db, undefined, analyticsRole).catch(() => {
-    throw new Error("Workspace runtime is not ready: verification failed.");
+  const result = await verifyRuntime(db, undefined, analyticsRole).catch((error) => {
+    throw new Error("Workspace runtime is not ready: verification failed.", { cause: error });
   });
   if (result.status !== "safe")
     throw new Error(`Workspace runtime is not ready: ${result.status}.`);

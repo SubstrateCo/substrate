@@ -1,9 +1,8 @@
 import { endedSubscriptionStatuses, type SubscriptionStatus } from "@substrate/contracts/billing";
 
-import { user } from "../authentication/schema";
 import type { DatabaseExecutor } from "../executor";
-import { member, organization } from "../organizations/schema";
-import { billingChanged } from "./repository";
+import { member } from "../organizations/schema";
+import { billingChanged, organizationOwnerRows } from "./repository";
 import { organizationBilling } from "./schema";
 import {
   and,
@@ -128,14 +127,7 @@ export async function billedSeats(db: DatabaseExecutor, organizationId: string) 
  * Stripe sends receipts and trial reminders. The owner can change the email in the portal.
  */
 export async function stripeCustomerDetails(db: DatabaseExecutor, organizationId: string) {
-  const rows = await db
-    .select({ name: organization.name, email: user.email })
-    .from(organization)
-    .leftJoin(member, and(eq(member.organizationId, organization.id), eq(member.role, "owner")))
-    .leftJoin(user, eq(user.id, member.userId))
-    .where(eq(organization.id, organizationId))
-    .orderBy(asc(member.createdAt))
-    .limit(1);
+  const rows = await organizationOwnerRows(db, organizationId).limit(1);
   return rows.at(0) ?? null;
 }
 

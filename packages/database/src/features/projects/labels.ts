@@ -9,6 +9,7 @@ import {
 
 import { entities } from "../../core/entities/schema";
 import type { AuthorizedAccess, RepositoryContext } from "../../core/repository-context";
+import { parseInput } from "../../core/validation";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { recordActivities, recordActivity } from "../activity/activity";
 import { workHint } from "../realtime/routing";
@@ -30,15 +31,8 @@ export function appliedTaskLabels(organizationId: string) {
 )`;
 }
 
-function parse<T>(schema: z.ZodType<T>, input: T): T {
-  const result = schema.safeParse(input);
-  if (!result.success)
-    throw new ValidationError(result.error.issues.map((issue) => issue.message).join(" "));
-  return result.data;
-}
-
 function validateCatalog(labels: ProjectLabel[]) {
-  parse(projectLabels, labels);
+  parseInput(projectLabels, labels);
   const names = labels.map((label) => label.name.toLowerCase());
   if (new Set(names).size !== names.length)
     throw new ValidationError("Label names must be unique within the project.");
@@ -47,7 +41,7 @@ function validateCatalog(labels: ProjectLabel[]) {
 
 export function initialTaskLabels(input: z.input<typeof newProjectLabel>[] = []) {
   return validateCatalog(
-    parse(z.array(newProjectLabel).max(100), input).map((label) => ({
+    parseInput(z.array(newProjectLabel).max(100), input).map((label) => ({
       ...label,
       id: crypto.randomUUID(),
     })),
@@ -71,7 +65,7 @@ export async function requireTaskLabels(
   projectId: string,
   input: string[],
 ) {
-  const ids = parse(taskLabelIds, input);
+  const ids = parseInput(taskLabelIds, input);
   // Catalog edits and task selections share the project write claim. Read after claiming.
   await claimProjectChange(ctx, projectId);
   const labels = await readCatalog(ctx, projectId);
@@ -89,7 +83,7 @@ export async function changeTaskLabels(
 ) {
   const projects = workspaceProjects(ctx.scope.organizationId);
   const projectId = project.entity.entityId;
-  const changes = parse(taskLabelChanges, input);
+  const changes = parseInput(taskLabelChanges, input);
   const changedIds = [
     ...(changes.update ?? []).map((label) => label.id),
     ...(changes.remove ?? []),

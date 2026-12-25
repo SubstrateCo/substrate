@@ -7,12 +7,14 @@ import {
 } from "@substrate/contracts/billing";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
+import { user } from "../authentication/schema";
 import { effectsFor } from "../effects";
 import type { DatabaseExecutor } from "../executor";
 import { member, organization } from "../organizations/schema";
+import { toIsoOrNull } from "../values";
 import { billingFactColumns, billingFacts } from "./access";
 import { organizationBilling } from "./schema";
-import { and, eq, isNull, lte, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, lte, notInArray, or, sql } from "drizzle-orm";
 
 /**
  * Tells every member's clients and every server instance that the organization's access may have
@@ -90,19 +92,28 @@ export async function billingView(
   if (!row) throw new Error("The organization has no billing row.");
   const { billing } = row;
   const access = billingAccess(billing, now);
-  const iso = (date: Date | null) => date?.toISOString() ?? null;
   return {
     state: access.state,
-    trialEndsAt: iso(access.trialEndsAt),
-    complimentaryUntil: iso(access.complimentaryUntil),
-    lockedAt: iso(access.lockedAt),
-    deletionDueAt: iso(access.deletionDueAt),
-    currentPeriodEnd: iso(billing.currentPeriodEnd),
+    trialEndsAt: toIsoOrNull(access.trialEndsAt),
+    complimentaryUntil: toIsoOrNull(access.complimentaryUntil),
+    lockedAt: toIsoOrNull(access.lockedAt),
+    deletionDueAt: toIsoOrNull(access.deletionDueAt),
+    currentPeriodEnd: toIsoOrNull(billing.currentPeriodEnd),
     cancelAtPeriodEnd: billing.cancelAtPeriodEnd,
     seats: row.seats,
     owner: row.role === "owner",
     serverNow: now.toISOString(),
   };
+}
+
+export function organizationOwnerRows(db: DatabaseExecutor, organizationId: string) {
+  return db
+    .select({ name: organization.name, email: user.email })
+    .from(organization)
+    .leftJoin(member, and(eq(member.organizationId, organization.id), eq(member.role, "owner")))
+    .leftJoin(user, eq(user.id, member.userId))
+    .where(eq(organization.id, organizationId))
+    .orderBy(asc(member.createdAt));
 }
 
 /** Operator action: the organization is complimentary until `until`, or without end. */

@@ -179,7 +179,7 @@ export function createStorageRepository(
         .where(and(eq(user.id, ownerId), sharedAvatar(viewer, ownerId)));
       return !!shared;
     },
-    async createUpload(scope: StorageScope, input: CreateUploadInput, id: string, expiresAt: Date) {
+    createUpload(scope: StorageScope, input: CreateUploadInput, id: string, expiresAt: Date) {
       return db.transaction((tx) => createFileUpload(tx, scope, input, id, expiresAt));
     },
     async getUpload(scope: StorageScope, id: string) {
@@ -215,7 +215,7 @@ export function createStorageRepository(
     async addCandidate(key: string) {
       await db.insert(storageCandidates).values({ objectKey: key }).onConflictDoNothing();
     },
-    async complete(
+    complete(
       scope: StorageScope,
       id: string,
       verified: { objectKey: string; contentType: string; size: number; sha256: string },

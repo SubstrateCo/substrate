@@ -6,6 +6,7 @@ import type {
   VariantWrite,
 } from "@substrate/contracts/objects/variants";
 
+import type { ObjectRecord } from "../../../core/objects/api";
 import type { VariantChange } from "../../../core/objects/events";
 import { extensionDefinition, extensionPatch } from "../../../core/objects/extensions/definition";
 import { availableStateIds, planVariant } from "../../../core/objects/variants/rules";
@@ -46,7 +47,11 @@ const recordScope = (ctx: RepositoryContext, scope: VariantScope, entityId: stri
     eq(objectVariantRecords.entityId, entityId),
   );
 
-async function readSelection(ctx: RepositoryContext, scope: VariantScope, entityId: string) {
+async function readSelection(
+  ctx: RepositoryContext,
+  scope: VariantScope,
+  entityId: string,
+): Promise<VariantSelection | undefined> {
   const [row] = await ctx.db
     .select()
     .from(objectVariantRecords)
@@ -54,13 +59,12 @@ async function readSelection(ctx: RepositoryContext, scope: VariantScope, entity
   if (!row) return undefined;
   if (row.scopeId !== scope.scopeId)
     throw new ConflictError("The variant belongs to a different scope.");
-  const selection: VariantSelection = {
+  return {
     variantId: row.variantId,
     stateId: row.stateId ?? undefined,
     revision: row.revision,
     version: row.version,
   };
-  return selection;
 }
 
 /**
@@ -74,8 +78,7 @@ export async function prepareVariant(
     entityId: string;
     creating: boolean;
     write?: VariantWrite;
-    // eslint-disable-next-line deslop/no-unsafe-dictionary-type -- Table and extension codecs own the heterogeneous final values.
-    values?: Record<string, unknown>;
+    values?: ObjectRecord;
     changedFieldIds?: readonly string[];
     extensions?: ScalarExtensionWrite;
     nativeSelection?: VariantSelection;

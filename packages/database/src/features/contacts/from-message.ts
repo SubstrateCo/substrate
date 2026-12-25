@@ -5,13 +5,13 @@ import {
 } from "@substrate/contracts/contacts/from-message";
 import { companyFields } from "@substrate/contracts/contacts/input";
 
-import { parseInput } from "../../core/contacts/inputs";
 import { commit } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
 import type { RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import type { SessionIdentity } from "../../core/session/identity";
 import { workspaceContext } from "../../core/session/workspace";
+import { parseInput } from "../../core/validation";
 import { AccessDeniedError } from "../../errors";
 import { recordAssociation, recordSource } from "../context/source";
 import { requireMessage } from "../messaging/access";

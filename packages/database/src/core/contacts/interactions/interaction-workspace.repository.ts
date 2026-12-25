@@ -8,7 +8,7 @@ import {
 
 import { headerOn } from "../../entities/header";
 import type { RepositoryContext } from "../../repository-context";
-import { parseInput } from "../inputs";
+import { parseInput } from "../../validation";
 import { contactHeader } from "../record";
 import { workspaceContacts } from "../workspace";
 import { interactionActivityProjection, interactionRecordProjection } from "./objects";

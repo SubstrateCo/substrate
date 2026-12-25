@@ -156,6 +156,7 @@ function ownerRepositories(db: DatabaseExecutor, owner: Readonly<OwnerSessionIde
 
 export class ActorRepositories {
   protected readonly repositoryContext;
+  private _relations?: ReturnType<typeof relationsRepository>;
   private _contacts?: ReturnType<typeof contactApplicationRepository>;
   private _companies?: ReturnType<typeof companiesRepository>;
   private _contactInteractions?: ReturnType<typeof contextContactInteractionRepository>;
@@ -179,7 +180,7 @@ export class ActorRepositories {
   }
 
   get relations() {
-    return relationsRepository(this.repositoryContext);
+    return (this._relations ??= relationsRepository(this.repositoryContext));
   }
   get contacts() {
     return (this._contacts ??= contactApplicationRepository(this.repositoryContext));
@@ -243,6 +244,12 @@ class WorkspaceRepositories extends ActorRepositories {
   private _meetings?: ReturnType<typeof createResolvedMeetingRepository>;
   private _meetingRings?: ReturnType<typeof createResolvedMeetingRingRepository>;
   private _resources?: ReturnType<typeof resourceRepository>;
+  private _fieldManagement?: {
+    get: (input: FieldAvailabilityInput) => ReturnType<typeof readFieldManagement>;
+    change: (
+      input: ChangeObjectFieldAvailability,
+    ) => ReturnType<typeof changeObjectFieldAvailability>;
+  };
   private _messaging?: ReturnType<typeof createMessagingRepository>;
   private _context?: ReturnType<typeof createContextRepository>;
   private _sharing?: ReturnType<typeof createSharingRepository>;
@@ -300,11 +307,11 @@ class WorkspaceRepositories extends ActorRepositories {
     return (this._resources ??= resourceRepository(this.workspaceContext));
   }
   get fieldManagement() {
-    return {
+    return (this._fieldManagement ??= {
       get: (input: FieldAvailabilityInput) => readFieldManagement(this.workspaceContext, input),
       change: (input: ChangeObjectFieldAvailability) =>
         changeObjectFieldAvailability(this.workspaceContext, input),
-    };
+    });
   }
   get context() {
     return (this._context ??= createContextRepository(this.workspaceContext, this.identity));

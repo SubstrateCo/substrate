@@ -29,7 +29,7 @@ export async function enabledApps(context: RepositoryContext): Promise<AppId[]> 
   ];
 }
 
-export async function requireAppEnabled(context: RepositoryContext, app: OptionalAppId) {
+export function requireAppEnabled(context: RepositoryContext, app: OptionalAppId) {
   return requireAppsEnabled(context, [app]);
 }
 

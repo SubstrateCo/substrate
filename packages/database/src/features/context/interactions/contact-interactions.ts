@@ -4,10 +4,10 @@ import {
   type InteractionProfileType,
 } from "@substrate/contracts/context/interactions";
 
-import { parseInput } from "../../../core/contacts/inputs";
 import { interactionWorkspaceRepository } from "../../../core/contacts/interactions/interaction-workspace.repository";
 import { contactInteractionRepository } from "../../../core/contacts/interactions/interactions.repository";
 import type { RepositoryContext } from "../../../core/repository-context";
+import { parseInput } from "../../../core/validation";
 import { companyInteractionScope } from "./company-scope";
 import { createInteraction } from "./create-interaction";
 import { contextInteractionActions } from "./interaction-actions";

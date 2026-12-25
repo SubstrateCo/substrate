@@ -2,7 +2,8 @@ import { companyFields } from "@substrate/contracts/contacts/input";
 
 import { defineObject, fieldCodec, objectProjection, scalarFieldBinding } from "../objects";
 import { fieldActive } from "../objects/availability";
-import { contactProfileInput, parseInput } from "./inputs";
+import { parseInput } from "../validation";
+import { contactProfileInput } from "./inputs";
 import { companyHeader, contactHeader } from "./record";
 import { workspaceContacts } from "./workspace";
 import { sql, type AnyColumn } from "drizzle-orm";

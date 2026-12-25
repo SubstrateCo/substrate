@@ -331,7 +331,7 @@ export class RepositoryContext {
     return access;
   }
 
-  async requireOpenRecord<Action extends keyof typeof openRecordLevels>(
+  requireOpenRecord<Action extends keyof typeof openRecordLevels>(
     entityId: string,
     action: Action,
     options: AccessOptions & { archivedMessage?: string } = {},
@@ -348,7 +348,7 @@ export class RepositoryContext {
     return access!;
   }
 
-  async requireAccessAll<Minimum extends PermissionLevel>(
+  requireAccessAll<Minimum extends PermissionLevel>(
     entityIds: string[],
     minimum: Minimum,
     options: AccessOptions = {},
@@ -365,7 +365,7 @@ export class RepositoryContext {
     return access!;
   }
 
-  async requireStructuralAccessAll<Minimum extends PermissionLevel>(
+  requireStructuralAccessAll<Minimum extends PermissionLevel>(
     entityIds: string[],
     minimum: Minimum,
     options: AccessOptions = {},

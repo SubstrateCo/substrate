@@ -1,7 +1,7 @@
 import { recordHint } from "@substrate/contracts/realtime";
 
 import { contactDetailRows } from "../../core/contacts/details/profile";
-import { contactProfileInput, parseInput, type ContactInput } from "../../core/contacts/inputs";
+import { contactProfileInput, type ContactInput } from "../../core/contacts/inputs";
 import { companyProjections, contactObject, contactProjections } from "../../core/contacts/objects";
 import {
   companyHeader,
@@ -22,12 +22,14 @@ import {
   type RepositoryContext,
 } from "../../core/repository-context";
 import { containsText } from "../../core/search/matching";
+import { parseInput } from "../../core/validation";
 import { AccessDeniedError } from "../../errors";
 import { recordActivity } from "../activity/activity";
 import { affiliationRepository } from "./affiliations";
 import type { RecordListOptions } from "./companies";
 import { mutateContactDetail } from "./contact-detail-actions";
 import { and, asc, eq, gt, sql } from "drizzle-orm";
+import type { SelectedFieldsFlat } from "drizzle-orm/pg-core";
 
 export function contactApplicationRepository(context: RepositoryContext) {
   const { db, scope } = context;
@@ -78,11 +80,23 @@ export function contactApplicationRepository(context: RepositoryContext) {
       return row;
     });
   }
-  const native = contactRepository(context);
-  // SAFETY: Filtering removes exactly the two native writers; all other keys and values stay intact.
-  const repository = Object.fromEntries(
-    Object.entries(native).filter(([key]) => key !== "update" && key !== "updateChanged"),
-  ) as Omit<typeof native, "update" | "updateChanged">;
+  async function listPage<Selection extends SelectedFieldsFlat>(
+    contact: Selection,
+    options: RecordListOptions = {},
+  ) {
+    return db
+      .select({ contact, archivedAt: contactHeader.archivedAt })
+      .from(contacts)
+      .innerJoin(contactHeader, contactHeaderOn(contacts))
+      .where(listWhere(options))
+      .orderBy(asc(contacts.entityId))
+      .limit(pageSize(options.limit));
+  }
+  const {
+    update: _update,
+    updateChanged: _updateChanged,
+    ...repository
+  } = contactRepository(context);
   return {
     ...repository,
     update: updateContact,
@@ -103,26 +117,9 @@ export function contactApplicationRepository(context: RepositoryContext) {
       }),
     updateContact,
     /** Every field of each contact, for export and agent tools. */
-    listContacts: async (options: RecordListOptions = {}) =>
-      db
-        .select({ contact: projection.full, archivedAt: contactHeader.archivedAt })
-        .from(contacts)
-        .innerJoin(contactHeader, contactHeaderOn(contacts))
-        .where(listWhere(options))
-        .orderBy(asc(contacts.entityId))
-        .limit(pageSize(options.limit)),
+    listContacts: (options?: RecordListOptions) => listPage(projection.full, options),
     /** The fields the contact lists show: name, name parts and notes. */
-    contactListPage: async (options: RecordListOptions = {}) =>
-      db
-        .select({
-          contact: projection.picker,
-          archivedAt: contactHeader.archivedAt,
-        })
-        .from(contacts)
-        .innerJoin(contactHeader, contactHeaderOn(contacts))
-        .where(listWhere(options))
-        .orderBy(asc(contacts.entityId))
-        .limit(pageSize(options.limit)),
+    contactListPage: (options?: RecordListOptions) => listPage(projection.picker, options),
     async getContact(id: string) {
       const [row] = await db
         .select({
@@ -164,11 +161,13 @@ export function contactApplicationRepository(context: RepositoryContext) {
             ),
           ),
       ]);
-      const detail = { profile: row.profile, identifiers, addresses, urls };
       return {
-        ...detail,
+        profile: row.profile,
+        identifiers,
+        addresses,
+        urls,
         affiliations,
-        archivedAt: row.archivedAt ?? null,
+        archivedAt: row.archivedAt,
         level: row.level,
       };
     },

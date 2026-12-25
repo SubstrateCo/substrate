@@ -4,7 +4,6 @@ import {
 } from "@substrate/contracts/context/interactions";
 
 import { requireInteraction } from "../../../core/contacts/access";
-import { parseInput } from "../../../core/contacts/inputs";
 import { contactInteractionRepository } from "../../../core/contacts/interactions/interactions.repository";
 import {
   participantIds,
@@ -14,6 +13,8 @@ import {
 import { prepareObjectPatch } from "../../../core/objects";
 import { objectChanges } from "../../../core/objects/events";
 import type { RepositoryContext } from "../../../core/repository-context";
+import { parseInput } from "../../../core/validation";
+import { sameStringSet } from "../../../core/values";
 import { ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
 import { applicationEvents } from "../../events";
@@ -31,8 +32,6 @@ const interactionUpdate = z.object({
 });
 type ChangedField = "summary" | "kind" | "occurredAt" | "endedAt";
 const fields: ChangedField[] = ["summary", "kind", "occurredAt", "endedAt"];
-const sameSet = (left: string[], right: string[]) =>
-  left.length === right.length && left.every((id) => right.includes(id));
 
 function updateInteractionRecord(
   context: RepositoryContext,
@@ -59,7 +58,7 @@ function updateInteractionRecord(
       plan.changes.some((change) => change.fieldId === field),
     );
     const before = await participantIds(ctx, entityId);
-    const moved = value.participants && !sameSet(value.participants, before);
+    const moved = value.participants && !sameStringSet(value.participants, before);
     if (!changed.length && !moved) return previous;
     if (previous.origin !== "manual" && (moved || changed.some((field) => field !== "summary")))
       throw new ValidationError(

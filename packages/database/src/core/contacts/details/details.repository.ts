@@ -7,10 +7,10 @@ import {
   pageSize,
   type AuthorizedAccess,
 } from "../../repository-context";
+import { parseInput } from "../../validation";
 import {
   addressInput,
   normalizedIdentifier,
-  parseInput,
   urlInput,
   type AddressInput,
   type IdentifierInput,

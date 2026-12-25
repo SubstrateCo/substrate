@@ -94,7 +94,6 @@ function destructiveCatalog(before: VariantCatalog, after: VariantCatalog) {
 export async function readAgentObjectConfiguration(ctx: RepositoryContext, scope: VariantScope) {
   const actor = await ctx.requireActiveActor();
   if (actor.type !== "agent") throw new AccessDeniedError();
-  // Validate the scope before entering the project-specific reader.
   await authorizeVariantScope(ctx, scope);
   return readProjectTaskConfiguration(ctx, scope.scopeId);
 }

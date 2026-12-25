@@ -440,7 +440,7 @@ export function projectRepository(context: RepositoryContext) {
     archive: (entityId: string) => setArchived(entityId, true),
     restore: (entityId: string) => setArchived(entityId, false),
     /** Deletes an archived project. Archive it first. */
-    async delete(entityId: string) {
+    delete(entityId: string) {
       return context.transaction(async (ctx) => {
         await ctx.authorize(entityId, "delete", { type: "project" });
         await deleteArchivedProject(ctx, entityId);
@@ -677,10 +677,10 @@ export function projectRepository(context: RepositoryContext) {
     async taskDestinations() {
       return taskDestinations(context);
     },
-    async list(archived: RecordArchiveState = "active") {
+    list(archived: RecordArchiveState = "active") {
       return queryProjects(context, {}, archived);
     },
-    async update(
+    update(
       entityId: string,
       input: { name?: string; description?: string; taskLabelChanges?: TaskLabelChanges },
     ) {

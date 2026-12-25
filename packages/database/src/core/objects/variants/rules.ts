@@ -45,8 +45,7 @@ export function validateVariantCatalog(
     const states = new Map(lifecycle.states.map((state) => [state.id, state]));
     if (states.size !== lifecycle.states.length) throw new ValidationError("Duplicate state ID.");
     const initialState = states.get(lifecycle.initialStateId);
-    if (!initialState)
-      throw new ValidationError("The initial state must belong to its lifecycle.");
+    if (!initialState) throw new ValidationError("The initial state must belong to its lifecycle.");
     if (initialState.retired) throw new ValidationError("The initial state cannot be retired.");
     for (const state of lifecycle.states) {
       if (!categories.includes(state.category))
@@ -54,7 +53,10 @@ export function validateVariantCatalog(
       requiredFields(state.requiredFieldIds);
     }
     const transitions = lifecycle.transitions ?? [];
-    unique(transitions.map((transition) => `${transition.from}:${transition.to}`), "transition");
+    unique(
+      transitions.map((transition) => `${transition.from}:${transition.to}`),
+      "transition",
+    );
     for (const transition of transitions) {
       const from = states.get(transition.from);
       if (!from || !states.has(transition.to))
@@ -211,7 +213,7 @@ export function planVariant(input: {
     const supplied = Object.hasOwn(values, id) ? values[id] : undefined;
     const value = supplied === undefined && Object.hasOwn(defaults, id) ? defaults[id] : supplied;
     const emptyCollection = Array.isArray(value) && !value.length;
-    // eslint-disable-next-line deslop/no-runtime-typeof -- Field codecs already validate values; only text has whitespace emptiness.
+    // oxlint-disable-next-line deslop/no-runtime-typeof -- Field codecs already validate values; only text has whitespace emptiness.
     const emptyText = typeof value === "string" && value.trim() === "";
     const missing = value === undefined || value === null;
     if (missing || emptyText || emptyCollection)

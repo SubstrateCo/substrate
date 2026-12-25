@@ -11,13 +11,26 @@ import { and, eq } from "drizzle-orm";
 
 type Override = Extract<FlagChange, { action: "override" }>;
 
+async function applyOverride(
+  enabled: boolean | null,
+  ops: {
+    read: () => Promise<{ enabled: boolean }[]>;
+    remove: () => Promise<void>;
+    upsert: (update: { enabled: boolean; updatedAt: Date }) => Promise<void>;
+  },
+) {
+  const [previous] = await ops.read();
+  if (enabled === null) await ops.remove();
+  else await ops.upsert({ enabled, updatedAt: new Date() });
+  return previous;
+}
+
 async function writeOverride(
   db: DatabaseExecutor,
   flagKey: string,
   { organizationId, userId, enabled }: Override,
 ) {
-  const update = { enabled: enabled ?? false, updatedAt: new Date() };
-  let previous;
+  let previous: { enabled: boolean } | undefined;
   let audience:
     | ReturnType<typeof realtimeKeys.organization | typeof realtimeKeys.actor>
     | undefined;
@@ -28,13 +41,18 @@ async function writeOverride(
       eq(t.userId, userId),
       eq(t.flagKey, flagKey),
     );
-    [previous] = await db.select({ enabled: t.enabled }).from(t).where(where);
-    if (enabled === null) await db.delete(t).where(where);
-    else
-      await db
-        .insert(t)
-        .values({ organizationId, userId, flagKey, enabled })
-        .onConflictDoUpdate({ target: [t.organizationId, t.userId, t.flagKey], set: update });
+    previous = await applyOverride(enabled, {
+      read: () => db.select({ enabled: t.enabled }).from(t).where(where),
+      remove: async () => {
+        await db.delete(t).where(where);
+      },
+      upsert: async (set) => {
+        await db
+          .insert(t)
+          .values({ organizationId, userId, flagKey, enabled: set.enabled })
+          .onConflictDoUpdate({ target: [t.organizationId, t.userId, t.flagKey], set });
+      },
+    });
     const [actor] = await db
       .select({ id: actors.entityId })
       .from(actors)
@@ -43,13 +61,18 @@ async function writeOverride(
   } else {
     const t = organizationFlags;
     const where = and(eq(t.organizationId, organizationId), eq(t.flagKey, flagKey));
-    [previous] = await db.select({ enabled: t.enabled }).from(t).where(where);
-    if (enabled === null) await db.delete(t).where(where);
-    else
-      await db
-        .insert(t)
-        .values({ organizationId, flagKey, enabled })
-        .onConflictDoUpdate({ target: [t.organizationId, t.flagKey], set: update });
+    previous = await applyOverride(enabled, {
+      read: () => db.select({ enabled: t.enabled }).from(t).where(where),
+      remove: async () => {
+        await db.delete(t).where(where);
+      },
+      upsert: async (set) => {
+        await db
+          .insert(t)
+          .values({ organizationId, flagKey, enabled: set.enabled })
+          .onConflictDoUpdate({ target: [t.organizationId, t.flagKey], set });
+      },
+    });
     audience = realtimeKeys.organization(organizationId);
   }
   if (!previous && enabled === null) throw new ConflictError("This override no longer exists.");
