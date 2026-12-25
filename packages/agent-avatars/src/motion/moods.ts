@@ -1,4 +1,5 @@
 import type { AmbientLevel, Mood } from "../config/presets.ts";
+import { bump } from "./math.ts";
 import type { Noise } from "./noise.ts";
 import type { MoodPose } from "./pose.ts";
 
@@ -7,7 +8,6 @@ const TAU = Math.PI * 2;
 const deadzone = (value: number, zone: number) => (Math.abs(value) < zone ? 0 : value);
 const sway = (t: number, period: number, sharpness = 3) =>
   Math.tanh(sharpness * Math.sin((t * TAU) / period));
-const bump = (p: number, center: number, width: number) => Math.exp(-(((p - center) / width) ** 2));
 
 type MoodTarget = (t: number, noise: Noise, ambient?: AmbientLevel) => Partial<MoodPose>;
 

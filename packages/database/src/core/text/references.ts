@@ -6,9 +6,9 @@ import {
 } from "@substrate/contracts/messaging/references";
 
 import { ValidationError } from "../../errors";
+import { isUuid } from "../ids";
 
 export type Reference = { kind: ReferenceKind; id: string };
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function invalidReference(text: string) {
   const found = /@\[[^\]\s]{0,60}\]?/.exec(text)?.[0] ?? "@[";
@@ -21,7 +21,7 @@ export function messageReferences(body: string): Reference[] {
   const result = new Map<string, Reference>();
   for (const match of body.matchAll(referenceTokenPattern)) {
     const kind = referenceKindOf(match[1]!);
-    if (!kind || !uuidPattern.test(match[2]!)) throw invalidReference(match[0]);
+    if (!kind || !isUuid(match[2]!)) throw invalidReference(match[0]);
     const id = match[2]!.toLowerCase();
     result.set(`${kind}:${id}`, { kind, id });
   }

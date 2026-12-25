@@ -1,5 +1,6 @@
 import type { AmbientLevel } from "../../config/presets.ts";
 import { PROFILE_SAMPLES } from "../../geometry/bodies.ts";
+import { clamp, shortAngle, smoothstep } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter, OutlineState } from "./character.ts";
 import { profile } from "./profile.ts";
@@ -7,11 +8,6 @@ import { profile } from "./profile.ts";
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
 
-const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
 const lively = (ambient: AmbientLevel) => ambient === "lively";
 
 /** Seconds for the billow to pass once along the top. */
@@ -28,7 +24,7 @@ const BUMPS = [
   { at: 358, half: 46, lag: 2.4 },
 ] as const;
 
-const away = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+const away = (a: number, b: number) => Math.abs(shortAngle(a - b));
 /** 0 on the flat base, 1 on the bumps and the sides. */
 const aloft = (angle: number) => 1 - smoothstep(0.35, 0.7, Math.sin(angle));
 const WEIGHTS = BUMPS.map(({ at, half }) =>

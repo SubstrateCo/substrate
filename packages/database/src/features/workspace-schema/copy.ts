@@ -8,6 +8,7 @@ import {
   copyCells,
   copyFields,
   findCellMismatch,
+  requireCopySnapshot,
 } from "./copy-cells";
 import { checkCopyColumns } from "./copy-columns";
 import { provisionWorkspaceTables } from "./provision";
@@ -25,13 +26,7 @@ type Key = keyof typeof native;
 export function copyWorkspaceTables(db: DatabaseExecutor, organizationId: string) {
   return db.transaction(
     async (tx) => {
-      // Nested transactions use the caller's snapshot, regardless of the options below.
-      const [snapshot] = await tx.execute(sql`SHOW transaction_isolation`);
-      if (
-        snapshot?.transaction_isolation !== "repeatable read" &&
-        snapshot?.transaction_isolation !== "serializable"
-      )
-        throw new Error("Workspace copy requires a repeatable read or serializable transaction.");
+      await requireCopySnapshot(tx, "Workspace");
       // A bound workspace with no public rows is verification-only, even after its last deletion.
       const [prior] = await tx.execute<{ bound: boolean }>(sql`
         SELECT EXISTS (SELECT FROM public.workspace_schemas WHERE organization_id = ${organizationId}) AS bound
@@ -53,7 +48,7 @@ export function copyWorkspaceTables(db: DatabaseExecutor, organizationId: string
       if (!state.source) return { projects, tasks };
 
       // Both copies passed in this snapshot. Keep the anchors that own reference rows.
-      for (const key of ["task", "project"] as const) {
+      async function clearSource(key: Key, expected: number) {
         const table = sql.identifier(`${key}s`);
         await clearCopiedCells(tx, organizationId, key);
         const deleted = await tx.execute(sql`
@@ -61,9 +56,10 @@ export function copyWorkspaceTables(db: DatabaseExecutor, organizationId: string
         WHERE original.organization_id = ${organizationId}
           AND original.organization_id = local.organization_id AND original.entity_id = local.entity_id
       `);
-        if (deleted.count !== (key === "task" ? tasks : projects))
-          throw new Error(`Workspace ${key} cleanup count mismatch.`);
+        if (deleted.count !== expected) throw new Error(`Workspace ${key} cleanup count mismatch.`);
       }
+      await clearSource("task", tasks);
+      await clearSource("project", projects);
       return { projects, tasks };
     },
     { isolationLevel: "repeatable read" },

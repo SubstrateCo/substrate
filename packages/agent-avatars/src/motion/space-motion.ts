@@ -1,4 +1,5 @@
 import type { AmbientLevel } from "../config/presets.ts";
+import { clamp01, smootherstep } from "./math.ts";
 
 interface Point {
   x: number;
@@ -8,8 +9,6 @@ interface Point {
 
 const ORIGIN: Point = { x: 0, hop: 0, z: 0 };
 const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
-const progress = (value: number) => Math.max(0, Math.min(1, value));
-const ease = (p: number) => p * p * p * (10 - 15 * p + 6 * p * p);
 
 export class SpaceMotion {
   private from: Point = { ...ORIGIN };
@@ -67,7 +66,7 @@ export class SpaceMotion {
       if (mode !== "off") this.plan(now);
     }
     if (mode === "off") {
-      const blend = ease(progress((now - this.start) / 1200));
+      const blend = smootherstep((now - this.start) / 1200);
       const t = now / 1000;
       this.last = {
         x: this.from.x * (1 - blend) + Math.sin(t * 0.17 + this.phase) * 0.45 * blend,
@@ -82,14 +81,13 @@ export class SpaceMotion {
       this.plan(this.restEnd);
     }
     const duration = this.end - this.start;
-    const p = progress((now - this.start) / duration);
-    const blend = ease(p);
+    const blend = smootherstep((now - this.start) / duration);
     this.last = {
       x: this.from.x + (this.to.x - this.from.x) * blend,
       hop: this.from.hop + (this.to.hop - this.from.hop) * blend,
       z: this.from.z + (this.to.z - this.from.z) * blend,
     };
-    const ahead = progress((now + 120 - this.start) / duration);
+    const ahead = clamp01((now + 120 - this.start) / duration);
     const speed = (30 * ahead * ahead * (1 - ahead) ** 2) / (duration / 1000);
     const vx = (this.to.x - this.from.x) * speed;
     const vy = (this.to.hop - this.from.hop) * speed;

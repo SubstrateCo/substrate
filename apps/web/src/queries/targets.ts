@@ -597,11 +597,26 @@ export function firstLoadsInFlight(client: QueryClient): ReadonlyMap<Query, Prom
   return loads;
 }
 
-const actions = ["stale", "refetch", "reset", "remove"] as const;
-type TargetAction = (typeof actions)[number];
+const actionRank = { stale: 0, refetch: 1, reset: 2, remove: 3 } as const;
+export type TargetAction = keyof typeof actionRank;
 
-function targetAction(target: QueryTarget): TargetAction {
-  return target.mode ?? (target.refetchType === "none" ? "stale" : "refetch");
+export function compileTargets<T extends QueryTarget>(
+  targets: T[],
+  filterFor: (target: T) => ReturnType<typeof queryTargetFilter> = queryTargetFilter,
+) {
+  return targets
+    .map((target) => {
+      const action: TargetAction =
+        target.mode ?? (target.refetchType === "none" ? "stale" : "refetch");
+      const filter = filterFor(target);
+      const hash = target.exact ? hashKey(target.queryKey) : undefined;
+      const matches = (query: Query) =>
+        hash !== undefined && !query.options.queryKeyHashFn
+          ? query.queryHash === hash && filter.predicate(query)
+          : matchQuery(filter, query);
+      return { action, matches };
+    })
+    .sort((a, b) => actionRank[b.action] - actionRank[a.action]);
 }
 
 /**
@@ -622,13 +637,7 @@ export function invalidateTargets(
   settledLoads?: ReadonlyMap<Query, Promise<unknown>>,
 ): Promise<void> {
   if (!targets.length) return Promise.resolve();
-  const filters = targets
-    .map((target) => ({
-      action: targetAction(target),
-      filter: queryTargetFilter(target),
-      hash: target.exact ? hashKey(target.queryKey) : undefined,
-    }))
-    .sort((a, b) => actions.indexOf(b.action) - actions.indexOf(a.action));
+  const filters = compileTargets(targets);
   const matched = {
     remove: new Set<Query>(),
     reset: new Set<Query>(),
@@ -636,11 +645,7 @@ export function invalidateTargets(
     stale: new Set<Query>(),
   };
   for (const query of client.getQueryCache().getAll()) {
-    const match = filters.find(({ filter, hash }) =>
-      hash !== undefined && !query.options.queryKeyHashFn
-        ? query.queryHash === hash && filter.predicate(query)
-        : matchQuery(filter, query),
-    );
+    const match = filters.find((entry) => entry.matches(query));
     if (match) matched[match.action].add(query);
   }
   if (matched.remove.size)

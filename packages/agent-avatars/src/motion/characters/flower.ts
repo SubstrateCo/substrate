@@ -1,5 +1,6 @@
 import { bodyGeometry, PROFILE_SAMPLES, profileAngle } from "../../geometry/bodies.ts";
 import { MOTIONS, type Motion, type MotionSpec } from "../gestures/gestures.ts";
+import { bump, clamp } from "../math.ts";
 import type { MoodPose } from "../pose.ts";
 import type { BodyCharacter, MoodAdjust, OutlineState } from "./character.ts";
 import { radiusAt } from "./profile.ts";
@@ -18,9 +19,6 @@ const BREEZE = 0.8;
 const GUST = 0.1;
 
 const ANGLES = Array.from({ length: PROFILE_SAMPLES }, (_, i) => profileAngle(i));
-const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
-const bump = (p: number, center: number, width: number) => Math.exp(-(((p - center) / width) ** 2));
-
 /** Petal length for a flex: open to 1 + OPEN, closed to 1 - CLOSE. */
 function bloom(flex: number): number {
   const f = clamp(flex, -1, 1);

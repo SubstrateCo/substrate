@@ -1,3 +1,5 @@
+import type { TaskRecordType } from "@substrate/contracts/tasks/records";
+
 import type { Transaction } from "../../core/executor";
 import type { ExtensionColumn } from "../../core/objects/extensions/types";
 import { scalarColumn } from "../../core/objects/storage/columns";
@@ -53,7 +55,7 @@ export function copyColumnInventory(
 export async function checkCopyColumns(
   tx: Transaction,
   organizationId: string,
-  key: "project" | "task",
+  key: TaskRecordType,
   fields: readonly ExtensionColumn[],
   initialize: boolean,
 ) {

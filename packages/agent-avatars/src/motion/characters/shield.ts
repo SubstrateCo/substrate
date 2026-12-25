@@ -1,18 +1,13 @@
+import { bump, easeInOutCubic, shortAngle, smoothstep } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
 import { profile } from "./profile.ts";
 
 const TAU = Math.PI * 2;
 
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = clamp01((x - a) / (b - a));
-  return t * t * (3 - 2 * t);
-};
-const easeInOutCubic = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
 /** A bell over the angular distance between two angles. */
 const near = (angle: number, center: number, width: number) =>
-  Math.exp(-((Math.atan2(Math.sin(angle - center), Math.cos(angle - center)) / width) ** 2));
+  bump(shortAngle(angle - center), 0, width);
 
 /**
  * How far a full brace moves each sample: the lower flanks widen into a stance and the point

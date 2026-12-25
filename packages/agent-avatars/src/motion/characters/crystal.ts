@@ -1,13 +1,9 @@
 import { PROFILE_SAMPLES, profileAngle } from "../../geometry/bodies.ts";
 import type { MotionSpec } from "../gestures/gestures.ts";
+import { bump, clamp01, easeInOutCubic, easeInOutSine } from "../math.ts";
 import type { BodyCharacter } from "./character.ts";
 
 const TAU = Math.PI * 2;
-
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const easeInOutSine = (x: number) => -(Math.cos(Math.PI * x) - 1) / 2;
-const easeInOutCubic = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
-const bump = (p: number, center: number, width: number) => Math.exp(-(((p - center) / width) ** 2));
 
 /** The top shoulder of the gem in `bodies.ts`, where the two upper facets meet the sides. */
 const SHOULDER_X = 0.65;

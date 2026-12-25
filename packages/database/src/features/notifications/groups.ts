@@ -5,6 +5,7 @@ import {
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { effectsFor } from "../../core/effects";
+import { isUuid } from "../../core/ids";
 import { disabledEntityTypesQuery } from "../../core/permissions/app-visibility";
 import {
   viewerAccessQuery,
@@ -45,17 +46,15 @@ function directNotification(kindColumn: SQLWrapper = notifications.kind) {
           AND (own_p.notifications_muted_until IS NULL OR own_p.notifications_muted_until <= now())))))`;
 }
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 function groupKeyCondition(groupKey?: string) {
   if (!groupKey) return undefined;
   if (groupKey.startsWith("entity:")) {
     const id = groupKey.slice("entity:".length);
-    return uuidPattern.test(id) ? sql`${notifications.entityId} = ${id}::uuid` : sql`false`;
+    return isUuid(id) ? sql`${notifications.entityId} = ${id}::uuid` : sql`false`;
   }
   if (groupKey.startsWith("thread:")) {
     const id = groupKey.slice("thread:".length);
-    return uuidPattern.test(id)
+    return isUuid(id)
       ? sql`${notifications.entityId} IS NULL AND ${notifications.kind} <> 'reaction'
           AND (${messagingMessages.id} = ${id}::uuid OR ${messagingMessages.threadId} = ${id}::uuid)`
       : sql`false`;
@@ -63,7 +62,7 @@ function groupKeyCondition(groupKey?: string) {
   if (groupKey.startsWith("reaction:")) {
     const id = groupKey.slice("reaction:".length, "reaction:".length + 36);
     const emoji = groupKey.slice("reaction:".length + 37);
-    return uuidPattern.test(id)
+    return isUuid(id)
       ? sql`${notifications.kind} = 'reaction' AND ${notifications.messageId} = ${id}::uuid
           AND ${notifications.reactionEmoji} = ${emoji}`
       : sql`false`;

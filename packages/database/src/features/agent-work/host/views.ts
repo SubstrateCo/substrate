@@ -9,10 +9,10 @@ import { agentWorkItems } from "../queue/work-items.schema";
 import { agentRequests } from "../requests/requests.schema";
 import { subscriptionEventBodies } from "../subscriptions/events/delivery";
 import { agentTurns } from "../turns/turns.schema";
+import { iso } from "../views";
 import type { TurnRow } from "./held-turn";
 import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
 
-const iso = (value: Date | null) => value?.toISOString() ?? null;
 const place = (conversationId: string | null, threadId: string | null) =>
   conversationId ? { conversationId, threadId } : null;
 

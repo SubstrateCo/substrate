@@ -15,6 +15,7 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../../erro
 import { createMessagingService } from "../../messaging/service";
 import { requirePlace } from "../place";
 import type { AgentOwner } from "../queue/sessions";
+import { iso } from "../views";
 import { limitedNextFire } from "./limits";
 import { agentRoutines } from "./routines.schema";
 import { nextOccurrence, validCron } from "./schedule";
@@ -31,8 +32,6 @@ const revisedFields = [
   "destinationConversationId",
   "destinationThreadId",
 ] as const;
-
-const iso = (value: Date | null) => value?.toISOString() ?? null;
 
 export function routineView(row: RoutineRow): AgentRoutineView {
   return {

@@ -24,17 +24,11 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
     return serviceResult(() => scope.repositories.projects.taskDestinations());
   }
   function listProjects(scope: WorkspaceScope, input: z.output<typeof projectList>) {
-    return serviceResult(async () => {
-      const { repositories } = scope;
-      return repositories.projects.list(input.archived);
-    });
+    return serviceResult(() => scope.repositories.projects.list(input.archived));
   }
 
   function getProject(scope: WorkspaceScope, input: z.output<typeof projectRequest>) {
-    return serviceResult(async () => {
-      const { repositories } = scope;
-      return repositories.projects.getDetail(input.projectEntityId);
-    });
+    return serviceResult(() => scope.repositories.projects.getDetail(input.projectEntityId));
   }
 
   function getTaskConfiguration(scope: WorkspaceScope, projectEntityId: string) {
@@ -81,10 +75,7 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
   }
 
   function getTaskLocation(scope: WorkspaceScope, input: z.output<typeof taskLocationRequest>) {
-    return serviceResult(async () => {
-      const { repositories } = scope;
-      return repositories.tasks.getLocation(input.taskEntityId);
-    });
+    return serviceResult(() => scope.repositories.tasks.getLocation(input.taskEntityId));
   }
 
   function getTaskInspector(

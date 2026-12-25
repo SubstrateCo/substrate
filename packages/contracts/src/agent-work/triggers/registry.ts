@@ -20,6 +20,39 @@ export interface TriggerDefinition {
   envelope: "message" | "decision" | "routine" | "record" | "wake" | "system";
 }
 
+const ownerDecision: TriggerDefinition = {
+  origin: "server",
+  principal: "owner",
+  lane: "owner",
+  turnMode: "interactive",
+  steerable: true,
+  canStartTurn: true,
+  recheck: "none",
+  envelope: "decision",
+};
+
+const hostMaintenance: TriggerDefinition = {
+  origin: "host",
+  principal: "system",
+  lane: "system",
+  turnMode: "unattended",
+  steerable: false,
+  canStartTurn: true,
+  recheck: "none",
+  envelope: "system",
+};
+
+const subscriptionWork: TriggerDefinition = {
+  origin: "server",
+  principal: "system",
+  lane: "background",
+  turnMode: "unattended",
+  steerable: false,
+  canStartTurn: true,
+  recheck: "none",
+  envelope: "system",
+};
+
 export const triggerRegistry: Record<InboxSource, TriggerDefinition> = {
   agent_message: {
     origin: "server",
@@ -51,26 +84,8 @@ export const triggerRegistry: Record<InboxSource, TriggerDefinition> = {
     recheck: "owner_source",
     envelope: "message",
   },
-  answer: {
-    origin: "server",
-    principal: "owner",
-    lane: "owner",
-    turnMode: "interactive",
-    steerable: true,
-    canStartTurn: true,
-    recheck: "none",
-    envelope: "decision",
-  },
-  approval_result: {
-    origin: "server",
-    principal: "owner",
-    lane: "owner",
-    turnMode: "interactive",
-    steerable: true,
-    canStartTurn: true,
-    recheck: "none",
-    envelope: "decision",
-  },
+  answer: { ...ownerDecision },
+  approval_result: { ...ownerDecision },
   routine: {
     origin: "server",
     principal: "system",
@@ -81,26 +96,8 @@ export const triggerRegistry: Record<InboxSource, TriggerDefinition> = {
     recheck: "none",
     envelope: "routine",
   },
-  recovery: {
-    origin: "host",
-    principal: "system",
-    lane: "system",
-    turnMode: "unattended",
-    steerable: false,
-    canStartTurn: true,
-    recheck: "none",
-    envelope: "system",
-  },
-  epoch: {
-    origin: "host",
-    principal: "system",
-    lane: "system",
-    turnMode: "unattended",
-    steerable: false,
-    canStartTurn: true,
-    recheck: "none",
-    envelope: "system",
-  },
+  recovery: { ...hostMaintenance },
+  epoch: { ...hostMaintenance },
   thread_context: {
     origin: "server",
     principal: "system",
@@ -134,30 +131,12 @@ export const triggerRegistry: Record<InboxSource, TriggerDefinition> = {
     envelope: "wake",
   },
   /** Matched record events. It runs in the subscription's own session, at the subscription's level. */
-  subscription_event: {
-    origin: "server",
-    principal: "system",
-    lane: "background",
-    turnMode: "unattended",
-    steerable: false,
-    canStartTurn: true,
-    recheck: "none",
-    envelope: "system",
-  },
+  subscription_event: { ...subscriptionWork },
   /**
    * A setup or weekly review of the agent's subscriptions, in the owner's DM with the agent. Setup
    * is the owner's request, but the principal is per source, so both reasons run as system work.
    */
-  subscription_review: {
-    origin: "server",
-    principal: "system",
-    lane: "background",
-    turnMode: "unattended",
-    steerable: false,
-    canStartTurn: true,
-    recheck: "none",
-    envelope: "system",
-  },
+  subscription_review: { ...subscriptionWork },
 };
 
 /** Sources that always carry direct owner authority (derived from `triggerRegistry`). */

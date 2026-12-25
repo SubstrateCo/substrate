@@ -1,13 +1,13 @@
 import type { ActorType } from "@substrate/contracts/records";
 
+import { byName } from "@/lib/people/people-list";
+
 type Member = {
   type: ActorType;
   userId: string | null;
   ownerUserId?: string | null;
   name: string;
 };
-
-const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
 /**
  * People by name, each with their agents by name. Agents whose owner is not listed come last.

@@ -20,10 +20,10 @@ import { routinesAwaitingApproval } from "../routines/awaiting-approval";
 import { routineView } from "../routines/routines";
 import { agentRoutines } from "../routines/routines.schema";
 import { agentTurns } from "../turns/turns.schema";
+import { iso } from "../views";
 import { visibleAmong, workPlace } from "./status";
 import { and, desc, eq, sql } from "drizzle-orm";
 
-const iso = (value: Date | null) => value?.toISOString() ?? null;
 /** The Needs you list shows at most this many requests, turns and uncertain items. */
 const listLimit = sql.raw("100");
 

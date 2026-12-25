@@ -35,6 +35,7 @@ import { agentRequests } from "../requests/requests.schema";
 import { visibleAmong } from "../status/status";
 import { turnRequestAnchors, turnSourceMessages } from "../turns/turn-sources";
 import { agentTurns } from "../turns/turns.schema";
+import { iso } from "../views";
 import { activitySubjects, queueBlocker, sourceFacts } from "./activity-context";
 import { executionWarnings, heldReplies } from "./execution-limits";
 import {
@@ -55,7 +56,6 @@ import {
 export const activityPageSize = 30;
 const conversationTurnLimit = 50;
 
-const iso = (value: Date | null) => value?.toISOString() ?? null;
 const place = (conversationId: string | null, threadId: string | null) =>
   conversationId ? { conversationId, threadId } : null;
 

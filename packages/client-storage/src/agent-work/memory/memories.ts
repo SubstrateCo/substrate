@@ -94,6 +94,28 @@ async function remove(tx: LocalTransaction, row: MemoryRow, now: number) {
     .where(and(ofAgent(row.organizationId, row.userAgentId), eq(memories.id, row.id)));
 }
 
+async function reviewReceipt(
+  tx: LocalTransaction,
+  organizationId: string,
+  userAgentId: string,
+  turnId: string,
+) {
+  const row = await tx
+    .select({ receipt: turnRuns.memoryReview })
+    .from(turnRuns)
+    .where(
+      and(
+        eq(turnRuns.organizationId, organizationId),
+        eq(turnRuns.userAgentId, userAgentId),
+        eq(turnRuns.turnId, turnId),
+        sql`${turnRuns.memoryReview} IS NOT NULL`,
+      ),
+    )
+    .limit(1)
+    .get();
+  return row?.receipt ?? undefined;
+}
+
 export function memoryRepository(
   run: RunTransaction,
   reflectionChanged: (organizationId: string, userAgentId: string) => void = () => {},
@@ -107,24 +129,7 @@ export function memoryRepository(
     /** Invalidates a paused review's local space check on edits and expiry. */
     capacityVersion: () => capacityVersion,
     reviewCommit: (organizationId: string, userAgentId: string, turnId: string) =>
-      run(
-        async (tx) =>
-          (
-            await tx
-              .select({ receipt: turnRuns.memoryReview })
-              .from(turnRuns)
-              .where(
-                and(
-                  eq(turnRuns.organizationId, organizationId),
-                  eq(turnRuns.userAgentId, userAgentId),
-                  eq(turnRuns.turnId, turnId),
-                  sql`${turnRuns.memoryReview} IS NOT NULL`,
-                ),
-              )
-              .limit(1)
-              .get()
-          )?.receipt ?? undefined,
-      ),
+      run((tx) => reviewReceipt(tx, organizationId, userAgentId, turnId)),
     scopedRefs: (organizationId: string, userAgentIds: readonly string[], now: number) => {
       if (!userAgentIds.length) return Promise.resolve([]);
       const key = JSON.stringify([organizationId, ...userAgentIds.toSorted()]);
@@ -227,23 +232,11 @@ export function memoryRepository(
           ? createHash("sha256").update(JSON.stringify(operations)).digest("hex")
           : "";
         if (review) {
-          const previous = await tx
-            .select({ receipt: turnRuns.memoryReview })
-            .from(turnRuns)
-            .where(
-              and(
-                eq(turnRuns.organizationId, organizationId),
-                eq(turnRuns.userAgentId, userAgentId),
-                eq(turnRuns.turnId, review.turnId),
-                sql`${turnRuns.memoryReview} IS NOT NULL`,
-              ),
-            )
-            .limit(1)
-            .get();
-          if (previous?.receipt) {
-            if (previous.receipt.fingerprint !== fingerprint)
+          const previous = await reviewReceipt(tx, organizationId, userAgentId, review.turnId);
+          if (previous) {
+            if (previous.fingerprint !== fingerprint)
               throw new Error("This review already committed. Finish without further writes.");
-            return { applied: previous.receipt.applied, createdIds: previous.receipt.createdIds };
+            return { applied: previous.applied, createdIds: previous.createdIds };
           }
         }
         if (expectedEntries) {

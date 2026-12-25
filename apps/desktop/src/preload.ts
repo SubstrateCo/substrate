@@ -18,11 +18,11 @@ import {
   realtimeEventChannel,
   realtimeMethods,
   type RealtimeAPI,
-  type RealtimeUpdate,
 } from "@substrate/contracts/realtime";
 
 import { exposeMediaBridge } from "./media-preload.ts";
 import { observeRenderer } from "./performance-preload.ts";
+import { subscribe } from "./preload-events.ts";
 import { isTrustedFrame } from "./trusted-frame.ts";
 import { setupRenderer } from "@better-auth/electron/preload";
 import { contextBridge, ipcRenderer } from "electron";
@@ -36,12 +36,7 @@ if (isTrustedFrame()) {
       dictationIPC.methods,
       ipcRenderer.invoke.bind(ipcRenderer),
     ),
-    onChange: (callback) => {
-      const listener = (_event: Electron.IpcRendererEvent, status: dictationIPC.DictationStatus) =>
-        callback(status);
-      ipcRenderer.on(dictationIPC.statusChannel, listener);
-      return () => ipcRenderer.removeListener(dictationIPC.statusChannel, listener);
-    },
+    onChange: (callback) => subscribe(dictationIPC.statusChannel, callback),
   };
   contextBridge.exposeInMainWorld("substrateDictation", dictation);
   contextBridge.exposeInMainWorld(
@@ -50,23 +45,14 @@ if (isTrustedFrame()) {
   );
   const realtime: RealtimeAPI = {
     ...exposeBridge(realtimeChannel, realtimeMethods, ipcRenderer.invoke.bind(ipcRenderer)),
-    onEvent: (callback: (event: RealtimeUpdate) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, value: RealtimeUpdate) =>
-        callback(value);
-      ipcRenderer.on(realtimeEventChannel, listener);
-      return () => ipcRenderer.removeListener(realtimeEventChannel, listener);
-    },
+    onEvent: (callback) => subscribe(realtimeEventChannel, callback),
   };
   contextBridge.exposeInMainWorld("substrateRealtime", realtime);
   const windowAPI: windowIPC.DesktopWindowAPI = {
     platform: process.platform,
     production: process.argv.includes("--substrate-production"),
     ...exposeBridge(windowIPC.channel, windowIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
-    onFullscreenChange: (callback) => {
-      const listener = (_event: Electron.IpcRendererEvent, value: boolean) => callback(value);
-      ipcRenderer.on(windowIPC.fullscreenChannel, listener);
-      return () => ipcRenderer.removeListener(windowIPC.fullscreenChannel, listener);
-    },
+    onFullscreenChange: (callback) => subscribe(windowIPC.fullscreenChannel, callback),
   };
   contextBridge.exposeInMainWorld("substrateWindow", windowAPI);
   exposeMediaBridge();
@@ -94,24 +80,12 @@ if (isTrustedFrame()) {
       compatibilityIPC.methods,
       ipcRenderer.invoke.bind(ipcRenderer),
     ),
-    onChange: (callback) => {
-      const listener = (
-        _event: Electron.IpcRendererEvent,
-        value: compatibilityIPC.DesktopCompatibilityState,
-      ) => callback(value);
-      ipcRenderer.on(compatibilityIPC.statusChannel, listener);
-      return () => ipcRenderer.removeListener(compatibilityIPC.statusChannel, listener);
-    },
+    onChange: (callback) => subscribe(compatibilityIPC.statusChannel, callback),
   };
   contextBridge.exposeInMainWorld("substrateCompatibility", compatibility);
   const updates: updatesIPC.DesktopUpdatesAPI = {
     ...exposeBridge(updatesIPC.channel, updatesIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
-    onChange: (callback) => {
-      const listener = (_event: Electron.IpcRendererEvent, value: updatesIPC.DesktopUpdateStatus) =>
-        callback(value);
-      ipcRenderer.on(updatesIPC.statusChannel, listener);
-      return () => ipcRenderer.removeListener(updatesIPC.statusChannel, listener);
-    },
+    onChange: (callback) => subscribe(updatesIPC.statusChannel, callback),
     onPrepare: (callback) => {
       const listener = (_event: Electron.IpcRendererEvent, value: { id: string }) => {
         void Promise.resolve()
@@ -128,26 +102,9 @@ if (isTrustedFrame()) {
   contextBridge.exposeInMainWorld("substrateUpdates", updates);
   const api: harnessIPC.HarnessAPI = {
     ...exposeBridge(harnessIPC.channel, harnessIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
-    onStatusChange: (callback) => {
-      const listener = (_event: Electron.IpcRendererEvent, change: harnessIPC.HarnessChange) =>
-        callback(change);
-      ipcRenderer.on(harnessIPC.statusChangeChannel, listener);
-      return () => ipcRenderer.removeListener(harnessIPC.statusChangeChannel, listener);
-    },
-    onAuthChange: (callback) => {
-      const listener = (_event: Electron.IpcRendererEvent, change: harnessIPC.HarnessChange) =>
-        callback(change);
-      ipcRenderer.on(harnessIPC.authChangeChannel, listener);
-      return () => ipcRenderer.removeListener(harnessIPC.authChangeChannel, listener);
-    },
-    onSkillsChange: (callback) => {
-      const listener = (
-        _event: Electron.IpcRendererEvent,
-        change: harnessIPC.HarnessSkillsChange,
-      ) => callback(change);
-      ipcRenderer.on(harnessIPC.skillsChangeChannel, listener);
-      return () => ipcRenderer.removeListener(harnessIPC.skillsChangeChannel, listener);
-    },
+    onStatusChange: (callback) => subscribe(harnessIPC.statusChangeChannel, callback),
+    onAuthChange: (callback) => subscribe(harnessIPC.authChangeChannel, callback),
+    onSkillsChange: (callback) => subscribe(harnessIPC.skillsChangeChannel, callback),
   };
   contextBridge.exposeInMainWorld("substrateHarness", api);
   contextBridge.exposeInMainWorld("substrateAgentWork", {
@@ -156,11 +113,7 @@ if (isTrustedFrame()) {
       agentWorkIPC.methods,
       ipcRenderer.invoke.bind(ipcRenderer),
     ),
-    onChange: (callback: (change: AgentWorkChange) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, value: AgentWorkChange) =>
-        callback(value);
-      ipcRenderer.on(agentWorkChangeChannel, listener);
-      return () => ipcRenderer.removeListener(agentWorkChangeChannel, listener);
-    },
+    onChange: (callback: (change: AgentWorkChange) => void) =>
+      subscribe(agentWorkChangeChannel, callback),
   });
 }

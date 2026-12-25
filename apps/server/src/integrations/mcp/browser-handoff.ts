@@ -1,13 +1,11 @@
 import type { AuthSession } from "../../shared/scope/types";
+import { digest, nonce } from "../../shared/security/oauth";
 import type { AuthContext } from "better-auth";
-import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 
 type Identity = { organizationId: string; userId: string; connectionId: string; sessionId: string };
 type Callback = { state: string; code?: string; error?: string; issuer?: string };
 type Auth = { $context: Promise<Pick<AuthContext, "internalAdapter">> };
-const digest = (value: string) => createHash("sha256").update(value).digest("base64url");
-const nonce = () => randomBytes(32).toString("base64url");
 const token = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const stored = z.object({
   organizationId: z.string().min(1),

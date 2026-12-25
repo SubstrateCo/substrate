@@ -3,11 +3,11 @@ import {
   type ExternalEventSubscriptions,
   type WakeChannelEndedReason,
 } from "@substrate/contracts/external-assistants";
-import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { userAgents } from "../../../core/actors/user-agents.schema";
-import { commit, effectsFor } from "../../../core/effects";
+import { commit } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
+import { hintAgentOwner } from "../../realtime/routing";
 import { externalWakeChannels } from "./wake.schema";
 import { and, count, eq, gt, isNotNull, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import { QueryBuilder, type PgColumn } from "drizzle-orm/pg-core";
@@ -107,9 +107,6 @@ export async function eventSubscriptionSlot(
   return (row?.held ?? 0) >= eventSubscriptionLimits.perAssistant ? "full" : "new";
 }
 
-const changed = (tx: DatabaseExecutor, userId: string) =>
-  effectsFor(tx).hint({ audience: realtimeKeys.user(userId), domain: "agents" });
-
 /**
  * Creates or renews the subscription for `url`, after the caller verified the callback. A renewal
  * keeps the row, so the server-derived ID stays; it replaces the secret and moves the expiry. The
@@ -156,7 +153,7 @@ export function subscribeEvents(
         .insert(channel)
         .values({ assistantId: input.assistantId, kind: "mcp_event", url: input.url, ...values });
     }
-    changed(tx, input.userId);
+    hintAgentOwner(tx, input.userId);
     return { refused: undefined };
   });
 }
@@ -171,7 +168,7 @@ export function unsubscribeEvents(
       .delete(channel)
       .where(and(eventsOf(input.assistantId), eq(channel.url, input.url)))
       .returning({ id: channel.id });
-    if (removed.length) changed(tx, input.userId);
+    if (removed.length) hintAgentOwner(tx, input.userId);
     return null;
   });
 }

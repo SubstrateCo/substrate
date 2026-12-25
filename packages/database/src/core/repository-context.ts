@@ -22,6 +22,7 @@ import { accessContainerOn } from "./entities/header";
 import { rootEntityValues } from "./entities/identity";
 import { entities } from "./entities/schema";
 import type { DatabaseExecutor } from "./executor";
+import { isUuid } from "./ids";
 import { entityAppsEnabled } from "./permissions/app-visibility";
 import { entityGrants } from "./permissions/schema";
 import {
@@ -594,11 +595,9 @@ export class RepositoryContext {
   }
 }
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export function entityCursor(afterEntityId?: string) {
   if (afterEntityId === undefined) return undefined;
-  if (!uuidPattern.test(afterEntityId)) throw new ValidationError("Invalid cursor.");
+  if (!isUuid(afterEntityId)) throw new ValidationError("Invalid cursor.");
   return afterEntityId;
 }
 

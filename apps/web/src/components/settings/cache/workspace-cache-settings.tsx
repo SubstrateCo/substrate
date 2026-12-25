@@ -1,6 +1,6 @@
-import { onlineManager, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -15,7 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { formatStorageAmount, formatStorageBytes } from "@/lib/files/format-size";
 import { queryKeys } from "@/queries/keys";
-import { useRealtimeLive } from "@/queries/realtime/health";
+import { useOnline, useRealtimeLive } from "@/queries/realtime/health";
 import {
   clearDownloadedMedia,
   recoverDeviceCache,
@@ -32,8 +32,6 @@ const scopeLabels: Record<CacheScope, string> = {
   projects: "projects cache",
   all: "all workspace cache",
 };
-const subscribeOnline = (callback: () => void) => onlineManager.subscribe(callback);
-const getOnline = () => onlineManager.isOnline();
 
 export function WorkspaceCacheSettings({ organizationId }: { organizationId: string | null }) {
   return (
@@ -57,7 +55,7 @@ export function WorkspaceCacheSettings({ organizationId }: { organizationId: str
 
 function WorkspaceCacheControls({ organizationId }: { organizationId: string }) {
   const client = useQueryClient();
-  const online = useSyncExternalStore(subscribeOnline, getOnline, () => true);
+  const online = useOnline();
   const live = useRealtimeLive(organizationId);
   const [scope, setScope] = useState<CacheScope | null>(null);
   const [refreshState, setRefreshState] = useState<"idle" | "pending" | "error">("idle");

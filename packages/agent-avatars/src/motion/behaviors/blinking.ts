@@ -1,8 +1,9 @@
+import { clamp01, smoothstepUnclamped } from "../math.ts";
+
 const CLOSE_MS = 40;
 const HOLD_MS = 25;
 const OPEN_MS = 95;
 const BLINK_MS = CLOSE_MS + HOLD_MS + OPEN_MS;
-const ease = (p: number) => p * p * (3 - 2 * p);
 
 export class Blinking {
   private starts: number[] = [];
@@ -58,8 +59,8 @@ export class Blinking {
       this.schedule(now + this.interval());
     }
     if (this.release) {
-      const p = Math.min(1, Math.max(0, (now - this.release.start) / OPEN_MS));
-      this.value = this.release.from + (1 - this.release.from) * ease(p);
+      const p = clamp01((now - this.release.start) / OPEN_MS);
+      this.value = this.release.from + (1 - this.release.from) * smoothstepUnclamped(p);
       if (p === 1) this.release = null;
       return this.value;
     }
@@ -69,9 +70,9 @@ export class Blinking {
     for (const start of this.starts) {
       const elapsed = now - start;
       if (elapsed < 0 || elapsed >= BLINK_MS) continue;
-      if (elapsed < CLOSE_MS) this.value = 1 - 0.95 * ease(elapsed / CLOSE_MS);
+      if (elapsed < CLOSE_MS) this.value = 1 - 0.95 * smoothstepUnclamped(elapsed / CLOSE_MS);
       else if (elapsed < CLOSE_MS + HOLD_MS) this.value = 0.05;
-      else this.value = 0.05 + 0.95 * ease((elapsed - CLOSE_MS - HOLD_MS) / OPEN_MS);
+      else this.value = 0.05 + 0.95 * smoothstepUnclamped((elapsed - CLOSE_MS - HOLD_MS) / OPEN_MS);
       return this.value;
     }
     return this.value;

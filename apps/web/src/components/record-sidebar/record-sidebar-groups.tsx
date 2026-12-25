@@ -88,6 +88,7 @@ export function RecordSidebarGroups({
   const { createButton, open, save, saveError } = dialog;
   const groups = sections.filter((section) => section.id !== null);
   const groupIds = groups.map((section) => section.id!);
+  const draggedGroup = (id: string) => groups.find((section) => groupDragId(section.id!) === id);
   const byId = new Map(items.map((item) => [item.id, item]));
   const query = search.trim().toLocaleLowerCase();
   const menu = (
@@ -174,7 +175,7 @@ export function RecordSidebarGroups({
       <SidebarDrag
         renderOverlay={(id) => {
           const item = byId.get(id);
-          const group = groups.find((section) => groupDragId(section.id!) === id);
+          const group = draggedGroup(id);
           return (
             <div
               className={cn(
@@ -189,7 +190,7 @@ export function RecordSidebarGroups({
         }}
         onDrop={(id, target) => {
           if (pending) return;
-          const group = groups.find((section) => groupDragId(section.id!) === id);
+          const group = draggedGroup(id);
           if (group) {
             const from = groupIds.indexOf(group.id!);
             const to =

@@ -113,7 +113,7 @@ export function draftFromConnection(
     catalogId: connection?.catalogId,
     transport: connection?.transport ?? "http",
     command: stdio?.command ?? "",
-    args: (stdio?.args ?? []).map((arg) => newArgRow(arg)),
+    args: (stdio?.args ?? []).map(newArgRow),
     environment: stdio ? rows(stdio.environment, stdio.secretEnvironment) : [],
     url: remote?.url ?? "",
     headers,

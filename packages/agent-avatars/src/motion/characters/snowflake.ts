@@ -1,3 +1,4 @@
+import { bump, easeInOutCubic, smoothstep } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
 import { turned } from "./profile.ts";
@@ -12,14 +13,6 @@ const DRIFT_SECONDS = 24;
  * changes 1.5 radii per radian, so this keeps a 0.02 flex step under 0.01 of a radius.
  */
 const FLEX_TURN = 0.3;
-
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = clamp01((x - a) / (b - a));
-  return t * t * (3 - 2 * t);
-};
-const easeInOutCubic = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
-const bump = (p: number, center: number, width: number) => Math.exp(-(((p - center) / width) ** 2));
 
 /**
  * A falling leaf from `height` to the floor: it sinks slowly, swings side to side, rocks its

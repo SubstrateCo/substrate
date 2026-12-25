@@ -23,7 +23,7 @@ import {
   type AcpDiagnosticLog,
 } from "../connection/diagnostics.ts";
 import type { AcpPromptResult, AcpSteerOutcome } from "../driver.ts";
-import { requestError } from "../requests/request-errors.ts";
+import { promptError, requestError } from "../requests/request-errors.ts";
 import { stopResultV2 } from "./events.ts";
 import {
   StateUpdate,
@@ -267,11 +267,7 @@ export class SessionTurns {
         nativeCall(send).pipe(
           Effect.match({
             onSuccess: (response) => this.ack(turn, submission, response),
-            onFailure: ({ cause }) =>
-              this.end(
-                turn,
-                requestError(cause, cause instanceof Error ? cause.message : "ACP prompt failed."),
-              ),
+            onFailure: (error) => this.end(turn, promptError(error)),
           }),
         ),
       );

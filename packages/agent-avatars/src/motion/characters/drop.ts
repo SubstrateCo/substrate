@@ -1,17 +1,11 @@
 import { PROFILE_SAMPLES, profileAngle } from "../../geometry/bodies.ts";
 import type { Motion, MotionSpec } from "../gestures/gestures.ts";
+import { bump, clamp, shortAngle, smoothstep } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
 
 const TAU = Math.PI * 2;
 const TIP = -Math.PI / 2;
-
-const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
-const bump = (p: number, center: number, width: number) => Math.exp(-(((p - center) / width) ** 2));
 
 /** How far flex 1 lengthens the tip; flex -1 shortens it by as much. */
 const TIP_STRETCH = 0.09;
@@ -23,7 +17,7 @@ const TIP_LEAN = 0.04;
 // Per-sample weights. All fall to zero under the belly, where the eyes sit.
 const offset = (index: number) => {
   const angle = profileAngle(index) - TIP;
-  return Math.atan2(Math.sin(angle), Math.cos(angle));
+  return shortAngle(angle);
 };
 const TIP_WEIGHT = Array.from({ length: PROFILE_SAMPLES }, (_, i) => bump(offset(i), 0, 0.45));
 const SIDE_WEIGHT = Array.from(

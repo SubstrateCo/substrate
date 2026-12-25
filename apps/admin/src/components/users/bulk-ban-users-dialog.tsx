@@ -4,7 +4,7 @@ import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import { banUser } from "@/api/operator";
+import { banUser, banUserInput } from "@/api/operator";
 import { useOperator } from "@/components/auth/operator-context";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -46,13 +46,7 @@ export function BulkBanUsersDialog({
   const mutation = useMutation({
     mutationFn: async (targets: OperatorDirectoryUser[]) => {
       const results = await Promise.allSettled(
-        targets.map((user) =>
-          banUser(user.id, {
-            expectedUserId,
-            confirmation: user.email,
-            reason: "Banned by operator.",
-          }),
-        ),
+        targets.map((user) => banUser(user.id, banUserInput(expectedUserId, user.email))),
       );
       return results.map((result, index) => ({
         id: targets[index]!.id,

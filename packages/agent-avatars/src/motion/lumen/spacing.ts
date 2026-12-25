@@ -1,4 +1,6 @@
 import type { MotionParams } from "../gestures/gestures.ts";
+import { smootherstep } from "../math.ts";
+
 interface ProjectedTile {
   center: MotionParams;
   vertices: readonly MotionParams[];
@@ -9,10 +11,6 @@ const TAU = Math.PI * 2;
 const GUARD = (75 * Math.PI) / 180;
 const RAMP = (30 * Math.PI) / 180;
 const MAX_AZIMUTH_RATE = 1;
-const ease = (value: number) => {
-  const p = Math.max(0, Math.min(1, value));
-  return p * p * p * (10 - 15 * p + 6 * p * p);
-};
 
 function projectedEdgeGap(a: ProjectedTile, b: ProjectedTile) {
   const dx = b.center.x - a.center.x;
@@ -40,8 +38,8 @@ export function separatedTravel(
     const predicted = gap + ((desired[next]! - desired[id]!) * 0.65) / dt;
     // Yield before catching the next visible hull. The angular guard is a
     // conservative backup while a tile's projected width changes with depth.
-    const angular = ease((Math.min(gap, predicted) - GUARD) / RAMP);
-    const edges = ease((projectedEdgeGap(tile, tiles[next]!) - LUMEN_EDGE_GAP) / 6);
+    const angular = smootherstep((Math.min(gap, predicted) - GUARD) / RAMP);
+    const edges = smootherstep((projectedEdgeGap(tile, tiles[next]!) - LUMEN_EDGE_GAP) / 6);
     return Math.min(desired[id]!, dt * MAX_AZIMUTH_RATE) * Math.min(angular, edges);
   });
 }

@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,7 +22,6 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
-  cancelLabel = "Cancel",
   destructive = false,
   confirmDisabled = false,
   pending = false,
@@ -31,27 +29,28 @@ export function ConfirmDialog({
   errorDescription,
   onConfirm,
   onClose,
-  onRestoreFocus,
   status,
   children,
 }: ConfirmAction & {
   title: string;
   description: ReactNode;
-  cancelLabel?: string;
   destructive?: boolean;
   confirmDisabled?: boolean;
   pending?: boolean;
   error?: Error | string | null;
   errorDescription?: string;
   onClose: () => void;
-  onRestoreFocus?: () => void;
   status?: string;
   children?: ReactNode;
 }) {
-  const modal = modalDialogProps({ pending, onClose, onRestoreFocus });
   return (
-    <Dialog {...modal.root}>
-      <DialogContent {...modal.content}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !pending) onClose();
+      }}
+    >
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -79,7 +78,7 @@ export function ConfirmDialog({
             )}
             <div className="flex w-full max-w-full min-w-0 flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:flex-wrap max-sm:[@media(max-height:500px)]:grid max-sm:[@media(max-height:500px)]:grid-cols-2">
               <Button size="wrap" variant="outline" disabled={pending} onClick={onClose}>
-                {confirmLabel ? cancelLabel : "Close"}
+                {confirmLabel ? "Cancel" : "Close"}
               </Button>
               {confirmLabel && (
                 <PendingButton

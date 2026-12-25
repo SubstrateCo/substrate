@@ -1,11 +1,11 @@
 import { externalMcpAssistantId } from "@substrate/contracts/external-assistants";
 
+import { digest } from "../shared/security/oauth";
 import { authBasePath } from "./discovery";
 import { assistantClaim, mcpScope } from "./external-access";
 import type { Auth } from "./server";
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { isInsufficientScopeError, verifyBearerToken } from "better-auth/oauth2";
-import { createHash } from "node:crypto";
 import { z } from "zod";
 
 export type AccessTokenRefusal = "invalid_token" | "insufficient_scope";
@@ -22,8 +22,7 @@ const claims = z.object({
 const consentRedirect = z.object({ redirect: z.literal(true), url: z.url() });
 
 /** The id that marks one signed request used: a hash, so the request itself is not stored. */
-const usedRequestId = (oauthQuery: string) =>
-  `oauth-request:${createHash("sha256").update(oauthQuery).digest("base64url")}`;
+const usedRequestId = (oauthQuery: string) => `oauth-request:${digest(oauthQuery)}`;
 
 /**
  * The OAuth provider's parts that the server's own routes use, bound to one auth instance.

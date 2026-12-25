@@ -9,7 +9,7 @@ import { entities } from "../../core/entities/schema";
 import type { agentRequests } from "./requests/requests.schema";
 import { sql, type SQLWrapper } from "drizzle-orm";
 
-const iso = (value: Date | null) => value?.toISOString() ?? null;
+export const iso = (value: Date | null) => value?.toISOString() ?? null;
 
 type Agent = AgentRequestView["agent"];
 

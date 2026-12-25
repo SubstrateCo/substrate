@@ -1,6 +1,7 @@
 import type { AmbientLevel } from "../../config/presets.ts";
 import { BODY_RADIUS } from "../frame/frame.ts";
 import { MOTIONS } from "../gestures/gestures.ts";
+import { bump, clamp, shortAngle, smoothstep } from "../math.ts";
 import type { MoodPose, PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
 import { profile } from "./profile.ts";
@@ -20,16 +21,9 @@ const CORNER_X = 0.4 * Math.cos(Math.PI / 6) * UNIT;
 const CORNER_Y = 0.4 * Math.sin(Math.PI / 6) * UNIT;
 const CORNER_R = 0.3 * UNIT;
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
-const bump = (p: number, center: number, width: number) => Math.exp(-(((p - center) / width) ** 2));
-
 /** Share of each sample that belongs to the apex. */
 const APEX_WEIGHT = profile((angle) => {
-  const off = Math.atan2(Math.sin(angle - APEX), Math.cos(angle - APEX));
+  const off = shortAngle(angle - APEX);
   return Math.exp(-((off / APEX_WIDTH) ** 2));
 });
 

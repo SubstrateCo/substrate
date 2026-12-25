@@ -6,12 +6,11 @@ import {
   type ExternalWebhookStatus,
   type WakeDeliveryStatus,
 } from "@substrate/contracts/external-assistants";
-import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { userAgents } from "../../../core/actors/user-agents.schema";
-import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { AccessDeniedError, ValidationError, violatedConstraint } from "../../../errors";
+import { hintAgentOwner } from "../../realtime/routing";
 import { externalWakeChannels } from "./wake.schema";
 import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { QueryBuilder, type PgColumn } from "drizzle-orm/pg-core";
@@ -151,8 +150,6 @@ export function createWakeChannelRepository(
     if (!assistant) throw new AccessDeniedError();
     return assistant;
   }
-  const changed = (tx: DatabaseExecutor) =>
-    effectsFor(tx).hint({ audience: realtimeKeys.user(userId), domain: "agents" });
   const webhookOf = (assistantId: string) =>
     and(
       eq(externalWakeChannels.assistantId, assistantId),
@@ -182,13 +179,13 @@ export function createWakeChannelRepository(
           throw new ValidationError("The webhook was saved twice at the same time. Try again.");
         throw error;
       }
-      changed(db);
+      hintAgentOwner(db, userId);
       return null;
     },
     async removeWebhook(id: string) {
       const assistant = await owned(db, id);
       await db.delete(externalWakeChannels).where(webhookOf(assistant.id));
-      changed(db);
+      hintAgentOwner(db, userId);
       return null;
     },
     /** Where a test wake goes. Fails with a fix when no webhook is set. */
@@ -211,7 +208,7 @@ export function createWakeChannelRepository(
         .update(externalWakeChannels)
         .set(channelOutcome(status))
         .where(eq(externalWakeChannels.id, channelId));
-      changed(db);
+      hintAgentOwner(db, userId);
       return null;
     },
   };

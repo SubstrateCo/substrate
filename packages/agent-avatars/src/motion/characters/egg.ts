@@ -1,4 +1,5 @@
 import type { AmbientLevel } from "../../config/presets.ts";
+import { bump, clamp01, easeInOutCubic, smoothstep } from "../math.ts";
 import type { MoodPose, PoseDelta } from "../pose.ts";
 import type { BodyCharacter, MoodAdjust } from "./character.ts";
 
@@ -13,14 +14,6 @@ const ROCK_X = 33;
 const JUMP_HEIGHT = 8;
 /** A hard shell gives very little. */
 const SHELL_GIVE = 0.05;
-
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = clamp01((x - a) / (b - a));
-  return t * t * (3 - 2 * t);
-};
-const bump = (p: number, center: number, width: number) => Math.exp(-(((p - center) / width) ** 2));
-const easeInOutCubic = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
 
 /** A roll about the base: the body turns and its centre slides with it. */
 const rock = (roll: number): PoseDelta => ({ roll, x: ROCK_X * roll });

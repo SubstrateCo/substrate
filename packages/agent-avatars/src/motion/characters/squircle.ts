@@ -1,5 +1,6 @@
 import { bodyGeometry } from "../../geometry/bodies.ts";
 import { BODY_RADIUS } from "../frame/frame.ts";
+import { bump, clamp01, easeInOutCubic, smoothstep01 } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
 import { radiusAt } from "./profile.ts";
@@ -11,13 +12,6 @@ import { radiusAt } from "./profile.ts";
 const TAU = Math.PI * 2;
 const QUARTER = Math.PI / 2;
 const STEP = Math.PI / 360;
-
-const smooth = (x: number) => {
-  const t = Math.min(1, Math.max(0, x));
-  return t * t * (3 - 2 * t);
-};
-const bump = (p: number, center: number, width: number) => Math.exp(-(((p - center) / width) ** 2));
-const easeInOutCubic = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
 
 /**
  * For each tip angle from flat to a quarter turn: how far the centre rises (`lift`) and moves
@@ -126,13 +120,13 @@ const FLIP_SECONDS = 0.7;
 function onCorner(p: number): PoseDelta {
   const t = p * SPIN_SECONDS;
   const twirl = (t - RISE_SECONDS) / TWIRL_SECONDS;
-  const fall = Math.min(1, Math.max(0, (twirl - 1) * (TWIRL_SECONDS / FALL_SECONDS)));
-  const angle = CORNER * smooth(t / RISE_SECONDS) * (1 - fall * fall);
+  const fall = clamp01((twirl - 1) * (TWIRL_SECONDS / FALL_SECONDS));
+  const angle = CORNER * smoothstep01(t / RISE_SECONDS) * (1 - fall * fall);
   const landing = RISE_SECONDS + TWIRL_SECONDS + FALL_SECONDS;
   return {
     roll: angle,
     hop: rolling(angle).lift * BODY_RADIUS,
-    yaw: TAU * easeInOutCubic(Math.min(1, Math.max(0, twirl))),
+    yaw: TAU * easeInOutCubic(clamp01(twirl)),
     ...thud(0.08 * bump(t, landing, THUD_WIDTH)),
   };
 }
@@ -155,7 +149,7 @@ const motions: BodyCharacter["motions"] = {
     duration: 1.8,
     delta: (p) => {
       // It leans out on its corner to look round.
-      const e = smooth(p / 0.25) * (1 - smooth((p - 0.75) / 0.25));
+      const e = smoothstep01(p / 0.25) * (1 - smoothstep01((p - 0.75) / 0.25));
       return { ...tip(-0.3 * e), yaw: -0.5 * e, gazeX: -0.7 * e };
     },
   },

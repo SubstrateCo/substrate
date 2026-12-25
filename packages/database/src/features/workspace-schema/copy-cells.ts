@@ -9,6 +9,14 @@ import {
 } from "../../core/objects/storage/migrations/plan";
 import { and, eq, gt, sql, type SQL } from "drizzle-orm";
 
+// Nested transactions inherit the caller's snapshot, regardless of the requested isolation.
+export async function requireCopySnapshot(tx: Transaction, kind: "Workspace" | "Contact") {
+  const [snapshot] = await tx.execute(sql`SHOW transaction_isolation`);
+  const isolation = snapshot?.transaction_isolation;
+  if (isolation !== "repeatable read" && isolation !== "serializable")
+    throw new Error(`${kind} copy requires a repeatable read or serializable transaction.`);
+}
+
 /** Include retired fields and all owners, even fields hidden by a previous project. */
 export async function copyFields(tx: Transaction, organizationId: string, key: WorkspaceObject) {
   const rows = await tx

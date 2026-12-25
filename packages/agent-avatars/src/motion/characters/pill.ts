@@ -1,14 +1,9 @@
 import { PROFILE_SAMPLES, profileAngle } from "../../geometry/bodies.ts";
 import { MOTIONS, type MotionSpec } from "../gestures/gestures.ts";
+import { clamp, smoothstep } from "../math.ts";
 import type { BodyCharacter } from "./character.ts";
 
 const TAU = Math.PI * 2;
-
-const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
 
 /**
  * Each round end is an arc whose centre sits 0.3 radius from the body centre. Tipped onto that

@@ -11,6 +11,7 @@ import {
 } from "../../geometry/eyes.ts";
 import { fmt } from "../../geometry/path.ts";
 import type { LumenFragment } from "../lumen/lumen.ts";
+import { clamp, smoothstep } from "../math.ts";
 import type { EyeKind, ParticleKind, Pose } from "../pose.ts";
 import { bodyMatrix, transformValue, type Matrix } from "./matrix.ts";
 
@@ -68,12 +69,6 @@ export interface FrameInput {
   particleAge: number;
   t: number;
 }
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
 
 function rotate(x: number, y: number, c: number, s: number) {
   return { x: fmt(x * c - y * s), y: fmt(x * s + y * c) };

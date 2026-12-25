@@ -1,3 +1,5 @@
+import { smoothstepUnclamped } from "./math.ts";
+
 export interface Noise {
   smooth(channel: number, t: number): number;
   step(channel: number, t: number, hold: number): number;
@@ -12,8 +14,7 @@ export function createNoise(seed: number): Noise {
   return {
     smooth(channel, t) {
       const i = Math.floor(t);
-      const f = t - i;
-      const u = f * f * (3 - 2 * f);
+      const u = smoothstepUnclamped(t - i);
       const a = hash(i, channel, seed);
       return a + (hash(i + 1, channel, seed) - a) * u;
     },

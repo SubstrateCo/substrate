@@ -1,5 +1,6 @@
 import { BODY_RADIUS } from "../frame/frame.ts";
 import { MOTIONS } from "../gestures/gestures.ts";
+import { easeInOutSine, smoothstep } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter, MoodAdjust } from "./character.ts";
 
@@ -12,12 +13,6 @@ const PEEK_TRAVEL = 13;
 const ROCK = 0.18;
 const ORBIT_TRAVEL = 13;
 const DIZZY_ROCK = 0.24;
-
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-const easeInOutSine = (x: number) => -(Math.cos(Math.PI * x) - 1) / 2;
 
 /** Turns the ball by `roll` and moves it the same arc along the floor. */
 const rolled = (roll: number, delta: PoseDelta = {}): PoseDelta => ({

@@ -1,5 +1,6 @@
 import { PROFILE_SAMPLES, profileAngle } from "../../geometry/bodies.ts";
 import { MOTIONS, type MotionSpec } from "../gestures/gestures.ts";
+import { bump, clamp01, smoothstep01 } from "../math.ts";
 import type { MoodPose, PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
 
@@ -20,10 +21,6 @@ const CRANK = 0.18;
 const RIGID = 0.3;
 
 const SAMPLE_ANGLES = Array.from({ length: PROFILE_SAMPLES }, (_, i) => profileAngle(i));
-
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const smoothstep = (x: number) => x * x * (3 - 2 * x);
-const bump = (p: number, center: number, width: number) => Math.exp(-(((p - center) / width) ** 2));
 
 /** One escapement tick over u in 0..1: a slow start, one tooth of travel, a small overshoot. */
 const tick = (u: number) =>
@@ -46,7 +43,7 @@ const click = (x: number) => {
 const ratchetYaw = (p: number) => {
   const steps = clamp01(p) * TEETH;
   const whole = Math.min(TEETH - 1, Math.floor(steps));
-  return (whole + smoothstep(clamp01((steps - whole) / 0.7))) * TOOTH;
+  return (whole + smoothstep01((steps - whole) / 0.7)) * TOOTH;
 };
 
 /** Keeps a share of a pose's squash: steel barely gives. */
@@ -76,7 +73,7 @@ const nod: MotionSpec = {
   duration: 0.9,
   delta: (p) => {
     const notches = click(p / 0.14) + click((p - 0.25) / 0.14);
-    const release = 1 - smoothstep(clamp01((p - 0.6) / 0.38));
+    const release = 1 - smoothstep01((p - 0.6) / 0.38);
     const down = notches * release;
     return { pitch: 0.14 * down, gazeY: 0.1 * down, flex: 0.45 * down };
   },
@@ -92,7 +89,7 @@ const jump: MotionSpec = {
     }
     if (p < 0.62) {
       const phase = (p - 0.12) / 0.5;
-      const release = 1 - smoothstep(clamp01(phase / 0.15));
+      const release = 1 - smoothstep01(phase / 0.15);
       return {
         hop: 15 * 4 * phase * (1 - phase),
         squashY: -0.05 * release,

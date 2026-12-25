@@ -1,12 +1,12 @@
 import { MOODS, type AmbientLevel, type Mood } from "../../config/presets.ts";
 import { bodyGeometry } from "../../geometry/bodies.ts";
 import { MOTIONS, type MotionSpec } from "../gestures/gestures.ts";
+import { bump } from "../math.ts";
 import type { MoodPose } from "../pose.ts";
 import type { BodyCharacter, MoodAdjust } from "./character.ts";
 import { profile } from "./profile.ts";
 
 const TAU = Math.PI * 2;
-const bump = (x: number, center: number, width: number) => Math.exp(-(((x - center) / width) ** 2));
 
 // One beat is a lub and a softer dub. Like a real heart, the beat keeps its length and only
 // the rest between beats changes with the rate. These times match the eyes of the shared

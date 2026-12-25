@@ -15,15 +15,17 @@ export function runtimeLogin() {
   return {
     name,
     role,
-    async create(owner: DatabaseExecutor) {
+    create: async (owner: DatabaseExecutor) => {
       const [row] = await owner.execute<{ database: string }>(
         sql`SELECT current_database() AS database`,
       );
       login.pathname = `/${row!.database}`;
       // Role DDL accepts literals only. The password is a generated UUID.
-      await owner.execute(sql`CREATE ROLE ${role} LOGIN PASSWORD ${sql.raw(`'${login.password}'`)}`);
+      await owner.execute(
+        sql`CREATE ROLE ${role} LOGIN PASSWORD ${sql.raw(`'${login.password}'`)}`,
+      );
     },
-    async startup() {
+    startup: async () => {
       const runtime = createDatabase({ connectionString: login.href, maxConnections: 1 });
       try {
         await assertWorkspaceRuntimeReady(runtime.db);

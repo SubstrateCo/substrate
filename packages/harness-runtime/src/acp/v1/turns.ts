@@ -9,7 +9,7 @@ import {
   type AcpDiagnosticLog,
 } from "../connection/diagnostics.ts";
 import type { AcpPromptResult, AcpSteerOutcome } from "../driver.ts";
-import { requestError } from "../requests/request-errors.ts";
+import { promptError, requestError } from "../requests/request-errors.ts";
 import { AntigravityChildWork } from "./antigravity-children.ts";
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import { Deferred, Effect, FiberSet, type Fiber } from "effect";
@@ -214,11 +214,7 @@ export class SessionTurnsV1 {
               }
               this.finish(turn);
             },
-            onFailure: ({ cause }) =>
-              this.end(
-                turn,
-                requestError(cause, cause instanceof Error ? cause.message : "ACP prompt failed."),
-              ),
+            onFailure: (error) => this.end(turn, promptError(error)),
           }),
         ),
       );

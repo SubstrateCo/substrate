@@ -39,7 +39,7 @@ function permissionLevelLiteral(level: PermissionLevel) {
 function typeList(types: readonly EntityType[]) {
   return sql.raw(types.length ? types.map((type) => `'${type}'`).join(", ") : "NULL");
 }
-export const memberEditedTypes = typeList(rootTypesWithSharing("members"));
+const memberEditedTypes = typeList(rootTypesWithSharing("members"));
 
 export function isMemberEdited(type: EntityType) {
   return containerSharing(type) === "members";

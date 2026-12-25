@@ -1,17 +1,11 @@
 import { PROFILE_SAMPLES, profileAngle } from "../../geometry/bodies.ts";
 import { MOTIONS as SHARED, type Motion, type MotionSpec } from "../gestures/gestures.ts";
+import { bump, clamp01, smoothstep } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
 
 const TAU = Math.PI * 2;
 const QUARTER = Math.PI / 2;
-
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = clamp01((x - a) / (b - a));
-  return t * t * (3 - 2 * t);
-};
-const bump = (p: number, center: number, width: number) => Math.exp(-(((p - center) / width) ** 2));
 
 /** Folded leaves (flex -1) draw their tips in by this much, in body radii, toward the face. */
 const FOLD = 0.17;

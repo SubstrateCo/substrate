@@ -78,6 +78,12 @@ export interface McpCatalogEntry {
 }
 
 const oauth: McpCatalogAuth = { type: "oauth" };
+const googleOAuth: McpCatalogAuth = {
+  type: "oauth-client",
+  clientSecret: "required",
+  setupUrl: "https://console.cloud.google.com/apis/credentials",
+};
+const googleDocsUrl = "https://developers.google.com/workspace/guides/configure-mcp-servers";
 
 /** A token format is specific to one endpoint, not to every server on its host. */
 export function catalogTokenForUrl(url: string) {
@@ -354,14 +360,8 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     logoUrl: "https://ssl.gstatic.com/images/branding/product/2x/drive_2020q4_48dp.png",
     transport: "http",
     url: "https://drivemcp.googleapis.com/mcp/v1",
-    auth: [
-      {
-        type: "oauth-client",
-        clientSecret: "required",
-        setupUrl: "https://console.cloud.google.com/apis/credentials",
-      },
-    ],
-    docsUrl: "https://developers.google.com/workspace/guides/configure-mcp-servers",
+    auth: [{ ...googleOAuth }],
+    docsUrl: googleDocsUrl,
     note: "Use a Desktop app client, and turn on the Drive MCP API in the same Google Cloud project.",
     preview: true,
   },
@@ -375,14 +375,8 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     logoUrl: "https://ssl.gstatic.com/images/branding/product/2x/gmail_2020q4_48dp.png",
     transport: "http",
     url: "https://gmailmcp.googleapis.com/mcp/v1",
-    auth: [
-      {
-        type: "oauth-client",
-        clientSecret: "required",
-        setupUrl: "https://console.cloud.google.com/apis/credentials",
-      },
-    ],
-    docsUrl: "https://developers.google.com/workspace/guides/configure-mcp-servers",
+    auth: [{ ...googleOAuth }],
+    docsUrl: googleDocsUrl,
     note: "Use a Desktop app client, and turn on the Gmail MCP API in the same Google Cloud project.",
     preview: true,
   },
@@ -396,14 +390,8 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     logoUrl: "https://ssl.gstatic.com/images/branding/product/2x/calendar_2020q4_48dp.png",
     transport: "http",
     url: "https://calendarmcp.googleapis.com/mcp/v1",
-    auth: [
-      {
-        type: "oauth-client",
-        clientSecret: "required",
-        setupUrl: "https://console.cloud.google.com/apis/credentials",
-      },
-    ],
-    docsUrl: "https://developers.google.com/workspace/guides/configure-mcp-servers",
+    auth: [{ ...googleOAuth }],
+    docsUrl: googleDocsUrl,
     note: "Use a Desktop app client, and turn on the Calendar MCP API in the same Google Cloud project.",
     preview: true,
   },

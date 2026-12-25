@@ -29,6 +29,7 @@ import { contactHeader } from "../../core/contacts/record";
 import { workspaceContacts } from "../../core/contacts/workspace";
 import { headerOn } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
+import { isUuid } from "../../core/ids";
 import { createdFromLink } from "../../core/links/repository";
 import { entityLinks } from "../../core/links/schema";
 import { objectProjection } from "../../core/objects";
@@ -81,7 +82,6 @@ const eventCalendarOn = and(
 type CalendarChange = Partial<typeof calendars.$inferInsert> & { name?: string };
 
 const dayMs = 86_400_000;
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const clearedLease = { syncLeaseToken: null, syncLeaseExpiresAt: null } as const;
 
 const idTokenClaims = z.object({ email: z.string().min(1) });
@@ -121,7 +121,8 @@ function selfResponseStatus() {
 export function calendarRepository(context: RepositoryContext) {
   const { db, scope } = context;
   const org = scope.organizationId;
-  const { contactIdentifiers, contactInteractions, interactionParticipants } = workspaceContacts(org);
+  const { contactIdentifiers, contactInteractions, interactionParticipants } =
+    workspaceContacts(org);
   const calendarSelection = {
     ...calendarRecord,
     ...objectProjection(calendarObject(org), [
@@ -500,8 +501,7 @@ export function calendarRepository(context: RepositoryContext) {
         throw new ValidationError("Choose a valid period.");
       const ids = input.calendarEntityIds;
       if (ids && !ids.length) return [];
-      if (ids?.some((id) => !uuidPattern.test(id)))
-        throw new ValidationError("Invalid calendar ID.");
+      if (ids?.some((id) => !isUuid(id))) throw new ValidationError("Invalid calendar ID.");
       const query = input.query?.trim();
       const after = input.page?.after;
       return summaries(
@@ -707,8 +707,7 @@ export function calendarRepository(context: RepositoryContext) {
     ): Promise<Record<string, InteractionSourceEvent>> {
       const ids = [...new Set(interactionEntityIds)];
       if (!ids.length) return {};
-      if (ids.some((id) => !uuidPattern.test(id)))
-        throw new ValidationError("Invalid interaction ID.");
+      if (ids.some((id) => !isUuid(id))) throw new ValidationError("Invalid interaction ID.");
       const rows = await db
         .select({
           interactionId: entityLinks.sourceEntityId,

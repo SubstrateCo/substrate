@@ -17,5 +17,4 @@ export function diagramSourceError(source: string, language: DiagramLanguage): s
     return "Diagram images and external styles are not supported.";
   if (language === "plantuml" && /^\s*!(?:include\w*|import)\b/im.test(source))
     return "Diagram includes are not supported. Paste the full diagram source instead.";
-  return;
 }

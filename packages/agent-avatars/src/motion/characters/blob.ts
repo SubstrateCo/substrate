@@ -2,16 +2,11 @@ import type { Mood } from "../../config/presets.ts";
 import { PROFILE_SAMPLES, profileAngle } from "../../geometry/bodies.ts";
 import type { Ambient } from "../gestures/choreography.ts";
 import type { Motion, MotionSpec } from "../gestures/gestures.ts";
+import { clamp, smoothstep } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
 
 const TAU = Math.PI * 2;
-
-const clamp = (x: number, low: number, high: number) => Math.min(high, Math.max(low, x));
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
 
 /** Flex 1 drops the top by twice this and widens the low sides by about this. */
 const POOL = 0.04;

@@ -13,6 +13,7 @@ const f = setupDatabase();
 test("actor and record checks reject unknown minimum levels even for the owner", async () => {
   const context = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
   const project = await context.createEntity("project");
+  // SAFETY: Deliberately pass an invalid runtime value to verify both checks fail closed.
   const unknown = "unknown" as PermissionLevel;
   expect(await rejection(context.requireAccess(project.entityId, unknown))).toBeInstanceOf(
     AccessDeniedError,

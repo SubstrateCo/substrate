@@ -2,9 +2,9 @@ import { excelOAuthTenant } from "@substrate/contracts/mcp-connections/excel";
 import { selectedGoogleWorkspaceServices } from "@substrate/contracts/mcp-connections/google";
 import { managedMcp, type Database } from "@substrate/database";
 
+import { digest, nonce } from "../../shared/security/oauth";
 import { safeFetch } from "./transport";
 import { openSecret, sealSecret } from "./vault";
-import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 
 type Identity = { organizationId: string; userId: string; connectionId: string };
@@ -50,9 +50,6 @@ const tokenSchema = z.object({
   scope: z.string().optional(),
 });
 type Grant = z.infer<typeof grantSchema>;
-
-const digest = (value: string) => createHash("sha256").update(value).digest("base64url");
-const nonce = () => randomBytes(32).toString("base64url");
 
 // Registered clients are explicit trust configuration; no DCR or token-endpoint discovery.
 function oauthRegistration(connection: Awaited<ReturnType<typeof managedMcp.resolve>>) {

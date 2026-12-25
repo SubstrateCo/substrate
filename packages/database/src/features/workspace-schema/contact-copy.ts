@@ -7,7 +7,13 @@ import {
   contactTables,
   type ContactTable,
 } from "./contact-copy-schema";
-import { clearCopiedCells, copyCells, copyFields, findCellMismatch } from "./copy-cells";
+import {
+  clearCopiedCells,
+  copyCells,
+  copyFields,
+  findCellMismatch,
+  requireCopySnapshot,
+} from "./copy-cells";
 import { provisionWorkspaceContacts } from "./provision-contacts";
 import { sql } from "drizzle-orm";
 
@@ -18,12 +24,7 @@ const tables = Object.keys(contactTables) as ContactTable[];
 export function copyWorkspaceContacts(db: DatabaseExecutor, organizationId: string) {
   return db.transaction(
     async (tx) => {
-      const [snapshot] = await tx.execute(sql`SHOW transaction_isolation`);
-      if (
-        snapshot?.transaction_isolation !== "repeatable read" &&
-        snapshot?.transaction_isolation !== "serializable"
-      )
-        throw new Error("Contact copy requires a repeatable read or serializable transaction.");
+      await requireCopySnapshot(tx, "Contact");
       const name = workspaceSchemaName({ organizationId });
       // Read the durable marker before provisioning. Provisioning rejects missing or
       // partial tables when this binding already owns a contact group.

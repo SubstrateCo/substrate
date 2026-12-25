@@ -6,35 +6,27 @@ import {
 import { Duration, Effect, Predicate, Schedule, Schema } from "effect";
 import { z } from "zod";
 
-export class AgentWorkOutageError extends Schema.TaggedError<
-  AgentWorkOutageError,
-  { readonly brand: unique symbol }
->()("AgentWorkOutageError", {
+const failureFields = () => ({
   code: Schema.String,
   message: Schema.String,
   retryAfterSeconds: Schema.optional(Schema.Number),
   cause: Schema.optional(Schema.Defect()),
-}) {}
+});
+
+export class AgentWorkOutageError extends Schema.TaggedError<
+  AgentWorkOutageError,
+  { readonly brand: unique symbol }
+>()("AgentWorkOutageError", failureFields()) {}
 
 export class AgentWorkDefinitiveError extends Schema.TaggedError<
   AgentWorkDefinitiveError,
   { readonly brand: unique symbol }
->()("AgentWorkDefinitiveError", {
-  code: Schema.String,
-  message: Schema.String,
-  retryAfterSeconds: Schema.optional(Schema.Number),
-  cause: Schema.optional(Schema.Defect()),
-}) {}
+>()("AgentWorkDefinitiveError", failureFields()) {}
 
 export class AgentWorkReleasedError extends Schema.TaggedError<
   AgentWorkReleasedError,
   { readonly brand: unique symbol }
->()("AgentWorkReleasedError", {
-  code: Schema.String,
-  message: Schema.String,
-  retryAfterSeconds: Schema.optional(Schema.Number),
-  cause: Schema.optional(Schema.Defect()),
-}) {}
+>()("AgentWorkReleasedError", failureFields()) {}
 
 export type AgentWorkFailure =
   | AgentWorkOutageError

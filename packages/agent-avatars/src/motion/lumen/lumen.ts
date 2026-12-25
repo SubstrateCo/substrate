@@ -1,5 +1,6 @@
 import type { AmbientLevel } from "../../config/presets.ts";
 import { fmt, fmtText } from "../../geometry/path.ts";
+import { clamp01, smootherstep } from "../math.ts";
 import { separatedTravel } from "./spacing.ts";
 
 interface Point {
@@ -37,11 +38,6 @@ export interface LumenFragment {
 }
 
 const TAU = Math.PI * 2;
-const clamp = (n: number) => Math.max(0, Math.min(1, n));
-const ease = (n: number) => {
-  const p = clamp(n);
-  return p * p * p * (10 - 15 * p + 6 * p * p);
-};
 const OUTLINE = Array.from({ length: 6 }, (_, i) => ({
   x: Math.cos((i * TAU) / 6),
   y: Math.sin((i * TAU) / 6),
@@ -163,7 +159,8 @@ export class LumenMotion {
 
   private currentSpeed(now: number): number {
     return (
-      this.speedFrom + (this.speedTo - this.speedFrom) * ease((now - this.speedStart) / SPEED_BLEND)
+      this.speedFrom +
+      (this.speedTo - this.speedFrom) * smootherstep((now - this.speedStart) / SPEED_BLEND)
     );
   }
 
@@ -171,7 +168,7 @@ export class LumenMotion {
     // Integrate eased speed so a mode change never replaces the accumulated phase.
     const elapsed = Math.max(0, now - this.speedStart) / 1000;
     const duration = SPEED_BLEND / 1000;
-    const p = clamp(elapsed / duration);
+    const p = clamp01(elapsed / duration);
     const area = duration * (p ** 6 - 3 * p ** 5 + 2.5 * p ** 4) + Math.max(0, elapsed - duration);
     return this.speedFrom * elapsed + (this.speedTo - this.speedFrom) * area;
   }
@@ -186,7 +183,7 @@ export class LumenMotion {
       orbit.inclinationTo = orbit.baseInclination + this.random() * 0.12;
       orbit.nodeTo += (this.random() - 0.5) * 1.8;
     }
-    const blend = ease((clock - orbit.start) / (orbit.end - orbit.start));
+    const blend = smootherstep((clock - orbit.start) / (orbit.end - orbit.start));
     return {
       inclination: orbit.inclinationFrom + (orbit.inclinationTo - orbit.inclinationFrom) * blend,
       node: orbit.nodeFrom + (orbit.nodeTo - orbit.nodeFrom) * blend,
@@ -196,7 +193,7 @@ export class LumenMotion {
   private formationAngle(now: number, id: number): number {
     return this.trick === null
       ? 0
-      : TAU * ease((now - this.trick - id * TRICK_STAGGER) / TRICK_DURATION);
+      : TAU * smootherstep((now - this.trick - id * TRICK_STAGGER) / TRICK_DURATION);
   }
 
   private geometry(id: number, now: number, orbitalAngle: number, tilt: number) {
@@ -204,7 +201,7 @@ export class LumenMotion {
     const trickAngle = this.formationAngle(now, id);
     const fan = Math.sin(trickAngle / 2) ** 2;
     const age = (now - this.start!) / 1000;
-    const deploy = this.deployed ? 1 : ease((age - id * 0.24) / 1.6);
+    const deploy = this.deployed ? 1 : smootherstep((age - id * 0.24) / 1.6);
     const orientation = this.orbitalPlane(orbit, orbitalAngle);
     const ax = (orientation.inclination + fan * 0.04) * tilt;
     const az = orientation.node;
@@ -266,7 +263,7 @@ export class LumenMotion {
     if (now <= from) return;
     const previousAngle = this.angle;
     const baseAt = (time: number) => previousAngle + this.integral(time) - this.integral(from);
-    const tiltAt = (time: number) => (this.deployed ? 1 : ease((time - releaseAt) / 1800));
+    const tiltAt = (time: number) => (this.deployed ? 1 : smootherstep((time - releaseAt) / 1800));
     if (this.integral(now) === this.integral(from) && this.trick === null) return;
     this.parked = null;
     for (let time = from; time < now;) {
@@ -327,7 +324,7 @@ export class LumenMotion {
       this.trick = Math.max(this.trick, introEnd);
       if (now >= this.trick + TRICK_WINDOW) this.trick = null;
     }
-    const tilt = this.deployed ? 1 : ease((now - releaseAt) / 1800);
+    const tilt = this.deployed ? 1 : smootherstep((now - releaseAt) / 1800);
     const orbitalAngle = this.angle * tilt;
     // Travel invalidates the mesh even while easing down to ambient off.
     const parked = ambient === "off" && now >= introEnd && this.trick === null;
@@ -343,7 +340,7 @@ export class LumenMotion {
         const face = normal.z >= 0 ? inner : outer;
         const edge = [rim[0]!, rim[1]!, face[1]!, face[0]!];
         const facing = normal.z / Math.sqrt(normal.z * normal.z + 0.04);
-        const shine = clamp(
+        const shine = clamp01(
           (normal.x * -0.35 + normal.y * -0.5) * facing + Math.abs(normal.z) * 0.75,
         );
         return {

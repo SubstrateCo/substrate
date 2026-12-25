@@ -1,9 +1,18 @@
 import type { RealtimeStatus } from "@substrate/contracts/realtime";
 
+import { onlineManager } from "@tanstack/react-query";
+
 import { useSyncExternalStore } from "react";
 
 import type { RealtimeHealth } from "./cache";
 import { createStoreListeners } from "@/lib/store-listeners";
+
+const subscribeOnline = (notify: () => void) => onlineManager.subscribe(notify);
+const isOnline = () => onlineManager.isOnline();
+
+export function useOnline() {
+  return useSyncExternalStore(subscribeOnline, isOnline, () => true);
+}
 
 interface Connection {
   organizationId: string | null;

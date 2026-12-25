@@ -4,6 +4,7 @@ import {
   type PermissionLevel,
 } from "@substrate/contracts/access/levels";
 import type { PickedRecipient } from "@substrate/contracts/people/picker";
+import type { RecordTypesWith } from "@substrate/contracts/records";
 
 import { useMutation } from "@tanstack/react-query";
 
@@ -60,7 +61,7 @@ export function ShareAccessSheet({
   tabs = [],
 }: {
   name: string;
-  recordType: "file" | "file_folder" | "project";
+  recordType: RecordTypesWith<"share", true>;
   description: ReactNode;
   effect: (person: string, level: PermissionLevel | null) => string;
   people: readonly AccessPerson[];

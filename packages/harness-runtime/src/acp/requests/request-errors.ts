@@ -1,4 +1,5 @@
 import { HarnessError } from "../../errors.ts";
+import type { NativeLifecycleError } from "../../native.ts";
 import { acpAuthRequired } from "../api.ts";
 import { z } from "zod";
 
@@ -39,6 +40,10 @@ export function requestError(error: unknown, message?: string, closed?: AbortSig
     message ?? (error instanceof Error ? error.message : "ACP request failed."),
     { cause: error },
   );
+}
+
+export function promptError({ cause }: NativeLifecycleError): HarnessError {
+  return requestError(cause, cause instanceof Error ? cause.message : "ACP prompt failed.");
 }
 
 export async function native<T>(run: () => Promise<T>, closed?: AbortSignal): Promise<T> {

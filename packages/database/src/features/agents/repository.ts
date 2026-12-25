@@ -13,7 +13,6 @@ import {
 import type { CreateExternalAssistantValues } from "@substrate/contracts/external-assistants";
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 import { newId } from "@substrate/contracts/ids";
-import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { createActor } from "../../core/actors/provisioning/provisioning";
 import { harnessAgent, userAgents } from "../../core/actors/user-agents.schema";
@@ -34,7 +33,7 @@ import {
   joinExternalConnection,
   updateExternalConnection,
 } from "../external-assistants/identity/repository";
-import { agentRefreshHints } from "../realtime/routing";
+import { agentRefreshHints, hintAgentOwner } from "../realtime/routing";
 import { and, desc, eq, exists, getTableColumns, isNull, sql, type SQL } from "drizzle-orm";
 import { Effect } from "effect";
 
@@ -210,7 +209,7 @@ async function removeOwnAgent(tx: DatabaseExecutor, owner: AgentOwner, id: strin
  * when `shown`; run settings and connections are the owner's alone.
  */
 export async function agentChanged(db: DatabaseExecutor, userId: string, shown: boolean) {
-  if (!shown) return effectsFor(db).hint({ audience: realtimeKeys.user(userId), domain: "agents" });
+  if (!shown) return hintAgentOwner(db, userId);
   for (const hint of await agentRefreshHints(db, userId)) effectsFor(db).hint(hint);
 }
 

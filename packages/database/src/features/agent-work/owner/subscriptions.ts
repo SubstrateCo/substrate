@@ -33,6 +33,7 @@ import {
   type SubscriptionRow,
 } from "../subscriptions/subscriptions";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
+import { iso } from "../views";
 import {
   clearTaskVariant,
   rebindTaskVariant,
@@ -46,8 +47,6 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 /** The figures of a subscription view cover this many days. */
 const subscriptionFiguresDays = 30;
-
-const iso = (value: Date | null) => value?.toISOString() ?? null;
 
 /**
  * The channels and groups of conversation scopes. The title is null when the subscription's owner

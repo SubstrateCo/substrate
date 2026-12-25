@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import { banUser } from "@/api/operator";
+import { banUser, banUserInput } from "@/api/operator";
 import { useOperator } from "@/components/auth/operator-context";
 import { ImpactSummary } from "@/components/directory/impact-summary";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -25,12 +25,7 @@ export function BanUserDialog({
   const client = useQueryClient();
   const impact = useQuery(banImpactQuery(expectedUserId, user.id));
   const mutation = useMutation({
-    mutationFn: () =>
-      banUser(user.id, {
-        expectedUserId,
-        confirmation: user.email,
-        reason: "Banned by operator.",
-      }),
+    mutationFn: () => banUser(user.id, banUserInput(expectedUserId, user.email)),
     onSuccess: async () => {
       onBanned?.();
       await client.invalidateQueries({ queryKey: operatorKeys.all });

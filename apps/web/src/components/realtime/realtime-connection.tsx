@@ -1,17 +1,9 @@
 import type { RealtimeStatus } from "@substrate/contracts/realtime";
 
-import { onlineManager, useIsMutating, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 
-import {
-  useContext,
-  useEffect,
-  useMemo,
-  useReducer,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { compatibility } from "@/api/compatibility/client";
@@ -29,7 +21,7 @@ import { refreshSession } from "@/queries/auth/session";
 import { workspaceSwitchKey } from "@/queries/organizations/selection-mutations";
 import { createPresenceSubscription } from "@/queries/presence/subscription";
 import { createRealtimeCache, type RealtimeHealth } from "@/queries/realtime/cache";
-import { realtimeHealth } from "@/queries/realtime/health";
+import { realtimeHealth, useOnline } from "@/queries/realtime/health";
 import { createReturnReconcile } from "@/queries/realtime/sync/return-reconcile";
 import { realtimeViewing } from "@/queries/realtime/viewing";
 
@@ -234,9 +226,6 @@ const statusText = {
   forbidden: "Live updates unavailable. Check workspace access.",
 };
 
-const subscribeOnline = (notify: () => void) => onlineManager.subscribe(notify);
-const isOnline = () => onlineManager.isOnline();
-
 function RealtimeStatusNotice({
   status,
   container,
@@ -247,7 +236,7 @@ function RealtimeStatusNotice({
   leaving: boolean;
 }) {
   // A normal launch or quick resume should not flash a warning over the composer.
-  const online = useSyncExternalStore(subscribeOnline, isOnline);
+  const online = useOnline();
   const narrow = !useMinWidth("md");
   const state = !online && status !== "forbidden" ? "offline" : status;
   const delayed = state === "offline" || state === "connecting";

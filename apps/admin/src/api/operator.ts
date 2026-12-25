@@ -35,6 +35,12 @@ export const listUsers = (
 export const readBanImpact = (userId: string, signal?: AbortSignal) =>
   readResult(api.operator.users[":userId"].$get({ param: { userId } }, { init: { signal } }));
 
+export const banUserInput = (expectedUserId: string, email: string) => ({
+  expectedUserId,
+  confirmation: email,
+  reason: "Banned by operator.",
+});
+
 export const banUser = (
   userId: string,
   input: InferRequestType<(typeof api.operator.users)[":userId"]["ban"]["$post"]>["json"],

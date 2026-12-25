@@ -9,6 +9,7 @@ import { actors } from "../../core/actors/schema";
 import { harnessAgent, userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
 import type { DatabaseExecutor } from "../../core/executor";
+import { isUuid } from "../../core/ids";
 import { member } from "../../core/organizations/schema";
 import { claimRequest, requestFingerprint } from "../../core/requests/once";
 import { idempotentRequests } from "../../core/requests/schema";
@@ -32,8 +33,7 @@ type TurnInput = WorkspaceIdentity & {
   installationId: string;
 };
 type AuthorizedInput = TurnInput & { connectionId: string; tool?: string };
-const isUuid = (id: string) =>
-  /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(id);
+
 // The managed API accepts opaque request IDs; the shared ledger stores UUIDs.
 function ledgerRequestId(id: string) {
   if (isUuid(id)) return id;
@@ -380,10 +380,7 @@ export const managedMcp = {
             set: { enabled: true },
           });
       else
-        await tx
-          .update(managedMcpAssignments)
-          .set({ enabled: false })
-          .where(assignmentKey(input));
+        await tx.update(managedMcpAssignments).set({ enabled: false }).where(assignmentKey(input));
     });
   },
   async rotate(db: DatabaseExecutor, input: ConnectionInput & { encryptedSecret: string }) {

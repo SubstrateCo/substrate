@@ -1,6 +1,8 @@
 /** Lists longer than this offer a filter. */
 export const peopleFilterThreshold = 8;
 
+export const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+
 const normalize = (value: string) => value.trim().toLowerCase();
 
 /** Whether a person matches a filter by name or email. A blank filter matches everyone. */

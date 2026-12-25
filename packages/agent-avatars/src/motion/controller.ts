@@ -18,6 +18,7 @@ import {
 } from "./gestures/choreography.ts";
 import { MOTIONS, type Motion, type MotionParams, type MotionSpec } from "./gestures/gestures.ts";
 import { LumenMotion } from "./lumen/lumen.ts";
+import { clamp01, shortAngle, smoothstepUnclamped } from "./math.ts";
 import { MOOD_TARGETS } from "./moods.ts";
 import { createNoise, type Noise } from "./noise.ts";
 import {
@@ -87,7 +88,6 @@ const motionRest = (key: (typeof MOTION_KEYS)[number]) =>
   key === "openL" || key === "openR" ? 1 : 0;
 const angular = (key: (typeof MOTION_KEYS)[number]) =>
   key === "yaw" || key === "pitch" || key === "roll";
-const shortAngle = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 const motionVelocity = (key: (typeof MOTION_KEYS)[number], difference: number, elapsed: number) => {
   let limit = 6;
   if (key === "squashX" || key === "squashY" || key === "scale") limit = 3;
@@ -540,8 +540,8 @@ export class AvatarController {
         swap.duration = 90;
       }
     }
-    const p = Math.min(1, Math.max(0, (now - swap.start) / swap.duration));
-    const eased = p * p * (3 - 2 * p);
+    const p = clamp01((now - swap.start) / swap.duration);
+    const eased = smoothstepUnclamped(p);
     if (swap.next) {
       swap.value = swap.from * (1 - eased);
       if (p === 1) {
@@ -558,10 +558,10 @@ export class AvatarController {
   }
 
   private speech(t: number): number {
-    if (this.input.level !== null) return Math.min(1, Math.max(0, this.input.level));
+    if (this.input.level !== null) return clamp01(this.input.level);
     if (!this.input.speaking) return 0;
     const syllables = Math.max(0, Math.sin(t * 16 + this.noise.smooth(9, t * 3) * 2));
-    const words = Math.min(1, Math.max(0, 0.6 + this.noise.smooth(10, t * 2) * 0.9));
+    const words = clamp01(0.6 + this.noise.smooth(10, t * 2) * 0.9);
     return syllables * words;
   }
 
@@ -677,7 +677,7 @@ export class AvatarController {
           this.motion.params,
           this.motion.requested,
         );
-        const blend = Math.min(1, Math.max(0, (now - this.motion.start) / this.motion.blendMs));
+        const blend = clamp01((now - this.motion.start) / this.motion.blendMs);
         // The Hermite residual preserves entry position/velocity, then decays to zero.
         const position = 2 * blend ** 3 - 3 * blend ** 2 + 1;
         const velocity = ((blend ** 3 - 2 * blend ** 2 + blend) * this.motion.blendMs) / 1000;
@@ -687,8 +687,8 @@ export class AvatarController {
             (this.motion.residual[key] ?? 0) * position +
             (this.motion.velocity[key] ?? 0) * velocity;
         }
-        delta.openL = Math.min(1, Math.max(0, delta.openL ?? 1));
-        delta.openR = Math.min(1, Math.max(0, delta.openR ?? 1));
+        delta.openL = clamp01(delta.openL ?? 1);
+        delta.openR = clamp01(delta.openR ?? 1);
         displayed = delta;
         for (const key of POSE_KEYS) pose[key] += delta[key] ?? 0;
         openL *= delta.openL ?? 1;
@@ -718,7 +718,7 @@ export class AvatarController {
       fragments:
         this.lumen?.sample(now, this.input.ambient, live, this.morph.progress.value === 1) ?? [],
       details: bodyDetails(this.morph.to),
-      detailVisibility: Math.max(0, Math.min(1, (this.morph.progress.value - 0.65) / 0.35)),
+      detailVisibility: clamp01((this.morph.progress.value - 0.65) / 0.35),
       geometry,
       eyes: this.input.eyes,
       world: this.input.world,

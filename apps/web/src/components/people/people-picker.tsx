@@ -15,6 +15,7 @@ import { FieldDescription, FieldError } from "@/components/ui/field";
 import { Pressable } from "@/components/ui/pressable";
 import { actorKindLabel, actorLabel, type ActorIdentity } from "@/lib/actors/identity";
 import { notConnectedYet } from "@/lib/agents/own-agent-targets";
+import { byName } from "@/lib/people/people-list";
 import {
   addTypedRecipients,
   isEmailAddress,
@@ -28,7 +29,6 @@ import { cn } from "cn";
 import { Mail, X } from "lucide-react";
 
 const separators = new Set([",", ";", " "]);
-const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
 function suggestionsFor(
   query: string,

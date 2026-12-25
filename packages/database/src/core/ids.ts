@@ -3,6 +3,9 @@ import { newId } from "@substrate/contracts/ids";
 import { sql } from "drizzle-orm";
 import { uuid } from "drizzle-orm/pg-core";
 
+export const isUuid = (id: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
 /** The smallest UUIDv7 of a millisecond: every ID made before `time` sorts below it. */
 export function firstIdAt(time: Date) {
   const ms = time.getTime().toString(16).padStart(12, "0");

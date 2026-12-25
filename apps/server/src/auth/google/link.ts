@@ -10,11 +10,11 @@ import {
 } from "@substrate/contracts/integrations/google-link";
 
 import type { AuthSession } from "../../shared/scope/types";
+import { digest, nonce } from "../../shared/security/oauth";
 import type { AuthContext } from "better-auth";
 import { APIError } from "better-auth/api";
 import { setRequestCookie } from "better-auth/cookies";
 import { makeSignature } from "better-auth/crypto";
-import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 
 export const googleLinkTicketTTL = 2 * 60_000;
@@ -46,7 +46,6 @@ export interface GoogleLinkStart {
   cookies: string[];
 }
 
-const digest = (value: string) => createHash("sha256").update(value).digest("base64url");
 const ticketIdentifier = (ticket: string) => `google-link:${digest(ticket)}`;
 
 const storedTicket = z.object({
@@ -75,7 +74,7 @@ export function createGoogleLinkTickets(
       destination: z.input<typeof storedTicket>["destination"],
     ) {
       const context = await auth.$context;
-      const ticket = randomBytes(32).toString("base64url");
+      const ticket = nonce();
       const expiresAt = new Date(Date.now() + googleLinkTicketTTL);
       await context.internalAdapter.createVerificationValue({
         identifier: ticketIdentifier(ticket),

@@ -52,7 +52,6 @@ async function readBody(response: Response, etag: string) {
   } catch {
     // Do not wait for the renderer to consume the other branch of the stream.
     void reader.cancel().catch(() => {});
-    return;
   }
 }
 

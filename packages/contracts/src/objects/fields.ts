@@ -1,14 +1,15 @@
+import { contactRecordTypes } from "../contacts/records.ts";
 import { numberValueFormats } from "../formatting.ts";
 import { recordTypesWith, type EntityType } from "../records/registry.ts";
+import { taskRecordTypes, type TaskRecordType } from "../tasks/records.ts";
 import { z } from "zod";
 
-export const fieldAvailabilityObject = z.enum([
-  "task",
-  "project",
-  "contact",
-  "company",
-  "contact_interaction",
-]);
+export const fieldAvailabilityObject = z.enum(
+  recordTypesWith("extensions", true).filter(
+    (key): key is TaskRecordType | keyof typeof contactRecordTypes =>
+      Object.hasOwn(taskRecordTypes, key) || Object.hasOwn(contactRecordTypes, key),
+  ),
+);
 
 export const changeObjectFieldAvailabilityInput = z
   .strictObject({

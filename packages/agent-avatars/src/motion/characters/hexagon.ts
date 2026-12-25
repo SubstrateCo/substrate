@@ -1,18 +1,12 @@
 import { bodyGeometry } from "../../geometry/bodies.ts";
 import { BODY_RADIUS } from "../frame/frame.ts";
 import { MOTIONS } from "../gestures/gestures.ts";
+import { bump, clamp01, easeInOutCubic, smoothstep } from "../math.ts";
 import type { MoodPose, PoseDelta } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
 
 const SIXTH = Math.PI / 3;
 
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = clamp01((x - a) / (b - a));
-  return t * t * (3 - 2 * t);
-};
-const ease = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
-const bump = (p: number, center: number, width: number) => Math.exp(-(((p - center) / width) ** 2));
 const arch = (p: number, from: number, to: number) =>
   Math.sin(Math.PI * clamp01((p - from) / (to - from)));
 
@@ -71,7 +65,7 @@ function ratchet(p: number): PoseDelta {
   const within = u - step;
   const knock = bump(within, CLICK_LANDS + 0.04, 0.07);
   return {
-    yaw: (step + ease(clamp01(within / CLICK_LANDS))) * SIXTH + wind,
+    yaw: (step + easeInOutCubic(clamp01(within / CLICK_LANDS))) * SIXTH + wind,
     roll: 0.03 * knock,
     ...clack(0.8 * knock),
   };

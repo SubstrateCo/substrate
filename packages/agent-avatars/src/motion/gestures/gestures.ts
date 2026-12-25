@@ -1,16 +1,8 @@
 import type { Gesture } from "../../config/presets.ts";
+import { bump, clamp01, easeInOutCubic, easeInOutSine, smoothstep } from "../math.ts";
 import type { PoseDelta } from "../pose.ts";
 
 const TAU = Math.PI * 2;
-
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = clamp01((x - a) / (b - a));
-  return t * t * (3 - 2 * t);
-};
-const easeInOutCubic = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
-const easeInOutSine = (x: number) => -(Math.cos(Math.PI * x) - 1) / 2;
-const bump = (p: number, center: number, width: number) => Math.exp(-(((p - center) / width) ** 2));
 
 export type Motion =
   | Gesture

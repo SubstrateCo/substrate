@@ -2,7 +2,7 @@ import { recordTypes, type EntityType, type RecordTypesWith } from "../records/r
 import { atLeast, type PermissionLevel } from "./levels";
 
 type RecordAccess = { level: PermissionLevel | null | undefined; archived: boolean };
-type ContentType = Exclude<EntityType, "actor" | "channel" | "calendar">;
+type ContentType = RecordTypesWith<"context", true>;
 
 /** Minimum grants for actions on an open record. */
 export const openRecordLevels = {

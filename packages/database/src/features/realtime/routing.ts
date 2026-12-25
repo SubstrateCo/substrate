@@ -90,6 +90,10 @@ export async function profileRefreshHints(
   ];
 }
 
+export function hintAgentOwner(db: DatabaseExecutor, userId: string) {
+  effectsFor(db).hint({ audience: realtimeKeys.user(userId), domain: "agents" });
+}
+
 export async function agentRefreshHints(
   db: DatabaseExecutor,
   userId: string,

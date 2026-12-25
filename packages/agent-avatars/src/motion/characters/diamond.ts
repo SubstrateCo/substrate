@@ -1,6 +1,7 @@
 import { bodyGeometry } from "../../geometry/bodies.ts";
 import { BODY_RADIUS } from "../frame/frame.ts";
 import type { MotionSpec } from "../gestures/gestures.ts";
+import { clamp01, easeOutCubic, smoothstep } from "../math.ts";
 import type { MoodPose } from "../pose.ts";
 import type { BodyCharacter } from "./character.ts";
 import { profile } from "./profile.ts";
@@ -22,13 +23,6 @@ const FLAT = Math.PI / 4;
 const SPIN_SHARP = 0.5;
 /** Drowsy leans this many times the shared droop. */
 const DROWSY_LEAN = 2.5;
-
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = clamp01((x - a) / (b - a));
-  return t * t * (3 - 2 * t);
-};
-const easeOutCubic = (x: number) => 1 - (1 - x) ** 3;
 
 /**
  * A roll about the bottom point instead of the centre: the centre swings sideways and dips,
