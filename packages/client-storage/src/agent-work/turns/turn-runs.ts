@@ -6,16 +6,10 @@ import { and, asc, desc, eq } from "drizzle-orm";
 
 export type TurnRunRow = typeof turnRuns.$inferSelect;
 
-export interface NewTurnRun {
-  turnId: string;
-  attempt: number;
-  sessionId: string;
-  userAgentId: string;
-  epoch: number;
-  envelope: string;
-  prefixHash: string;
-  memoryCursor?: number | null;
-}
+export type NewTurnRun = Pick<
+  TurnRunRow,
+  "turnId" | "attempt" | "sessionId" | "userAgentId" | "epoch" | "envelope" | "prefixHash"
+> & { memoryCursor?: number | null };
 
 export function turnRunView(row: TurnRunRow): AgentTurnRunView {
   return {
