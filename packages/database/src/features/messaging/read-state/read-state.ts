@@ -148,6 +148,7 @@ export function readOperations(
       return sql`actor_thread_reads AS MATERIALIZED (${actorThreadReadsQuery}),
         unread_replies AS MATERIALIZED (${unreadReplySelect})`;
     };
+    // A scalar lookup with LIMIT lets a sequential scan stop at the unique root for each candidate.
     const replyIncluded = sql`(unread_replies.mentioned OR unread_replies.thread_id IN (
       SELECT candidate.thread_id
       FROM (
@@ -155,9 +156,10 @@ export function readOperations(
         FROM unread_replies
         WHERE NOT mentioned
       ) candidate
-      WHERE EXISTS (
-        SELECT 1 FROM ${messagingMessages} root
-        WHERE root.id = candidate.thread_id AND root.settled_at IS NULL
+      WHERE (
+        SELECT root.settled_at IS NULL FROM ${messagingMessages} root
+        WHERE root.id = candidate.thread_id
+        LIMIT 1
       )
       AND ${threadFollowed(
         db,

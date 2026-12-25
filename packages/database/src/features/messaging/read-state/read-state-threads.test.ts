@@ -6,8 +6,9 @@ import { explainAnalyze, planNodes, rowsVisited } from "../../../testing/plans";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { notifications } from "../../notifications/schema";
-import { messagingMessages } from "../schema";
+import { messagingConversations, messagingMessages, messagingParticipants } from "../schema";
 import { createMessagingRepository, createMessagingService } from "../service";
+import { messagingReadPositions, messagingThreadReadPositions } from "./read-state.schema";
 import { expect, test } from "bun:test";
 import { and, eq, isNull, sql } from "drizzle-orm";
 
@@ -119,6 +120,9 @@ test("unread replies check whether the reader follows each thread once, not once
   const own = await f.messaging("bob").sendMessage(channel.id, "my question");
   await mark(channel.id, own.id);
   const answer = await alice.sendMessage(channel.id, "an answer", own.id);
+  // Stale join estimates can hide a full scan for root settlement on the small fixture.
+  await f.db.execute(sql`ANALYZE ${messagingConversations}, ${messagingParticipants},
+    ${messagingReadPositions}, ${messagingThreadReadPositions}`);
   const replies = (count: number) =>
     f.db.insert(messagingMessages).values(
       Array.from({ length: count }, (_, index) => ({
