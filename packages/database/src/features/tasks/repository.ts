@@ -62,8 +62,6 @@ export async function requireTaskWrite(
   entityId: string,
 ): Promise<TaskWriteProbe> {
   const row = await readTask(ctx, entityId, "edit", true);
-  if (row.archived) throw new ValidationError(archivedProjectMessage);
-  requireUnarchived(row, archivedTaskMessage);
   return {
     // SAFETY: readTask checked edit access on this task in the caller's write transaction.
     task: row.task as Authorized<TaskRow, "edit">,
@@ -98,6 +96,10 @@ async function readTask(
       ),
     );
   if (!row) return context.deny(entityId, level, { type: "task" });
+  if (level !== "view") {
+    if (row.archived) throw new ValidationError(archivedProjectMessage);
+    requireUnarchived(row, archivedTaskMessage);
+  }
   return row;
 }
 
@@ -399,8 +401,6 @@ export function taskRepository(context: RepositoryContext) {
     level: Level = "view" as Level,
   ): Promise<Authorized<TaskRow, Level>> {
     const row = await readTask(context, entityId, level);
-    if (level !== "view" && row.archived) throw new ValidationError(archivedProjectMessage);
-    if (level !== "view") requireUnarchived(row, archivedTaskMessage);
     // SAFETY: the task is readable at `level`, which is what Authorized records.
     return row.task as Authorized<TaskRow, Level>;
   }
