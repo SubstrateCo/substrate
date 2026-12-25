@@ -14,7 +14,7 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import type { MessagingReader, MessagingSessionResolver } from "../../../core/session/messaging";
 import { AccessDeniedError } from "../../../errors";
 import { writeMembers } from "../conversations/members";
-import { ownedAgents } from "../conversations/recipients";
+import { ownedAgentIds, ownedAgents } from "../conversations/recipients";
 import { discussionAgentDefaults } from "../discussion-agents.schema";
 import { messagingConversations } from "../schema";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -170,14 +170,7 @@ export function discussionAgentOperations(
               eq(discussionAgentDefaults.organizationId, scope.organizationId),
               eq(discussionAgentDefaults.containerEntityId, containerEntityId),
               eq(discussionAgentDefaults.agentActorEntityId, agentActorId),
-              inArray(
-                discussionAgentDefaults.agentActorEntityId,
-                tx
-                  .select({ id: actors.entityId })
-                  .from(actors)
-                  .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
-                  .where(eq(userAgents.userId, scope.userId)),
-              ),
+              inArray(discussionAgentDefaults.agentActorEntityId, ownedAgentIds(tx, scope.userId)),
             ),
           )
           .returning({ id: discussionAgentDefaults.id });

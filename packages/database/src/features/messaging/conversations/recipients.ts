@@ -5,6 +5,7 @@ import {
   ownedAgentActors,
 } from "../../../core/actors/provisioning/provisioning";
 import { actors } from "../../../core/actors/schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { user } from "../../../core/authentication/schema";
 import { normalizeEmail } from "../../../core/contacts/email";
 import type { DatabaseExecutor } from "../../../core/executor";
@@ -109,4 +110,13 @@ export async function ownedAgents(
     type: "agent",
     organizationId: scope.organizationId,
   }));
+}
+
+/** Removal checks ownership without requiring the agent to remain enabled. */
+export function ownedAgentIds(db: DatabaseExecutor, userId: string) {
+  return db
+    .select({ id: actors.entityId })
+    .from(actors)
+    .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+    .where(eq(userAgents.userId, userId));
 }
