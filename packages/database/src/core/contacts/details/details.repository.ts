@@ -47,11 +47,8 @@ export function contactDetailsRepository(
   const { contacts, contactIdentifiers, contactAddresses, contactUrls } = workspaceContacts(
     scope.organizationId,
   );
-  const target = (
-    table: typeof contactIdentifiers | typeof contactAddresses | typeof contactUrls,
-    contactId: string,
-    id?: string,
-  ) =>
+  type DetailTable = typeof contactIdentifiers | typeof contactAddresses | typeof contactUrls;
+  const target = (table: DetailTable, contactId: string, id?: string) =>
     and(
       eq(table.organizationId, scope.organizationId),
       eq(table.contactEntityId, contactId),
@@ -77,7 +74,7 @@ export function contactDetailsRepository(
 
   async function clearPrimary(
     ctx: RepositoryContext,
-    table: typeof contactIdentifiers | typeof contactAddresses | typeof contactUrls,
+    table: DetailTable,
     contactId: string,
     keepId?: string,
     type?: ContactIdentifierType,
@@ -102,6 +99,13 @@ export function contactDetailsRepository(
       .where(target(contactIdentifiers, contactId, id));
     if (!existing) throw new AccessDeniedError();
     return existing;
+  }
+
+  function remove(table: DetailTable, contactId: string, id: string) {
+    return edit(contactId, async (ctx) => {
+      const rows = await ctx.db.delete(table).where(target(table, contactId, id)).returning();
+      if (!rows.length) throw new AccessDeniedError();
+    });
   }
 
   return {
@@ -190,13 +194,7 @@ export function contactDetailsRepository(
       });
     },
     removeIdentifier(contactId: string, id: string) {
-      return edit(contactId, async (ctx) => {
-        const rows = await ctx.db
-          .delete(contactIdentifiers)
-          .where(target(contactIdentifiers, contactId, id))
-          .returning();
-        if (!rows.length) throw new AccessDeniedError();
-      });
+      return remove(contactIdentifiers, contactId, id);
     },
     async addAddress(contactId: string, input: AddressInput) {
       const value = parseInput(addressInput, input);
@@ -236,13 +234,7 @@ export function contactDetailsRepository(
       });
     },
     removeAddress(contactId: string, id: string) {
-      return edit(contactId, async (ctx) => {
-        const rows = await ctx.db
-          .delete(contactAddresses)
-          .where(target(contactAddresses, contactId, id))
-          .returning();
-        if (!rows.length) throw new AccessDeniedError();
-      });
+      return remove(contactAddresses, contactId, id);
     },
     async addUrl(contactId: string, input: UrlInput) {
       const value = parseInput(urlInput, input);
@@ -271,13 +263,7 @@ export function contactDetailsRepository(
       });
     },
     removeUrl(contactId: string, id: string) {
-      return edit(contactId, async (ctx) => {
-        const rows = await ctx.db
-          .delete(contactUrls)
-          .where(target(contactUrls, contactId, id))
-          .returning();
-        if (!rows.length) throw new AccessDeniedError();
-      });
+      return remove(contactUrls, contactId, id);
     },
   };
 }
