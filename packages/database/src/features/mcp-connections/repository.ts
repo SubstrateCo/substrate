@@ -59,6 +59,24 @@ const assignmentKey = (input: ConnectionInput & { agentId: string }) =>
     eq(managedMcpAssignments.userId, input.userId),
   );
 
+const grantRefreshAvailable = () =>
+  or(
+    isNull(managedMcpGrants.refreshLeaseId),
+    sql`${managedMcpGrants.refreshLeaseExpiresAt} <= clock_timestamp()`,
+  );
+
+function availableToAgent(
+  connection: Pick<ManagedConnection, "tier" | "auth" | "connected" | "agentIds">,
+  agentId: string,
+  privateDestination = false,
+) {
+  return (
+    ((connection.tier !== "personal" && connection.auth !== "oauth") || privateDestination) &&
+    connection.connected &&
+    connection.agentIds.includes(agentId)
+  );
+}
+
 async function membership(db: DatabaseExecutor, input: WorkspaceIdentity) {
   const [row] = await db
     .select({ role: member.role })
@@ -220,13 +238,7 @@ async function authorizeWithCall(db: DatabaseExecutor, input: AuthorizedInput) {
   const call = await live(db, input);
   const connection = await resolve(db, input);
   if (
-    (connection.tier === "personal" || connection.auth === "oauth") &&
-    !call.turn.privateDestination
-  )
-    throw new AccessDeniedError();
-  if (
-    !connection.connected ||
-    !connection.agentIds.includes(input.agentId) ||
+    !availableToAgent(connection, input.agentId, call.turn.privateDestination) ||
     (input.tool !== undefined && !connection.tools.includes(input.tool))
   )
     throw new AccessDeniedError();
@@ -472,10 +484,7 @@ export const managedMcp = {
                         eq(managedMcpGrants.refreshLeaseId, input.leaseId),
                         sql`${managedMcpGrants.refreshLeaseExpiresAt} > clock_timestamp()`,
                       )
-                    : or(
-                        isNull(managedMcpGrants.refreshLeaseId),
-                        sql`${managedMcpGrants.refreshLeaseExpiresAt} <= clock_timestamp()`,
-                      ),
+                    : grantRefreshAvailable(),
                 ),
               )
               .returning({ version: managedMcpGrants.version });
@@ -485,12 +494,7 @@ export const managedMcp = {
   async assigned(db: DatabaseExecutor, input: TurnInput) {
     const { turn } = await live(db, input);
     const { connections: rows } = await this.list(db, input);
-    return rows.filter(
-      (c) =>
-        c.connected &&
-        c.agentIds.includes(input.agentId) &&
-        ((c.tier !== "personal" && c.auth !== "oauth") || turn.privateDestination),
-    );
+    return rows.filter((c) => availableToAgent(c, input.agentId, turn.privateDestination));
   },
   async createOAuthState(
     db: DatabaseExecutor,
@@ -558,10 +562,7 @@ export const managedMcp = {
           and(
             grantKey(input),
             eq(managedMcpGrants.version, input.grantVersion),
-            or(
-              isNull(managedMcpGrants.refreshLeaseId),
-              sql`${managedMcpGrants.refreshLeaseExpiresAt} <= clock_timestamp()`,
-            ),
+            grantRefreshAvailable(),
           ),
         )
         .returning({ id: managedMcpGrants.connectionId });
