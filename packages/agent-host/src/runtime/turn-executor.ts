@@ -43,7 +43,7 @@ import { classifyFailure, retryDelayMs, startupFailureMessage } from "./failures
 import { harnessSession } from "./harness.ts";
 import { MemoryBudget, MemoryBudgetError } from "./memory/budget.ts";
 import { excludePrivateMemory, prepareMemoryChanges, scopedSnapshot } from "./memory/memory.ts";
-import { prepareReflection } from "./memory/reflection.ts";
+import { commitEmptyReview, prepareReflection } from "./memory/reflection.ts";
 import { memoryQuery } from "./memory/relevance.ts";
 import type { RequestBridge } from "./requests.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
@@ -626,6 +626,7 @@ export function createTurnExecutor(
       session: session.kind,
       kind: turn.kind,
       attempt: turn.attempt,
+      ...(turn.handoff && { handoff: true }),
       changes: [...(isolated ? [] : yield* changes(native, turn.handoff)), ...prepared.success],
       items: loaded.items,
       resume,
@@ -878,6 +879,10 @@ export function createTurnExecutor(
     result: TurnResult,
     options: { resume?: string },
   ) {
+    if (state.reflection && !state.stopping && result.status === "completed") {
+      // finishedStatus fails the review if the receipt could not be saved.
+      yield* Effect.result(runtimeCall(() => commitEmptyReview(context, state)));
+    }
     const status = finishedStatus(state, result);
     const capacity =
       status === "failed" && !state.reflection?.committed ? state.reflection?.capacity : undefined;

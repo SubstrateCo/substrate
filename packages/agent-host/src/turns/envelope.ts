@@ -53,6 +53,7 @@ export function envelopeKinds(envelope: string) {
   return {
     session: /(?:\s)session="([^"]*)"/.exec(opening)?.[1] ?? null,
     kind: /(?:\s)kind="([^"]*)"/.exec(opening)?.[1] ?? null,
+    handoff: /(?:\s)handoff="true"/.test(opening),
   };
 }
 /**
@@ -134,6 +135,7 @@ function opening(turn: EnvelopeTurn | SteeringInput) {
     ["session", turn.session],
     ["kind", turn.kind],
     ["attempt", turn.attempt],
+    ["handoff", turn.handoff ? "true" : null],
   ])}>`;
 }
 

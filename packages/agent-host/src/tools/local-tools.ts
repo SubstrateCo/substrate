@@ -258,8 +258,9 @@ export function createLocalTools(
         yield* apply([{ op: "remove", ...input }]);
         return { forgotten: true };
       }
-      const input = mcpTools.update_memory.input.parse(request.input);
       const review = live.reflection;
+      if (review) review.attempted = true;
+      const input = mcpTools.update_memory.input.parse(request.input);
       if (review?.saving)
         throw new ToolError("INVALID_INPUT", "Wait for the current memory update.");
       if (review?.capacity && !review.committed) {

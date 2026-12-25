@@ -297,45 +297,108 @@ test("a memory budget failure reports live input undelivered instead of losing i
   }
 });
 
-test.each(["missing", "rejected"] as const)(
-  "a completed review with a %s memory update does not acknowledge its transcript",
-  async (update) => {
-    const f = await runtimeFixture();
-    try {
-      await f.runtime.start();
-      const first = await f.message();
-      await f.completeWithReply(first.turnId);
-      await f.advance(reflectionIdleMs);
-      await f.tick();
-      const review = keeper(f);
-      if (update === "rejected") {
-        const result = await f.runtime.handleLocalTool({
-          organizationId,
-          agentId,
-          sessionId: review.session.id,
-          turn: { turnId: review.turn.id, attempt: review.turn.attempt },
-          tool: "update_memory",
-          input: {
-            operations: [
-              {
-                op: "replace",
-                id: crypto.randomUUID(),
-                text: "Missing.",
-                sources: [{ kind: "turn", id: first.turnId }],
-              },
-            ],
+test("a completed review with no update_memory call commits as a no-op, while a rejected call does not acknowledge its transcript", async () => {
+  const f = await runtimeFixture();
+  try {
+    await f.runtime.start();
+    const first = await f.message();
+    await f.completeWithReply(first.turnId);
+    await f.advance(reflectionIdleMs);
+    await f.tick();
+    const review = keeper(f);
+    await f.emit(review.turn.id, { type: "turn.completed", result: { status: "completed" } });
+    expect(await f.store.memoryReflections.get(organizationId, agentId)).toBeDefined();
+    expect(f.hostCalls("finish").at(-1)?.body).toMatchObject({ status: "completed" });
+
+    const second = await f.message();
+    await f.completeWithReply(second.turnId);
+    await f.advance(reflectionIdleMs);
+    await f.tick();
+    const rejected = keeper(f);
+    const before = await f.store.memoryReflections.get(organizationId, agentId);
+    const result = await f.runtime.handleLocalTool({
+      organizationId,
+      agentId,
+      sessionId: rejected.session.id,
+      turn: { turnId: rejected.turn.id, attempt: rejected.turn.attempt },
+      tool: "update_memory",
+      input: {
+        operations: [
+          {
+            op: "replace",
+            id: crypto.randomUUID(),
+            text: "Missing.",
+            sources: [{ kind: "turn", id: second.turnId }],
           },
-        });
-        expect(result.success).toBe(false);
-      }
-      await f.emit(review.turn.id, { type: "turn.completed", result: { status: "completed" } });
-      expect(await f.store.memoryReflections.get(organizationId, agentId)).toBeUndefined();
-      expect(f.hostCalls("finish").at(-1)?.body).toMatchObject({ status: "failed" });
-    } finally {
-      await f.close();
-    }
-  },
-);
+        ],
+      },
+    });
+    expect(result.success).toBe(false);
+    await f.emit(rejected.turn.id, { type: "turn.completed", result: { status: "completed" } });
+    expect(await f.store.memoryReflections.get(organizationId, agentId)).toEqual(before);
+    expect(f.hostCalls("finish").at(-1)?.body).toMatchObject({ status: "failed" });
+  } finally {
+    await f.close();
+  }
+});
+
+test("epoch handoffs, routines, and silent subscription turns do not trigger a cold keeper session even past 2 hours", async () => {
+  const f = await runtimeFixture();
+  try {
+    await f.runtime.start();
+    // 1. Routine turn alone advances the reflection cursor locally with 0 keeper turns.
+    const routineSession = f.control.session("routine", crypto.randomUUID());
+    const routineTurn = f.control.queueTurn({
+      session: routineSession,
+      items: [
+        f.control.item(
+          routineSession.id,
+          {
+            source: "routine",
+            routineId: crypto.randomUUID(),
+            revision: 1,
+            scheduledAt: new Date(f.now()).toISOString(),
+          },
+          "Daily check.",
+        ),
+      ],
+    });
+    await f.runtime.sync();
+    await f.settle();
+    await f.emit(routineTurn.turn.id, { type: "turn.completed", result: { status: "completed" } });
+    await f.advance(3 * 60 * 60_000);
+    await f.tick();
+    expect(f.hostCalls("submitReflect")).toHaveLength(0);
+    expect(await f.store.memoryReflections.get(organizationId, agentId)).toBeDefined();
+
+    // 2. Silent subscription turn alone never hits an unconditional 2h floor.
+    const subSession = f.control.session("subscription", crypto.randomUUID());
+    const subTurn = f.control.queueTurn({
+      session: subSession,
+      items: [
+        f.control.item(
+          subSession.id,
+          {
+            source: "subscription_event",
+            subscriptionId: crypto.randomUUID(),
+            activityIds: [],
+            messageIds: [],
+            more: 0,
+          },
+          "Silent check.",
+        ),
+      ],
+    });
+    await f.runtime.sync();
+    await f.settle();
+    await f.emit(subTurn.turn.id, { type: "turn.completed", result: { status: "completed" } });
+    await f.advance(3 * 60 * 60_000);
+    await f.tick();
+    expect(f.hostCalls("submitReflect")).toHaveLength(0);
+  } finally {
+    await f.close();
+  }
+});
 
 test("reviews drain old unattended transcript segments across restart without skipping work", async () => {
   const f = await runtimeFixture();

@@ -21,12 +21,17 @@ import { expect, test } from "bun:test";
 test("envelope kinds come only from the opening turn tag, not message bodies", () => {
   expect(
     envelopeKinds(
-      '<turn time="now" session="subscription" kind="unattended"><item>session="memory" kind="interactive"</item></turn>',
+      '<turn time="now" session="subscription" kind="unattended"><item>session="memory" kind="interactive" handoff="true"</item></turn>',
     ),
-  ).toEqual({ session: "subscription", kind: "unattended" });
+  ).toEqual({ session: "subscription", kind: "unattended", handoff: false });
+  expect(
+    envelopeKinds(
+      '<turn time="now" session="dm" kind="unattended" handoff="true"><item>body</item></turn>',
+    ),
+  ).toEqual({ session: "dm", kind: "unattended", handoff: true });
   expect(
     envelopeKinds('<turn time="now"><item>session="memory" kind="interactive"</item></turn>'),
-  ).toEqual({ session: null, kind: null });
+  ).toEqual({ session: null, kind: null, handoff: false });
 });
 
 test("a review envelope keeps the turn input and drops host changes and the reply reminder", () => {

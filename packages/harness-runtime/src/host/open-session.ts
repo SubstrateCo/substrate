@@ -120,6 +120,9 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
     const mcpServers = yield* options.servers
       .resolve(command, (body) => options.emit(scope, body))
       .pipe(Scope.provide(lifecycle.mcpCredentials));
+    let sessionTitle: string | undefined;
+    if (keeper) sessionTitle = `${agent.sessionTitle ?? agent.name} · Memory`;
+    else if (basename(dirname(folder)) === "_agents") sessionTitle = agent.sessionTitle;
     const context: AdapterContext = {
       log,
       replayFrom: command.replayFrom,
@@ -128,8 +131,7 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
           options.authChanged(agent.harness);
       },
       model: keeper ? (agent.memoryModel ?? agent.model) : agent.model,
-      sessionTitle:
-        !keeper && basename(dirname(folder)) === "_agents" ? agent.sessionTitle : undefined,
+      sessionTitle,
       directory: workspace ?? folder,
       managedDirectory: workspace && folder,
       lease,

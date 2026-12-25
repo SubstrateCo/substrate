@@ -51,6 +51,8 @@ export interface EnvelopeTurn {
   session: AgentSessionKind;
   kind: TurnKind;
   attempt: number;
+  /** True for epoch-handoff turns so reflection dispatch can skip them without reading bodies. */
+  handoff?: boolean;
   /** Workspace changes since the previous turn, such as renamed conversations. Omitted when empty. */
   changes: string[];
   items: EnvelopeItem[];

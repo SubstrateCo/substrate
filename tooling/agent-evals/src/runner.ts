@@ -1,5 +1,6 @@
 import {
   availableLocalTools,
+  commitEmptyReview,
   createLocalTools,
   createScopedMemory,
   handoffInstruction,
@@ -699,6 +700,7 @@ export async function runScenario(
         session: session.kind,
         kind: turn.kind,
         attempt: turn.attempt,
+        ...(turn.handoff && { handoff: true }),
         changes: [
           ...(handoff ? [handoffChange(handoff)] : []),
           ...(memory ? [memory] : []),
@@ -909,6 +911,8 @@ export async function runScenario(
             };
           }
         }
+        if (review && result.status === "completed")
+          await commitEmptyReview({ organizationId, now, store }, localTurn);
         turnRecord.status = result.status;
         turnRecord.error = result.error;
         if (result.status === "failed" && !keeper && !turn.handoff)

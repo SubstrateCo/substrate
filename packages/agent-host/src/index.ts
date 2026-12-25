@@ -2,7 +2,7 @@ export type * from "./ports.ts";
 export { handoffInstruction } from "./runtime/epochs.ts";
 export { MemoryBudget } from "./runtime/memory/budget.ts";
 export { createScopedMemory, memoryChanges, scopedMemory } from "./runtime/memory/memory.ts";
-export { reflectInput } from "./runtime/memory/reflection.ts";
+export { commitEmptyReview, reflectInput } from "./runtime/memory/reflection.ts";
 export { memoryQuery } from "./runtime/memory/relevance.ts";
 export { createTranscriptRetention, transcriptRetentionMs } from "./runtime/retention.ts";
 export { createAgentWorkRuntime, type AgentWorkRuntime } from "./runtime/runtime.ts";

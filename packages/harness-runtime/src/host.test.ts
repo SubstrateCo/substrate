@@ -386,7 +386,7 @@ test.each(["opencode", "codex", "claude"] as const)(
       expect(f.native.state.context?.directory).toBe(
         join(await realpath(root), "orgs", "org-a", "_memory", id),
       );
-      expect(f.native.state.context?.sessionTitle).toBeUndefined();
+      expect(f.native.state.context?.sessionTitle).toBe(`Acme · ${harness} helper · Memory`);
     } finally {
       await f.host.dispose();
     }

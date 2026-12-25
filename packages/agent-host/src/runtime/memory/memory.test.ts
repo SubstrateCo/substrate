@@ -396,16 +396,16 @@ test("reflection waits for idle, uses a fresh keeper and advances only on comple
   f.catalog[0]!.instructions = "Design launch videos.";
   await f.runtime.start();
   const first = await f.message();
-  await f.advance(5 * 60_000);
+  await f.advance(reflectionIdleMs);
   await f.tick();
   expect(f.hostCalls("submitReflect")).toHaveLength(0);
   await f.completeWithReply(first.turnId);
-  await f.advance(5 * 60_000);
+  await f.advance(reflectionIdleMs);
   await f.tick();
   await f.settle();
   expect(f.hostCalls("submitReflect")).toHaveLength(1);
   const keeper = [...f.control.turns.values()].find((turn) => turn.session.kind === "memory")!;
-  expect(f.turnCommand(keeper.turn.id).input.text).toContain("Call update_memory once");
+  expect(f.turnCommand(keeper.turn.id).input.text).toContain("call update_memory once");
   expect(f.turnCommand(keeper.turn.id).input.text).toContain("Design launch videos.");
   expect(f.commands.filter((command) => command.type === "open").at(-1)).toMatchObject({
     folder: { keeper: true },
@@ -944,7 +944,7 @@ test("a failed review leaves the cursor and waits thirty minutes, including afte
   await f.runtime.start();
   const first = await f.message();
   await f.completeWithReply(first.turnId);
-  await f.advance(5 * 60_000);
+  await f.advance(reflectionIdleMs);
   await f.tick();
   const keeper = [...f.control.turns.values()].find((turn) => turn.session.kind === "memory")!;
   await f.emit(keeper.turn.id, {
@@ -1235,7 +1235,7 @@ test("reflection skips covered and unchanged cursors, throttles checks, and load
     await f.tick();
     expect(eventReads).toHaveBeenCalledTimes(1);
     expect(f.hostCalls("submitReflect")).toHaveLength(0);
-    await f.advance(3 * 60_000);
+    await f.advance(reflectionIdleMs - 2 * 60_000);
     await f.tick();
     expect(f.hostCalls("submitReflect")).toHaveLength(1);
     expect(allRuns).not.toHaveBeenCalled();
@@ -1328,7 +1328,7 @@ test("direct-conversation memories carry privacy markers and each local write no
   expect(text).toContain("- (private) Private subscription.");
   for (const hidden of ["Private profile.", "Private notes."]) expect(text).not.toContain(hidden);
   await f.emit(turn.turn.id, { type: "turn.completed", result: { status: "completed" } });
-  await f.advance(5 * 60_000);
+  await f.advance(reflectionIdleMs);
   await f.tick();
   const keeper = [...f.control.turns.values()].find((entry) => entry.session.kind === "memory")!;
   expect(f.turnCommand(keeper.turn.id).input.text).toContain("(private) Private profile.");

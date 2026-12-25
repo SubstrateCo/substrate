@@ -91,6 +91,7 @@ export interface LiveTurn {
     through: string;
     entries: MemoryEntry[];
     committed: boolean;
+    attempted?: boolean;
     capacity?: MemoryCapacityError;
     correctionUsed?: boolean;
     saving?: boolean;
