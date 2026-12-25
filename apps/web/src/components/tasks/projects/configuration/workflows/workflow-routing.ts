@@ -1,7 +1,5 @@
 import type { XYPosition } from "@xyflow/react";
 
-export { arrangeWorkflowGraph as arrangeWorkflow } from "./workflow-arrangement";
-
 type Obstacle = XYPosition & { id: string; width: number; height: number };
 type Rectangle = { left: number; right: number; top: number; bottom: number };
 

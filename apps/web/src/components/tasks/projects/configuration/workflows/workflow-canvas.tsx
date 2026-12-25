@@ -13,6 +13,7 @@ import {
 } from "react";
 
 import "@xyflow/react/base.css";
+import { arrangeWorkflowGraph } from "./workflow-arrangement";
 import { statusColorStyle } from "./workflow-color";
 import {
   addTransition,
@@ -22,7 +23,7 @@ import {
   edgeId,
   reconnectTransition,
 } from "./workflow-model";
-import { arrangeWorkflow, routeWorkflowEdge } from "./workflow-routing";
+import { routeWorkflowEdge } from "./workflow-routing";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PageToolbar } from "@/components/layout/page-layout";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
@@ -390,7 +391,7 @@ function Canvas({
               disabled={!editable}
               onClick={() => {
                 fitAfterLayout.current = positions;
-                onPositions({ ...positions, ...arrangeWorkflow(workflow) });
+                onPositions({ ...positions, ...arrangeWorkflowGraph(workflow) });
                 void flow.fitView({ padding: "32px", maxZoom: 1 });
               }}
             >

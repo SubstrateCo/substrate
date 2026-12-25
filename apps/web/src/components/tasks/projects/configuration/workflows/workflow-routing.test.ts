@@ -1,6 +1,7 @@
 import type { Lifecycle } from "@substrate/contracts/objects/variants";
 
-import { arrangeWorkflow, routeWorkflowEdge } from "./workflow-routing";
+import { arrangeWorkflowGraph } from "./workflow-arrangement";
+import { routeWorkflowEdge } from "./workflow-routing";
 import { expect, test } from "bun:test";
 
 type Point = Parameters<typeof routeWorkflowEdge>[0]["source"];
@@ -155,7 +156,7 @@ function assertSeparated(positions: Record<string, Point>) {
 }
 
 test("workflow routing: arrangement follows transitions rather than putting a same-category chain in one column", () => {
-  const result = arrangeWorkflow(
+  const result = arrangeWorkflowGraph(
     workflow([
       ["a", "b"],
       ["b", "c"],
@@ -179,7 +180,7 @@ test("workflow routing: cycles and reverse edges keep distinct columns and leave
     ["c", "d"],
     ["d", "e"],
   ]);
-  const result = arrangeWorkflow(value);
+  const result = arrangeWorkflowGraph(value);
   expect(result.a!.x).toBeLessThan(result.b!.x);
   expect(result.b!.x).toBeLessThan(result.c!.x);
   expect(result.c!.x).toBeLessThan(result.d!.x);
@@ -204,7 +205,7 @@ test("workflow routing: branches, disconnected states and dangling transitions d
     ["c", "d"],
     ["missing", "e"],
   ]);
-  const result = arrangeWorkflow(value);
+  const result = arrangeWorkflowGraph(value);
   expect(result.b!.x).toBe(result.c!.x);
   expect(result.b!.y).not.toBe(result.c!.y);
   expect(result.d!.x).toBeGreaterThan(result.c!.x);
