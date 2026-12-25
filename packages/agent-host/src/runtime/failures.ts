@@ -3,7 +3,7 @@ import {
   isHarnessErrorCode,
 } from "@substrate/contracts/harness-runtime";
 
-import { Duration, Effect, Predicate, Schedule, Schema } from "effect";
+import { Predicate, Schema } from "effect";
 import { z } from "zod";
 
 const failureFields = () => ({
@@ -153,20 +153,14 @@ export function startupFailureMessage(code: string | undefined): string {
   return `${message} Error code: ${safeCode}.`;
 }
 
+const outageBackoffBaseMs = 5_000;
 const outageBackoffMaxMs = 5 * 60_000;
-const outageBackoff = Schedule.exponential(Duration.seconds(5));
 
 /** Exponential outage backoff from 5s, capped at 5 minutes, floored by the server's retry-after. */
-export const retryDelayMs = Effect.fnUntraced(function* (
-  attempts: number,
-  retryAfterSeconds: number,
-) {
-  const step = yield* Schedule.toStep(outageBackoff);
-  let duration = Duration.zero;
-  // A schedule step counts its own calls. The cap binds from the seventh failure on.
-  for (let i = 0; i < Math.min(attempts, 7); i++) [duration] = yield* step(0, undefined);
-  return Math.max(
-    Math.min(Duration.toMillis(duration), outageBackoffMaxMs),
-    retryAfterSeconds * 1000,
-  );
-});
+export function retryDelayMs(attempts: number, retryAfterSeconds: number): number {
+  const backoffMs =
+    attempts <= 0
+      ? 0
+      : Math.min(outageBackoffBaseMs * 2 ** (Math.min(attempts, 7) - 1), outageBackoffMaxMs);
+  return Math.max(backoffMs, retryAfterSeconds * 1000);
+}

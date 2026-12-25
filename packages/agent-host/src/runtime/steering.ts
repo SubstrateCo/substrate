@@ -13,7 +13,7 @@ import { excludePrivateMemory, prepareMemoryChanges, scopedSnapshot } from "./me
 import { memoryQuery } from "./memory/relevance.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
 import type { TurnExecutor } from "./turn-executor.ts";
-import { runtimeCall } from "./work.ts";
+import { runtimeCall, RuntimeWorkError } from "./work.ts";
 import { Effect, Exit, Result } from "effect";
 
 const undeliveredSteerCodes = harnessCodesWithClassification("undelivered");
@@ -118,20 +118,28 @@ export function createSteering(
       return;
     }
     const native = session.success;
-    try {
-      new MemoryBudget(native?.prefix ?? "");
-    } catch (error) {
-      if (!(error instanceof MemoryBudgetError)) throw error;
+    const prefix = native?.prefix ?? "";
+    const initialBudget = yield* Effect.result(
+      Effect.try({
+        try: () => new MemoryBudget(prefix),
+        catch: (cause) => new RuntimeWorkError({ cause }),
+      }),
+    );
+    if (Result.isFailure(initialBudget)) {
+      const error = initialBudget.failure.cause;
+      if (!(error instanceof MemoryBudgetError)) return yield* initialBudget.failure;
       context.log(error.message);
       for (const item of items) yield* reportSteer(state, item.id, "undelivered");
       return;
     }
+    let firstBudget: MemoryBudget | undefined = initialBudget.success;
     for (const item of items) {
       if (!state.isolated && item.source === "record_event") {
         yield* reportSteer(state, item.id, "undelivered");
         continue;
       }
-      const budget = new MemoryBudget(native?.prefix ?? "");
+      const budget = firstBudget ?? new MemoryBudget(prefix);
+      firstBudget = undefined;
       const excludePrivate = excludePrivateMemory(state.session);
       const rendered = hidden.has(item.id)
         ? []

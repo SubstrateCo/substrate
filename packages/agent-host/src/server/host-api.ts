@@ -41,7 +41,7 @@ export function createHostApi(options: { call: ServerCall; installationId: strin
         receipt,
       );
     },
-    async submitReflect(organizationId, input) {
+    submitReflect(organizationId, input) {
       const body = hostSubmitReflectInput.parse({ ...device(organizationId), ...input });
       return call("/agent-work/host/reflect", body, created);
     },

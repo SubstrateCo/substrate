@@ -282,7 +282,7 @@ export function createTurnExecutor(
     }
     const retryAfterSeconds =
       failure.kind === "outage" || failure.kind === "transient" ? failure.retryAfterSeconds : 0;
-    const delay = yield* retryDelayMs(failures.attempts, retryAfterSeconds);
+    const delay = retryDelayMs(failures.attempts, retryAfterSeconds);
     const result = yield* runtimeCall(() =>
       context.host.retryLater(org, turn.turnId, { attempt: turn.attempt, delayMs: delay }),
     ).pipe(Effect.catch(() => Effect.succeed("kept" as const)));
@@ -404,12 +404,7 @@ export function createTurnExecutor(
     // Do not resume or hand off that native context into a new shared turn.
     const unsafeSharedContext =
       excludePrivateMemory(session) && !!native.prefix && (native.policyVersion ?? 0) < 53;
-    if (!reset && unsafeSharedContext) {
-      yield* closeNative(session.id);
-      yield* runtimeCall(() => context.store.nativeSessions.rotate(org, session.id, now));
-      return (yield* runtimeCall(() => context.store.nativeSessions.get(org, session.id)))!;
-    }
-    if (!reset && (!native.rotation || turn.handoff)) return native;
+    if (!reset && !unsafeSharedContext && (!native.rotation || turn.handoff)) return native;
     yield* closeNative(session.id);
     if (reset)
       yield* runtimeCall(() =>
@@ -938,15 +933,11 @@ export function createTurnExecutor(
         }));
       }
       yield* append(state, [{ kind: "turn_finished", data: ended }]).pipe(Effect.ignore);
-      if (state.session.kind === "memory") {
+      if (state.session.kind === "memory" || state.handoff) {
         yield* runtimeCall(() =>
           context.store.nativeSessions.rotate(org, state.sessionId, context.now()),
         );
-      } else if (state.handoff)
-        yield* runtimeCall(() =>
-          context.store.nativeSessions.rotate(org, state.sessionId, context.now()),
-        );
-      else if (completed && finished?.status !== "needs_attention") {
+      } else if (completed && finished?.status !== "needs_attention") {
         yield* runtimeCall(() =>
           context.store.nativeSessions.countTurn(org, state.sessionId, context.now()),
         );
@@ -1127,7 +1118,6 @@ export function createTurnExecutor(
         return;
       case "session.closed":
         yield* lostNative(state);
-        return;
     }
   });
 
