@@ -7,6 +7,16 @@ import { expect, test } from "bun:test";
 
 const f = setupDatabase();
 
+async function labeledProject(description = "") {
+  const r = f.forActor(f.alice);
+  const project = await r.projects.create({
+    name: "Labels",
+    description,
+    taskLabels: [{ name: "Bug", color: "#ef4444" }],
+  });
+  return { r, project, labelId: project.taskLabels[0]!.id };
+}
+
 test("a label-only edit preserves project content and records only label activity", async () => {
   const r = f.forActor(f.alice);
   const project = await r.projects.create({ name: "Launch", description: "Keep this" });
@@ -23,11 +33,7 @@ test("a label-only edit preserves project content and records only label activit
 });
 
 test("project field updates with unchanged labels use one access boundary within seven queries", async () => {
-  const r = f.forActor(f.alice);
-  const project = await r.projects.create({
-    name: "Labels",
-    taskLabels: [{ name: "Bug", color: "#ef4444" }],
-  });
+  const { project } = await labeledProject();
   const { db, queries } = recordQueries();
   const repos = new ActorRepositories(db, { organizationId: f.orgA, actorEntityId: f.alice });
   const updated = await repos.transaction((tx) =>
@@ -59,13 +65,7 @@ test("project field updates with unchanged labels use one access boundary within
 });
 
 test("project fields, labels and task label removals roll back together", async () => {
-  const r = f.forActor(f.alice);
-  const project = await r.projects.create({
-    name: "Labels",
-    description: "Original scope",
-    taskLabels: [{ name: "Bug", color: "#ef4444" }],
-  });
-  const labelId = project.taskLabels[0]!.id;
+  const { r, project, labelId } = await labeledProject("Original scope");
   const task = await r.tasks.create({
     projectEntityId: project.entityId,
     title: "Fix it",
@@ -93,11 +93,7 @@ test("project fields, labels and task label removals roll back together", async 
 });
 
 test("project labels keep their identity through rename and are removed from archived tasks", async () => {
-  const r = f.forActor(f.alice);
-  const project = await r.projects.create({
-    name: "Labels",
-    taskLabels: [{ name: "Bug", color: "#ef4444" }],
-  });
+  const { r, project } = await labeledProject();
   const label = project.taskLabels[0]!;
   const task = await r.tasks.create({
     projectEntityId: project.entityId,
@@ -126,12 +122,7 @@ test("project labels keep their identity through rename and are removed from arc
 });
 
 test("task labels validate project membership and replace only when supplied", async () => {
-  const r = f.forActor(f.alice);
-  const project = await r.projects.create({
-    name: "Labels",
-    taskLabels: [{ name: "Bug", color: "#ef4444" }],
-  });
-  const labelId = project.taskLabels[0]!.id;
+  const { r, project, labelId } = await labeledProject();
   const task = await r.tasks.create({
     projectEntityId: project.entityId,
     title: "Fix it",
@@ -176,11 +167,7 @@ test("moving to another project clears labels on the whole subtree, but reparent
 });
 
 test("label catalogs reject duplicate names and invalid operations without changing the project", async () => {
-  const r = f.forActor(f.alice);
-  const project = await r.projects.create({
-    name: "Labels",
-    taskLabels: [{ name: "Bug", color: "#ef4444" }],
-  });
+  const { r, project } = await labeledProject();
   for (const taskLabelChanges of [
     { add: [{ name: " bug ", color: "#000000" }] },
     { add: [{ name: "Other", color: "red" }] },
@@ -225,12 +212,7 @@ test("managing labels requires edit access and an unarchived project", async () 
 });
 
 test("concurrent catalog removal and task selection cannot leave a dangling label", async () => {
-  const r = f.forActor(f.alice);
-  const project = await r.projects.create({
-    name: "Labels",
-    taskLabels: [{ name: "Bug", color: "#ef4444" }],
-  });
-  const labelId = project.taskLabels[0]!.id;
+  const { r, project, labelId } = await labeledProject();
   const task = await r.tasks.create({ projectEntityId: project.entityId, title: "Task" });
   const results = await Promise.allSettled([
     r.projects.update(project.entityId, {

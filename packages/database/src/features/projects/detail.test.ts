@@ -9,7 +9,6 @@ import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/postgres-js";
 
 const f = setupDatabase();
 
@@ -145,15 +144,12 @@ test("project detail preserves protected output in one SELECT statement", async 
     .update(entities)
     .set({ deletedAt: new Date() })
     .where(eq(entities.entityId, deleted.entityId));
-  const statements: string[] = [];
-  const db = drizzle(f.db.$client, {
-    logger: { logQuery: (query) => statements.push(query) },
-  });
+  const { db, queries } = recordQueries();
   const repos = new ActorRepositories(db, { organizationId: f.orgA, actorEntityId: f.alice });
   const { result: actual } = await repos.transaction((tx) =>
     tx.projects.getDetail(project.entityId),
   );
-  expect(statements.filter((query) => /^(select|with)\b/i.test(query.trimStart()))).toHaveLength(1);
+  expect(queries.filter((query) => /^(select|with)\b/i.test(query.trimStart()))).toHaveLength(1);
   expect(actual.project).toEqual(await alice.projects.get(project.entityId));
   expect(actual.level).toBe("owner");
   expect(actual.tasks.map((task) => task.entityId)).toEqual(
