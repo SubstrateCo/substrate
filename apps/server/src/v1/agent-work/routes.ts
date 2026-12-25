@@ -89,7 +89,7 @@ export function createAgentWorkRoutes(
       "/device/requests/answers",
       v("json", requestAnswersInput),
       scopes.device("json"),
-      async (c) => respond(c, await device.requestAnswers(c.var.scope, c.req.valid("json"))),
+      async (c) => respond(c, await device.requestAnswers(c.var.scope)),
     )
     .get(
       "/device/requests/:id",

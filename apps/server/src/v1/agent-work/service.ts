@@ -1,9 +1,9 @@
 import type { respondRequestInput } from "@substrate/contracts/agent-work";
 
-import type { CommittedPublisher } from "../../shared/committed";
+import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
-import type { QuotaStore } from "./quota-store";
+import type { QuotaScope, QuotaStore } from "./quota-store";
 import type { z } from "zod";
 
 export function createAgentWorkService({
@@ -13,6 +13,7 @@ export function createAgentWorkService({
   publish: CommittedPublisher;
   quotas: QuotaStore;
 }) {
+  const mutate = committedMutation(publish);
   return {
     listNeedsYou(this: void, scope: WorkspaceScope) {
       return serviceResult(() => scope.repositories.agentWork.listNeedsYou());
@@ -20,16 +21,18 @@ export function createAgentWorkService({
     listStatus(this: void, scope: WorkspaceScope) {
       return serviceResult(async () => {
         const statuses = await scope.repositories.agentWork.listStatus();
-        const eligible = statuses.filter((status) => status.device?.online && status.harness);
-        const values = await quotas.read(
-          eligible.map((status) => ({
+        const eligible: QuotaScope[] = [];
+        for (const { device, harness, userAgentId } of statuses) {
+          if (!device?.online || !harness) continue;
+          eligible.push({
             userId: scope.userId,
             organizationId: scope.organizationId,
-            userAgentId: status.userAgentId,
-            deviceId: status.device!.id,
-            harness: status.harness!,
-          })),
-        );
+            userAgentId,
+            deviceId: device.id,
+            harness,
+          });
+        }
+        const values = await quotas.read(eligible);
         const byAgent = new Map(
           eligible.map((status, index) => [status.userAgentId, values[index]]),
         );
@@ -45,19 +48,13 @@ export function createAgentWorkService({
       requestId: string,
       input: z.output<typeof respondRequestInput>,
     ) {
-      return serviceResult(async () =>
-        publish(await scope.repositories.agentWork.respondToRequest(requestId, input.response)),
-      );
+      return mutate(() => scope.repositories.agentWork.respondToRequest(requestId, input.response));
     },
     approveProposal(this: void, scope: WorkspaceScope, requestId: string) {
-      return serviceResult(async () =>
-        publish(await scope.repositories.agentWork.approveProposal(requestId)),
-      );
+      return mutate(() => scope.repositories.agentWork.approveProposal(requestId));
     },
     declineProposal(this: void, scope: WorkspaceScope, requestId: string) {
-      return serviceResult(async () =>
-        publish(await scope.repositories.agentWork.declineProposal(requestId)),
-      );
+      return mutate(() => scope.repositories.agentWork.declineProposal(requestId));
     },
   };
 }

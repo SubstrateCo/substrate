@@ -9,7 +9,7 @@ import type {
 } from "@substrate/contracts/agents";
 import type { CreateExternalAssistantValues } from "@substrate/contracts/external-assistants";
 
-import type { CommittedPublisher } from "../../shared/committed";
+import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import type { UserScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import type { ExternalAssistantOAuthService } from "../external-assistants/oauth-service";
@@ -29,6 +29,7 @@ export function createAgentService({
   apiURL: string;
   oauthResources?: Pick<ExternalAssistantOAuthService, "registerResource">;
 }) {
+  const mutate = committedMutation(publish);
   return {
     listDevices(this: void, scope: UserScope) {
       return serviceResult(() => scope.owner.agents.listDevices());
@@ -40,7 +41,7 @@ export function createAgentService({
       }));
     },
     updateAgent(this: void, scope: UserScope, input: UpdateAgentValues) {
-      return serviceResult(async () => publish(await scope.owner.agents.updateAgent(input)));
+      return mutate(() => scope.owner.agents.updateAgent(input));
     },
     createExternalAgent(this: void, scope: UserScope, input: CreateExternalAssistantValues) {
       return serviceResult(async () => {
@@ -51,22 +52,20 @@ export function createAgentService({
       });
     },
     saveAgent(this: void, scope: UserScope, input: z.output<typeof saveAgentInput>) {
-      return serviceResult(async () => publish(await scope.owner.agents.saveAgent(input)));
+      return mutate(() => scope.owner.agents.saveAgent(input));
     },
     deleteAgent(this: void, scope: UserScope, input: z.output<typeof deleteAgentInput>) {
-      return serviceResult(async () => publish(await scope.owner.agents.deleteAgent(input.id)));
+      return mutate(() => scope.owner.agents.deleteAgent(input.id));
     },
     saveAgentTriggers(
       this: void,
       scope: UserScope,
       input: z.output<typeof saveAgentTriggersInput>,
     ) {
-      return serviceResult(async () => publish(await scope.owner.agents.saveTriggers(input)));
+      return mutate(() => scope.owner.agents.saveTriggers(input));
     },
     setAgentHomeDevice(this: void, scope: UserScope, input: z.output<typeof setAgentHomeInput>) {
-      return serviceResult(async () =>
-        publish(await scope.owner.agents.setHomeDevice(input.id, input.deviceId)),
-      );
+      return mutate(() => scope.owner.agents.setHomeDevice(input.id, input.deviceId));
     },
   };
 }

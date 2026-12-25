@@ -3,16 +3,16 @@ import type {
   deviceHeartbeatInput,
   openRequestInput,
   registerDeviceInput,
-  requestAnswersInput,
   sourcesInput,
 } from "@substrate/contracts/agent-work";
 
-import type { CommittedPublisher } from "../../shared/committed";
+import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import type { DeviceScope, InstallationScope, UserScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import type { z } from "zod";
 
 export function createDeviceService({ publish }: { publish: CommittedPublisher }) {
+  const mutate = committedMutation(publish);
   return {
     registerDevice(this: void, scope: UserScope, input: z.output<typeof registerDeviceInput>) {
       return serviceResult(async () => {
@@ -31,22 +31,18 @@ export function createDeviceService({ publish }: { publish: CommittedPublisher }
       });
     },
     loadSources(this: void, scope: DeviceScope, input: z.output<typeof sourcesInput>) {
-      return serviceResult(async () =>
-        publish(await scope.device.agentWork.loadSources(input.messageIds)),
-      );
+      return mutate(() => scope.device.agentWork.loadSources(input.messageIds));
     },
     openRequest(this: void, scope: DeviceScope, input: z.output<typeof openRequestInput>) {
-      return serviceResult(async () => {
+      return mutate(() => {
         const { organizationId: _, installationId: __, ...request } = input;
-        return publish(await scope.device.agentWork.openRequest(request));
+        return scope.device.agentWork.openRequest(request);
       });
     },
     closeRequest(this: void, scope: DeviceScope, input: z.output<typeof closeRequestInput>) {
-      return serviceResult(async () =>
-        publish(await scope.device.agentWork.closeRequest(input.requestId, input.status)),
-      );
+      return mutate(() => scope.device.agentWork.closeRequest(input.requestId, input.status));
     },
-    requestAnswers(this: void, scope: DeviceScope, _input: z.output<typeof requestAnswersInput>) {
+    requestAnswers(this: void, scope: DeviceScope) {
       return serviceResult(() => scope.device.agentWork.requestAnswers());
     },
     requestStatus(this: void, scope: DeviceScope, requestId: string) {
