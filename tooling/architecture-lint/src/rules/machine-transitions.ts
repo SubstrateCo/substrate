@@ -1,4 +1,11 @@
-import { literalString, type AstNode, type Context, type NodeOf, type Rule } from "../ast.ts";
+import {
+  literalString,
+  resolveVariable,
+  type AstNode,
+  type Context,
+  type NodeOf,
+  type Rule,
+} from "../ast.ts";
 
 interface EventRef {
   machine: string;
@@ -43,23 +50,15 @@ function fromCall(node: AstNode): EventRef | undefined {
 }
 
 function constInit(context: Context, node: NodeOf<"Identifier">): AstNode | undefined {
-  for (
-    let scope: ReturnType<Context["sourceCode"]["getScope"]> | null =
-      context.sourceCode.getScope(node);
-    scope;
-    scope = scope.upper
-  ) {
-    const variable = scope.set.get(node.name);
-    if (!variable) continue;
-    const def = variable.defs.at(0);
-    if (variable.defs.length !== 1 || def?.type !== "Variable") return undefined;
-    const declarator = def.node;
-    const declaration = declarator.parent;
-    if (declarator.type !== "VariableDeclarator" || declaration?.type !== "VariableDeclaration")
-      return undefined;
-    return declaration.kind === "const" ? (declarator.init ?? undefined) : undefined;
-  }
-  return undefined;
+  const variable = resolveVariable(context, node, node.name);
+  if (!variable || variable.defs.length !== 1) return undefined;
+  const def = variable.defs.at(0);
+  if (def?.type !== "Variable") return undefined;
+  const declarator = def.node;
+  const declaration = declarator.parent;
+  if (declarator.type !== "VariableDeclarator" || declaration?.type !== "VariableDeclaration")
+    return undefined;
+  return declaration.kind === "const" ? (declarator.init ?? undefined) : undefined;
 }
 
 function statusEvent(context: Context, value: AstNode): EventRef | undefined {

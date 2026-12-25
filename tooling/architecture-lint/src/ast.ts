@@ -13,34 +13,38 @@ export function elementName(name: OpeningElement["name"]): string {
   return `${elementName(name.object)}.${name.property.name}`;
 }
 
-export function elementImport(context: Context, node: OpeningElement) {
-  const parts = elementName(node.name).split(".");
-  const local = parts[0]!;
+export function resolveVariable(context: Context, node: AstNode, name: string) {
   for (
     let scope: ReturnType<Context["sourceCode"]["getScope"]> | null =
       context.sourceCode.getScope(node);
     scope;
     scope = scope.upper
   ) {
-    const variable = scope.set.get(local);
-    if (!variable) continue;
-    for (const definition of variable.defs) {
-      if (definition.type !== "ImportBinding") continue;
-      const specifier = definition.node;
-      const declaration = specifier.parent;
-      if (declaration?.type !== "ImportDeclaration" || declaration.importKind === "type") continue;
-      if (specifier.type === "ImportSpecifier" && specifier.importKind !== "type") {
-        if (parts.length !== 1) return;
-        const imported = specifier.imported;
-        return {
-          source: declaration.source.value,
-          name: imported.type === "Identifier" ? imported.name : imported.value,
-        };
-      }
-      if (specifier.type === "ImportNamespaceSpecifier" && parts.length === 2)
-        return { source: declaration.source.value, name: parts[1]! };
+    const variable = scope.set.get(name);
+    if (variable) return variable;
+  }
+  return undefined;
+}
+
+export function elementImport(context: Context, node: OpeningElement) {
+  const parts = elementName(node.name).split(".");
+  const variable = resolveVariable(context, node, parts[0]!);
+  if (!variable) return;
+  for (const definition of variable.defs) {
+    if (definition.type !== "ImportBinding") continue;
+    const specifier = definition.node;
+    const declaration = specifier.parent;
+    if (declaration?.type !== "ImportDeclaration" || declaration.importKind === "type") continue;
+    if (specifier.type === "ImportSpecifier" && specifier.importKind !== "type") {
+      if (parts.length !== 1) return;
+      const imported = specifier.imported;
+      return {
+        source: declaration.source.value,
+        name: imported.type === "Identifier" ? imported.name : imported.value,
+      };
     }
-    return;
+    if (specifier.type === "ImportNamespaceSpecifier" && parts.length === 2)
+      return { source: declaration.source.value, name: parts[1]! };
   }
 }
 
@@ -81,14 +85,7 @@ export function pathPattern(pattern: string) {
 }
 
 export function isImportBinding(context: Context, node: AstNode, name: string) {
-  for (
-    let scope: ReturnType<Context["sourceCode"]["getScope"]> | null =
-      context.sourceCode.getScope(node);
-    scope;
-    scope = scope.upper
-  ) {
-    const variable = scope.set.get(name);
-    if (variable) return variable.defs.some((def) => def.type === "ImportBinding");
-  }
-  return false;
+  return (
+    resolveVariable(context, node, name)?.defs.some((def) => def.type === "ImportBinding") ?? false
+  );
 }

@@ -18,10 +18,6 @@ export function attribute(element: OpeningElement, name: string): JsxAttribute |
   return undefined;
 }
 
-function hasSpread(element: OpeningElement) {
-  return element.attributes.some((item) => item.type === "JSXSpreadAttribute");
-}
-
 function staticString(node: AstNode | null | undefined): string | undefined {
   if (!node) return undefined;
   if (node.type === "Literal") return literalString(node);
@@ -109,26 +105,4 @@ const CLASS_FUNCTIONS = new Set([
 
 function isClassFunction(callee: AstNode) {
   return callee.type === "Identifier" && CLASS_FUNCTIONS.has(callee.name);
-}
-
-const TEXT_PASS_THROUGH = new Set<AstNode["type"]>([
-  "JSXExpressionContainer",
-  "TemplateLiteral",
-  "ConditionalExpression",
-  "LogicalExpression",
-  "ChainExpression",
-  "BinaryExpression",
-]);
-
-function isRenderedChild(node: AstNode) {
-  for (let parent = node.parent; parent; parent = parent.parent) {
-    if (parent.type === "JSXElement" || parent.type === "JSXFragment") return true;
-    if (!TEXT_PASS_THROUGH.has(parent.type)) return false;
-  }
-  return false;
-}
-
-function memberName(node: AstNode): string | undefined {
-  if (node.type !== "MemberExpression" || node.computed) return undefined;
-  return node.property.type === "Identifier" ? node.property.name : undefined;
 }
