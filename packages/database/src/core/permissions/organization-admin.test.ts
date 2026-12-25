@@ -20,6 +20,21 @@ async function promote(userId: string, role: string) {
   await f.db.update(member).set({ role }).where(eq(member.userId, userId));
 }
 
+test("an agent follows its owner's live admin role only for operations that allow agents", async () => {
+  const { actor } = await agentIdentity(f);
+  const agent = context(actor.entityId);
+  const human = context(f.alice);
+  await promote("alice", "member,admin");
+  expect(await human.isOrganizationAdmin({ human: true })).toBe(true);
+  expect(await agent.isOrganizationAdmin()).toBe(true);
+  expect(await rejection(agent.requireOrganizationAdmin({ human: true }))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  await promote("alice", "member");
+  expect(await human.isOrganizationAdmin({ human: true })).toBe(false);
+  expect(await agent.isOrganizationAdmin()).toBe(false);
+});
+
 test("organization roles do not grant access to unshared records", async () => {
   const project = await f.forActor(f.bob).projects.create({ name: "Bob's project" });
   expect(

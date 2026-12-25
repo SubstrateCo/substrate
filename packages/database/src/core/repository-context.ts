@@ -184,30 +184,28 @@ export class RepositoryContext {
     if (!(await this.isOrganizationAdmin({ human }))) throw new AccessDeniedError();
   }
 
-  activeHumanAdminCondition() {
+  private activeAdmin(humanOnly: boolean) {
     const active = this.activeActor(this.scope.actorEntityId);
-    return exists(
-      this.db
-        .select({ id: activeActor.entityId })
-        .from(activeActor)
-        .innerJoin(activeActorEntity, active.entityOn)
-        .where(
-          and(active.where, eq(activeActor.type, "human"), organizationAdminCondition(this.scope)),
+    return this.db
+      .select({ id: activeActor.entityId })
+      .from(activeActor)
+      .innerJoin(activeActorEntity, active.entityOn)
+      .where(
+        and(
+          active.where,
+          humanOnly ? eq(activeActor.type, "human") : undefined,
+          organizationAdminCondition(this.scope),
         ),
-    );
+      );
+  }
+
+  activeHumanAdminCondition() {
+    return exists(this.activeAdmin(true));
   }
 
   async isOrganizationAdmin({ human = false }: { human?: boolean } = {}) {
-    const active = this.activeActor(this.scope.actorEntityId);
-    const [actor] = await this.db
-      .select({
-        type: activeActor.type,
-        admin: sql<boolean>`${organizationAdminCondition(this.scope)}`,
-      })
-      .from(activeActor)
-      .innerJoin(activeActorEntity, active.entityOn)
-      .where(active.where);
-    return !!actor?.admin && (!human || actor.type === "human");
+    const [admin] = await this.activeAdmin(human);
+    return !!admin;
   }
 
   private async accessRows<Minimum extends PermissionLevel>(
