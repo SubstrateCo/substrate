@@ -57,8 +57,16 @@ export function sidebarOperations(
     return { organizationId: scope.organizationId, actorEntityId: actor.entityId };
   }
 
-  function write<T>(work: (tx: DatabaseExecutor) => Promise<T>) {
-    return is(db, PgTransaction) ? work(db) : db.transaction(work);
+  function write<T>(
+    work: (tx: DatabaseExecutor, person: Awaited<ReturnType<typeof owner>>) => Promise<T>,
+  ) {
+    const run = async (tx: DatabaseExecutor) => {
+      const person = await owner(tx);
+      const result = await work(tx, person);
+      sidebarChanged(tx, person.organizationId, person.actorEntityId);
+      return result;
+    };
+    return is(db, PgTransaction) ? run(db) : db.transaction(run);
   }
 
   /** Reads the timeline and every unread thread of a conversation through their newest message. */
@@ -105,11 +113,9 @@ export function sidebarOperations(
       const valid = createInput.safeParse(input);
       if (!valid.success) throw new ValidationError(nameInvalid);
       const { name, conversationId } = valid.data;
-      return write(async (tx) => {
-        const person = await owner(tx);
+      return write(async (tx, person) => {
         const section = await createSection(tx, person, name);
         if (conversationId) await placeConversation(tx, person, conversationId, section.id);
-        sidebarChanged(tx, person.organizationId, person.actorEntityId);
         return section;
       });
     },
@@ -117,20 +123,15 @@ export function sidebarOperations(
     async renameSidebarSection(sectionId: string, name: string) {
       const valid = renameInput.safeParse({ sectionId, name });
       if (!valid.success) throw new ValidationError(nameInvalid);
-      return write(async (tx) => {
-        const person = await owner(tx);
-        const section = await renameSection(tx, person, valid.data.sectionId, valid.data.name);
-        sidebarChanged(tx, person.organizationId, person.actorEntityId);
-        return section;
-      });
+      return write((tx, person) =>
+        renameSection(tx, person, valid.data.sectionId, valid.data.name),
+      );
     },
 
     /** Deletes a section. Its conversations go back to the built-in sections. */
     deleteSidebarSection(sectionId: string) {
-      return write(async (tx) => {
-        const person = await owner(tx);
+      return write(async (tx, person) => {
         await deleteSection(tx, person, sectionId);
-        sidebarChanged(tx, person.organizationId, person.actorEntityId);
         return { id: sectionId };
       });
     },
@@ -139,10 +140,8 @@ export function sidebarOperations(
     async reorderSidebarSections(sectionIds: string[]) {
       const input = reorderInput.safeParse({ sectionIds });
       if (!input.success) throw new ValidationError("Invalid section order.");
-      return write(async (tx) => {
-        const person = await owner(tx);
+      return write(async (tx, person) => {
         await orderSections(tx, person, input.data.sectionIds);
-        sidebarChanged(tx, person.organizationId, person.actorEntityId);
         return listSections(tx, person);
       });
     },
@@ -152,22 +151,18 @@ export function sidebarOperations(
      * it again. Hiding reads its unread messages, so no badge counts what the sidebar hides.
      */
     hideConversation(conversationId: string, hidden: boolean) {
-      return write(async (tx) => {
-        const person = await owner(tx);
+      return write(async (tx, person) => {
         await hideConversation(tx, person, conversationId, hidden);
         if (hidden) await readAll(tx, conversationId);
-        sidebarChanged(tx, person.organizationId, person.actorEntityId);
         return { conversationId, hidden };
       });
     },
 
     /** Files a conversation into one of the person's sections, or back to a built-in one. */
     moveToSidebarSection(conversationId: string, sectionId: string | null) {
-      return write(async (tx) => {
-        const person = await owner(tx);
+      return write(async (tx, person) => {
         if (sectionId) await requireSection(tx, person, sectionId);
         await placeConversation(tx, person, conversationId, sectionId);
-        sidebarChanged(tx, person.organizationId, person.actorEntityId);
         return { conversationId, sectionId };
       });
     },
@@ -181,11 +176,9 @@ export function sidebarOperations(
       sectionId: string | null,
       afterConversationId: string | null,
     ) {
-      return write(async (tx) => {
-        const person = await owner(tx);
+      return write(async (tx, person) => {
         if (sectionId) await requireSection(tx, person, sectionId);
         await orderConversation(tx, person, conversationId, sectionId, afterConversationId);
-        sidebarChanged(tx, person.organizationId, person.actorEntityId);
         return { conversationId, sectionId, afterConversationId };
       });
     },
