@@ -91,11 +91,6 @@ export function objectsRepository(ctx: RepositoryContext) {
       return describe(await authorizedObjectDefinition(ctx, identity));
     },
 
-    async getWithVariantConfiguration(identity: ObjectIdentity) {
-      const resolved = await authorizedObjectDefinition(ctx, identity);
-      return { object: describe(resolved), variantsConfigured: resolved.variantsConfigured };
-    },
-
     /** Safe discovery and scalar schema from one authorized catalog snapshot. */
     async getWithScalarExtensions(key: ExtensionObjectKey) {
       const result = await authorizedObjectDefinition(ctx, { kind: "builtin", key });

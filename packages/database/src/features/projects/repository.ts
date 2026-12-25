@@ -134,13 +134,15 @@ export function projectRepository(context: RepositoryContext) {
         WHERE ${objectExtensionSchemas.organizationId} = ${scope.organizationId}
           AND ${objectExtensionSchemas.objectKey} = 'task')`,
   };
-  function selectWithLevel<T extends SelectedFields>(entityId: string, fields: T) {
+  async function selectWithLevel<T extends SelectedFields>(entityId: string, fields: T) {
     const level = sql<PermissionLevel | null>`${context.accessLevel(projects.entityId)}`;
-    return db
+    const [row] = await db
       .select({ ...fields, project: projectRecord, level })
       .from(projects)
       .innerJoin(projectHeader, projectHeaderOn(projects))
       .where(and(projectWhere(entityId), sql`${level} IS NOT NULL`));
+    if (!row) return context.deny(entityId, "view", { type: "project" });
+    return row;
   }
   async function readProject(ctx: RepositoryContext, entityId: string) {
     const [project] = await ctx.db
@@ -152,8 +154,7 @@ export function projectRepository(context: RepositoryContext) {
     return project;
   }
   async function get(entityId: string) {
-    const [row] = await selectWithLevel(entityId, {});
-    if (!row) return context.deny(entityId, "view", { type: "project" });
+    const row = await selectWithLevel(entityId, {});
     return row.project;
   }
   function jsonObject(fields: Record<string, SQLWrapper>) {
@@ -385,10 +386,9 @@ export function projectRepository(context: RepositoryContext) {
     });
   }
   async function listedActors(projectEntityId: string) {
-    const [row] = await selectWithLevel(projectEntityId, {
+    const row = await selectWithLevel(projectEntityId, {
       actors: scalar(availableActors(projectEntityId)),
     });
-    if (!row) return context.deny(projectEntityId, "view", { type: "project" });
     return withPictures(row.actors);
   }
   return {
@@ -406,7 +406,7 @@ export function projectRepository(context: RepositoryContext) {
         .where(and(liveProjectTasks(tasks, scope, entityId), isNull(taskHeader.archivedAt)))
         .groupBy(tasks.status)
         .as("project_task_counts");
-      const [row] = await selectWithLevel(entityId, {
+      const row = await selectWithLevel(entityId, {
         taskCounts: scalar(
           db
             .select({
@@ -421,7 +421,6 @@ export function projectRepository(context: RepositoryContext) {
         ),
         members: scalar(members(entityId)),
       });
-      if (!row) return context.deny(entityId, "view", { type: "project" });
       return {
         project: row.project,
         level: row.level!,
@@ -430,10 +429,9 @@ export function projectRepository(context: RepositoryContext) {
       };
     },
     async exportStart(entityId: string) {
-      const [row] = await selectWithLevel(entityId, {
+      const row = await selectWithLevel(entityId, {
         firstPage: firstTaskExportPage(context, entityId),
       });
-      if (!row) return context.deny(entityId, "view", { type: "project" });
       return { project: row.project, firstPage: row.firstPage };
     },
     /** Makes the project and its tasks read-only. Requires project ownership. */
@@ -516,7 +514,7 @@ export function projectRepository(context: RepositoryContext) {
             context.readable(opened.entityId, "view", "task"),
           ),
         );
-      const [row] = await selectWithLevel(projectEntityId, {
+      const row = await selectWithLevel(projectEntityId, {
         ...taskConfigurationProbe,
         actors: scalar(availableActors(projectEntityId)),
         tasks: scalar(
@@ -531,7 +529,6 @@ export function projectRepository(context: RepositoryContext) {
         ),
         links: namedTaskLinkRows(context, projectEntityId, [taskEntityId]),
       });
-      if (!row) return context.deny(projectEntityId, "view", { type: "project" });
       if (!row.tasks.some((task) => task.entityId === taskEntityId))
         return context.deny(taskEntityId, "view", { type: "task" });
       return {
@@ -544,7 +541,7 @@ export function projectRepository(context: RepositoryContext) {
       };
     },
     async getDetail(projectEntityId: string) {
-      const [row] = await selectWithLevel(projectEntityId, {
+      const row = await selectWithLevel(projectEntityId, {
         ...taskConfigurationProbe,
         members: scalar(members(projectEntityId)),
         actors: scalar(availableActors(projectEntityId)),
@@ -553,7 +550,6 @@ export function projectRepository(context: RepositoryContext) {
         archivedCount: archivedCount(projectEntityId),
         links: projectTaskLinkRows(context, projectEntityId),
       });
-      if (!row) return context.deny(projectEntityId, "view", { type: "project" });
       return {
         project: row.project,
         level: row.level!,
@@ -578,12 +574,11 @@ export function projectRepository(context: RepositoryContext) {
         return { tasks: [], links: [] };
       }
       const named = inArray(tasks.entityId, ids);
-      const [row] = await selectWithLevel(projectEntityId, {
+      const row = await selectWithLevel(projectEntityId, {
         ...taskConfigurationProbe,
         tasks: scalar(projectTasks(projectEntityId, named)),
         links: namedTaskLinkRows(context, projectEntityId, ids),
       });
-      if (!row) return context.deny(projectEntityId, "view", { type: "project" });
       return {
         tasks: await configuredTasks(projectEntityId, row.tasks, row.hasTaskConfiguration),
         links: row.links.map((link) => compactProjectLink(toLinkView(link), projectEntityId)),
@@ -596,8 +591,7 @@ export function projectRepository(context: RepositoryContext) {
         before = archivedCursor.exec(cursor);
         if (!before) throw new ValidationError("Invalid cursor.");
       }
-      const [project] = await selectWithLevel(projectEntityId, taskConfigurationProbe);
-      if (!project) return context.deny(projectEntityId, "view", { type: "project" });
+      const project = await selectWithLevel(projectEntityId, taskConfigurationProbe);
       const rows = await taskItems(
         db
           .select({
