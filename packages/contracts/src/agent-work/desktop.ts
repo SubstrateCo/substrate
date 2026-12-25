@@ -3,7 +3,7 @@ import type { AgentWorkMethods } from "./ipc.ts";
 export const agentWorkChangeChannel = "substrate:agent-work:change";
 /** The most events one turnEvents call returns. A full page means more may follow. */
 export const turnEventsPageSize = 1000;
-/** Owner decision D7: home desktops delete a turn's local steps this long after it finished. */
+/** Home desktops delete a turn's local steps this long after it finished. */
 export const turnTranscriptRetentionMs = 90 * 24 * 60 * 60_000;
 
 /**

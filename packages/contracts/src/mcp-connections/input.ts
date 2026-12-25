@@ -5,6 +5,15 @@ import { z } from "zod";
 const id = z.string().min(1).max(200);
 const toolName = z.string().min(1).max(200);
 export const maxManagedTools = 100;
+const uniqueTools = z
+  .array(toolName)
+  .max(maxManagedTools)
+  .refine((tools) => new Set(tools).size === tools.length, "Choose each tool only once.");
+const managedSecret = z
+  .string()
+  .min(1)
+  .max(16_384)
+  .regex(/^[^\r\n]+$/, "Credentials cannot contain line breaks.");
 const httpsUrl = z
   .url()
   .max(2048)
@@ -45,8 +54,8 @@ export const createManagedConnection = z
       .regex(/^[A-Za-z0-9-]+$/)
       .max(100)
       .optional(),
-    tools: z.array(toolName).max(maxManagedTools),
-    secret: z.string().min(1).max(16_384).optional(),
+    tools: uniqueTools,
+    secret: managedSecret.optional(),
     oauth: managedOAuth.optional(),
   })
   .strict()
@@ -95,34 +104,32 @@ export const createManagedConnection = z
         message: "Only header authentication can set a credential header.",
       });
     }
-    if (input.secret && /[\r\n]/.test(input.secret)) {
-      context.addIssue({
-        code: "custom",
-        path: ["secret"],
-        message: "Credentials cannot contain line breaks.",
-      });
-    }
-    if (new Set(input.tools).size !== input.tools.length) {
-      context.addIssue({ code: "custom", path: ["tools"], message: "Choose each tool only once." });
-    }
+    let excel: ReturnType<typeof excelOAuthTenant>;
+    let google: ReturnType<typeof selectedGoogleWorkspaceServices>;
     try {
-      const excel = excelOAuthTenant(input);
-      const google = selectedGoogleWorkspaceServices(input);
-      if (input.auth === "oauth" && !excel && !google) {
-        throw new Error("Unsupported OAuth provider.");
-      }
-      if (google && !input.secret) {
-        context.addIssue({
-          code: "custom",
-          path: ["secret"],
-          message: "A Google client secret is required.",
-        });
-      }
+      excel = excelOAuthTenant(input);
+      google = selectedGoogleWorkspaceServices(input);
     } catch {
       context.addIssue({
         code: "custom",
         path: ["oauth"],
         message: "Use the Excel or Google Workspace OAuth preset.",
+      });
+      return;
+    }
+    if (input.auth === "oauth" && !excel && !google) {
+      context.addIssue({
+        code: "custom",
+        path: ["oauth"],
+        message: "Use the Excel or Google Workspace OAuth preset.",
+      });
+      return;
+    }
+    if (google && !input.secret) {
+      context.addIssue({
+        code: "custom",
+        path: ["secret"],
+        message: "A Google client secret is required.",
       });
     }
   });
@@ -139,24 +146,13 @@ export const managedConnectionParams = z.object({ connectionId: id });
 export const updateManagedConnectionTools = z
   .object({
     revision: z.number().int().positive(),
-    tools: z
-      .array(toolName)
-      .max(maxManagedTools)
-      .refine((tools) => new Set(tools).size === tools.length, "Choose each tool only once."),
+    tools: uniqueTools,
     confirmExpansion: z.boolean(),
   })
   .strict();
 export type UpdateManagedConnectionTools = z.infer<typeof updateManagedConnectionTools>;
 export const assignManagedConnection = z.object({ agentId: id, enabled: z.boolean() }).strict();
-export const rotateManagedConnection = z
-  .object({
-    secret: z
-      .string()
-      .min(1)
-      .max(16_384)
-      .regex(/^[^\r\n]+$/),
-  })
-  .strict();
+export const rotateManagedConnection = z.object({ secret: managedSecret }).strict();
 export const managedGatewayRequest = z
   .object({
     organizationId: id,

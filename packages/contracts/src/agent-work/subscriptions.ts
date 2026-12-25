@@ -221,7 +221,6 @@ export function subscriptionConditionError({
   if (taskStatus != null) {
     const unsupportedScope = scope === "conversation" || scope === "responsible";
     if (
-      !taskStatusValues.includes(taskStatus) ||
       unsupportedScope ||
       (scope === "type" && (entityTypes?.length !== 1 || entityTypes[0] !== "task"))
     )

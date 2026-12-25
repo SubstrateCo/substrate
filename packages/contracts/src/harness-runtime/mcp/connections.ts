@@ -140,11 +140,7 @@ export function mcpSecretScope(target: { transport: McpTransport; url?: string }
 
 /** The vault key of an OAuth client secret. Not a valid header or variable name. */
 export const oauthClientSecretKey = "oauth:client_secret";
-const secretValue = z
-  .string()
-  .min(1)
-  .max(20000)
-  .refine((value) => !/[\r\n\0]/.test(value));
+const secretValue = z.string().min(1).max(20000).refine(singleLine);
 /**
  * Secret values sent once from the renderer when the owner saves a connection. Keys are
  * secretEnvironment or secretHeaders names, or oauthClientSecretKey. null deletes the value; a

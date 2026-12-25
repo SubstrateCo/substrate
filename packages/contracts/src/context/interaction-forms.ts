@@ -20,7 +20,7 @@ function utcDateTime(value: string) {
 const participant = z.object({ contactEntityId: z.uuid(), name: z.string() });
 const participantList = z.array(participant).max(50);
 const instant = (message: string) =>
-  z.string().refine((value) => fields.occurredAt.safeParse(utcDateTime(value)).success, message);
+  z.string().refine((value) => utcDateTime(value) !== null, message);
 
 /**
  * The interaction dialogs' fields. Each option turns on the rules for fields that dialog shows:

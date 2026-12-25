@@ -56,8 +56,7 @@ type RecordFacts = RecordAccess & {
 export function recordDenial(type: EntityType, action: RecordAction, facts: RecordFacts) {
   const { level, archived, containerArchived } = facts;
   if (type === "actor" || type === "channel" || type === "calendar") return "denied";
-  if (!Object.hasOwn(recordActionLevels, action) || !atLeast(level, recordActionLevels[action]))
-    return "denied";
+  if (!atLeast(level, recordActionLevels[action])) return "denied";
   const rule = recordTypes[type];
   switch (action) {
     case "view":
@@ -87,8 +86,6 @@ export function recordDenial(type: EntityType, action: RecordAction, facts: Reco
     case "manage":
       if (action === "comment" && !rule.discuss && type !== "project") return "denied";
       break;
-    default:
-      return "denied";
   }
   return archived || containerArchived ? "archived" : null;
 }

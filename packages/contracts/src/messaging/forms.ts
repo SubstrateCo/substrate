@@ -1,17 +1,12 @@
 import type { PickedRecipient } from "../people/picker";
-import { conversationInput, messagingLimits, type StartableConversationKind } from "./input";
+import { messagingLimits, type StartableConversationKind } from "./input";
 import { z } from "zod";
 
 export function createConversationFormSchema(kind: StartableConversationKind) {
   return z.object({
     name:
       kind === "channel"
-        ? z
-            .string()
-            .trim()
-            .min(1, "Enter a channel name.")
-            .max(80, "Use 80 characters or fewer.")
-            .pipe(conversationInput.shape.name.unwrap())
+        ? z.string().trim().min(1, "Enter a channel name.").max(80, "Use 80 characters or fewer.")
         : z.string().trim().max(80, "Use 80 characters or fewer."),
     recipients: z.custom<PickedRecipient[]>().superRefine((recipients, context) => {
       let message: string | undefined;

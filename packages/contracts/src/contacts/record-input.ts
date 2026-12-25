@@ -9,7 +9,7 @@ export { contactRecordTypes } from "./records.ts";
 
 export const contactTimeline = contactsRecord
   .extend({
-    limit: z.coerce.number().int().min(1).max(100).optional(),
+    limit: recordListFields.limit,
     beforeOccurredAt: utcTimestamp.optional(),
     beforeEntityId: z.uuid().optional(),
     mode: z.enum(["participants", "linked"]).default("participants"),

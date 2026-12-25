@@ -109,7 +109,6 @@ export const recordAspects = [
   "related",
   "discussion",
   "attachments",
-  /** A table's rows changed: their cells, but not the table itself. */
   /** A table gained or lost rows, which changes its row count. */
   "count",
 ] as const;
@@ -119,7 +118,6 @@ export interface RecordDetail {
   entityId: string;
   location: string | null;
   aspects: RecordAspect[];
-  /** With `rows`: the only rows whose cells changed; no row came or went. */
 }
 
 export const realtimeDetail = {

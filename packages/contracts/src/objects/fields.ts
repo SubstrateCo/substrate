@@ -2,6 +2,7 @@ import { contactRecordTypes } from "../contacts/records.ts";
 import { numberValueFormats } from "../formatting.ts";
 import { recordTypesWith, type EntityType } from "../records/registry.ts";
 import { taskRecordTypes, type TaskRecordType } from "../tasks/records.ts";
+import { utcTimestamp } from "../timestamps.ts";
 import { z } from "zod";
 
 export const fieldAvailabilityObject = z.enum(
@@ -158,15 +159,7 @@ export type LookupCellValue = z.output<typeof lookupCellValue>;
 export type ReadCellValue = CellValue | RecordReference[] | LookupCellValue;
 export type RowCells = Record<string, ReadCellValue>;
 
-const dateOnly = z.iso
-  .date()
-  .refine(
-    (value) => new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value,
-    "Enter a real date.",
-  );
-const dateTime = z.iso
-  .datetime({ offset: true })
-  .transform((value) => new Date(value).toISOString());
+const dateOnly = z.iso.date("Enter a real date.");
 export function validateCellValue(column: ObjectFieldDefinition, value: CellValue): CellValue {
   switch (column.type) {
     case "lookup":
@@ -180,7 +173,7 @@ export function validateCellValue(column: ObjectFieldDefinition, value: CellValu
     case "date":
       return dateOnly.parse(value);
     case "datetime":
-      return dateTime.parse(value);
+      return utcTimestamp.parse(value);
     case "url":
       return z
         .url({ protocol: /^https?$/ })

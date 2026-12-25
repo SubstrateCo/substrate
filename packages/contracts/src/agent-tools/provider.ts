@@ -360,12 +360,13 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
         result = await handlers.workspace({ tool, organizationId, agentId, turn, input });
       }
       if (!result.success) return { success: false, error: result.error };
-      const data = mcpTools[tool].output.parse(result.data);
       if (tool === "download_file")
-        return downloadToSessionFolder(mcpTools.download_file.output.parse(data));
-      if (tool === "read_file")
-        return imageBlock(mcpTools.read_file.output.parse(data)) ?? { success: true, data };
-      return { success: true, data };
+        return downloadToSessionFolder(mcpTools.download_file.output.parse(result.data));
+      if (tool === "read_file") {
+        const data = mcpTools.read_file.output.parse(result.data);
+        return imageBlock(data) ?? { success: true, data };
+      }
+      return { success: true, data: mcpTools[tool].output.parse(result.data) };
     },
     outputPolicy(name) {
       if (isGatewayTool(name)) return "inline";

@@ -94,54 +94,59 @@ export interface MemorySource {
   private: boolean;
 }
 
-export const memoryOperationSchema = z.discriminatedUnion("op", [
-  z.strictObject({
-    op: z.literal("add"),
-    scope: memoryScopeSchema,
-    text: memoryText,
-    expiresAt: z.iso.datetime({ offset: true }).optional(),
-    sources: memorySourceReferencesSchema.optional(),
-    private: z
-      .boolean()
-      .optional()
-      .describe(
-        "Optionally mark an entry private. The host also preserves source privacy; false cannot make private material public.",
-      ),
-  }),
-  z.strictObject({
-    op: z.literal("replace"),
-    id: z.uuid(),
-    text: memoryText,
-    expiresAt: z.iso
-      .datetime({ offset: true })
-      .optional()
-      .describe("Omit to keep the current expiry."),
-    sources: memorySourceReferencesSchema.optional(),
-  }),
-  z.strictObject({
-    op: z.literal("remove"),
-    id: z.uuid(),
-    sources: memorySourceReferencesSchema.optional(),
-  }),
-  z.strictObject({
-    op: z.literal("consolidate"),
-    ids: z
-      .array(z.uuid())
-      .min(2)
-      .max(20)
-      .refine((ids) => new Set(ids).size === ids.length),
-    text: memoryText.describe(
-      "Copy one existing rule verbatim. Merge only equivalent rules with identical conditions and exceptions. Leave uncertain rules separate. Sources and privacy are inherited by the host.",
+const addMemoryOperation = z.strictObject({
+  op: z.literal("add"),
+  scope: memoryScopeSchema,
+  text: memoryText,
+  expiresAt: z.iso.datetime({ offset: true }).optional(),
+  sources: memorySourceReferencesSchema.optional(),
+  private: z
+    .boolean()
+    .optional()
+    .describe(
+      "Optionally mark an entry private. The host also preserves source privacy; false cannot make private material public.",
     ),
-  }),
+});
+const replaceMemoryOperation = z.strictObject({
+  op: z.literal("replace"),
+  id: z.uuid(),
+  text: memoryText,
+  expiresAt: z.iso
+    .datetime({ offset: true })
+    .optional()
+    .describe("Omit to keep the current expiry."),
+  sources: memorySourceReferencesSchema.optional(),
+});
+const removeMemoryOperation = z.strictObject({
+  op: z.literal("remove"),
+  id: z.uuid(),
+  sources: memorySourceReferencesSchema.optional(),
+});
+const consolidateMemoryOperation = z.strictObject({
+  op: z.literal("consolidate"),
+  ids: z
+    .array(z.uuid())
+    .min(2)
+    .max(20)
+    .refine((ids) => new Set(ids).size === ids.length),
+  text: memoryText.describe(
+    "Copy one existing rule verbatim. Merge only equivalent rules with identical conditions and exceptions. Leave uncertain rules separate. Sources and privacy are inherited by the host.",
+  ),
+});
+
+export const memoryOperationSchema = z.discriminatedUnion("op", [
+  addMemoryOperation,
+  replaceMemoryOperation,
+  removeMemoryOperation,
+  consolidateMemoryOperation,
 ]);
 export type MemoryOperation = z.infer<typeof memoryOperationSchema>;
 
 export const memoryReviewOperationSchema = z.discriminatedUnion("op", [
-  memoryOperationSchema.options[0].extend({ sources: memorySourceReferencesSchema }),
-  memoryOperationSchema.options[1].extend({ sources: memorySourceReferencesSchema }),
-  memoryOperationSchema.options[2],
-  memoryOperationSchema.options[3],
+  addMemoryOperation.extend({ sources: memorySourceReferencesSchema }),
+  replaceMemoryOperation.extend({ sources: memorySourceReferencesSchema }),
+  removeMemoryOperation,
+  consolidateMemoryOperation,
 ]);
 
 export interface MemoryEntry {

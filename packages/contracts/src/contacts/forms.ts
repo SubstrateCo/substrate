@@ -1,10 +1,17 @@
-import { companyFields, contactFields, contactIdentifierFields, contactWrite } from "./input.ts";
+import {
+  companyFields,
+  contactAffiliationFields,
+  contactFields,
+  contactIdentifierFields,
+} from "./input.ts";
 import { z } from "zod";
 
 const company = companyFields.shape;
+const companyWebsite = company.website.unwrap().unwrap();
 const contact = contactFields.shape;
 const identifier = contactIdentifierFields.shape;
-const affiliation = contactWrite.options[12].shape;
+const affiliation = contactAffiliationFields.shape;
+const emailSchema = z.email();
 
 export const companyFormSchema = z.object({
   name: z.string().trim().min(1, "Enter a company name.").max(company.name.maxLength!),
@@ -12,7 +19,7 @@ export const companyFormSchema = z.object({
     .string()
     .trim()
     .refine(
-      (value) => value === "" || company.website.unwrap().unwrap().safeParse(value).success,
+      (value) => value === "" || companyWebsite.safeParse(value).success,
       "Enter a complete link, like https://example.com.",
     ),
   domain: company.domain.unwrap().unwrap(),
@@ -56,7 +63,7 @@ export const contactIdentifierFormSchema = z
         path: ["value"],
         message: type === "email" ? "Enter an email address." : "Enter a phone number.",
       });
-    else if (type === "email" && !z.email().safeParse(value).success)
+    else if (type === "email" && !emailSchema.safeParse(value).success)
       context.addIssue({
         code: "custom",
         path: ["value"],

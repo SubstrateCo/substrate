@@ -73,7 +73,6 @@ export type ToolTarget = (
 };
 
 const fields = z.record(z.string(), z.unknown());
-const list = z.array(z.unknown());
 const text = z.string();
 
 /**
@@ -88,9 +87,9 @@ export function fieldValues(value: JsonValue, field: string): string[] {
     found = found.flatMap((item) => {
       const object = fields.safeParse(item);
       if (!object.success) return [];
-      if (!each) return [object.data[key]];
-      const items = list.safeParse(object.data[key]);
-      return items.success ? items.data : [];
+      const next = object.data[key];
+      if (!each) return [next];
+      return Array.isArray(next) ? next : [];
     });
   }
   return found.flatMap((item) => {
@@ -138,16 +137,13 @@ const time = {
   since: timestamp.optional().describe("Include items created at or after this time (ISO 8601)."),
   until: timestamp.optional().describe("Include items created before this time (ISO 8601)."),
 };
-const timeWindow = z.object(time);
 /** Adds an optional since/until window and rejects reversed windows. */
 export const timed = <T extends Record<string, z.ZodType>>(fields: T) =>
-  z
-    .object({ ...fields, ...time })
-    .strict()
-    .refine((value) => {
-      const { since, until } = timeWindow.parse(value);
-      return !since || !until || Date.parse(since) < Date.parse(until);
-    }, "since must precede until");
+  z.strictObject({ ...fields, ...time }).refine((value) => {
+    // SAFETY: `time` defines `since` and `until` as optional ISO timestamp strings on this object.
+    const { since, until } = value as { since?: string; until?: string };
+    return !since || !until || Date.parse(since) < Date.parse(until);
+  }, "since must precede until");
 
 export const requestId = id.describe(
   "A new UUID for each new action. Reuse it only to retry the same call.",

@@ -31,7 +31,7 @@ export const taskLabelChanges = z
       .min(1)
       .max(100)
       .optional(),
-    remove: taskLabelIds.refine((ids) => ids.length > 0, "Supply a label ID.").optional(),
+    remove: taskLabelIds.min(1, "Supply a label ID.").optional(),
   })
   .refine((value) => Object.keys(value).length > 0, "Supply add, update or remove.");
 export type TaskLabelChanges = z.infer<typeof taskLabelChanges>;

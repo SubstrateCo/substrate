@@ -53,6 +53,11 @@ const contactUrlFields = z.object({
   ...detailFields,
   url: webUrl,
 });
+export const contactAffiliationFields = z.object({
+  companyEntityId: z.uuid(),
+  title: z.string().max(300).default(""),
+  isPrimary: z.boolean().default(false),
+});
 export const contactWrite = z.discriminatedUnion("action", [
   workspaceInput.extend({ action: z.literal("createContact"), ...contactFields.shape }),
   contactsRecord.extend({ action: z.literal("updateContact"), ...contactFields.partial().shape }),
@@ -80,9 +85,7 @@ export const contactWrite = z.discriminatedUnion("action", [
   contactsRecord.extend({ action: z.literal("archive"), archived: z.boolean() }),
   contactReference.extend({
     action: z.literal("setAffiliation"),
-    companyEntityId: z.uuid(),
-    title: z.string().max(300).default(""),
-    isPrimary: z.boolean().default(false),
+    ...contactAffiliationFields.shape,
   }),
   contactReference.extend({ action: z.literal("removeAffiliation"), companyEntityId: z.uuid() }),
 ]);

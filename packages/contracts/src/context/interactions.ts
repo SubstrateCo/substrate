@@ -1,5 +1,5 @@
 import { numberFilterOperators } from "../filters.ts";
-import { utcTimestamp } from "../timestamps.ts";
+import { knownTimeZone, utcTimestamp } from "../timestamps.ts";
 import { workspaceInput } from "../workspace.ts";
 import { z } from "zod";
 
@@ -63,17 +63,7 @@ export const interactionPeriod = workspaceInput
   .extend({
     from: utcTimestamp,
     until: utcTimestamp,
-    timeZone: z
-      .string()
-      .max(100)
-      .refine((zone) => {
-        try {
-          new Intl.DateTimeFormat("en", { timeZone: zone });
-          return true;
-        } catch {
-          return false;
-        }
-      }),
+    timeZone: z.string().max(100).refine(knownTimeZone),
     /** Only interactions the signed-in actor logged. The server derives the actor. */
     loggedBy: z.literal("me").optional(),
     /** Only interactions recorded from any of these calendars. */

@@ -1,4 +1,11 @@
-import { realtimeEvent, realtimeKeys } from "./index";
+import {
+  presenceActivityInput,
+  presenceWatchInput,
+  realtimeConnectInput,
+  realtimeEvent,
+  realtimeKeys,
+  viewingInput,
+} from "./index";
 import { expect, test } from "bun:test";
 
 test("ready keeps its replay, and a ready from a server without replay still parses", () => {
@@ -24,4 +31,11 @@ test("audience keys preserve workspace-specific actor identity", () => {
   expect(realtimeKeys.actor("workspace-a", "actor")).not.toEqual(
     realtimeKeys.actor("workspace-b", "actor"),
   );
+});
+
+test("realtime IPC inputs are strict at definition time", () => {
+  expect(realtimeConnectInput.safeParse({ organizationId: null, extra: true }).success).toBe(false);
+  expect(presenceActivityInput.safeParse({ activity: "active", extra: true }).success).toBe(false);
+  expect(presenceWatchInput.safeParse({ actorIds: [], extra: true }).success).toBe(false);
+  expect(viewingInput.safeParse({ views: [], extra: true }).success).toBe(false);
 });

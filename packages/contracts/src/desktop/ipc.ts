@@ -40,6 +40,8 @@ export type BridgeAPI<M extends BridgeMethods> = Pick<
 /** Output typing for values already checked by the domain boundary. */
 export const bridgeOutput = <T>() => z.custom<T>();
 
+const methodName = z.string();
+
 /** Parse before looking up an implementation, including unknown method names. */
 export function handleBridge<M extends BridgeMethods>(
   _channel: string,
@@ -51,7 +53,7 @@ export function handleBridge<M extends BridgeMethods>(
   },
 ) {
   return async (method: string, value?: IpcValue): Promise<BridgeResults<M>> => {
-    const name = z.string().safeParse(method);
+    const name = methodName.safeParse(method);
     if (!name.success || !Object.hasOwn(methods, name.data))
       throw new Error("Invalid bridge operation.");
     // SAFETY: own-key membership was checked against this method table.

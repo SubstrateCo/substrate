@@ -1,3 +1,4 @@
+import { utcTimestamp } from "../timestamps.ts";
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
@@ -5,38 +6,37 @@ export const presenceWatchLimit = 100;
 const presenceActivity = z.enum(["active", "away"]);
 export const presenceState = z.enum(["active", "away", "offline"]);
 const presenceMode = z.enum(["automatic", "away", "offline"]);
-const presencePreferences = z
-  .object({
-    mode: presenceMode,
-    expiresAt: z.iso.datetime({ offset: true }).nullable(),
-    sharing: z.boolean(),
-    partnerSharing: z.boolean(),
-  })
-  .strict();
+const presencePreferences = z.strictObject({
+  mode: presenceMode,
+  expiresAt: utcTimestamp.nullable(),
+  sharing: z.boolean(),
+  partnerSharing: z.boolean(),
+});
 export const defaultPresencePreferences: PresencePreferences = {
   mode: "automatic",
   expiresAt: null,
   sharing: true,
   partnerSharing: true,
 };
-export const presenceWorkspace = z
-  .object({
-    organizationId: organizationId.optional(),
-  })
-  .strict();
-export const updatePresencePreferences = presenceWorkspace
-  .extend(presencePreferences.partial().shape)
-  .strict();
+export const presenceWorkspace = z.strictObject({
+  organizationId: organizationId.optional(),
+});
+export const updatePresencePreferences = presenceWorkspace.extend(
+  presencePreferences.partial().shape,
+);
+export const presenceActivityMessage = z.strictObject({
+  type: z.literal("presence.activity"),
+  activity: presenceActivity,
+});
+export const presenceWatchMessage = z.strictObject({
+  type: z.literal("presence.watch"),
+  actorIds: z.array(z.uuid()).max(presenceWatchLimit),
+  /** Resend every watched state. Without it, the server sends only what the client lacks. */
+  refresh: z.literal(true).optional(),
+});
 export const presenceClientMessage = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("presence.activity"), activity: presenceActivity }).strict(),
-  z
-    .object({
-      type: z.literal("presence.watch"),
-      actorIds: z.array(z.uuid()).max(presenceWatchLimit),
-      /** Resend every watched state. Without it, the server sends only what the client lacks. */
-      refresh: z.literal(true).optional(),
-    })
-    .strict(),
+  presenceActivityMessage,
+  presenceWatchMessage,
 ]);
 export const presenceEvent = z
   .object({

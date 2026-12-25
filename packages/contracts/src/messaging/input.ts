@@ -30,8 +30,8 @@ export const conversationListInput = workspaceInput.extend({
   conversationId: id.optional(),
   state: recordListFields.archived.unwrap().optional(),
 });
-export const messageListInput = workspaceInput.extend({
-  conversationId: id,
+export const conversationTargetInput = workspaceInput.extend({ conversationId: id });
+export const messageListInput = conversationTargetInput.extend({
   threadId: id.optional(),
   beforeMessageId: id.optional(),
   aroundMessageId: id.optional(),
@@ -48,8 +48,9 @@ export const conversationInput = workspaceInput.extend({
   /** Agent definition IDs owned by the caller. */
   agentIds: z.array(id).max(messagingLimits.agents).optional(),
 });
-export const messageInput = messageListInput
+export const messageInput = conversationTargetInput
   .extend({
+    threadId: id.optional(),
     body: z.string().trim().max(messagingLimits.body),
     attachmentFileIds: attachmentFileIds.optional(),
     replyToMessageId: id.optional(),
@@ -76,7 +77,6 @@ export const membersInput = workspaceInput.extend({
   conversationId: id,
   emails: emails.default([]),
 });
-export const conversationTargetInput = workspaceInput.extend({ conversationId: id });
 export const threadPreviewInput = conversationTargetInput.extend({ threadId: id });
 export const archiveChannelInput = conversationTargetInput.extend({ archived: z.boolean() });
 export const addAgentInput = conversationTargetInput.extend({ agentId: id });
