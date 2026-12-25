@@ -63,15 +63,13 @@ export function parseExtensionFields(input: ExtensionColumn[]): ExtensionColumn[
     if (!result.success || field.type !== "record")
       throw new ValidationError("Invalid extension reference metadata.");
     const reference = result.data;
-    if (reference.target.type === "table") {
+    const { target } = reference;
+    if (target.type === "table") {
       throw new ValidationError("Table reference targets are not supported.");
-    } else if (
-      reference.target.types.length !== field.types.length ||
-      !field.types.every(
-        (type) =>
-          reference.target.type === "entities" &&
-          reference.target.types.some((item) => item === type),
-      )
+    }
+    if (
+      target.types.length !== field.types.length ||
+      !field.types.every((type) => target.types.some((item) => item === type))
     )
       throw new ValidationError("Reference metadata must match the field's allowed entity types.");
     return { ...field, reference };
@@ -158,30 +156,24 @@ export function extensionDefinition(
     const reference = field.type === "record";
     const column = table && !reference ? scalarColumn(field) : undefined;
     const physical = column ? sql`${table}.${column.name}` : undefined;
-    const cell = physical ?? sql`${objectExtensionValues.values}->${field.id}`;
     let operations: ObjectFields[string]["operations"] = ["read", "write", "filter", "sort"];
     if (reference) operations = ["read", "write"];
     else if (field.type === "multi_select") operations = ["read", "write", "filter"];
-    fields[field.id] = {
-      owner,
-      label: field.name,
-      type: field.type,
-      cardinality: field.type === "multi_select" || (reference && field.multiple) ? "many" : "one",
-      reference: extensionReference(field),
-      operations,
-      operators: reference ? [] : ["eq", "neq", "is_empty", "is_not_empty"],
-      codec: {
-        parse: (value) => {
-          try {
-            const parsed = rowValues.parse({ [field.id]: value });
-            return validateCellValue(field, parsed[field.id]!);
-          } catch {
-            throw new ValidationError(`Invalid value for "${field.name}".`);
-          }
-        },
-        equals: (before, after) => JSON.stringify(before) === JSON.stringify(after),
+    const codec: ObjectFields[string]["codec"] = {
+      parse: (value) => {
+        try {
+          const parsed = rowValues.parse({ [field.id]: value });
+          return validateCellValue(field, parsed[field.id]!);
+        } catch {
+          throw new ValidationError(`Invalid value for "${field.name}".`);
+        }
       },
-      binding: {
+      equals: (before, after) => JSON.stringify(before) === JSON.stringify(after),
+    };
+    let binding: ObjectFields[string]["binding"];
+    if (reference || field.type === "multi_select" || field.type === "actor") {
+      const cell = physical ?? sql`${objectExtensionValues.values}->${field.id}`;
+      binding = {
         key: field.id,
         partition: reference ? "references" : "extensions",
         select: cell,
@@ -199,10 +191,8 @@ export function extensionDefinition(
               if (operator === "neq") return sql`${cell} IS DISTINCT FROM ${operand}`;
               throw new ValidationError("Unsupported extension predicate.");
             },
-      },
-    };
-    if (!reference && field.type !== "multi_select" && field.type !== "actor") {
-      const codec = fields[field.id]!.codec;
+      };
+    } else {
       const text = sql`${objectExtensionValues.values}->>${field.id}`;
       let scalar = text;
       switch (field.type) {
@@ -223,18 +213,26 @@ export function extensionDefinition(
         case "url":
           break;
       }
-      fields[field.id] = {
-        ...fields[field.id]!,
-        binding: scalarFieldBinding({
-          key: field.id,
-          partition: "extensions",
-          select: physical ?? scalar,
-          type: field.type,
-          codec,
-          read: (record) => record[field.id],
-        }),
-      };
+      binding = scalarFieldBinding({
+        key: field.id,
+        partition: "extensions",
+        select: physical ?? scalar,
+        type: field.type,
+        codec,
+        read: (record) => record[field.id],
+      });
     }
+    fields[field.id] = {
+      owner,
+      label: field.name,
+      type: field.type,
+      cardinality: field.type === "multi_select" || (reference && field.multiple) ? "many" : "one",
+      reference: extensionReference(field),
+      operations,
+      operators: reference ? [] : ["eq", "neq", "is_empty", "is_not_empty"],
+      codec,
+      binding,
+    };
   }
   return {
     organizationId,
