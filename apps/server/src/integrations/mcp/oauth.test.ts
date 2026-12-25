@@ -34,6 +34,10 @@ const excelPreset = () =>
     tier: "workspace",
   });
 
+function tokenResponse(token: { access_token: string; refresh_token?: string; scope?: string }) {
+  return Response.json({ ...token, token_type: "Bearer", expires_in: 3600 });
+}
+
 function fixture(excel = false) {
   type Repository = Parameters<typeof createManagedOAuth>[0];
   type Connection = Awaited<ReturnType<NonNullable<Repository>["resolve"]>>;
@@ -72,11 +76,9 @@ function fixture(excel = false) {
   const requested = Promise.withResolvers<void>();
   let response = () =>
     Promise.resolve(
-      Response.json({
+      tokenResponse({
         access_token: "access-secret",
         refresh_token: "rotated-secret",
-        token_type: "Bearer",
-        expires_in: 3600,
         scope: excel ? "Files.ReadWrite" : "sheets.read",
       }),
     );
@@ -223,11 +225,9 @@ test("Workspace uses one consent and confidential-client exchange for all select
   Object.assign(f.connection, preset);
   f.connection.encryptedSecret = sealSecret("org", "sheets", "credential", preset.secret!);
   f.respond(async () =>
-    Response.json({
+    tokenResponse({
       access_token: "workspace-access",
       refresh_token: "workspace-refresh",
-      token_type: "Bearer",
-      expires_in: 3600,
       scope: preset.oauth!.scopes.join(" "),
     }),
   );
@@ -263,10 +263,8 @@ test("Workspace rejects partial consent rather than silently dropping selected s
   );
   f.connection.encryptedSecret = sealSecret("org", "sheets", "credential", "secret");
   f.respond(async () =>
-    Response.json({
+    tokenResponse({
       access_token: "partial",
-      token_type: "Bearer",
-      expires_in: 3600,
       scope: "https://www.googleapis.com/auth/gmail.readonly",
     }),
   );
@@ -325,11 +323,9 @@ test("concurrent refresh sends one request and persists the rotated refresh toke
     code: "oauth_unavailable",
   });
   gate.resolve(
-    Response.json({
+    tokenResponse({
       access_token: "fresh",
       refresh_token: "rotated",
-      token_type: "Bearer",
-      expires_in: 3600,
     }),
   );
   expect(await first).toEqual({ headers: { Authorization: "Bearer fresh" }, grantVersion: 2 });
@@ -367,7 +363,7 @@ test("disconnect during refresh cannot resurrect or return the refreshed grant",
   f.respond(async () => {
     f.connection.grantVersion++;
     f.connection.encryptedGrant = undefined;
-    return Response.json({ access_token: "late-secret", token_type: "Bearer", expires_in: 3600 });
+    return tokenResponse({ access_token: "late-secret" });
   });
   expect(await failure(f.client.oauthHeaders(db, identity))).toMatchObject({
     message: "stale grant",
@@ -379,10 +375,8 @@ test("reduced scopes and another user's encrypted grant are never used", async (
   const f = fixture();
   f.expired();
   f.respond(async () =>
-    Response.json({
+    tokenResponse({
       access_token: "secret",
-      token_type: "Bearer",
-      expires_in: 3600,
       scope: "unrelated",
     }),
   );
@@ -434,11 +428,9 @@ test("Entra refresh stays on the pinned tenant token endpoint and preserves omit
   const f = fixture(true);
   f.expired();
   f.respond(async () =>
-    Response.json({
+    tokenResponse({
       access_token: "fresh-graph",
       refresh_token: "rotated-graph",
-      token_type: "Bearer",
-      expires_in: 3600,
     }),
   );
   expect(await f.client.oauthHeaders(db, identity)).toEqual({
@@ -504,10 +496,8 @@ test("Entra accepts qualified Graph read-write scope but rejects an unrelated au
     const f = fixture(true);
     f.expired();
     f.respond(async () =>
-      Response.json({
+      tokenResponse({
         access_token: "graph",
-        token_type: "Bearer",
-        expires_in: 3600,
         scope,
       }),
     );

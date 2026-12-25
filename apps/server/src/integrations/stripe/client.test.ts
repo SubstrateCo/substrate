@@ -95,20 +95,9 @@ test("a failed Stripe request logs Stripe's code and message without customer da
       billing_details: { email: "jane.doe@example.com", name: "Jane Doe" },
     } as Stripe.PaymentMethod,
   });
-  const sdk = new Stripe("sk_test_offline");
-  spyOn(sdk.checkout.sessions, "list").mockResolvedValue(
-    // SAFETY: the adapter reads only the listed sessions, and there are none.
-    { data: [] } as never,
-  );
-  spyOn(sdk.checkout.sessions, "create").mockRejectedValue(rejection);
-  // SAFETY: the adapter reads only data; this customer has no subscriptions.
-  spyOn(sdk.subscriptions, "list").mockResolvedValue({ data: [] } as never);
   const logs: unknown[][] = [];
-  const stripe = createStripeBilling(
-    { secretKey: "sk_test_offline", webhookSecret: "whsec_offline", seatPriceId: "price_seat" },
-    sdk,
-    (...entry) => logs.push(entry),
-  );
+  const { stripe, created } = recordedCheckout([], (...entry) => logs.push(entry));
+  created.mockRejectedValue(rejection);
   const result = await createServiceResult(() => undefined)(() =>
     stripe.checkout({
       customerId: "cus_1",
@@ -154,7 +143,7 @@ test("provider error messages cannot log Checkout, portal, or payment client sec
 });
 
 /** The adapter on an SDK whose Checkout calls are recorded. */
-function recordedCheckout(open: string[] = []) {
+function recordedCheckout(open: string[] = [], log?: Parameters<typeof createStripeBilling>[2]) {
   const sdk = new Stripe("sk_test_offline");
   const created = spyOn(sdk.checkout.sessions, "create").mockResolvedValue(
     // SAFETY: the adapter reads only the session's status and URL.
@@ -181,6 +170,7 @@ function recordedCheckout(open: string[] = []) {
   const stripe = createStripeBilling(
     { secretKey: "sk_test_offline", webhookSecret: "whsec_offline", seatPriceId: "price_seat" },
     sdk,
+    log,
   );
   // SAFETY: the adapter reads only data; this customer has no subscriptions.
   const subscriptions = spyOn(sdk.subscriptions, "list").mockResolvedValue({ data: [] } as never);
@@ -419,17 +409,12 @@ test("a delayed idempotent response for an expired attempt requires a fresh read
 });
 
 test("a non-Stripe failure is preserved without being logged as a provider failure", async () => {
-  const r = recordedCheckout();
+  const logs: unknown[][] = [];
+  const r = recordedCheckout([], (...entry) => logs.push(entry));
   const failure = new Error("Internal timeout: private context");
   r.created.mockRejectedValue(failure);
-  const logs: unknown[][] = [];
-  const stripe = createStripeBilling(
-    { secretKey: "sk_test_offline", webhookSecret: "whsec_offline", seatPriceId: "price_seat" },
-    r.sdk,
-    (...entry) => logs.push(entry),
-  );
   expect(
-    await stripe.checkout({ ...checkoutInput, trialEnd: null }).catch((error: Error) => error),
+    await r.stripe.checkout({ ...checkoutInput, trialEnd: null }).catch((error: Error) => error),
   ).toBe(failure);
   expect(logs).toEqual([]);
 });
@@ -437,7 +422,7 @@ test("a non-Stripe failure is preserved without being logged as a provider failu
 test.each(["expired", "complete", "open"] as const)(
   "an expiration conflict permits a replacement only after confirming the old session is expired (%s)",
   async (status) => {
-    const r = recordedCheckout(["cs_obsolete"]);
+    const r = recordedCheckout(["cs_obsolete"], () => {});
     r.expired.mockRejectedValue(
       new Stripe.errors.StripeInvalidRequestError({ message: "Session is no longer open." }),
     );
@@ -445,12 +430,7 @@ test.each(["expired", "complete", "open"] as const)(
     const retrieved = spyOn(r.sdk.checkout.sessions, "retrieve").mockResolvedValue({
       status,
     } as Stripe.Response<Stripe.Checkout.Session>);
-    const stripe = createStripeBilling(
-      { secretKey: "sk_test_offline", webhookSecret: "whsec_offline", seatPriceId: "price_seat" },
-      r.sdk,
-      () => {},
-    );
-    const result = await stripe
+    const result = await r.stripe
       .checkout({ ...checkoutInput, trialEnd: null })
       .catch((error: Error) => error);
     expect(retrieved).toHaveBeenCalledWith("cs_obsolete");
