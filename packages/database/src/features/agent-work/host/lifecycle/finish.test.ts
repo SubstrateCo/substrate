@@ -5,7 +5,7 @@ import { registerDevice } from "../../../../core/devices/repository";
 import { AccessDeniedError, ConflictError } from "../../../../errors";
 import { agentTurnSourceMessages, agentWorkItems } from "../../../../schema";
 import { hostWork } from "../../../../testing/agent-work/agent-work";
-import { hostFixture } from "../../../../testing/agent-work/host";
+import { finishInput, hostFixture } from "../../../../testing/agent-work/host";
 import { setupDatabase } from "../../../../testing/database/database";
 import { recordQueries } from "../../../../testing/queries";
 import { rejection } from "../../../../testing/rejection";
@@ -66,17 +66,7 @@ test("a start records the sources of a turn that runs, without a progress post",
     .where(eq(agentTurnSourceMessages.turnId, claimed!.turn.id));
   expect(recorded).toEqual([{ messageId: source.id }]);
 
-  await host.finish(claimed!.turn.id, {
-    attempt: 1,
-    status: "completed",
-    outcome: null,
-    error: null,
-    attentionReason: null,
-    interruption: null,
-    consumedItemIds: [],
-    stillQueuedItemIds: [],
-    usage: null,
-  });
+  await host.finish(claimed!.turn.id, finished);
   const hidden = await x.alice.sendMessage(x.dm.id, "Hidden");
   const [next] = await x.claim({}, new Date(Date.now() + 60_000));
   const cancelled = await host.start(next!.turn.id, {
@@ -97,18 +87,14 @@ test("finishing consumes the batch, requeues steered items still queued, and nee
   const x = await runningTurn();
   // SAFETY: runningTurn steers exactly three items.
   const [read, queued, unknown] = x.steered as [string, string, string];
-  const finished = await x.host.finish(x.claimed.turn.id, {
-    attempt: 1,
-    status: "completed",
+  const report = await x.host.finish(x.claimed.turn.id, {
+    ...finished,
     outcome: "replied",
-    error: null,
-    attentionReason: null,
-    interruption: null,
     consumedItemIds: [read],
     stillQueuedItemIds: [queued],
     usage: { inputTokens: 10 },
   });
-  const { consumed, ...settled } = finished.result;
+  const { consumed, ...settled } = report.result;
   expect(settled).toEqual({ status: "needs_attention", requeued: [queued], uncertain: [unknown] });
   const byId = (a: string, b: string) => a.localeCompare(b);
   expect(consumed.toSorted(byId)).toEqual([x.batch, read].toSorted(byId));
@@ -131,17 +117,7 @@ test("finishing consumes the batch, requeues steered items still queued, and nee
   expect(next!.items.map((item) => item.id)).toEqual([queued]);
 });
 
-const finished = {
-  attempt: 1,
-  status: "completed" as const,
-  outcome: null,
-  error: null,
-  attentionReason: null,
-  interruption: null,
-  consumedItemIds: [],
-  stillQueuedItemIds: [],
-  usage: null,
-};
+const finished = finishInput();
 
 async function decidedProposals(x: Awaited<ReturnType<typeof runningTurn>>) {
   const session = await x.session({ key: x.claimed.session.key, kind: "dm" });
@@ -204,15 +180,11 @@ test("a turn that needs attention keeps its batch, and a resume note queues a re
   const x = await runningTurn();
   const recorded = recordQueries();
   await createHostRepository(recorded.db, x.identity).finish(x.claimed.turn.id, {
-    attempt: 1,
+    ...finished,
     status: "needs_attention",
-    outcome: null,
     error: "The harness failed.",
     attentionReason: "failed",
-    interruption: null,
     consumedItemIds: x.steered,
-    stillQueuedItemIds: [],
-    usage: null,
     resume: "Continue the summary.",
   });
   expect(await x.turnRow(x.claimed.turn.id)).toMatchObject({
@@ -243,17 +215,8 @@ test("a turn that needs attention keeps its batch, and a resume note queues a re
 
 test("only the device that holds the current attempt reports the turn", async () => {
   const x = await runningTurn();
-  const finish = { status: "completed" as const, outcome: null, error: null } as const;
-  const input = {
-    ...finish,
-    attentionReason: null,
-    interruption: null,
-    consumedItemIds: [],
-    stillQueuedItemIds: [],
-    usage: null,
-  };
   expect(
-    await rejection(x.host.finish(x.claimed.turn.id, { ...input, attempt: 2 })),
+    await rejection(x.host.finish(x.claimed.turn.id, { ...finished, attempt: 2 })),
   ).toBeInstanceOf(ConflictError);
   const installationId = crypto.randomUUID();
   await registerDevice(f.db, "alice", { installationId, name: "Other", platform: "linux" });
@@ -267,13 +230,9 @@ test("only the device that holds the current attempt reports the turn", async ()
       }),
     ),
   ).toBeInstanceOf(AccessDeniedError);
-  expect(await rejection(other.finish(x.claimed.turn.id, { ...input, attempt: 1 }))).toBeInstanceOf(
-    Error,
-  );
-  await x.host.finish(x.claimed.turn.id, { ...input, attempt: 1, consumedItemIds: x.steered });
-  expect(
-    await rejection(x.host.finish(x.claimed.turn.id, { ...input, attempt: 1 })),
-  ).toBeInstanceOf(ConflictError);
+  expect(await rejection(other.finish(x.claimed.turn.id, finished))).toBeInstanceOf(Error);
+  await x.host.finish(x.claimed.turn.id, { ...finished, consumedItemIds: x.steered });
+  expect(await rejection(x.host.finish(x.claimed.turn.id, finished))).toBeInstanceOf(ConflictError);
 });
 
 test("a start drops batch items the owner cannot see, and a first attempt with nothing left ends", async () => {

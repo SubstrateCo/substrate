@@ -3,7 +3,7 @@ import { sessionKeys } from "@substrate/contracts/agent-work";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { commit } from "../../core/effects";
 import { hostWork } from "../../testing/agent-work/agent-work";
-import { hostFixture } from "../../testing/agent-work/host";
+import { finishInput, hostFixture } from "../../testing/agent-work/host";
 import { executeAgentTool } from "../../testing/agent-work/tool-execution";
 import { setupDatabase } from "../../testing/database/database";
 import { finishTurn } from "./host/lifecycle/finish";
@@ -64,14 +64,9 @@ test("admitted work links source messages; starts and final usage count once per
   expect(progress.analytics).toBeUndefined();
   const turn = await x.turnRow(claimed!.turn.id);
   const finished = await host.finish(turn.id, {
-    attempt: 1,
+    ...finishInput(),
     status: "failed",
-    outcome: null,
     error: "private error",
-    attentionReason: null,
-    interruption: null,
-    consumedItemIds: [],
-    stillQueuedItemIds: [],
     usage: {
       totalTokens: 120,
       inputTokens: 100,
@@ -180,14 +175,7 @@ for (const models of [["resolved-model"], ["main-model", "helper-model"]]) {
     });
     const modelUsage = models.map((model) => ({ model, inputTokens: 10, outputTokens: 2 }));
     const ended = await host.finish(id, {
-      attempt: 1,
-      status: "completed",
-      outcome: null,
-      error: null,
-      attentionReason: null,
-      interruption: null,
-      consumedItemIds: [],
-      stillQueuedItemIds: [],
+      ...finishInput(),
       usage: { inputTokens: 10, outputTokens: 2, modelUsage },
     });
     const model = models.length === 1 ? models[0] : null;
@@ -324,14 +312,8 @@ test("recovery ends the prior attempt with unknown usage; context size is not to
     },
   ]);
   const finished = await host.finish(claimed!.turn.id, {
+    ...finishInput(),
     attempt: 2,
-    status: "completed",
-    outcome: null,
-    error: null,
-    attentionReason: null,
-    interruption: null,
-    consumedItemIds: [],
-    stillQueuedItemIds: [],
     usage: { model: "native-default", contextUsed: 500, contextWindow: 1000 },
   });
   expect(finished.analytics).toMatchObject([

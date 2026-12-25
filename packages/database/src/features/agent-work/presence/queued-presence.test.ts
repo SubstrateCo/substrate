@@ -7,6 +7,7 @@ import {
   messagingParticipants,
 } from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
+import { finishInput } from "../../../testing/agent-work/host";
 import { conversationSubscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../testing/database/database";
 import { conversationPresence } from "./presence";
@@ -62,17 +63,7 @@ test("a claimed batch stays queued until start and then becomes source-thread wo
     }),
   );
   expect(await x.read()).toMatchObject([{ status: "running", anchorMessageId: x.root.id }]);
-  const finished = await work.finish(turn!.turn.id, {
-    attempt: 1,
-    status: "completed",
-    outcome: "silent",
-    error: null,
-    attentionReason: null,
-    interruption: null,
-    consumedItemIds: [],
-    stillQueuedItemIds: [],
-    usage: null,
-  });
+  const finished = await work.finish(turn!.turn.id, finishInput("silent"));
   expect(finished.hints).toContainEqual(
     expect.objectContaining({
       domain: "messaging",

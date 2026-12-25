@@ -12,7 +12,7 @@ import { measureDatabaseWork } from "../../../measurement";
 import { createRepositories } from "../../../repositories";
 import { agentSessions, agentTurns, messagingMessages } from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
-import { hostFixture } from "../../../testing/agent-work/host";
+import { finishInput, hostFixture } from "../../../testing/agent-work/host";
 import { dmTurn, insertTurn, routineTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { explainAnalyze, rowsVisited } from "../../../testing/plans";
@@ -30,17 +30,6 @@ const f = setupDatabase();
 
 const bobIdentity = { userId: "bob", organizationId: "org-a" };
 const outsiderIdentity = { userId: "outsider", organizationId: "org-b" };
-
-const finished = {
-  status: "completed" as const,
-  outcome: null,
-  error: null,
-  attentionReason: null,
-  interruption: null,
-  consumedItemIds: [],
-  stillQueuedItemIds: [],
-  usage: null,
-};
 
 const presenceHint = (conversationId: string): RealtimeHint => ({
   audience: realtimeKeys.conversation(conversationId),
@@ -235,7 +224,7 @@ test("a turn's start, pause, resume and end each hint the conversation once", as
   expect(presenceHints((await progress({ state: "running" })).hints)).toEqual([
     presenceHint(x.channel.id),
   ]);
-  const ended = await x.host.finish(turnId, { attempt: 1, ...finished });
+  const ended = await x.host.finish(turnId, finishInput());
   expect(presenceHints(ended.hints)).toEqual([presenceHint(x.channel.id)]);
   expect((await x.bob.conversationWork(x.channel.id)).presence).toEqual([]);
 });
@@ -246,7 +235,7 @@ test("a stop hints the conversation once, and the stopped turn's end does not hi
   const stopped = await x.owner.stopTurn(turnId);
   expect(presenceHints(stopped.hints)).toEqual([presenceHint(x.channel.id)]);
   expect((await x.bob.conversationWork(x.channel.id)).presence).toEqual([]);
-  const ended = await x.host.finish(turnId, { attempt: 1, ...finished, status: "cancelled" });
+  const ended = await x.host.finish(turnId, { ...finishInput(), status: "cancelled" });
   expect(ended.result.status).toBe("cancelled");
   expect(presenceHints(ended.hints)).toEqual([]);
 });
@@ -294,7 +283,7 @@ test("work whose session has no conversation sends no presence hint", async () =
   });
   expect(progressed.result).toEqual({ status: "waiting" });
   expect(presenceHints(progressed.hints)).toEqual([]);
-  const ended = await x.host.finish(turn.id, { attempt: 1, ...finished });
+  const ended = await x.host.finish(turn.id, finishInput());
   expect(ended.result.status).toBe("completed");
   expect(presenceHints(ended.hints)).toEqual([]);
 });

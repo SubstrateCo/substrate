@@ -4,6 +4,7 @@ import {
   type InboxSourceRef,
   type InboxStatus,
 } from "@substrate/contracts/agent-work";
+import type { HostFinishInput } from "@substrate/contracts/agent-work/control";
 
 import { commit } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
@@ -20,6 +21,20 @@ type Fixture = ReturnType<typeof setupDatabase>;
 type Agent = Awaited<ReturnType<typeof ownedAgent>>;
 
 export const soon = () => new Date(Date.now() + 5_000);
+
+export function finishInput(outcome: HostFinishInput["outcome"] = null) {
+  return {
+    attempt: 1,
+    status: "completed" as const,
+    outcome,
+    error: null,
+    attentionReason: null,
+    interruption: null,
+    consumedItemIds: [],
+    stillQueuedItemIds: [],
+    usage: null,
+  };
+}
 
 export async function hostFixture(f: Fixture, name = "Research") {
   const x = await agentWorkFixture(f, name);

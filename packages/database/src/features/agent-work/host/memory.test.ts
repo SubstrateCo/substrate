@@ -4,7 +4,7 @@ import { registerDevice } from "../../../core/devices/repository";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { desktopDevices, member } from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
-import { hostFixture } from "../../../testing/agent-work/host";
+import { finishInput, hostFixture } from "../../../testing/agent-work/host";
 import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
@@ -15,17 +15,7 @@ import { eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
 const f = setupDatabase();
-const finished = {
-  attempt: 1,
-  status: "completed" as const,
-  outcome: "silent" as const,
-  error: null,
-  attentionReason: null,
-  interruption: null,
-  consumedItemIds: [],
-  stillQueuedItemIds: [],
-  usage: null,
-};
+const finished = finishInput("silent");
 
 test("reflect admission requires the home device and allows only one pending or live item per agent", async () => {
   const x = await hostFixture(f);

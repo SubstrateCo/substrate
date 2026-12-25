@@ -10,7 +10,7 @@ import {
   userAgents,
 } from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
-import { hostFixture } from "../../../testing/agent-work/host";
+import { finishInput, hostFixture } from "../../../testing/agent-work/host";
 import { insertTurn, routineTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
@@ -52,17 +52,7 @@ async function running() {
       ),
     );
     const item = steered.items[0]!;
-    const finished = await host.finish(turnId, {
-      attempt: 1,
-      status: "completed",
-      outcome: "replied",
-      error: null,
-      attentionReason: null,
-      interruption: null,
-      consumedItemIds: [],
-      stillQueuedItemIds: [],
-      usage: null,
-    });
+    const finished = await host.finish(turnId, finishInput("replied"));
     expect(finished.result.status).toBe("needs_attention");
     return item.id;
   };

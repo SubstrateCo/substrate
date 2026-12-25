@@ -9,7 +9,7 @@ import {
   userAgents,
   desktopDevices,
 } from "../../../../schema";
-import { hostFixture, soon } from "../../../../testing/agent-work/host";
+import { finishInput, hostFixture, soon } from "../../../../testing/agent-work/host";
 import { setupDatabase } from "../../../../testing/database/database";
 import { refillMs } from "../../admission/device-budget";
 import { ensureThreadFollow } from "../../subscriptions/automatic";
@@ -27,19 +27,7 @@ test("a timer shares the original start budget and cannot piggyback on a fresh o
   await x.run((tx) => startTurn(tx, x.identity, id, { attempt: 1, droppedItemIds: [] }));
   const session = await x.session({ key: sessionKeys.dm(root.id), kind: "dm" });
   await x.item(session, { source: "self_wake", setInTurnId: id });
-  await x.run((tx) =>
-    finishHeldTurn(tx, x.identity, id, {
-      attempt: 1,
-      status: "completed",
-      outcome: "silent",
-      error: null,
-      attentionReason: null,
-      interruption: null,
-      usage: null,
-      consumedItemIds: [],
-      stillQueuedItemIds: [],
-    }),
-  );
+  await x.run((tx) => finishHeldTurn(tx, x.identity, id, finishInput("silent")));
   await f.db
     .update(agentTurns)
     .set({ goalStarts: defaultExecutionLimits.starts })
@@ -50,19 +38,7 @@ test("a timer shares the original start budget and cannot piggyback on a fresh o
   expect(fresh.flatMap((turn) => turn.items.map((item) => item.source))).toEqual(["owner_message"]);
   const next = fresh[0]!.turn.id;
   await x.run((tx) => startTurn(tx, x.identity, next, { attempt: 1, droppedItemIds: [] }));
-  await x.run((tx) =>
-    finishHeldTurn(tx, x.identity, next, {
-      attempt: 1,
-      status: "completed",
-      outcome: "silent",
-      error: null,
-      attentionReason: null,
-      interruption: null,
-      usage: null,
-      consumedItemIds: [],
-      stillQueuedItemIds: [],
-    }),
-  );
+  await x.run((tx) => finishHeldTurn(tx, x.identity, next, finishInput("silent")));
   expect(await x.claim()).toEqual([]);
 });
 
@@ -131,19 +107,7 @@ for (const scenario of [
       .update(agentWorkItems)
       .set({ goalTurnId: rootId, collaborationRootTurnId: rootId })
       .where(eq(agentWorkItems.id, item.id));
-    await x.run((tx) =>
-      finishHeldTurn(tx, x.identity, rootId, {
-        attempt: 1,
-        status: "completed",
-        outcome: "silent",
-        error: null,
-        attentionReason: null,
-        interruption: null,
-        usage: null,
-        consumedItemIds: [],
-        stillQueuedItemIds: [],
-      }),
-    );
+    await x.run((tx) => finishHeldTurn(tx, x.identity, rootId, finishInput("silent")));
     if (active)
       await f.db
         .update(agentTurns)
@@ -377,7 +341,10 @@ test("one task at a time prioritizes direct work and queues other agents until t
     .update(agentTurns)
     .set({ status: "completed" })
     .where(eq(agentTurns.id, turns[0]!.turn.id));
-  const another = await x.session({ key: sessionKeys.routine(crypto.randomUUID()), kind: "routine" });
+  const another = await x.session({
+    key: sessionKeys.routine(crypto.randomUUID()),
+    kind: "routine",
+  });
   await x.item(another, routineRef());
   const claimed = (await Promise.all([x.claim(), x.claim()])).flat();
   expect(claimed).toHaveLength(1);

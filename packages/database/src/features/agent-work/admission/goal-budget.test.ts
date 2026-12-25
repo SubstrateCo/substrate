@@ -1,6 +1,6 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
-import { hostFixture } from "../../../testing/agent-work/host";
+import { finishInput, hostFixture } from "../../../testing/agent-work/host";
 import { setupDatabase } from "../../../testing/database/database";
 import { finishHeldTurn, startTurn } from "../host/lifecycle/lifecycle";
 import { setWake } from "../queue/wakes";
@@ -29,15 +29,8 @@ test("a later owner request cannot lend its budget to a timer in the same DM", a
         x.identity,
         id,
         {
-          attempt: 1,
-          status: "completed",
-          outcome: "silent",
-          error: null,
-          attentionReason: null,
-          interruption: null,
+          ...finishInput("silent"),
           usage: { totalTokens: tokens },
-          consumedItemIds: [],
-          stillQueuedItemIds: [],
         },
         now,
       ),

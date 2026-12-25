@@ -10,7 +10,7 @@ import {
   messagingMessages,
 } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
-import { hostFixture } from "../../../testing/agent-work/host";
+import { finishInput, hostFixture } from "../../../testing/agent-work/host";
 import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
@@ -117,25 +117,7 @@ for (const sent of [true, false])
       return id;
     };
     const finish = (id: string, now: Date) =>
-      x.run((tx) =>
-        finishHeldTurn(
-          tx,
-          x.identity,
-          id,
-          {
-            attempt: 1,
-            status: "completed",
-            outcome: "silent",
-            error: null,
-            interruption: null,
-            attentionReason: null,
-            consumedItemIds: [],
-            stillQueuedItemIds: [],
-            usage: null,
-          },
-          now,
-        ),
-      );
+      x.run((tx) => finishHeldTurn(tx, x.identity, id, finishInput("silent"), now));
     const send = (turnId: string) =>
       executeAgentTool(
         f.db,
@@ -607,15 +589,8 @@ test("a five-run routine stops after five starts, including a failed run", async
         x.identity,
         claimed!.turn.id,
         {
-          attempt: 1,
+          ...finishInput("silent"),
           status: count === 1 ? "failed" : "completed",
-          outcome: "silent",
-          error: null,
-          attentionReason: null,
-          interruption: null,
-          consumedItemIds: [],
-          stillQueuedItemIds: [],
-          usage: null,
         },
         due,
       ),

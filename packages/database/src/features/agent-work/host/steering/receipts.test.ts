@@ -1,6 +1,6 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
-import { hostFixture } from "../../../../testing/agent-work/host";
+import { finishInput, hostFixture } from "../../../../testing/agent-work/host";
 import { setupDatabase } from "../../../../testing/database/database";
 import { agentTurns } from "../../turns/turns.schema";
 import { finishHeldTurn, startTurn } from "../lifecycle/lifecycle";
@@ -76,19 +76,7 @@ test("an inline approval receipt received after the turn ends prevents its decis
     requestId,
     anchorMessageId: null,
   });
-  await x.run((tx) =>
-    finishHeldTurn(tx, x.identity, turnId, {
-      attempt: 1,
-      status: "completed",
-      outcome: null,
-      error: null,
-      attentionReason: null,
-      interruption: null,
-      consumedItemIds: [],
-      stillQueuedItemIds: [],
-      usage: null,
-    }),
-  );
+  await x.run((tx) => finishHeldTurn(tx, x.identity, turnId, finishInput()));
   expect((await x.itemRow(item.id)).status).toBe("pending");
   await x.run((tx) =>
     receiveInput(tx, x.identity, {

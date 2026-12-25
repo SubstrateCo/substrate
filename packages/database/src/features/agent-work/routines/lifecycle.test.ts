@@ -1,7 +1,7 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { agentRoutines, agentSessions, messagingMessages } from "../../../schema";
-import { hostFixture } from "../../../testing/agent-work/host";
+import { finishInput, hostFixture } from "../../../testing/agent-work/host";
 import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { setupDatabase } from "../../../testing/database/database";
 import { finishHeldTurn, recoverHeldTurn, startTurn } from "../host/lifecycle/lifecycle";
@@ -89,15 +89,8 @@ for (const change of ["pause", "expire", "revise", "delete"] as const) {
         x.identity,
         id,
         {
+          ...finishInput("silent"),
           attempt: 2,
-          status: "completed",
-          outcome: "silent",
-          error: null,
-          attentionReason: null,
-          interruption: null,
-          usage: null,
-          consumedItemIds: [],
-          stillQueuedItemIds: [],
         },
         due,
       ),

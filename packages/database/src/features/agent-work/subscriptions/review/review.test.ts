@@ -7,6 +7,7 @@ import {
   userAgents,
 } from "../../../../schema";
 import { ownedAgent } from "../../../../testing/agent-work/agents";
+import { finishInput } from "../../../../testing/agent-work/host";
 import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
 import { recordQueries } from "../../../../testing/queries";
@@ -217,15 +218,9 @@ test("failed weekly reviews retry in the same week without consuming their evide
       x.identity,
       first!.turn.id,
       {
-        attempt: 1,
+        ...finishInput(),
         status: "failed",
-        outcome: null,
         error: "Unavailable",
-        attentionReason: null,
-        interruption: null,
-        consumedItemIds: [],
-        stillQueuedItemIds: [],
-        usage: null,
       },
       new Date(now.getTime() + 2000),
     ),
@@ -262,17 +257,7 @@ test("successful weekly review boundaries survive a long pause and failed later 
       tx,
       x.identity,
       first!.turn.id,
-      {
-        attempt: 1,
-        status: "completed",
-        outcome: "replied",
-        error: null,
-        attentionReason: null,
-        interruption: null,
-        consumedItemIds: [],
-        stillQueuedItemIds: [],
-        usage: null,
-      },
+      finishInput("replied"),
       new Date(now.getTime() + 2000),
     ),
   );

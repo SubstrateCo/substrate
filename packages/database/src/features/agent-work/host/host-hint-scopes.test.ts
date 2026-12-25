@@ -2,7 +2,7 @@ import { sessionKeys } from "@substrate/contracts/agent-work";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 
 import { commit } from "../../../core/effects";
-import { hostFixture, soon } from "../../../testing/agent-work/host";
+import { finishInput, hostFixture, soon } from "../../../testing/agent-work/host";
 import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { threadTurn } from "../../../testing/agent-work/turns";
@@ -17,17 +17,6 @@ const f = setupDatabase();
 /** The scopes of the owner's agent-work hints. */
 const scopes = (hints: RealtimeHint[]) =>
   hints.flatMap((hint) => (hint.domain === "agent-work" ? [hint.scope ?? null] : []));
-
-const finished = {
-  status: "completed" as const,
-  outcome: null,
-  error: null,
-  attentionReason: null,
-  interruption: null,
-  consumedItemIds: [],
-  stillQueuedItemIds: [],
-  usage: null,
-};
 
 /**
  * Every server call site that hints a home host's own change, and its scope. `host` refreshes
@@ -51,9 +40,7 @@ test("each host-caused change names whether it can change what needs the owner",
     state: "waiting",
   });
   expect(scopes(waiting.hints)).toEqual(["host"]);
-  expect(scopes((await host.finish(turn.id, { attempt: 1, ...finished })).hints)).toContain(
-    "host-attention",
-  );
+  expect(scopes((await host.finish(turn.id, finishInput())).hints)).toContain("host-attention");
 
   await x.alice.sendMessage(x.dm.id, "Again");
   const [again] = (await claim()).result;

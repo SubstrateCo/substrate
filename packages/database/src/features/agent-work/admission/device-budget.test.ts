@@ -1,7 +1,7 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { commit } from "../../../core/effects";
-import { hostFixture } from "../../../testing/agent-work/host";
+import { finishInput, hostFixture } from "../../../testing/agent-work/host";
 import { setupDatabase } from "../../../testing/database/database";
 import { probeHost } from "../host/claims/reconcile";
 import { finishHeldTurn, startTurn } from "../host/lifecycle/lifecycle";
@@ -54,15 +54,8 @@ test("eight agents with separate slots share six immediate starts; the rest drai
           x.identity,
           turn.id,
           {
-            attempt: 1,
-            status: "completed",
-            outcome: "silent",
-            error: null,
-            attentionReason: null,
-            interruption: null,
+            ...finishInput("silent"),
             consumedItemIds: items.map((item) => item.id),
-            stillQueuedItemIds: [],
-            usage: null,
           },
           at,
         ),

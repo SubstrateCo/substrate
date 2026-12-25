@@ -12,7 +12,7 @@ import {
   userAgents,
 } from "../../../schema";
 import { ownedAgent } from "../../../testing/agent-work/agents";
-import { hostFixture } from "../../../testing/agent-work/host";
+import { finishInput, hostFixture } from "../../../testing/agent-work/host";
 import { executeUserAgentTool } from "../../../testing/agent-work/tool-execution";
 import { insertTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
@@ -69,14 +69,7 @@ async function fixture() {
   const finish = (turnId: string, identity = x.identity) =>
     x.run((tx) =>
       finishHeldTurn(tx, identity, turnId, {
-        attempt: 1,
-        status: "completed",
-        outcome: "replied",
-        error: null,
-        attentionReason: null,
-        interruption: null,
-        consumedItemIds: [],
-        stillQueuedItemIds: [],
+        ...finishInput("replied"),
         usage: { totalTokens: 20 },
       }),
     );
@@ -603,15 +596,10 @@ for (const action of ["continue", "stop"] as const) {
     await x.run((tx) => startTurn(tx, x.identity, id, { attempt: 1, droppedItemIds: [] }));
     await x.run((tx) =>
       finishHeldTurn(tx, x.identity, id, {
-        attempt: 1,
+        ...finishInput(),
         status: "needs_attention",
         attentionReason: "failed",
-        outcome: null,
-        interruption: null,
         error: "Interrupted",
-        consumedItemIds: [],
-        stillQueuedItemIds: [],
-        usage: null,
       }),
     );
     expect(await rejection(x.run((tx) => retryTurn(tx, x.owner, id)))).toBeInstanceOf(

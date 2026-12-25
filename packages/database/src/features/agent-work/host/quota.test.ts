@@ -1,6 +1,6 @@
 import { AccessDeniedError } from "../../../errors";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
-import { hostFixture } from "../../../testing/agent-work/host";
+import { finishInput, hostFixture } from "../../../testing/agent-work/host";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { quotaScope } from "./quota";
@@ -37,16 +37,11 @@ test("quota failure details persist with the failed turn and clear on owner retr
   await host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
   const quotaFailure = { poolId: "plan", meterId: "weekly", resetsAt: "2026-12-18T09:00:00Z" };
   await host.finish(claimed!.turn.id, {
-    attempt: 1,
+    ...finishInput(),
     status: "needs_attention",
-    outcome: null,
     error: "Weekly limit reached",
     quotaFailure,
     attentionReason: "failed",
-    interruption: null,
-    consumedItemIds: [],
-    stillQueuedItemIds: [],
-    usage: null,
   });
   expect(await x.turnRow(claimed!.turn.id)).toMatchObject({
     status: "needs_attention",

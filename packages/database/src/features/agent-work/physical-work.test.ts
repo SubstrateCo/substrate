@@ -5,7 +5,7 @@ import { registerDevice } from "../../core/devices/repository";
 import { RepositoryContext } from "../../core/repository-context";
 import { measureDatabaseWork } from "../../measurement";
 import { agentSessions, agentTurns, agentWorkItems, userAgents } from "../../schema";
-import { hostFixture, soon } from "../../testing/agent-work/host";
+import { finishInput, hostFixture, soon } from "../../testing/agent-work/host";
 import { subscriptionFixture } from "../../testing/agent-work/subscriptions";
 import { insertTurn, threadTurn } from "../../testing/agent-work/turns";
 import { setupDatabase } from "../../testing/database/database";
@@ -281,19 +281,7 @@ test("host start and progress return the turn status from their writes", async (
     autoContinue: beforeStale.autoContinue,
     leaseExpiresAt: beforeStale.leaseExpiresAt,
   });
-  const finished = await measureDatabaseWork(() =>
-    host.finish(turnId, {
-      attempt: 1,
-      status: "completed",
-      outcome: null,
-      error: null,
-      attentionReason: null,
-      interruption: null,
-      consumedItemIds: [],
-      stillQueuedItemIds: [],
-      usage: null,
-    }),
-  );
+  const finished = await measureDatabaseWork(() => host.finish(turnId, finishInput()));
   expect(finished.result.result).toMatchObject({ status: "completed" });
   expect(finished.result.hints).toContainEqual(presence);
   // Finish also charges the goal's usage and reads its tool and output evidence once.
