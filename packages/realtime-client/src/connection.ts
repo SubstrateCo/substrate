@@ -73,7 +73,7 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
   random?: () => number;
   schedule?: (callback: () => void, delay: number) => ReturnType<typeof setTimeout>;
 }) {
-  const services = yield* Effect.context<never>();
+  const services = yield* Effect.context();
   const runSync = Effect.runSyncWith(services);
   const runFork = Effect.runForkWith(services);
   function close(scope: Scope.Closeable | undefined) {
@@ -114,8 +114,7 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
   function sendActivity() {
     if (activity !== undefined) send({ type: "presence.activity", activity });
   }
-  /** 
-efresh asks the server to resend every watched state; otherwise it sends what changed. */
+  /** `refresh` asks the server to resend every watched state; otherwise it sends what changed. */
   function sendWatch(refresh = false) {
     send(
       refresh
@@ -164,13 +163,13 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
       watchSilence();
     },
     setPresenceActivity(value: z.input<typeof presenceActivityInput>) {
-      const next = presenceActivityInput.strict().parse(value).activity;
+      const next = presenceActivityInput.parse(value).activity;
       if (activity === next) return;
       activity = next;
       sendActivity();
     },
     watchPresence(value: { actorIds: string[]; refresh?: boolean }) {
-      const input = presenceWatchInput.strict().parse(value);
+      const input = presenceWatchInput.parse(value);
       const next = [...new Set(input.actorIds)].sort();
       if (!input.refresh && JSON.stringify(actorIds) === JSON.stringify(next)) return;
       actorIds = next;
@@ -181,7 +180,7 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
      * so a server that kept no state for the new socket learns it.
      */
     setViewing(value: { views: RealtimeView[] }) {
-      const next = viewingInput.strict().parse(value).views;
+      const next = viewingInput.parse(value).views;
       if (JSON.stringify(views) === JSON.stringify(next)) return;
       views = next;
       sendViews();
@@ -192,7 +191,7 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
       if (wasActive) emit({ type: "status", status: "disconnected" });
     },
     connect(value: { organizationId: string | null }) {
-      const { organizationId } = realtimeConnectInput.strict().parse(value);
+      const { organizationId } = realtimeConnectInput.parse(value);
       stop(lifetime !== undefined);
       const session = Scope.makeUnsafe();
       lifetime = session;
@@ -254,67 +253,66 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
             emit({ type: "status", status: "connected" });
           if (live()) watchSilence();
         }
+        function failCompatibility(notify?: () => void) {
+          stop();
+          emit({ type: "status", status: "disconnected" });
+          notify?.();
+        }
         function message(text: string) {
           if (!live() || !realtimeConnectionMachine.canFire(state, "ready")) return;
+          let frame: unknown;
           try {
-            const frame: unknown = JSON.parse(text);
-            const result = realtimeMessage.safeParse(frame);
-            if (!result.success) {
-              if (compatibilityFrame.safeParse(frame).success) {
-                stop();
-                emit({ type: "status", status: "disconnected" });
-                onCompatibilityUnknown?.();
-              }
-              return;
-            }
-            const event = result.data;
-            if ((event.type === "ready" || event.type === "heartbeat") && !event.compatibility) {
-              stop();
-              emit({ type: "status", status: "disconnected" });
-              onCompatibilityUnknown?.();
-              return;
-            }
-            if (
-              (event.type === "ready" || event.type === "heartbeat") &&
-              event.compatibility &&
-              !supportsApiProtocol(event.compatibility, apiProtocol)
-            ) {
-              stop();
-              emit({ type: "status", status: "disconnected" });
-              onIncompatible?.(event.compatibility);
-              return;
-            }
-            heardAt = runSync(Clock.currentTimeMillis);
-            if (event.type === "heartbeat") {
-              if (state === "connected" && event.cursor) cursor = event.cursor;
-              watchSilence();
-              return;
-            }
-            if (
-              (event.type === "change" || event.type === "presence") &&
-              event.organizationId !== organizationId
-            )
-              return;
-            if (event.type === "ready") {
-              const wasConnected = state === "connected";
-              if (!transition("ready")) return;
-              if (timeout) runSync(Fiber.interrupt(timeout));
-              timeout = undefined;
-              if (!wasConnected && current === undefined) {
-                pendingReady = event;
-                return;
-              }
-              completeReady(event, wasConnected);
-              return;
-            }
-            emit(event);
-            if (!live()) return;
-            // Taken only once the event reached the listener, which then holds what came before.
-            if (event.type !== "presence" && event.cursor) cursor = event.cursor;
-            if (live()) watchSilence();
+            frame = JSON.parse(text);
           } catch {
             /* Ignore malformed wire data. */
+            return;
           }
+          const result = realtimeMessage.safeParse(frame);
+          if (!result.success) {
+            if (compatibilityFrame.safeParse(frame).success)
+              failCompatibility(onCompatibilityUnknown);
+            return;
+          }
+          const event = result.data;
+          if (event.type === "ready" || event.type === "heartbeat") {
+            if (!event.compatibility) {
+              failCompatibility(onCompatibilityUnknown);
+              return;
+            }
+            if (!supportsApiProtocol(event.compatibility, apiProtocol)) {
+              const compatibility = event.compatibility;
+              failCompatibility(() => onIncompatible?.(compatibility));
+              return;
+            }
+          }
+          heardAt = runSync(Clock.currentTimeMillis);
+          if (event.type === "heartbeat") {
+            if (state === "connected" && event.cursor) cursor = event.cursor;
+            watchSilence();
+            return;
+          }
+          if (
+            (event.type === "change" || event.type === "presence") &&
+            event.organizationId !== organizationId
+          )
+            return;
+          if (event.type === "ready") {
+            const wasConnected = state === "connected";
+            if (!transition("ready")) return;
+            if (timeout) runSync(Fiber.interrupt(timeout));
+            timeout = undefined;
+            if (!wasConnected && current === undefined) {
+              pendingReady = event;
+              return;
+            }
+            completeReady(event, wasConnected);
+            return;
+          }
+          emit(event);
+          if (!live()) return;
+          // Taken only once the event reached the listener, which then holds what came before.
+          if (event.type !== "presence" && event.cursor) cursor = event.cursor;
+          if (live()) watchSilence();
         }
         try {
           current = runSync(

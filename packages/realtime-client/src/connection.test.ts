@@ -648,3 +648,20 @@ test("a transport that delivers ready synchronously during open still connects a
   expect(closed).toBe(true);
   connection.disconnect();
 });
+
+test("listener errors on valid frames are not swallowed as malformed wire data", () => {
+  let handlers: RealtimeTransportHandlers | undefined;
+  const connection = createRealtimeConnection({
+    origin: "https://api.example.test",
+    emit: (event) => {
+      if (event.type === "ready") throw new Error("listener boom");
+    },
+    open(_url, next) {
+      handlers = next;
+      return { close() {} };
+    },
+  });
+  connection.connect({ organizationId: null });
+  expect(() => handlers!.message(ready)).toThrow("listener boom");
+  connection.disconnect();
+});
