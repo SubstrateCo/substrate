@@ -20,7 +20,7 @@ import { previousRequest, recordRequest, requestFingerprint } from "../../core/r
 import { containsText } from "../../core/search/matching";
 import { parseInput } from "../../core/validation";
 import { ConflictError } from "../../errors";
-import { recordActivity } from "../activity/activity";
+import { recordContactActivity } from "./activity";
 import { companyPageWhere, readAuthorizedCompany } from "./company-queries";
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { PgSelect } from "drizzle-orm/pg-core";
@@ -43,11 +43,6 @@ export function companiesRepository(context: RepositoryContext) {
   const projection = companyProjections(org);
   const contactProjection = contactProjections(org);
   const target = (id: string) => and(eq(companies.organizationId, org), eq(companies.entityId, id));
-  function changed(ctx: RepositoryContext, id: string) {
-    ctx.effects.hint(
-      recordHint(org, { entityId: id, entityType: "company" }, ["detail", "activity", "related"]),
-    );
-  }
   function listWhere(options: RecordListOptions) {
     return companyPageWhere(context, options.afterEntityId, [
       archiveFilter(companyHeader, options.archived),
@@ -83,7 +78,7 @@ export function companiesRepository(context: RepositoryContext) {
         if (previous) {
           const access = await ctx.requireAccess(previous, "view", { type: "company" });
           await requireActiveFields(ctx, "company", supplied);
-          changed(ctx, previous);
+          ctx.effects.hint(recordHint(org, access.entity, ["detail", "activity", "related"]));
           return readAuthorizedCompany(ctx, access);
         }
         const { name, ...fields } = value;
@@ -112,8 +107,7 @@ export function companiesRepository(context: RepositoryContext) {
           });
         const { writable, ...row } = inserted!;
         if (!writable) throw new ConflictError("A company field was retired. Reload the record.");
-        changed(ctx, entity.entityId);
-        await recordActivity(ctx, { entityId: entity.entityId, action: "created" }, entity);
+        await recordContactActivity(ctx, entity, { action: "created" });
         if (input.requestId) await recordRequest(ctx, "company", input.requestId, entity.entityId);
         return { ...row, name, archivedAt: null };
       });
@@ -139,8 +133,7 @@ export function companiesRepository(context: RepositoryContext) {
         }
         const header = plan.partitions.get("header");
         const fields = plan.partitions.get("domain");
-        if (header) await ctx.updateHeader(id, { title: plan.after.name });
-        else await ctx.touch(id);
+        await ctx.updateHeader(id, header ? { title: plan.after.name } : {}, []);
         if (fields) {
           // SAFETY: Only normalized, code-bound company columns enter the domain partition.
           const patch = fields as Partial<typeof companies.$inferInsert>;
@@ -154,17 +147,11 @@ export function companiesRepository(context: RepositoryContext) {
           if (!updated)
             throw new ConflictError("Company fields changed. Reload the record and try again.");
         }
-        changed(ctx, id);
-        await recordActivity(
-          ctx,
-          {
-            entityId: id,
-            action: "updated",
-            changedFields,
-            objectChanges: objectChanges(definition, before, plan.normalized),
-          },
-          access,
-        );
+        await recordContactActivity(ctx, access.entity, {
+          action: "updated",
+          changedFields,
+          objectChanges: objectChanges(definition, before, plan.normalized),
+        });
         return { ...previous, ...plan.normalized };
       });
     },
@@ -198,10 +185,10 @@ export function companiesRepository(context: RepositoryContext) {
       return context.transaction(async (ctx) => {
         const access = await ctx.authorize(id, "archive", { type: "company" });
         const written = await setArchived(ctx, access, archived);
-        if (written) {
-          changed(ctx, id);
-          await recordActivity(ctx, { entityId: id, action: archived ? "archived" : "restored" });
-        }
+        if (written)
+          await recordContactActivity(ctx, access.entity, {
+            action: archived ? "archived" : "restored",
+          });
         return { entityId: id };
       });
     },

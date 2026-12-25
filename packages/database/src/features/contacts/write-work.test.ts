@@ -1,4 +1,4 @@
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { realtimeKeys, recordHint } from "@substrate/contracts/realtime";
 
 import { workspaceContacts } from "../../core/contacts/workspace";
 import { measureDatabaseWork } from "../../measurement";
@@ -40,11 +40,20 @@ test("contact update work budgets", async () => {
       kind === "noop" ? 0 : 2,
     );
     expect(work.result).toMatchObject(fields);
+    expect(tracked.queries.filter((q) => q.includes('"access_container"'))).toHaveLength(1);
     if (kind === "noop") {
       expect(work.hints).toEqual([]);
       expect(await version(row.entityId)).toEqual(before);
       expect(await tuple()).toEqual(profileBefore);
       expect(await a.activity.list(row.entityId)).toEqual(events);
+    } else {
+      expect(work.hints.filter((hint) => hint.domain === "records")).toEqual([
+        recordHint(f.orgA, { entityId: row.entityId, entityType: "contact" }, [
+          "detail",
+          "activity",
+          "related",
+        ]),
+      ]);
     }
   }
   expect((await a.activity.list(row.entityId)).items[0]).toMatchObject({

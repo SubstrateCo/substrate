@@ -51,7 +51,7 @@ export type CheckedEntity = {
 };
 
 /** Internal writer data; the public activity codec deliberately strips these properties. */
-type NativeActivityInput = ActivityInput & {
+export type NativeActivityInput = ActivityInput & {
   objectChanges?: ObjectChange[];
   variantChange?: VariantChange;
   objectOnly?: boolean;

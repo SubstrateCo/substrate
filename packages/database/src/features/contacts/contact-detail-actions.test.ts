@@ -88,6 +88,7 @@ test("detail snapshots read only the affected collection and record only real ch
   });
   expect(detailReads("contact_addresses")).toEqual([]);
   expect(await updates(contact.entityId)).toHaveLength(activityBefore + 1);
+  expect(detailReads("access_container")).toHaveLength(1);
   const detail = await f.forActor(f.alice).contacts.getDetail(contact.entityId);
   expect(detail.identifiers.find((row) => row.id === primary.id)?.isPrimary).toBe(false);
   expect(detail.identifiers.find((row) => row.id === other.id)?.isPrimary).toBe(true);

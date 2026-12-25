@@ -1,5 +1,3 @@
-import { recordHint } from "@substrate/contracts/realtime";
-
 import { contactDetailRows } from "../../core/contacts/details/profile";
 import { contactProfileInput, type ContactInput } from "../../core/contacts/inputs";
 import { companyProjections, contactObject, contactProjections } from "../../core/contacts/objects";
@@ -24,7 +22,7 @@ import {
 import { containsText } from "../../core/search/matching";
 import { parseInput } from "../../core/validation";
 import { AccessDeniedError } from "../../errors";
-import { recordActivity } from "../activity/activity";
+import { recordContactActivity } from "./activity";
 import { affiliationRepository } from "./affiliations";
 import type { RecordListOptions } from "./companies";
 import { mutateContactDetail } from "./contact-detail-actions";
@@ -49,15 +47,11 @@ export function contactApplicationRepository(context: RepositoryContext) {
       archiveFilter(contactHeader, options.archived),
     );
   }
-  function changed(ctx: RepositoryContext, id: string) {
-    ctx.effects.hint(
-      recordHint(org, { entityId: id, entityType: "contact" }, ["detail", "activity", "related"]),
-    );
-  }
   function updateContact(id: string, input: Partial<ContactInput>) {
     const value = parseInput(contactProfileInput.partial(), input);
     return context.transaction(async (ctx) => {
-      const repo = contactRepository(ctx, await ctx.requireAccess(id, "edit", { type: "contact" }));
+      const access = await ctx.requireAccess(id, "edit", { type: "contact" });
+      const repo = contactRepository(ctx, access);
       const previous = await repo.get(id);
       requireUnarchived(previous);
       const before = readObjectValues(definition, previous);
@@ -70,9 +64,7 @@ export function contactApplicationRepository(context: RepositoryContext) {
       }
       const row = await repo.updateChanged(id, plan.normalized, previous);
       if (!row) return repo.get(id);
-      changed(ctx, id);
-      await recordActivity(ctx, {
-        entityId: id,
+      await recordContactActivity(ctx, access.entity, {
         action: "updated",
         changedFields,
         objectChanges: objectChanges(definition, before, plan.normalized),
@@ -107,12 +99,11 @@ export function contactApplicationRepository(context: RepositoryContext) {
       context.transaction(async (ctx) => {
         const row = await contactRepository(ctx).create(input);
         // The contact was just created in this transaction, so its access needs no second read.
-        await recordActivity(
+        await recordContactActivity(
           ctx,
-          { entityId: row.entityId, action: "created" },
           { entityId: row.entityId, entityType: "contact", accessEntityId: row.entityId },
+          { action: "created" },
         );
-        changed(ctx, row.entityId);
         return row;
       }),
     updateContact,
@@ -175,13 +166,10 @@ export function contactApplicationRepository(context: RepositoryContext) {
       return context.transaction(async (ctx) => {
         const access = await ctx.authorize(id, "archive", { type: "contact" });
         const written = await setArchived(ctx, access, archived);
-        if (written) {
-          changed(ctx, id);
-          await recordActivity(ctx, {
-            entityId: id,
+        if (written)
+          await recordContactActivity(ctx, access.entity, {
             action: archived ? "archived" : "restored",
           });
-        }
         return { entityId: id };
       });
     },

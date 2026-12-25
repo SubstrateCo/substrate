@@ -1,3 +1,5 @@
+import { recordHint } from "@substrate/contracts/realtime";
+
 import { RepositoryContext } from "../../core/repository-context";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries, selectsFrom } from "../../testing/queries";
@@ -8,6 +10,33 @@ import { queryCompanyObjects } from "./company-objects";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
+
+test("audited company updates emit one own-record hint with all refresh aspects", async () => {
+  const owner = f.forActor(f.alice);
+  const company = await owner.companies.createCompany({ name: "Customer" });
+  for (const changes of [
+    { name: "Renamed" },
+    { summary: "Changed" },
+    { name: "Final", domain: "customer.example" },
+  ]) {
+    const updated = await owner.transaction((tx) =>
+      tx.companies.updateCompany(company.entityId, changes),
+    );
+    expect(updated.result).toMatchObject(changes);
+    expect(updated.hints.filter((hint) => hint.domain === "records")).toEqual([
+      recordHint(f.orgA, { entityId: company.entityId, entityType: "company" }, [
+        "detail",
+        "activity",
+        "related",
+      ]),
+    ]);
+    const after = await owner.activity.list(company.entityId);
+    expect(after.items[0]).toMatchObject({
+      action: "updated",
+      changedFields: Object.keys(changes).sort(),
+    });
+  }
+});
 
 test("MCP company patches read scalars once and never hydrate related collections", async () => {
   const owner = f.forActor(f.alice);

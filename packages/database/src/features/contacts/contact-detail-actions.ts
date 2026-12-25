@@ -1,5 +1,4 @@
 import type { ContactWrite } from "@substrate/contracts/contacts/input";
-import { recordHint } from "@substrate/contracts/realtime";
 
 import { contactDetailRows, readContactProfile } from "../../core/contacts/details/profile";
 import { contactRepository } from "../../core/contacts/repository";
@@ -51,17 +50,14 @@ export function mutateContactDetail(context: RepositoryContext, input: Input) {
     const result = await write();
     const after = await contentKey();
     if (before !== after) {
-      await recordActivity(ctx, {
-        entityId: input.contactEntityId,
-        action: "updated",
-        changedFields: [field],
-      });
-      ctx.effects.hint(
-        recordHint(
-          ctx.scope.organizationId,
-          { entityId: input.contactEntityId, entityType: "contact" },
-          ["detail", "activity"],
-        ),
+      await recordActivity(
+        ctx,
+        {
+          entityId: input.contactEntityId,
+          action: "updated",
+          changedFields: [field],
+        },
+        checked,
       );
     }
     return result;

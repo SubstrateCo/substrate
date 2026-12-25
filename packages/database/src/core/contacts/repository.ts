@@ -35,14 +35,13 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
       definition,
       parseInput(contactProfileInput.partial(), input),
     );
+    // The application supplies its checked profile and emits the full hint with the activity.
+    const audited = checked?.entity.entityId === entityId && previous !== undefined;
     const run = async (ctx: RepositoryContext) => {
       const tx = ctx.db;
       if (checked?.entity.entityId !== entityId)
         await ctx.requireAccess(entityId, "edit", { type: "contact" });
-      const before =
-        checked?.entity.entityId === entityId && previous
-          ? previous
-          : await readContactProfile(ctx, entityId);
+      const before = audited ? previous : await readContactProfile(ctx, entityId);
       requireUnarchived(before);
       // SAFETY: parsing strips unknown keys; every own key is a column of contacts.
       const fields = (Object.keys(value) as (keyof typeof value)[]).filter(
@@ -89,8 +88,8 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
                 accessEntityId: entities.accessEntityId,
               });
       if (changedOnly && !profile.length && !header.length) return undefined;
-      if (!header.length) await ctx.touch(entityId);
-      else ctx.effects.hint(recordHint(scope.organizationId, header[0]!, ["detail"]));
+      if (!header.length) await ctx.touch(entityId, audited ? [] : undefined);
+      else if (!audited) ctx.effects.hint(recordHint(scope.organizationId, header[0]!, ["detail"]));
       return {
         ...before,
         ...value,
@@ -98,8 +97,7 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
         archivedAt: header[0]?.archivedAt ?? before.archivedAt,
       };
     };
-    // The application already owns the transaction, access check, and profile read.
-    if (checked?.entity.entityId === entityId && previous) return run(context);
+    if (audited) return run(context);
     return db.transaction((tx) => run(new RepositoryContext(tx, scope)));
   }
   return {
