@@ -88,7 +88,5 @@ export const inverseTaskLinkRelation: Record<TaskLinkRelation, TaskLinkRelation>
 
 /** The relation a task has through a link, given the side it is on. */
 export function taskLinkRelation(kind: TaskLinkKind, side: TaskLinkSide): TaskLinkRelation {
-  if (kind === "related_to") return "related_to";
-  if (kind === "blocks") return side === "source" ? "blocks" : "blocked_by";
-  return side === "source" ? "duplicates" : "duplicated_by";
+  return side === "source" ? kind : inverseTaskLinkRelation[kind];
 }
