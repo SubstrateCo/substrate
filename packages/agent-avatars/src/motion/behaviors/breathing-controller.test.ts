@@ -4,21 +4,9 @@ import { AvatarController, type ControllerInput } from "../controller.ts";
 import type { Frame } from "../frame/frame.ts";
 import { MOOD_TARGETS } from "../moods.ts";
 import { createNoise } from "../noise.ts";
-import { eyeBounds, eyeStyleFrames, frameMatrix, Violations } from "../test-support.ts";
+import { ENV, INPUT, eyeBounds, eyeStyleFrames, frameMatrix, Violations } from "../test-support.ts";
 import { expect, test } from "bun:test";
 
-const INPUT: ControllerInput = {
-  mood: "listening",
-  body: "circle",
-  eyes: "round",
-  world: "floor",
-  ambient: "off",
-  sleepAfter: 0,
-  drowsyFor: 0,
-  speaking: false,
-  level: null,
-};
-const ENV = { lastActivity: 0, look: null };
 const stretch = (frame: Frame) => {
   const [a, b, c, d] = frameMatrix(frame);
   return Math.hypot(c, d) / Math.hypot(a, b);

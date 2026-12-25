@@ -1,48 +1,12 @@
-import type { ReactNode } from "react";
-
 import { CalendarColorDot } from "../calendar-color";
 import { CalendarEventMeta } from "./calendar-event-chip";
 import type { CalendarGridProps } from "./calendar-week";
-import {
-  PageContent,
-  PageSidebar,
-  PageSidebarContent,
-  PageSidebarGroupTitle,
-  PageSidebarHeader,
-} from "@/components/layout/page-layout";
+import { PageSidebarGroupTitle } from "@/components/layout/page-layout";
 import { IntentLink } from "@/components/links/intent-link";
 import { Item, ItemContent, ItemTitle } from "@/components/ui/item";
 import { addDays, eventSpan, eventTitle, eventWhenLabel } from "@/lib/calendar/events/days";
 
-export function CalendarFrame({
-  upcoming,
-  picker,
-  children,
-  aside,
-}: {
-  upcoming?: CalendarGridProps | false;
-  picker?: ReactNode;
-  children: ReactNode;
-  aside?: ReactNode;
-}) {
-  return (
-    <>
-      {picker && (
-        <PageSidebar aria-label="Calendar">
-          <PageSidebarHeader title="Calendar" />
-          <PageSidebarContent>
-            {picker}
-            {upcoming && <ComingUp {...upcoming} />}
-          </PageSidebarContent>
-        </PageSidebar>
-      )}
-      <PageContent data-calendar-canvas="">{children}</PageContent>
-      {aside}
-    </>
-  );
-}
-
-function ComingUp({ days, events, now, eventLink, selectedEventId }: CalendarGridProps) {
+export function ComingUp({ days, events, now, eventLink, selectedEventId }: CalendarGridProps) {
   const until = addDays(days.at(-1)!, 1);
   const next = events
     .filter((event) => {

@@ -78,9 +78,7 @@ export const defaultWorkspaceNotificationPreferences: Omit<
 > = { channels: "mentions", mutedUntil: null, assignments: true };
 
 export const updateWorkspaceNotificationPreferences = workspaceNotificationPreferences
-  .omit({ organizationId: true })
-  .partial()
-  .extend({ organizationId })
+  .partial({ channels: true, mutedUntil: true, assignments: true })
   .strict();
 
 /** A member's own settings for one conversation. A null level follows the default. */

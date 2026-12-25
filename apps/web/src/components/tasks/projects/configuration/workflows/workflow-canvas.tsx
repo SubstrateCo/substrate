@@ -13,6 +13,7 @@ import {
 } from "react";
 
 import "@xyflow/react/base.css";
+import { arrangeWorkflowGraph } from "./workflow-arrangement";
 import { statusColorStyle } from "./workflow-color";
 import {
   addTransition,
@@ -22,8 +23,8 @@ import {
   edgeId,
   reconnectTransition,
 } from "./workflow-model";
-import { arrangeWorkflow, routeWorkflowEdge } from "./workflow-routing";
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { routeWorkflowEdge } from "./workflow-routing";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PageToolbar } from "@/components/layout/page-layout";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { useTheme } from "@/components/theme/theme-context";
@@ -384,81 +385,54 @@ function Canvas({
         label="Workflow canvas actions"
         actions={
           <div className="flex items-center gap-0.5" role="group" aria-label="Workflow view">
-            <ActionTooltip label="Auto arrange">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Auto arrange"
-                disabled={!editable}
-                onClick={() => {
-                  fitAfterLayout.current = positions;
-                  onPositions({ ...positions, ...arrangeWorkflow(workflow) });
-                  void flow.fitView({ padding: "32px", maxZoom: 1 });
-                }}
-              >
-                <LayoutGrid />
-              </Button>
-            </ActionTooltip>
-            <ActionTooltip label="Fit workflow">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Fit workflow"
-                onClick={() => void flow.fitView({ padding: "32px", maxZoom: 1 })}
-              >
-                <Maximize2 />
-              </Button>
-            </ActionTooltip>
-            <ActionTooltip label="Actual size (100%)">
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                aria-label="Actual size (100%)"
-                onClick={() => {
-                  const selected = workflow.states.find((state) => state.id === selectedStatus);
-                  const ids = selected ? [selected.id] : [workflow.initialStateId];
-                  if (selectedEdge) {
-                    const transition = workflow.transitions?.find(
-                      (edge) => edgeId(edge.from, edge.to) === selectedEdge,
-                    );
-                    if (transition) ids.splice(0, ids.length, transition.from, transition.to);
-                  }
-                  void flow.fitView({
-                    nodes: ids.map((id) => ({ id })),
-                    minZoom: 1,
-                    maxZoom: 1,
-                    padding: "32px",
-                  });
-                }}
-              >
-                100%
-              </Button>
-            </ActionTooltip>
-            <ActionTooltip label="Zoom out">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Zoom out"
-                onClick={() => void flow.zoomOut()}
-              >
-                <ZoomOut />
-              </Button>
-            </ActionTooltip>
-            <ActionTooltip label="Zoom in">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Zoom in"
-                onClick={() => void flow.zoomIn()}
-              >
-                <ZoomIn />
-              </Button>
-            </ActionTooltip>
+            <IconAction
+              type="button"
+              label="Auto arrange"
+              disabled={!editable}
+              onClick={() => {
+                fitAfterLayout.current = positions;
+                onPositions({ ...positions, ...arrangeWorkflowGraph(workflow) });
+                void flow.fitView({ padding: "32px", maxZoom: 1 });
+              }}
+            >
+              <LayoutGrid />
+            </IconAction>
+            <IconAction
+              type="button"
+              label="Fit workflow"
+              onClick={() => void flow.fitView({ padding: "32px", maxZoom: 1 })}
+            >
+              <Maximize2 />
+            </IconAction>
+            <IconAction
+              type="button"
+              size="xs"
+              label="Actual size (100%)"
+              onClick={() => {
+                const selected = workflow.states.find((state) => state.id === selectedStatus);
+                const ids = selected ? [selected.id] : [workflow.initialStateId];
+                if (selectedEdge) {
+                  const transition = workflow.transitions?.find(
+                    (edge) => edgeId(edge.from, edge.to) === selectedEdge,
+                  );
+                  if (transition) ids.splice(0, ids.length, transition.from, transition.to);
+                }
+                void flow.fitView({
+                  nodes: ids.map((id) => ({ id })),
+                  minZoom: 1,
+                  maxZoom: 1,
+                  padding: "32px",
+                });
+              }}
+            >
+              100%
+            </IconAction>
+            <IconAction type="button" label="Zoom out" onClick={() => void flow.zoomOut()}>
+              <ZoomOut />
+            </IconAction>
+            <IconAction type="button" label="Zoom in" onClick={() => void flow.zoomIn()}>
+              <ZoomIn />
+            </IconAction>
           </div>
         }
       >

@@ -9,14 +9,15 @@ import { invalidateTargets } from "@/queries/targets";
 export const presencePreferencesOptions = (organizationId: string) =>
   queryOptions({
     queryKey: queryKeys.presencePreferences(organizationId),
-    queryFn: ({ signal }) => getPresencePreferences({ data: { organizationId }, signal }),
+    queryFn: async ({ signal }) =>
+      (await getPresencePreferences({ data: { organizationId }, signal })).preferences,
   });
 
 export function useUpdatePresencePreferences(organizationId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (change: Partial<PresencePreferences>) =>
-      updatePresencePreferences({ data: { organizationId, ...change } }),
+    mutationFn: async (change: Partial<PresencePreferences>) =>
+      (await updatePresencePreferences({ data: { organizationId, ...change } })).preferences,
     onSuccess: (preferences, change) => {
       void updatedPresencePreferences(client, organizationId, preferences, change);
     },

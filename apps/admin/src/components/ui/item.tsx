@@ -1,34 +1,13 @@
 import * as React from "react";
 
-import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
-
-const itemVariants = cva(
-  "group/item flex w-full flex-wrap items-center rounded-lg border text-sm transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 [a]:transition-colors [a]:hover:bg-row-hover",
-  {
-    variants: {
-      variant: {
-        default: "border-transparent",
-        outline: "border-border",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-    },
-  },
-);
-
-function Item({
-  variant = "default",
-  ...props
-}: Omit<React.ComponentProps<"div">, "className" | "style"> & VariantProps<typeof itemVariants>) {
+function Item(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
     <div
       data-slot="item"
-      data-variant={variant}
+      data-variant="default"
       data-size="default"
       {...props}
-      className={cn(itemVariants({ variant }), "gap-2.5 px-3 py-2.5")}
+      className="group/item flex w-full flex-wrap items-center rounded-lg border border-transparent text-sm transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 [a]:transition-colors [a]:hover:bg-row-hover gap-2.5 px-3 py-2.5"
       style={undefined}
     />
   );

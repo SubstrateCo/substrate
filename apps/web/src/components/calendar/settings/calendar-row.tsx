@@ -69,13 +69,15 @@ const neutralIcons: Partial<Record<CalendarSyncStatus, LucideIcon>> = {
 };
 
 export function CalendarRow({ calendar, now, pending, actions }: CalendarRowProps) {
+  const id = useId();
   const [open, setOpen] = useState(false);
   const allowed = calendarActions(calendar);
+  const summary = syncSummary(calendar, now);
   const { label, tone } = calendar.syncing ? syncingLabel : syncStatusLabels[calendar.syncStatus];
   const StatusIcon = toneIcons[tone] ?? neutralIcons[calendar.syncStatus];
   const status =
     calendar.syncStatus === "active" && !calendar.syncing
-      ? syncSummary(calendar, now).text.replace(/^Last synced/, "Synced")
+      ? summary.text.replace(/^Last synced/, "Synced")
       : label;
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -157,85 +159,64 @@ export function CalendarRow({ calendar, now, pending, actions }: CalendarRowProp
         </li>
       </Item>
       {open && (
-        <CalendarDetails
-          calendar={calendar}
-          now={now}
-          pending={pending}
-          actions={actions}
-          onClose={() => setOpen(false)}
-        />
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{calendar.name}</DialogTitle>
+            <DialogDescription>
+              {summary.text}
+              {summary.detail && ` · ${summary.detail}`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            {calendar.syncStatus !== "disconnected" && (
+              <Field orientation="horizontal" touchTarget="medium">
+                <Checkbox
+                  id={id}
+                  checked={calendar.recordsInteractions}
+                  disabled={pending}
+                  aria-describedby={`${id}-description`}
+                  onCheckedChange={(checked) =>
+                    actions.onUpdate(calendar, { recordsInteractions: checked === true })
+                  }
+                />
+                <FieldContent>
+                  <FieldLabel htmlFor={id}>Create contacts and interactions</FieldLabel>
+                  <FieldDescription id={`${id}-description`}>
+                    {calendar.recordsInteractions
+                      ? `Since ${formatShortDate(calendar.interactionsFrom, now)}`
+                      : "Record meetings with external attendees in your workspace."}
+                  </FieldDescription>
+                </FieldContent>
+              </Field>
+            )}
+            {pastYearAvailable(calendar, now) && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                <p className="text-xs text-muted-foreground">Import older events</p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => {
+                    setOpen(false);
+                    actions.onBackfill(calendar);
+                  }}
+                >
+                  Include the past year
+                </Button>
+              </div>
+            )}
+            {allowed.reconnect && (
+              <Button
+                variant="outline"
+                disabled={pending}
+                onClick={() => actions.onReconnect(calendar)}
+              >
+                Reconnect calendar
+              </Button>
+            )}
+          </DialogBody>
+        </DialogContent>
       )}
     </Dialog>
-  );
-}
-
-function CalendarDetails({
-  calendar,
-  now,
-  pending,
-  actions,
-  onClose,
-}: CalendarRowProps & { onClose: () => void }) {
-  const id = useId();
-  const summary = syncSummary(calendar, now);
-  const allowed = calendarActions(calendar);
-  return (
-    <DialogContent>
-      <DialogHeader>
-        <DialogTitle>{calendar.name}</DialogTitle>
-        <DialogDescription>
-          {summary.text}
-          {summary.detail && ` · ${summary.detail}`}
-        </DialogDescription>
-      </DialogHeader>
-      <DialogBody>
-        {calendar.syncStatus !== "disconnected" && (
-          <Field orientation="horizontal" touchTarget="medium">
-            <Checkbox
-              id={id}
-              checked={calendar.recordsInteractions}
-              disabled={pending}
-              aria-describedby={`${id}-description`}
-              onCheckedChange={(checked) =>
-                actions.onUpdate(calendar, { recordsInteractions: checked === true })
-              }
-            />
-            <FieldContent>
-              <FieldLabel htmlFor={id}>Create contacts and interactions</FieldLabel>
-              <FieldDescription id={`${id}-description`}>
-                {calendar.recordsInteractions
-                  ? `Since ${formatShortDate(calendar.interactionsFrom, now)}`
-                  : "Record meetings with external attendees in your workspace."}
-              </FieldDescription>
-            </FieldContent>
-          </Field>
-        )}
-        {pastYearAvailable(calendar, now) && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-            <p className="text-xs text-muted-foreground">Import older events</p>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pending}
-              onClick={() => {
-                onClose();
-                actions.onBackfill(calendar);
-              }}
-            >
-              Include the past year
-            </Button>
-          </div>
-        )}
-        {allowed.reconnect && (
-          <Button
-            variant="outline"
-            disabled={pending}
-            onClick={() => actions.onReconnect(calendar)}
-          >
-            Reconnect calendar
-          </Button>
-        )}
-      </DialogBody>
-    </DialogContent>
   );
 }

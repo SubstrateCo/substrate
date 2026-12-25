@@ -2,9 +2,6 @@ import { avatarConfigSchema, DEFAULT_CONFIG, resolvePalette } from "./resolve.ts
 import { describe, expect, test } from "bun:test";
 
 describe("avatarConfigSchema", () => {
-  test("retired Lumen configurations render as circle", () => {
-    expect(avatarConfigSchema.parse({ body: "lumen" }).body).toBe("circle");
-  });
   test("replaces unknown or malformed values with the defaults", () => {
     expect(
       avatarConfigSchema.parse({

@@ -1,11 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { BODIES } from "../config/presets.ts";
+import { AVAILABLE_BODIES } from "../config/presets.ts";
 import { AgentAvatar } from "./agent-avatar.tsx";
 import { expect, test } from "bun:test";
 
 test("each avatar draws the outline on its body and starts with only four SVG descendants", () => {
-  for (const body of BODIES) {
+  for (const body of AVAILABLE_BODIES) {
     const parts: string[] = [];
     new HTMLRewriter()
       .on("svg *", {

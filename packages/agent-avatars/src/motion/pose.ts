@@ -1,29 +1,6 @@
 export type EyeKind = "open" | "closed" | "happy" | "heart" | "spiral" | "squeeze";
 export type ParticleKind = "z" | "heart" | "question" | "exclaim" | "dots" | "sweat";
 
-export interface Pose {
-  gazeX: number;
-  gazeY: number;
-  yaw: number;
-  pitch: number;
-  roll: number;
-  x: number;
-  hop: number;
-  z: number;
-  squashX: number;
-  squashY: number;
-  scale: number;
-  eyeOpen: number;
-  eyeScale: number;
-  eyeScaleL: number;
-  eyeScaleR: number;
-  lidInner: number;
-  lidOuter: number;
-  blush: number;
-  /** How far the outline leaves its rest shape. 0 at rest; each body's character reads it. */
-  flex: number;
-}
-
 export const POSE_KEYS = [
   "gazeX",
   "gazeY",
@@ -43,8 +20,11 @@ export const POSE_KEYS = [
   "lidInner",
   "lidOuter",
   "blush",
+  /** How far the outline leaves its rest shape. 0 at rest; each body's character reads it. */
   "flex",
-] as const satisfies readonly (keyof Pose)[];
+] as const;
+
+export type Pose = Record<(typeof POSE_KEYS)[number], number>;
 
 export function poseRecord<T>(value: (key: keyof Pose) => T): Record<keyof Pose, T> {
   return {

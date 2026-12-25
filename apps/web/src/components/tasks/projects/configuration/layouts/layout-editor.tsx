@@ -10,12 +10,13 @@ import {
   undoLayoutEdit,
   type LayoutHistory,
 } from "./layout-editing";
-import { LayoutPreview, LayoutSampleTitle, TaskLayoutSampleBlock } from "./layout-preview";
-import { sampleContentOptions, type SampleContentMode } from "./layout-samples";
+import { LayoutPreview, TaskLayoutSampleBlock } from "./layout-preview";
+import { sampleContentOptions, sampleTaskContent, type SampleContentMode } from "./layout-samples";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { OptionSelect } from "@/components/forms/option-select";
 import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
+import { RecordTitle } from "@/components/records/detail/record-detail-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -194,49 +195,51 @@ export function LayoutEditor({
         data-sample-content={sampleMode}
       >
         <div className="grid min-w-0 gap-6">
-          <LayoutSampleTitle variant={variant} mode={sampleMode}>
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  aria-label="Sample content settings"
-                >
-                  {variant?.name ?? "Task"} ·{" "}
-                  {sampleMode === "populated"
-                    ? "Sample data"
-                    : `${sampleContentOptions.find((option) => option.value === sampleMode)?.label} sample`}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="start" variant="menu">
-                <div className="grid gap-3 p-3">
-                  {configuration.catalog.variants.length > 1 && (
+          <RecordTitle name={sampleTaskContent[sampleMode].title} archived={false}>
+            <div className="-ml-2 grid w-fit justify-self-start">
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    aria-label="Sample content settings"
+                  >
+                    {variant?.name ?? "Task"} ·{" "}
+                    {sampleMode === "populated"
+                      ? "Sample data"
+                      : `${sampleContentOptions.find((option) => option.value === sampleMode)?.label} sample`}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="start" variant="menu">
+                  <div className="grid gap-3 p-3">
+                    {configuration.catalog.variants.length > 1 && (
+                      <OptionSelect
+                        value={variant?.id}
+                        options={configuration.catalog.variants.map((candidate) => ({
+                          value: candidate.id,
+                          label: candidate.name,
+                        }))}
+                        onChange={setVariantId}
+                        trigger={{ "aria-label": "Sample task type", width: "fill" }}
+                      />
+                    )}
+                    <Label htmlFor="task-layout-sample-content">Sample content</Label>
                     <OptionSelect
-                      value={variant?.id}
-                      options={configuration.catalog.variants.map((candidate) => ({
-                        value: candidate.id,
-                        label: candidate.name,
-                      }))}
-                      onChange={setVariantId}
-                      trigger={{ "aria-label": "Sample task type", width: "fill" }}
+                      value={sampleMode}
+                      options={sampleContentOptions}
+                      onChange={setSampleMode}
+                      trigger={{
+                        id: "task-layout-sample-content",
+                        "aria-label": "Sample content",
+                        width: "fill",
+                      }}
                     />
-                  )}
-                  <Label htmlFor="task-layout-sample-content">Sample content</Label>
-                  <OptionSelect
-                    value={sampleMode}
-                    options={sampleContentOptions}
-                    onChange={setSampleMode}
-                    trigger={{
-                      id: "task-layout-sample-content",
-                      "aria-label": "Sample content",
-                      width: "fill",
-                    }}
-                  />
-                </div>
-              </PopoverContent>
-            </Popover>
-          </LayoutSampleTitle>
+                  </div>
+                </PopoverContent>
+              </Popover>
+            </div>
+          </RecordTitle>
           {preview ? (
             <LayoutPreview
               layout={layout}

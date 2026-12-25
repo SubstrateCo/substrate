@@ -5,48 +5,20 @@ import { cn } from "cn";
 const tableColumnClasses =
   "data-[align=end]:text-right data-[align=end]:tabular-nums data-[hide-below=3xl]:hidden data-[hide-below=3xl]:@3xl:table-cell data-[hide-below=4xl]:hidden data-[hide-below=4xl]:@4xl:table-cell";
 
-type TableColumnWidth =
-  | "fit"
-  | "fill"
-  | "w-20"
-  | "w-24"
-  | "w-25"
-  | "w-28"
-  | "w-36"
-  | "w-44"
-  | "w-56"
-  | "w-[15%]"
-  | "w-32 @min-[1081px]:w-64";
-
-const tableColumnWidths: Record<TableColumnWidth, string> = {
+const tableColumnWidths = {
   fit: "w-px",
-  fill: "w-full",
-  "w-20": "w-20",
-  "w-24": "w-24",
-  "w-25": "w-25",
-  "w-28": "w-28",
   "w-36": "w-36",
   "w-44": "w-44",
   "w-56": "w-56",
-  "w-[15%]": "w-[15%]",
-  "w-32 @min-[1081px]:w-64": "w-32 @min-[1081px]:w-64",
 };
 
-function Table({
-  columnSizing = "auto",
-  ...props
-}: Omit<React.ComponentProps<"table">, "className" | "style"> & {
-  columnSizing?: "auto" | "fixed";
-}) {
+function Table(props: Omit<React.ComponentProps<"table">, "className" | "style">) {
   return (
     <div data-slot="table-container" className="relative w-full overflow-auto">
       <table
         {...props}
         data-slot="table"
-        className={cn(
-          "w-full min-w-xl caption-bottom text-sm",
-          columnSizing === "fixed" ? "table-fixed" : "table-auto",
-        )}
+        className="w-full min-w-xl caption-bottom text-sm table-auto"
         style={undefined}
       />
     </div>
@@ -70,17 +42,13 @@ function TableBody(props: Omit<React.ComponentProps<"tbody">, "className" | "sty
   );
 }
 
-function TableRow({ onClick, ...props }: Omit<React.ComponentProps<"tr">, "className" | "style">) {
+function TableRow(props: Omit<React.ComponentProps<"tr">, "className" | "style">) {
   return (
     <tr
       {...props}
       data-slot="table-row"
-      className={cn(
-        "group/row border-b transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover data-[state=selected]:bg-row-selected",
-        onClick && "cursor-pointer",
-      )}
+      className="group/row border-b transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover data-[state=selected]:bg-row-selected"
       style={undefined}
-      onClick={onClick}
     />
   );
 }
@@ -90,7 +58,7 @@ function TableHead({
   pinnedEnd,
   ...props
 }: Omit<React.ComponentProps<"th">, "className" | "style"> & {
-  columnWidth?: TableColumnWidth;
+  columnWidth?: keyof typeof tableColumnWidths;
   pinnedEnd?: boolean;
 }) {
   return (

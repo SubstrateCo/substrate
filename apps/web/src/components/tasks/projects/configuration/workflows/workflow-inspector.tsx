@@ -4,6 +4,7 @@ import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/config
 
 import { useId, useState } from "react";
 
+import { ConfigurationSelect } from "../configuration-select";
 import {
   connectionIssue,
   edgeId,
@@ -26,48 +27,22 @@ import {
   FieldSet,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Archive, Flag, RotateCcw, Trash2 } from "lucide-react";
 
-export function WorkflowSelect({
-  id,
-  label,
-  value,
-  disabled,
-  options,
-  onChange,
-}: {
-  id?: string;
+export function WorkflowSelect(props: {
   label: string;
   value: string;
   disabled?: boolean;
   options: { value: string; label: string }[];
   onChange: (value: string) => void;
 }) {
-  const generatedId = useId();
-  const controlId = id ?? generatedId;
   return (
-    <Field>
-      <FieldLabel htmlFor={controlId}>{label}</FieldLabel>
-      <Select value={value} onValueChange={onChange} disabled={disabled}>
-        <SelectTrigger id={controlId} width="fill">
-          <SelectValue placeholder="Choose a status" />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </Field>
+    <ConfigurationSelect
+      {...props}
+      width="fill"
+      placeholder="Choose a status"
+      options={props.options.map((option) => ({ id: option.value, name: option.label }))}
+    />
   );
 }
 
@@ -96,7 +71,12 @@ function RequiredFields({
           Add custom fields in Task types to set requirements.
         </p>
       )}
-      {fields.map((field) => (
+      {[
+        ...fields,
+        ...value
+          .filter((fieldId) => !fields.some((field) => field.id === fieldId))
+          .map((id) => ({ id, name: "Unavailable field", type: undefined })),
+      ].map((field) => (
         <Field key={field.id} orientation="horizontal">
           <Checkbox
             id={`${id}-${field.id}`}
@@ -104,7 +84,7 @@ function RequiredFields({
             disabled={disabled}
             onCheckedChange={(checked) =>
               onChange(
-                checked === true
+                checked === true && field.type !== undefined
                   ? [...new Set([...value, field.id])]
                   : value.filter((item) => item !== field.id),
               )
@@ -112,26 +92,12 @@ function RequiredFields({
           />
           <FieldContent>
             <FieldLabel htmlFor={`${id}-${field.id}`}>{field.name}</FieldLabel>
-            <FieldDescription>{field.type}</FieldDescription>
+            <FieldDescription>
+              {field.type ?? "Clear this requirement before saving."}
+            </FieldDescription>
           </FieldContent>
         </Field>
       ))}
-      {value
-        .filter((fieldId) => !fields.some((field) => field.id === fieldId))
-        .map((fieldId) => (
-          <Field key={fieldId} orientation="horizontal">
-            <Checkbox
-              id={`${id}-${fieldId}`}
-              checked
-              disabled={disabled}
-              onCheckedChange={() => onChange(value.filter((item) => item !== fieldId))}
-            />
-            <FieldContent>
-              <FieldLabel htmlFor={`${id}-${fieldId}`}>Unavailable field</FieldLabel>
-              <FieldDescription>Clear this requirement before saving.</FieldDescription>
-            </FieldContent>
-          </Field>
-        ))}
     </FieldSet>
   );
 }

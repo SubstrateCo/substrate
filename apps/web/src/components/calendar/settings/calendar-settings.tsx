@@ -128,22 +128,13 @@ function CalendarSettingsContent({
     if (outcome) clearOutcome();
     start();
   };
-  let status: ReconnectStatusState | null = null;
-  if (query.data && !accountShowsAccess) {
-    switch (connection.phase) {
-      case "browser":
-      case "failed":
-      case "checking":
-      case "restored":
-        status = connection.phase;
-        break;
-      case "idle":
-      case "opening":
-      case "refreshing":
-      case "still_lost":
-        break;
-    }
-  }
+  const phase = connection.phase;
+  const status: ReconnectStatusState | null =
+    query.data &&
+    !accountShowsAccess &&
+    (phase === "browser" || phase === "failed" || phase === "checking" || phase === "restored")
+      ? phase
+      : null;
   let reconnect: "browser" | GoogleLinkOutcome | null = null;
   if (awaitingBrowser) reconnect = "browser";
   else if (connection.phase === "failed") reconnect = "failed";

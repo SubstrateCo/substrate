@@ -5,7 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { useState } from "react";
 
-import { createContactFromMessage } from "@/api/context/contact-from-message";
+import { createContactFromMessage } from "@/api/contacts/requests";
 import {
   messageRecordInput,
   type MessageRecordDraft,

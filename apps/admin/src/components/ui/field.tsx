@@ -1,7 +1,5 @@
-import { useMemo } from "react";
-
-import { Label } from "@/components/ui/label";
 import { cn } from "cn";
+import { Label } from "radix-ui";
 
 function Field(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
@@ -16,8 +14,19 @@ function Field(props: Omit<React.ComponentProps<"div">, "className" | "style">) 
   );
 }
 
-function FieldLabel(props: Omit<React.ComponentProps<typeof Label>, "variant">) {
-  return <Label {...props} data-slot="field-label" variant="field" />;
+function FieldLabel(props: Omit<React.ComponentProps<typeof Label.Root>, "className" | "style">) {
+  return (
+    <Label.Root
+      {...props}
+      data-slot="field-label"
+      className={cn(
+        "flex items-center gap-2 text-sm leading-none font-medium select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
+        "group/field-label peer/field-label flex w-fit gap-2 leading-snug group-data-[disabled=true]/field:opacity-50 has-data-checked:border-ring has-data-checked:bg-row-selected has-[>[data-slot=field]]:rounded-lg has-[>[data-slot=field]]:border has-[>[data-slot=field]]:not-has-[:disabled,[data-disabled]]:hover:bg-row-hover has-[>[data-slot=field]]:has-focus-visible:border-ring has-[>[data-slot=field]]:has-focus-visible:ring-3 has-[>[data-slot=field]]:has-focus-visible:ring-ring/50 *:data-[slot=field]:p-2.5",
+        "has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col",
+      )}
+      style={undefined}
+    />
+  );
 }
 
 function FieldDescription(props: Omit<React.ComponentProps<"p">, "className" | "style">) {
@@ -35,41 +44,7 @@ function FieldDescription(props: Omit<React.ComponentProps<"p">, "className" | "
   );
 }
 
-function FieldError({
-  children,
-  errors,
-  ...props
-}: Omit<React.ComponentProps<"div">, "className" | "style"> & {
-  errors?: Array<{ message?: string } | undefined>;
-}) {
-  const content = useMemo(() => {
-    if (children) {
-      return children;
-    }
-
-    if (!errors?.length) {
-      return null;
-    }
-
-    const uniqueErrors = [...new Map(errors.map((error) => [error?.message, error])).values()];
-
-    if (uniqueErrors.length == 1) {
-      return uniqueErrors[0]?.message;
-    }
-
-    return (
-      <ul className="ml-4 flex list-disc flex-col gap-1">
-        {uniqueErrors.map(
-          (error) => error?.message && <li key={error.message}>{error.message}</li>,
-        )}
-      </ul>
-    );
-  }, [children, errors]);
-
-  if (!content) {
-    return null;
-  }
-
+function FieldError(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
     <div
       role="alert"
@@ -77,9 +52,7 @@ function FieldError({
       {...props}
       className="text-sm font-normal text-destructive"
       style={undefined}
-    >
-      {content}
-    </div>
+    />
   );
 }
 

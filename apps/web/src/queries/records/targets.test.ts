@@ -1,4 +1,4 @@
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { hashKey, QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import {
   calendarEventOptions,
@@ -16,6 +16,7 @@ import { changePolicy, type Change } from "../realtime/domain-policy";
 import { collectionOptions } from "./collection";
 import { invalidateRecord } from "./invalidation";
 import { recordAspectKey, recordListKey } from "./keys";
+import { recordTargets } from "./targets";
 import { expect, mock, test } from "bun:test";
 
 test("a file detail hint replaces an already viewed preview without refreshing other files", async () => {
@@ -89,6 +90,17 @@ test("record hints map only the named aspects of one record", () => {
     { queryKey: [...queryKeys.contactRecords("org"), "follow-ups", "company"] },
     { queryKey: [...queryKeys.contactRecords("org"), "timeline", "company"] },
   ]);
+});
+
+test("a combined detail and count change targets the company list once", () => {
+  const targets = recordTargets("org", {
+    entityType: "company",
+    entityId: "company",
+    location: null,
+    aspects: ["detail", "count"],
+  });
+  const list = hashKey(recordListKey("org", "company"));
+  expect(targets.filter(({ queryKey }) => hashKey(queryKey) === list)).toHaveLength(1);
 });
 
 test("record invalidation leaves other records, aspects and workspaces fresh", async () => {

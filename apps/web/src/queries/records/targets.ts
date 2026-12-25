@@ -6,63 +6,47 @@ import { recordAspectKey, recordListKey } from "./keys";
 
 /** Only the named record's aspects; detail changes also stale its visible labels. */
 export function recordTargets(organizationId: string, record: RecordDetail): QueryTarget[] {
-  const targets: QueryTarget[] = record.aspects.map((aspect) => {
-    const target: QueryTarget = {
-      queryKey: recordAspectKey(
-        organizationId,
-        record.entityType,
-        record.entityId,
-        aspect,
-        record.location,
-      ),
-    };
-    if (record.entityType === "calendar" && aspect === "detail") target.exact = true;
-    return target;
+  const { entityType, entityId, aspects, location } = record;
+  const targets: QueryTarget[] = aspects.map((aspect) => {
+    const queryKey = recordAspectKey(organizationId, entityType, entityId, aspect, location);
+    return entityType === "calendar" && aspect === "detail"
+      ? { queryKey, exact: true }
+      : { queryKey };
   });
-  const calendar = record.entityType === "calendar" || record.entityType === "calendar_event";
-  if (calendar && record.aspects.includes("detail"))
-    targets.push({ queryKey: [...queryKeys.calendar(organizationId), "interaction-sources"] });
-  if (record.entityType === "company" && record.aspects.includes("related"))
-    targets.push({
-      queryKey: queryKeys.contactFollowUps(organizationId, record.entityId),
-    });
-  if (
-    record.entityType === "company" &&
-    (record.aspects.includes("activity") || record.aspects.includes("related"))
-  )
-    targets.push({
-      queryKey: queryKeys.contactRecord(organizationId, "timeline", record.entityId),
-    });
-  if (record.entityType === "task" && record.aspects.includes("detail"))
-    targets.push({ queryKey: queryKeys.task(organizationId, record.entityId) });
-  if (record.entityType === "file" && record.aspects.includes("detail"))
-    targets.push({
-      queryKey: queryKeys.fileLibraryPreview(organizationId, record.entityId),
-    });
-  if (record.aspects.includes("count"))
-    targets.push({ queryKey: recordListKey(organizationId, record.entityType, record.location) });
-  if (record.aspects.includes("detail")) {
-    const list: QueryTarget = {
-      queryKey: recordListKey(organizationId, record.entityType, record.location),
-    };
+  if (entityType === "company") {
+    if (aspects.includes("related"))
+      targets.push({ queryKey: queryKeys.contactFollowUps(organizationId, entityId) });
+    if (aspects.includes("activity") || aspects.includes("related"))
+      targets.push({ queryKey: queryKeys.contactRecord(organizationId, "timeline", entityId) });
+  }
+  const detail = aspects.includes("detail");
+  if (!detail && !aspects.includes("count")) return targets;
+
+  if (detail) {
+    if (entityType === "calendar" || entityType === "calendar_event")
+      targets.push({ queryKey: [...queryKeys.calendar(organizationId), "interaction-sources"] });
+    if (entityType === "task") targets.push({ queryKey: queryKeys.task(organizationId, entityId) });
+    if (entityType === "file")
+      targets.push({ queryKey: queryKeys.fileLibraryPreview(organizationId, entityId) });
+  }
+  targets.push({ queryKey: recordListKey(organizationId, entityType, location) });
+  if (detail) {
     targets.push(
-      list,
       // The source owns the version and field visibility. Other records may show its values.
-      { queryKey: queryKeys.relationValues(organizationId, record.entityId) },
+      { queryKey: queryKeys.relationValues(organizationId, entityId) },
       {
         queryKey: queryKeys.related(organizationId),
         withId: "relation-values",
-        linksTo: [record.entityId],
+        linksTo: [entityId],
       },
-      { queryKey: queryKeys.messagePages(organizationId), linksTo: [record.entityId] },
-      { queryKey: [...queryKeys.calendar(organizationId), "event"], linksTo: [record.entityId] },
-      { queryKey: queryKeys.contacts(organizationId), linksTo: [record.entityId] },
+      { queryKey: queryKeys.messagePages(organizationId), linksTo: [entityId] },
+      { queryKey: [...queryKeys.calendar(organizationId), "event"], linksTo: [entityId] },
+      { queryKey: queryKeys.contacts(organizationId), linksTo: [entityId] },
       { queryKey: queryKeys.notificationGroupLists(organizationId) },
       { queryKey: queryKeys.notificationEvents(organizationId) },
       { queryKey: queryKeys.responsible(organizationId) },
     );
   }
-  if (record.aspects.includes("detail") || record.aspects.includes("count"))
-    targets.push(...searchTargets(organizationId));
+  targets.push(...searchTargets(organizationId));
   return targets;
 }

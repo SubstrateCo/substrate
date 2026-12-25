@@ -1,51 +1,39 @@
 import type { RecordTypes } from "../records/registry.ts";
 
+const common = {
+  extensions: true,
+  apps: [],
+  sharing: "members",
+  context: true,
+  search: true,
+  managed: false,
+  discuss: true,
+  attach: true,
+  share: false,
+} as const;
+
 export const contactRecordTypes = {
   contact: {
-    extensions: true,
+    ...common,
     label: "Contact",
     plural: "Contacts",
-    apps: [],
-    sharing: "members",
-    context: true,
-    search: true,
-    managed: false,
     archive: true,
-    discuss: true,
-    attach: true,
-    share: false,
     delete: false,
   },
   /** A customer business that contacts work at. Workspace-wide like contacts, and core. */
   company: {
-    extensions: true,
+    ...common,
     label: "Company",
     plural: "Companies",
-    apps: [],
-    sharing: "members",
-    context: true,
-    search: true,
-    managed: false,
     archive: true,
-    discuss: true,
-    attach: true,
-    share: false,
     delete: false,
   },
   /** A call, meeting or message with one or more contacts. Workspace-wide like contacts. */
   contact_interaction: {
-    extensions: true,
+    ...common,
     label: "Interaction",
     plural: "Interactions",
-    apps: [],
-    sharing: "members",
-    context: true,
-    search: true,
-    managed: false,
     archive: false,
-    discuss: true,
-    attach: true,
-    share: false,
     delete: true,
   },
 } as const satisfies RecordTypes<"contact" | "company" | "contact_interaction">;

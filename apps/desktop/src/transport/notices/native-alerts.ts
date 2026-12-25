@@ -81,6 +81,23 @@ export function nativeAlerts(options: {
       shownAt = shownAt.filter((at) => options.now() - at < burstWindow);
       return shownAt.length >= burstLimit;
     },
+    retain(ids: ReadonlySet<string>) {
+      for (const [key, alert] of open) {
+        for (const id of alert.ids) if (!ids.has(id)) alert.ids.delete(id);
+        if (alert.ids.size) continue;
+        alert.dismiss();
+        open.delete(key);
+      }
+    },
+    summarize(ids: Set<string>) {
+      for (const [key, alert] of open) {
+        for (const id of alert.ids) ids.add(id);
+        if (key === "summary") continue;
+        alert.dismiss();
+        open.delete(key);
+      }
+      return ids;
+    },
     closeAll() {
       preferenceRevision++;
       preferences = defaultPreferences;

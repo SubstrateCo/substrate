@@ -2,7 +2,7 @@ import { apiProtocol, compatibilityPolicy } from "@substrate/contracts/compatibi
 import { realtimeSilenceMs, type RealtimeUpdate } from "@substrate/contracts/realtime";
 
 import { createRealtimeConnection, type RealtimeTransportHandlers } from "./connection.ts";
-import { afterEach, expect, jest, test } from "bun:test";
+import { afterEach, expect, jest, mock, test } from "bun:test";
 
 const ready = JSON.stringify({ version: 1, type: "ready", compatibility: compatibilityPolicy });
 const actorA = "00000000-0000-4000-8000-000000000001";
@@ -23,11 +23,15 @@ function fixture({
   const sockets: TestSocket[] = [];
   const updates: RealtimeUpdate[] = [];
   const retries: { callback: () => void; delay: number }[] = [];
+  const onIncompatible = mock();
+  const onCompatibilityUnknown = mock();
   const connection = createRealtimeConnection({
     origin: "https://api.example.test",
     emit: (event) => updates.push(event),
     handshakeTimeout,
     presence,
+    onIncompatible,
+    onCompatibilityUnknown,
     random: () => 1,
     schedule: (callback, delay) => {
       retries.push({ callback, delay });
@@ -57,7 +61,7 @@ function fixture({
       };
     },
   });
-  return { connection, sockets, updates, retries };
+  return { connection, sockets, updates, retries, onIncompatible, onCompatibilityUnknown };
 }
 
 afterEach(() => {
@@ -84,36 +88,16 @@ test("a new connect closes the previous socket and fences its callbacks and pend
 });
 
 test("an incompatible heartbeat stops the socket without retrying or revoking identity", () => {
-  const updates: RealtimeUpdate[] = [];
-  const policies: unknown[] = [];
-  const retries: unknown[] = [];
-  let handlers: RealtimeTransportHandlers | undefined;
-  let closed = false;
-  const connection = createRealtimeConnection({
-    origin: "https://api.example.test",
-    emit: (update) => updates.push(update),
-    onIncompatible: (policy) => policies.push(policy),
-    schedule: (callback) => {
-      retries.push(callback);
-      return setTimeout(() => {}, 0);
-    },
-    open(_url, next) {
-      handlers = next;
-      return {
-        close: () => {
-          closed = true;
-        },
-      };
-    },
-  });
+  const { connection, sockets, updates, retries, onIncompatible } = fixture();
   connection.connect({ organizationId: null });
-  handlers!.message(ready);
+  const socket = sockets[0]!;
+  socket.message(ready);
   const policy = { supportedProtocols: [apiProtocol + 1] };
-  handlers!.message(JSON.stringify({ version: 1, type: "heartbeat", compatibility: policy }));
-  handlers!.end();
-  handlers!.message(ready);
-  expect(policies).toEqual([policy]);
-  expect(closed).toBe(true);
+  socket.message(JSON.stringify({ version: 1, type: "heartbeat", compatibility: policy }));
+  socket.end();
+  socket.message(ready);
+  expect(onIncompatible.mock.calls).toEqual([[policy]]);
+  expect(socket.closed).toBe(true);
   expect(retries).toHaveLength(0);
   expect(updates.at(-1)).toEqual({ type: "status", status: "disconnected" });
   expect(updates.some((update) => update.type === "status" && update.status === "forbidden")).toBe(
@@ -126,30 +110,13 @@ test.each([
   { version: 1, type: "heartbeat" },
   { version: 1, type: "ready", compatibility: { supportedProtocols: [] } },
 ])("readiness without a valid compatibility policy cannot start downstream work: %j", (frame) => {
-  const updates: RealtimeUpdate[] = [];
-  let unknown = 0;
-  let handlers: RealtimeTransportHandlers | undefined;
-  let closed = false;
-  const connection = createRealtimeConnection({
-    origin: "https://api.example.test",
-    emit: (update) => updates.push(update),
-    onCompatibilityUnknown: () => {
-      unknown++;
-    },
-    open(_url, next) {
-      handlers = next;
-      return {
-        close: () => {
-          closed = true;
-        },
-      };
-    },
-  });
+  const { connection, sockets, updates, onCompatibilityUnknown } = fixture();
   connection.connect({ organizationId: null });
-  handlers!.message(JSON.stringify(frame));
-  expect(unknown).toBe(1);
-  expect(closed).toBe(true);
-  expect(handlers!.isCurrent()).toBe(false);
+  const socket = sockets[0]!;
+  socket.message(JSON.stringify(frame));
+  expect(onCompatibilityUnknown).toHaveBeenCalledTimes(1);
+  expect(socket.closed).toBe(true);
+  expect(socket.isCurrent()).toBe(false);
   expect(updates).toEqual([
     { type: "status", status: "connecting" },
     { type: "status", status: "disconnected" },

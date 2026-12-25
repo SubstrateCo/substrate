@@ -19,14 +19,14 @@ import { workspaceRepository } from "./workspaces.ts";
  * Every operation runs in its own transaction, one at a time.
  */
 export class AgentWorkStore {
-  readonly nativeSessions: ReturnType<typeof nativeSessionRepository>;
-  readonly turnRuns: ReturnType<typeof turnRunRepository>;
-  readonly events: ReturnType<typeof eventRepository>;
-  readonly handoffs: ReturnType<typeof handoffRepository>;
-  readonly memories: ReturnType<typeof memoryRepository>;
-  readonly memoryReflections: ReturnType<typeof memoryReflectionRepository>;
-  readonly mcpConnections: ReturnType<typeof mcpConnectionRepository>;
-  readonly workspaces: ReturnType<typeof workspaceRepository>;
+  readonly nativeSessions;
+  readonly turnRuns;
+  readonly events;
+  readonly handoffs;
+  readonly memories;
+  readonly memoryReflections;
+  readonly mcpConnections;
+  readonly workspaces;
   readonly close: () => void;
 
   private constructor(run: RunTransaction, close: () => void) {

@@ -1,26 +1,25 @@
-import type { Message } from "../../types";
-import { messageRows, timelineRows } from "./message-grouping";
+import { messageRows, timelineRows, type GroupingMessage } from "./message-grouping";
 import { expect, test } from "bun:test";
 
 const at = (day: number, hour: number, minute: number) =>
   new Date(2026, 10, day, hour, minute).toISOString();
 
-const message = (id: string, author: string, createdAt: string, extra: Partial<Message> = {}) =>
+const message = (
+  id: string,
+  author: string,
+  createdAt: string,
+  extra: Partial<GroupingMessage> = {},
+) =>
   ({
     id,
-    body: id,
     authorName: author,
     authorActorEntityId: author,
     authorType: "human",
-    authorExternal: false,
     createdAt,
-    threadId: null,
-    replyCount: 0,
-    reactions: [],
     ...extra,
-  }) satisfies Message;
+  }) satisfies GroupingMessage;
 
-const layout = (messages: Message[]) =>
+const layout = (messages: GroupingMessage[]) =>
   messageRows(messages).map(({ message, newDay, grouped }) => [message.id, newDay, grouped]);
 
 test("timeline grouping reads each timestamp once and breaks groups at midnight", () => {
@@ -56,7 +55,7 @@ test("consecutive messages from one author within five minutes share a header", 
 
 const deleted = { deletedAt: at(8, 12, 0) };
 
-const timeline = (messages: Message[], pinned?: (message: Message) => boolean) =>
+const timeline = (messages: GroupingMessage[], pinned?: (message: GroupingMessage) => boolean) =>
   timelineRows(messageRows(messages), pinned).map((entry) =>
     entry.kind === "message"
       ? [entry.message.id, entry.grouped]
@@ -216,7 +215,7 @@ test("a new day starts a new run", () => {
 
 const settled = { settledAt: at(8, 12, 0) };
 
-const folds = (messages: Message[], open?: (message: Message) => boolean) =>
+const folds = (messages: GroupingMessage[], open?: (message: GroupingMessage) => boolean) =>
   timelineRows(
     messageRows(messages),
     undefined,

@@ -1,14 +1,12 @@
-import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { roleLabel } from "@substrate/contracts/auth/roles";
-import type { ExternalProvider } from "@substrate/contracts/external-assistants";
-import type { ActorType } from "@substrate/contracts/records";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 
-import { PersonCardContext, type PersonCardRenderer } from "./person-card-context";
+import { PersonCardContext } from "./person-card-context";
+import type { getProfile } from "@/api/messaging/requests";
 import { HarnessIcon } from "@/components/agents/model-picker/harness-icon";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -32,16 +30,6 @@ import { useDirectMessage } from "@/queries/messaging/conversations/conversation
 import { messagingProfileOptions } from "@/queries/messaging/profiles";
 import { Bot, LockKeyhole, MessageCircle, Settings } from "lucide-react";
 
-export function PersonCardProvider({
-  render,
-  children,
-}: {
-  render: PersonCardRenderer;
-  children: ReactNode;
-}) {
-  return <PersonCardContext value={render}>{children}</PersonCardContext>;
-}
-
 export function PersonCardTarget({
   actorId,
   name,
@@ -51,13 +39,16 @@ export function PersonCardTarget({
   name: string;
   children: ReactElement;
 }) {
-  const render = useContext(PersonCardContext);
-  return render && actorId ? render(actorId, name, children) : children;
+  const conversationId = useContext(PersonCardContext);
+  if (conversationId === null || !actorId) return children;
+  return (
+    <PersonHoverCard conversationId={conversationId} actorId={actorId} name={name}>
+      {children}
+    </PersonHoverCard>
+  );
 }
 
-const cardStates = { pending: "loading", error: "unavailable", success: "ready" } as const;
-
-export function PersonHoverCard({
+function PersonHoverCard({
   conversationId,
   actorId,
   name,
@@ -173,7 +164,6 @@ function PersonHoverCardBody({
     else if (canMessage && data.email)
       directMessage.mutate({ id: data.directConversationId, emails: [data.email] }, { onSuccess });
   };
-  const state = cardStates[profile.status];
   let action: ReactNode = canMessage && (
     <ActionTooltip label="Message">
       <PendingButton
@@ -212,29 +202,12 @@ function PersonHoverCardBody({
     );
   return (
     <div className="p-0.5">
-      <PersonCard state={state} name={name} profile={data} action={action} />
+      <PersonCard state={profile.status} name={name} profile={data} action={action} />
     </div>
   );
 }
 
-type PersonCardProfile = {
-  name: string;
-  type: ActorType;
-  self: boolean;
-  external: boolean;
-  email: string | null;
-  image: string | null;
-  avatar: AgentAvatarCode | null;
-  role: string | null;
-  agent: {
-    ownerName: string | null;
-    harness: string | null;
-    model: string | null;
-    provider?: ExternalProvider | null;
-    /** The viewer's own external assistant; null for everyone else. */
-    assistant?: { id: string; label: string | null } | null;
-  } | null;
-};
+type PersonCardProfile = Awaited<ReturnType<typeof getProfile>>;
 
 /** The tag already says "Agent", so the line names only how the agent runs. */
 function agentLine(agent: NonNullable<PersonCardProfile["agent"]>) {
@@ -345,12 +318,12 @@ function PersonCard({
   profile,
   action,
 }: {
-  state: "loading" | "unavailable" | "ready";
+  state: "pending" | "error" | "success";
   name: string;
   profile?: PersonCardProfile;
   action?: ReactNode;
 }) {
-  if (state === "loading")
+  if (state === "pending")
     return (
       <div role="status" aria-label={`Loading details for ${name}`} className="space-y-3">
         <Header
@@ -363,7 +336,7 @@ function PersonCard({
         />
       </div>
     );
-  if (state === "unavailable" || !profile)
+  if (state === "error" || !profile)
     return (
       <Header
         actor={actorIdentity({ name })}

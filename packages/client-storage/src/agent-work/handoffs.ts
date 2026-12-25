@@ -2,11 +2,10 @@ import type { RunTransaction } from "../database.ts";
 import { handoffs } from "../schema/index.ts";
 import { and, eq } from "drizzle-orm";
 
-export interface HandoffInput {
-  objectives: string;
-  openWork: string;
-  references: string[];
-}
+export type HandoffInput = Pick<
+  typeof handoffs.$inferSelect,
+  "objectives" | "openWork" | "references"
+>;
 
 export function handoffRepository(run: RunTransaction) {
   return {
