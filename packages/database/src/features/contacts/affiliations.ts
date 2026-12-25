@@ -1,3 +1,4 @@
+import type { ActivityInput } from "@substrate/contracts/activity";
 import { recordHint } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
 
@@ -38,6 +39,20 @@ export function affiliationRepository(context: RepositoryContext) {
       eq(contactAffiliations.contactEntityId, contactId),
       eq(contactAffiliations.companyEntityId, companyId),
     );
+  function recordChange(
+    ctx: RepositoryContext,
+    contactId: string,
+    companyId: string,
+    action: ActivityInput["action"],
+  ) {
+    return recordActivities(
+      ctx,
+      [
+        { entityId: contactId, relatedEntityId: companyId },
+        { entityId: companyId, relatedEntityId: contactId },
+      ].map((pair) => ({ ...pair, action, changedFields: ["affiliation"] })),
+    );
+  }
   return {
     async setAffiliation(input: AffiliationInput) {
       return context.transaction(async (ctx) => {
@@ -86,20 +101,12 @@ export function affiliationRepository(context: RepositoryContext) {
         changed(ctx, input.contactEntityId, "contact");
         changed(ctx, input.companyEntityId, "company");
         if (!previous || previous.title !== input.title || previous.isPrimary !== input.isPrimary)
-          await recordActivities(ctx, [
-            {
-              entityId: input.contactEntityId,
-              action: previous ? "updated" : "context_linked",
-              changedFields: ["affiliation"],
-              relatedEntityId: input.companyEntityId,
-            },
-            {
-              entityId: input.companyEntityId,
-              action: previous ? "updated" : "context_linked",
-              changedFields: ["affiliation"],
-              relatedEntityId: input.contactEntityId,
-            },
-          ]);
+          await recordChange(
+            ctx,
+            input.contactEntityId,
+            input.companyEntityId,
+            previous ? "updated" : "context_linked",
+          );
         return row!;
       });
     },
@@ -112,21 +119,7 @@ export function affiliationRepository(context: RepositoryContext) {
           .returning({ id: contactAffiliations.id });
         changed(ctx, contactId, "contact");
         changed(ctx, companyId, "company");
-        if (removed.length)
-          await recordActivities(ctx, [
-            {
-              entityId: contactId,
-              action: "context_unlinked",
-              changedFields: ["affiliation"],
-              relatedEntityId: companyId,
-            },
-            {
-              entityId: companyId,
-              action: "context_unlinked",
-              changedFields: ["affiliation"],
-              relatedEntityId: contactId,
-            },
-          ]);
+        if (removed.length) await recordChange(ctx, contactId, companyId, "context_unlinked");
       });
     },
   };

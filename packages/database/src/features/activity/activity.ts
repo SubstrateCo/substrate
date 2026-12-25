@@ -148,16 +148,6 @@ export async function recordActivities(
       changes: value.changes && { before: value.changes.before, after: value.changes.after },
     };
   });
-  const privateChanges = new Map(
-    rows.map((row, index) => [
-      row.id,
-      {
-        objectOnly: inputs[index]?.objectOnly,
-        objectChanges: patches[index],
-        variantChange: inputs[index]?.variantChange,
-      },
-    ]),
-  );
   const inserted = await ctx.db
     .insert(entityActivity)
     .values(rows)
@@ -190,14 +180,16 @@ export async function recordActivities(
       ...subscriptionColumns(entityActivity, ctx.scope.organizationId),
     });
   const insertedById = new Map(inserted.map((row) => [row.id, row]));
-  const written = rows.map(({ id }) => {
+  const written = rows.map(({ id }, index) => {
     const { header, ...row } = insertedById.get(id)!;
     return {
       ...row,
       responsibleActorEntityId: header?.responsibleActorEntityId ?? null,
       accessEntityId: header?.accessEntityId ?? null,
       responsibleUserId: header?.responsibleUserId ?? null,
-      ...privateChanges.get(id),
+      objectOnly: inputs[index]?.objectOnly,
+      objectChanges: patches[index],
+      variantChange: inputs[index]?.variantChange,
     };
   });
   for (const event of written)
