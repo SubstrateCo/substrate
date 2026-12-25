@@ -10,31 +10,23 @@ import type { ExtensionColumn } from "../../core/objects/extensions/types";
 import { applyWorkspaceFields } from "../../core/objects/storage/migrations/apply";
 import { fieldColumnName } from "../../core/objects/storage/names";
 import { copyColumnInventory } from "./copy-columns";
+import type { contactTables as runtimeContactTables } from "./runtime-readiness";
 import { getTableColumns, sql } from "drizzle-orm";
 
-export const contactTables = {
-  contacts: "contact",
-  companies: "company",
-  contact_interactions: "contact_interaction",
-  contact_identifiers: null,
-  contact_addresses: null,
-  contact_urls: null,
-  contact_affiliations: null,
-  interaction_participants: null,
-} as const;
-export type ContactTable = keyof typeof contactTables;
-export type ContactKey = NonNullable<(typeof contactTables)[ContactTable]>;
+export type ContactTable = (typeof runtimeContactTables)[number];
 
-const templates = {
-  contacts,
-  companies,
-  contact_interactions: contactInteractions,
-  contact_identifiers: contactIdentifiers,
-  contact_addresses: contactAddresses,
-  contact_urls: contactUrls,
-  contact_affiliations: contactAffiliations,
-  interaction_participants: interactionParticipants,
-};
+/** Copy roots before children, then clean up in reverse order. */
+export const contactTables = {
+  contacts: { key: "contact", template: contacts },
+  companies: { key: "company", template: companies },
+  contact_interactions: { key: "contact_interaction", template: contactInteractions },
+  contact_identifiers: { key: null, template: contactIdentifiers },
+  contact_addresses: { key: null, template: contactAddresses },
+  contact_urls: { key: null, template: contactUrls },
+  contact_affiliations: { key: null, template: contactAffiliations },
+  interaction_participants: { key: null, template: interactionParticipants },
+} as const satisfies Record<ContactTable, { key: string | null; template: object }>;
+export type ContactKey = NonNullable<(typeof contactTables)[ContactTable]["key"]>;
 
 /** Check both ends and the ordered column pairs, including organization, before allowing deletes. */
 export async function checkContactDependencies(tx: Transaction, schema: string) {
@@ -107,7 +99,7 @@ export async function contactColumns(
   fields: readonly ExtensionColumn[],
   initial: boolean,
 ) {
-  const key = contactTables[table];
+  const { key, template } = contactTables[table];
   const attributes = await tx.execute<{
     name: string;
     native: boolean;
@@ -118,7 +110,7 @@ export async function contactColumns(
     ${copyColumnInventory(organizationId, table, key ? fields : null)}
     SELECT * FROM comparison
   `);
-  const native = Object.values(getTableColumns(templates[table]));
+  const native = Object.values(getTableColumns(template));
   const missing = [];
   const defaults = new Map([
     ["id", "uuidv7()"],

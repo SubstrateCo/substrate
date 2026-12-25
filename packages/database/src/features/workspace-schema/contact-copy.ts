@@ -7,7 +7,7 @@ import {
   contactTables,
   type ContactTable,
 } from "./contact-copy-schema";
-import { copyCells, copyFields, findCellMismatch } from "./copy-cells";
+import { clearCopiedCells, copyCells, copyFields, findCellMismatch } from "./copy-cells";
 import { provisionWorkspaceContacts } from "./provision-contacts";
 import { sql } from "drizzle-orm";
 
@@ -69,17 +69,9 @@ export function copyWorkspaceContacts(db: DatabaseExecutor, organizationId: stri
       // No cleanup until all eight tables have passed both directions of comparison.
       if (state.source) {
         for (const table of tables.toReversed()) {
-          const key = contactTables[table];
+          const { key } = contactTables[table];
           const target = sql`${schema}.${sql.identifier(table)}`;
-          if (key) {
-            // The shared row remains the FK parent for ordered reference cells.
-            await tx.execute(sql`
-              UPDATE public.object_extension_values a SET values = '{}'::jsonb FROM ${target} dest
-              WHERE a.organization_id = ${organizationId} AND a.object_key = ${key}
-                AND a.organization_id = dest.organization_id AND a.entity_id = dest.entity_id
-                AND a.version = dest.extension_version AND a.values <> '{}'::jsonb
-            `);
-          }
+          if (key) await clearCopiedCells(tx, organizationId, key);
           let identity = sql`src.id = dest.id`;
           if (key) identity = sql`src.entity_id = dest.entity_id`;
           if (table === "interaction_participants")
@@ -105,7 +97,7 @@ async function copyTable(
   copying: boolean,
   initial: boolean,
 ) {
-  const key = contactTables[table];
+  const { key } = contactTables[table];
   const fields = key ? await copyFields(tx, organizationId, key) : [];
   const { writable, all } = await contactColumns(tx, organizationId, table, fields, initial);
   const target = sql`${sql.identifier(workspaceSchemaName({ organizationId }))}.${sql.identifier(table)}`;

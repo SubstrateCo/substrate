@@ -66,6 +66,17 @@ export async function copyCells(
   }
 }
 
+/** Clear only verified versions. Keep the shared row as the parent of ordered references. */
+export function clearCopiedCells(tx: Transaction, organizationId: string, key: WorkspaceObject) {
+  return tx.execute(sql`
+    UPDATE public.object_extension_values a SET values = '{}'::jsonb
+    FROM ${workspaceObjectTable(organizationId, key)} dest
+    WHERE a.organization_id = ${organizationId} AND a.object_key = ${key}
+      AND a.organization_id = dest.organization_id AND a.entity_id = dest.entity_id
+      AND a.version = dest.extension_version AND a.values <> '{}'::jsonb
+  `);
+}
+
 /** Compare timestamps as instants, rejecting any precision lost by the millisecond projection. */
 export function copiedCellsDiffer(fields: readonly ExtensionColumn[]) {
   const timestampIds = fields.flatMap((field) => (field.type === "datetime" ? [field.id] : []));

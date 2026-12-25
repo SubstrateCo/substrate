@@ -2,7 +2,13 @@ import type { DatabaseExecutor, Transaction } from "../../core/executor";
 import { workspaceValues } from "../../core/objects/storage/fields";
 import { workspaceObjectTable } from "../../core/objects/storage/migrations/plan";
 import { fieldColumnName, workspaceSchemaName } from "../../core/objects/storage/names";
-import { copiedCellsDiffer, copyCells, copyFields, findCellMismatch } from "./copy-cells";
+import {
+  clearCopiedCells,
+  copiedCellsDiffer,
+  copyCells,
+  copyFields,
+  findCellMismatch,
+} from "./copy-cells";
 import { checkCopyColumns } from "./copy-columns";
 import { provisionWorkspaceTables } from "./provision";
 import { sql } from "drizzle-orm";
@@ -49,13 +55,7 @@ export function copyWorkspaceTables(db: DatabaseExecutor, organizationId: string
       // Both copies passed in this snapshot. Keep the anchors that own reference rows.
       for (const key of ["task", "project"] as const) {
         const table = sql.identifier(`${key}s`);
-        await tx.execute(sql`
-        UPDATE public.object_extension_values a SET values = '{}'::jsonb
-        FROM ${schema}.${table} local
-        WHERE a.organization_id = ${organizationId} AND a.object_key = ${key}
-          AND a.organization_id = local.organization_id AND a.entity_id = local.entity_id
-          AND a.version = local.extension_version AND a.values <> '{}'::jsonb
-      `);
+        await clearCopiedCells(tx, organizationId, key);
         const deleted = await tx.execute(sql`
         DELETE FROM public.${table} original USING ${schema}.${table} local
         WHERE original.organization_id = ${organizationId}
