@@ -63,11 +63,13 @@ export function companiesRepository(context: RepositoryContext) {
   }
   return {
     /** Every field of each company, for export and agent tools. */
-    listCompanies: async (options?: RecordListOptions) =>
-      listPage(db.select(projection.full).from(companies).$dynamic(), options),
+    async listCompanies(options: RecordListOptions = {}) {
+      return listPage(db.select(projection.full).from(companies).$dynamic(), options);
+    },
     /** The fields the company lists and pickers show. */
-    companyListPage: async (options?: RecordListOptions) =>
-      listPage(db.select(projection.picker).from(companies).$dynamic(), options),
+    async companyListPage(options: RecordListOptions = {}) {
+      return listPage(db.select(projection.picker).from(companies).$dynamic(), options);
+    },
     async createCompany(input: CompanyInput & { requestId?: string }): Promise<CompanyRow> {
       // Capture explicit clears before parsing fills in defaults for omitted fields.
       const supplied = { website: input.website, domain: input.domain, summary: input.summary };
