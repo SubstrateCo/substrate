@@ -25,6 +25,7 @@ import type { Database } from "@substrate/database/trusted";
 
 import { environment } from "../environment";
 import type { Analytics } from "../integrations/posthog/analytics";
+import type { MailDeliveryError } from "../mail/errors";
 import type { MailService } from "../mail/service";
 import type { CommittedPublisher } from "../shared/committed";
 import { isTrustedOrigin } from "../shared/origin/check";
@@ -109,7 +110,6 @@ export function createAuth(deps: {
   calendarSync: { trigger: () => void };
   /** How Client ID Metadata Documents are fetched. Tests serve their own documents. */
   fetchClientMetadata?: ClientMetadataResourceFetch;
-  /** Stripe provisioning runs after the billing row exists, outside the creation request. */
   organizationPurge: Pick<OrganizationPurgeService, "purge">;
   rateLimiter: RateLimiter;
 }) {
@@ -125,17 +125,17 @@ export function createAuth(deps: {
     publishOrganizationChange,
     publishOrganizationDeletion,
   } = deps.realtime;
+  async function deliverAuthMail(label: string, effect: Effect.Effect<void, MailDeliveryError>) {
+    try {
+      await Effect.runPromise(effect);
+    } catch (error) {
+      console.error(`${label} email failed`, error instanceof Error ? error.name : "Unknown error");
+    }
+  }
   const passwordChanged = async (user: { id: string; email: string }) => {
     await publishSessionChange({ userId: user.id });
-    try {
-      await Effect.runPromise(mail.passwordChanged(user.email));
-    } catch (error) {
-      // The password has changed already. A failed notice must not invite a retry with the old one.
-      console.error(
-        "Password change email failed",
-        error instanceof Error ? error.name : "Unknown error",
-      );
-    }
+    // The password has changed already. A failed notice must not invite a retry with the old one.
+    await deliverAuthMail("Password change", mail.passwordChanged(user.email));
   };
   const provisionMember = async (input: {
     organization: { id: string };
@@ -191,16 +191,8 @@ export function createAuth(deps: {
       password: isFastE2eAuthEnabled(environment.databaseURL)
         ? { hash: fastHashPassword, verify: fastVerifyPassword }
         : undefined,
-      sendResetPassword: async ({ user, url }) => {
-        try {
-          await Effect.runPromise(mail.resetPassword(user.email, url));
-        } catch (error) {
-          console.error(
-            "Password reset email failed",
-            error instanceof Error ? error.name : "Unknown error",
-          );
-        }
-      },
+      sendResetPassword: ({ user, url }) =>
+        deliverAuthMail("Password reset", mail.resetPassword(user.email, url)),
       onPasswordReset: async ({ user }) => {
         authPasswordChanged("auth.password_reset", user.id);
         await passwordChanged(user);
@@ -209,16 +201,8 @@ export function createAuth(deps: {
     emailVerification: {
       sendOnSignUp: true,
       sendOnSignIn: true,
-      sendVerificationEmail: async ({ user, url }) => {
-        try {
-          await Effect.runPromise(mail.verifyEmail(user.email, url));
-        } catch (error) {
-          console.error(
-            "Verification email failed",
-            error instanceof Error ? error.name : "Unknown error",
-          );
-        }
-      },
+      sendVerificationEmail: ({ user, url }) =>
+        deliverAuthMail("Verification", mail.verifyEmail(user.email, url)),
     },
     user: {
       additionalFields: {
@@ -458,22 +442,15 @@ export function createAuth(deps: {
           afterRejectInvitation: publishInvitationChange,
           afterCancelInvitation: publishInvitationChange,
         },
-        sendInvitationEmail: async ({ id, email, organization }, request) => {
-          try {
-            await Effect.runPromise(
-              mail.organizationInvitation(
-                email,
-                { id, organizationName: organization.name },
-                request,
-              ),
-            );
-          } catch (error) {
-            console.error(
-              "Invitation email failed",
-              error instanceof Error ? error.name : "Unknown error",
-            );
-          }
-        },
+        sendInvitationEmail: ({ id, email, organization }, request) =>
+          deliverAuthMail(
+            "Invitation",
+            mail.organizationInvitation(
+              email,
+              { id, organizationName: organization.name },
+              request,
+            ),
+          ),
       }),
       // Signs OAuth access and ID tokens and publishes their keys at /jwks. Sessions get no JWT.
       jwt({ disableSettingJwtHeader: true }),

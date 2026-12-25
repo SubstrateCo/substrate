@@ -93,8 +93,7 @@ function compileSchema<T>(schema: JsonSchemaType) {
         : new Ajv(options);
     addFormats(ajv);
     return ajv.compile<T>(schema);
-  } catch (error) {
-    if (error instanceof ManagedMcpTransportError) throw error;
+  } catch {
     throw new ManagedMcpTransportError("schema");
   }
 }
@@ -109,6 +108,15 @@ export const boundedSchemaValidator: jsonSchemaValidator = {
         : { valid: false as const, data: undefined, errorMessage: "Invalid upstream result." };
   },
 };
+
+export function assertSchemaUnchanged(
+  expected: JsonSchemaType | undefined,
+  actual: JsonSchemaType,
+): void {
+  if (expected && JSON.stringify(expected) !== JSON.stringify(actual)) {
+    throw new ManagedMcpTransportError("schema_changed");
+  }
+}
 
 export function validateToolArguments(schema: JsonSchemaType, args: ToolArguments): void {
   if (schema.type !== "object") throw new ManagedMcpTransportError("schema");

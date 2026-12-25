@@ -1,5 +1,6 @@
 import { ManagedMcpTransportError, safeFetch, validateEndpoint } from "./egress";
 import {
+  assertSchemaUnchanged,
   boundedSchemaValidator,
   isReadOnlyTool,
   validateToolArguments,
@@ -9,9 +10,6 @@ import {
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { JsonSchemaType } from "@modelcontextprotocol/sdk/validation/types.js";
-
-// oxlint-disable-next-line deslop/no-reexports-outside-entrypoints -- Agreed gateway entrypoint for OAuth and services.
-export { safeFetch, ManagedMcpTransportError, validateEndpoint } from "./egress";
 
 type Connection = { endpoint: string; headers: Record<string, string> };
 let activeOperations = 0;
@@ -119,12 +117,7 @@ export function createRemoteTransport(fetchUpstream: typeof safeFetch) {
             (entry) => entry.name === input.tool,
           );
           if (!tool?.readOnly) throw new ManagedMcpTransportError("read_only");
-          if (
-            input.expectedInputSchema &&
-            JSON.stringify(input.expectedInputSchema) !== JSON.stringify(tool.inputSchema)
-          ) {
-            throw new ManagedMcpTransportError("schema_changed");
-          }
+          assertSchemaUnchanged(input.expectedInputSchema, tool.inputSchema);
           validateToolArguments(tool.inputSchema, input.arguments);
           try {
             await input.beforeDispatch?.();

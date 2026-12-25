@@ -28,7 +28,9 @@ function isSecretKey(key: string) {
   return secretKeyPattern.test(key.replace(/[_-]/g, ""));
 }
 
-function redactValue(item: JsonValue, secrets: string[]): JsonValue {
+type ParsedJson = z.infer<ReturnType<typeof z.json>>;
+
+function redactValue(item: ParsedJson, secrets: string[]): JsonValue {
   // oxlint-disable-next-line deslop/no-runtime-typeof -- z.json() validated scalar and container variants.
   if (typeof item === "string") return redactText(item, secrets);
   if (Array.isArray(item)) return item.map((entry) => redactValue(entry, secrets));
@@ -36,7 +38,6 @@ function redactValue(item: JsonValue, secrets: string[]): JsonValue {
   if (item && typeof item === "object") {
     const out: Record<string, JsonValue> = {};
     for (const [key, content] of Object.entries(item)) {
-      if (content === undefined) continue;
       const redactedKey = redactText(key, secrets);
       out[redactedKey] = isSecretKey(key) ? "[redacted]" : redactValue(content, secrets);
     }
@@ -54,8 +55,7 @@ export function redactRemoteResult(value: unknown, secrets: string[]): JsonValue
       throw new ServiceError("PAYLOAD_TOO_LARGE", "The remote result is too large.");
   };
   checkSize(JSON.stringify(parsed));
-  const uniqueSecrets = [...new Set(secrets.filter(Boolean))];
-  const result = redactValue(parsed, uniqueSecrets);
+  const result = redactValue(parsed, secrets);
   checkSize(JSON.stringify(result));
   return result;
 }

@@ -1,5 +1,6 @@
 import type { GoogleProduct } from "@substrate/contracts/integrations/google";
 
+import { parseRetryAfterMs } from "../../shared/retry-after";
 import {
   GoogleError,
   GoogleGone,
@@ -81,22 +82,13 @@ function assertGoogleApiURL(url: string | URL): URL {
   return parsed;
 }
 
-/** `Retry-After` in seconds or as an HTTP date. */
-export function retryAfterMs(header: string | null, now = Date.now()): number | null {
-  if (!header) return null;
-  const value = header.trim();
-  if (/^\d+$/.test(value)) return Number(value) * 1000;
-  const date = Date.parse(value);
-  return Number.isNaN(date) ? null : Math.max(0, date - now);
-}
-
 function classifyGoogleFailure(product: GoogleProduct, failure: GoogleFailure, now: number) {
   const { status } = failure;
   const has = (candidates: Set<string>) => failure.reasons.some((reason) => candidates.has(reason));
   if (status === 401 || failure.code === "invalid_grant") return new GoogleReauthRequired();
   if (status === 403 && has(scopeReasons)) return new GoogleScopeMissing(product);
   if (status === 429 || (status === 403 && has(rateLimitReasons)))
-    return new GoogleRateLimited(retryAfterMs(failure.retryAfter, now));
+    return new GoogleRateLimited(parseRetryAfterMs(failure.retryAfter, now));
   if (status === 403)
     return new GoogleUnavailable("provider_forbidden", "Google refused the request.", status);
   if (status === 404) return new GoogleNotFound();

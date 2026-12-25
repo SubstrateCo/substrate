@@ -1,4 +1,5 @@
 import { environment, type ServerEnvironment } from "../environment";
+import { readBoundedStream } from "../shared/bounded-stream";
 import { fileDisposition } from "../shared/content-disposition";
 import {
   ObjectNotFoundError,
@@ -90,21 +91,11 @@ export function createS3Storage(
         await object.Body.transformToWebStream().cancel();
         throw new RangeError("Object exceeds size limit.");
       }
-      const reader = object.Body.transformToWebStream().getReader();
-      const chunks: Uint8Array[] = [];
-      let length = 0;
-      try {
-        for (;;) {
-          const result = await reader.read();
-          if (result.done) break;
-          length += result.value.length;
-          if (length > maxBytes) throw new RangeError("Object exceeds size limit.");
-          chunks.push(result.value);
-        }
-      } finally {
-        await reader.cancel();
-      }
-      return joinChunks(chunks, length);
+      return readBoundedStream(
+        object.Body.transformToWebStream(),
+        maxBytes,
+        () => new RangeError("Object exceeds size limit."),
+      );
     },
     async stream(key, range, signal) {
       const object = await getObject(
@@ -174,8 +165,7 @@ export function createS3Storage(
           }),
         );
       } catch (error) {
-        if (!(error instanceof Error && "name" in error && error.name === "PreconditionFailed"))
-          throw error;
+        if (!(error instanceof Error && error.name === "PreconditionFailed")) throw error;
       }
     },
     signDownload(key, disposition) {

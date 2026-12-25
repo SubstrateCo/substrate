@@ -2,8 +2,6 @@ import { securityEvent, setSecurityIdentity } from "../shared/security/events";
 import { APIError } from "better-auth/api";
 import { z } from "zod";
 
-// Better Auth supplies arbitrary endpoint paths and unknown hook results at this adapter boundary.
-/* oxlint-disable deslop/no-unknown-parameters, deslop/prefer-literal-union */
 const verifiedMfa = z.object({ token: z.string(), user: z.object({ id: z.string() }) });
 const acceptedSignUp = z.object({
   token: z.string().nullable(),
@@ -15,6 +13,7 @@ const resolvedSession = z.object({
   session: z.object({ id: z.string(), activeOrganizationId: z.string().nullable().optional() }),
 });
 
+// oxlint-disable-next-line deslop/no-unknown-parameters -- Better Auth supplies unknown session payloads at this hook boundary.
 export function authIdentity(session: unknown) {
   const resolved = resolvedSession.safeParse(session);
   if (!resolved.success) return;
@@ -55,6 +54,7 @@ function operation(path: string) {
   return Object.hasOwn(operations, path) ? operations[path as keyof typeof operations] : undefined;
 }
 
+// oxlint-disable-next-line deslop/no-unknown-parameters, deslop/prefer-literal-union -- Better Auth supplies arbitrary paths and unknown hook results.
 export function authRequestAccepted(path: string, returned: unknown) {
   if (returned instanceof APIError || returned instanceof Response) return;
   const accepted =
@@ -70,6 +70,7 @@ export function authRequestAccepted(path: string, returned: unknown) {
   });
 }
 
+// oxlint-disable-next-line deslop/no-unknown-parameters -- Better Auth supplies unknown hook results at this boundary.
 export function authOperationFailure(path: string, returned: unknown) {
   const name = operation(path);
   if (!name || !(returned instanceof APIError)) return;
@@ -109,6 +110,7 @@ export function authOperationFailure(path: string, returned: unknown) {
 }
 
 // Classify fixed library prefixes without retaining attacker input or exception arguments.
+// oxlint-disable-next-line deslop/no-unknown-parameters, deslop/prefer-literal-union -- Better Auth logger callback supplies arbitrary levels and unknown messages.
 export function authLibraryLog(level: string, message?: unknown) {
   if (level !== "warn" && level !== "error") return;
   let reason = level === "error" ? "library_error" : "library_warning";
@@ -130,6 +132,7 @@ export function authLibraryLog(level: string, message?: unknown) {
   });
 }
 
+// oxlint-disable-next-line deslop/no-unknown-parameters, deslop/prefer-literal-union -- Better Auth supplies arbitrary paths and unknown hook results.
 export function authMfaVerified(path: string, returned: unknown) {
   if (
     path !== "/two-factor/verify-totp" &&
@@ -147,6 +150,7 @@ export function authMfaVerified(path: string, returned: unknown) {
   });
 }
 
+// oxlint-disable-next-line deslop/no-unknown-parameters -- Better Auth supplies unknown hook results at this boundary.
 export function authSignInCompleted(path: string, returned: unknown) {
   if (path !== "/sign-in/email") return;
   const signedIn = verifiedMfa.safeParse(returned);

@@ -2,8 +2,9 @@ import { excelOAuthTenant } from "@substrate/contracts/mcp-connections/excel";
 import { selectedGoogleWorkspaceServices } from "@substrate/contracts/mcp-connections/google";
 import { managedMcp, type Database } from "@substrate/database";
 
+import { readBoundedText } from "../../shared/bounded-stream";
 import { digest, nonce } from "../../shared/security/oauth";
-import { safeFetch } from "./transport";
+import { safeFetch } from "./egress";
 import { openSecret, sealSecret } from "./vault";
 import { z } from "zod";
 
@@ -142,21 +143,7 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
         body: body.toString(),
       });
       if (!response.body) throw new Error("empty");
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let size = 0;
-      try {
-        let chunk = await reader.read();
-        while (!chunk.done) {
-          size += chunk.value.byteLength;
-          if (size > 65_536) throw new Error("oversize");
-          chunks.push(chunk.value);
-          chunk = await reader.read();
-        }
-      } finally {
-        await reader.cancel();
-      }
-      payload = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      payload = JSON.parse(await readBoundedText(response.body, 65_536));
     } catch {
       throw new ManagedOAuthError("oauth_unavailable");
     }

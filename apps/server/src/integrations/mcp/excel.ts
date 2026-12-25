@@ -5,8 +5,9 @@ import {
   excelReadRangeArguments,
 } from "@substrate/contracts/mcp-connections/excel";
 
+import { readBoundedText } from "../../shared/bounded-stream";
 import { ManagedMcpTransportError, safeFetch } from "./egress";
-import type { RemoteTool } from "./tool-policy";
+import { assertSchemaUnchanged, type RemoteTool } from "./tool-policy";
 import type { callTool, discoverTools } from "./transport";
 import { z } from "zod";
 
@@ -47,13 +48,11 @@ export function createExcelAdapter(request: typeof safeFetch = safeFetch) {
     if (input.tool !== EXCEL_READ_RANGE_TOOL) throw new ManagedMcpTransportError("read_only");
     const parsed = excelReadRangeArguments.safeParse(input.arguments);
     if (!parsed.success) throw new ManagedMcpTransportError("excel_arguments");
-    if (
-      input.expectedInputSchema &&
-      JSON.stringify(input.expectedInputSchema) !==
-        JSON.stringify(z.toJSONSchema(excelReadRangeArguments))
-    ) {
-      throw new ManagedMcpTransportError("schema_changed");
-    }
+    assertSchemaUnchanged(
+      input.expectedInputSchema,
+      // SAFETY: This fixed object schema emits only string/object keywords supported by the SDK schema type.
+      z.toJSONSchema(excelReadRangeArguments) as RemoteTool["inputSchema"],
+    );
     let authorization: string | null;
     try {
       authorization = new Headers(input.headers).get("authorization");
@@ -92,20 +91,11 @@ export function createExcelAdapter(request: typeof safeFetch = safeFetch) {
         await response.body?.cancel();
         throw new ManagedMcpTransportError("response_size");
       }
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let bytes = 0;
-      try {
-        let chunk = await reader.read();
-        while (!chunk.done) {
-          bytes += chunk.value.byteLength;
-          if (bytes > MAX_RESULT_BYTES) throw new ManagedMcpTransportError("response_size");
-          chunks.push(chunk.value);
-          chunk = await reader.read();
-        }
-      } finally {
-        await reader.cancel();
-      }
+      const text = await readBoundedText(
+        response.body,
+        MAX_RESULT_BYTES,
+        () => new ManagedMcpTransportError("response_size"),
+      );
       const cell = z.union([z.string().max(32_768), z.number(), z.boolean(), z.null()]);
       const result = z
         .object({
@@ -114,7 +104,7 @@ export function createExcelAdapter(request: typeof safeFetch = safeFetch) {
           columnCount: z.literal(bounds.columns),
           values: z.array(z.array(cell).length(bounds.columns)).length(bounds.rows),
         })
-        .safeParse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+        .safeParse(JSON.parse(text));
       if (!result.success) throw new ManagedMcpTransportError("excel_response");
       // Do not expose @odata links, provider errors, formulas, or other response metadata.
       return result.data;

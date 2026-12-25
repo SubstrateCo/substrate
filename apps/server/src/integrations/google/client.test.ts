@@ -1,4 +1,5 @@
-import { createGoogleClient, googleMaxRetries, retryAfterMs, type GoogleFetch } from "./client";
+import { parseRetryAfterMs } from "../../shared/retry-after";
+import { createGoogleClient, googleMaxRetries, type GoogleFetch } from "./client";
 import {
   GoogleError,
   GoogleGone,
@@ -380,10 +381,10 @@ describe("Google retries", () => {
 
   test("Retry-After accepts seconds or an HTTP date", () => {
     const now = Date.parse("2026-11-22T12:00:00Z");
-    expect(retryAfterMs("120", now)).toBe(120_000);
-    expect(retryAfterMs("Sun, 22 Nov 2026 12:00:30 GMT", now)).toBe(30_000);
-    expect(retryAfterMs("Sun, 22 Nov 2026 11:00:00 GMT", now)).toBe(0);
-    expect(retryAfterMs("soon", now)).toBeNull();
-    expect(retryAfterMs(null, now)).toBeNull();
+    expect(parseRetryAfterMs("120", now)).toBe(120_000);
+    expect(parseRetryAfterMs("Sun, 22 Nov 2026 12:00:30 GMT", now)).toBe(30_000);
+    expect(parseRetryAfterMs("Sun, 22 Nov 2026 11:00:00 GMT", now)).toBe(0);
+    expect(parseRetryAfterMs("soon", now)).toBeNull();
+    expect(parseRetryAfterMs(null, now)).toBeNull();
   });
 });

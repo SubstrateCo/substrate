@@ -3,17 +3,11 @@ import {
   excelOAuthTenant,
   excelReadRangeArguments,
 } from "@substrate/contracts/mcp-connections/excel";
-import { selectedGoogleWorkspaceServices } from "@substrate/contracts/mcp-connections/google";
 import { managedMcp } from "@substrate/database";
 import type { Database } from "@substrate/database/trusted";
 
-import { callExcelTool, discoverExcelTools } from "../../integrations/mcp/excel";
-import {
-  callGoogleWorkspaceTool,
-  discoverGoogleWorkspaceTools,
-} from "../../integrations/mcp/google";
+import { callManagedTool, discoverManagedTools } from "../../integrations/mcp/dispatch";
 import { validateToolArguments } from "../../integrations/mcp/tool-policy";
-import { callTool, discoverTools } from "../../integrations/mcp/transport";
 import type { DeviceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import { connectionHeaders, connectionView, upstream } from "../mcp-connections/service";
@@ -53,12 +47,7 @@ export function createManagedGatewayService({ db }: { db: Database }) {
     };
     if (connection.auth === "oauth") await assertCurrent();
     const excel = excelOAuthTenant(connection) !== undefined;
-    const google = selectedGoogleWorkspaceServices(connection) !== undefined;
-    const tools = await upstream(() => {
-      if (excel) return discoverExcelTools({ endpoint: connection.endpoint, headers });
-      if (google) return discoverGoogleWorkspaceTools({ connection, headers });
-      return discoverTools({ endpoint: connection.endpoint, headers });
-    });
+    const tools = await upstream(() => discoverManagedTools(connection, headers));
     const allowed = tools.filter((tool) => connection.tools.includes(tool.name) && tool.readOnly);
     const secrets = headerSecrets(headers);
     if (operation === "list") {
@@ -101,19 +90,16 @@ export function createManagedGatewayService({ db }: { db: Database }) {
     });
     try {
       await assertCurrent();
-      const result = await upstream(() => {
-        const dispatch = excel ? callExcelTool : callTool;
-        const call = {
+      const result = await upstream(() =>
+        callManagedTool({
           connection,
-          endpoint: connection.endpoint,
           headers,
           tool: tool.name,
           arguments: input.arguments ?? {},
           expectedInputSchema: tool.inputSchema,
           beforeDispatch: assertCurrent,
-        };
-        return google ? callGoogleWorkspaceTool(call) : dispatch(call);
-      });
+        }),
+      );
       await assertCurrent();
       const safeResult = redactRemoteResult(result, secrets);
       await managedMcp.settle(db, { ...context, requestId: input.requestId, outcome: "succeeded" });

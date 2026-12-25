@@ -1,6 +1,7 @@
 import { catalogSkillSchema, type SkillSearch } from "@substrate/contracts/agents/skill-catalog";
 import { failure, publicFailure, success, type ServiceResult } from "@substrate/contracts/result";
 
+import { parseRetryAfterMs } from "../../shared/retry-after";
 import { z } from "zod";
 
 const publicSearch = z.object({ skills: z.array(z.unknown()) });
@@ -8,13 +9,8 @@ type SearchReply = { result: ServiceResult<SkillSearch>; retryAfterSeconds?: num
 
 /** Header resets may be epoch seconds, an HTTP date, or seconds from now. */
 export function retryDelay(headers: Headers, now: number) {
-  const retry = headers.get("retry-after");
-  if (retry !== null) {
-    const seconds = Number(retry);
-    if (Number.isFinite(seconds)) return Math.max(1, seconds);
-    const date = Date.parse(retry);
-    if (Number.isFinite(date)) return Math.max(1, Math.ceil((date - now) / 1000));
-  }
+  const retryMs = parseRetryAfterMs(headers.get("retry-after"), now);
+  if (retryMs !== null) return Math.max(1, Math.ceil(retryMs / 1000));
   const reset = Number(headers.get("x-ratelimit-reset") ?? headers.get("ratelimit-reset"));
   if (reset > 0) return Math.max(1, Math.ceil(reset > 1_000_000_000 ? reset - now / 1000 : reset));
   return 60;

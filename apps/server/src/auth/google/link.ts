@@ -138,7 +138,7 @@ export function createGoogleLinkTickets(
         throw error;
       }
       const url = result.response.url;
-      if (!isGoogleConsentURL(url)) return null;
+      if (!url || !isGoogleConsentURL(url)) return null;
       // Session refreshes and cookie caches also set cookies here. Forward only the state.
       const stateCookies = new Set(
         ["state", "oauth_state"].map((name) => context.createAuthCookie(name).name),
@@ -146,7 +146,7 @@ export function createGoogleLinkTickets(
       const cookies = result.headers
         .getSetCookie()
         .filter((cookie) => stateCookies.has(cookie.slice(0, cookie.indexOf("=")).trim()));
-      if (!url || !cookies.length) return null;
+      if (!cookies.length) return null;
       return { url, cookies };
     },
   };

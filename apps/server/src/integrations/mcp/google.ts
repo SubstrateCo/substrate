@@ -3,8 +3,9 @@ import {
   selectedGoogleWorkspaceServices,
 } from "@substrate/contracts/mcp-connections/google";
 
-import type { RemoteTool } from "./tool-policy";
-import { callTool, discoverTools, ManagedMcpTransportError } from "./transport";
+import { ManagedMcpTransportError } from "./egress";
+import { assertSchemaUnchanged, type RemoteTool } from "./tool-policy";
+import { callTool, discoverTools } from "./transport";
 
 type GoogleConnection = Parameters<typeof selectedGoogleWorkspaceServices>[0];
 
@@ -62,12 +63,7 @@ export function createGoogleWorkspaceAdapter(transport = { discoverTools, callTo
         ({ tool }) => tool.name === input.tool,
       );
       if (!entry) throw new ManagedMcpTransportError("google_tool");
-      if (
-        input.expectedInputSchema &&
-        JSON.stringify(input.expectedInputSchema) !== JSON.stringify(entry.tool.inputSchema)
-      ) {
-        throw new ManagedMcpTransportError("schema_changed");
-      }
+      assertSchemaUnchanged(input.expectedInputSchema, entry.tool.inputSchema);
       return transport.callTool({
         endpoint: entry.endpoint,
         headers: input.headers,

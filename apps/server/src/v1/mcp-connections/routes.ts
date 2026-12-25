@@ -5,6 +5,7 @@ import {
   rotateManagedConnection,
   updateManagedConnectionTools,
 } from "@substrate/contracts/mcp-connections";
+import { workspaceInput } from "@substrate/contracts/workspace";
 
 import {
   mcpBrowserCallbackPath,
@@ -159,4 +160,3 @@ export function createManagedConnectionRoutes(
       async (c) => respond(c, await service.probe(c.var.scope, c.req.valid("param").connectionId)),
     );
 }
-import { workspaceInput } from "@substrate/contracts/workspace";

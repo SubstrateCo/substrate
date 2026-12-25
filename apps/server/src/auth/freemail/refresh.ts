@@ -1,4 +1,6 @@
 import { BackgroundWorkError } from "../../shared/background-work-error";
+import { readBoundedText } from "../../shared/bounded-stream";
+import { parseRetryAfterMs } from "../../shared/retry-after";
 import { createWakeLoop } from "../../shared/wake-loop";
 import { Clock, Effect } from "effect";
 import { z } from "zod";
@@ -27,31 +29,12 @@ export interface FreemailStore {
 }
 
 function retryAt(value: string | null, now: number) {
-  if (!value) return now + retryMs;
-  const seconds = Number(value);
-  const at = Number.isFinite(seconds) ? now + seconds * 1_000 : Date.parse(value);
-  return Number.isFinite(at) ? Math.max(now + retryMs, at) : now + retryMs;
+  return now + Math.max(retryMs, parseRetryAfterMs(value, now) ?? 0);
 }
 
 async function readList(response: Response) {
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error("Missing freemail list");
-  const decoder = new TextDecoder();
-  let text = "";
-  let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > 10 * 1024 * 1024) throw new Error("Freemail list exceeds 10 MiB");
-      text += decoder.decode(value, { stream: true });
-    }
-    return list.parse(JSON.parse(text + decoder.decode()));
-  } finally {
-    await reader.cancel();
-    reader.releaseLock();
-  }
+  if (!response.body) throw new Error("Missing freemail list");
+  return list.parse(JSON.parse(await readBoundedText(response.body, 10 * 1024 * 1024)));
 }
 
 export const createFreemailRefresh = Effect.fn("createFreemailRefresh")(function* (deps: {
@@ -118,9 +101,6 @@ export const createFreemailRefresh = Effect.fn("createFreemailRefresh")(function
         }),
       ),
     ),
-    {
-      backstopMs: 24 * hour,
-      reportFailure: deps.reportFailure,
-    },
+    { backstopMs: 24 * hour },
   );
 });

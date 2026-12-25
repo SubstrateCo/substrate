@@ -1,3 +1,4 @@
+import { AccessDeniedError } from "@substrate/database";
 import type { Database } from "@substrate/database/trusted";
 
 import { createManagedConnectionRoutes } from "../../v1/mcp-connections/routes";
@@ -9,6 +10,7 @@ import {
   mcpBrowserFlowTTL,
   mcpBrowserTicketTTL,
 } from "./browser-handoff";
+import { ManagedOAuthError } from "./oauth";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { afterEach, expect, setSystemTime, test } from "bun:test";
@@ -43,7 +45,7 @@ async function fixture() {
   const handoff = createMcpBrowserHandoff(auth, {
     apiURL,
     async authorize() {
-      if (!member) throw new Error("Membership removed");
+      if (!member) throw new AccessDeniedError();
     },
     async start(input) {
       starts.push(input);
@@ -53,7 +55,7 @@ async function fixture() {
       return { url: url.href };
     },
     async complete(input) {
-      if (input.error || !input.code) throw new Error("Provider rejected consent");
+      if (input.error || !input.code) throw new ManagedOAuthError("invalid_oauth_state");
       completions.push(input);
     },
   });

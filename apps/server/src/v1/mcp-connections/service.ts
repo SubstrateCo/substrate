@@ -5,22 +5,20 @@ import type {
 } from "@substrate/contracts/mcp-connections";
 import { excelOAuthTenant } from "@substrate/contracts/mcp-connections/excel";
 import { selectedGoogleWorkspaceServices } from "@substrate/contracts/mcp-connections/google";
-import { managedMcp } from "@substrate/database";
+import { AccessDeniedError, ConflictError, managedMcp, ValidationError } from "@substrate/database";
 import type { Database } from "@substrate/database/trusted";
 
 import {
   mcpBrowserCallbackPath,
   type McpBrowserHandoff,
 } from "../../integrations/mcp/browser-handoff";
-import { discoverExcelTools } from "../../integrations/mcp/excel";
-import { discoverGoogleWorkspaceTools } from "../../integrations/mcp/google";
+import { discoverManagedTools } from "../../integrations/mcp/dispatch";
 import {
   startOAuth,
   completeOAuth,
   oauthHeaders,
   ManagedOAuthError,
 } from "../../integrations/mcp/oauth";
-import { discoverTools } from "../../integrations/mcp/transport";
 import { openSecret, sealSecret } from "../../integrations/mcp/vault";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
@@ -97,6 +95,14 @@ export async function connectionHeaders(
   return { headers: { [connection.headerName]: secret }, grantVersion };
 }
 
+const expectedBrowserErrors = [
+  ManagedOAuthError,
+  AccessDeniedError,
+  ConflictError,
+  ValidationError,
+  ServiceError,
+] as const;
+
 export function createManagedConnectionService({
   db,
   apiURL,
@@ -120,13 +126,7 @@ export function createManagedConnectionService({
     connection: Awaited<ReturnType<typeof managedMcp.resolve>>,
   ) {
     const { headers } = await connectionHeaders(db, owner(scope), connection);
-    const tools = await upstream(() => {
-      if (excelOAuthTenant(connection))
-        return discoverExcelTools({ endpoint: connection.endpoint, headers });
-      if (selectedGoogleWorkspaceServices(connection))
-        return discoverGoogleWorkspaceTools({ connection, headers });
-      return discoverTools({ endpoint: connection.endpoint, headers });
-    });
+    const tools = await upstream(() => discoverManagedTools(connection, headers));
     const secrets = headerSecrets(headers);
     return tools
       .filter((tool) => tool.readOnly && redactText(tool.name, secrets) === tool.name)
@@ -218,8 +218,9 @@ export function createManagedConnectionService({
     async browserStart(ticket: string) {
       try {
         return (await mcpBrowserHandoff?.start(ticket)) ?? null;
-      } catch {
-        return null;
+      } catch (error) {
+        if (expectedBrowserErrors.some((ErrorType) => error instanceof ErrorType)) return null;
+        throw error;
       }
     },
     async browserCallback(
@@ -228,8 +229,9 @@ export function createManagedConnectionService({
     ) {
       try {
         return (await mcpBrowserHandoff?.complete(input, browser)) ?? false;
-      } catch {
-        return false;
+      } catch (error) {
+        if (expectedBrowserErrors.some((ErrorType) => error instanceof ErrorType)) return false;
+        throw error;
       }
     },
     callback(

@@ -57,7 +57,7 @@ export function createExternalMcpService({
     if (assistant.firstContact) await publish(externalAssistantFirstContactHint(assistant.userId));
   }
   return {
-    /** The assistant's MCP event subscriptions (vents/subscribe). */
+    /** The assistant's MCP event subscriptions (`events/subscribe`). */
     events: events && createEventSubscriptions({ db, publish, ...events }),
     /**
      * The assistant an OAuth access token names on the assistant's own URL: the token is checked
