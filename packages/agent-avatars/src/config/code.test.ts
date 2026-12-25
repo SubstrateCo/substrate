@@ -7,7 +7,8 @@ import {
 } from "./code.ts";
 import { agentAvatarLook, generateAvatarCode, randomAvatarCode } from "./generate.ts";
 import {
-  BODIES,
+  AVAILABLE_BODIES,
+  BODY_SLOTS,
   BODY_COLOR_NAMES,
   BODY_EYES,
   EYE_COLOR_NAMES,
@@ -23,29 +24,18 @@ const readable = (config: AvatarConfig) => {
 };
 
 describe("avatar codes", () => {
-  test("body digits retain their identities except the retired Lumen, replaced by circle", () => {
-    const bodies = [
-      "circle",
-      "squircle",
-      "pill",
-      "blob",
-      "drop",
-      "hexagon",
-      "prism",
-      "lumen",
-    ] as const;
-    bodies.forEach((body, index) => {
-      expect(decodeAvatarCode(`1${index}0000`)).toEqual({
-        body: body === "lumen" ? "circle" : body,
-        color: "slate",
-        fill: "gradient",
-        eyes: "round",
-        eyeColor: "white",
-      });
+  test("unused body slots reject codes without shifting later bodies", () => {
+    expect(decodeAvatarCode("170000")).toBeNull();
+    expect(decodeAvatarCode("180000")).toEqual({
+      body: "heart",
+      color: "slate",
+      fill: "gradient",
+      eyes: "round",
+      eyeColor: "white",
     });
   });
   test("stored codes keep their meaning: preset lists only ever grow at the end", () => {
-    expect(BODIES.slice(0, 20)).toEqual([
+    expect(BODY_SLOTS.slice(0, 20)).toEqual([
       "circle",
       "squircle",
       "pill",
@@ -53,7 +43,7 @@ describe("avatar codes", () => {
       "drop",
       "hexagon",
       "prism",
-      "lumen",
+      null,
       "heart",
       "snowflake",
       "crystal",
@@ -85,8 +75,8 @@ describe("avatar codes", () => {
     expect(EYE_COLOR_NAMES.slice(0, 6)).toEqual(["white", "cream", "mint", "sky", "amber", "ink"]);
   });
 
-  test("every preset look survives a round trip, replacing retired Lumen", () => {
-    for (const body of BODIES) {
+  test("every preset look survives a round trip", () => {
+    for (const body of AVAILABLE_BODIES) {
       for (const color of BODY_COLOR_NAMES) {
         for (const fill of FILLS) {
           for (const eyes of EYE_STYLES) {
@@ -94,10 +84,7 @@ describe("avatar codes", () => {
               const look = { body, color, fill, eyes, eyeColor };
               const code = encodeAvatarCode(look);
               expect(code).toHaveLength(6);
-              expect(decodeAvatarCode(code)).toEqual({
-                ...look,
-                body: body === "lumen" ? "circle" : body,
-              });
+              expect(decodeAvatarCode(code)).toEqual(look);
             }
           }
         }
@@ -142,14 +129,14 @@ describe("withAvatarChoices", () => {
   test("applies the body and colour with the shape's eyes and keeps them readable", () => {
     const start = generateAvatarCode("agent-1");
     const before = decodeAvatarCode(start);
-    for (const body of BODIES) {
+    for (const body of AVAILABLE_BODIES) {
       for (const color of BODY_COLOR_NAMES) {
         const after = decodeAvatarCode(withAvatarChoices(start, { body, color }) ?? "");
         expect(after).toMatchObject({
-          body: body === "lumen" ? "circle" : body,
+          body,
           color,
           fill: before?.fill,
-          eyes: BODY_EYES[body === "lumen" ? "circle" : body],
+          eyes: BODY_EYES[body],
         });
         expect(after && readable(after)).toBe(true);
       }

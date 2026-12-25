@@ -39,6 +39,4 @@ export const CHARACTERS: Record<AvatarBody, BodyCharacter> = {
   diamond,
   gear,
   ghost: { motions: cloud.motions, springs: cloud.springs },
-  // Retired Lumen codes map to circle during config resolution.
-  lumen: circle,
 };

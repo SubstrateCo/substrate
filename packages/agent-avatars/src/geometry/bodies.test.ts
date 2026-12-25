@@ -137,10 +137,9 @@ describe("bodyGeometry", () => {
     expect(radii).not.toEqual(bodyGeometry("flower").radii);
   });
 
-  test("Prism has a softened upward tip and retired Lumen maps to circle geometry", () => {
+  test("Prism has a softened upward tip", () => {
     const prism = bodyGeometry("prism");
     expect(prism.radii[54]).toBeGreaterThan(prism.radii[18] ?? 0);
-    expect(bodyGeometry("lumen")).toBe(bodyGeometry("circle"));
   });
   test.each([...AVAILABLE_BODIES])("%s fits the unit box and has no collapsed points", (body) => {
     const { radii, extentX, extentY, faceScale } = bodyGeometry(body);

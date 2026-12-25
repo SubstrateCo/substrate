@@ -276,10 +276,8 @@ function coreFace(profile: BodyGeometry, eyeScale?: number): BodyGeometry {
   };
 }
 
-type ActiveBody = Exclude<AvatarBody, "lumen">;
-
-const profiles: Partial<Record<ActiveBody, BodyGeometry>> = {};
-const buildProfile: Record<ActiveBody, () => BodyGeometry> = {
+const profiles: Partial<Record<AvatarBody, BodyGeometry>> = {};
+const buildProfile: Record<AvatarBody, () => BodyGeometry> = {
   circle: () =>
     geometry(
       ANGLES.map(() => 1),
@@ -319,8 +317,7 @@ const buildProfile: Record<ActiveBody, () => BodyGeometry> = {
 };
 
 export function bodyGeometry(body: AvatarBody): BodyGeometry {
-  const active: ActiveBody = body === "lumen" ? "circle" : body;
-  return (profiles[active] ??= buildProfile[active]());
+  return (profiles[body] ??= buildProfile[body]());
 }
 
 export function bodyRadii(body: AvatarBody, t: number): readonly number[] {

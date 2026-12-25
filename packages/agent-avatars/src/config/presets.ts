@@ -1,4 +1,4 @@
-export const BODIES = [
+export const BODY_SLOTS = [
   "circle",
   "squircle",
   "pill",
@@ -6,7 +6,7 @@ export const BODIES = [
   "drop",
   "hexagon",
   "prism",
-  "lumen",
+  null, // Reserved: stored codes use the index as the body digit.
   "heart",
   "snowflake",
   "crystal",
@@ -20,8 +20,8 @@ export const BODIES = [
   "gear",
   "ghost",
 ] as const;
-export type AvatarBody = (typeof BODIES)[number];
-export const AVAILABLE_BODIES = BODIES.filter((body) => body !== "lumen");
+export const AVAILABLE_BODIES = BODY_SLOTS.filter((body) => body !== null);
+export type AvatarBody = (typeof AVAILABLE_BODIES)[number];
 
 export const EYE_STYLES = ["round", "tall", "wide", "dot", "square", "curious"] as const;
 export type EyeStyle = (typeof EYE_STYLES)[number];
@@ -34,7 +34,6 @@ export const BODY_EYES: Record<AvatarBody, EyeStyle> = {
   drop: "round",
   hexagon: "square",
   prism: "round",
-  lumen: "round",
   heart: "round",
   snowflake: "round",
   crystal: "tall",
