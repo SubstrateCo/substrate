@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -108,45 +108,7 @@ function WorkspaceCacheControls({ organizationId }: { organizationId: string }) 
       {label}
     </Button>
   );
-  let content = (
-    <>
-      <GroupTitle
-        title="This workspace"
-        description={<span role="status">{syncStatus}</span>}
-        actions={
-          storageStats !== null && (
-            <PendingButton
-              type="button"
-              variant="outline"
-              size="sm"
-              pending={stats.isFetching}
-              disabled={pending}
-              onClick={() => void stats.refetch()}
-            >
-              <RefreshCw aria-hidden="true" />
-              Check storage
-            </PendingButton>
-          )
-        }
-      />
-      <div className="min-w-0 divide-y">
-        {scopes.map(({ scope: target, label, bytes }) => (
-          <SettingsRow
-            key={target}
-            label={label}
-            description={
-              bytes === undefined ? (
-                missingSize
-              ) : (
-                <span title={formatStorageBytes(bytes)}>{formatStorageAmount(bytes)}</span>
-              )
-            }
-            control={clearButton(target, "Clear", `Clear ${label.toLowerCase()} cache`)}
-          />
-        ))}
-      </div>
-    </>
-  );
+  let content: ReactNode;
   if (available && stats.data?.available === false) {
     content = (
       <ContentNotice
@@ -175,6 +137,46 @@ function WorkspaceCacheControls({ organizationId }: { organizationId: string }) 
         description="Your workspace data and drafts are unchanged."
         onRetry={() => void stats.refetch()}
       />
+    );
+  } else {
+    content = (
+      <>
+        <GroupTitle
+          title="This workspace"
+          description={<span role="status">{syncStatus}</span>}
+          actions={
+            storageStats !== null && (
+              <PendingButton
+                type="button"
+                variant="outline"
+                size="sm"
+                pending={stats.isFetching}
+                disabled={pending}
+                onClick={() => void stats.refetch()}
+              >
+                <RefreshCw aria-hidden="true" />
+                Check storage
+              </PendingButton>
+            )
+          }
+        />
+        <div className="min-w-0 divide-y">
+          {scopes.map(({ scope: target, label, bytes }) => (
+            <SettingsRow
+              key={target}
+              label={label}
+              description={
+                bytes === undefined ? (
+                  missingSize
+                ) : (
+                  <span title={formatStorageBytes(bytes)}>{formatStorageAmount(bytes)}</span>
+                )
+              }
+              control={clearButton(target, "Clear", `Clear ${label.toLowerCase()} cache`)}
+            />
+          ))}
+        </div>
+      </>
     );
   }
   return (

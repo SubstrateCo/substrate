@@ -2,7 +2,7 @@ import type { ConversationCallSummary } from "@substrate/contracts/meetings";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 
 import { isAccessFailure } from "@/api/access-failure";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
@@ -19,7 +19,7 @@ export function SidebarCalls({ children }: { children: ReactNode }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(callSummariesOptions(organizationId, useRealtimeLive(organizationId)));
   const data = isAccessFailure(query.error) ? undefined : query.data;
-  const calls = useMemo(() => new Map(data?.map((s) => [s.conversationId, s])), [data]);
+  const calls = new Map(data?.map((s) => [s.conversationId, s]));
   return <CallsContext value={calls}>{children}</CallsContext>;
 }
 

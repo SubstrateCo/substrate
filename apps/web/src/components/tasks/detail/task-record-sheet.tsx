@@ -1,5 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 
+import type { ReactNode } from "react";
+
 import { TaskDetailContent, TaskSheet } from "./task-detail";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -78,10 +80,11 @@ export function OpenedTaskState({
   description: string;
   onRetry: () => void;
 }) {
-  let content = <ErrorState title="Couldn’t load task" onRetry={onRetry} />;
+  let content: ReactNode;
   if (status === "loading") content = <LoadingState label="Loading task" />;
   else if (status === "unavailable")
     content = <ContentNotice icon={Unlink} title="Task unavailable" description={description} />;
+  else content = <ErrorState title="Couldn’t load task" onRetry={onRetry} />;
   return (
     <>
       <PageSheetHeader title="Task" />

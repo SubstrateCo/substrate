@@ -239,10 +239,11 @@ export class MeetingMediaController {
     this.timers.start("ice", delay, () => void this.refreshIce());
   }
   private async refreshIce() {
-    if (!this.transport?.getIceServers || this.isLeft()) return;
+    const getIceServers = this.transport?.getIceServers;
+    if (!getIceServers || this.isLeft()) return;
     this.iceRefresh ??= (async () => {
       try {
-        const servers = await this.transport!.getIceServers!();
+        const servers = await getIceServers();
         if (this.isLeft()) return;
         this.iceServers = servers;
         this.scheduleIceRefresh();

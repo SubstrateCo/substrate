@@ -3,7 +3,7 @@ import type { DesktopSettingsAPI } from "@substrate/contracts/desktop/settings-i
 import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import { useQuery } from "@tanstack/react-query";
 
-import { useMemo, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { appHotkeys } from "@/components/shortcuts/app-hotkeys";
 import { desktopSettingsBridge } from "@/lib/desktop/bridges";
@@ -26,7 +26,7 @@ function SavedShortcutsProvider({
 }) {
   const saved = useQuery(desktopShortcutsQueryOptions(bridge));
   const save = useShortcutsUpdate(bridge);
-  const custom = useMemo(() => saved.data && customFromSaved(saved.data), [saved.data]);
+  const custom = saved.data && customFromSaved(saved.data);
   return (
     <HotkeysProvider
       appHotkeys={appHotkeys}

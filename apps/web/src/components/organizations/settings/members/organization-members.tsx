@@ -4,7 +4,7 @@ import { primaryRole, roleLabel } from "@substrate/contracts/auth/roles";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useMemo, useRef } from "react";
+import { useRef } from "react";
 
 import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -88,15 +88,12 @@ export function OrganizationMembers({ organizationId }: { organizationId: string
     changeRole.reset();
     removeMember.reset();
   };
-  const roleControl = useMemo(
-    () => ({
-      disabled: changing,
-      onRoleChange: (member: MemberRow, role: OrganizationRole) =>
-        dialog.open({ kind: "role", member, role }),
-    }),
-    [changing, dialog],
-  );
-  const columns = useMemo(() => memberColumns(roleControl), [roleControl]);
+  const roleControl = {
+    disabled: changing,
+    onRoleChange: (member: MemberRow, role: OrganizationRole) =>
+      dialog.open({ kind: "role", member, role }),
+  };
+  const columns = memberColumns(roleControl);
   const renderAction = (member: MemberRow) =>
     member.canRemove && (
       <RowAction

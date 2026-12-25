@@ -58,21 +58,29 @@ function useWebhookSetup(assistant: ExternalAssistantConfiguration) {
     setError(null);
     setResult(null);
     try {
-      await webhook.save(parsed.data);
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "We couldn't save the webhook.");
+      try {
+        await webhook.save(parsed.data);
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : "We couldn't save the webhook.");
+        return null;
+      }
+      let tested: WebhookTestMessage;
+      try {
+        tested = webhookTestMessage(
+          await webhook.test.mutateAsync(assistant.id),
+          assistant.provider,
+        );
+      } catch {
+        tested = {
+          ok: false,
+          message: "The webhook is saved, but the test wake failed. Try again.",
+        };
+      }
+      setResult(tested);
+      return tested;
+    } finally {
       setSaving(false);
-      return null;
     }
-    let tested: WebhookTestMessage;
-    try {
-      tested = webhookTestMessage(await webhook.test.mutateAsync(assistant.id), assistant.provider);
-    } catch {
-      tested = { ok: false, message: "The webhook is saved, but the test wake failed. Try again." };
-    }
-    setResult(tested);
-    setSaving(false);
-    return tested;
   };
   const reset = () => {
     setError(null);

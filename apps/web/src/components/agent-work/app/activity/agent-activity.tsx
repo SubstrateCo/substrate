@@ -174,10 +174,7 @@ export function AgentActivity({
     isAccessFailure(activity.error) || isAccessFailure(selectedTurn.error)
       ? undefined
       : findSelection();
-  const conversationsById = useMemo(
-    () => new Map((conversations.data ?? []).map((conv) => [conv.id, conv])),
-    [conversations.data],
-  );
+  const conversationsById = new Map((conversations.data ?? []).map((conv) => [conv.id, conv]));
   const rows: (WorkListRow & { group: WorkGroup })[] = entries.map((entry) => {
     const session = sessions.get(
       entry.kind === "turn" ? entry.turn.sessionId : entry.queue.sessionId,
@@ -229,7 +226,7 @@ export function AgentActivity({
       />
     );
   } else if (selectedTurnId || selectedItemId) {
-    let body: ReactNode = <ContentNotice title="This work is no longer available" />;
+    let body: ReactNode;
     if (activity.isPending || (selectedTurnId && selectedTurn.isPending))
       body = <LoadingState label="Loading work details" variant="compact" />;
     else if (selectedTurn.error && !isAccessFailure(selectedTurn.error))
@@ -239,6 +236,7 @@ export function AgentActivity({
           onRetry={() => void selectedTurn.refetch()}
         />
       );
+    else body = <ContentNotice title="This work is no longer available" />;
     detail = (
       <>
         <PageSheetHeader title="Work details" />

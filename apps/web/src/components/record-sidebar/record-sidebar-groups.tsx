@@ -1,6 +1,8 @@
+import type { RecordSidebarType } from "@substrate/contracts/record-sidebar";
+
 import type { LinkProps } from "@tanstack/react-router";
 
-import type { KeyboardEvent, ReactElement, ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { RowDropEdge, SectionDropZone, SidebarDrag } from "./sidebar-drag";
 import { SidebarGroup } from "./sidebar-group";
@@ -18,6 +20,7 @@ import {
 } from "@/components/layout/actions/menu-kit";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { RowActions } from "@/components/layout/actions/row-actions";
+import { moveRovingFocus } from "@/components/layout/roving-focus";
 import { IntentLink } from "@/components/links/intent-link";
 import { useAfterClose } from "@/components/messaging/use-after-close";
 import { Button } from "@/components/ui/button";
@@ -86,9 +89,11 @@ export function RecordSidebarGroups({
   const preference = preferences.recordSidebarSections({ userId, organizationId, entityType });
   const collapsed = usePreference(preference);
   const { createButton, open, save, saveError } = dialog;
-  const groups = sections.filter((section) => section.id !== null);
-  const groupIds = groups.map((section) => section.id!);
-  const draggedGroup = (id: string) => groups.find((section) => groupDragId(section.id!) === id);
+  const groups = sections.filter(
+    (section): section is RecordSidebarGroup & { id: string } => section.id !== null,
+  );
+  const groupIds = groups.map((section) => section.id);
+  const draggedGroup = (id: string) => groups.find((section) => groupDragId(section.id) === id);
   const byId = new Map(items.map((item) => [item.id, item]));
   const query = search.trim().toLocaleLowerCase();
   const menu = (
@@ -192,11 +197,11 @@ export function RecordSidebarGroups({
           if (pending) return;
           const group = draggedGroup(id);
           if (group) {
-            const from = groupIds.indexOf(group.id!);
+            const from = groupIds.indexOf(group.id);
             const to =
               target.sectionId === null ? groupIds.length : groupIds.indexOf(target.sectionId);
             const before = to > from ? (groupIds[to + 1] ?? null) : target.sectionId;
-            const next = moveSidebarGroup(groupIds, group.id!, before);
+            const next = moveSidebarGroup(groupIds, group.id, before);
             if (next.some((value, index) => value !== groupIds[index])) reorder(next);
             return;
           }
@@ -211,7 +216,10 @@ export function RecordSidebarGroups({
           }
         }}
       >
-        <div className="space-y-5" onKeyDown={moveBetweenRows}>
+        <div
+          className="space-y-5"
+          onKeyDown={(event) => moveRovingFocus(event, "[data-record-sidebar-item]")}
+        >
           {error && (
             <ContentNotice
               variant="inline"
@@ -530,20 +538,3 @@ function GroupActions({
     </>
   );
 }
-
-function moveBetweenRows(event: KeyboardEvent<HTMLDivElement>) {
-  const direction = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-  const current = event.target;
-  if (
-    !direction ||
-    !(current instanceof HTMLElement) ||
-    !current.matches("[data-record-sidebar-item]")
-  )
-    return;
-  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-record-sidebar-item]")];
-  const index = rows.indexOf(current) + direction;
-  if (index < 0 || index >= rows.length) return;
-  event.preventDefault();
-  rows[index].focus();
-}
-import type { RecordSidebarType } from "@substrate/contracts/record-sidebar";

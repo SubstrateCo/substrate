@@ -40,6 +40,7 @@ import { SegmentedControl } from "@/components/forms/segmented-control";
 import { BoardCard, BoardColumn } from "@/components/layout/board";
 import { PageBody } from "@/components/layout/page-layout";
 import { DueDate } from "@/components/time/due-date";
+import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
@@ -52,7 +53,7 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import { Check, Columns3, ListTodo, Plus, Tag } from "lucide-react";
+import { Archive, Check, Columns3, ListTodo, Plus, Tag } from "lucide-react";
 
 const views = [
   { value: "list", label: "List", icon: ListTodo },
@@ -67,6 +68,7 @@ export function ConfiguredTaskList({
   selectedId,
   onSelect,
   onCreate,
+  onShowArchived,
 }: {
   display: TaskDisplayFields;
   detail: ProjectDetail;
@@ -250,6 +252,14 @@ export function ConfiguredTaskList({
       </ConfiguredGroup>
     ));
   };
+  const archivedOnly = !liveTasks.length && detail.archivedCount > 0;
+  let emptyDescription: string | undefined;
+  if (archivedOnly) {
+    emptyDescription =
+      detail.archivedCount === 1
+        ? "The only task in this project is archived."
+        : `All ${detail.archivedCount} tasks in this project are archived.`;
+  }
   return (
     <section aria-label="Project tasks" className="@container flex min-h-0 min-w-0 flex-1 flex-col">
       <PageBody
@@ -327,7 +337,19 @@ export function ConfiguredTaskList({
           </DragOverlay>
         </DndContext>
         {!tasks.length && !board && groupBy === "none" && (
-          <ContentNotice icon={ListTodo} title="No tasks yet" />
+          <ContentNotice
+            icon={archivedOnly ? Archive : ListTodo}
+            title={archivedOnly ? "No active tasks" : "No tasks yet"}
+            description={emptyDescription}
+            action={
+              archivedOnly &&
+              onShowArchived && (
+                <Button variant="outline" onClick={onShowArchived}>
+                  View archived tasks
+                </Button>
+              )
+            }
+          />
         )}
       </PageBody>
       {creating && (

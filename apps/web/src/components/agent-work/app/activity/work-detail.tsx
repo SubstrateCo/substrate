@@ -268,9 +268,18 @@ export function WorkDetail({
   const open = requests.filter(
     (request) => turn?.placeVisible && request.turnId === turn.id && isOpenRequest(request),
   );
-  const workStatus = turn
-    ? { tone: turnTone(turn, open[0]), label: turnLabel(turn, now, open[0]) }
-    : queueStatus(queue!);
+  const workStatus =
+    entry.kind === "turn"
+      ? { tone: turnTone(entry.turn, open[0]), label: turnLabel(entry.turn, now, open[0]) }
+      : queueStatus(entry.queue);
+  const startedAt =
+    entry.kind === "turn"
+      ? (entry.turn.startedAt ?? entry.turn.createdAt)
+      : entry.queue.items[0]?.createdAt;
+  const blockingTurnId = queue?.blockingTurnId;
+  let desktopInfo: string | undefined;
+  if (turn?.deviceName) desktopInfo = `Desktop: ${turn.deviceName}`;
+  else if (status?.device) desktopInfo = `Home desktop: ${status.device.name}`;
   const sources =
     turn?.sourceMessages ??
     queue?.items.flatMap((item) =>
@@ -333,9 +342,7 @@ export function WorkDetail({
               <WorkStatusTag status={workStatus} />
               <span className="text-xs text-muted-foreground">
                 {turn ? "Started " : "Queued "}
-                <Timestamp
-                  value={turn?.startedAt ?? turn?.createdAt ?? queue!.items[0]!.createdAt}
-                />
+                {startedAt && <Timestamp value={startedAt} />}
               </span>
               {queue && queue.items.length > 1 && (
                 <span className="text-xs text-muted-foreground">
@@ -412,13 +419,13 @@ export function WorkDetail({
                   </Button>
                 </div>
               )}
-              {queue.blockingTurnId && (
+              {blockingTurnId && (
                 <div className="grid w-fit shrink-0">
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => onSelectTurn(queue.blockingTurnId!)}
+                    onClick={() => onSelectTurn(blockingTurnId)}
                   >
                     Open earlier work
                     <ArrowRight aria-hidden="true" />
@@ -450,13 +457,7 @@ export function WorkDetail({
           {reasons.length > 0 && (
             <RecordSection title={queue ? "Why this work is queued" : "Why this work started"}>
               <p className="text-sm">{reasons.join(" · ")}</p>
-              {(turn?.deviceName || status?.device) && (
-                <p className="text-sm text-muted-foreground">
-                  {turn?.deviceName
-                    ? `Desktop: ${turn.deviceName}`
-                    : `Home desktop: ${status!.device!.name}`}
-                </p>
-              )}
+              {desktopInfo && <p className="text-sm text-muted-foreground">{desktopInfo}</p>}
             </RecordSection>
           )}
           <RecordSection title="From" count={links.length > 1 ? links.length : undefined}>

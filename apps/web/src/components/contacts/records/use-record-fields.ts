@@ -9,6 +9,7 @@ export function useRecordFields(
   const { organizationId, userId } = useWorkspaceScope();
   const state = useFieldAvailability({ organizationId, userId, objectKey });
   const read = (id: string) => state.status === "ready" && state.supports(id, "read");
-  const write = (id: string) => state.status === "ready" && read(id) && state.supports(id, "write");
+  const write = (id: string) =>
+    state.status === "ready" && state.supports(id, "read") && state.supports(id, "write");
   return { read, write, loading: state.status === "loading" };
 }

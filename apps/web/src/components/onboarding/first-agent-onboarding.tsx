@@ -144,11 +144,9 @@ export function FirstAgentOnboarding({
   const [path, setPath] = useState<FirstAgentPath>();
   const [choice, setChoice] = useState<FirstAgentPath>();
   const back = () => setPath(undefined);
-  let step: ReactNode = (
-    <ChooseStep value={choice} onValueChange={setChoice} onContinue={setPath} />
-  );
+  let step: ReactNode;
   if (path === "agent") step = <AgentStep onCreated={onCreated} onBack={back} />;
-  if (path === "assistant")
+  else if (path === "assistant")
     step = (
       <ConnectAssistantFlow
         layout={AssistantLayout}
@@ -157,5 +155,6 @@ export function FirstAgentOnboarding({
         onBack={back}
       />
     );
+  else step = <ChooseStep value={choice} onValueChange={setChoice} onContinue={setPath} />;
   return <PageBody width="reading">{step}</PageBody>;
 }

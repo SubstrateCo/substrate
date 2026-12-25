@@ -40,6 +40,12 @@ import { Heading } from "@/components/ui/heading";
 import { Input } from "@/components/ui/input";
 import { ArrowRight, CircleHelp, GitBranch, Plus, TriangleAlert } from "lucide-react";
 
+type InspectorSelection =
+  | { kind: "settings" }
+  | { kind: "adding" }
+  | { kind: "status"; statusId: string }
+  | { kind: "edge"; edgeId: string };
+
 export function WorkflowEditor({
   value,
   workflow,
@@ -51,13 +57,14 @@ export function WorkflowEditor({
 }) {
   const id = useId();
   const canvas = useRef<WorkflowCanvasHandle>(null);
-  const [selectedStatus, setSelectedStatus] = useState<string>();
-  const [selectedEdge, setSelectedEdge] = useState<string>();
-  const [adding, setAdding] = useState(false);
+  const [selection, setSelection] = useState<InspectorSelection>({ kind: "settings" });
   const [help, setHelp] = useState(false);
   const [detailsVisible, setDetailsVisible] = useState(true);
   const [confirmUnrestricted, setConfirmUnrestricted] = useState(false);
   const [keyboardAction, setKeyboardAction] = useState<"retire" | "remove">();
+  const selectedStatus = selection.kind === "status" ? selection.statusId : undefined;
+  const selectedEdge = selection.kind === "edge" ? selection.edgeId : undefined;
+  const adding = selection.kind === "adding";
   const state = workflow.states.find((item) => item.id === selectedStatus);
   const transition = workflow.transitions?.find(
     (edge) => edgeId(edge.from, edge.to) === selectedEdge,
@@ -77,22 +84,14 @@ export function WorkflowEditor({
       },
     });
   };
-  const clear = () => {
-    setSelectedStatus(undefined);
-    setSelectedEdge(undefined);
-    setAdding(false);
-  };
+  const clear = () => setSelection({ kind: "settings" });
   const selectStatus = (statusId: string) => {
     setDetailsVisible(true);
-    setSelectedStatus(statusId);
-    setSelectedEdge(undefined);
-    setAdding(false);
+    setSelection({ kind: "status", statusId });
   };
   const selectEdge = (transitionId: string) => {
     setDetailsVisible(true);
-    setSelectedEdge(transitionId);
-    setSelectedStatus(undefined);
-    setAdding(false);
+    setSelection({ kind: "edge", edgeId: transitionId });
   };
   return (
     <div
@@ -161,9 +160,8 @@ export function WorkflowEditor({
             size="sm"
             disabled={!value.canEdit}
             onClick={() => {
-              clear();
               setDetailsVisible(true);
-              setAdding(true);
+              setSelection({ kind: "adding" });
             }}
           >
             <Plus />

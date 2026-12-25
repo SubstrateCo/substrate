@@ -2,8 +2,6 @@ import { AgentAvatar, BODY_EYES, decodeAvatarCode } from "@substrate/agent-avata
 import type { AmbientLevel, Mood } from "@substrate/agent-avatars/config";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
-import { useMemo } from "react";
-
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cva } from "class-variance-authority";
 import { cn } from "cn";
@@ -45,7 +43,7 @@ export function AgentAvatarView({
   label?: string;
   className?: string;
 }) {
-  const look = useMemo(() => (avatar ? decodeAvatarCode(avatar) : null), [avatar]);
+  const look = avatar ? decodeAvatarCode(avatar) : null;
   if (!look) {
     return (
       <span className={cn("relative inline-flex shrink-0", className)}>

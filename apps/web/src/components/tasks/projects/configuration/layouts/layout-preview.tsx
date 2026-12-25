@@ -128,14 +128,11 @@ export function TaskLayoutSampleBlock({
       ) : null;
     const generated = sampleFieldValue(field.type, mode, configuration.fields.indexOf(field));
     const value = mode === "populated" ? (definition?.defaultValue ?? generated) : generated;
-    let content: ReactNode = <NotSet />;
-    if (value !== undefined)
-      content =
-        field.type === "boolean" ? (
-          <Checkbox checked={value === true} disabled aria-label={field.name} />
-        ) : (
-          String(value)
-        );
+    let content: ReactNode;
+    if (value === undefined) content = <NotSet />;
+    else if (field.type === "boolean")
+      content = <Checkbox checked={value === true} disabled aria-label={field.name} />;
+    else content = String(value);
     return (
       <PropertyList>
         {field.type === "text" ? (

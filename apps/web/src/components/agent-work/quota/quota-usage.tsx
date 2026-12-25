@@ -2,7 +2,7 @@ import type { AgentQuotaView, QuotaFailure, QuotaPool } from "@substrate/contrac
 
 import { useQuery } from "@tanstack/react-query";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -53,14 +53,7 @@ function QuotaUsageView({
   const stoppedMeter = quota?.pools
     .find((pool) => pool.poolId === failure?.poolId)
     ?.meters.find((meter) => meter.meterId === failure?.meterId);
-  let content = (
-    <ContentNotice
-      variant="compact"
-      icon={Gauge}
-      title="No usage data reported"
-      description="This harness or account does not currently report its allowances. A limit notice can still appear when a request stops."
-    />
-  );
+  let content: ReactNode;
   if (loading) content = <ContentNotice variant="compact" icon={Gauge} title="Checking usage…" />;
   else if (failed)
     content = (
@@ -134,6 +127,15 @@ function QuotaUsageView({
           provider estimates, not confirmation that usage is available.
         </p>
       </>
+    );
+  else
+    content = (
+      <ContentNotice
+        variant="compact"
+        icon={Gauge}
+        title="No usage data reported"
+        description="This harness or account does not currently report its allowances. A limit notice can still appear when a request stops."
+      />
     );
   return (
     <div className="flex flex-col gap-6">

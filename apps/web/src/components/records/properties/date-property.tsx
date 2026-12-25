@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { RecordDatePicker } from "./date-picker";
 import { NotSet } from "@/components/layout/record-section";
 import { DueDate } from "@/components/time/due-date";
@@ -19,9 +21,11 @@ export function DateProperty({
   const date = value ? formatDueDate(value) : undefined;
   let text = date?.label ?? "Not set";
   if (highlightOverdue && date?.state === "overdue") text += ", overdue";
-  let dateValue = <NotSet />;
+  let dateValue: ReactNode;
   if (value && date) {
     dateValue = highlightOverdue ? <DueDate value={value} /> : <span>{date.label}</span>;
+  } else {
+    dateValue = <NotSet />;
   }
   const content = (
     <span className="flex items-center gap-2">

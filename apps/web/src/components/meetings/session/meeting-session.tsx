@@ -3,7 +3,7 @@ import { conversationName } from "@substrate/contracts/messaging/conversations";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -293,34 +293,8 @@ export function MeetingSession({
   const [visibleScreenParticipantIds, setVisibleScreenParticipantIds] = useState<string[]>();
 
   const title = conversationName(conversation);
-  const callParticipants = useMemo(() => call?.participants ?? [], [call?.participants]);
-  const activeScreenIds = useMemo(
-    () => callParticipants.filter((p) => p.sources.screen).map((p) => p.id),
-    [callParticipants],
-  );
-  const receiverDemand = useMemo(
-    () =>
-      meetingReceiverDemand(
-        callParticipants.map((p) => p.id),
-        participantId,
-        Object.keys(cameraQualities),
-        stageVisible && windowVisible,
-        {
-          visibleScreenParticipantIds,
-          cameraQualities,
-          activeScreenParticipantIds: activeScreenIds,
-        },
-      ),
-    [
-      activeScreenIds,
-      callParticipants,
-      cameraQualities,
-      participantId,
-      stageVisible,
-      visibleScreenParticipantIds,
-      windowVisible,
-    ],
-  );
+  const callParticipants = call?.participants ?? [];
+  const activeScreenIds = callParticipants.filter((p) => p.sources.screen).map((p) => p.id);
   useEffect(() => {
     controller.setParticipantCount(callParticipants.length || 1);
     controller.setScreenSharing(activeScreenIds.length > 0);
@@ -328,10 +302,36 @@ export function MeetingSession({
   useEffect(() => {
     if (!joined || !participantId || endReason) return;
     if (!snapshot.data || presence !== "present") return;
+    const currentParticipants = call?.participants ?? [];
+    const receiverDemand = meetingReceiverDemand(
+      currentParticipants.map((p) => p.id),
+      participantId,
+      Object.keys(cameraQualities),
+      stageVisible && windowVisible,
+      {
+        visibleScreenParticipantIds,
+        cameraQualities,
+        activeScreenParticipantIds: currentParticipants
+          .filter((p) => p.sources.screen)
+          .map((p) => p.id),
+      },
+    );
     const { demand, publications } = mediaFromSnapshot(snapshot.data, participantId);
     void controller.updateDemand(demand);
     void controller.setSubscriptions(receiverDemand, publications);
-  }, [controller, endReason, joined, participantId, presence, receiverDemand, snapshot.data]);
+  }, [
+    call?.participants,
+    cameraQualities,
+    controller,
+    endReason,
+    joined,
+    participantId,
+    presence,
+    snapshot.data,
+    stageVisible,
+    visibleScreenParticipantIds,
+    windowVisible,
+  ]);
 
   let connection: MeetingActiveConnectionState = "connected";
   if (
@@ -400,13 +400,9 @@ export function MeetingSession({
       },
     ];
   });
-  const audio = useMemo(
-    () =>
-      media.remote
-        .filter((e) => e.publication.source === "microphone" && e.publication.enabled !== false)
-        .map((e) => e.track),
-    [media.remote],
-  );
+  const audio = media.remote
+    .filter((e) => e.publication.source === "microphone" && e.publication.enabled !== false)
+    .map((e) => e.track);
   const controls: MeetingControlsProps = {
     microphoneEnabled: media.local.microphone.intended,
     cameraEnabled: media.local.camera.intended,

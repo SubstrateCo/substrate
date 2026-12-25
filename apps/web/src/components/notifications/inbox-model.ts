@@ -15,6 +15,7 @@ import { recordTypes } from "@substrate/contracts/records";
 import type { KeyboardEvent } from "react";
 
 import type { FilterValue } from "@/components/filters";
+import { moveRovingFocus } from "@/components/layout/roving-focus";
 import type { TaskDisplayFields } from "@/components/tasks/task-fields";
 import type { ActorIdentity } from "@/lib/actors/identity";
 import type { AttentionEntry } from "@/lib/agent-work/attention/inbox";
@@ -100,7 +101,7 @@ export function notificationPresentation(
 ): Notification {
   let link: RecordLink | null = null;
   if (item.conversationId) {
-    link = messageLink(organizationId, item.conversationId, item.messageId!, undefined, "auto");
+    link = messageLink(organizationId, item.conversationId, item.messageId, undefined, "auto");
   } else if (item.entityType && item.entityId) {
     link = recordLink(organizationId, {
       entityType: item.entityType,
@@ -212,14 +213,5 @@ export function dueGroups<T>(items: readonly T[], due: (item: T) => string | nul
 }
 
 export function navigateInboxRows(event: KeyboardEvent<HTMLElement>) {
-  const step = { ArrowDown: 1, ArrowUp: -1, j: 1, k: -1 }[event.key];
-  if (!step || !(event.target instanceof HTMLElement) || !event.target.matches("[data-inbox-row]"))
-    return;
-  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-inbox-row]")];
-  const nextIndex = rows.indexOf(event.target) + step;
-  const next = nextIndex >= 0 ? rows.at(nextIndex) : undefined;
-  if (!next) return;
-  event.preventDefault();
-  next.focus();
-  next.scrollIntoView({ block: "nearest" });
+  moveRovingFocus(event, "[data-inbox-row]", { vimKeys: true, scrollIntoView: true });
 }

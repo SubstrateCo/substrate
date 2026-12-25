@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Button } from "@/components/ui/button";
@@ -89,9 +89,10 @@ export function AudioPlayer({
       if (audio.current === element) setWaiting(false);
     }
   }
-  let playIcon = <Play aria-hidden="true" />;
-  if (playing) playIcon = <Pause aria-hidden="true" />;
+  let playIcon: ReactNode;
   if (waiting) playIcon = <Spinner />;
+  else if (playing) playIcon = <Pause aria-hidden="true" />;
+  else playIcon = <Play aria-hidden="true" />;
   return (
     <div
       role="group"

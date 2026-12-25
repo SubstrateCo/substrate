@@ -7,6 +7,8 @@ import {
 
 import { useQuery } from "@tanstack/react-query";
 
+import type { ReactNode } from "react";
+
 import { mcpErrorMessage, useFormFields, usesOAuth } from "./connection-labels";
 import { TextField } from "./form-fields";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -159,9 +161,7 @@ export function McpTestDialog(props: {
       ? { confirmLabel: "Sign in", onConfirm: props.onSignIn }
       : { confirmLabel: "Edit connection", onConfirm: props.onEdit };
   }
-  let body = (
-    <FormMessage error={mcpErrorMessage(test.error, "We couldn't run the test. Try again.")} />
-  );
+  let body: ReactNode;
   if (pending) {
     body = (
       <div role="status" className="flex items-center gap-3 text-muted-foreground">
@@ -171,6 +171,10 @@ export function McpTestDialog(props: {
     );
   } else if (result && !test.error) {
     body = <TestResult result={result} />;
+  } else {
+    body = (
+      <FormMessage error={mcpErrorMessage(test.error, "We couldn't run the test. Try again.")} />
+    );
   }
   return (
     <ConfirmDialog

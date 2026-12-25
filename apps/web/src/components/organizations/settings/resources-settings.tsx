@@ -11,7 +11,7 @@ import { recordTypes } from "@substrate/contracts/records";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { RowData } from "@tanstack/react-table";
 
-import { useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import type { AppColumnDef } from "@/components/data-table/table";
@@ -29,7 +29,6 @@ import { ConversationActionsMenu } from "@/components/messaging/conversations/ac
 import { DeleteConversationDialog } from "@/components/messaging/conversations/actions/delete-conversation-dialog";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-/* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { actorIdentity } from "@/lib/actors/identity";
@@ -274,6 +273,7 @@ function ManagedResources({ organizationId }: { organizationId: string }) {
   const fallback = useRef<HTMLDivElement>(null);
   const dialog = useStateDialog<{ entityId: string; action: ResourceAction }>(fallback);
   const target = resourceState(list).data?.find((row) => row.entityId === dialog.value?.entityId);
+  const pendingAction = dialog.value;
   return (
     <ManagedList
       query={list}
@@ -325,19 +325,19 @@ function ManagedResources({ organizationId }: { organizationId: string }) {
         </span>
       )}
     >
-      {target && dialog.value && (
+      {target && pendingAction && (
         <ConfirmDialog
-          title={`${resourceActionLabels[dialog.value.action]} ${target.name}?`}
-          description={resourceActionDescription(dialog.value.action, target.type)}
-          confirmLabel={resourceActionLabels[dialog.value.action]}
-          destructive={dialog.value.action === "delete"}
+          title={`${resourceActionLabels[pendingAction.action]} ${target.name}?`}
+          description={resourceActionDescription(pendingAction.action, target.type)}
+          confirmLabel={resourceActionLabels[pendingAction.action]}
+          destructive={pendingAction.action === "delete"}
           pending={manage.isPending}
           error={manage.error}
           onClose={dialog.close}
           onRestoreFocus={dialog.restoreFocus}
           onConfirm={() =>
             manage.mutate(
-              { resource: target, action: dialog.value!.action },
+              { resource: target, action: pendingAction.action },
               {
                 onSuccess: () => {
                   toast.success("Resource updated");
@@ -367,7 +367,7 @@ const deleteConversationLabel = (kind: ConversationKind) =>
 
 function ManagedConversations({ organizationId }: { organizationId: string }) {
   const list = useQuery(managedConversationsQueryOptions(organizationId));
-  const columns = useMemo(() => conversationColumns(organizationId), [organizationId]);
+  const columns = conversationColumns(organizationId);
   const fallback = useRef<HTMLDivElement>(null);
   const dialog = useStateDialog<string>(fallback);
   const { remove } = useConversationManagement(organizationId);
@@ -458,6 +458,7 @@ function MemberSummary({
     <Popover open={open} onOpenChange={setOpen}>
       <span className="grid w-fit max-w-full min-w-0 grid-cols-1">
         <PopoverTrigger asChild>
+          {/* oxlint-disable-next-line deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */}
           <Pressable focusShape="control" aria-label={`View ${label}`}>
             <span className="flex items-center gap-2 rounded-md text-sm text-muted-foreground">
               <Users className="size-4 shrink-0" aria-hidden />

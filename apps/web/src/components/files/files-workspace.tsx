@@ -86,12 +86,11 @@ export function FilesWorkspace({
   useEffect(() => {
     if (searchOpen) searchToolbar.current?.querySelector("input")?.focus();
   }, [searchOpen]);
-  const navigate = useNavigate();
+  const navigate = useNavigate({ from: "/files/" });
   const pages = useCursorPages<string>(`${folderId ?? "root"}:${view}`);
-  const navigateFiles = useNavigate({ from: "/files/" });
   const filter = (next: { search?: string; fileKind?: ListLibrary["kind"] }) => {
     pages.reset();
-    void navigateFiles({
+    void navigate({
       to: "/files",
       search: (previous) => ({ ...previous, ...next }),
       replace: true,

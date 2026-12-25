@@ -216,7 +216,7 @@ function updateDescription({ install, state }: DesktopUpdateStatus) {
     case "error":
       return "Couldn’t finish the update. Try again, or close and reopen Substrate.";
     case "idle":
-      return;
+      break;
   }
 }
 

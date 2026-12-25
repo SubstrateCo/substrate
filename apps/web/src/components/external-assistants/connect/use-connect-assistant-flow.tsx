@@ -27,8 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { assistantSetup, openSetupSummary } from "@/lib/external-assistants/connection-steps";
-import { providerLabel } from "@/lib/external-assistants/providers";
-import { appLabel } from "@/lib/external-assistants/providers";
+import { appLabel, providerLabel } from "@/lib/external-assistants/providers";
 import { externalProviderChoices } from "@/lib/external-assistants/status";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useCreateExternalAgent } from "@/queries/agents/mutations";
@@ -348,24 +347,37 @@ export function useConnectAssistantFlow({
   let description: string = current.description;
   if (finished) description = "Your assistant is set up.";
   if (confirmingLeave) description = "Finish setup later?";
-  let secondary: ReactNode = (
-    <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>
-      Cancel
-    </Button>
-  );
-  if (created)
+  let secondary: ReactNode;
+  if (confirmingLeave) {
     secondary = (
-      <Button type="button" variant="outline" disabled={pending} onClick={leave}>
-        Finish later
+      <Button type="button" variant="outline" onClick={() => setConfirmingLeave(false)}>
+        Keep setting up
       </Button>
     );
-  if (finished)
+  } else if (finished) {
     secondary = (
       <Button type="button" variant="outline" disabled={pending} onClick={openConversation}>
         Open the conversation
       </Button>
     );
-  let primary: ReactNode = (
+  } else if (created) {
+    secondary = (
+      <Button type="button" variant="outline" disabled={pending} onClick={leave}>
+        Finish later
+      </Button>
+    );
+  } else {
+    secondary = (
+      <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>
+        Cancel
+      </Button>
+    );
+  }
+  const primary: ReactNode = confirmingLeave ? (
+    <Button type="button" onClick={leave}>
+      Finish later
+    </Button>
+  ) : (
     <PendingButton
       type="submit"
       form={formId}
@@ -380,18 +392,6 @@ export function useConnectAssistantFlow({
       {primaryLabel}
     </PendingButton>
   );
-  if (confirmingLeave) {
-    secondary = (
-      <Button type="button" variant="outline" onClick={() => setConfirmingLeave(false)}>
-        Keep setting up
-      </Button>
-    );
-    primary = (
-      <Button type="button" onClick={leave}>
-        Finish later
-      </Button>
-    );
-  }
   return {
     formProps: {
       id: formId,

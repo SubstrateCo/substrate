@@ -211,7 +211,7 @@ function activityChart(
     ],
     scales: {
       x: {
-        scale: scaleBand<string>().domain(dates).padding(0.35),
+        scale: scaleBand().domain(dates).padding(0.35),
         axis: cartesianAxis((value) => formatShortDate(parseDateOnly(value)!)),
       },
       y: cartesianYScale((value) => (Number.isInteger(value) ? String(value) : "")),
@@ -242,10 +242,9 @@ function InteractionChart({
   const [tooltipOffset, setTooltipOffset] = useState(12);
   const selectedIndex = dates.indexOf(selectedDay);
   const selectedDate = parseDateOnly(selectedDay)!;
-  const dateKey = dates.join(",");
   const definition = useMemo(
-    () => activityChart(counts, dateKey.split(","), selectedDay, tooltipOffset),
-    [counts, dateKey, selectedDay, tooltipOffset],
+    () => activityChart(counts, dates, selectedDay, tooltipOffset),
+    [counts, dates, selectedDay, tooltipOffset],
   );
   return (
     <div className="min-w-0 shrink-0">

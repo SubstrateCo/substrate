@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { AssignedWork } from "./inbox-assigned";
 import { FocusDetail, InboxFocus } from "./inbox-focus";
@@ -175,7 +175,7 @@ export function NotificationList() {
   const focusError = (needsYou.isError && !needsYou.data) || (focus.isError && !focus.data);
   const count =
     attention.data?.organizations.find((row) => row.organizationId === organizationId)?.count ?? 0;
-  let list = <AssignedWork today={today} />;
+  let list: ReactNode;
   if (section === "updates") {
     list = (
       <InboxUpdates
@@ -219,6 +219,8 @@ export function NotificationList() {
         }}
       />
     );
+  } else {
+    list = <AssignedWork today={today} />;
   }
   return (
     <WorkConsoleLayout

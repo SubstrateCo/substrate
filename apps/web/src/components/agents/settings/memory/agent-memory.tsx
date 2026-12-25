@@ -101,6 +101,7 @@ export function AgentMemory(props: {
     dialog.value?.kind === "edit"
       ? entries.find((entry) => entry.id === dialog.value?.entry.id)
       : undefined;
+  const deleting = dialog.value?.kind === "delete" ? dialog.value.entry : undefined;
   const device = props.homeDevice?.name;
   const loaded = available && !!memory.data;
   const error = homed.error ?? (available ? memory.error : null);
@@ -201,7 +202,7 @@ export function AgentMemory(props: {
           }
         />
       )}
-      {available && dialog.value?.kind === "delete" && (
+      {available && deleting && (
         <ConfirmDialog
           title="Delete memory?"
           description="The agent will no longer remember this entry. You can't undo this."
@@ -211,9 +212,7 @@ export function AgentMemory(props: {
           error={actions.remove.error}
           errorDescription="We couldn't delete this memory. Try again."
           onRestoreFocus={dialog.restoreFocus}
-          onConfirm={() =>
-            actions.remove.mutate(dialog.value!.entry.id, { onSuccess: dialog.close })
-          }
+          onConfirm={() => actions.remove.mutate(deleting.id, { onSuccess: dialog.close })}
           onClose={() => {
             dialog.close();
             actions.remove.reset();

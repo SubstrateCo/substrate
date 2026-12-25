@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { diagramSourceError, type DiagramLanguage } from "./diagram-source";
 import { renderDiagram } from "./render-diagram";
@@ -51,11 +51,7 @@ function DiagramPreview({ source, language }: { source: string; language: Diagra
       query?.queryKey[1] === language && query.queryKey[3] === resolvedTheme ? previous : undefined,
   });
 
-  let content = (
-    <p className="text-muted-foreground" role="status">
-      Loading diagram…
-    </p>
-  );
+  let content: ReactNode;
   if (error || diagram.isError)
     content = (
       <p className="text-muted-foreground">
@@ -85,6 +81,12 @@ function DiagramPreview({ source, language }: { source: string; language: Diagra
           />
         </div>
       </div>
+    );
+  else
+    content = (
+      <p className="text-muted-foreground" role="status">
+        Loading diagram…
+      </p>
     );
 
   return (

@@ -68,18 +68,18 @@ export function reconnectTransition(
   from: string,
   to: string,
 ): Lifecycle {
-  const previous = workflow.transitions?.find((edge) => edgeId(edge.from, edge.to) === previousId);
+  const { transitions } = workflow;
+  if (!transitions) return workflow;
+  const previous = transitions.find((edge) => edgeId(edge.from, edge.to) === previousId);
   if (!previous || (previous.from === from && previous.to === to)) return workflow;
   const remaining = {
     ...workflow,
-    transitions: workflow.transitions!.filter((edge) => edge !== previous),
+    transitions: transitions.filter((edge) => edge !== previous),
   };
   if (!canConnect(remaining, from, to)) return workflow;
   return {
     ...workflow,
-    transitions: workflow.transitions!.map((edge) =>
-      edge === previous ? { ...edge, from, to } : edge,
-    ),
+    transitions: transitions.map((edge) => (edge === previous ? { ...edge, from, to } : edge)),
   };
 }
 

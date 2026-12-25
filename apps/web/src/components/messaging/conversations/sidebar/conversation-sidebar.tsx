@@ -30,6 +30,7 @@ import {
   PageSidebarContent,
   PageSidebarHeader,
 } from "@/components/layout/page-layout";
+import { moveRovingFocus } from "@/components/layout/roving-focus";
 import { rowTitleVariants } from "@/components/layout/row-state";
 import { IntentLink } from "@/components/links/intent-link";
 import { SidebarCallPreview, SidebarCalls } from "@/components/meetings/conversation/sidebar-calls";
@@ -118,15 +119,7 @@ function rowLinks({ selectedId, ...links }: ConversationRows, conversation: Conv
 }
 
 function moveBetweenConversations(event: KeyboardEvent<HTMLDivElement>) {
-  const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-  const current = event.target;
-  if (!move || !(current instanceof HTMLElement) || !current.matches("[data-conversation-item]"))
-    return;
-  const items = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-conversation-item]")];
-  const index = items.indexOf(current) + move;
-  if (index < 0 || index >= items.length) return;
-  event.preventDefault();
-  items[index].focus();
+  moveRovingFocus(event, "[data-conversation-item]");
 }
 
 export function ConversationSidebar({
@@ -579,6 +572,7 @@ function ConversationItemContent({ conversation, viewerId, mobile }: Conversatio
         conversation={conversation}
         viewerId={viewerId}
         actorId={actorId}
+        agent={agent}
         mobile={mobile}
       />
       <span className="min-w-0 flex-1">
@@ -621,13 +615,10 @@ function ConversationSidebarIcon({
   conversation,
   viewerId,
   actorId,
+  agent,
   mobile,
-}: ConversationItemProps & { actorId?: string }) {
+}: ConversationItemProps & { actorId?: string; agent?: Conversation["members"][number] }) {
   const presence = useActorPresence(actorId ? [actorId] : []);
-  const agent =
-    conversation.kind === "agent_dm"
-      ? conversation.members.find((m) => m.type === "agent")
-      : undefined;
   if (agent) return <AgentSidebarAvatar agent={agent} mobile={mobile} />;
   if (conversation.kind === "dm")
     return (
@@ -643,13 +634,7 @@ function ConversationSidebarIcon({
     conversation.kind === "channel" && conversation.partner
       ? conversation.organizations.find((o) => !o.own)
       : undefined;
-  let fallback: ReactNode = (
-    <ConversationKindIcon
-      kind={conversation.kind}
-      private={conversation.private}
-      className="size-4 shrink-0"
-    />
-  );
+  let fallback: ReactNode;
   if (conversation.kind === "channel" && conversation.partner && !conversation.private)
     fallback = (
       <ActionTooltip label="Channel shared with another organization">
@@ -665,6 +650,14 @@ function ConversationSidebarIcon({
           <ConversationKindIcon kind="channel" private className="size-4" />
         </span>
       </ActionTooltip>
+    );
+  else
+    fallback = (
+      <ConversationKindIcon
+        kind={conversation.kind}
+        private={conversation.private}
+        className="size-4 shrink-0"
+      />
     );
   return (
     <span

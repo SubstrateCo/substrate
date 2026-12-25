@@ -48,7 +48,7 @@ export function WorkspaceTools({
   const { request } = useWorkspaceSearch();
   const [panel, setPanel] = useState({ locationKey, open: false });
   const open = panel.locationKey === locationKey && panel.open;
-  if (panel.locationKey !== locationKey) setPanel({ locationKey, open: false });
+  if (panel.open && panel.locationKey !== locationKey) setPanel({ locationKey, open: false });
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<SearchKind>("all");
   const [lastSearch, setLastSearch] = useState("");

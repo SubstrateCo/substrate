@@ -59,6 +59,7 @@ export function AttachmentList({
         if (media) action = "Play";
         else if (markdown) action = "Preview";
         const { label, icon: Icon } = attachmentKind(attachment);
+        const subtype = attachment.contentType.split("/")[1];
         const linkProps = {
           href: href(attachment),
           download: media || markdown ? undefined : attachment.filename,
@@ -85,7 +86,7 @@ export function AttachmentList({
               </div>
               <ItemDescription>
                 {label}
-                {media && ` · ${attachment.contentType.split("/")[1]!.toUpperCase()}`}
+                {media && subtype && ` · ${subtype.toUpperCase()}`}
                 {" · "}
                 {formatFileSize(attachment.size)}
               </ItemDescription>
@@ -97,7 +98,7 @@ export function AttachmentList({
             )}
           </>
         );
-        let link = <a {...linkProps}>{body}</a>;
+        let link: ReactNode;
         if (media)
           link = (
             <MediaPreviewLink
@@ -119,6 +120,7 @@ export function AttachmentList({
               {body}
             </MarkdownPreviewLink>
           );
+        else link = <a {...linkProps}>{body}</a>;
         return (
           <Item
             key={attachment.id}

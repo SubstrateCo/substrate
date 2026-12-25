@@ -3,7 +3,7 @@ import { conversationName } from "@substrate/contracts/messaging/conversations";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { ExecutionLimit } from "../conversation/execution-limit";
 import { describeSchedule } from "../routines/schedule";
@@ -120,8 +120,8 @@ export function WorkspaceAttentionDock({
   const query = useQuery(needsYouOptions(userId, organizationId, live));
   const catalog = useQuery(agentCatalogQueryOptions(userId));
   const state = resourceState(query);
-  const entries = useMemo(() => dockEntries(state.data), [state.data]);
-  const groups = useMemo(() => dockDeckGroups(entries), [entries]);
+  const entries = dockEntries(state.data);
+  const groups = dockDeckGroups(entries);
   const [open, setOpen] = useState(false);
   const [deck, setDeck] = useState(emptyDockDeck);
   const [turn, setTurn] = useState<DeckTurn | null>(null);

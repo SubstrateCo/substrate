@@ -144,7 +144,7 @@ export function ConversationActions({
       { onSuccess: () => toast.success(`You left ${name}`) },
     );
 
-  let leaveDialog: ReactNode = <ConfirmDialog {...leaveProps} onConfirm={() => confirmLeave()} />;
+  let leaveDialog: ReactNode;
   if (owner && candidates.length > 0)
     leaveDialog = (
       <OwnerDialog
@@ -162,6 +162,7 @@ export function ConversationActions({
         {...dismissal}
       />
     );
+  else leaveDialog = <ConfirmDialog {...leaveProps} onConfirm={() => confirmLeave()} />;
 
   return (
     <>
