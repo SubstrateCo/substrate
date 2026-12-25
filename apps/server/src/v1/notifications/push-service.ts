@@ -1,11 +1,12 @@
 import type { PushSubscriptionInput } from "@substrate/contracts/notifications/push";
 
 import { environment } from "../../environment";
-import type { CommittedPublisher } from "../../shared/committed";
+import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import type { UserScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 
 export function createPushService(deps: { publish: CommittedPublisher; publicKey?: string }) {
+  const mutate = committedMutation(deps.publish);
   return {
     visible(scope: UserScope, ids: string[]) {
       return serviceResult(() => scope.owner.push.visible(ids, environment.webURL));
@@ -15,12 +16,10 @@ export function createPushService(deps: { publish: CommittedPublisher; publicKey
       return serviceResult(async () => ({ publicKey: deps.publicKey ?? null }));
     },
     subscribe(scope: UserScope, input: PushSubscriptionInput) {
-      return serviceResult(async () =>
-        deps.publish(await scope.owner.push.save(scope.session.session.id, input)),
-      );
+      return mutate(() => scope.owner.push.save(scope.session.session.id, input));
     },
     unsubscribe(scope: UserScope, endpoint: string) {
-      return serviceResult(async () => deps.publish(await scope.owner.push.remove(endpoint)));
+      return mutate(() => scope.owner.push.remove(endpoint));
     },
   };
 }

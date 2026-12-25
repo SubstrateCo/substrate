@@ -4,34 +4,29 @@ import type {
   connectionInviteInput,
 } from "@substrate/contracts/connections";
 
-import type { CommittedPublisher } from "../../shared/committed";
+import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import type { z } from "zod";
 
 export function createConnectionService({ publish }: { publish: CommittedPublisher }) {
+  const mutate = committedMutation(publish);
   return {
     list(this: void, scope: WorkspaceScope) {
       return serviceResult(() => scope.repositories.connections.list());
     },
     invite(this: void, scope: WorkspaceScope, input: z.output<typeof connectionInviteInput>) {
-      return serviceResult(async () =>
-        publish(await scope.repositories.connections.invite(input.email)),
-      );
+      return mutate(() => scope.repositories.connections.invite(input.email));
     },
     revoke(this: void, scope: WorkspaceScope, input: z.output<typeof connectionActionInput>) {
-      return serviceResult(async () =>
-        publish(await scope.repositories.connections.revoke(input.invitationId)),
-      );
+      return mutate(() => scope.repositories.connections.revoke(input.invitationId));
     },
     disconnect(
       this: void,
       scope: WorkspaceScope,
       input: z.output<typeof connectionDisconnectInput>,
     ) {
-      return serviceResult(async () =>
-        publish(await scope.repositories.connections.disconnect(input.connectionId)),
-      );
+      return mutate(() => scope.repositories.connections.disconnect(input.connectionId));
     },
   };
 }

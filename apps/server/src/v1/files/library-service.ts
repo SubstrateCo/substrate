@@ -9,7 +9,7 @@ import {
 import { videoContentType } from "@substrate/contracts/files/media";
 import type { PermissionLevel } from "@substrate/database";
 
-import type { CommittedPublisher } from "../../shared/committed";
+import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import type { ObjectStorage } from "../../storage/types";
@@ -25,6 +25,7 @@ export function createLibraryService(deps: {
   images: ImageCodec;
 }) {
   const reader = storageFileReader(deps.storage, deps.images);
+  const mutate = committedMutation(deps.publish);
   return {
     list: (scope: WorkspaceScope, input: ListLibrary) =>
       serviceResult(() => scope.repositories.library.list(input)),
@@ -52,28 +53,18 @@ export function createLibraryService(deps: {
         return { shared: true };
       }),
     attach: (scope: WorkspaceScope, recordId: string, fileRecordId: string) =>
-      serviceResult(async () =>
-        deps.publish(
-          await scope.repositories.transaction(async (repos) => {
-            const file = await repos.library.content(fileRecordId);
-            return repos.files.addResolvedFile(recordId, file.id, true);
-          }),
-        ),
+      mutate(() =>
+        scope.repositories.transaction(async (repos) => {
+          const file = await repos.library.content(fileRecordId);
+          return repos.files.addResolvedFile(recordId, file.id, true);
+        }),
       ),
     createFolder: (scope: WorkspaceScope, input: z.output<typeof createFolder>) =>
-      serviceResult(async () =>
-        deps.publish(
-          await scope.repositories.transaction((repos) => repos.library.createFolder(input)),
-        ),
-      ),
+      mutate(() => scope.repositories.transaction((repos) => repos.library.createFolder(input))),
     save: (scope: WorkspaceScope, input: z.output<typeof saveFile>) =>
-      serviceResult(async () =>
-        deps.publish(await scope.repositories.transaction((repos) => repos.library.save(input))),
-      ),
+      mutate(() => scope.repositories.transaction((repos) => repos.library.save(input))),
     update: (scope: WorkspaceScope, input: z.output<typeof updateFileRecord>) =>
-      serviceResult(async () =>
-        deps.publish(await scope.repositories.transaction((repos) => repos.library.update(input))),
-      ),
+      mutate(() => scope.repositories.transaction((repos) => repos.library.update(input))),
     delete: (scope: WorkspaceScope, recordId: string) =>
       serviceResult(async () => {
         await deps.publish(
