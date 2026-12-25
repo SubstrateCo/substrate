@@ -8,14 +8,14 @@ export function scopedExtensionSchema<T extends ExtensionSchema>(
   schema: T,
   projectEntityId?: string,
 ): T {
+  const projectOwner =
+    schema.objectKey === "task" && projectEntityId !== undefined
+      ? `project-task:${projectEntityId}`
+      : undefined;
   return {
     ...schema,
     fields: activeExtensionSchema(schema).fields.filter(
-      ({ owner }) =>
-        !owner.startsWith("project-task:") ||
-        (schema.objectKey === "task" &&
-          projectEntityId !== undefined &&
-          owner === `project-task:${projectEntityId}`),
+      ({ owner }) => !owner.startsWith("project-task:") || owner === projectOwner,
     ),
   };
 }

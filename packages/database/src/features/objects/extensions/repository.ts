@@ -314,7 +314,6 @@ export function patchObjectExtensions(
       changedFields,
     );
     await links?.save();
-    if (!changedFields.length) await links?.recheck();
     if (changedFields.length) {
       await tx.touch(input.entityId, []);
       const source = await checkSource();
@@ -333,6 +332,8 @@ export function patchObjectExtensions(
         },
         access,
       );
+    } else {
+      await links?.recheck();
     }
     // The relations endpoint returns its own visibility-filtered projection.
     if (options.allowReferences && !options.scalarOnly) {

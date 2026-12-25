@@ -26,7 +26,12 @@ import {
   saveExtensionValues,
   storedExtensionValues,
 } from "../extensions/values";
-import { loadActiveVariantCatalog, readVariantCatalog, type VariantScope } from "./catalog";
+import {
+  catalogWhere,
+  loadActiveVariantCatalog,
+  readVariantCatalog,
+  type VariantScope,
+} from "./catalog";
 import { objectVariantCatalogs, objectVariantRecords } from "./schema";
 import { and, eq, sql } from "drizzle-orm";
 
@@ -70,13 +75,6 @@ export interface PreparedVariant {
   selectionChange?: VariantChange;
   save(): Promise<void>;
 }
-
-const catalogScope = (ctx: RepositoryContext, scope: VariantScope) =>
-  and(
-    eq(objectVariantCatalogs.organizationId, ctx.scope.organizationId),
-    eq(objectVariantCatalogs.objectKey, scope.objectKey),
-    eq(objectVariantCatalogs.scopeId, scope.scopeId),
-  );
 
 const recordScope = (ctx: RepositoryContext, scope: VariantScope, entityId: string) =>
   and(
@@ -190,29 +188,30 @@ export async function prepareVariant(
     references = referencePatch(schema!, extensionWrite, true);
   }
   const definition = schema ? extensionDefinition(ctx.scope.organizationId, schema) : undefined;
-  const supplied: { values: RowValues; changedFields: string[] } =
+  const supplied =
     definition && extensionWrite
       ? extensionPatch(definition, before, extensionWrite.set ?? {}, extensionWrite.clear ?? [])
-      : { values: before, changedFields: [] };
+      : undefined;
   const planned = configured
     ? planVariant({
         ...configured,
         current,
         write,
-        values: input.values ?? supplied.values,
-        changedFieldIds: [...(input.changedFieldIds ?? []), ...supplied.changedFields],
+        values: input.values ?? supplied?.values ?? before,
+        changedFieldIds: [...(input.changedFieldIds ?? []), ...(supplied?.changedFields ?? [])],
         creating: input.creating,
         allowUnrestrictedInitialState: input.allowUnrestrictedInitialState,
       })
     : { defaults: {}, selection: undefined, category: undefined };
-  const final = definition
-    ? extensionPatch(
-        definition,
-        before,
-        { ...planned.defaults, ...extensionWrite?.set },
-        extensionWrite?.clear ?? [],
-      )
-    : undefined;
+  let final = supplied;
+  if (definition && (!supplied || Object.keys(planned.defaults).length)) {
+    final = extensionPatch(
+      definition,
+      before,
+      { ...planned.defaults, ...extensionWrite?.set },
+      extensionWrite?.clear ?? [],
+    );
+  }
   const extensionChanges = final?.changedFields.length
     ? {
         before: Object.fromEntries(final.changedFields.map((id) => [id, before[id] ?? null])),
@@ -269,7 +268,7 @@ export async function prepareVariant(
           .update(objectVariantCatalogs)
           .set({ writeRevision: sql`${objectVariantCatalogs.writeRevision} + 1` })
           .where(
-            and(catalogScope(ctx, scope), eq(objectVariantCatalogs.revision, configured.revision)),
+            and(catalogWhere(ctx, scope), eq(objectVariantCatalogs.revision, configured.revision)),
           )
           .returning({ revision: objectVariantCatalogs.revision });
         if (!claimed) throw new ConflictError("The variant catalog changed. Read it again.");

@@ -59,7 +59,7 @@ export function extensionSource(schema: ExtensionSchema, ids?: readonly string[]
     version: table.version,
     values: ids
       ? sql<RowValues>`jsonb_strip_nulls(jsonb_build_object(${sql.join(
-          fields.flatMap(({ id }) => [sql`${id}::text`, sql`${table.values}->${id}`]),
+          fields.map(({ id }) => sql`${id}::text, ${table.values}->${id}`),
           sql`, `,
         )}))`
       : table.values,

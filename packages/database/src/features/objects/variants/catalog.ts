@@ -42,7 +42,7 @@ function validateScope(scope: VariantScope) {
     throw new ValidationError("Invalid variant scope.");
 }
 
-const catalogWhere = (ctx: RepositoryContext, scope: VariantScope) =>
+export const catalogWhere = (ctx: RepositoryContext, scope: VariantScope) =>
   and(
     eq(objectVariantCatalogs.organizationId, ctx.scope.organizationId),
     eq(objectVariantCatalogs.objectKey, scope.objectKey),
@@ -127,8 +127,8 @@ export async function loadActiveVariantCatalog(ctx: RepositoryContext, scope: Va
 function validateRefresh(
   before: VariantCatalog,
   after: VariantCatalog,
-  additions: ReadonlySet<string> = new Set(),
-  unassigned: ReadonlySet<string> = new Set(),
+  additions: ReadonlySet<string>,
+  unassigned: ReadonlySet<string>,
   preserveTransitions = true,
 ) {
   const scoped = new Set(
@@ -176,18 +176,16 @@ function validateRefresh(
         proposedRequired.some((id) => !required.has(id))
       )
         throw new ValidationError("Changing existing state requirements requires a migration.");
-      if (!preserveTransitions) continue;
+      if (!preserveTransitions || state.terminal) continue;
       for (const target of lifecycle.states) {
+        if (state.id === target.id) continue;
         const previousTransition = lifecycle.transitions?.find(
           (item) => item.from === state.id && item.to === target.id,
         );
+        if (lifecycle.transitions !== undefined && !previousTransition) continue;
         const nextTransition = next.transitions?.find(
           (item) => item.from === state.id && item.to === target.id,
         );
-        const wasAllowed =
-          !state.terminal &&
-          (lifecycle.transitions === undefined || previousTransition !== undefined);
-        if (!wasAllowed || state.id === target.id) continue;
         if (next.transitions !== undefined && !nextTransition)
           throw new ValidationError("Restricting existing transitions requires a migration.");
         const requiredBefore = new Set(previousTransition?.requiredFieldIds ?? []);
@@ -244,20 +242,19 @@ export async function validateVariantCatalogPublication(
     preserveTransitions?: boolean;
   } = {},
 ) {
-  const tx = ctx;
   const projectEditor = options.projectEditor ?? false;
   if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0)
     throw new ValidationError("Invalid catalog revision.");
   const parsed = variantCatalog.safeParse(catalog);
   if (!parsed.success) throw new ValidationError("Invalid variant catalog.");
-  const [previous] = await tx.db
+  const [previous] = await ctx.db
     .select()
     .from(objectVariantCatalogs)
-    .where(catalogWhere(tx, scope));
+    .where(catalogWhere(ctx, scope));
   if ((previous?.revision ?? 0) !== expectedRevision)
     throw new ConflictError("The variant catalog changed. Reload it and try again.");
   // Never merge native fields: lifecycle categories bind to native commands, not field writes.
-  const schema = options.schema ?? (await readExtensionSchema(tx, scope.objectKey));
+  const schema = options.schema ?? (await readExtensionSchema(ctx, scope.objectKey));
   const hidden = await hiddenFieldIds(ctx, scopedExtensionSchema(schema, scope.scopeId));
   const definition = extensionDefinition(
     ctx.scope.organizationId,
@@ -266,8 +263,8 @@ export async function validateVariantCatalogPublication(
   validateVariantCatalog(parsed.data, definition, taskStatusValues);
   const standard = standardTaskConfiguration(scope.scopeId).catalog;
   // Archived tasks also keep virtual memberships; only deleted tasks can be ignored.
-  const tasks = workspaceTasks(tx.scope.organizationId);
-  const [virtual] = await tx.db
+  const tasks = workspaceTasks(ctx.scope.organizationId);
+  const [virtual] = await ctx.db
     .select({ entityId: tasks.entityId })
     .from(tasks)
     .innerJoin(
@@ -276,11 +273,11 @@ export async function validateVariantCatalogPublication(
     )
     .where(
       and(
-        eq(tasks.organizationId, tx.scope.organizationId),
+        eq(tasks.organizationId, ctx.scope.organizationId),
         eq(tasks.projectEntityId, scope.scopeId),
         isNull(entities.deletedAt),
         notExists(
-          tx.db
+          ctx.db
             .select({ entityId: objectVariantRecords.entityId })
             .from(objectVariantRecords)
             .where(
@@ -310,12 +307,12 @@ export async function validateVariantCatalogPublication(
           parsed.data.variants.find((next) => next.id === variant.id)?.lifecycleId,
       );
       if (rebound.length) {
-        const assigned = await tx.db
+        const assigned = await ctx.db
           .select({ variantId: objectVariantRecords.variantId })
           .from(objectVariantRecords)
           .where(
             and(
-              eq(objectVariantRecords.organizationId, tx.scope.organizationId),
+              eq(objectVariantRecords.organizationId, ctx.scope.organizationId),
               eq(objectVariantRecords.objectKey, scope.objectKey),
               eq(objectVariantRecords.scopeId, scope.scopeId),
             ),
