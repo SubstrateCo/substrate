@@ -1,3 +1,4 @@
+import { testDatabase } from "../../testing/database/connection";
 import {
   compileObjectPredicate,
   compileObjectQuery,
@@ -190,6 +191,29 @@ describe("shared projections and changes", () => {
 });
 
 describe("shared query compilation", () => {
+  test("range filters preserve direction and include the boundary only for inclusive operators", async () => {
+    const binding = scalarFieldBinding({
+      key: "amount",
+      partition: "domain",
+      type: "number",
+      codec: fieldCodec((value) => z.number().parse(value)),
+      select: sql<number>`amount`,
+      read: (record) => record.amount,
+    });
+    for (const [operator, expected] of [
+      ["gt", [3]],
+      ["gte", [2, 3]],
+      ["lt", [1]],
+      ["lte", [1, 2]],
+    ] as const) {
+      const rows = await testDatabase.execute<{ amount: number }>(sql`
+        SELECT amount FROM generate_series(1, 3) AS amount
+        WHERE ${binding.predicate!(operator, 2)} ORDER BY amount
+      `);
+      expect(rows.map((row) => row.amount)).toEqual([...expected]);
+    }
+  });
+
   test("hidden filters and sorts do not expand the public projection; values remain parameters", () => {
     const query = compileObjectQuery(company, {
       fieldIds: ["name"],
