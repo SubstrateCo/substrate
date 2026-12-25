@@ -13,7 +13,7 @@ import {
 } from "../../core/contacts/record";
 import { workspaceContacts } from "../../core/contacts/workspace";
 import { archiveFilter, requireUnarchived, setArchived } from "../../core/entities/archive";
-import { normalizeObjectPatch, prepareObjectPatch, readObjectValues } from "../../core/objects";
+import { prepareObjectPatch, readObjectValues } from "../../core/objects";
 import { fieldActive, requireActiveFields } from "../../core/objects/availability";
 import { objectChanges } from "../../core/objects/events";
 import { pageSize, type RepositoryContext } from "../../core/repository-context";
@@ -77,8 +77,7 @@ export function companiesRepository(context: RepositoryContext) {
     async createCompany(input: CompanyInput & { requestId?: string }): Promise<CompanyRow> {
       // Capture explicit clears before parsing fills in defaults for omitted fields.
       const supplied = { website: input.website, domain: input.domain, summary: input.summary };
-      const parsed = parseInput(companyFields, input);
-      const value = { ...parsed, ...normalizeObjectPatch(definition, parsed) };
+      const value = parseInput(companyFields, input);
       if (input.requestId !== undefined) parseInput(z.uuid(), input.requestId);
       return context.transaction(async (ctx) => {
         const fingerprint = requestFingerprint(value);

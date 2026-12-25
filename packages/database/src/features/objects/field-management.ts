@@ -11,8 +11,16 @@ import { ValidationError } from "../../errors";
 import { readExtensionSchema } from "./extensions/catalog";
 import { lookupTargets, visibleLookupSchema } from "./extensions/lookup-definitions";
 import { nativeObjectDefinition } from "./native";
-import { nativeFieldRetirementPolicy } from "./native-field-policy";
 import { authorizeVariantScope } from "./variants/catalog";
+
+/** These native bindings stay installed while their values are unavailable. */
+const retirableFields: Record<FieldAvailabilityInput["objectKey"], readonly string[]> = {
+  task: ["description", "priority", "dueDate"],
+  project: ["description"],
+  contact: ["notes"],
+  company: ["summary", "website", "domain"],
+  contact_interaction: [],
+};
 
 /** Use the same authorized catalog for display and resolving untrusted mutation targets. */
 export async function loadFieldManagement(
@@ -39,7 +47,7 @@ export async function loadFieldManagement(
       if (
         field.protected ||
         fieldDeletionPolicy(native, id).requiredForIdentity ||
-        nativeFieldRetirementPolicy(objectKey, id) !== "supported"
+        !retirableFields[objectKey].includes(id)
       )
         continue;
       fields.push({ id, label: field.label, kind: "native", retired: retired.has(id) });

@@ -104,8 +104,7 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
   return {
     ...contactDetailsRepository(context, checked),
     async create(input: ContactInput) {
-      const parsed = parseInput(contactProfileInput, input);
-      const value = { ...parsed, ...normalizeObjectPatch(definition, parsed) };
+      const value = parseInput(contactProfileInput, input);
       // The caller's transaction, when there is one, so the create needs no savepoint.
       return context.transaction(async (ctx) => {
         const { displayName, ...profile } = value;

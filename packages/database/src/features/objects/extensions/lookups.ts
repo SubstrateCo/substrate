@@ -66,8 +66,7 @@ export async function resolveLookupValues(
   const source = alias(entities, "lookup_source");
   const sourceContainer = alias(entities, "lookup_source_container");
   const container = alias(entities, "lookup_target_container");
-  for (const target of new Set(bindings.map((binding) => binding.target))) {
-    const selected = bindings.filter((item) => item.target === target);
+  for (const [target, selected] of Map.groupBy(bindings, (binding) => binding.target)) {
     const byId = new Map(selected.map(({ lookup }) => [lookup.id, lookup]));
     const table = workspaceObjectTable(organizationId, target);
     // An unreadable field contributes no key. A readable SQL NULL contributes one null value.

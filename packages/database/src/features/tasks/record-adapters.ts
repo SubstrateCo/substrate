@@ -72,14 +72,10 @@ export const taskRecordAdapters = {
     },
     messages: {
       referencedIds: projectTaskIds,
-      conversationIds: (record) => {
-        const tasks = workspaceTasks(record.organizationId);
-        return sql`SELECT ${messagingConversations.id}
-        FROM ${messagingConversations} JOIN ${tasks}
-          ON ${tasks.entityId} = ${messagingConversations.subjectEntityId}
+      conversationIds: (record) => sql`SELECT ${messagingConversations.id}
+        FROM ${messagingConversations}
         WHERE ${messagingConversations.organizationId} = ${record.organizationId}
-          AND ${liveProjectTasks(tasks, record, record.entityId)}`;
-      },
+          AND ${messagingConversations.subjectEntityId} IN (${projectTaskIds(record)})`,
     },
   },
 } as const satisfies Partial<RecordAdapters>;
