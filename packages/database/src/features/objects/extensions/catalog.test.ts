@@ -4,6 +4,7 @@ import { fieldColumnName, workspaceSchemaName } from "../../../core/objects/stor
 import { RepositoryContext } from "../../../core/repository-context";
 import { measureDatabaseWork } from "../../../measurement";
 import { setupDatabase } from "../../../testing/database/database";
+import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { grantRepository } from "../../../testing/workspace-runtime";
 import { verifyWorkspaceRuntime } from "../../workspace-schema/runtime-readiness";
@@ -58,6 +59,37 @@ test("restricted catalog creates and refreshes typed columns for all workspace r
     }),
   );
   expect(result).toBe(rollback);
+});
+
+test("renaming a field advances both catalog revisions in one guarded update", async () => {
+  const field = columnDefinition.parse({ id: crypto.randomUUID(), name: "Cost", type: "number" });
+  const input = { objectKey: "company", owner: "workspace" } as const;
+  const initial = await provisionExtensionFields(ctx(), {
+    ...input,
+    fields: [field],
+    expectedSchemaVersion: 0,
+  });
+  const recorded = recordQueries();
+  const updated = await provisionExtensionFields(new RepositoryContext(recorded.db, ctx().scope), {
+    ...input,
+    expectedSchemaVersion: initial.revision,
+    fields: [{ ...field, name: "Price" }],
+  });
+  expect(updated.revision).toBe(initial.revision + 1);
+  expect(updated.writeRevision).toBe(initial.writeRevision + 1);
+  expect(updated.fields[0]?.definition.name).toBe("Price");
+  expect(
+    recorded.queries.filter((query) => /^update "object_extension_schemas"/i.test(query)),
+  ).toHaveLength(1);
+  const stale = await rejection(
+    provisionExtensionFields(ctx(), {
+      ...input,
+      expectedSchemaVersion: initial.revision,
+      fields: [field],
+    }),
+  );
+  expect(stale.message).toContain("The extension schema changed");
+  expect(await readExtensionSchema(ctx(), "company")).toEqual(updated);
 });
 
 test("batched catalog keeps field order, organization and empty revisions in one statement", async () => {

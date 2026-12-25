@@ -138,13 +138,24 @@ export async function claimExtensionSchema(
 ) {
   if (schema.revision !== expectedSchemaVersion || schema.revision === 0)
     throw new ConflictError("The extension schema changed. Reload it and try again.");
+  await updateClaimedSchema(ctx, schema);
+}
+
+async function updateClaimedSchema(
+  ctx: RepositoryContext,
+  schema: ExtensionSchema,
+  advanceRevision = false,
+) {
   const [claimed] = await ctx.db
     .update(objectExtensionSchemas)
-    .set({ writeRevision: sql`${objectExtensionSchemas.writeRevision} + 1` })
+    .set({
+      writeRevision: sql`${objectExtensionSchemas.writeRevision} + 1`,
+      revision: advanceRevision ? sql`${objectExtensionSchemas.revision} + 1` : undefined,
+    })
     .where(
       and(
         schemaScope(ctx, schema.objectKey),
-        eq(objectExtensionSchemas.revision, expectedSchemaVersion),
+        eq(objectExtensionSchemas.revision, schema.revision),
         eq(objectExtensionSchemas.writeRevision, schema.writeRevision),
       ),
     )
@@ -173,15 +184,17 @@ export async function claimWatchedFields(
     throw new ConflictError("A watched field is retired. Reload the object definition.");
 }
 
+type ProvisionExtensionFieldsInput = {
+  objectKey: ExtensionObjectKey;
+  owner: string;
+  expectedSchemaVersion: number;
+  fields: ExtensionColumn[];
+};
+
 /** Trusted internal entry point. No HTTP or agent-tool contract exposes schema provisioning. */
 export function provisionExtensionFields(
   ctx: RepositoryContext,
-  input: {
-    objectKey: ExtensionObjectKey;
-    owner: string;
-    expectedSchemaVersion: number;
-    fields: ExtensionColumn[];
-  },
+  input: ProvisionExtensionFieldsInput,
 ) {
   return provisionFields(ctx, input);
 }
@@ -212,12 +225,7 @@ export async function provisionAgentProjectTaskFields(
 
 function provisionFields(
   ctx: RepositoryContext,
-  input: {
-    objectKey: ExtensionObjectKey;
-    owner: string;
-    expectedSchemaVersion: number;
-    fields: ExtensionColumn[];
-  },
+  input: ProvisionExtensionFieldsInput,
   agent = false,
 ) {
   return ctx.transaction(async (tx) => {
@@ -241,11 +249,7 @@ function provisionFields(
       if (fields.some((field) => schema.retiredFieldIds.includes(field.id)))
         throw new ConflictError("Restore retired fields before editing them.");
       validateExtensionRefresh(activeExtensionSchema(schema).fields, input.owner, fields);
-      await claimExtensionSchema(tx, schema, input.expectedSchemaVersion);
-      await tx.db
-        .update(objectExtensionSchemas)
-        .set({ revision: sql`${objectExtensionSchemas.revision} + 1` })
-        .where(schemaScope(tx, input.objectKey));
+      await updateClaimedSchema(tx, schema, true);
     }
     const savedIds = new Set(schema.fields.map((field) => field.definition.id));
     const addsColumns =
