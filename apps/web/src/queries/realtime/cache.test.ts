@@ -6,10 +6,12 @@ import { QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query
 import type { SearchInput } from "../context/search";
 import { queryKeys } from "../keys";
 import { queryTargetFilter } from "../targets";
-import { realtimeQueryTargets } from "./cache";
-import { changePolicy, profileTargets } from "./domain-policy";
+import { changePolicy, profileTargets, type Change } from "./domain-policy";
 import { coveredReady, testRealtimeCache } from "./test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
+
+const realtimeQueryTargets = (event: Change, userId: string) =>
+  changePolicy(event).targets(event, userId);
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());

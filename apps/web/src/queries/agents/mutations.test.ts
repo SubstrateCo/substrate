@@ -57,13 +57,14 @@ test("avatar refresh keeps unrelated active queries quiet", async () => {
   ];
   const reads = [...affected, ...quiet].map(() => 0);
   const stops = [...affected, ...quiet].map((queryKey, i) => {
+    const data = i === 0 ? catalog() : [];
     const read = async () => {
       reads[i]++;
-      return [];
+      return data;
     };
     return new QueryObserver(client, {
       queryKey,
-      initialData: [],
+      initialData: data,
       staleTime: Infinity,
       queryFn: () => read(),
     }).subscribe(() => {});
@@ -72,7 +73,10 @@ test("avatar refresh keeps unrelated active queries quiet", async () => {
     await client.invalidateQueries();
     expect(reads.reduce((sum, count) => sum + count, 0)).toBe(16);
     reads.fill(0);
-    await agentAvatarMutationOptions(client, "owner").onSettled();
+    await new MutationObserver(client, {
+      ...agentAvatarMutationOptions(client, "owner"),
+      mutationFn: async () => agent("a1", "100000"),
+    }).mutate({ id: "a1", avatar: "100000" });
     expect(reads).toEqual([...affected.map(() => 1), ...quiet.map(() => 0)]);
   } finally {
     stops.forEach((stop) => stop());

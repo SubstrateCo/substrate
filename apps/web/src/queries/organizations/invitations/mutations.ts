@@ -6,7 +6,7 @@ import { useSettlingMutation } from "../../invalidation";
 import { queryKeys } from "../../keys";
 import { invalidateTargets } from "../../targets";
 import { authClient } from "@/api/auth/client";
-import { authError } from "@/api/auth/error";
+import { unwrapVoid } from "@/api/auth/result";
 
 export function invalidateInvitations(client: QueryClient, organizationId: string) {
   return invalidateTargets(client, [{ queryKey: queryKeys.invitations(organizationId) }]);
@@ -16,7 +16,7 @@ export function useInvitationMutations(organizationId: string) {
   const invalidate = (client: QueryClient) => invalidateInvitations(client, organizationId);
   return {
     invite: useSettlingMutation(
-      async ({
+      ({
         email,
         role,
         resend = false,
@@ -24,22 +24,20 @@ export function useInvitationMutations(organizationId: string) {
         email: string;
         role: OrganizationRole;
         resend?: boolean;
-      }) => {
-        const result = await authClient.organization.inviteMember({
-          organizationId,
-          email,
-          role,
-          resend,
-        });
-        if (result.error) throw authError(result.error);
-      },
+      }) =>
+        unwrapVoid(
+          authClient.organization.inviteMember({
+            organizationId,
+            email,
+            role,
+            resend,
+          }),
+        ),
       invalidate,
     ),
     cancel: useSettlingMutation(
-      async (invitationId: string) => {
-        const result = await authClient.organization.cancelInvitation({ invitationId });
-        if (result.error) throw authError(result.error);
-      },
+      (invitationId: string) =>
+        unwrapVoid(authClient.organization.cancelInvitation({ invitationId })),
       invalidate,
       { errorMessage: "We couldn’t cancel this invitation. Please try again." },
     ),

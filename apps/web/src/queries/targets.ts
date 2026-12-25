@@ -139,10 +139,18 @@ const messageSearchKinds = new Set<SearchInput["kind"]>([
   "conversation",
 ]);
 
+export function searchMatchesKind(
+  queryKey: QueryKey,
+  prefixLength: number,
+  matches: (kind: SearchInput["kind"]) => boolean,
+) {
+  // SAFETY: both search key families end with their search input.
+  const input = queryKey[prefixLength] as Pick<SearchInput, "kind" | "kinds"> | undefined;
+  return (input?.kinds ?? [input?.kind ?? "all"]).some(matches);
+}
+
 function searchesMessages(query: Query, prefixLength: number) {
-  // SAFETY: searchesMessages targets only match search keys, which end with their input.
-  const input = query.queryKey[prefixLength] as Pick<SearchInput, "kind" | "kinds"> | undefined;
-  return (input?.kinds ?? [input?.kind ?? "all"]).some((kind) => messageSearchKinds.has(kind));
+  return searchMatchesKind(query.queryKey, prefixLength, (kind) => messageSearchKinds.has(kind));
 }
 
 function showsReactionMessage(query: Query, messageId: string) {
@@ -319,7 +327,7 @@ function workTargets(
       withId: "relation-values",
       linksTo: taskIds ?? [projectId],
     },
-    { queryKey: [...queryKeys.contactRecords(organizationId), "follow-ups"] },
+    { queryKey: queryKeys.contactFollowUps(organizationId) },
     { queryKey: queryKeys.conversations(organizationId), discussesWork: { projectId, taskIds } },
     ...searchTargets(organizationId),
   ];
@@ -347,7 +355,7 @@ function workTargets(
       { queryKey: queryKeys.projectTask(organizationId, projectId, taskId) },
       ...(!statusOnly
         ? [
-            { queryKey: [...queryKeys.related(organizationId, taskId), "relation-values"] },
+            { queryKey: queryKeys.relationValues(organizationId, taskId) },
             { queryKey: queryKeys.taskLocation(organizationId, taskId) },
             { queryKey: queryKeys.task(organizationId, taskId) },
             { queryKey: queryKeys.recordAttachments(organizationId, taskId) },
@@ -537,7 +545,7 @@ export function domainTargets(
       if (detail.projectId)
         return workTargets(organizationId, detail.projectId, detail.taskIds, detail.taskAspects);
       return [
-        { queryKey: [...queryKeys.contactRecords(organizationId), "follow-ups"] },
+        { queryKey: queryKeys.contactFollowUps(organizationId) },
         { queryKey: queryKeys.tasks(organizationId) },
         { queryKey: queryKeys.recordAttachments(organizationId) },
         { queryKey: queryKeys.activity(organizationId) },

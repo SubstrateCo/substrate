@@ -27,7 +27,7 @@ export function recordListKey(
       return [...queryKeys.contacts(organizationId), "companies"];
     case "file":
     case "file_folder":
-      return [...queryKeys.fileLibrary(organizationId), "list"];
+      return queryKeys.fileLibraryList(organizationId);
     case "calendar":
     case "calendar_event":
       return queryKeys.calendarEvents(organizationId);
@@ -62,7 +62,7 @@ function recordDetailKey(
       return queryKeys.calendarEvent(organizationId, entityId);
     case "file":
     case "file_folder":
-      return [...queryKeys.fileLibrary(organizationId), "record", entityId];
+      return queryKeys.fileLibraryRecord(organizationId, entityId);
     case "calendar":
       return queryKeys.calendarSettings(organizationId);
     case "actor":

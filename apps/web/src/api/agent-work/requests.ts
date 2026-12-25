@@ -1,36 +1,24 @@
 import type {
   AgentNeedsYou,
-  AgentStatusView,
   ownerScopeInput,
   respondRequestInput,
   ProposalDecision,
 } from "@substrate/contracts/agent-work";
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
-import { api } from "../client";
+import { api, get } from "../client";
+import { readWorkResult } from "./work";
 import type { z } from "zod";
 
 const routes = api["agent-work"];
-
-/**
- * Reads a route whose result holds proposals. Comparing Hono's parsed JSON with the recursive
- * JSON of a stored tool input is too deep for the type checker, so the caller names the result.
- */
-const readProposals = <T>(response: Promise<unknown>) =>
-  // SAFETY: each caller names the contract type its route returns.
-  readResult<T>(response as Promise<never>);
 
 export const getNeedsYou = ({
   data,
   signal,
 }: ApiInput<z.input<typeof ownerScopeInput>>): Promise<AgentNeedsYou> =>
-  readProposals<AgentNeedsYou>(routes["needs-you"].$get({ query: data }, { init: { signal } }));
+  readWorkResult<AgentNeedsYou>(routes["needs-you"].$get({ query: data }, { init: { signal } }));
 
-export const listAgentStatus = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof ownerScopeInput>>): Promise<AgentStatusView[]> =>
-  readResult(routes.status.$get({ query: data }, { init: { signal } }));
+export const listAgentStatus = get(routes.status.$get);
 
 type RequestAction<T> = ApiInput<T & { requestId: string }>;
 

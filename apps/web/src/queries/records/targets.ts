@@ -24,7 +24,7 @@ export function recordTargets(organizationId: string, record: RecordDetail): Que
     targets.push({ queryKey: [...queryKeys.calendar(organizationId), "interaction-sources"] });
   if (record.entityType === "company" && record.aspects.includes("related"))
     targets.push({
-      queryKey: queryKeys.contactRecord(organizationId, "follow-ups", record.entityId),
+      queryKey: queryKeys.contactFollowUps(organizationId, record.entityId),
     });
   if (
     record.entityType === "company" &&
@@ -37,7 +37,7 @@ export function recordTargets(organizationId: string, record: RecordDetail): Que
     targets.push({ queryKey: queryKeys.task(organizationId, record.entityId) });
   if (record.entityType === "file" && record.aspects.includes("detail"))
     targets.push({
-      queryKey: [...queryKeys.fileLibrary(organizationId), "preview", record.entityId],
+      queryKey: queryKeys.fileLibraryPreview(organizationId, record.entityId),
     });
   if (record.aspects.includes("count"))
     targets.push({ queryKey: recordListKey(organizationId, record.entityType, record.location) });
@@ -48,7 +48,7 @@ export function recordTargets(organizationId: string, record: RecordDetail): Que
     targets.push(
       list,
       // The source owns the version and field visibility. Other records may show its values.
-      { queryKey: [...queryKeys.related(organizationId, record.entityId), "relation-values"] },
+      { queryKey: queryKeys.relationValues(organizationId, record.entityId) },
       {
         queryKey: queryKeys.related(organizationId),
         withId: "relation-values",

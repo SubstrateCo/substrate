@@ -77,10 +77,6 @@ function health(state: RealtimeSyncState): RealtimeHealth | undefined {
   return state === "disposed" ? undefined : syncHealth[state];
 }
 
-export function realtimeQueryTargets(event: Change, userId: string): RealtimeQueryTarget[] {
-  return changePolicy(event).targets(event, userId);
-}
-
 /** The project and tasks a task change names: a work hint with tasks, or a task record hint. */
 function changedWork(event: Change) {
   const { organizationId } = event;
@@ -166,6 +162,26 @@ function refreshedBySender(client: QueryClient, event: Change, userId: string): 
 /** How long after it started an own edit, deletion or settlement still waits for its echo. */
 const echoWindowMs = 30_000;
 
+function claimRecentEcho(
+  client: QueryClient,
+  echoed: WeakSet<Mutation>,
+  filter: { mutationKey: QueryKey; exact?: boolean },
+  matches: (mutation: Mutation) => boolean = () => true,
+): Mutation | undefined {
+  const mutation = client
+    .getMutationCache()
+    .findAll(filter)
+    .find(
+      (candidate) =>
+        !echoed.has(candidate) &&
+        Date.now() - candidate.state.submittedAt < echoWindowMs &&
+        (candidate.state.status === "pending" || candidate.state.status === "success") &&
+        matches(candidate),
+    );
+  if (mutation) echoed.add(mutation);
+  return mutation;
+}
+
 /**
  * Whether a change is the echo of this client's own edit, deletion or settlement, which refreshed
  * what the change touches once it succeeded. Each such mutation takes at most one echo: the first
@@ -178,18 +194,10 @@ function ownMessageChange(client: QueryClient, echoed: WeakSet<Mutation>, event:
   const { organizationId, conversationId, messageId, scope } = event;
   if (event.domain !== "messaging" || (scope !== "edits" && scope !== "settles")) return false;
   if (!organizationId || !conversationId || !messageId) return false;
-  const mutation = client
-    .getMutationCache()
-    .findAll({ mutationKey: messageChangeKey(organizationId, conversationId, scope, messageId) })
-    .find(
-      (candidate) =>
-        !echoed.has(candidate) &&
-        Date.now() - candidate.state.submittedAt < echoWindowMs &&
-        (candidate.state.status === "pending" || candidate.state.status === "success"),
-    );
-  if (!mutation) return false;
-  echoed.add(mutation);
-  return mutation.state.status === "success";
+  const mutation = claimRecentEcho(client, echoed, {
+    mutationKey: messageChangeKey(organizationId, conversationId, scope, messageId),
+  });
+  return mutation?.state.status === "success";
 }
 
 /**
@@ -204,22 +212,17 @@ function ownReaction(client: QueryClient, echoed: WeakSet<Mutation>, event: Chan
   if (!organizationId || !conversationId || !messageId) return false;
   // Servers before reaction hints named the actor send neither.
   if (!actorId || !emoji) return false;
-  const mutation = client
-    .getMutationCache()
-    .findAll({ mutationKey: reactionChangeKey(organizationId, conversationId, messageId) })
-    .find(
-      (candidate) =>
-        !echoed.has(candidate) &&
-        Date.now() - candidate.state.submittedAt < echoWindowMs &&
-        candidate.state.variables === emoji &&
-        (candidate.state.status === "pending" ||
-          (candidate.state.status === "success" &&
-            // SAFETY: a successful `reactionMutationOptions` toggle resolves to its response.
-            (candidate.state.data as { actorId?: string } | undefined)?.actorId === actorId)),
-    );
-  if (!mutation) return false;
-  echoed.add(mutation);
-  return mutation.state.status === "success";
+  const mutation = claimRecentEcho(
+    client,
+    echoed,
+    { mutationKey: reactionChangeKey(organizationId, conversationId, messageId) },
+    (candidate) =>
+      candidate.state.variables === emoji &&
+      (candidate.state.status === "pending" ||
+        // SAFETY: a successful `reactionMutationOptions` toggle resolves to its response.
+        (candidate.state.data as { actorId?: string } | undefined)?.actorId === actorId),
+  );
+  return mutation?.state.status === "success";
 }
 
 /**
@@ -232,23 +235,18 @@ function ownRead(client: QueryClient, echoed: WeakSet<Mutation>, event: Change) 
   const { organizationId, conversationId } = event;
   if (event.domain !== "messaging" || event.scope !== "read") return false;
   if (!organizationId || !conversationId) return false;
-  const mutation = client
-    .getMutationCache()
-    .findAll({ mutationKey: conversationReadKey(organizationId), exact: true })
-    .find(
-      (candidate) =>
-        !echoed.has(candidate) &&
-        Date.now() - candidate.state.submittedAt < echoWindowMs &&
-        // SAFETY: only `conversationReadOptions` uses this key; its variables name the conversation.
-        (candidate.state.variables as { conversationId?: string } | undefined)?.conversationId ===
-          conversationId &&
-        (candidate.state.status === "pending" || candidate.state.status === "success"),
-    );
-  if (!mutation) return false;
-  echoed.add(mutation);
+  const mutation = claimRecentEcho(
+    client,
+    echoed,
+    { mutationKey: conversationReadKey(organizationId), exact: true },
+    (candidate) =>
+      // SAFETY: only `conversationReadOptions` uses this key; its variables name the conversation.
+      (candidate.state.variables as { conversationId?: string } | undefined)?.conversationId ===
+      conversationId,
+  );
   // SAFETY: a successful `conversationReadOptions` mutation resolves to its read result.
-  const result = mutation.state.data as { patched?: boolean } | undefined;
-  return mutation.state.status === "success" && result?.patched === true;
+  const result = mutation?.state.data as { patched?: boolean } | undefined;
+  return mutation?.state.status === "success" && result?.patched === true;
 }
 
 export function createRealtimeCache({
@@ -514,7 +512,7 @@ export function createRealtimeCache({
         // Use the live path in order, including access checks and duplicate suppression.
         for (const { ageMs: _ageMs, ...change } of replay?.changes ?? []) {
           if (!current() || disposed()) return;
-          await api.receive(change);
+          await receive(change);
         }
       } else if (count === 1) {
         await queue.enqueue("sync", (job) => initialSync(job, readyAt, replay));
@@ -693,175 +691,177 @@ export function createRealtimeCache({
       ),
   );
 
-  const api = {
+  async function receive(value: RealtimeEvent) {
+    const parsed = realtimeEvent.safeParse(value);
+    if (disposed() || !parsed.success) return;
+    const event = parsed.data;
+    if (event.type === "ready") return ready(event.replay, !!event.resumed);
+    if (event.type === "presence") return;
+    const policy = changePolicy(event);
+    const lane = policy.lane(event, userId);
+    if (lane.kind === "immediate") {
+      await queryClient.invalidateQueries(lane.filter);
+      return;
+    }
+    if (event.organizationId !== organizationId || !firstChange(event.id)) return;
+    if (event.domain === "context" || (event.domain === "messaging" && event.scope === "edits"))
+      messageContextChanged(queryClient, event.messageId);
+    const attention = policy.attention(event) ? [{ queryKey: queryKeys.attention(userId) }] : [];
+    if (lane.kind === "access") {
+      for (const target of attention) void queryClient.invalidateQueries(target);
+      return accessChange();
+    }
+    const refreshed = [
+      ...refreshedBySender(queryClient, event, userId),
+      ...(ownRead(queryClient, echoed, event)
+        ? [queryKeys.messageUnread(event.organizationId ?? "")]
+        : []),
+    ];
+    const own =
+      ownMessageChange(queryClient, echoed, event) || ownReaction(queryClient, echoed, event);
+    let targets: RealtimeQueryTarget[] = own
+      ? attention
+      : [...policy.targets(event, userId), ...attention].filter(
+          ({ queryKey }) => !refreshed.some((prefix) => partialMatchKey(queryKey, prefix)),
+        );
+    const at = ++clock;
+    if (event.domain === "agent-work" && event.scope === "activity") {
+      addActivity(targets, at);
+      return;
+    }
+    const epoch = trust;
+    const contextOrg = event.domain === "context" ? organizationId : null;
+    if (contextOrg && event.messageId && event.conversationId) {
+      const pages = targets.filter((target) => target.withMessage === event.messageId);
+      targets = targets.filter((target) => !pages.includes(target));
+      contextPatcher.patch(
+        {
+          organizationId: contextOrg,
+          conversationId: event.conversationId,
+          messageId: event.messageId,
+        },
+        {
+          shouldApply: () => trusted(epoch),
+          fallback: () => {
+            batch.add(pages, at);
+            schedule();
+          },
+        },
+      );
+    }
+    const location = newMessageLocation(event);
+    const narrow = (
+      threadId: string | undefined,
+      read?: (shouldApply: () => boolean) => Promise<boolean>,
+    ) => {
+      const { organizationId: org, conversationId } = location!;
+      const history = hashKey(queryKeys.messages(org, conversationId, threadId));
+      const taken = targets.filter((target) => hashKey(target.queryKey) === history);
+      targets = targets.filter((target) => !taken.includes(target));
+      void read?.(() => trusted(epoch)).then((current) => {
+        if (current || !trusted(epoch)) return;
+        batch.add(taken, at);
+        schedule();
+      });
+    };
+    if (location && canAppendNewMessages(queryClient, location))
+      narrow(location.threadId, (shouldApply) =>
+        appendNewMessages(queryClient, location, {
+          messageId: event.messageId,
+          load: loadMessages,
+          shouldApply,
+        }),
+      );
+    const reaction = reactionMessage(event);
+    const reactionPages = targets.filter(
+      (target) => !!target.withReactionMessage && messageHistoryCache.owns(target.queryKey),
+    );
+    if (reaction && canPatchReactions(queryClient, reactionPages)) {
+      targets = targets.filter((target) => !reactionPages.includes(target));
+      void patchMessageReactions(queryClient, reaction, reactionPages, {
+        load: loadSummary,
+        shouldApply: () => trusted(epoch),
+      }).then((applied) => {
+        if (applied || !trusted(epoch)) return;
+        batch.add(reactionPages, at);
+        schedule();
+      });
+    }
+    const unread = unreadConversation(event);
+    const unreadKey = unread && hashKey(queryKeys.messageUnread(unread.organizationId));
+    const unreadTargets = targets.filter((target) => hashKey(target.queryKey) === unreadKey);
+    const patchable =
+      !!unread &&
+      canPatchUnread(queryClient, unread.organizationId) &&
+      !holds.holders().has(unreadKey!);
+    if (unread && unreadTargets.length && patchable) {
+      targets = targets.filter((target) => !unreadTargets.includes(target));
+      unreadPatcher.patch(unread, {
+        shouldApply: () => trusted(epoch),
+        fallback: () => {
+          batch.add(unreadTargets, at);
+          schedule();
+        },
+      });
+    }
+    const member = membershipChange(event);
+    const listKey = member && hashKey(queryKeys.conversationList(member.organizationId));
+    const listTargets = targets.filter(
+      (target) => target.exact && hashKey(target.queryKey) === listKey,
+    );
+    if (
+      member &&
+      listTargets.length &&
+      canPatchConversationList(queryClient, member.organizationId)
+    ) {
+      targets = targets.filter((target) => !listTargets.includes(target));
+      void patchListedConversation(queryClient, member, {
+        load: loadConversations,
+        shouldApply: () => trusted(epoch),
+      }).then((applied) => {
+        if (applied || !trusted(epoch)) return;
+        batch.add(listTargets, at);
+        schedule();
+      });
+    }
+    const work = changedWork(event);
+    const projectKey = work && hashKey(queryKeys.project(work.organizationId, work.projectId));
+    const projectTargets = targets.filter((target) => hashKey(target.queryKey) === projectKey);
+    const projectPatchable =
+      !!work &&
+      projectTargets.length > 0 &&
+      canPatchProject(queryClient, work.organizationId, work.projectId);
+    if (work && projects && projectPatchable) {
+      targets = targets.filter((target) => !projectTargets.includes(target));
+      void projects.patch(work.projectId, work.taskIds, at).then((applied) => {
+        if (applied || !trusted(epoch)) return;
+        batch.add(projectTargets, at);
+        schedule();
+      });
+    }
+    const replyUpdate = location?.threadId && replyCountUpdate(queryClient, location);
+    if (replyUpdate === "none") narrow(undefined);
+    if (location && replyUpdate === "root") {
+      const root = hashKey(queryKeys.messages(location.organizationId, location.conversationId));
+      const taken = targets.filter((target) => hashKey(target.queryKey) === root);
+      targets = targets.filter((target) => !taken.includes(target));
+      replyPatcher.patch(location, {
+        shouldApply: () => trusted(epoch),
+        fallback: () => {
+          batch.add(taken, at);
+          schedule();
+        },
+      });
+    }
+    batch.add(targets, at, readsRoute(policy, event));
+    schedule();
+  }
+
+  return {
     forbidden: revoke,
     resync,
     reconcile,
-    async receive(value: RealtimeEvent) {
-      const parsed = realtimeEvent.safeParse(value);
-      if (disposed() || !parsed.success) return;
-      const event = parsed.data;
-      if (event.type === "ready") return ready(event.replay, !!event.resumed);
-      if (event.type === "presence") return;
-      const policy = changePolicy(event);
-      const lane = policy.lane(event, userId);
-      if (lane.kind === "immediate") {
-        await queryClient.invalidateQueries(lane.filter);
-        return;
-      }
-      if (event.organizationId !== organizationId || !firstChange(event.id)) return;
-      if (event.domain === "context" || (event.domain === "messaging" && event.scope === "edits"))
-        messageContextChanged(queryClient, event.messageId);
-      const attention = policy.attention(event) ? [{ queryKey: queryKeys.attention(userId) }] : [];
-      if (lane.kind === "access") {
-        for (const target of attention) void queryClient.invalidateQueries(target);
-        return accessChange();
-      }
-      const refreshed = [
-        ...refreshedBySender(queryClient, event, userId),
-        ...(ownRead(queryClient, echoed, event)
-          ? [queryKeys.messageUnread(event.organizationId ?? "")]
-          : []),
-      ];
-      const own =
-        ownMessageChange(queryClient, echoed, event) || ownReaction(queryClient, echoed, event);
-      let targets: RealtimeQueryTarget[] = own
-        ? attention
-        : [...policy.targets(event, userId), ...attention].filter(
-            ({ queryKey }) => !refreshed.some((prefix) => partialMatchKey(queryKey, prefix)),
-          );
-      const at = ++clock;
-      if (event.domain === "agent-work" && event.scope === "activity") {
-        addActivity(targets, at);
-        return;
-      }
-      const epoch = trust;
-      const contextOrg = event.domain === "context" ? organizationId : null;
-      if (contextOrg && event.messageId && event.conversationId) {
-        const pages = targets.filter((target) => target.withMessage === event.messageId);
-        targets = targets.filter((target) => !pages.includes(target));
-        contextPatcher.patch(
-          {
-            organizationId: contextOrg,
-            conversationId: event.conversationId,
-            messageId: event.messageId,
-          },
-          {
-            shouldApply: () => trusted(epoch),
-            fallback: () => {
-              batch.add(pages, at);
-              schedule();
-            },
-          },
-        );
-      }
-      const location = newMessageLocation(event);
-      const narrow = (
-        threadId: string | undefined,
-        read?: (shouldApply: () => boolean) => Promise<boolean>,
-      ) => {
-        const { organizationId: org, conversationId } = location!;
-        const history = hashKey(queryKeys.messages(org, conversationId, threadId));
-        const taken = targets.filter((target) => hashKey(target.queryKey) === history);
-        targets = targets.filter((target) => !taken.includes(target));
-        void read?.(() => trusted(epoch)).then((current) => {
-          if (current || !trusted(epoch)) return;
-          batch.add(taken, at);
-          schedule();
-        });
-      };
-      if (location && canAppendNewMessages(queryClient, location))
-        narrow(location.threadId, (shouldApply) =>
-          appendNewMessages(queryClient, location, {
-            messageId: event.messageId,
-            load: loadMessages,
-            shouldApply,
-          }),
-        );
-      const reaction = reactionMessage(event);
-      const reactionPages = targets.filter(
-        (target) => !!target.withReactionMessage && messageHistoryCache.owns(target.queryKey),
-      );
-      if (reaction && canPatchReactions(queryClient, reactionPages)) {
-        targets = targets.filter((target) => !reactionPages.includes(target));
-        void patchMessageReactions(queryClient, reaction, reactionPages, {
-          load: loadSummary,
-          shouldApply: () => trusted(epoch),
-        }).then((applied) => {
-          if (applied || !trusted(epoch)) return;
-          batch.add(reactionPages, at);
-          schedule();
-        });
-      }
-      const unread = unreadConversation(event);
-      const unreadKey = unread && hashKey(queryKeys.messageUnread(unread.organizationId));
-      const unreadTargets = targets.filter((target) => hashKey(target.queryKey) === unreadKey);
-      const patchable =
-        !!unread &&
-        canPatchUnread(queryClient, unread.organizationId) &&
-        !holds.holders().has(unreadKey!);
-      if (unread && unreadTargets.length && patchable) {
-        targets = targets.filter((target) => !unreadTargets.includes(target));
-        unreadPatcher.patch(unread, {
-          shouldApply: () => trusted(epoch),
-          fallback: () => {
-            batch.add(unreadTargets, at);
-            schedule();
-          },
-        });
-      }
-      const member = membershipChange(event);
-      const listKey = member && hashKey(queryKeys.conversationList(member.organizationId));
-      const listTargets = targets.filter(
-        (target) => target.exact && hashKey(target.queryKey) === listKey,
-      );
-      if (
-        member &&
-        listTargets.length &&
-        canPatchConversationList(queryClient, member.organizationId)
-      ) {
-        targets = targets.filter((target) => !listTargets.includes(target));
-        void patchListedConversation(queryClient, member, {
-          load: loadConversations,
-          shouldApply: () => trusted(epoch),
-        }).then((applied) => {
-          if (applied || !trusted(epoch)) return;
-          batch.add(listTargets, at);
-          schedule();
-        });
-      }
-      const work = changedWork(event);
-      const projectKey = work && hashKey(queryKeys.project(work.organizationId, work.projectId));
-      const projectTargets = targets.filter((target) => hashKey(target.queryKey) === projectKey);
-      const projectPatchable =
-        !!work &&
-        projectTargets.length > 0 &&
-        canPatchProject(queryClient, work.organizationId, work.projectId);
-      if (work && projects && projectPatchable) {
-        targets = targets.filter((target) => !projectTargets.includes(target));
-        void projects.patch(work.projectId, work.taskIds, at).then((applied) => {
-          if (applied || !trusted(epoch)) return;
-          batch.add(projectTargets, at);
-          schedule();
-        });
-      }
-      const replyUpdate = location?.threadId && replyCountUpdate(queryClient, location);
-      if (replyUpdate === "none") narrow(undefined);
-      if (location && replyUpdate === "root") {
-        const root = hashKey(queryKeys.messages(location.organizationId, location.conversationId));
-        const taken = targets.filter((target) => hashKey(target.queryKey) === root);
-        targets = targets.filter((target) => !taken.includes(target));
-        replyPatcher.patch(location, {
-          shouldApply: () => trusted(epoch),
-          fallback: () => {
-            batch.add(taken, at);
-            schedule();
-          },
-        });
-      }
-      batch.add(targets, at, readsRoute(policy, event));
-      schedule();
-    },
+    receive,
     dispose() {
       transition("dispose");
       trust++;
@@ -879,5 +879,4 @@ export function createRealtimeCache({
       void queryClient.cancelQueries({ queryKey: queryKeys.agents(userId) });
     },
   };
-  return api;
 }

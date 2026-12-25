@@ -4,14 +4,12 @@ import { useInvalidatingMutation } from "../../invalidation";
 import { queryKeys } from "../../keys";
 import { invalidateTargets } from "../../targets";
 import { authClient } from "@/api/auth/client";
-import { authError } from "@/api/auth/error";
+import { unwrapVoid } from "@/api/auth/result";
 
 export function useDeclineInvitation() {
   return useInvalidatingMutation(
-    async (invitationId: string) => {
-      const result = await authClient.organization.rejectInvitation({ invitationId });
-      if (result.error) throw authError(result.error);
-    },
+    (invitationId: string) =>
+      unwrapVoid(authClient.organization.rejectInvitation({ invitationId })),
     (client, _result, invitationId) => invalidateDeclinedInvitation(client, invitationId),
   );
 }

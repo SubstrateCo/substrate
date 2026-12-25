@@ -1,26 +1,17 @@
 import type {
-  ownerCreateSubscriptionInput,
   ownerUpdateSubscriptionInput,
   SubscriptionView,
 } from "@substrate/contracts/agent-work";
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
-import { api } from "../client";
+import { api, get, jsonRequest } from "../client";
 import type { z } from "zod";
 
 const routes = api["agent-work"].subscriptions;
 
-export const listSubscriptions = ({
-  data: { organizationId, userAgentId },
-  signal,
-}: ApiInput<{ organizationId: string; userAgentId: string }>): Promise<SubscriptionView[]> =>
-  readResult(routes.$get({ query: { organizationId, userAgentId } }, { init: { signal } }));
+export const listSubscriptions = get(routes.$get);
 
-export const createSubscription = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof ownerCreateSubscriptionInput>>): Promise<SubscriptionView> =>
-  readResult(routes.$post({ json: data }, { init: { signal } }));
+export const createSubscription = jsonRequest(routes.$post);
 
 export const updateSubscription = ({
   data: { subscriptionId, ...json },

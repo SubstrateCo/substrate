@@ -26,11 +26,11 @@ export function useAgentConfigurationMutations(local: LocalAgentConfiguration | 
     mutationFn: run((controller) => controller.resetDefaults()),
     onSuccess,
   });
-  const chooseWorkspace = useMutation<void, Error, void>({
+  const chooseWorkspace = useMutation({
     mutationFn: run((controller) => controller.chooseWorkspace()),
     onSuccess,
   });
-  const clearWorkspace = useMutation<void, Error, void>({
+  const clearWorkspace = useMutation({
     mutationFn: run((controller) => controller.clearWorkspace()),
     onSuccess,
   });

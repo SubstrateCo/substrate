@@ -1,11 +1,7 @@
-import type {
-  AgentRoutineView,
-  ownerCreateRoutineInput,
-  ownerUpdateRoutineInput,
-} from "@substrate/contracts/agent-work";
+import type { AgentRoutineView, ownerUpdateRoutineInput } from "@substrate/contracts/agent-work";
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
-import { api } from "../client";
+import { api, jsonRequest } from "../client";
 import type { z } from "zod";
 
 const routes = api["agent-work"];
@@ -21,11 +17,7 @@ export const listRoutines = ({
     ),
   );
 
-export const createRoutine = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof ownerCreateRoutineInput>>): Promise<AgentRoutineView> =>
-  readResult(routes.routines.$post({ json: data }, { init: { signal } }));
+export const createRoutine = jsonRequest(routes.routines.$post);
 
 export const updateRoutine = ({
   data: { routineId, ...json },

@@ -20,7 +20,7 @@ export function useDesktopUpdateCommand(bridge: DesktopUpdatesAPI) {
   const command = useMutation({
     mutationKey: updateCommandKey,
     meta: { errorMessage: "We couldn’t finish the update. Try again." },
-    mutationFn: async (kind: DesktopUpdateCommand): Promise<DesktopUpdateStatus | void> => {
+    mutationFn: (kind: DesktopUpdateCommand): Promise<DesktopUpdateStatus | void> => {
       if (kind === "install") {
         // Main asks every workspace window to prepare before it stops services.
         return bridge.installNow();

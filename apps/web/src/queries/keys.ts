@@ -1,4 +1,5 @@
 import type { NotificationFilter } from "@substrate/contracts/context/notification-groups";
+import type { ListLibrary } from "@substrate/contracts/files/library";
 import type { RecordArchiveView } from "@substrate/contracts/workspace";
 
 import type { QueryKey } from "@tanstack/react-query";
@@ -39,6 +40,25 @@ export const queryKeys = {
   presenceSnapshot: workspaceKey("presence", "snapshot"),
   connections: workspaceKey("connections"),
   fileLibrary: workspaceKey("file-library"),
+  fileLibraryList: (organizationId: string, input?: ListLibrary) =>
+    [
+      ...queryKeys.fileLibrary(organizationId),
+      "list",
+      ...(input !== undefined ? [input] : []),
+    ] as const,
+  fileLibraryRecord: (organizationId: string, recordId?: string) =>
+    [
+      ...queryKeys.fileLibrary(organizationId),
+      "record",
+      ...(recordId !== undefined ? [recordId] : []),
+    ] as const,
+  fileLibraryPreview: (organizationId: string, recordId?: string) =>
+    [
+      ...queryKeys.fileLibrary(organizationId),
+      "preview",
+      ...(recordId !== undefined ? [recordId] : []),
+    ] as const,
+  fileLibraryAccess: workspaceItem("file-library", "access"),
   attachmentTextPreview: (organizationId: string, href: string) =>
     [...organization(organizationId), "attachment-text-preview", href] as const,
   /** No hint covers it: other people's uploads change it. */
@@ -209,6 +229,12 @@ export const queryKeys = {
   recordLabels: (organizationId: string, ids?: readonly string[]) =>
     [...queryKeys.context(organizationId), "record-labels", ...(ids ? [ids] : [])] as const,
   related: workspaceItem("context", "related"),
+  relationValues: (organizationId: string, entityId: string, userId?: string, objectKey?: string) =>
+    [
+      ...queryKeys.related(organizationId, entityId),
+      "relation-values",
+      ...(userId !== undefined && objectKey !== undefined ? [userId, objectKey] : []),
+    ] as const,
   responsible: workspaceKey("context", "responsible"),
   recordDiscussion: workspaceItem("context", "discussion"),
   recordFollowing: (organizationId: string, entityId: string) =>
@@ -260,6 +286,7 @@ export const queryKeys = {
       ...(taskEntityId ? [taskEntityId] : []),
     ] as const,
   contactRecords: workspaceKey("contact-records"),
+  contactFollowUps: workspaceItem("contact-records", "follow-ups"),
   contacts: workspaceKey("contacts"),
   calendar: workspaceKey("calendar"),
   calendarSettings: workspaceKey("calendar", "settings"),

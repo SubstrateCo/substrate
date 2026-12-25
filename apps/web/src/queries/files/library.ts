@@ -25,12 +25,12 @@ import type { z } from "zod";
 
 export const fileLibraryOptions = (organizationId: string, input: ListLibrary) =>
   queryOptions({
-    queryKey: [...queryKeys.fileLibrary(organizationId), "list", input],
+    queryKey: queryKeys.fileLibraryList(organizationId, input),
     queryFn: ({ signal }) => listFileRecords(organizationId, input, signal),
   });
 export const fileRecordOptions = (organizationId: string, recordId?: string) =>
   queryOptions({
-    queryKey: [...queryKeys.fileLibrary(organizationId), "record", recordId],
+    queryKey: queryKeys.fileLibraryRecord(organizationId, recordId),
     meta: { refreshError: "Couldn’t refresh file" },
     queryFn: recordId ? ({ signal }) => getFileRecord(organizationId, recordId, signal) : skipToken,
     retry: false,
@@ -44,7 +44,7 @@ export function cachedLibraryRecord(
 ): LibraryRecord | undefined {
   if (!recordId) return undefined;
   const pages = client.getQueriesData<{ items: LibraryRecord[] }>({
-    queryKey: [...queryKeys.fileLibrary(organizationId), "list"],
+    queryKey: queryKeys.fileLibraryList(organizationId),
   });
   for (const [, page] of pages) {
     const match = page?.items.find((item) => item.entityId === recordId);
@@ -54,7 +54,7 @@ export function cachedLibraryRecord(
 }
 export const filePreviewOptions = (organizationId: string, recordId?: string) =>
   queryOptions({
-    queryKey: [...queryKeys.fileLibrary(organizationId), "preview", recordId],
+    queryKey: queryKeys.fileLibraryPreview(organizationId, recordId),
     meta: { refreshError: "Couldn’t refresh the preview" },
     queryFn: recordId
       ? ({ signal }) => getFilePreview(organizationId, recordId, signal)
@@ -79,14 +79,13 @@ export function invalidateFileLibrary(
   organizationId: string,
   touched: { recordIds?: string[]; messageId?: string } = {},
 ) {
-  const library = queryKeys.fileLibrary(organizationId);
   const ids = touched.recordIds ?? [];
   return invalidateTargets(client, [
-    { queryKey: [...library, "list"] },
-    { queryKey: [...library, "record"] },
-    { queryKey: [...library, "access"] },
+    { queryKey: queryKeys.fileLibraryList(organizationId) },
+    { queryKey: queryKeys.fileLibraryRecord(organizationId) },
+    { queryKey: queryKeys.fileLibraryAccess(organizationId) },
     ...ids.flatMap((id) => [
-      { queryKey: [...library, "preview", id] },
+      { queryKey: queryKeys.fileLibraryPreview(organizationId, id) },
       { queryKey: queryKeys.recordAttachments(organizationId, id) },
       { queryKey: queryKeys.related(organizationId, id) },
       { queryKey: queryKeys.activity(organizationId, id) },

@@ -4,7 +4,7 @@ import { QueryClient, type QueryKey } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { queryTargetFilter } from "../targets";
-import { realtimeQueryTargets } from "./cache";
+import { changePolicy } from "./domain-policy";
 import { testChange } from "./test-support";
 import { expect, test } from "bun:test";
 
@@ -15,12 +15,14 @@ function matched(event: Change, entries: [QueryKey, unknown][]) {
   const client = new QueryClient();
   for (const [queryKey, data] of entries) client.setQueryData(queryKey, data);
   const hit = new Set(
-    realtimeQueryTargets(event, "user").flatMap((target) =>
-      client
-        .getQueryCache()
-        .findAll(queryTargetFilter(target))
-        .map((query) => query.queryHash),
-    ),
+    changePolicy(event)
+      .targets(event, "user")
+      .flatMap((target) =>
+        client
+          .getQueryCache()
+          .findAll(queryTargetFilter(target))
+          .map((query) => query.queryHash),
+      ),
   );
   const keys = entries.flatMap(([queryKey]) =>
     hit.has(client.getQueryCache().find({ queryKey, exact: true })!.queryHash) ? [queryKey] : [],

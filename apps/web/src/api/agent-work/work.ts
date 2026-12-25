@@ -16,10 +16,10 @@ const turns = routes.turns[":id"];
 const items = routes.items[":id"];
 
 /**
- * Reads a route whose result holds turn usage. Hono's parsed JSON of the harness usage type is
- * too deep for the type checker to compare, so the caller names the result.
+ * Reads a route whose result holds deep recursive JSON (such as harness usage or stored tool
+ * proposals) that exceeds the type checker's comparison depth, so the caller names the result.
  */
-const read = <T>(response: Promise<unknown>) =>
+export const readWorkResult = <T>(response: Promise<unknown>) =>
   // SAFETY: each caller names the contract type its route returns.
   readResult<T>(response as Promise<never>);
 
@@ -29,7 +29,7 @@ export const getAgentActivity = ({
   data: { agentId, organizationId, cursor, since, sessionKind },
   signal,
 }: Scoped<{ agentId: string; cursor?: string } & AgentActivityFilters>) =>
-  read<AgentActivityView>(
+  readWorkResult<AgentActivityView>(
     routes.agents[":id"].activity.$get(
       // The client leaves an undefined cursor out of the query string.
       { param: { id: agentId }, query: { organizationId, cursor, since, sessionKind } },
@@ -41,7 +41,7 @@ export const getConversationWork = ({
   data: { conversationId: id, organizationId },
   signal,
 }: Scoped<{ conversationId: string }>) =>
-  read<AgentConversationWorkView>(
+  readWorkResult<AgentConversationWorkView>(
     routes.conversations[":id"].work.$get(
       { param: { id }, query: { organizationId } },
       { init: { signal } },
@@ -52,7 +52,7 @@ export const getTurn = ({
   data: { turnId: id, organizationId },
   signal,
 }: Scoped<{ turnId: string }>) =>
-  read<AgentWorkTurnView>(
+  readWorkResult<AgentWorkTurnView>(
     turns.$get({ param: { id }, query: { organizationId } }, { init: { signal } }),
   );
 
@@ -63,7 +63,7 @@ export const decideCollaboration = ({
   data: { rootId, organizationId, revision, action },
   signal,
 }: Scoped<{ rootId: string; revision: number; action: CollaborationDecision }>) =>
-  read<null>(
+  readResult(
     routes.collaborations[":id"].decide.$post(
       {
         param: { id: rootId },
@@ -77,7 +77,7 @@ export const runTurnCommand = ({
   data: { turnId: id, command, organizationId },
   signal,
 }: Scoped<{ turnId: string; command: TurnCommand }>) =>
-  read<AgentTurnCommandResult>(
+  readWorkResult<AgentTurnCommandResult>(
     turns[command].$post({ param: { id }, json: { organizationId } }, { init: { signal } }),
   );
 
@@ -85,6 +85,6 @@ export const runItemCommand = ({
   data: { itemId: id, command, organizationId },
   signal,
 }: Scoped<{ itemId: string; command: ItemCommand }>) =>
-  read<AgentItemCommandResult>(
+  readWorkResult<AgentItemCommandResult>(
     items[command].$post({ param: { id }, json: { organizationId } }, { init: { signal } }),
   );

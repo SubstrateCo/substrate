@@ -167,10 +167,9 @@ describe("agent-work mutation invalidation", () => {
     for (const key of [...server, ...untouched]) client.setQueryData(key, []);
     try {
       const conflict = new ApiError("CONFLICT", "The routine changed.", 409);
-      const options = workMutationOptions(client, "user", "org");
       const action = new MutationObserver(
         client,
-        options(async (_id: string) => {
+        workMutationOptions(client, "user", "org", async (_id: string) => {
           throw conflict;
         }),
       );

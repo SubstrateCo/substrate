@@ -49,7 +49,7 @@ export function sendMessageMutationOptions(
 ) {
   return {
     mutationKey: sendMessageKey(organizationId, conversationId, threadId),
-    mutationFn: async ({
+    mutationFn: ({
       body,
       attachmentFileIds,
       replyToMessageId,
@@ -59,8 +59,8 @@ export function sendMessageMutationOptions(
       attachmentFileIds: string[];
       replyToMessageId?: string;
       requestId: string;
-    }) => {
-      return sendMessage({
+    }) =>
+      sendMessage({
         data: {
           organizationId,
           conversationId,
@@ -70,8 +70,7 @@ export function sendMessageMutationOptions(
           attachmentFileIds,
           replyToMessageId,
         },
-      });
-    },
+      }),
     onSuccess: (sent: SentMessage, { body }: { body: string }) => {
       onSent?.();
       void Promise.all([

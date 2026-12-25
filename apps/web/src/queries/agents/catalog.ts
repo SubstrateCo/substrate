@@ -43,9 +43,3 @@ export function ownAgentStatusQueryOptions(
   const cached = queryClient.getQueryData(options.queryKey) !== undefined;
   return { ...options, enabled: isOwner && !cached };
 }
-
-export const agentAvatarQueryOptions = (userId: string, agentId: string) =>
-  queryOptions({
-    ...agentCatalogQueryOptions(userId),
-    select: (catalog) => catalog.agents.find((agent) => agent.id === agentId)?.avatar ?? null,
-  });

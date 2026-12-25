@@ -1,6 +1,7 @@
 import type { AgentAvatarChange, AgentCatalog, AgentView } from "@substrate/contracts/agents";
 
 import {
+  mutationOptions,
   partialMatchKey,
   useMutation,
   useQueryClient,
@@ -16,10 +17,9 @@ import {
   saveAgentTriggers,
   setAgentHomeDevice,
 } from "@/api/agents/requests";
-import type { SearchInput } from "@/queries/context/search";
 import { useInvalidatingMutation } from "@/queries/invalidation";
 import { queryKeys } from "@/queries/keys";
-import { invalidateTargets } from "@/queries/targets";
+import { invalidateTargets, searchMatchesKind } from "@/queries/targets";
 
 function showsAgents(queryKey: QueryKey, userId: string) {
   if (
@@ -32,9 +32,9 @@ function showsAgents(queryKey: QueryKey, userId: string) {
     queryKey[0] === "organizations" ? (queryKey[1] as string | undefined) : undefined;
   if (!organizationId) return false;
   if (queryKeys.searches(organizationId).some((prefix) => partialMatchKey(queryKey, prefix))) {
-    // SAFETY: both search key families end with their search input.
-    const input = queryKey[queryKeys.search(organizationId).length] as SearchInput | undefined;
-    return (input?.kinds ?? [input?.kind ?? "all"]).some(
+    return searchMatchesKind(
+      queryKey,
+      queryKeys.search(organizationId).length,
       (kind) => kind === "all" || kind === "agent",
     );
   }
@@ -145,35 +145,25 @@ export function useAgentRunSettingsMutations(
   };
 }
 
-function withAgentAvatar(catalog: AgentCatalog | undefined, { id, avatar }: AgentAvatarChange) {
-  if (!catalog) return catalog;
-  return {
-    ...catalog,
-    agents: catalog.agents.map((agent) => (agent.id === id ? { ...agent, avatar } : agent)),
-  };
-}
-
 export function agentAvatarMutationOptions(client: QueryClient, userId: string) {
   const key = queryKeys.agents(userId);
-  return {
+  return mutationOptions({
     scope: { id: `agent-avatar:${userId}` },
     // The avatar picker's change: the same write as every other setting, shown before it lands.
     mutationFn: (input: AgentAvatarChange) => updateAgent(input),
-    onMutate: async (input: AgentAvatarChange) => {
+    onMutate: async ({ id, avatar }) => {
       await client.cancelQueries({ queryKey: key });
       const previous = client.getQueryData<AgentCatalog>(key);
-      client.setQueryData<AgentCatalog>(key, (catalog) => withAgentAvatar(catalog, input));
+      patchAgents(client, userId, (agents) =>
+        agents.map((agent) => (agent.id === id ? { ...agent, avatar } : agent)),
+      );
       return { previous };
     },
-    onError: (
-      _error: Error,
-      _input: AgentAvatarChange,
-      context: { previous?: AgentCatalog } | undefined,
-    ) => {
+    onError: (_error, _input, context) => {
       if (context?.previous) client.setQueryData(key, context.previous);
     },
     onSettled: () => invalidateAgentViews(client, userId),
-  };
+  });
 }
 
 export function useAgentAvatarMutation(userId: string) {

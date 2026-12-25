@@ -78,13 +78,19 @@ export function useRequestAction(userId: string, organizationId: string) {
   return useMutation(requestActionMutationOptions(useQueryClient(), userId, organizationId));
 }
 
-export function workMutationOptions(client: QueryClient, userId: string, organizationId: string) {
+export function workMutationOptions<TInput, TResult>(
+  client: QueryClient,
+  userId: string,
+  organizationId: string,
+  mutationFn: (input: TInput) => Promise<TResult>,
+  options?: { errorMessage?: string },
+) {
   const targets = agentWorkInvalidations(userId, organizationId, { kind: "agent-work" });
-  return <TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>) =>
-    mutationOptions({
-      mutationFn,
-      onSettled: () => invalidateTargets(client, targets),
-    });
+  return mutationOptions({
+    meta: options?.errorMessage ? { errorMessage: options.errorMessage } : undefined,
+    mutationFn,
+    onSettled: () => invalidateTargets(client, targets),
+  });
 }
 
 function useWorkAction<TInput, TResult>(
@@ -93,10 +99,8 @@ function useWorkAction<TInput, TResult>(
   mutationFn: (input: TInput) => Promise<TResult>,
   options?: { errorMessage?: string },
 ) {
-  return useSettlingMutation(
-    mutationFn,
-    agentWorkInvalidations(userId, organizationId, { kind: "agent-work" }),
-    options,
+  return useMutation(
+    workMutationOptions(useQueryClient(), userId, organizationId, mutationFn, options),
   );
 }
 

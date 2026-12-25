@@ -12,7 +12,7 @@ import { companyOptions } from "../contacts/options";
 import { interactionsOptions, interactionProfileOptions } from "../context/interactions";
 import { filePreviewOptions } from "../files/library";
 import { queryKeys } from "../keys";
-import { realtimeQueryTargets } from "../realtime/cache";
+import { changePolicy, type Change } from "../realtime/domain-policy";
 import { collectionOptions } from "./collection";
 import { invalidateRecord } from "./invalidation";
 import { recordAspectKey, recordListKey } from "./keys";
@@ -69,20 +69,18 @@ test("interaction changes refresh participant histories and rollups in the same 
 });
 
 test("record hints map only the named aspects of one record", () => {
-  const targets = realtimeQueryTargets(
-    {
-      version: 1,
-      type: "change",
-      id: crypto.randomUUID(),
-      organizationId: "org",
-      domain: "records",
-      entityType: "company",
-      entityId: "company",
-      location: null,
-      aspects: ["activity", "related", "attachments", "discussion"],
-    },
-    "user",
-  );
+  const event: Change = {
+    version: 1,
+    type: "change",
+    id: crypto.randomUUID(),
+    organizationId: "org",
+    domain: "records",
+    entityType: "company",
+    entityId: "company",
+    location: null,
+    aspects: ["activity", "related", "attachments", "discussion"],
+  };
+  const targets = changePolicy(event).targets(event, "user");
   expect(targets).toEqual([
     { queryKey: queryKeys.activity("org", "company") },
     { queryKey: queryKeys.related("org", "company") },

@@ -142,7 +142,7 @@ test("a new message appended without a reference token shows empty context witho
     ]);
     const after = await client.query(page("conversation", ["a", "b", "c", "d"]));
     expect(requests).toEqual([["a", "b"], ["d"]]);
-    expect<unknown>(after).toEqual([pageRow("a"), pageRow("b"), emptyRow("c"), pageRow("d")]);
+    expect(after).toEqual([pageRow("a"), pageRow("b"), emptyRow("c"), pageRow("d")]);
     await client.query({ ...page("conversation", ["a", "b", "c", "d"]), staleTime: 0 });
     expect(requests.at(-1)).toEqual(["a", "b", "c", "d"]);
   } finally {
@@ -296,7 +296,7 @@ test("a new message's context page keeps the row objects of unchanged messages",
     const after = await client.query(page("conversation", ["one", "two", "three"]));
     expect(after[0]).toBe(before[0]!);
     expect(after[1]).not.toBe(before[1]!);
-    expect<unknown>(after).toEqual(server);
+    expect(after).toEqual(server);
     const other = await client.query(page("other", ["one"]));
     expect(other[0]).not.toBe(after[0]!);
   } finally {

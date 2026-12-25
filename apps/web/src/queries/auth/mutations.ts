@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { authActionOptions } from "./action-options";
+import { authActionLifetime, authActionOptions } from "./action-options";
 import { signOutAndClear } from "./sign-out";
 import { authClient } from "@/api/auth/client";
 import { authError } from "@/api/auth/error";
+import { unwrapVoid } from "@/api/auth/result";
 import { signInWithRequest } from "@/lib/auth/oauth-query";
 import type { ElectronAuthorization } from "@/lib/desktop/authorization-query";
 import { isDesktop } from "@/lib/desktop/bridges";
@@ -17,6 +18,7 @@ const oauthContinuation = z.object({ redirect: z.literal(true), url: z.url() });
 export function useEmailLogin() {
   const client = useQueryClient();
   return useMutation({
+    ...authActionLifetime,
     mutationFn: async (input: {
       email: string;
       password: string;
@@ -54,7 +56,7 @@ export function useEmailLogin() {
 export function useEmailSignup() {
   return useMutation(
     authActionOptions(
-      async (input: {
+      (input: {
         name: string;
         email: string;
         password: string;
@@ -62,8 +64,7 @@ export function useEmailSignup() {
         query: ElectronAuthorization | undefined;
       }) => {
         const { query, ...account } = input;
-        const result = await authClient.signUp.email({ ...account, fetchOptions: { query } });
-        if (result.error) throw authError(result.error);
+        return unwrapVoid(authClient.signUp.email({ ...account, fetchOptions: { query } }));
       },
     ),
   );
@@ -71,19 +72,18 @@ export function useEmailSignup() {
 
 export function useRequestPasswordReset(redirectTo: string) {
   return useMutation(
-    authActionOptions(async (email: string) => {
-      const result = await authClient.requestPasswordReset({ email, redirectTo });
-      if (result.error) throw authError(result.error);
-    }),
+    authActionOptions((email: string) =>
+      unwrapVoid(authClient.requestPasswordReset({ email, redirectTo })),
+    ),
   );
 }
 
 export function useResetPassword(token: string) {
   const client = useQueryClient();
   return useMutation({
+    ...authActionLifetime,
     mutationFn: async (newPassword: string) => {
-      const result = await authClient.resetPassword({ token, newPassword });
-      if (result.error) throw authError(result.error);
+      await unwrapVoid(authClient.resetPassword({ token, newPassword }));
       client.clear();
     },
   });
@@ -91,13 +91,13 @@ export function useResetPassword(token: string) {
 
 export function useSendVerificationEmail(callbackURL: (email: string) => string) {
   return useMutation({
-    mutationFn: async (email: string) => {
-      const result = await authClient.sendVerificationEmail({
-        email,
-        callbackURL: callbackURL(email),
-      });
-      if (result.error) throw authError(result.error);
-    },
+    mutationFn: (email: string) =>
+      unwrapVoid(
+        authClient.sendVerificationEmail({
+          email,
+          callbackURL: callbackURL(email),
+        }),
+      ),
   });
 }
 
@@ -114,8 +114,7 @@ export function useSignOut() {
           await clearIncomingShares();
           // The next account in this browser must turn push on itself.
           await disablePush().catch(() => {});
-          const result = await authClient.signOut();
-          if (result.error) throw authError(result.error);
+          await unwrapVoid(authClient.signOut());
         },
         desktop,
       );

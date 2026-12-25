@@ -8,14 +8,13 @@ import { getFollowUps, getContactTimeline } from "@/api/contacts/requests";
 
 export const followUpsOptions = (organizationId: string, entityId: string) =>
   queryOptions({
-    queryKey: [...queryKeys.contactRecords(organizationId), "follow-ups", entityId],
+    queryKey: queryKeys.contactFollowUps(organizationId, entityId),
     meta: { refreshError: "Couldn’t refresh follow-ups" },
     queryFn: ({ signal }) => getFollowUps({ data: { organizationId, entityId }, signal }),
     retry: false,
   });
 export const followUpsCache = cachedQuery<typeof followUpsOptions>({
-  owns: (queryKey) =>
-    startsInAnyOrganization(queryKey, [...queryKeys.contactRecords(""), "follow-ups"]),
+  owns: (queryKey) => startsInAnyOrganization(queryKey, queryKeys.contactFollowUps("")),
 });
 export const contactTimelineOptions = (
   organizationId: string,

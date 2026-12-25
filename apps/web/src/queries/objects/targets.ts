@@ -29,7 +29,7 @@ export function fieldAvailabilityTargets(
       targets.push(
         { queryKey: queryKeys.attentionFocus(scope.userId, organizationId) },
         { queryKey: queryKeys.taskConfiguration(organizationId, projectEntityId) },
-        { queryKey: [...queryKeys.contactRecords(organizationId), "follow-ups"] },
+        { queryKey: queryKeys.contactFollowUps(organizationId) },
       );
       for (const kind of ["project", "archived-tasks", "project-task", "inspector"])
         targets.push({

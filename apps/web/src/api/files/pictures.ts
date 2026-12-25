@@ -13,7 +13,7 @@ type PictureAuthClient = Pick<typeof authClient, "updateUser"> & {
   organization: Pick<typeof authClient.organization, "update">;
 };
 
-export async function uploadPictureBytes(
+export function uploadPictureBytes(
   file: File,
   purpose: ManagedPictureKind,
   signal?: AbortSignal,

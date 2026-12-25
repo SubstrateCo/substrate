@@ -1,4 +1,4 @@
-import { readResult } from "@substrate/contracts/http-result";
+import { ApiError, NetworkError, readResult } from "@substrate/contracts/http-result";
 import {
   projectTaskConfiguration,
   type ProjectTaskConfiguration,
@@ -37,7 +37,24 @@ export function publishTaskConfiguration(
 async function readConfiguration(
   response: Promise<Pick<Response, "ok" | "status" | "json">>,
 ): Promise<ProjectTaskConfiguration> {
-  const resolved = await response;
+  let resolved;
+  try {
+    resolved = await response;
+  } catch (error) {
+    if (error instanceof TypeError) throw new NetworkError(error);
+    throw error;
+  }
   if (!resolved.ok) return readResult(Promise.resolve(resolved));
-  return projectTaskConfiguration.parse(await resolved.json());
+  let payload: unknown;
+  try {
+    payload = await resolved.json();
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new ApiError(
+      "INTERNAL_ERROR",
+      "The server returned an invalid response.",
+      resolved.status,
+    );
+  }
+  return projectTaskConfiguration.parse(payload);
 }

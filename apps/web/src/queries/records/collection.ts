@@ -30,12 +30,11 @@ export function collectionOptions(
   return queryOptions<Collection>({
     queryKey,
     meta: { refreshError: `Couldn’t refresh ${view}` },
-    queryFn: async ({ signal }) => {
-      return lists[view]({
+    queryFn: ({ signal }) =>
+      lists[view]({
         data: { organizationId, search, archived: archived ? "archived" : "active", afterEntityId },
         signal,
-      });
-    },
+      }),
     placeholderData: keepPageWhileTurning<Collection>(queryKey),
     retry: false,
   });

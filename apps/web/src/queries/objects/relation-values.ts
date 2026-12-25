@@ -27,12 +27,7 @@ export function relationValuesOptions({
   entityId,
 }: WorkspaceIdentity & ReadRelationsInput) {
   return queryOptions<RelationValues>({
-    queryKey: [
-      ...queryKeys.related(organizationId, entityId),
-      "relation-values",
-      userId,
-      objectKey,
-    ],
+    queryKey: queryKeys.relationValues(organizationId, entityId, userId, objectKey),
     queryFn: ({ signal }) =>
       loadRelationValues({ data: { organizationId, objectKey, entityId }, signal }),
     staleTime: 0,

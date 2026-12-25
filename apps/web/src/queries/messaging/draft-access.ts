@@ -1,4 +1,4 @@
-import { partialMatchKey, type QueryClient } from "@tanstack/react-query";
+import { hashKey, partialMatchKey, type QueryClient } from "@tanstack/react-query";
 
 import { isAccessFailure } from "@/api/access-failure";
 import { listConversations } from "@/api/messaging/requests";
@@ -22,15 +22,15 @@ export function subscribeDraftAccess(
   for (const [key, rows] of client.getQueriesData<Conversation[]>({ queryKey: listPrefix }))
     if ((key.length === listPrefix.length || key[listPrefix.length] === "selected") && rows)
       rememberDiscussions(rows);
-  const organizationKey = JSON.stringify(queryKeys.organizationSummary(organizationId));
+  const organizationHash = hashKey(queryKeys.organizationSummary(organizationId));
   return client.getQueryCache().subscribe((event) => {
     if (event.type !== "updated") return;
-    const key = JSON.stringify(event.query.queryKey);
+    const isOrganization = event.query.queryHash === organizationHash;
     const suffix = event.query.queryKey.slice(listPrefix.length);
     const list =
       partialMatchKey(event.query.queryKey, listPrefix) &&
       (suffix.length === 0 || (suffix.length === 2 && suffix[0] === "selected"));
-    if (!list && key !== organizationKey) return;
+    if (!list && !isOrganization) return;
     const unavailable = event.action.type === "error" && isAccessFailure(event.query.state.error);
     if (!unavailable && (!list || event.action.type !== "success")) return;
     const conversations = unavailable
@@ -42,7 +42,7 @@ export function subscribeDraftAccess(
     // SAFETY: selected list keys come from queryKeys.conversationList with a string ID.
     const selectedId = list && suffix[0] === "selected" ? (suffix[1] as string) : undefined;
     onRevoke((draftKey) => {
-      if (unavailable && key === organizationKey) return false;
+      if (unavailable && isOrganization) return false;
       const conversationId = draftKey.split(":")[1]!;
       const retained = retainConversationDraft(conversationId, allowed, discussions, selectedId);
       if (!retained && !selectedId && !unavailable) {

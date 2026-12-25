@@ -329,7 +329,7 @@ function removedWorkResets(
  */
 function unchangedByWrite(input: TasksWrite, organizationId: string): QueryKey[] {
   const { action } = input;
-  const followUps = [...queryKeys.contactRecords(organizationId), "follow-ups"];
+  const followUps = queryKeys.contactFollowUps(organizationId);
   const locations = [...queryKeys.tasks(organizationId), "location"];
   const descriptions = [...queryKeys.tasks(organizationId), "task"];
   const attachments = queryKeys.recordAttachments(organizationId);
@@ -378,7 +378,7 @@ function followUpTargets(
 ): QueryTarget[] {
   return client
     .getQueryCache()
-    .findAll({ queryKey: [...queryKeys.contactRecords(organizationId), "follow-ups"] })
+    .findAll({ queryKey: queryKeys.contactFollowUps(organizationId) })
     .filter((query) => {
       const followUps = followUpsCache.read(query);
       return !followUps || followUps.tasks.some(matches);
