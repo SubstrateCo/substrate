@@ -1,4 +1,3 @@
-import type { BillingFacts } from "@substrate/contracts/billing";
 import type { ActorType } from "@substrate/contracts/records";
 
 import { AccessDeniedError } from "../../errors";
@@ -125,6 +124,28 @@ function prepareHumanWorkspace(db: DatabaseExecutor) {
   );
 }
 
+function resolvedHumanWorkspace(
+  db: DatabaseExecutor,
+  scope: SessionIdentity,
+  row: Awaited<ReturnType<typeof humanWorkspaces>>[number],
+  actor: { entityId: string; type: ActorType },
+) {
+  const { userName, admin } = row;
+  const resolved: WorkspaceScope = {
+    userId: scope.userId,
+    organizationId: scope.organizationId,
+    actorEntityId: actor.entityId,
+    admin,
+  };
+  return {
+    context: RepositoryContext.forExecutor(db, resolved),
+    actor: { ...actor, name: userName },
+    userName,
+    admin,
+    billing: billingFacts(row.billing, row.createdAt),
+  };
+}
+
 /**
  * Resolves all of a verified human's workspaces in one read, keyed by organization, as
  * `workspaceContext` resolves each one. Workspaces where the human's actor is disabled or deleted
@@ -138,21 +159,10 @@ export async function humanWorkspaceContexts(db: DatabaseExecutor, userId: strin
       workspaces.set(row.organizationId, null);
       continue;
     }
-    const { userName, admin } = row;
-    const actor = { ...row.actor, name: userName };
-    const scope: WorkspaceScope = {
-      userId,
-      organizationId: row.organizationId,
-      actorEntityId: actor.entityId,
-      admin,
-    };
-    workspaces.set(row.organizationId, {
-      context: RepositoryContext.forExecutor(db, scope),
-      actor,
-      userName,
-      admin,
-      billing: billingFacts(row.billing, row.createdAt),
-    });
+    workspaces.set(
+      row.organizationId,
+      resolvedHumanWorkspace(db, { userId, organizationId: row.organizationId }, row, row.actor),
+    );
   }
   return workspaces;
 }
@@ -171,10 +181,6 @@ export async function workspaceContext(
   db: DatabaseExecutor,
   scope: SessionIdentity & Pick<ActorScope, "disabledApps">,
 ) {
-  let actor: { entityId: string; name: string; type: ActorType } | undefined;
-  let userName: string;
-  let admin: boolean;
-  let billing: BillingFacts | null;
   if (scope.actorEntityId) {
     const [row] = await db
       .select({
@@ -195,35 +201,25 @@ export async function workspaceContext(
       ...resolvedAgentWorkspace(db, scope, row),
       billing: billingFacts(row.billing, row.createdAt),
     };
-  } else {
-    let query = humanWorkspaceQueries.get(db);
-    if (!query) {
-      query = prepareHumanWorkspace(db);
-      humanWorkspaceQueries.set(db, query);
-    }
-    const [row] = await query.execute({
-      userId: scope.userId,
-      organizationId: scope.organizationId,
-    });
-    if (!row || row.disabledAt || row.deletedAt) throw new AccessDeniedError();
-    ({ userName, admin } = row);
-    billing = billingFacts(row.billing, row.createdAt);
-    actor = row.actor ? { ...row.actor, name: userName } : undefined;
-    if (!actor) {
-      const created = await ensureHumanActor(db, scope);
-      actor = { entityId: created.entityId, name: userName, type: created.type };
-      await RepositoryContext.forRead(db, {
-        organizationId: scope.organizationId,
-        actorEntityId: actor.entityId,
-      }).requireActiveActor();
-    }
   }
-  const resolved: WorkspaceScope = {
+  let query = humanWorkspaceQueries.get(db);
+  if (!query) {
+    query = prepareHumanWorkspace(db);
+    humanWorkspaceQueries.set(db, query);
+  }
+  const [row] = await query.execute({
     userId: scope.userId,
     organizationId: scope.organizationId,
-    actorEntityId: actor.entityId,
-    admin,
-  };
-  const context = RepositoryContext.forExecutor(db, resolved);
-  return { context, actor, userName, admin, billing };
+  });
+  if (!row || row.disabledAt || row.deletedAt) throw new AccessDeniedError();
+  let actor = row.actor;
+  if (!actor) {
+    const created = await ensureHumanActor(db, scope);
+    actor = { entityId: created.entityId, type: created.type };
+    await RepositoryContext.forRead(db, {
+      organizationId: scope.organizationId,
+      actorEntityId: actor.entityId,
+    }).requireActiveActor();
+  }
+  return resolvedHumanWorkspace(db, scope, row, actor);
 }
