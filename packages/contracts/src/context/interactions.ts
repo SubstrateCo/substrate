@@ -49,11 +49,7 @@ export const interactionWrite = z.discriminatedUnion("action", [
    */
   interactionRecord.extend({
     action: z.literal("updateInteraction"),
-    participants: interactionParticipants.optional(),
-    summary: interactionFields.shape.summary.optional(),
-    kind: interactionFields.shape.kind.optional(),
-    occurredAt: utcTimestamp.optional(),
-    endedAt: utcTimestamp.nullable().optional(),
+    ...interactionFields.partial().shape,
   }),
   interactionRecord.extend({ action: z.literal("deleteInteraction") }),
 ]);

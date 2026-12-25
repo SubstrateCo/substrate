@@ -1,3 +1,4 @@
+import { notificationKinds } from "../notifications/alerts.ts";
 import { utcTimestamp } from "../timestamps.ts";
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";
@@ -30,12 +31,11 @@ const page = z.object({
   limit: z.coerce.number().int().min(1).max(20).default(20),
 });
 
+const notificationKindPattern = `(${notificationKinds.join("|")})`;
 const kinds = z
   .string()
   .max(160)
-  .regex(
-    /^(mention|reply|assignment|message|reaction|update|access_granted|access_changed|access_removed|access_requested|access_denied)(,(mention|reply|assignment|message|reaction|update|access_granted|access_changed|access_removed|access_requested|access_denied))*$/,
-  )
+  .regex(new RegExp(`^${notificationKindPattern}(,${notificationKindPattern})*$`))
   .optional();
 export const notificationGroupsInput = page.extend({
   filter: z.enum(["all", "unread", "read"]).default("all"),
