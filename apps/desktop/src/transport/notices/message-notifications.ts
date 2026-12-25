@@ -124,25 +124,13 @@ export function createMessageNotifications(
         if (seen.has(row.id) || row.createdAt < newest) continue;
         if (row.alert && noticeTarget(row, id)) arrivals.push(row);
       }
-      for (const [key, group] of groups) {
-        for (const groupId of group.ids) if (!unread.has(groupId)) group.ids.delete(groupId);
-        if (group.ids.size) continue;
-        group.dismiss();
-        groups.delete(key);
-      }
+      alerts.retain(unread);
       // The feed is newest first. A non-burst batch has only one destination.
       const row = arrivals.at(0);
       const burst =
         row && (alerts.saturated() || arrivals.some((item) => groupOf(item) !== groupOf(row)));
       if (burst) {
-        const ids = new Set(arrivals.map((row) => row.id));
-        for (const [key, group] of groups) {
-          for (const groupId of group.ids) ids.add(groupId);
-          if (key !== "summary") {
-            group.dismiss();
-            groups.delete(key);
-          }
-        }
+        const ids = alerts.summarize(new Set(arrivals.map((row) => row.id)));
         summary(id, epoch, ids, rows);
       } else if (row) {
         const key = groups.has("summary") ? "summary" : groupOf(row);

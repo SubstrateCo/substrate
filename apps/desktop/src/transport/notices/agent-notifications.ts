@@ -67,13 +67,7 @@ export function createAgentNotifications(
         initialized = true;
         return;
       }
-      for (const [key, notice] of alerts.open) {
-        for (const noticeKey of notice.ids)
-          if (!present.has(noticeKey)) notice.ids.delete(noticeKey);
-        if (notice.ids.size) continue;
-        notice.dismiss();
-        alerts.open.delete(key);
-      }
+      alerts.retain(present);
       const alerting = arrivals.filter((row) => row.alert);
       const newest = alerting.reduce<AgentAlert | undefined>(
         (found, row) => (found && found.createdAt >= row.createdAt ? found : row),
@@ -93,13 +87,7 @@ export function createAgentNotifications(
         );
         return;
       }
-      const keys = new Set(alerting.map((row) => row.key));
-      for (const [key, notice] of alerts.open) {
-        for (const noticeKey of notice.ids) keys.add(noticeKey);
-        if (key === "summary") continue;
-        notice.dismiss();
-        alerts.open.delete(key);
-      }
+      const keys = alerts.summarize(new Set(alerting.map((row) => row.key)));
       const count = keys.size;
       const latest = agentAlertText(newest, alerts.preview());
       display(
