@@ -16,6 +16,7 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { nativeObjectDefinition } from "../native";
 import { loadExtensionSchemas, readExtensionSchema } from "./catalog";
+import { editableRelation } from "./relation-fields";
 import { scopedExtensionSchema } from "./scope";
 
 export function projectOwner(owner: string) {
@@ -30,14 +31,8 @@ interface LookupBinding {
 }
 
 function referenceTarget(relation: ExtensionColumn) {
-  if (
-    relation.type !== "record" ||
-    relation.types.length !== 1 ||
-    relation.reference?.target.type === "table"
-  )
-    return;
-  const target = relation.types[0]!;
-  if (isWorkspaceObject(target)) return target;
+  const field = editableRelation(relation);
+  if (field?.type === "record") return field.targetObjectKey;
 }
 
 function eligible(field: ObjectField) {

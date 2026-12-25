@@ -2,7 +2,14 @@ import type { RowValues } from "@substrate/contracts/objects/fields";
 
 import type { ExtensionColumn } from "../extensions/types";
 import { planWorkspaceFields, workspaceObjectTable, type WorkspaceObject } from "./migrations/plan";
-import { sql, type SQL } from "drizzle-orm";
+import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
+
+/** Direct reads and lookups expose the same UTC timestamp regardless of the session time zone. */
+export function workspaceJsonValue(type: string, cell: SQLWrapper) {
+  return type === "datetime"
+    ? sql`to_char(${cell} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`
+    : cell;
+}
 
 /** The caller selects the workspace schema in FROM and leaves the table unaliased. */
 export function workspaceValues(
@@ -13,11 +20,7 @@ export function workspaceValues(
   const table = workspaceObjectTable(organizationId, key);
   const pairs = planWorkspaceFields(fields).map(({ field, name }) => {
     const cell = sql`${table}.${name}`;
-    const value =
-      field.type === "datetime"
-        ? sql`to_char(${cell} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`
-        : cell;
-    return sql`${field.id}::text, ${value}`;
+    return sql`${field.id}::text, ${workspaceJsonValue(field.type, cell)}`;
   });
   return sql<RowValues>`jsonb_strip_nulls(jsonb_build_object(${sql.join(pairs, sql`, `)}))`;
 }

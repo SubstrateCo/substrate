@@ -6,6 +6,7 @@ import { entities } from "../../../core/entities/schema";
 import { fieldActive } from "../../../core/objects/availability";
 import type { ExtensionSchema } from "../../../core/objects/extensions/definition";
 import { objectExtensionReferences } from "../../../core/objects/extensions/schema";
+import { workspaceJsonValue } from "../../../core/objects/storage/fields";
 import {
   isWorkspaceObject,
   workspaceObjectTable,
@@ -80,10 +81,7 @@ export async function resolveLookupValues(
         fieldActive(organizationId, target, lookup.targetFieldId),
       );
       const column = field.binding.partition === "header" ? entities.title : field.binding.select;
-      const value =
-        field.type === "datetime"
-          ? sql`to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`
-          : column;
+      const value = workspaceJsonValue(field.type, column);
       return sql`case when ${allowed} then jsonb_build_object(${lookup.id}::text, ${value}) else '{}'::jsonb end`;
     });
     const rows = await ctx.db
