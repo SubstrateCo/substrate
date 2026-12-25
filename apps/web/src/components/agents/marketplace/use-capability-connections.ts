@@ -52,7 +52,6 @@ export function useCapabilityConnections(
       if (override !== undefined) return [requirement.id, override];
       if (!candidates.data) return [requirement.id, ""];
       const suggested = recommendMarketplaceConnection(requirement, candidates.data);
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- The helper's indexed result is undefined when no compatible connection exists.
       if (suggested) return [requirement.id, connectionOptionValue(suggested)];
       return [requirement.id, requirement.optional ? "skip" : ""];
     }),

@@ -33,7 +33,7 @@ import {
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { linkTitleOptions } from "@/queries/links/titles";
-import { FileText, Globe, Link2, PenTool, Play, Video } from "lucide-react";
+import { FileText, Globe, Link2, Play, Video } from "lucide-react";
 
 const brands = {
   github: { src: githubLight, darkSrc: githubDark },
@@ -55,7 +55,6 @@ const googleProducts = new Map([
 function LinkIcon({ link }: { link: RecognizedUrl }) {
   let Icon = Globe;
   if (link.kind === "document") Icon = FileText;
-  else if (link.kind === "design") Icon = PenTool;
   else if (link.kind === "video") Icon = Play;
   else if (link.kind === "meeting") Icon = Video;
   else if (link.kind === "issue") Icon = Link2;

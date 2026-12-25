@@ -110,7 +110,8 @@ export function recommendMarketplaceConnection(
       if (tier) return tier;
       if (a.id === b.id) return 0;
       return a.id < b.id ? -1 : 1;
-    })[0];
+    })
+    .at(0);
 }
 
 export interface MarketplaceTemplate {

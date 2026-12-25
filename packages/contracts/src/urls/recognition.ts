@@ -25,7 +25,7 @@ export type RecognizedUrl = {
   site: string;
   /** URL-derived label, not a fetched or verified page title. */
   title: string;
-  kind: "page" | "document" | "design" | "issue" | "video" | "meeting";
+  kind: "page" | "document" | "issue" | "video" | "meeting";
 };
 
 /** Recognition never fetches a URL or changes the destination's query or fragment. */
