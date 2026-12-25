@@ -40,7 +40,6 @@ export const createOutboxFinisher = Effect.fn("createOutboxFinisher")(function* 
     for (;;) {
       yield* Latch.close(idle);
       const batch: string[] = [];
-      let flushing = false;
       // The first id opens the batch window. A flush on an empty queue settles at once.
       while (!batch.length) {
         const event = yield* Queue.take(queue);
@@ -51,7 +50,7 @@ export const createOutboxFinisher = Effect.fn("createOutboxFinisher")(function* 
         batch.push(event);
       }
       const deadline = clock.currentTimeMillisUnsafe() + delayMs;
-      while (!flushing) {
+      for (;;) {
         const remaining = deadline - clock.currentTimeMillisUnsafe();
         if (remaining <= 0) break;
         const event = yield* Effect.raceFirst(
@@ -59,8 +58,8 @@ export const createOutboxFinisher = Effect.fn("createOutboxFinisher")(function* 
           Effect.sleep(remaining).pipe(Effect.as(undefined)),
         );
         if (event === undefined) break;
-        if (event === flushSignal) flushing = true;
-        else batch.push(event);
+        if (event === flushSignal) break;
+        batch.push(event);
       }
       yield* Effect.tryPromise({
         try: () => finish(batch),
