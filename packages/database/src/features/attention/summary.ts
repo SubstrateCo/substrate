@@ -1,5 +1,4 @@
 import type { AttentionSummary } from "@substrate/contracts/attention";
-import { contextEntityTypes } from "@substrate/contracts/context/input";
 import type { RealtimeDomain } from "@substrate/contracts/realtime";
 
 import { activeActorCondition } from "../../core/actors/access";
@@ -14,9 +13,7 @@ import { pendingWorkspaceInvitations } from "../../core/organizations/user-invit
 import { workspacesDisabledEntityTypesQuery } from "../../core/permissions/app-visibility";
 import {
   activeHumanWorkspacesQuery,
-  precomputedEntityReadable,
   precomputedJoinedEntityReadable,
-  type PrecomputedAccessColumns,
 } from "../../core/permissions/visibility";
 import {
   humanWorkspaceContexts,
@@ -30,13 +27,14 @@ import { routinesAwaitingApproval } from "../agent-work/routines/awaiting-approv
 import { agentRoutines } from "../agent-work/routines/routines.schema";
 import { needsYouKeys } from "../agent-work/status/needs-you";
 import { precomputedConversationVisible } from "../messaging/access";
-import {
-  messagingConversations,
-  messagingMessages,
-  messagingParticipants,
-} from "../messaging/schema";
+import { messagingMessages, messagingParticipants } from "../messaging/schema";
 import { notificationPreferences } from "../notifications/preferences/preferences.schema";
 import { notifications } from "../notifications/schema";
+import {
+  directNotification,
+  notificationMessageJoins,
+  notificationVisible,
+} from "../notifications/visibility";
 import { sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -101,7 +99,9 @@ async function focusKeyQuery(db: DatabaseExecutor, userId: string) {
   const resolved = await attentionWorkspaces(db, userId);
   const organizationIds = resolved.map((entry) => entry.organizationId);
   const actorEntityIds = resolved.map((entry) => entry.actor.entityId);
-  const wsAccess: PrecomputedAccessColumns = {
+  const wsAccess = {
+    userId,
+    memberCreatedAt: sql`w.member_created_at`,
     organizationId: sql`w.organization_id`,
     permissionActorId: sql`w.actor_entity_id`,
     isMember: sql`true`,
@@ -114,28 +114,17 @@ async function focusKeyQuery(db: DatabaseExecutor, userId: string) {
     undefined,
     undefined,
     (conversation) => sql`EXISTS (
-    SELECT 1 FROM workspaces hw
+    SELECT 1 FROM workspaces w
     LEFT JOIN ${messagingParticipants} hwp
       ON hwp.conversation_id = ${conversation.id}
-      AND hwp.actor_entity_id = hw.actor_entity_id
+      AND hwp.actor_entity_id = w.actor_entity_id
       AND hwp.left_at IS NULL
-    WHERE hw.organization_id = root.organization_id
+    WHERE w.organization_id = root.organization_id
       AND root.owner_user_id = ${userId}
       AND ${precomputedConversationVisible(
         {
-          organizationId: sql`hw.organization_id`,
-          permissionActorId: sql`hw.actor_entity_id`,
-          isMember: sql`true`,
-          isAdmin: sql`hw.is_admin`,
-          disabledTypesRef: sql`disabled_entity_types`,
-          multiWorkspace: true,
-          userId,
-          memberCreatedAt: sql`hw.member_created_at`,
-          ownParticipant: {
-            conversationId: sql`hwp.conversation_id`,
-            organizationId: sql`hwp.organization_id`,
-            consentedAt: sql`hwp.consented_at`,
-          },
+          ...wsAccess,
+          ownParticipant: alias(messagingParticipants, "hwp"),
         },
         conversation,
       )}
@@ -152,45 +141,9 @@ async function focusKeyQuery(db: DatabaseExecutor, userId: string) {
       AND ${notifications.recipientActorEntityId} = w.actor_entity_id
       AND ${notifications.readAt} IS NULL
       AND ${notifications.kind} IN ('mention', 'assignment', 'reply', 'message')
-    LEFT JOIN ${messagingMessages}
-      ON ${notifications.entityId} IS NULL
-      AND ${messagingMessages.id} = ${notifications.messageId}
-    LEFT JOIN ${messagingConversations}
-      ON ${messagingConversations.id} = ${messagingMessages.conversationId}
-    LEFT JOIN ${messagingParticipants} own_p
-      ON own_p.conversation_id = ${messagingConversations.id}
-      AND own_p.actor_entity_id = w.actor_entity_id
-      AND own_p.left_at IS NULL
-    WHERE (
-      ${notifications.kind} IN ('mention', 'assignment')
-      OR (
-        (${notifications.kind} = 'reply' OR ${messagingConversations.kind} IN ('dm', 'agent_dm', 'group'))
-        AND (
-          own_p.conversation_id IS NULL
-          OR (
-            coalesce(own_p.notification_level, '') <> 'nothing'
-            AND (own_p.notifications_muted_until IS NULL OR own_p.notifications_muted_until <= now())
-          )
-        )
-      )
-    )
-    AND (
-      (${notifications.entityId} IS NOT NULL
-        AND ${precomputedEntityReadable(wsAccess, notifications.entityId, "view", contextEntityTypes)})
-      OR (${notifications.entityId} IS NULL
-        AND ${messagingConversations.id} IS NOT NULL
-        AND ${messagingMessages.deletedAt} IS NULL
-        AND ${precomputedConversationVisible({
-          ...wsAccess,
-          userId,
-          memberCreatedAt: sql`w.member_created_at`,
-          ownParticipant: {
-            conversationId: sql`own_p.conversation_id`,
-            organizationId: sql`own_p.organization_id`,
-            consentedAt: sql`own_p.consented_at`,
-          },
-        })})
-    )
+    ${notificationMessageJoins(wsAccess)}
+    WHERE ${directNotification()}
+      AND ${notificationVisible(wsAccess)}
   `;
   const accessRequestKeys = sql`
     SELECT w.organization_id, 'access:' || ar.id::text AS key

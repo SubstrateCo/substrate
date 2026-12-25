@@ -6,43 +6,26 @@ import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { effectsFor } from "../../core/effects";
 import { disabledEntityTypesQuery } from "../../core/permissions/app-visibility";
-import {
-  viewerAccessQuery,
-  type PrecomputedAccessColumns,
-} from "../../core/permissions/visibility";
+import { viewerAccessQuery } from "../../core/permissions/visibility";
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError } from "../../errors";
-import { precomputedConversationVisible } from "../messaging/access";
 import { advanceReadPosition } from "../messaging/read-state/read-position";
-import {
-  messagingConversations,
-  messagingMessages,
-  messagingParticipants,
-} from "../messaging/schema";
+import { messagingMessages } from "../messaging/schema";
 import type { toFeedItem } from "./feed-item";
-import { precomputedNotificationRecordVisible } from "./record-target";
 import { notifications } from "./schema";
+import {
+  directNotification,
+  notificationMessageJoins,
+  notificationViewer,
+  notificationVisible,
+} from "./visibility";
 import { sql, type SQLWrapper } from "drizzle-orm";
 
 type NotificationsHint = Extract<RealtimeHint, { domain: "notifications" }>;
 
 type FeedItem = NonNullable<ReturnType<typeof toFeedItem>>;
 type Page = { after?: string; limit: number };
-
-/**
- * Notifications addressed to the recipient: mentions, assignments, replies, and messages in
- * direct and group conversations. Replies and messages in a conversation the recipient muted or
- * set to nothing are not; mentions always are. Channel messages and record updates never are.
- */
-function directNotification(kindColumn: SQLWrapper = notifications.kind) {
-  return sql`(${kindColumn} IN ('mention', 'assignment')
-    OR (${kindColumn} IN ('reply', 'message')
-      AND (${kindColumn} = 'reply' OR ${messagingConversations.kind} IN ('dm', 'agent_dm', 'group'))
-      AND (own_p.conversation_id IS NULL
-        OR (coalesce(own_p.notification_level, '') <> 'nothing'
-          AND (own_p.notifications_muted_until IS NULL OR own_p.notifications_muted_until <= now())))))`;
-}
 
 function groupKeyCondition(groupKey?: string) {
   return groupKey ? sql`${notifications.groupKey} = ${groupKey}` : undefined;
@@ -53,58 +36,6 @@ function notificationAccessCtes(ctx: RepositoryContext, scope: SessionIdentity) 
     viewer_access AS (${viewerAccessQuery(ctx.scope)}),
     disabled_types AS (${disabledEntityTypesQuery(scope.organizationId)})
   `;
-}
-
-function precomputedNotificationAccess(scope: SessionIdentity): PrecomputedAccessColumns {
-  return {
-    organizationId: sql`${scope.organizationId}`,
-    permissionActorId: sql`va.permission_actor_id`,
-    isMember: sql`va.is_member`,
-    isAdmin: sql`va.is_admin`,
-    disabledTypesRef: sql`disabled_types`,
-  };
-}
-
-function notificationConversationVisible(scope: SessionIdentity, access: PrecomputedAccessColumns) {
-  return precomputedConversationVisible({
-    ...access,
-    userId: scope.userId,
-    memberCreatedAt: sql`va.member_created_at`,
-    ownParticipant: {
-      conversationId: sql`own_p.conversation_id`,
-      organizationId: sql`own_p.organization_id`,
-      consentedAt: sql`own_p.consented_at`,
-    },
-    agentActorEntityId: scope.actorEntityId,
-  });
-}
-
-function notificationMessageJoins(
-  entityId: SQLWrapper = notifications.entityId,
-  messageId: SQLWrapper = notifications.messageId,
-) {
-  return sql`
-    LEFT JOIN ${messagingMessages}
-      ON ${entityId} IS NULL AND ${messagingMessages.id} = ${messageId}
-    LEFT JOIN ${messagingConversations} ON ${messagingConversations.id} = ${messagingMessages.conversationId}
-    LEFT JOIN ${messagingParticipants} own_p
-      ON own_p.conversation_id = ${messagingConversations.id}
-      AND own_p.actor_entity_id = va.permission_actor_id
-      AND own_p.left_at IS NULL`;
-}
-
-function notificationVisible(
-  scope: SessionIdentity,
-  access: PrecomputedAccessColumns,
-  kind: SQLWrapper = notifications.kind,
-  entityId: SQLWrapper = notifications.entityId,
-) {
-  return sql`(
-    (${entityId} IS NOT NULL AND ${precomputedNotificationRecordVisible(access, kind, entityId)})
-    OR (${entityId} IS NULL AND ${messagingConversations.id} IS NOT NULL
-      AND ${messagingMessages.deletedAt} IS NULL
-      AND ${notificationConversationVisible(scope, access)})
-  )`;
 }
 
 function eligible(
@@ -123,7 +54,7 @@ function eligible(
   } = {},
 ) {
   const keyFilter = groupKeyCondition(groupKey);
-  const access = precomputedNotificationAccess(scope);
+  const access = notificationViewer(scope);
   return sql`
     SELECT ${notifications.id} AS id, ${notifications.createdAt} AS created_at,
       ${notifications.readAt} AS read_at, ${notifications.kind} AS kind,
@@ -133,17 +64,17 @@ function eligible(
         ${notifications.reactionActorEntityId},
         ${messagingMessages.authorActorEntityId}
       ) AS actor_id
-    FROM viewer_access va
+    FROM viewer_access
     ${candidateIdsRef ? sql`JOIN ${candidateIdsRef} cid ON true` : sql``}
     JOIN ${notifications} ON ${
       candidateIdsRef ? sql`${notifications.id} = cid.id AND ` : sql``
     }${notifications.organizationId} = ${scope.organizationId}
       AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
       ${unreadOnly ? sql`AND ${notifications.readAt} IS NULL` : sql``}
-    ${notificationMessageJoins()}
+    ${notificationMessageJoins(access)}
     WHERE true
       ${keyFilter ? sql`AND ${keyFilter}` : sql``}
-      AND ${notificationVisible(scope, access)}
+      AND ${notificationVisible(access)}
       ${direct ? sql`AND ${directNotification()}` : sql``}`;
 }
 
@@ -182,11 +113,11 @@ function unreadGroupCandidatesCtes(
       ${
         direct
           ? sql`
-            FROM viewer_access va
+            FROM viewer_access
             JOIN ${notifications} ON ${notifications.organizationId} = ${scope.organizationId}
               AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
               AND ${notifications.readAt} IS NULL
-            ${notificationMessageJoins()}
+            ${notificationMessageJoins(notificationViewer(scope))}
             WHERE ${matchingKinds(kinds, notifications.kind)}
               AND ${directNotification()}
           `
@@ -218,7 +149,7 @@ function recentAllGroupCandidatesCtes(
     windowLimit,
   }: { direct: boolean; kinds?: string; limit: number; windowLimit: number },
 ) {
-  const access = precomputedNotificationAccess(scope);
+  const access = notificationViewer(scope);
   return sql`
     recent_raw AS (
       SELECT ${notifications.id} AS id, ${notifications.createdAt} AS created_at,
@@ -233,10 +164,10 @@ function recentAllGroupCandidatesCtes(
     ),
     recent_eligible AS (
       SELECT r.id, r.created_at, r.group_key
-      FROM viewer_access va
+      FROM viewer_access
       JOIN recent_raw r ON true
-      ${notificationMessageJoins(sql`r.entity_id`, sql`r.message_id`)}
-      WHERE ${notificationVisible(scope, access, sql`r.kind`, sql`r.entity_id`)}
+      ${notificationMessageJoins(access, sql`r.entity_id`, sql`r.message_id`)}
+      WHERE ${notificationVisible(access, { kind: sql`r.kind`, entityId: sql`r.entity_id` })}
       ${direct ? sql`AND ${directNotification(sql`r.kind`)}` : sql``}
     ),
     recent_top_groups AS (

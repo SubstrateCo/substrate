@@ -1,6 +1,6 @@
 import { permissionLevels } from "@substrate/contracts/access/levels";
 import { contextEntityTypes, type ContextEntityType } from "@substrate/contracts/context/input";
-import { accessNotificationKinds, shouldAlert } from "@substrate/contracts/notifications/alerts";
+import { shouldAlert } from "@substrate/contracts/notifications/alerts";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
@@ -21,7 +21,6 @@ import { entityGrants } from "../../core/permissions/schema";
 import {
   precomputedJoinedEntityReadable,
   viewerAccessQuery,
-  type PrecomputedAccessColumns,
 } from "../../core/permissions/visibility";
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
@@ -29,14 +28,10 @@ import { workspaceContext } from "../../core/session/workspace";
 import { accessRequests } from "../access-requests/schema";
 import { entityActivity } from "../activity/schema";
 import { messageExcerpts } from "../context/message-references/message-excerpt";
-import { precomputedConversationVisible, visibleConversations } from "../messaging/access";
+import { visibleConversations } from "../messaging/access";
 import { conversationDisplayName } from "../messaging/display-name";
 import { advanceReadPosition } from "../messaging/read-state/read-position";
-import {
-  messagingConversations,
-  messagingMessages,
-  messagingParticipants,
-} from "../messaging/schema";
+import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { workspaceTasks } from "../tasks/tasks.schema";
 import { toFeedItem } from "./feed-item";
 import { createNotificationGroups } from "./groups";
@@ -54,7 +49,8 @@ import {
   notificationWorkspacePreferences,
 } from "./preferences/preferences.schema";
 import { notifications } from "./schema";
-import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { notificationViewer, notificationVisible, ownParticipant } from "./visibility";
+import { and, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 function isRecordType(type: string | null): type is ContextEntityType {
@@ -92,7 +88,6 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
       const noticeEntity = alias(entities, "notice_entity");
       const noticeContainer = alias(entities, "notice_container");
       const noticeGrant = alias(entityGrants, "notice_grant");
-      const ownParticipant = alias(messagingParticipants, "own_participant");
       const viewerAccess = db.$with("viewer_access").as(
         db
           .select({
@@ -110,13 +105,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           })
           .from(sql`(${disabledEntityTypesQuery(scope.organizationId)}) disabled_types_src`),
       );
-      const access: PrecomputedAccessColumns = {
-        organizationId: sql`${scope.organizationId}`,
-        permissionActorId: sql`"viewer_access"."permission_actor_id"`,
-        isMember: sql`"viewer_access"."is_member"`,
-        isAdmin: sql`"viewer_access"."is_admin"`,
-        disabledTypesRef: sql`"disabled_types"`,
-      };
+      const access = notificationViewer(scope);
       const entityReadable = precomputedJoinedEntityReadable(
         access,
         noticeEntity,
@@ -128,17 +117,6 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           disabledEntityType: sql`"notice_disabled"."entity_type"`,
         },
       );
-      const conversationVisible = precomputedConversationVisible({
-        ...access,
-        userId: scope.userId,
-        memberCreatedAt: sql`"viewer_access"."member_created_at"`,
-        ownParticipant: {
-          conversationId: ownParticipant.conversationId,
-          organizationId: ownParticipant.organizationId,
-          consentedAt: ownParticipant.consentedAt,
-        },
-        agentActorEntityId: scope.actorEntityId,
-      });
       const notices = db
         .with(viewerAccess, disabledTypes)
         .select({
@@ -209,7 +187,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           and(
             eq(noticeGrant.organizationId, noticeContainer.organizationId),
             eq(noticeGrant.entityId, noticeContainer.entityId),
-            sql`${noticeGrant.actorEntityId} = "viewer_access"."permission_actor_id"`,
+            eq(noticeGrant.actorEntityId, access.permissionActorId),
           ),
         )
         .leftJoin(
@@ -228,7 +206,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           ownParticipant,
           and(
             eq(ownParticipant.conversationId, messagingConversations.id),
-            sql`${ownParticipant.actorEntityId} = "viewer_access"."permission_actor_id"`,
+            eq(ownParticipant.actorEntityId, access.permissionActorId),
             isNull(ownParticipant.leftAt),
           ),
         )
@@ -265,21 +243,10 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
             unread ? isNull(notifications.readAt) : undefined,
             ids ? sql`${notifications.id} = ANY(${sql.param(ids)}::uuid[])` : undefined,
             boundary,
-            or(
-              and(
-                isNotNull(notifications.entityId),
-                or(
-                  inArray(notifications.kind, accessNotificationKinds),
-                  and(entityReadable, inArray(noticeEntity.entityType, contextEntityTypes)),
-                ),
-              ),
-              and(
-                isNull(notifications.entityId),
-                isNotNull(messagingConversations.id),
-                isNull(messagingMessages.deletedAt),
-                conversationVisible,
-              ),
-            ),
+            notificationVisible(access, notifications, {
+              readable: entityReadable,
+              entityType: noticeEntity.entityType,
+            }),
           ),
         )
         .orderBy(desc(notifications.createdAt), desc(notifications.id))
