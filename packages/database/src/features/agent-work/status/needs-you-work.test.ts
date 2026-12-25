@@ -3,6 +3,7 @@ import { agentWorkFixture } from "../../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import { needsAttentionTurns, uncertainItems } from "../../../testing/agent-work/attention";
 import { setupDatabase } from "../../../testing/database/database";
+import { explainAnalyze, planNodes } from "../../../testing/plans";
 import { recordQueries } from "../../../testing/queries";
 import { readBaseline } from "../../../testing/read-baseline";
 import { queryNeedsYou } from "./needs-you";
@@ -10,6 +11,23 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("an empty Needs you refresh checks all sources in one read", async () => {
+  const agent = await ownedAgent(f);
+  const recorded = recordQueries();
+  expect(await queryNeedsYou(recorded.db, agent.identity)).toEqual({
+    requests: [],
+    turns: [],
+    collaborations: [],
+    items: [],
+    routines: [],
+    limits: [],
+    refreshInMs: null,
+  });
+  expect(recorded.queries).toHaveLength(1);
+  const plan = await explainAnalyze(recorded.queries[0]!, recorded.parameters[0]!);
+  expect(planNodes(plan).length).toBeLessThan(100);
+});
 
 test("Needs you returns the failure to its owner and hides it after conversation access is lost", async () => {
   const { agent, alice } = await agentWorkFixture(f);
@@ -43,9 +61,11 @@ test("Needs you returns a bounded failure for work without a conversation", asyn
     .update(agentTurns)
     .set({ attentionReason: "failed", error: "E".repeat(10_000) })
     .where(eq(agentTurns.id, turn!.id));
-  expect((await queryNeedsYou(f.db, agent.identity)).turns).toEqual([
+  const recorded = recordQueries();
+  expect((await queryNeedsYou(recorded.db, agent.identity)).turns).toEqual([
     expect.objectContaining({ id: turn!.id, error: "E".repeat(1024) }),
   ]);
+  expect(recorded.queries.length).toBeLessThanOrEqual(2);
 });
 
 test("Needs you bounds turn errors and does not transfer uncertain item bodies", async () => {

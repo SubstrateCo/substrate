@@ -12,17 +12,17 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { toIsoOrNull } from "../../../core/values";
 import { collaborationCheckpointCondition } from "../owner/collaboration";
-import { executionWarnings, heldReplies } from "../owner/execution-limits";
+import { executionWarnings, heldReplies, pendingReply } from "../owner/execution-limits";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
-import { answerableBy, requestViews } from "../requests/request-views";
+import { answerableBy, ownedRequests, requestViews } from "../requests/request-views";
 import { agentRequests } from "../requests/requests.schema";
 import { routinesAwaitingApproval } from "../routines/awaiting-approval";
 import { routineView } from "../routines/routines";
 import { agentRoutines } from "../routines/routines.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { visibleAmong, workPlace } from "./status";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, exists, isNotNull, sql } from "drizzle-orm";
 
 /** The Needs you list shows at most this many requests, turns and uncertain items. */
 const listLimit = sql.raw("100");
@@ -34,7 +34,7 @@ const sessionPlaceColumns = {
   destinationThreadId: agentSessions.destinationThreadId,
 };
 
-async function attentionTurns(db: DatabaseExecutor, identity: SessionIdentity) {
+function attentionTurns(db: DatabaseExecutor, identity: SessionIdentity) {
   type Checkpoint = Pick<
     AgentCollaborationCheckpoint,
     "revision" | "steps" | "limit" | "pending" | "completed" | "reportedTokens" | "reason"
@@ -95,7 +95,7 @@ async function attentionTurns(db: DatabaseExecutor, identity: SessionIdentity) {
   return query(false).unionAll(query(true));
 }
 
-async function uncertainItems(db: DatabaseExecutor, identity: SessionIdentity) {
+function uncertainItems(db: DatabaseExecutor, identity: SessionIdentity) {
   return db
     .select({
       item: {
@@ -202,17 +202,40 @@ export async function queryNeedsYou(
   identity: SessionIdentity,
 ): Promise<AgentNeedsYou> {
   const now = Date.now();
+  const answerable = answerableBy("answer");
+  const open = db
+    .select({ id: agentRequests.id })
+    .from(agentRequests)
+    .where(and(ownedRequests(identity), answerable));
+  const replies = db
+    .select({ id: agentWorkItems.id })
+    .from(agentWorkItems)
+    .where(and(pendingReply(identity), isNotNull(agentWorkItems.goalTurnId)));
+  const attention = attentionTurns(db, identity);
+  const uncertain = uncertainItems(db, identity);
+  const approval = routinesAwaitingApproval(db, identity.userId, [identity.organizationId], {
+    routine: agentRoutines,
+    agent: { name: userAgents.name, actorId: agentRoutines.agentActorEntityId },
+  })
+    .orderBy(desc(agentRoutines.updatedAt), desc(agentRoutines.id))
+    .limit(100);
+  // Check all sources together before loading details or resolving conversation access.
+  const found = (
+    await db.execute<{
+      requests: boolean;
+      work: boolean;
+      items: boolean;
+      routines: boolean;
+      limits: boolean;
+    }>(sql`SELECT ${exists(open)} AS requests, ${exists(attention)} AS work,
+    ${exists(uncertain)} AS items, ${exists(approval)} AS routines, ${exists(replies)} AS limits`)
+  )[0]!;
   const [requests, work, items, routines, limits] = await Promise.all([
-    requestViews(db, identity, answerableBy("answer")),
-    attentionTurns(db, identity),
-    uncertainItems(db, identity),
-    routinesAwaitingApproval(db, identity.userId, [identity.organizationId], {
-      routine: agentRoutines,
-      agent: { name: userAgents.name, actorId: agentRoutines.agentActorEntityId },
-    })
-      .orderBy(desc(agentRoutines.updatedAt), desc(agentRoutines.id))
-      .limit(100),
-    heldReplies(db, undefined, identity).limit(100),
+    found.requests ? requestViews(db, identity, answerable) : [],
+    found.work ? attention : [],
+    found.items ? uncertain : [],
+    found.routines ? approval : [],
+    found.limits ? heldReplies(db, undefined, identity).limit(100) : [],
   ]);
   const turns = work.filter((row) => !row.collaboration);
   const visible = await visibleAmong(

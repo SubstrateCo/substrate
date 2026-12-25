@@ -38,6 +38,17 @@ export async function refreshLimitWarnings(db: DatabaseExecutor, agentId: string
   hintPresence(db, pending);
 }
 
+export function pendingReply(identity?: SessionIdentity) {
+  return and(
+    sql`${agentWorkItems.status} = 'pending'`,
+    identity ? eq(agentWorkItems.ownerUserId, identity.userId) : undefined,
+    identity ? eq(agentWorkItems.organizationId, identity.organizationId) : undefined,
+    isNull(agentWorkItems.turnId),
+    sql`${agentWorkItems.source} = 'subscription_event'`,
+    sql`${agentWorkItems.agentHops} = 0`,
+  );
+}
+
 // Only public thread follows have a shared warning. Private watches, timers and
 // other work must never reveal their existence to a conversation reader.
 export function heldReplies(
@@ -100,12 +111,7 @@ export function heldReplies(
     )
     .where(
       and(
-        sql`${agentWorkItems.status} = 'pending'`,
-        identity ? eq(agentWorkItems.ownerUserId, identity.userId) : undefined,
-        identity ? eq(agentWorkItems.organizationId, identity.organizationId) : undefined,
-        isNull(agentWorkItems.turnId),
-        sql`${agentWorkItems.source} = 'subscription_event'`,
-        sql`${agentWorkItems.agentHops} = 0`,
+        pendingReply(identity),
         sql`not ${collaborationHeld(agentWorkItems.collaborationRootTurnId)}`,
         sql`${userAgents.enabled} = true`,
         isNull(userAgents.deletedAt),

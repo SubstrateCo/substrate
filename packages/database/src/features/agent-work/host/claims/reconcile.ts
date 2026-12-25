@@ -37,6 +37,19 @@ export function syncTurns(db: DatabaseExecutor, identity: ResolvedDeviceIdentity
   return hostTurnsWhere(db, leasedToDevice(identity));
 }
 
+function deviceQueue(identity: ResolvedDeviceIdentity) {
+  return and(
+    eq(agentWorkItems.organizationId, identity.organizationId),
+    eq(agentWorkItems.ownerUserId, identity.userId),
+    eq(userAgents.userId, identity.userId),
+    eq(userAgents.organizationId, identity.organizationId),
+    isNull(userAgents.deletedAt),
+    sql`${userAgents.enabled} = true`,
+    or(eq(userAgents.homeDeviceId, identity.deviceId), isNull(userAgents.homeDeviceId)),
+    inStates(agentWorkItems.status, claimableStatuses),
+  );
+}
+
 /**
  * The first future time, in whole milliseconds rounded up, at which a queued item of an agent the
  * device runs or would adopt becomes available. A timer set for it never fires before the item is.
@@ -52,15 +65,8 @@ function nextAvailableMs(db: DatabaseExecutor, identity: ResolvedDeviceIdentity,
     .innerJoin(desktopDevices, eq(desktopDevices.id, identity.deviceId))
     .where(
       and(
-        eq(agentWorkItems.organizationId, identity.organizationId),
-        eq(agentWorkItems.ownerUserId, identity.userId),
-        eq(userAgents.userId, identity.userId),
-        eq(userAgents.organizationId, identity.organizationId),
-        isNull(userAgents.deletedAt),
-        sql`${userAgents.enabled} = true`,
-        or(eq(userAgents.homeDeviceId, identity.deviceId), isNull(userAgents.homeDeviceId)),
+        deviceQueue(identity),
         sql`(${attentionHold(db, "claim")}) is null`,
-        inStates(agentWorkItems.status, claimableStatuses),
         gt(ready, now.toISOString()),
       ),
     );
@@ -86,18 +92,18 @@ const nextAvailableAt = Effect.fn("nextAvailableAt")(function* (
 /**
  * Whether a reconciliation that reports no turns has anything to do: work to claim or adopt, an
  * expired lease of the owner to sweep, or a live turn leased to the device. Also when the next
- * queued item becomes available. One read-only statement.
+ * queued item becomes available. An empty queue needs no delivery or scheduling rules.
  */
 const probeHostEffect = Effect.fn("probeHost")(function* (
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   now = new Date(),
 ) {
-  const claimable = db
+  const queued = db
     .select({ id: agentWorkItems.id })
     .from(agentWorkItems)
-    .innerJoin(agentSessions, eq(agentSessions.id, agentWorkItems.sessionId))
-    .where(claimableItem(db, identity, now));
+    .innerJoin(userAgents, eq(userAgents.id, agentWorkItems.userAgentId))
+    .where(deviceQueue(identity));
   const homeless = db
     .select({ id: userAgents.id })
     .from(userAgents)
@@ -108,9 +114,23 @@ const probeHostEffect = Effect.fn("probeHost")(function* (
     .innerJoin(userAgents, turnAgent)
     .where(and(expiredLease(now), eq(agentTurns.ownerUserId, identity.userId)));
   const leased = db.select({ id: agentTurns.id }).from(agentTurns).where(leasedToDevice(identity));
+  const otherWork = or(exists(homeless), exists(expired), exists(leased));
+  const [probe] = yield* step(() =>
+    db.execute<{ work: boolean | null }>(
+      sql`SELECT CASE WHEN ${exists(queued)} THEN NULL ELSE ${otherWork} END AS work`,
+    ),
+  );
+  if (probe!.work !== null) return { work: probe!.work, nextAvailableAt: null };
+
+  // Recheck all branches in the same snapshot as the timer when the queue is populated.
+  const claimable = db
+    .select({ id: agentWorkItems.id })
+    .from(agentWorkItems)
+    .innerJoin(agentSessions, eq(agentSessions.id, agentWorkItems.sessionId))
+    .where(claimableItem(db, identity, now));
   const [row] = yield* step(() =>
     db.execute<{ work: boolean; next: number | null }>(
-      sql`SELECT (${exists(claimable)} OR ${exists(homeless)} OR ${exists(expired)} OR ${exists(leased)}) AS "work", ${nextAvailableMs(db, identity, now)} AS "next"`,
+      sql`SELECT (${exists(claimable)} OR ${otherWork}) AS "work", ${nextAvailableMs(db, identity, now)} AS "next"`,
     ),
   );
   return { work: Boolean(row?.work), nextAvailableAt: isoOrNull(row?.next) };

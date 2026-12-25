@@ -10,8 +10,9 @@ import { subscriptionFixture } from "../../testing/agent-work/subscriptions";
 import { insertTurn, threadTurn } from "../../testing/agent-work/turns";
 import { setupDatabase } from "../../testing/database/database";
 import { backendOf, untilBlockedBy } from "../../testing/locks";
+import { explainAnalyze, planNodes, rowsVisited } from "../../testing/plans";
 import { queryWrites, recordQueries } from "../../testing/queries";
-import { reconcileHost } from "./host/claims/reconcile";
+import { probeHost, reconcileHost } from "./host/claims/reconcile";
 import { createHostRepository } from "./host/repository";
 import { agentActivity, conversationWork } from "./owner/views";
 import { ensureSession } from "./queue/sessions";
@@ -36,6 +37,9 @@ test("idle reconciliation is one read-only probe", async () => {
   expect(measured.statements).toBe(1);
   expect(recorded.queries).toHaveLength(1);
   expect(queryWrites(recorded.queries[0]!)).toEqual([]);
+  const plan = await explainAnalyze(recorded.queries[0]!, recorded.parameters[0]!);
+  // Count even unexecuted branches: PostgreSQL plans them on an empty queue too.
+  expect(planNodes(plan).length).toBeLessThan(100);
 });
 
 test("a probed reconciliation still claims, adopts, sweeps and returns leased work", async () => {
@@ -95,7 +99,7 @@ test("claim reconciliation hydrates its live work once", async () => {
   expect(recorded.queries.length).toBeLessThanOrEqual(10);
 });
 
-test("wake, memory review and subscription review checks do not scan an agent's history", async () => {
+test("host, wake, memory review and subscription review checks do not scan an agent's history", async () => {
   const x = await hostFixture(f);
   await x.alice.sendMessage(x.dm.id, "Seed");
   const [seed] = await x.items();
@@ -139,6 +143,17 @@ test("wake, memory review and subscription review checks do not scan an agent's 
     );
     expect(visitedRows(row!["QUERY PLAN"][0].Plan)).toBeLessThan(10);
   }
+  await f.db
+    .update(agentWorkItems)
+    .set({ status: "consumed" })
+    .where(eq(agentWorkItems.id, seed!.id));
+  const recorded = recordQueries();
+  expect(await probeHost(recorded.db, x.identity)).toEqual({ work: false, nextAvailableAt: null });
+  expect(recorded.queries).toHaveLength(1);
+  const plan = await explainAnalyze(recorded.queries[0]!, recorded.parameters[0]!);
+  expect(rowsVisited(plan, (node) => node["Relation Name"] === "agent_work_items")).toBeLessThan(
+    10,
+  );
 });
 
 interface ExplainNode {
