@@ -54,13 +54,7 @@ export function decodeAvatarCode(code: string): AvatarConfig | null {
   const fill = at(FILLS, code, 3);
   const eyes = at(EYE_STYLES, code, 4);
   const eyeColor = at(EYE_COLOR_NAMES, code, 5);
-  return complete({ body, color, fill, eyes, eyeColor });
-}
-
-function complete(look: Partial<AvatarConfig>): AvatarConfig | null {
-  const { body, color, fill, eyes, eyeColor } = look;
-  if (!body || !color) return null;
-  if (!fill || !eyes || !eyeColor) return null;
+  if (!body || !color || !fill || !eyes || !eyeColor) return null;
   return { body: body === "lumen" ? "circle" : body, color, fill, eyes, eyeColor };
 }
 
