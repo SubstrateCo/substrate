@@ -39,7 +39,7 @@ export const notificationGroupsOptions = (
     initialPageParam: undefined as string | undefined,
     queryFn: ({ signal, pageParam }) =>
       getNotificationGroups({
-        data: { organizationId, filter, kinds, after: pageParam, limit: 20 },
+        data: { organizationId, filter, kinds, after: pageParam, limit: "20" },
         signal,
       }),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
@@ -58,7 +58,7 @@ export const notificationGroupEventsOptions = (
     initialPageParam: undefined as string | undefined,
     queryFn: ({ signal, pageParam }) =>
       getNotificationGroupEvents({
-        data: { organizationId, groupKey, kinds, after: pageParam, limit: 20 },
+        data: { organizationId, groupKey, kinds, after: pageParam, limit: "20" },
         signal,
       }),
     getNextPageParam: (page) => page.nextCursor ?? undefined,

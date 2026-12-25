@@ -6,18 +6,7 @@ import { listCompanies, listContacts } from "@/api/contacts/requests";
 
 const lists = { companies: listCompanies, contacts: listContacts };
 type View = keyof typeof lists;
-type Collection = Awaited<ReturnType<(typeof lists)[keyof typeof lists]>>;
-
-function collectionKey(
-  organizationId: string,
-  view: View,
-  search: string,
-  archived: boolean,
-  afterEntityId?: string,
-) {
-  const section = view === "contacts" ? "list" : "companies";
-  return [...queryKeys.contacts(organizationId), section, search, archived, afterEntityId ?? ""];
-}
+type Collection = Awaited<ReturnType<(typeof lists)[View]>>;
 
 export function collectionOptions(
   organizationId: string,
@@ -26,13 +15,26 @@ export function collectionOptions(
   archived = false,
   afterEntityId?: string,
 ) {
-  const queryKey = collectionKey(organizationId, view, search, archived, afterEntityId);
+  const section = view === "contacts" ? "list" : "companies";
+  const queryKey = [
+    ...queryKeys.contacts(organizationId),
+    section,
+    search,
+    archived,
+    afterEntityId ?? "",
+  ];
   return queryOptions<Collection>({
     queryKey,
     meta: { refreshError: `Couldn’t refresh ${view}` },
     queryFn: ({ signal }) =>
       lists[view]({
-        data: { organizationId, search, archived: archived ? "archived" : "active", afterEntityId },
+        data: {
+          organizationId,
+          search,
+          archived: archived ? "archived" : "active",
+          afterEntityId,
+          limit: "100",
+        },
         signal,
       }),
     placeholderData: keepPageWhileTurning<Collection>(queryKey),

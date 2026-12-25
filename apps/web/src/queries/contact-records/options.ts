@@ -26,6 +26,9 @@ export const contactTimelineOptions = (
     queryKey: [...queryKeys.contactRecords(organizationId), "timeline", entityId, mode, before],
     meta: { refreshError: "Couldn’t refresh the timeline" },
     queryFn: ({ signal }) =>
-      getContactTimeline({ data: { organizationId, entityId, mode, ...before }, signal }),
+      getContactTimeline({
+        data: { organizationId, entityId, mode, ...before, limit: "50" },
+        signal,
+      }),
     retry: false,
   });
