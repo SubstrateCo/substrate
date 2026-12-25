@@ -42,28 +42,24 @@ export function validateVariantCatalog(
       throw new ValidationError("The default variant must exist and be active.");
   }
   for (const lifecycle of catalog.lifecycles) {
-    unique(
-      lifecycle.states.map((state) => state.id),
-      "state ID",
-    );
-    const states = new Set(lifecycle.states.map((state) => state.id));
-    if (!states.has(lifecycle.initialStateId))
+    const states = new Map(lifecycle.states.map((state) => [state.id, state]));
+    if (states.size !== lifecycle.states.length) throw new ValidationError("Duplicate state ID.");
+    const initialState = states.get(lifecycle.initialStateId);
+    if (!initialState)
       throw new ValidationError("The initial state must belong to its lifecycle.");
-    if (lifecycle.states.find((state) => state.id === lifecycle.initialStateId)?.retired)
-      throw new ValidationError("The initial state cannot be retired.");
+    if (initialState.retired) throw new ValidationError("The initial state cannot be retired.");
     for (const state of lifecycle.states) {
       if (!categories.includes(state.category))
         throw new ValidationError(`Unknown category ${state.category}.`);
       requiredFields(state.requiredFieldIds);
     }
-    unique(
-      (lifecycle.transitions ?? []).map((transition) => `${transition.from}:${transition.to}`),
-      "transition",
-    );
-    for (const transition of lifecycle.transitions ?? []) {
-      if (!states.has(transition.from) || !states.has(transition.to))
+    const transitions = lifecycle.transitions ?? [];
+    unique(transitions.map((transition) => `${transition.from}:${transition.to}`), "transition");
+    for (const transition of transitions) {
+      const from = states.get(transition.from);
+      if (!from || !states.has(transition.to))
         throw new ValidationError("Transition states must belong to their lifecycle.");
-      if (lifecycle.states.find((state) => state.id === transition.from)?.terminal)
+      if (from.terminal)
         throw new ValidationError("Terminal states cannot have outgoing transitions.");
       requiredFields(transition.requiredFieldIds);
     }
@@ -72,34 +68,31 @@ export function validateVariantCatalog(
     catalog.variants.flatMap((variant) => variant.fields.map((item) => item.fieldId)),
   );
   for (const variant of catalog.variants) {
-    unique(
-      variant.fields.map((item) => item.fieldId),
-      "variant field",
-    );
+    const fieldIds = variant.fields.map((item) => item.fieldId);
+    unique(fieldIds, "variant field");
     for (const item of variant.fields) {
       const definitionField = field(item.fieldId);
-      if (item.defaultValue !== undefined) {
-        const identityOrMultiple =
-          definitionField.reference !== undefined ||
-          definitionField.cardinality === "many" ||
-          ["actor", "record", "reference", "multi_select"].includes(definitionField.type);
-        if (
-          identityOrMultiple ||
-          definitionField.protected ||
-          !definitionField.operations.includes("write")
-        )
-          throw new ValidationError(`Field ${item.fieldId} cannot have a default.`);
-        try {
-          definitionField.codec.parse(item.defaultValue);
-        } catch {
-          throw new ValidationError(`Invalid default for field ${item.fieldId}.`);
-        }
+      if (item.defaultValue === undefined) continue;
+      const identityOrMultiple =
+        definitionField.reference !== undefined ||
+        definitionField.cardinality === "many" ||
+        ["actor", "record", "reference", "multi_select"].includes(definitionField.type);
+      if (
+        identityOrMultiple ||
+        definitionField.protected ||
+        !definitionField.operations.includes("write")
+      )
+        throw new ValidationError(`Field ${item.fieldId} cannot have a default.`);
+      try {
+        definitionField.codec.parse(item.defaultValue);
+      } catch {
+        throw new ValidationError(`Invalid default for field ${item.fieldId}.`);
       }
     }
     if (variant.lifecycleId !== undefined) {
       const lifecycle = catalog.lifecycles.find((item) => item.id === variant.lifecycleId);
       if (!lifecycle) throw new ValidationError("Unknown variant lifecycle.");
-      const applicable = new Set(variant.fields.map((item) => item.fieldId));
+      const applicable = new Set(fieldIds);
       for (const id of [
         ...lifecycle.states.flatMap((state) => state.requiredFieldIds ?? []),
         ...(lifecycle.transitions ?? []).flatMap((transition) => transition.requiredFieldIds ?? []),
@@ -226,8 +219,7 @@ export function planVariant(input: {
   }
   const result: VariantPlan = { defaults };
   if (!variant) return result;
-  const changed = creating || retyping || moving || changedFieldIds.length > 0;
-  if (changed) {
+  if (entering || changedFieldIds.length > 0) {
     result.selection = { variantId: variant.id, revision, version: (current?.version ?? 0) + 1 };
     if (stateId !== undefined) result.selection.stateId = stateId;
   } else {

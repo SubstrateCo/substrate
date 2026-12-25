@@ -104,6 +104,13 @@ export async function planAgentObjectConfiguration(
   ctx: RepositoryContext,
   input: AgentObjectConfigurationInput,
 ) {
+  return (await prepareAgentObjectConfiguration(ctx, input)).plan;
+}
+
+async function prepareAgentObjectConfiguration(
+  ctx: RepositoryContext,
+  input: AgentObjectConfigurationInput,
+) {
   await authorizeVariantScope(ctx, input, true, true, false);
   const current = await readAgentObjectConfiguration(ctx, input);
   const parsed = variantCatalog.safeParse(input.configuration.catalog);
@@ -136,7 +143,7 @@ export async function planAgentObjectConfiguration(
   }
   for (const [variantId, layoutId] of Object.entries(previous.layoutByVariant))
     if (task.data.layoutByVariant[variantId] !== layoutId) destructive = true;
-  return { destructive, revision: current.revision };
+  return { plan: { destructive, revision: current.revision }, configuration: task.data };
 }
 
 /** `approved` must come from verified server approval, never from agent input. */
@@ -147,10 +154,8 @@ export function publishAgentObjectConfiguration(
 ) {
   return ctx.transaction(async (tx) => {
     void tx.effects;
-    const plan = await planAgentObjectConfiguration(tx, input);
+    const { plan, configuration } = await prepareAgentObjectConfiguration(tx, input);
     if (plan.destructive && approved !== true) throw new AccessDeniedError();
-    const parsed = publishProjectTaskConfiguration.safeParse(input.configuration);
-    if (!parsed.success) throw new ValidationError("Invalid project task configuration.");
-    return publishAgentProjectTaskConfiguration(tx, input.scopeId, parsed.data);
+    return publishAgentProjectTaskConfiguration(tx, input.scopeId, configuration);
   });
 }

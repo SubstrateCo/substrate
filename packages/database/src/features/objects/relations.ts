@@ -65,7 +65,13 @@ export async function readRelations(
 ): Promise<RelationValues> {
   const parsed = readRelationsInput.safeParse(input);
   if (!parsed.success) throw new ValidationError("Invalid relation source.");
-  const { objectKey, entityId } = parsed.data;
+  return readRelationValues(ctx, parsed.data);
+}
+
+async function readRelationValues(
+  ctx: RepositoryContext,
+  { objectKey, entityId }: ReadRelationsInput,
+): Promise<RelationValues> {
   const access = await ctx.requireAccess(entityId, "view", { type: objectKey });
   const scopeId = access.entity.accessEntityId;
   const schema = await visibleLookupSchema(
@@ -125,9 +131,8 @@ export function relationsRepository(ctx: RepositoryContext) {
       ctx.transaction(async (tx) => {
         const parsed = patchRelationsInput.safeParse(input);
         if (!parsed.success) throw new ValidationError("Invalid relation patch.");
-        const { objectKey, entityId } = parsed.data;
         await patchObjectExtensions(tx, parsed.data, { allowReferences: true });
-        return readRelations(tx, { objectKey, entityId });
+        return readRelationValues(tx, parsed.data);
       }),
   };
 }
