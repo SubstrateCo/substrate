@@ -1,10 +1,10 @@
 import { RepositoryContext } from "../../core/repository-context";
 import { storedFiles } from "../../core/storage/schema";
-import { AccessDeniedError } from "../../errors";
+import { AccessDeniedError, ValidationError } from "../../errors";
 import { setupDatabase } from "../../testing/database/database";
 import { createAcceptedMessagingService } from "../../testing/messaging";
 import { explainAnalyze, rowsVisited } from "../../testing/plans";
-import { recordQueries } from "../../testing/queries";
+import { recordQueries, selectsFrom } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { messageEntityReferences } from "../context/schema";
 import { createContextService } from "../context/service";
@@ -13,6 +13,30 @@ import { createAttachmentRepository } from "./repository";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
+
+test("attachment changes check the task and project archives in the access read", async () => {
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Files" });
+  const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Report" });
+  const { db, queries } = recordQueries();
+  const files = createAttachmentRepository(
+    new RepositoryContext(db, { userId: "alice", organizationId: f.orgA, actorEntityId: f.alice }),
+  );
+  const denied = async (message: string) => {
+    queries.length = 0;
+    expect(await rejection(files.remove(task.entityId, crypto.randomUUID()))).toMatchObject({
+      constructor: ValidationError,
+      message,
+    });
+    expect(queries.filter((query) => selectsFrom(query, "entities"))).toHaveLength(1);
+  };
+  await alice.projects.archive(project.entityId);
+  await denied("Restore the project first.");
+  await alice.projects.restore(project.entityId);
+  await alice.tasks.setArchived(task.entityId, true);
+  await alice.projects.archive(project.entityId);
+  await denied("Restore the archived record first.");
+});
 
 test("task source files do not hydrate descriptions or count unrelated subtasks", async () => {
   await f.verifyEmails();

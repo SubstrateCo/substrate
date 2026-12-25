@@ -1,14 +1,12 @@
 import { recordTypes } from "@substrate/contracts/records";
 import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
-import { AccessDeniedError, ValidationError } from "../../errors";
+import { ValidationError } from "../../errors";
 import type { EntityAccess, RepositoryContext } from "../repository-context";
-import { accessContainerOn } from "./header";
 import { entities } from "./schema";
 import { and, eq, isNotNull, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 
-const archivedRecordMessage = "Restore the archived record first.";
+export const archivedRecordMessage = "Restore the archived record first.";
 
 /** Rejects a change to an archived record. `entity` comes from an access check. */
 export function requireUnarchived(
@@ -47,31 +45,6 @@ export async function requireUnarchivedId(
       and(eq(entities.organizationId, ctx.scope.organizationId), eq(entities.entityId, entityId)),
     );
   if (row) requireUnarchived(row, message);
-}
-
-/**
- * Rejects a change to an archived record, or to a record in an archived container, such as a
- * task in an archived project. Check access first, so only readers learn why.
- */
-export async function requireOpenRecord(ctx: RepositoryContext, entityId: string) {
-  const container = alias(entities, "open_record_container");
-  const [row] = await ctx.db
-    .select({
-      archivedAt: entities.archivedAt,
-      containerArchivedAt: container.archivedAt,
-      containerType: container.entityType,
-    })
-    .from(entities)
-    .innerJoin(container, accessContainerOn(container))
-    .where(
-      and(eq(entities.organizationId, ctx.scope.organizationId), eq(entities.entityId, entityId)),
-    );
-  if (!row) throw new AccessDeniedError();
-  requireUnarchived(row);
-  if (row.containerArchivedAt)
-    throw new ValidationError(
-      `Restore the ${recordTypes[row.containerType].label.toLowerCase()} first.`,
-    );
 }
 
 /**

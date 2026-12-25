@@ -26,7 +26,7 @@ import { joinedActorName } from "../../core/actors/joined-profile";
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
-import { requireOpenAccess } from "../../core/entities/archive";
+import { requireOpenAccess, requireUnarchived } from "../../core/entities/archive";
 import { entities } from "../../core/entities/schema";
 import { fieldActive, requireActiveFields } from "../../core/objects/availability";
 import { normalizeObjectPatch, prepareObjectPatch } from "../../core/objects/changes";
@@ -53,7 +53,7 @@ import { taskObject, taskScalars } from "../tasks/object";
 import { firstTaskExportPage } from "../tasks/queries/export-query";
 import { taskHeader, taskHeaderOn, type TaskRow } from "../tasks/record";
 import { workspaceTasks } from "../tasks/tasks.schema";
-import { requireUnarchived } from "./archive";
+import { archivedProjectMessage } from "./archive";
 import { changeTaskLabels, initialTaskLabels } from "./labels";
 import { deleteArchivedProject, setProjectArchived } from "./lifecycle";
 import { projectObject, projectProjection } from "./object";
@@ -105,7 +105,6 @@ export interface ArchivedParent {
 }
 
 const archivedPageSize = 50;
-type ProjectChanges = Partial<Pick<typeof projects.$inferInsert, "image" | "description">>;
 const archivedCursor = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)\|([0-9a-f-]{36})$/;
 
 export function projectRepository(context: RepositoryContext) {
@@ -385,25 +384,6 @@ export function projectRepository(context: RepositoryContext) {
       await setProjectArchived(ctx, entityId, archived);
     });
   }
-  async function writeProject(ctx: RepositoryContext, entityId: string, change: ProjectChanges) {
-    const [project] = await ctx.db
-      .update(projects)
-      .set(change)
-      .where(projectWhere(entityId))
-      .returning();
-    if (!project) throw new AccessDeniedError();
-    await ctx.updateHeader(entityId, {});
-    ctx.effects.hint(workHint(scope.organizationId, entityId));
-    return readProject(ctx, entityId);
-  }
-  /** Changes an unarchived project's fields and header, then reads it back. */
-  function editProject(entityId: string, change: ProjectChanges) {
-    return context.transaction(async (ctx) => {
-      await ctx.requireAccess(entityId, "edit");
-      await requireUnarchived(ctx, [entityId]);
-      return writeProject(ctx, entityId, change);
-    });
-  }
   async function listedActors(projectEntityId: string) {
     const [row] = await selectWithLevel(projectEntityId, {
       actors: scalar(availableActors(projectEntityId)),
@@ -526,7 +506,19 @@ export function projectRepository(context: RepositoryContext) {
         (image !== null && !image.startsWith(`${profilePicturePath("project-icon", entityId)}?v=`))
       )
         throw new ValidationError("Use an uploaded icon for this project.");
-      return editProject(entityId, { image });
+      return context.transaction(async (ctx) => {
+        const { container } = await ctx.requireAccess(entityId, "edit");
+        if (container.entityType === "project") requireUnarchived(container, archivedProjectMessage);
+        const [project] = await ctx.db
+          .update(projects)
+          .set({ image })
+          .where(projectWhere(entityId))
+          .returning({ entityId: projects.entityId });
+        if (!project) throw new AccessDeniedError();
+        await ctx.updateHeader(entityId, {});
+        ctx.effects.hint(workHint(scope.organizationId, entityId));
+        return readProject(ctx, entityId);
+      });
     },
     /** Actors the caller may assign in this project, under the same policy as getDetail. */
     async assignableActors(projectEntityId: string) {

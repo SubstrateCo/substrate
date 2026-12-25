@@ -1,13 +1,18 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { requireUnarchivedId, setArchived } from "../../../core/entities/archive";
+import {
+  requireOpenAccess,
+  requireUnarchived,
+  requireUnarchivedId,
+  setArchived,
+} from "../../../core/entities/archive";
 import { entities } from "../../../core/entities/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
 import { applicationEvents } from "../../events";
 import { objectVariantCatalogs, objectVariantRecords } from "../../objects/variants/schema";
-import { requireUnarchived } from "../../projects/archive";
+import { archivedProjectMessage } from "../../projects/archive";
 import { workHint } from "../../realtime/routing";
 import { archivedTaskMessage, liveTask } from "../access";
 import { nativeTaskSelection, releaseNativeTaskVariants } from "../configuration";
@@ -86,7 +91,7 @@ export function taskLifecycle(context: RepositoryContext) {
         const projectId = access.entity.accessEntityId;
         if (expectedProjectEntityId && projectId !== expectedProjectEntityId)
           throw new AccessDeniedError();
-        await requireUnarchived(ctx, [projectId]);
+        requireUnarchived(access.container, archivedProjectMessage);
         if (!(await setArchived(ctx, access, archived))) return;
         await recordActivity(
           ctx,
@@ -100,9 +105,9 @@ export function taskLifecycle(context: RepositoryContext) {
     async delete(taskId: string, projectId: string) {
       return context.transaction(async (ctx) => {
         const tx = ctx.db;
-        await ctx.requireStructuralAccess(projectId, "edit");
+        const project = await ctx.requireStructuralAccess(projectId, "edit");
         await requireTask(ctx, taskId, projectId);
-        await requireUnarchived(ctx, [projectId]);
+        requireOpenAccess(project);
         const subtree = await taskSubtree(ctx, projectId, taskId);
         ctx.effects.hint({
           audience: realtimeKeys.entity(scope.organizationId, projectId),
@@ -139,10 +144,10 @@ export function taskLifecycle(context: RepositoryContext) {
     ) {
       return context.transaction(async (ctx) => {
         const tx = ctx.db;
-        const projectIds = [...new Set([projectId, destinationProjectId])];
-        await ctx.requireStructuralAccessAll(projectIds, "edit", { type: "project" });
+        const projectIds = [projectId, destinationProjectId];
+        const projects = await ctx.requireStructuralAccessAll(projectIds, "edit", { type: "project" });
         const task = await requireTask(ctx, taskId, projectId);
-        await requireUnarchived(ctx, projectIds);
+        for (const project of projects) requireOpenAccess(project);
         await requireUnarchivedId(ctx, taskId, archivedTaskMessage);
         const subtree = await taskSubtree(
           ctx,

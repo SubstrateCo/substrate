@@ -120,9 +120,11 @@ test("an archived project and its tasks are readable but take no changes until r
   expect((await alice.tasks.update(task.entityId, { title: "Reopened" })).title).toBe("Reopened");
 });
 
-test("project updates and sharing reject archived projects from the access read alone", async () => {
+test("project and task writes reject archived projects from the access read alone", async () => {
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Archived", description: "Keep this" });
+  const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Keep" });
+  const other = await alice.projects.create({ name: "Other" });
   await alice.projects.archive(project.entityId);
   const { db, queries } = recordQueries();
   const repos = new ActorRepositories(db, { organizationId: f.orgA, actorEntityId: f.alice });
@@ -133,6 +135,10 @@ test("project updates and sharing reject archived projects from the access read 
         taskLabelChanges: { add: [{ name: "Bug", color: "#ef4444" }] },
       }),
     () => repos.projects.share(project.entityId, f.bob, "view"),
+    () => repos.projects.setPicture(project.entityId, null),
+    () => repos.tasks.setArchived(task.entityId, true),
+    () => repos.tasks.delete(task.entityId, project.entityId),
+    () => repos.tasks.move(task.entityId, project.entityId, other.entityId, null),
   ];
   for (const write of writes) {
     queries.length = 0;

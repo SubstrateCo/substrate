@@ -47,7 +47,8 @@ async function checkAccess(
     else expect(await rejection(point)).toBeInstanceOf(AccessDeniedError);
 
     const [reads] = await f.db.execute(sql`
-      SELECT ${readableCondition(ctx.scope, sql`rec.entity_id`, minimum)} AS untyped,
+      SELECT ${ctx.accessLevel(sql`rec.entity_id`)} AS level,
+        ${readableCondition(ctx.scope, sql`rec.entity_id`, minimum)} AS untyped,
         ${readableCondition(ctx.scope, sql`rec.entity_id`, minimum, type)} AS typed,
         ${readableSearchEntity(ctx.scope, [type], minimum)} AS joined
       FROM entities rec
@@ -55,6 +56,7 @@ async function checkAccess(
         AND loc.entity_id = rec.access_entity_id
       WHERE rec.organization_id = ${f.orgA} AND rec.entity_id = ${entityId}`);
     expect(reads, `${type}: ${expected} at ${minimum}`).toEqual({
+      level: expected,
       untyped: allowed,
       typed: allowed,
       joined: allowed,

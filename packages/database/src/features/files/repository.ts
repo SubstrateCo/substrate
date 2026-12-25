@@ -1,7 +1,7 @@
 import { MAX_ATTACHMENTS, attachmentFileIds } from "@substrate/contracts/files/attachments";
 import { attachmentTypes, recordTypes, type EntityType } from "@substrate/contracts/records";
 
-import { requireOpenRecord } from "../../core/entities/archive";
+import { archivedRecordMessage, requireOpenAccess } from "../../core/entities/archive";
 import type { EntityAccess, RepositoryContext } from "../../core/repository-context";
 import { messagingSession } from "../../core/session/messaging";
 import { storedFiles } from "../../core/storage/schema";
@@ -48,7 +48,7 @@ export function createAttachmentRepository(context: RepositoryContext) {
   /** A record of a type with `attach` that the caller can edit and that is not archived. */
   async function editableRecord(ctx: RepositoryContext, entityId: string) {
     const access = await ctx.requireAccess(entityId, "edit", { type: attachmentTypes });
-    await requireOpenRecord(ctx, entityId);
+    requireOpenAccess(access, archivedRecordMessage);
     const existing = await ctx.db
       .select({
         id: entityAttachments.id,
