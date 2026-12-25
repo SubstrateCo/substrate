@@ -17,6 +17,7 @@ import {
 } from "../list/task-filters";
 import { TaskListItem, TaskAssigneeAvatar, TaskPriorityCue } from "../list/task-list-item";
 import { TaskListToolbar } from "../list/task-list-toolbar";
+import { TaskStatusSection } from "../list/task-status-section";
 import { useTaskViewOptions } from "../list/task-view-options";
 import type { TaskDisplayFields } from "../task-fields";
 import { TaskOpenLink } from "../task-open-link";
@@ -232,6 +233,7 @@ export function ConfiguredTaskList({
         key={group.id}
         group={group}
         board={board}
+        statusProjectId={groupBy === "state" ? detail.project.entityId : undefined}
         disabled={
           groupBy !== "state" ||
           !canEdit ||
@@ -348,12 +350,14 @@ export function ConfiguredTaskList({
 function ConfiguredGroup({
   group,
   board = false,
+  statusProjectId,
   disabled,
   onCreate,
   children,
 }: {
   group: { id: string; name: string; tasks: Task[] };
   board?: boolean;
+  statusProjectId?: string;
   disabled: boolean;
   onCreate?: () => void;
   children: ReactNode;
@@ -374,6 +378,25 @@ function ConfiguredGroup({
       >
         {children}
       </BoardColumn>
+    );
+  if (statusProjectId)
+    return (
+      <section
+        ref={setNodeRef}
+        aria-labelledby={`${id}-label`}
+        className={isOver ? "bg-row-highlight" : undefined}
+      >
+        <TaskStatusSection
+          id={id}
+          projectId={statusProjectId}
+          sectionKey={`configured:${group.id}`}
+          label={group.name}
+          count={group.tasks.length}
+          onCreate={onCreate}
+        >
+          {children}
+        </TaskStatusSection>
+      </section>
     );
   return (
     <section

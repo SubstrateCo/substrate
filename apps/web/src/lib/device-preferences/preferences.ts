@@ -64,7 +64,13 @@ export const preferences = {
   }),
   taskSections: defineScopedPreference(
     (projectEntityId: string) => `substrate:tasks:${projectEntityId}:collapsed-sections`,
-    { schema: z.partialRecord(z.enum(taskStatusValues), z.boolean()), fallback: {} },
+    {
+      schema: z.partialRecord(
+        z.union([z.enum(taskStatusValues), z.templateLiteral(["configured:", z.string()])]),
+        z.boolean(),
+      ),
+      fallback: {},
+    },
   ),
   taskSwimlane: definePreference("substrate:tasks:swimlane", {
     schema: z.enum(["none", "label", "assignee", "priority"]),

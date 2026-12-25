@@ -39,6 +39,13 @@ const collapsed = () =>
   });
 
 describe("device preferences", () => {
+  it("restores native and configured task sections independently per project", () => {
+    const sections = { completed: true, "configured:completed": false, "configured:qa": true };
+    preferences.taskSections("project-a").write(sections);
+    expect(preferences.taskSections("project-a").read()).toEqual(sections);
+    expect(preferences.taskSections("project-b").read()).toEqual({});
+  });
+
   it("keeps board columns independent of list grouping and ignores obsolete keys", () => {
     preferences.taskGrouping("board").write("priority");
     preferences.taskGrouping("list").write("none");

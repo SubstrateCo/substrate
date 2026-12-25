@@ -25,8 +25,8 @@ import { TaskListItem, TaskListRowPreview, type TaskRowsProps } from "./task-lis
 import { TaskGroupHeaderLayout } from "./task-list-layout";
 import { TaskListToolbar } from "./task-list-toolbar";
 import { taskStatusGroups } from "./task-status-groups";
+import { TaskStatusSection } from "./task-status-section";
 import { useTaskViewOptions, type TaskGrouping } from "./task-view-options";
-import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
@@ -35,18 +35,15 @@ import { PageBody, PageToolbar } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { Heading } from "@/components/ui/heading";
-/* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
-import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useLatestCallback } from "@/hooks/lifecycle/use-latest-callback";
 import { useMinWidth } from "@/hooks/media/use-media-query";
-import { preferences, usePreference } from "@/lib/device-preferences";
 import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { useTaskConfiguration } from "@/queries/tasks/use-task-configuration";
 import { useDndContext, useDroppable } from "@dnd-kit/core";
 import { cn } from "cn";
-import { Archive, ChevronRight, Columns3, ListTodo, Plus, SearchX } from "lucide-react";
+import { Archive, Columns3, ListTodo, Plus, SearchX } from "lucide-react";
 
 const viewOptions = [
   { value: "list", label: "List", icon: ListTodo },
@@ -311,8 +308,6 @@ function TaskStatusGroupRows(
   },
 ) {
   const { tasks, cues, onCreate, onStatusChange, statusPending, projectId } = props;
-  const sections = preferences.taskSections(projectId);
-  const collapsed = usePreference(sections);
   const listId = useId();
   const dnd = useDndContext();
   const dragging = Boolean(dnd.active);
@@ -337,7 +332,6 @@ function TaskStatusGroupRows(
                 <ul className="divide-y divide-border/50">{rows}</ul>
               </section>
             );
-          const open = !collapsed[status];
           return (
             <Collapsible key={status} open={!!rows.length || dragging}>
               <CollapsibleContent onAnimationEnd={() => dnd.measureDroppableContainers([])}>
@@ -345,8 +339,7 @@ function TaskStatusGroupRows(
                   id={`${listId}-${status}`}
                   status={status}
                   count={rows.length}
-                  open={open}
-                  onToggle={() => sections.write({ ...collapsed, [status]: open })}
+                  projectId={projectId}
                   onCreate={onCreate}
                   dropDisabled={!onStatusChange || statusPending}
                   source={status === dragged?.status}
@@ -381,8 +374,7 @@ function TaskStatusGroup({
   id,
   status,
   count,
-  open,
-  onToggle,
+  projectId,
   onCreate,
   dropDisabled,
   source,
@@ -391,15 +383,13 @@ function TaskStatusGroup({
   id: string;
   status: TaskStatus;
   count: number;
-  open: boolean;
-  onToggle: () => void;
+  projectId: string;
   onCreate?: (status: TaskStatus) => void;
   dropDisabled: boolean;
   source: boolean;
   children: ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status, disabled: dropDisabled });
-  const label = taskStatusLabels[status];
   return (
     <div
       ref={setNodeRef}
@@ -407,44 +397,17 @@ function TaskStatusGroup({
       aria-labelledby={`${id}-label`}
       className={cn(isOver && !source && "bg-row-highlight ring-2 ring-inset ring-ring/50")}
     >
-      <TaskGroupHeaderLayout>
-        <div className="min-w-0 flex-1">
-          <Heading level={2} variant="inherit">
-            <span className="grid w-fit max-w-full min-w-0 grid-cols-1">
-              <Pressable
-                focusShape="control"
-                aria-expanded={open}
-                aria-controls={id}
-                onClick={onToggle}
-              >
-                <span className="relative flex h-8 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium">
-                  <ChevronRight
-                    aria-hidden="true"
-                    className={`absolute -left-3 size-3 text-muted-foreground transition-transform duration-150 ease-out group-focus-within/header:opacity-100 group-hover/header:opacity-100 @md:static [@media(hover:hover)]:opacity-0 ${open ? "rotate-90" : ""}`}
-                  />
-                  <TaskStatusIcon status={status} />
-                  <span id={`${id}-label`}>{label}</span>
-                  <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
-                </span>
-              </Pressable>
-            </span>
-          </Heading>
-        </div>
-        {onCreate && (
-          <span className="transition-opacity duration-150 group-hover/header:opacity-100 has-focus-visible:opacity-100 [@media(hover:hover)]:opacity-0">
-            <IconAction
-              size="icon-xs"
-              label={`Add task to ${label}`}
-              onClick={() => onCreate(status)}
-            >
-              <Plus aria-hidden="true" />
-            </IconAction>
-          </span>
-        )}
-      </TaskGroupHeaderLayout>
-      <ul id={id} hidden={!open} className="divide-y divide-border/50">
-        {open && children}
-      </ul>
+      <TaskStatusSection
+        id={id}
+        projectId={projectId}
+        sectionKey={status}
+        label={taskStatusLabels[status]}
+        icon={<TaskStatusIcon status={status} />}
+        count={count}
+        onCreate={onCreate ? () => onCreate(status) : undefined}
+      >
+        {children}
+      </TaskStatusSection>
     </div>
   );
 }

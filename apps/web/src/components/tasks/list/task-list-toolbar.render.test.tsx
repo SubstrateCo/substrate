@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 
 import { taskDisplayFields } from "../task-fields";
+import type { Task } from "../types";
 import { defaultTaskFilters } from "./task-filters";
 import { appProviders } from "@/components/test-support";
 import { fireEvent, render } from "@testing-library/react";
@@ -20,7 +21,7 @@ const { TaskListToolbar } = await import("./task-list-toolbar");
 const { WorkspaceScopeContext } = await import("@/components/workspace/workspace-scope-context");
 const Providers = await appProviders();
 
-test("configured task filters share one Filter popover with all native filter choices", async () => {
+function configuredList() {
   const projectId = "00000000-0000-4000-8000-000000000010";
   const configuration = standardTaskConfiguration(projectId);
   configuration.revision = 2;
@@ -35,7 +36,7 @@ test("configured task filters share one Filter popover with all native filter ch
     routeTree: createRootRoute(),
     history: createMemoryHistory({ initialEntries: ["/tasks"] }),
   });
-  const tree = (display: ReturnType<typeof taskDisplayFields>) => (
+  const tree = (display: ReturnType<typeof taskDisplayFields>, tasks: Task[] = []) => (
     <Providers>
       <RouterContextProvider router={router}>
         <WorkspaceScopeContext value={{ organizationId: "org", userId: "user" }}>
@@ -47,7 +48,7 @@ test("configured task filters share one Filter popover with all native filter ch
               level: "owner",
               actors: [],
               members: [],
-              tasks: [],
+              tasks,
               archivedParents: [],
               archivedCount: 0,
               links: [],
@@ -60,6 +61,53 @@ test("configured task filters share one Filter popover with all native filter ch
       </RouterContextProvider>
     </Providers>
   );
+  return { tree, configuration, projectId };
+}
+
+test("configured list keeps only the selected status collapsed across remounts", () => {
+  const { tree, configuration, projectId } = configuredList();
+  const { catalog, catalogRevision: revision } = configuration;
+  const states = catalog.lifecycles[0]!.states;
+  states.find((state) => state.category === "not_started")!.name = "Queued";
+  const task = (title: string, status: Task["status"]): Task => {
+    const stateId = states.find((state) => state.category === status)!.id;
+    return {
+      entityId: crypto.randomUUID(),
+      projectEntityId: projectId,
+      parentTaskEntityId: null,
+      title,
+      status,
+      priority: "none",
+      assigneeActorEntityId: null,
+      dueDate: null,
+      variants: {
+        catalog,
+        revision,
+        selection: { variantId: catalog.variants[0]!.id, stateId, revision, version: 1 },
+        availableStateIds: [stateId],
+      },
+    };
+  };
+  const list = tree(taskDisplayFields(() => true), [
+    task("Plan release", "not_started"),
+    task("Prepare demo", "in_progress"),
+  ]);
+  const view = render(list);
+  expect(view.getByText("Plan release")).toBeDefined();
+  fireEvent.click(view.getByRole("button", { name: /Queued/, expanded: true }));
+  expect(view.queryByText("Plan release")).toBeNull();
+  expect(view.getByText("Prepare demo")).toBeDefined();
+  view.unmount();
+
+  const restored = render(list);
+  expect(restored.queryByText("Plan release")).toBeNull();
+  fireEvent.click(restored.getByRole("button", { name: /Queued/, expanded: false }));
+  expect(restored.getByText("Plan release")).toBeDefined();
+  restored.unmount();
+});
+
+test("configured task filters share one Filter popover with all native filter choices", async () => {
+  const { tree } = configuredList();
   const view = render(tree(taskDisplayFields(() => true)));
   expect(view.getAllByRole("button", { name: "Filter" })).toHaveLength(1);
   fireEvent.click(view.getByRole("button", { name: "Filter" }));
