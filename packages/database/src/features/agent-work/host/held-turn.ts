@@ -63,6 +63,12 @@ export function holds(turn: TurnRow, deviceId: string, attempt: number, now = ne
   );
 }
 
+function requireLease(turn: TurnRow, deviceId: string, attempt: number, now: Date) {
+  if (!holds(turn, deviceId, attempt, now))
+    throw new ConflictError("This device no longer runs this turn.");
+  return turn;
+}
+
 /** `requireHeldTurn` for several turns in one read, with the error of the first that fails. */
 export async function requireHeldTurns(
   db: DatabaseExecutor,
@@ -88,9 +94,7 @@ export async function requireHeldTurns(
   return turns.map(({ turnId, attempt }) => {
     const turn = byId.get(turnId);
     if (!turn) throw new AccessDeniedError();
-    if (!holds(turn, identity.deviceId, attempt, now))
-      throw new ConflictError("This device no longer runs this turn.");
-    return turn;
+    return requireLease(turn, identity.deviceId, attempt, now);
   });
 }
 
@@ -112,8 +116,7 @@ export async function requireHeldTurnWithSession(
     .leftJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
     .where(homedTurn(db, identity, eq(agentTurns.id, turnId)));
   if (!row) throw new AccessDeniedError();
-  if (!holds(row.turn, identity.deviceId, attempt, now))
-    throw new ConflictError("This device no longer runs this turn.");
+  requireLease(row.turn, identity.deviceId, attempt, now);
   return row;
 }
 
@@ -125,7 +128,5 @@ export async function requireHeldTurn(
   now = new Date(),
 ) {
   const turn = await requireDeviceTurn(db, identity, turnId);
-  if (!holds(turn, identity.deviceId, attempt, now))
-    throw new ConflictError("This device no longer runs this turn.");
-  return turn;
+  return requireLease(turn, identity.deviceId, attempt, now);
 }
