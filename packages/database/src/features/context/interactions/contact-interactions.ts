@@ -1,10 +1,10 @@
 import {
-  interactionKinds,
-  interactionParticipants,
+  interactionFields,
+  type InteractionPeriod,
   type InteractionProfileType,
+  type InteractionTimeline,
 } from "@substrate/contracts/context/interactions";
 
-import { interactionWorkspaceRepository } from "../../../core/contacts/interactions/interaction-workspace.repository";
 import { contactInteractionRepository } from "../../../core/contacts/interactions/interactions.repository";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { parseInput } from "../../../core/validation";
@@ -19,13 +19,10 @@ import { presentInteraction, presentInteractions } from "./present";
 import { and } from "drizzle-orm";
 import { z } from "zod";
 
-const manualInteraction = z
-  .object({
-    participants: interactionParticipants,
-    kind: z.enum(interactionKinds),
+const manualInteraction = interactionFields
+  .extend({
     occurredAt: z.coerce.date(),
     endedAt: z.coerce.date().nullable().optional(),
-    summary: z.string().trim().min(1).max(10000),
   })
   .refine(
     (value) => !value.endedAt || value.endedAt >= value.occurredAt,
@@ -33,24 +30,18 @@ const manualInteraction = z
   );
 
 export function contextContactInteractionRepository(context: RepositoryContext) {
+  const interactions = contactInteractionRepository(context);
   return {
-    ...contactInteractionRepository(context),
+    ...interactions,
     ...contextInteractionActions(context),
-    workspaceActivity: (
-      input: Parameters<ReturnType<typeof interactionWorkspaceRepository>["workspaceActivity"]>[0],
-    ) =>
-      interactionWorkspaceRepository(context).workspaceActivity(
-        input,
-        interactionCalendarFilter(context, input),
-      ),
+    workspaceActivity: (input: InteractionPeriod) =>
+      interactions.workspaceActivity(input, interactionCalendarFilter(context, input)),
     workspaceDirectory: (input: Parameters<typeof interactionDirectoryPage>[1]) =>
       interactionDirectoryPage(context, input),
     workspaceRecord: (id: string) => interactionRecordDetail(context, id),
     workspaceProfile: (id: string, type: InteractionProfileType) =>
       interactionProfileDetail(context, id, type),
-    async workspaceTimeline(
-      input: Parameters<ReturnType<typeof interactionWorkspaceRepository>["workspaceTimeline"]>[0],
-    ) {
+    async workspaceTimeline(input: InteractionTimeline) {
       let condition;
       if (input.contactEntityId)
         await context.requireAccess(input.contactEntityId, "view", { type: "contact" });
@@ -62,7 +53,7 @@ export function contextContactInteractionRepository(context: RepositoryContext) 
           input.scope === "linked",
         );
       }
-      const page = await interactionWorkspaceRepository(context).workspaceTimeline(
+      const page = await interactions.workspaceTimeline(
         input,
         and(condition, interactionCalendarFilter(context, input)),
       );
@@ -72,12 +63,8 @@ export function contextContactInteractionRepository(context: RepositoryContext) 
       publishInteraction(context, input),
     listInteractions: async (
       id: string,
-      options?: Parameters<ReturnType<typeof contactInteractionRepository>["listForContact"]>[1],
-    ) =>
-      presentInteractions(
-        context,
-        await contactInteractionRepository(context).listForContact(id, options),
-      ),
+      options?: Parameters<typeof interactions.listForContact>[1],
+    ) => presentInteractions(context, await interactions.listForContact(id, options)),
     /** Records a manual interaction with one or more contacts. */
     async createInteraction(input: z.input<typeof manualInteraction>) {
       const value = parseInput(manualInteraction, input);

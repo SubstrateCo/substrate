@@ -1,10 +1,10 @@
-import {
-  interactionFields,
-  interactionParticipants,
-} from "@substrate/contracts/context/interactions";
+import { interactionFields } from "@substrate/contracts/context/interactions";
 
 import { requireInteraction } from "../../../core/contacts/access";
-import { contactInteractionRepository } from "../../../core/contacts/interactions/interactions.repository";
+import {
+  contactInteractionRepository,
+  interactionChanges,
+} from "../../../core/contacts/interactions/interactions.repository";
 import {
   participantIds,
   requireParticipants,
@@ -24,14 +24,12 @@ import { presentInteraction } from "./present";
 import { z } from "zod";
 
 const interactionUpdate = z.object({
-  participants: interactionParticipants.optional(),
-  summary: z.string().trim().min(1).max(10000).optional(),
-  kind: interactionFields.shape.kind.optional(),
+  participants: interactionFields.shape.participants.optional(),
+  ...interactionChanges.shape,
   occurredAt: z.coerce.date().optional(),
   endedAt: z.coerce.date().nullable().optional(),
 });
-type ChangedField = "summary" | "kind" | "occurredAt" | "endedAt";
-const fields: ChangedField[] = ["summary", "kind", "occurredAt", "endedAt"];
+const fields = ["summary", "kind", "occurredAt", "endedAt"] as const;
 
 function updateInteractionRecord(
   context: RepositoryContext,

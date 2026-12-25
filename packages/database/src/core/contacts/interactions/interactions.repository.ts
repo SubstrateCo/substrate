@@ -1,4 +1,4 @@
-import { interactionKinds } from "@substrate/contracts/context/interactions";
+import { interactionFields } from "@substrate/contracts/context/interactions";
 
 import { AccessDeniedError } from "../../../errors";
 import { entities } from "../../entities/schema";
@@ -13,9 +13,9 @@ import { interactionTitle } from "./title";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
-const interactionChanges = z.object({
-  summary: z.string().trim().min(1).max(10000).optional(),
-  kind: z.enum(interactionKinds).optional(),
+export const interactionChanges = z.object({
+  summary: interactionFields.shape.summary.optional(),
+  kind: interactionFields.shape.kind.optional(),
   occurredAt: z.date().optional(),
   endedAt: z.date().nullable().optional(),
 });
