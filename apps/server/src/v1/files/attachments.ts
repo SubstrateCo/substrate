@@ -10,7 +10,7 @@ import type {
   finishTranscription,
 } from "@substrate/contracts/files/transcription";
 
-import type { CommittedPublisher } from "../../shared/committed";
+import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import type { ObjectStorage } from "../../storage/types";
@@ -41,24 +41,41 @@ export function createAttachmentService({
     ...(await streamContent(storage, file, request)),
     filename: file.filename,
   });
-  const attachmentPlayback = (file: Parameters<typeof mediaContent>[1], request: PlaybackRequest) =>
+  const mutate = committedMutation(publish);
+  type Reader<T> = (...args: Parameters<typeof attachmentContent>) => Promise<T>;
+  const playback = (file: Parameters<typeof mediaContent>[1], request: PlaybackRequest) =>
     mediaContent(storage, file, request);
+  function recordContent<T>(read: Reader<T>) {
+    return (
+      scope: WorkspaceScope,
+      entityId: string,
+      input: z.output<typeof recordAttachmentRequest>,
+      request: PlaybackRequest,
+    ) =>
+      serviceResult(async () =>
+        read(await scope.repositories.files.content(entityId, input.attachmentId), request),
+      );
+  }
+  function messageContent<T>(read: Reader<T>) {
+    return (
+      scope: WorkspaceScope,
+      input: z.output<typeof messageAttachmentRequest>,
+      request: PlaybackRequest,
+    ) =>
+      serviceResult(async () =>
+        read(await scope.repositories.files.messageContent(input), request),
+      );
+  }
   return {
     startTranscription(scope: WorkspaceScope, input: z.output<typeof startTranscription>) {
-      return serviceResult(async () => {
-        const committed = await scope.repositories.transaction((repos) =>
-          repos.files.startTranscription(input),
-        );
-        return publish(committed);
-      });
+      return mutate(() =>
+        scope.repositories.transaction((repos) => repos.files.startTranscription(input)),
+      );
     },
     finishTranscription(scope: WorkspaceScope, input: z.output<typeof finishTranscription>) {
-      return serviceResult(async () => {
-        const committed = await scope.repositories.transaction((repos) =>
-          repos.files.finishTranscription(input),
-        );
-        return publish(committed);
-      });
+      return mutate(() =>
+        scope.repositories.transaction((repos) => repos.files.finishTranscription(input)),
+      );
     },
     recordAttachmentTextPreview(
       scope: WorkspaceScope,
@@ -111,41 +128,9 @@ export function createAttachmentService({
         return { attachmentId: input.attachmentId };
       });
     },
-    recordAttachmentContent(
-      scope: WorkspaceScope,
-      entityId: string,
-      input: z.output<typeof recordAttachmentRequest>,
-      request: PlaybackRequest,
-    ) {
-      return serviceResult(async () =>
-        attachmentContent(
-          await scope.repositories.files.content(entityId, input.attachmentId),
-          request,
-        ),
-      );
-    },
-    recordAttachmentPlayback(
-      scope: WorkspaceScope,
-      entityId: string,
-      input: z.output<typeof recordAttachmentRequest>,
-      request: PlaybackRequest,
-    ) {
-      return serviceResult(async () =>
-        attachmentPlayback(
-          await scope.repositories.files.content(entityId, input.attachmentId),
-          request,
-        ),
-      );
-    },
-    messageAttachmentPlayback(
-      scope: WorkspaceScope,
-      input: z.output<typeof messageAttachmentRequest>,
-      request: PlaybackRequest,
-    ) {
-      return serviceResult(async () =>
-        attachmentPlayback(await scope.repositories.files.messageContent(input), request),
-      );
-    },
+    recordAttachmentContent: recordContent(attachmentContent),
+    recordAttachmentPlayback: recordContent(playback),
+    messageAttachmentPlayback: messageContent(playback),
     messageAttachmentPreview(
       scope: WorkspaceScope,
       input: z.output<typeof messageAttachmentRequest>,
@@ -157,15 +142,7 @@ export function createAttachmentService({
         return { bytes };
       });
     },
-    messageAttachmentContent(
-      scope: WorkspaceScope,
-      input: z.output<typeof messageAttachmentRequest>,
-      request: PlaybackRequest,
-    ) {
-      return serviceResult(async () =>
-        attachmentContent(await scope.repositories.files.messageContent(input), request),
-      );
-    },
+    messageAttachmentContent: messageContent(attachmentContent),
   };
 }
 export type AttachmentService = ReturnType<typeof createAttachmentService>;

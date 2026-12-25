@@ -12,7 +12,7 @@ import type { LibraryService } from "./library-service";
 import {
   mediaResponse,
   playbackRequest,
-  privateFileResponse,
+  privateImageResponse,
   privateRedirect,
 } from "./private-response";
 import { Hono } from "hono";
@@ -68,14 +68,9 @@ export function createLibraryRoutes(service: LibraryService, scopes: Scopes) {
     .get("/preview", v("query", recordQuery), scopes.workspace("query"), async (c) =>
       respond(c, await service.preview(c.var.scope, c.req.valid("query").recordId)),
     )
-    .get("/image", v("query", imageQuery), scopes.workspace("query"), async (c) => {
-      const result = await service.image(c.var.scope, c.req.valid("query").recordId);
-      if (!result.success) return respond(c, result);
-      return privateFileResponse(c, result.data.bytes, {
-        disposition: "inline",
-        type: "image/webp",
-      });
-    })
+    .get("/image", v("query", imageQuery), scopes.workspace("query"), async (c) =>
+      privateImageResponse(c, await service.image(c.var.scope, c.req.valid("query").recordId)),
+    )
     .post(
       "/folders",
       v("json", workspaceInput.extend(createFolder.shape)),

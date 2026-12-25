@@ -15,7 +15,7 @@ import {
   mediaResponse,
   playbackRequest,
   previewKeepSeconds,
-  privateFileResponse,
+  privateImageResponse,
 } from "./private-response";
 import { Hono } from "hono";
 
@@ -135,15 +135,12 @@ export function createAttachmentRoutes(services: AttachmentService, scopes: Scop
       "/messages/preview",
       v("query", messageAttachmentRequest),
       scopes.workspace("query"),
-      async (c) => {
-        const result = await services.messageAttachmentPreview(c.var.scope, c.req.valid("query"));
-        if (!result.success) return respond(c, result);
-        return privateFileResponse(c, result.data.bytes, {
-          disposition: "inline",
-          type: "image/webp",
-          keepSeconds: previewKeepSeconds,
-        });
-      },
+      async (c) =>
+        privateImageResponse(
+          c,
+          await services.messageAttachmentPreview(c.var.scope, c.req.valid("query")),
+          previewKeepSeconds,
+        ),
     )
     .get(
       "/messages/playback",

@@ -9,7 +9,7 @@ import { publicFailure } from "@substrate/contracts/result";
 import { respond, v } from "../../../shared/http";
 import type { ScopeEnv, Scopes } from "../../../shared/scope/scope";
 import type { UserScope } from "../../../shared/scope/types";
-import { privateFileResponse, privateRedirect } from "../private-response";
+import { privateImageResponse, privateRedirect } from "../private-response";
 import type { PictureService } from "./service";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -44,12 +44,7 @@ export function createPictureRoutes(service: PictureService, scopes: Scopes) {
     )
     .get("/:purpose/:owner/bytes", v("param", pictureOwnerParam), scopes.user(), async (c) => {
       const { purpose, owner } = c.req.valid("param");
-      const result = await service.bytes(c.var.scope, purpose, owner);
-      if (!result.success) return respond(c, result);
-      return privateFileResponse(c, result.data.bytes, {
-        disposition: "inline",
-        type: "image/webp",
-      });
+      return privateImageResponse(c, await service.bytes(c.var.scope, purpose, owner));
     })
     .get(
       "/:purpose/:owner",
@@ -59,13 +54,11 @@ export function createPictureRoutes(service: PictureService, scopes: Scopes) {
       async (c) => {
         const { purpose, owner } = c.req.valid("param");
         if (c.req.valid("query").v) {
-          const versioned = await service.bytes(c.var.scope, purpose, owner);
-          if (!versioned.success) return respond(c, versioned);
-          return privateFileResponse(c, versioned.data.bytes, {
-            disposition: "inline",
-            type: "image/webp",
-            keepSeconds: pictureKeepSeconds,
-          });
+          return privateImageResponse(
+            c,
+            await service.bytes(c.var.scope, purpose, owner),
+            pictureKeepSeconds,
+          );
         }
         const result = await service.content(c.var.scope, purpose, owner);
         if (!result.success) return respond(c, result);

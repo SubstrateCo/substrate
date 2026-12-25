@@ -2,7 +2,7 @@ import type { ServiceResult } from "@substrate/contracts/result";
 
 import { fileDisposition } from "../../shared/content-disposition";
 import { respond } from "../../shared/http";
-import type { MediaContent, PlaybackRequest } from "./media-content";
+import { byteRange, type MediaContent, type PlaybackRequest } from "./media-content";
 import type { Context } from "hono";
 
 /**
@@ -40,24 +40,19 @@ export function privateFileResponse(
   c.header("X-Content-Type-Options", "nosniff");
   c.header("Accept-Ranges", "bytes");
   c.header("Content-Length", String(bytes.length));
-  const range = c.req.header("If-Range") ? undefined : c.req.header("Range");
-  const match = range?.match(/^bytes=(\d*)-(\d*)$/);
-  if (match && (match[1] || match[2])) {
-    const suffix = !match[1];
-    const first = Number(match[1]);
-    const last = Number(match[2]);
-    const start = suffix ? Math.max(0, bytes.length - last) : first;
-    const end = suffix || !match[2] ? bytes.length - 1 : Math.min(last, bytes.length - 1);
-    if (suffix || !match[2] || first <= last) {
-      if (start >= bytes.length || (suffix && last === 0)) {
-        c.header("Content-Range", `bytes */${bytes.length}`);
-        c.header("Content-Length", "0");
-        return c.body(null, 416);
-      }
-      c.header("Content-Range", `bytes ${start}-${end}/${bytes.length}`);
-      c.header("Content-Length", String(end - start + 1));
-      return c.body(new Uint8Array(bytes.subarray(start, end + 1)), 206);
-    }
+  const range = byteRange(
+    c.req.header("If-Range") ? undefined : c.req.header("Range"),
+    bytes.length,
+  );
+  if (range === "unsatisfiable") {
+    c.header("Content-Range", `bytes */${bytes.length}`);
+    c.header("Content-Length", "0");
+    return c.body(null, 416);
+  }
+  if (range) {
+    c.header("Content-Range", `bytes ${range.start}-${range.end}/${bytes.length}`);
+    c.header("Content-Length", String(range.end - range.start + 1));
+    return c.body(new Uint8Array(bytes.subarray(range.start, range.end + 1)), 206);
   }
   return c.body(new Uint8Array(bytes));
 }
@@ -65,6 +60,19 @@ export function privateFileResponse(
 export function privateRedirect(c: Context, url: string) {
   privateHeaders(c);
   return c.redirect(url, 302);
+}
+
+export function privateImageResponse(
+  c: Context,
+  result: ServiceResult<{ bytes: Uint8Array }>,
+  keepSeconds?: number,
+) {
+  if (!result.success) return respond(c, result);
+  return privateFileResponse(c, result.data.bytes, {
+    disposition: "inline",
+    type: "image/webp",
+    keepSeconds,
+  });
 }
 
 export function playbackRequest(c: Context): PlaybackRequest {

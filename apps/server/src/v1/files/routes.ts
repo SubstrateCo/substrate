@@ -4,7 +4,7 @@ import { workspaceInput } from "@substrate/contracts/workspace";
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { UserScope } from "../../shared/scope/types";
-import { privateFileResponse, privateRedirect } from "./private-response";
+import { privateImageResponse, privateRedirect } from "./private-response";
 import type { FileService } from "./service";
 import { Hono } from "hono";
 
@@ -24,14 +24,9 @@ export function createFilesRoutes(service: FileService, scopes: Scopes) {
       const { userId, organizationId } = c.var.scope;
       return respond(c, await service.usage({ userId, organizationId }));
     })
-    .get("/:id/bytes", v("param", uploadIdParam), scopes.user(), async (c) => {
-      const result = await service.bytes(c.var.scope, c.req.valid("param").id);
-      if (!result.success) return respond(c, result);
-      return privateFileResponse(c, result.data.bytes, {
-        disposition: "inline",
-        type: "image/webp",
-      });
-    })
+    .get("/:id/bytes", v("param", uploadIdParam), scopes.user(), async (c) =>
+      privateImageResponse(c, await service.bytes(c.var.scope, c.req.valid("param").id)),
+    )
     .get("/:id/content", v("param", uploadIdParam), scopes.user(), async (c) => {
       const result = await service.content(c.var.scope, c.req.valid("param").id);
       if (!result.success) return respond(c, result);

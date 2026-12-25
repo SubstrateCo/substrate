@@ -19,7 +19,7 @@ export interface MediaContent {
 }
 
 /** Ignore malformed and multi-range requests; no validators are issued for If-Range. */
-function byteRange(
+export function byteRange(
   value: string | undefined,
   size: number,
 ): ByteRange | "unsatisfiable" | undefined {
