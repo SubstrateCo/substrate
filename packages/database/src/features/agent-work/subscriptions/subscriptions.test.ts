@@ -189,6 +189,25 @@ test("only the owner can authorize a thread wait or extend it to every new messa
   ).toEqual([expect.objectContaining({ messageIds: [message.id] })]);
 });
 
+test("switching to roots only revokes queued replies and keeps new roots", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const bob = { userId: "bob" };
+  const root = await x.post(bob, "Original topic");
+  const watch = await x.subscribeTo();
+  await x.post(bob, "Queued reply", root.id);
+  expect((await x.items()).map((item) => item.status)).toEqual(["pending"]);
+  const revised = await x.run((db) =>
+    updateSubscription(db, watch, { rootMessagesOnly: true }, "owner"),
+  );
+  expect((await x.items()).map((item) => item.status)).toEqual(["dropped"]);
+  await x.post(bob, "Another reply", root.id);
+  const next = await x.post(bob, "New topic");
+  await x.run((db) => updateSubscription(db, revised, { rootMessagesOnly: true }, "owner"));
+  expect(
+    (await x.items()).filter((item) => item.status === "pending").map((item) => item.sourceRef),
+  ).toEqual([expect.objectContaining({ messageIds: [next.id], revision: watch.revision + 1 })]);
+});
+
 test("a status condition matches only transitions to its target and revising it revokes queued work", async () => {
   const x = await subscriptionFixture(f);
   const condition = {

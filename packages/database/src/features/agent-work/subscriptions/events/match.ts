@@ -107,11 +107,13 @@ export function conversationCandidates(
   db: DatabaseExecutor,
   conversationId: string,
   rootId: string,
+  isReply = false,
 ) {
   return subscriptionsWithActivity(db).where(
     and(
       eq(agentSubscriptions.scopeConversationId, conversationId),
       or(isNull(agentSubscriptions.scopeThreadId), eq(agentSubscriptions.scopeThreadId, rootId)),
+      isReply ? eq(agentSubscriptions.rootMessagesOnly, false) : undefined,
       eq(agentSubscriptions.status, "active"),
       unexpiredSubscription(),
     ),

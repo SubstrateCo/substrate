@@ -10,6 +10,7 @@ import {
 import { conversationSubscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
 import { recordQueries } from "../../../../testing/queries";
+import { rejection } from "../../../../testing/rejection";
 import {
   asAssistant,
   externalAssistant,
@@ -90,6 +91,25 @@ test("a group message reaches the agent subscribed to the group; other conversat
   expect((await x.items()).map((item) => item.sourceRef)).toEqual([
     expect.objectContaining({ subscriptionId: subscription.id, messageIds: [heard.id] }),
   ]);
+});
+
+test("a rootMessagesOnly channel watch delivers top-level root messages and skips thread replies", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const subscription = await x.subscribeTo(x.channel.id, {
+    rootMessagesOnly: true,
+    instructions: "Intake new top-level bug reports only.",
+  });
+  const root = await x.post(bob, "Bug: crash on login");
+  await x.post(bob, "Following up with a screenshot", root.id);
+  await x.post({ userId: "alice" }, "Me too", root.id);
+  // Work budget: only the root message queues work; thread replies are filtered out in SQL.
+  expect((await x.items()).map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ subscriptionId: subscription.id, messageIds: [root.id] }),
+  ]);
+  expect(
+    (await rejection(x.subscribeTo(x.channel.id, { threadId: root.id, rootMessagesOnly: true })))
+      .message,
+  ).toContain("Only a whole-conversation subscription can filter to root messages.");
 });
 
 test("self messages and unanchored peer messages do not start work", async () => {

@@ -778,6 +778,13 @@
       "when": 1798232339674,
       "tag": "0110_query_storage_optimizations",
       "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1798233805770,
+      "tag": "0111_subscription_root_messages_only",
+      "breakpoints": true
     }
   ]
 }

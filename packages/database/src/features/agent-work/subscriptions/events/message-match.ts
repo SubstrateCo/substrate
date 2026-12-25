@@ -257,7 +257,12 @@ export const matchConversationMessagesEffect = Effect.fn("matchConversationMessa
     if (invited && !origin) return [];
 
     const allCandidates = yield* step(() =>
-      conversationCandidates(db, message.conversationId, message.threadId ?? message.id),
+      conversationCandidates(
+        db,
+        message.conversationId,
+        message.threadId ?? message.id,
+        Boolean(message.threadId),
+      ),
     );
     const { selected, peerFollows } = selectConversationSubscriptions(
       allCandidates,

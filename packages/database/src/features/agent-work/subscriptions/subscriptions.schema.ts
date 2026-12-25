@@ -47,6 +47,8 @@ export const agentSubscriptions = pgTable(
     scopeConversationId: uuid("scope_conversation_id"),
     /** The watched root, not the report destination. Null: the whole conversation. */
     scopeThreadId: uuid("scope_thread_id"),
+    /** For whole-conversation watches: true delivers only top-level root messages, skipping replies. */
+    rootMessagesOnly: boolean("root_messages_only").notNull().default(false),
     /** The record types of a type scope. */
     entityTypes: jsonb("entity_types").$type<EntityType[]>().notNull().default([]),
     groups: jsonb("groups").$type<EventGroup[]>().notNull(),
@@ -139,6 +141,10 @@ export const agentSubscriptions = pgTable(
     check(
       "agent_subscriptions_thread_check",
       sql`${table.scopeThreadId} IS NULL OR ${table.scopeConversationId} IS NOT NULL`,
+    ),
+    check(
+      "agent_subscriptions_root_only_check",
+      sql`NOT ${table.rootMessagesOnly} OR (${table.scope} = 'conversation' AND ${table.scopeThreadId} IS NULL)`,
     ),
     check(
       "agent_subscriptions_pause_check",

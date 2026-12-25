@@ -12,6 +12,7 @@ type Fields = Pick<
   | "scopeEntityId"
   | "scopeConversationId"
   | "scopeThreadId"
+  | "rootMessagesOnly"
   | "entityTypes"
   | "changedFields"
   | "taskStatus"

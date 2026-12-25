@@ -67,6 +67,8 @@ export interface NewSubscription {
   conversationId?: string;
   /** The watched root message. Left out: the whole conversation. */
   threadId?: string;
+  /** For whole-conversation watches: true delivers only top-level root messages, skipping replies. */
+  rootMessagesOnly?: boolean;
   /** Left out: every group. A conversation scope takes none. */
   groups?: EventGroup[];
   changedFields?: ActivityField[];
@@ -80,6 +82,7 @@ export interface SubscriptionChanges {
   standing?: boolean;
   /** Left out: unchanged. Null: the whole conversation. */
   threadId?: string | null;
+  rootMessagesOnly?: boolean;
   groups?: EventGroup[];
   changedFields?: ActivityField[];
   entityTypes?: EntityType[];
@@ -313,6 +316,7 @@ export async function createSubscription(
       scopeEntityId: target.scopeEntityId,
       scopeConversationId: target.scopeConversationId,
       scopeThreadId: target.scopeThreadId,
+      rootMessagesOnly: input.rootMessagesOnly ?? false,
       entityTypes: target.recordTypes,
       groups: input.groups,
       changedFields: [...new Set(input.changedFields ?? [])],
@@ -450,6 +454,13 @@ export async function updateSubscription(
       );
     values.scopeThreadId = threadId;
   }
+  const nextThreadId = threadId !== undefined ? threadId : row.scopeThreadId;
+  const nextRootMessagesOnly =
+    fields.rootMessagesOnly !== undefined ? fields.rootMessagesOnly : row.rootMessagesOnly;
+  if (nextRootMessagesOnly && (row.scope !== "conversation" || nextThreadId !== null))
+    throw new ValidationError(
+      "Only a whole-conversation subscription can filter to root messages.",
+    );
   if (fields.groups) values.groups = [...new Set(fields.groups)];
   if (fields.changedFields) values.changedFields = [...new Set(fields.changedFields)];
   if (fields.entityTypes) values.entityTypes = [...new Set(fields.entityTypes)];
@@ -501,6 +512,7 @@ export async function updateSubscription(
     next.destinationConversationId !== row.destinationConversationId ||
     next.destinationThreadId !== row.destinationThreadId;
   const filterChanged =
+    next.rootMessagesOnly !== row.rootMessagesOnly ||
     next.taskStatus !== row.taskStatus ||
     !sameStringSet(next.groups, row.groups) ||
     !sameStringSet(next.changedFields, row.changedFields) ||

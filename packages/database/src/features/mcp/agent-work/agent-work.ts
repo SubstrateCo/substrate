@@ -92,6 +92,7 @@ function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscript
       name: view.scopeConversation.title,
     },
     threadId: view.scopeThreadId,
+    rootMessagesOnly: view.rootMessagesOnly ?? false,
     recordTypes: view.entityTypes,
     events: view.groups.filter((group) => kinds.includes(group)),
     notDelivered: kinds.flatMap((group) =>
@@ -273,7 +274,7 @@ export function subscriptionTools(
       const changes = { ...rest, groups: events };
       if (Object.values(changes).every((value) => value === undefined))
         throw new ValidationError(
-          "Supply at least one of instructions, events, changedFields, taskStatus, destination, threadId and paused.",
+          "Supply at least one of instructions, events, changedFields, taskStatus, destination, threadId, rootMessagesOnly and paused.",
         );
       const row = await ownSubscription(subscriptionId);
       const authorized =

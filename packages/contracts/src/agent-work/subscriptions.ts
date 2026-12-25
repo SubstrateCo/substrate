@@ -301,6 +301,8 @@ export interface SubscriptionView {
   } | null;
   /** The watched root message. Null: every message in the conversation. Not the destination. */
   scopeThreadId: string | null;
+  /** For whole-conversation watches: true delivers only top-level root messages, skipping replies. */
+  rootMessagesOnly?: boolean;
   /** The record types of a type scope; empty otherwise. */
   entityTypes: EntityType[];
   groups: EventGroup[];
@@ -343,6 +345,7 @@ export interface SubscriptionTargetInput {
   recordTypes?: readonly EntityType[];
   conversationId?: string;
   threadId?: string;
+  rootMessagesOnly?: boolean;
   groups?: readonly EventGroup[];
   changedFields?: readonly ActivityField[];
   taskStatus?: TaskStatus | null;
@@ -358,6 +361,7 @@ export type SubscriptionValidationPath =
   | "recordTypes"
   | "conversationId"
   | "threadId"
+  | "rootMessagesOnly"
   | "stopOnCompletion";
 
 /** Shared target and condition validation used by both Zod input schemas and server writes. */
@@ -403,6 +407,11 @@ export function subscriptionTargetIssues(
     });
   if (!conversation && value.threadId !== undefined)
     issues.push({ path: "threadId", message: "Leave threadId out for this scope." });
+  if (value.rootMessagesOnly && (!conversation || value.threadId !== undefined))
+    issues.push({
+      path: "rootMessagesOnly",
+      message: "Only a whole-conversation subscription can filter to root messages.",
+    });
   if (value.stopOnCompletion) {
     if (value.scope !== "record" || value.standing)
       issues.push({
@@ -425,6 +434,7 @@ function checkTarget(
     recordTypes?: EntityType[];
     conversationId?: string;
     threadId?: string;
+    rootMessagesOnly?: boolean;
     events?: EventGroup[];
     changedFields?: ActivityField[];
     taskStatus?: TaskStatus | null;
@@ -444,6 +454,7 @@ export const ownerCreateSubscriptionInput = z
     organizationId,
     userAgentId: id,
     ...scopeTarget,
+    rootMessagesOnly: z.boolean().optional(),
     events: groups.optional(),
     changedFields: changedFields.optional(),
     taskStatus: z.enum(taskStatusValues).nullable().optional(),
@@ -470,6 +481,7 @@ export const ownerUpdateSubscriptionInput = z.strictObject({
       paused: z.boolean(),
       standing: z.boolean(),
       threadId: id.nullable(),
+      rootMessagesOnly: z.boolean(),
     })
     .partial()
     .superRefine((value, context) => {

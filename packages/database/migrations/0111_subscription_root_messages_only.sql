@@ -1,0 +1,2 @@
+ALTER TABLE "agent_subscriptions" ADD COLUMN "root_messages_only" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "agent_subscriptions" ADD CONSTRAINT "agent_subscriptions_root_only_check" CHECK (NOT "agent_subscriptions"."root_messages_only" OR ("agent_subscriptions"."scope" = 'conversation' AND "agent_subscriptions"."scope_thread_id" IS NULL));

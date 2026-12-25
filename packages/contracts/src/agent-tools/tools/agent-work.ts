@@ -94,6 +94,11 @@ const subscription = z.object({
     .describe(
       "The watched root message. Null: the whole conversation. Not the report destination.",
     ),
+  rootMessagesOnly: z
+    .boolean()
+    .describe(
+      "For whole-conversation watches: true delivers only top-level root messages and skips thread replies.",
+    ),
   recordTypes: z.array(z.enum(entityTypes)),
   events: z.array(z.enum(eventGroups)),
   notDelivered: z
@@ -326,6 +331,12 @@ export const agentWorkTools = {
           .describe(
             "For scope conversation only: watch this root message and its replies. Omitted: the whole conversation. This is not destination.threadId.",
           ),
+        rootMessagesOnly: z
+          .boolean()
+          .optional()
+          .describe(
+            "For whole-conversation watches only (no threadId): true delivers only new top-level root messages and skips thread replies.",
+          ),
         events: subscriptionFilter.events
           .optional()
           .describe("Left out: every kind of event. Not for a conversation scope."),
@@ -371,6 +382,12 @@ export const agentWorkTools = {
           .optional()
           .describe(
             "For a conversation subscription only. Root message ID: watch that thread. Null: the whole conversation. Omitted: unchanged.",
+          ),
+        rootMessagesOnly: z
+          .boolean()
+          .optional()
+          .describe(
+            "For a whole-conversation subscription only (threadId null): true delivers only top-level root messages and skips thread replies.",
           ),
         paused: z.boolean().optional(),
         taskStatus: z.enum(taskStatusValues).nullable().optional(),
