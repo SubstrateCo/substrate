@@ -19,13 +19,13 @@ import { createHash } from "node:crypto";
 
 type MemoryRow = typeof memories.$inferSelect;
 type ScopedMemoryRef = { userAgentId: string; kind: "routine" | "subscription"; id: string };
-export interface MemoryOrigin {
+interface MemoryOrigin {
   turnId: string | null;
   conversationId: string | null;
   threadId: string | null;
   private?: boolean;
 }
-export type MemoryWriteOperation = (
+type MemoryWriteOperation = (
   | Exclude<MemoryOperation, { op: "add" }>
   | (Extract<MemoryOperation, { op: "add" }> & { replaces?: string })
 ) & { provenance?: readonly MemorySource[] };

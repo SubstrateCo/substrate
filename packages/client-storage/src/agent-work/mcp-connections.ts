@@ -16,7 +16,7 @@ import { and, asc, count, eq, getTableColumns, inArray, sql } from "drizzle-orm"
 /** Vault names that belong to the OAuth sign-in, not to a header or variable. */
 export const oauthStateKey = "oauth:state";
 
-export interface StoredMcpConnection {
+interface StoredMcpConnection {
   connection: McpConnection;
   /** Names of stored secrets. */
   secrets: string[];
@@ -28,7 +28,7 @@ export interface StoredMcpConnection {
 }
 
 /** Encrypted values to write with a save. null deletes a value. */
-export type SecretChanges = Record<string, string | null>;
+type SecretChanges = Record<string, string | null>;
 
 /** The secret names a connection can hold. Others are dropped when it is saved. */
 function allowedSecrets(connection: McpConnection) {

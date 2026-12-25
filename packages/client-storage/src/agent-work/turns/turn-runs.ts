@@ -4,7 +4,7 @@ import type { RunTransaction } from "../../database.ts";
 import { turnRuns } from "../../schema/index.ts";
 import { and, asc, desc, eq } from "drizzle-orm";
 
-export type TurnRunRow = typeof turnRuns.$inferSelect;
+type TurnRunRow = typeof turnRuns.$inferSelect;
 
 export type NewTurnRun = Pick<
   TurnRunRow,

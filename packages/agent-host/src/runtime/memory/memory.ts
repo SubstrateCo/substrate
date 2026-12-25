@@ -247,12 +247,3 @@ export const scopedSnapshot = Effect.fnUntraced(function* (
     return blocks.length ? { ...item, body: [item.body, ...blocks].join("\n") } : item;
   });
 });
-
-export function scopedMemory(
-  context: Parameters<typeof createScopedMemory>[0],
-  agentId: string,
-  source: HostItem,
-  item: EnvelopeItem,
-) {
-  return createScopedMemory(context, agentId)(source, item);
-}
