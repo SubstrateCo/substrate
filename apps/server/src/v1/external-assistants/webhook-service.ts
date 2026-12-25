@@ -8,12 +8,12 @@ import type { WakeChannelRepositories } from "@substrate/database/external-assis
 import type { CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import type { SecretBox } from "../../shared/secret-box";
-
-/** The webhook belongs to the signed-in owner in the active workspace. */
-type Owner = Pick<WorkspaceScope, "userId" | "organizationId">;
 import { serviceResult } from "../../shared/service-result";
 import { testStatusOf, wakeOutcomeOf, wakeTestRequest } from "./wake/request";
 import { unusableWakeUrl, type SendWake } from "./wake/sender";
+
+/** The webhook belongs to the signed-in owner in the active workspace. */
+type Owner = Pick<WorkspaceScope, "userId" | "organizationId">;
 
 /**
  * The owner's webhook for instant wakes. The sender key is write-only: it is sealed before it

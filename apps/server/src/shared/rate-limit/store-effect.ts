@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 
 interface RateLimitClient {
   connect(): Promise<void>;
-  // eslint-disable-next-line deslop/no-unknown-returns -- Raw Redis data is decoded before it becomes a decision.
+  // oxlint-disable-next-line deslop/no-unknown-returns -- Raw Redis data is decoded before it becomes a decision.
   send(command: string, args: string[]): Promise<unknown>;
   close(): void;
 }
@@ -71,21 +71,14 @@ export function createRateLimitStore(
       });
       if (current.closed)
         return yield* new RateLimitStoreError({ cause: new Error("Admission connection closed") });
-      const args = [
-        "1",
-        key,
-        policy.kind,
-        String(policy.capacity),
-        String(interval),
-        String(cost),
-      ];
+      const args = ["1", key, policy.kind, String(policy.capacity), String(interval), String(cost)];
       const result = yield* Effect.tryPromise({
         try: async () => {
           try {
             return await current.client.send("EVALSHA", [rateLimitScriptSha, ...args]);
           } catch (error) {
             if (!(error instanceof Error) || !error.message.includes("NOSCRIPT")) throw error;
-            return await current.client.send("EVAL", [rateLimitScript, ...args]);
+            return current.client.send("EVAL", [rateLimitScript, ...args]);
           }
         },
         catch: (cause) => new RateLimitStoreError({ cause }),

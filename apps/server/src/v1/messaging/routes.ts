@@ -145,8 +145,7 @@ export function createMessagingRoutes(services: MessagingService, scopes: Scopes
       "/conversations/managed",
       v("query", workspaceInput),
       scopes.workspace("query"),
-      async (c) =>
-        respond(c, await services.listManagedConversations(c.var.scope, c.req.valid("query"))),
+      async (c) => respond(c, await services.listManagedConversations(c.var.scope)),
     )
     .get(
       "/conversations/managed/members",

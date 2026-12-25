@@ -34,6 +34,15 @@ export function createAttachmentService({
       throw new ServiceError("INVALID_INPUT", "This file is not Markdown.");
     return textPreview(storage, file.objectKey);
   };
+  const attachmentContent = async (
+    file: Parameters<typeof streamContent>[1] & { filename: string },
+    request: PlaybackRequest,
+  ) => ({
+    ...(await streamContent(storage, file, request)),
+    filename: file.filename,
+  });
+  const attachmentPlayback = (file: Parameters<typeof mediaContent>[1], request: PlaybackRequest) =>
+    mediaContent(storage, file, request);
   return {
     startTranscription(scope: WorkspaceScope, input: z.output<typeof startTranscription>) {
       return serviceResult(async () => {
@@ -108,13 +117,12 @@ export function createAttachmentService({
       input: z.output<typeof recordAttachmentRequest>,
       request: PlaybackRequest,
     ) {
-      return serviceResult(async () => {
-        const file = await scope.repositories.files.content(entityId, input.attachmentId);
-        return {
-          ...(await streamContent(storage, file, request)),
-          filename: file.filename,
-        };
-      });
+      return serviceResult(async () =>
+        attachmentContent(
+          await scope.repositories.files.content(entityId, input.attachmentId),
+          request,
+        ),
+      );
     },
     recordAttachmentPlayback(
       scope: WorkspaceScope,
@@ -122,20 +130,21 @@ export function createAttachmentService({
       input: z.output<typeof recordAttachmentRequest>,
       request: PlaybackRequest,
     ) {
-      return serviceResult(async () => {
-        const file = await scope.repositories.files.content(entityId, input.attachmentId);
-        return mediaContent(storage, file, request);
-      });
+      return serviceResult(async () =>
+        attachmentPlayback(
+          await scope.repositories.files.content(entityId, input.attachmentId),
+          request,
+        ),
+      );
     },
     messageAttachmentPlayback(
       scope: WorkspaceScope,
       input: z.output<typeof messageAttachmentRequest>,
       request: PlaybackRequest,
     ) {
-      return serviceResult(async () => {
-        const file = await scope.repositories.files.messageContent(input);
-        return mediaContent(storage, file, request);
-      });
+      return serviceResult(async () =>
+        attachmentPlayback(await scope.repositories.files.messageContent(input), request),
+      );
     },
     messageAttachmentPreview(
       scope: WorkspaceScope,
@@ -153,13 +162,9 @@ export function createAttachmentService({
       input: z.output<typeof messageAttachmentRequest>,
       request: PlaybackRequest,
     ) {
-      return serviceResult(async () => {
-        const file = await scope.repositories.files.messageContent(input);
-        return {
-          ...(await streamContent(storage, file, request)),
-          filename: file.filename,
-        };
-      });
+      return serviceResult(async () =>
+        attachmentContent(await scope.repositories.files.messageContent(input), request),
+      );
     },
   };
 }

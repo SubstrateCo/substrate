@@ -14,13 +14,6 @@ export function createAnalytics(
   const users = new Set<string>();
   const pending = new Set<Promise<void>>();
 
-  function once(cache: Set<string>, id: string, send: () => void, hasProfile = false) {
-    if (!client || (cache.has(id) && !hasProfile)) return;
-    send();
-    if (cache.size >= identityCacheSize) cache.delete(cache.values().next().value!);
-    cache.add(id);
-  }
-
   function safely(send: () => void) {
     try {
       send();
@@ -32,22 +25,19 @@ export function createAnalytics(
   function identifyUser(user: { id: string; name?: string; email?: string; createdAt?: Date }) {
     const hasProfile =
       user.name !== undefined || user.email !== undefined || user.createdAt !== undefined;
+    if (!client || (users.has(user.id) && !hasProfile)) return;
     const properties: UserProperties = {};
     if (user.name !== undefined) properties.name = user.name;
     if (user.email !== undefined) properties.email = user.email;
     if (user.createdAt) properties.$set_once = { created_at: user.createdAt.toISOString() };
-    safely(() =>
-      once(
-        users,
-        user.id,
-        () =>
-          client!.identify({
-            distinctId: user.id,
-            properties: hasProfile ? properties : undefined,
-          }),
-        hasProfile,
-      ),
-    );
+    safely(() => {
+      client.identify({
+        distinctId: user.id,
+        properties: hasProfile ? properties : undefined,
+      });
+      if (users.size >= identityCacheSize) users.delete(users.values().next().value!);
+      users.add(user.id);
+    });
   }
 
   function identifyOrganization(

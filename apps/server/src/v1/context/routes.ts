@@ -98,8 +98,7 @@ export function createContextRoutes(services: ContextService, scopes: Scopes) {
       "/notifications/unread",
       v("query", workspaceInput),
       scopes.workspace("query"),
-      async (c) =>
-        respond(c, await services.getNotificationUnread(c.var.scope, c.req.valid("query"))),
+      async (c) => respond(c, await services.getNotificationUnread(c.var.scope)),
     )
     .post(
       "/notifications/read-group",
@@ -112,7 +111,7 @@ export function createContextRoutes(services: ContextService, scopes: Scopes) {
       "/notifications/read-all",
       v("json", workspaceInput),
       scopes.workspace("json"),
-      async (c) => respond(c, await services.markAllRead(c.var.scope, c.req.valid("json"))),
+      async (c) => respond(c, await services.markAllRead(c.var.scope)),
     )
     .post(
       "/notifications/read-entity",

@@ -18,7 +18,6 @@ import type {
   notificationGroupEventsInput,
   notificationGroupReadInput,
 } from "@substrate/contracts/context/notification-groups";
-import type { workspaceInput } from "@substrate/contracts/workspace";
 
 import type { createCommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
@@ -153,11 +152,7 @@ export function createContextService({
     ) {
       return serviceResult(() => scope.repositories.feed.groupEvents(input));
     },
-    getNotificationUnread(
-      this: void,
-      scope: WorkspaceScope,
-      _input: z.output<typeof workspaceInput>,
-    ) {
+    getNotificationUnread(this: void, scope: WorkspaceScope) {
       return serviceResult(async () => ({ unread: await scope.repositories.feed.hasUnread() }));
     },
     markNotificationGroupRead(
@@ -176,7 +171,7 @@ export function createContextService({
         return null;
       });
     },
-    markAllRead(this: void, scope: WorkspaceScope, _input: z.output<typeof workspaceInput>) {
+    markAllRead(this: void, scope: WorkspaceScope) {
       return serviceResult(async () => {
         await publish(await scope.repositories.feed.markAllRead());
         return null;

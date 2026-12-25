@@ -46,20 +46,15 @@ export function createCalendarService(
     );
     if (!account) throw new ServiceError("NOT_FOUND", "Calendar account not found.");
     if (!account.hasCalendarAccess) throw calendarAccessRequired();
-    try {
-      const calendars = await Effect.runPromise(
-        providers
-          .adapter(account.provider)
-          .pipe(
-            Effect.flatMap((adapter) =>
-              adapter.listCalendars({ userId: scope.userId, accountId: credentialAccountId }),
-            ),
-          ),
-      );
-      return { account, calendars };
-    } catch (error) {
-      throw error instanceof CalendarProviderError ? providerError(error) : error;
-    }
+    const calendars = await Effect.runPromise(
+      providers.adapter(account.provider).pipe(
+        Effect.flatMap((adapter) =>
+          adapter.listCalendars({ userId: scope.userId, accountId: credentialAccountId }),
+        ),
+        Effect.mapError(providerError),
+      ),
+    );
+    return { account, calendars };
   }
 
   return {

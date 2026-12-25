@@ -21,6 +21,7 @@ import type { ExternalOAuthGateway } from "../../auth/external-oauth";
 import type { CommittedPublisher } from "../../shared/committed";
 import type { IdentityScope, WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
+import { APIError } from "better-auth/api";
 
 const expired = () =>
   new ServiceError(
@@ -132,8 +133,9 @@ export function createExternalAssistantOAuthService({
         let redirectUrl: string;
         try {
           redirectUrl = await gateway.consent({ headers, ...input });
-        } catch {
-          throw expired();
+        } catch (error) {
+          if (error instanceof APIError && error.statusCode === 400) throw expired();
+          throw error;
         }
         if (target)
           await publish(

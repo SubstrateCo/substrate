@@ -6,15 +6,16 @@ import { Clock, Effect, Latch, Queue } from "effect";
  */
 export const createWakeLoop = Effect.fnUntraced(function* <E, R>(
   run: Effect.Effect<number | undefined | void, E, R>,
-  options: { backstopMs: number; reportFailure?: () => void },
+  options: { backstopMs: number; reportFailure?: (error: E) => void },
 ) {
   const clock = yield* Clock.Clock;
   const changes = yield* Queue.sliding<void>(1);
   const idle = yield* Latch.make();
   let again = false;
   let requestedAt: number | undefined;
+  const readPending = () => ({ again, at: requestedAt });
   const work = run.pipe(
-    Effect.catch(() => Effect.sync(() => options.reportFailure?.())),
+    Effect.catch((error) => Effect.sync(() => options.reportFailure?.(error))),
     Effect.catchDefect(() =>
       Effect.logError("Background work stopped on an unexpected defect; it will be retried."),
     ),
@@ -30,10 +31,10 @@ export const createWakeLoop = Effect.fnUntraced(function* <E, R>(
     // Overdue work waits a second, so clock skew and backlogs cannot spin.
     const plannedAt = Math.max(now + 1_000, Math.min(due ?? Infinity, now + options.backstopMs));
     for (;;) {
-      const request = yield* Effect.sync(() => ({ again, at: requestedAt }));
-      if (request.again) return;
+      const pending = readPending();
+      if (pending.again) return;
       const current = yield* Clock.currentTimeMillis;
-      const at = Math.min(plannedAt, request.at ?? Infinity);
+      const at = Math.min(plannedAt, pending.at ?? Infinity);
       if (at <= current) return;
       yield* Effect.sync(() => {
         if (!again) Latch.openUnsafe(idle);

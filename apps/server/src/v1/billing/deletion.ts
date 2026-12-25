@@ -13,6 +13,7 @@ import type { MailDeliveryError } from "../../mail/errors";
 import type { LockReason } from "../../mail/messages";
 import type { BillingMail } from "../../mail/service";
 import type { OrganizationPurgeService } from "../organizations/purge-service";
+import { createRetryBackoffMap } from "./retry-backoff";
 import { Effect } from "effect";
 
 /**
@@ -46,7 +47,7 @@ export function createOrganizationDeletion(deps: {
 }) {
   const { db, mail, now: currentTime = Date.now } = deps;
   /** Failing organizations: when their lease lets a retry in, and the last delay. */
-  const retries = new Map<string, { at: number; delayMs: number }>();
+  const retries = createRetryBackoffMap({ firstRetryMs, maxRetryMs });
   /**
    * "Deleted" mails that failed. Their organization's row is gone, so they wait here; a restart
    * loses them.
@@ -57,15 +58,8 @@ export function createOrganizationDeletion(deps: {
   >();
 
   /** Plans the next retry of a failing organization: 1, 2, 4… minutes, at most an hour. */
-  function retryAt(organizationId: string) {
-    const delayMs = Math.min(
-      (retries.get(organizationId)?.delayMs ?? firstRetryMs / 2) * 2,
-      maxRetryMs,
-    );
-    const at = currentTime() + delayMs;
-    retries.set(organizationId, { at, delayMs });
-    return new Date(at);
-  }
+  const retryAt = (organizationId: string) =>
+    new Date(retries.scheduleFailure(organizationId, currentTime()));
 
   /** Sends to every address; a failure stops at once, so the whole step is retried. */
   async function sendAll(
@@ -101,7 +95,7 @@ export function createOrganizationDeletion(deps: {
     const step = deletionStep({ ...row, deletionLeaseUntil: null }, now);
     if (!step || step.at > now || (step.kind === "purge" && step.access.state !== "deletion_due")) {
       await releaseDeletion(db, organizationId, lease, null);
-      retries.delete(organizationId);
+      retries.clear(organizationId);
       return "not_due";
     }
     const reason = reasonOf(row);
@@ -109,17 +103,9 @@ export function createOrganizationDeletion(deps: {
       const owners = await organizationOwners(db, organizationId);
       if (!owners?.emails.length) throw new Error("The organization has no owner to notify.");
       if (step.kind === "purge") {
-        try {
-          await deps.purge.purge(organizationId);
-        } catch (error) {
-          console.error(
-            `Organization purge: ${organizationId} (${logReason(reason)}) failed`,
-            error instanceof Error ? error.name : "Unknown error",
-          );
-          throw error;
-        }
+        await deps.purge.purge(organizationId);
         console.info(`Organization purge: ${organizationId} (${logReason(reason)}) purged`);
-        retries.delete(organizationId);
+        retries.clear(organizationId);
         deletedMails.set(organizationId, {
           name: owners.name,
           emails: owners.emails,
@@ -142,13 +128,20 @@ export function createOrganizationDeletion(deps: {
         notifiedLockAt: step.access.lockedAt!,
         finalWarningSentAt: step.kind === "final_warning" ? new Date(currentTime()) : null,
       });
-      retries.delete(organizationId);
+      retries.clear(organizationId);
       return "notified";
     } catch (error) {
-      console.warn(
-        `Organization deletion step ${step.kind} failed: ${organizationId}`,
-        error instanceof Error ? error.name : "Unknown error",
-      );
+      const errorName = error instanceof Error ? error.name : "Unknown error";
+      if (step.kind === "purge")
+        console.error(
+          `Organization purge: ${organizationId} (${logReason(reason)}) failed`,
+          errorName,
+        );
+      else
+        console.warn(
+          `Organization deletion step ${step.kind} failed: ${organizationId}`,
+          errorName,
+        );
       await releaseDeletion(db, organizationId, lease, retryAt(organizationId));
       return "failed";
     }
@@ -161,7 +154,7 @@ export function createOrganizationDeletion(deps: {
       const due = schedule.filter(({ step }) => step.at.getTime() <= now);
       const later = schedule.find(({ step }) => step.at.getTime() > now);
       const found = new Set(due.map(({ organizationId }) => organizationId));
-      for (const [id, retry] of retries) if (retry.at <= now && !found.has(id)) retries.delete(id);
+      retries.prune(now, found);
       return {
         organizationIds: due.map(({ organizationId }) => organizationId),
         next: later?.step.at.getTime(),
@@ -177,7 +170,8 @@ export function createOrganizationDeletion(deps: {
     /** When this instance next retries a failed step or a "deleted" mail. */
     nextRetry() {
       const next = Math.min(
-        ...[...retries.values(), ...deletedMails.values()].map((retry) => retry.at),
+        retries.nextAt() ?? Infinity,
+        ...[...deletedMails.values()].map((retry) => retry.at),
       );
       return Number.isFinite(next) ? next : undefined;
     },

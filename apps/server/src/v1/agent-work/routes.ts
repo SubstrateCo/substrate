@@ -30,10 +30,10 @@ export function createAgentWorkRoutes(
 ) {
   const owner = new Hono<ScopeEnv>()
     .get("/needs-you", v("query", ownerScopeInput), scopes.workspace("query"), async (c) =>
-      respond(c, await service.listNeedsYou(c.var.scope, c.req.valid("query"))),
+      respond(c, await service.listNeedsYou(c.var.scope)),
     )
     .get("/status", v("query", ownerScopeInput), scopes.workspace("query"), async (c) =>
-      respond(c, await service.listStatus(c.var.scope, c.req.valid("query"))),
+      respond(c, await service.listStatus(c.var.scope)),
     )
     .post(
       "/requests/:id/respond",
@@ -51,22 +51,14 @@ export function createAgentWorkRoutes(
       v("param", workParams),
       v("json", ownerScopeInput),
       scopes.workspace("json"),
-      async (c) =>
-        respond(
-          c,
-          await service.approveProposal(c.var.scope, c.req.valid("param").id, c.req.valid("json")),
-        ),
+      async (c) => respond(c, await service.approveProposal(c.var.scope, c.req.valid("param").id)),
     )
     .post(
       "/requests/:id/decline",
       v("param", workParams),
       v("json", ownerScopeInput),
       scopes.workspace("json"),
-      async (c) =>
-        respond(
-          c,
-          await service.declineProposal(c.var.scope, c.req.valid("param").id, c.req.valid("json")),
-        ),
+      async (c) => respond(c, await service.declineProposal(c.var.scope, c.req.valid("param").id)),
     );
   const registration = new Hono<ScopeEnv<UserScope>>().post(
     "/device/register",

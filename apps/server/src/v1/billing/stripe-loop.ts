@@ -3,6 +3,7 @@ import { stripeBillingWork, type Database } from "@substrate/database/trusted";
 
 import { BackgroundWorkError } from "../../shared/background-work-error";
 import { createWakeLoop } from "../../shared/wake-loop";
+import { createRetryBackoffMap } from "./retry-backoff";
 import type { StripeBillingWorkService } from "./stripe-billing";
 import { Clock, Effect } from "effect";
 
@@ -26,37 +27,24 @@ export const createStripeBillingLoop = Effect.fn("createStripeBillingLoop")(func
 }) {
   const { db, work } = deps;
   const clock = yield* Clock.Clock;
-  const retries = new Map<string, { at: number; delayMs: number }>();
+  const retries = createRetryBackoffMap({ firstRetryMs, maxRetryMs: backstopMs });
 
   const loop = yield* createWakeLoop(
     Effect.tryPromise({
       try: async () => {
         const now = clock.currentTimeMillisUnsafe();
-        const waiting = [...retries].flatMap(([id, retry]) => (retry.at > now ? [id] : []));
         const rows = await stripeBillingWork(db, new Date(now), {
           limit: batchSize,
-          skip: waiting,
+          skip: retries.waiting(now),
         });
-        const found = new Set(rows.map((row) => row.organizationId));
-        for (const [id, retry] of retries)
-          if (retry.at <= now && !found.has(id)) retries.delete(id);
+        retries.prune(now, new Set(rows.map((row) => row.organizationId)));
         for (const row of rows) {
           try {
             if (await work.provision(row))
-              retries.set(row.organizationId, {
-                at: clock.currentTimeMillisUnsafe() + backstopMs,
-                delayMs: firstRetryMs / 2,
-              });
-            else retries.delete(row.organizationId);
+              retries.defer(row.organizationId, clock.currentTimeMillisUnsafe() + backstopMs);
+            else retries.clear(row.organizationId);
           } catch (error) {
-            const delayMs = Math.min(
-              (retries.get(row.organizationId)?.delayMs ?? firstRetryMs / 2) * 2,
-              backstopMs,
-            );
-            retries.set(row.organizationId, {
-              at: clock.currentTimeMillisUnsafe() + delayMs,
-              delayMs,
-            });
+            retries.scheduleFailure(row.organizationId, clock.currentTimeMillisUnsafe());
             console.error(
               "Stripe billing sync failed",
               error instanceof Error ? error.name : "Unknown error",
@@ -64,8 +52,7 @@ export const createStripeBillingLoop = Effect.fn("createStripeBillingLoop")(func
           }
         }
         if (rows.length === batchSize) return clock.currentTimeMillisUnsafe();
-        const next = Math.min(...[...retries.values()].map((retry) => retry.at));
-        return Number.isFinite(next) ? next : undefined;
+        return retries.nextAt();
       },
       catch: (cause) => new BackgroundWorkError({ cause }),
     }),

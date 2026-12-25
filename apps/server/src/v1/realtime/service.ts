@@ -76,24 +76,24 @@ export function createRealtimeService({
   // Sweeps when the next presence deadline is due. New deadlines are at least 75 s away (a lease)
   // or user-chosen (an away status), so a 60 s backstop that rereads the earliest one finds them.
   // While the store is unavailable it retries every 5 s, so availability returns promptly.
-  const sweep = Effect.gen(function* () {
-    const clock = yield* Clock.Clock;
-    return yield* Effect.tryPromise({
-      try: async () => {
-        try {
-          const next = await store.sweep();
-          storeAvailable = true;
-          updateAvailability();
-          return next;
-        } catch {
-          storeAvailable = false;
-          updateAvailability();
-          return clock.currentTimeMillisUnsafe() + 5_000;
-        }
-      },
-      catch: (cause) => new BackgroundWorkError({ cause }),
-    });
-  });
+  const sweep = Effect.tryPromise({
+    try: () => store.sweep(),
+    catch: (cause) => new BackgroundWorkError({ cause }),
+  }).pipe(
+    Effect.tap(() =>
+      Effect.sync(() => {
+        storeAvailable = true;
+        updateAvailability();
+      }),
+    ),
+    Effect.catch(() =>
+      Effect.gen(function* () {
+        storeAvailable = false;
+        updateAvailability();
+        return (yield* Clock.currentTimeMillis) + 5_000;
+      }),
+    ),
+  );
   const subscription = createRealtimeSubscription({
     receive: async (changes) => {
       onChanges(changes);

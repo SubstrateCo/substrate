@@ -1,4 +1,4 @@
-import type { ownerScopeInput, respondRequestInput } from "@substrate/contracts/agent-work";
+import type { respondRequestInput } from "@substrate/contracts/agent-work";
 
 import type { CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
@@ -14,10 +14,10 @@ export function createAgentWorkService({
   quotas: QuotaStore;
 }) {
   return {
-    listNeedsYou(this: void, scope: WorkspaceScope, _input: z.output<typeof ownerScopeInput>) {
+    listNeedsYou(this: void, scope: WorkspaceScope) {
       return serviceResult(() => scope.repositories.agentWork.listNeedsYou());
     },
-    listStatus(this: void, scope: WorkspaceScope, _input: z.output<typeof ownerScopeInput>) {
+    listStatus(this: void, scope: WorkspaceScope) {
       return serviceResult(async () => {
         const statuses = await scope.repositories.agentWork.listStatus();
         const eligible = statuses.filter((status) => status.device?.online && status.harness);
@@ -49,22 +49,12 @@ export function createAgentWorkService({
         publish(await scope.repositories.agentWork.respondToRequest(requestId, input.response)),
       );
     },
-    approveProposal(
-      this: void,
-      scope: WorkspaceScope,
-      requestId: string,
-      _input: z.output<typeof ownerScopeInput>,
-    ) {
+    approveProposal(this: void, scope: WorkspaceScope, requestId: string) {
       return serviceResult(async () =>
         publish(await scope.repositories.agentWork.approveProposal(requestId)),
       );
     },
-    declineProposal(
-      this: void,
-      scope: WorkspaceScope,
-      requestId: string,
-      _input: z.output<typeof ownerScopeInput>,
-    ) {
+    declineProposal(this: void, scope: WorkspaceScope, requestId: string) {
       return serviceResult(async () =>
         publish(await scope.repositories.agentWork.declineProposal(requestId)),
       );

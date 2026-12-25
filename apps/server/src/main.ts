@@ -306,29 +306,22 @@ const program = runServer(
       ).pipe(Effect.provideService(Scope.Scope, lifecycle.requests));
       console.log(`Substrate API listening on ${server.url}`);
 
-      async function cleanup() {
-        try {
-          await services.files.cleanup();
-        } catch (error) {
-          console.error(
-            "Storage cleanup failed",
-            error instanceof Error ? error.name : "Unknown error",
-          );
-        }
-        try {
-          await pruneRecords(db);
-        } catch (error) {
-          console.error(
-            "Record cleanup failed",
-            error instanceof Error ? error.name : "Unknown error",
-          );
-        }
-      }
-      yield* createWakeLoop(
+      const runCleanupStep = <A>(label: string, work: () => Promise<A>) =>
         Effect.tryPromise({
-          try: cleanup,
+          try: work,
           catch: (cause) => new BackgroundWorkError({ cause }),
-        }),
+        }).pipe(
+          Effect.asVoid,
+          Effect.catch(({ cause }) =>
+            Effect.sync(() => {
+              console.error(label, cause instanceof Error ? cause.name : "Unknown error");
+            }),
+          ),
+        );
+      yield* createWakeLoop(
+        runCleanupStep("Storage cleanup failed", () => services.files.cleanup()).pipe(
+          Effect.andThen(runCleanupStep("Record cleanup failed", () => pruneRecords(db))),
+        ),
         { backstopMs: 60 * 60_000 },
       ).pipe(Effect.provideService(Scope.Scope, lifecycle.workers));
 
@@ -343,22 +336,21 @@ const program = runServer(
           }),
         }).pipe(Effect.provideService(Scope.Scope, lifecycle.workers));
 
-      async function scheduleReviews() {
-        try {
-          await publish(await fireReviews(db));
-        } catch (error) {
-          console.error(
-            "Subscription review scheduling failed",
-            error instanceof Error ? error.name : "Unknown error",
-          );
-        }
-      }
       yield* createWakeLoop(
         Effect.tryPromise({
-          try: scheduleReviews,
+          try: async () => {
+            await publish(await fireReviews(db));
+          },
           catch: (cause) => new BackgroundWorkError({ cause }),
         }),
-        { backstopMs: 10 * 60_000 },
+        {
+          backstopMs: 10 * 60_000,
+          reportFailure: ({ cause }) =>
+            console.error(
+              "Subscription review scheduling failed",
+              cause instanceof Error ? cause.name : "Unknown error",
+            ),
+        },
       ).pipe(Effect.provideService(Scope.Scope, lifecycle.workers));
     }),
   {

@@ -1,3 +1,5 @@
+import { CalendarSyncPersistenceError } from "@substrate/database/calendar";
+
 import { startCalendarSyncLoop } from "./sync-loop";
 import { expect, test } from "bun:test";
 import { Clock, Effect, Exit, Logger, Scope } from "effect";
@@ -111,4 +113,3 @@ test("unexpected defects are reported without secrets and recover at the backsto
     }).pipe(Effect.scoped, Effect.provide([TestClock.layer(), Logger.layer([logger])])),
   );
 });
-import { CalendarSyncPersistenceError } from "@substrate/database/calendar";

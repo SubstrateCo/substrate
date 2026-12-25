@@ -25,7 +25,6 @@ import type {
   moveThreadInput,
 } from "@substrate/contracts/messaging/input";
 import type { conversationLinksInput } from "@substrate/contracts/urls/input";
-import type { workspaceInput } from "@substrate/contracts/workspace";
 
 import type { createCommittedPublisher } from "../../shared/committed";
 import type { UserScope, WorkspaceScope } from "../../shared/scope/types";
@@ -263,11 +262,7 @@ export function createMessagingService({
         publish(await scope.repositories.messaging.addMembers(input.conversationId, input.emails)),
       );
     },
-    listManagedConversations(
-      this: void,
-      scope: WorkspaceScope,
-      _input: z.output<typeof workspaceInput>,
-    ) {
+    listManagedConversations(this: void, scope: WorkspaceScope) {
       return serviceResult(() => scope.repositories.messaging.listManagedConversations());
     },
     listManagedMembers(
