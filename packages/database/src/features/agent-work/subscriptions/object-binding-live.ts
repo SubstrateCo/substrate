@@ -1,7 +1,6 @@
 import { appIds } from "@substrate/contracts/apps";
 import { variantObjectKeys } from "@substrate/contracts/records";
 
-import { permissionActorEntityId } from "../../../core/actors/access";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
@@ -12,7 +11,10 @@ import {
   objectExtensionSchemas,
 } from "../../../core/objects/extensions/schema";
 import { entityAppsEnabled } from "../../../core/permissions/app-visibility";
-import { activeScopeActorCondition, entityReaders } from "../../../core/permissions/visibility";
+import {
+  activeScopeActorCondition,
+  actorCanReadEntity,
+} from "../../../core/permissions/visibility";
 import type { ResolvedDeviceIdentity } from "../../../core/session/device";
 import { entityActivity } from "../../activity/schema";
 import { nativeObjectDefinitions } from "../../objects/native";
@@ -53,10 +55,7 @@ function objectBindingPredicate(
       valueConditions: nativeScalarField(object, field.id),
     })),
   );
-  const readable = (entityId: SQLWrapper) => sql`(${activeScopeActorCondition(scope)} and exists (
-    select 1 from (${entityReaders(organizationId, entityId)}) readers
-    where readers.entity_id=${permissionActorEntityId(scope)}
-  ))`;
+  const readable = (entityId: SQLWrapper) => actorCanReadEntity(scope, entityId);
   return sql<boolean>`not exists (
     with native_fields as (
       select jsonb_array_elements(${JSON.stringify(nativeFields)}::jsonb) as n
@@ -89,7 +88,7 @@ function objectBindingPredicate(
               where vc.organization_id=b.organization_id
                 and ${JSON.stringify(variantObjectKeys)}::jsonb ? vc.object_key::text
                 and vc.object_key::text=b.definition_id
-                and vc.scope_id::text=vf->>'scopeId'
+                and vc.scope_id=${canonicalUuid(sql`vf->>'scopeId'`)}
                 and v->>'id'=vf->>'variantId'
                 and v->>'lifecycleId' is not distinct from vf->>'lifecycleId'
                 and (v->>'lifecycleId' is null or exists (
@@ -110,8 +109,7 @@ function objectBindingPredicate(
             )
           )
         )
-        or (b.definition_entity_id is not null and not (${readable(sql`b.definition_entity_id`)}))
-         or b.definition_entity_id is not null
+        or b.definition_entity_id is not null
         or (b.definition_entity_id is null and exists (
            select 1 from jsonb_array_elements(b.fields) f where f->>'type'<>'variant' and
              not exists (select 1 from native_fields
@@ -156,7 +154,7 @@ function objectBindingPredicate(
                   select 1 from ${entities} variant_subject
                  where variant_subject.organization_id=b.organization_id
                    and variant_subject.entity_id=a.entity_id
-                   and variant_subject.access_entity_id::text=vf->>'scopeId'
+                   and variant_subject.access_entity_id=${canonicalUuid(sql`vf->>'scopeId'`)}
                )
              )
             or not (${entityAppsEnabled(organizationId, sql`a.entity_type`)})
@@ -168,12 +166,14 @@ function objectBindingPredicate(
         ${
           requireTypeSource
             ? sql`or (bound_watch.scope='type' and not exists (
-                select 1 from jsonb_array_elements_text(${sourceRef}->'activityIds') visible_ids
-                join ${entityActivity} visible_activity
-                  on visible_activity.organization_id=b.organization_id
-                    and visible_activity.id=${canonicalUuid(sql`visible_ids.value`)}
-                where ${readable(sql`case when b.definition_entity_id is null
-                  then visible_activity.entity_id else visible_activity.related_entity_id end`)}
+                select 1 from ${entityActivity} visible_activity
+                where visible_activity.organization_id=b.organization_id
+                  and visible_activity.id = any(array(
+                    select ${canonicalUuid(sql`visible_ids.value`)}
+                    from jsonb_array_elements_text(${sourceRef}->'activityIds') visible_ids
+                  ))
+                  and ${readable(sql`case when b.definition_entity_id is null
+                    then visible_activity.entity_id else visible_activity.related_entity_id end`)}
               ))`
             : sql``
         }
@@ -204,8 +204,8 @@ export async function retireInvalidObjectWorkBindings(
             and ${agentWorkItems.userAgentId}=sub.user_agent_id
             and ${agentWorkItems.source}='subscription_event'
             and ${agentWorkItems.status} in ('pending','submitted','confirmed_unconsumed')
-            and ${canonicalUuid(sql`${agentWorkItems.sourceRef}->>'subscriptionId'`)}=sub.id
-            and (${agentWorkItems.sourceRef}->>'revision')::integer=${agentObjectBindings.subscriptionRevision}
+            and ${agentWorkItems.subscriptionId}=sub.id
+            and ${agentWorkItems.subscriptionRevision}=${agentObjectBindings.subscriptionRevision}
             and not (${objectBindingPredicate(agentWorkItems.organizationId, agentWorkItems.agentActorEntityId, agentWorkItems.sourceRef, false)})
         )
     )`,

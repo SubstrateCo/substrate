@@ -252,6 +252,14 @@ export function readableCondition(
   return sql`(${activeScopeActorCondition(scope)} AND (${sql.join(branches, sql` OR `)}))`;
 }
 
+/**
+ * Single-actor counterpart to `entityReaders` for column-bound background/queue SQL predicates
+ * where organization and actor come from table columns rather than a `RepositoryContext`.
+ */
+export function actorCanReadEntity(scope: ScopeExpression, entityId: SQLWrapper) {
+  return readableCondition(scope, entityId, "view");
+}
+
 export function entityReaders(
   organizationId: string | SQLWrapper,
   entityId: SQLWrapper | string,
