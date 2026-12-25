@@ -23,17 +23,6 @@ export interface WakeRequest {
 /** A wake body is IDs only; this bound keeps it so. */
 export const wakeBodyLimit = 1024;
 
-type WakeData = WakeEvent | WakeTestEvent;
-
-/** An MCP event delivery's body: one event, with no replay cursor. */
-interface McpEventEnvelope {
-  eventId: string;
-  name: string;
-  timestamp: string;
-  data: WakeData;
-  cursor: null;
-}
-
 /** One wake to one channel: the waiting wake's ID, this attempt, and where the event comes from. */
 interface Delivery {
   id: string;
@@ -43,43 +32,6 @@ interface Delivery {
   occurredAt: Date;
 }
 
-/**
- * Each channel kind's body and credential headers. A webhook gets the event itself and its key as
- * a bearer token. An MCP event subscription gets the MCP event envelope, signed per Standard
- * Webhooks with the subscription's secret; `eventId` and `webhook-id` are the same server ID.
- */
-const kinds: Record<
-  WakeDeliveryKind,
-  {
-    body: (event: string, data: WakeData, delivery: Delivery) => WakeData | McpEventEnvelope;
-    headers: (
-      secret: string,
-      body: string,
-      url: string,
-      delivery: Delivery,
-    ) => Record<string, string>;
-  }
-> = {
-  webhook: {
-    body: (_event, data) => data,
-    headers: (secret) => ({ authorization: `Bearer ${secret}` }),
-  },
-  mcp_event: {
-    body: (event, data, delivery) => ({
-      eventId: wakeEventId(delivery.id),
-      name: event,
-      timestamp: delivery.occurredAt.toISOString(),
-      data,
-      // assistant.wake has no replay: the inbox holds the work, so a missed event loses nothing.
-      cursor: null,
-    }),
-    headers: (secret, body, url, delivery) => ({
-      ...standardWebhookHeaders(secret, wakeEventId(delivery.id), body),
-      "x-mcp-subscription-id": eventSubscriptionId(delivery.assistantId, url),
-    }),
-  },
-};
-
 function request(
   kind: WakeDeliveryKind,
   url: string,
@@ -88,20 +40,41 @@ function request(
   data: WakeEvent | WakeTestEvent,
   delivery: Delivery,
 ): WakeRequest {
-  const format = kinds[kind];
-  const text = JSON.stringify(format.body(event, data, delivery));
+  const text = JSON.stringify(
+    kind === "mcp_event"
+      ? {
+          eventId: wakeEventId(delivery.id),
+          name: event,
+          timestamp: delivery.occurredAt.toISOString(),
+          data,
+          // assistant.wake has no replay: the inbox holds the work, so a missed event loses nothing.
+          cursor: null,
+        }
+      : data,
+  );
   if (Buffer.byteLength(text) > wakeBodyLimit) throw new Error("A wake body is over its limit.");
-  return {
-    url,
-    headers: {
-      ...format.headers(secret, text, url, delivery),
-      "content-type": "application/json",
-      "substrate-event": event,
-      "substrate-delivery": delivery.id,
-      "substrate-attempt": String(delivery.attempt),
-    },
-    body: text,
+  const headers = {
+    "content-type": "application/json",
+    "substrate-event": event,
+    "substrate-delivery": delivery.id,
+    "substrate-attempt": String(delivery.attempt),
   };
+  switch (kind) {
+    case "webhook":
+      return { url, headers: { authorization: `Bearer ${secret}`, ...headers }, body: text };
+    case "mcp_event":
+      return {
+        url,
+        headers: {
+          ...standardWebhookHeaders(secret, wakeEventId(delivery.id), text),
+          "x-mcp-subscription-id": eventSubscriptionId(delivery.assistantId, url),
+          ...headers,
+        },
+        body: text,
+      };
+    default:
+      throw new Error("Unsupported wake channel.");
+  }
 }
 
 /**
