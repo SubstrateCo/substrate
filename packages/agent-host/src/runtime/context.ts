@@ -64,7 +64,6 @@ export interface LiveTurn {
   kind: TurnKind;
   isolated: boolean;
   ownerRecovery: boolean;
-  ownerDm: boolean;
   attempt: number;
   generation: number;
   epoch: number;

@@ -18,12 +18,7 @@ import {
   type TurnInterruption,
 } from "@substrate/contracts/agent-work";
 import { interruptionNote, type HostTurn } from "@substrate/contracts/agent-work/control";
-import {
-  type HarnessEvent,
-  type HarnessFolder,
-  type TurnResult,
-  type Usage,
-} from "@substrate/contracts/harness-runtime";
+import type { HarnessEvent, TurnResult, Usage } from "@substrate/contracts/harness-runtime";
 
 import type { CatalogAgent, HostFinish, HostProgress } from "../ports.ts";
 import { availableLocalTools } from "../tools/available-local-tools.ts";
@@ -62,11 +57,6 @@ const replyRecoveryMs = 10 * 60_000;
 
 function endedStatus(interruption: TurnInterruption | null) {
   return interruption === "stop" ? "cancelled" : "interrupted";
-}
-
-function folderOf(session: HostTurn["session"]): HarnessFolder {
-  if (session.kind === "memory") return { keeper: true };
-  return "main";
 }
 
 type InterruptResult = "pending" | "gone";
@@ -333,11 +323,7 @@ export function createTurnExecutor(
       native.prefix &&
       (handoff || (native.policyVersion ?? 0) >= POLICY_ROTATE_BELOW)
     )
-      return {
-        value: native.prefix,
-        policyVersion: native.policyVersion ?? POLICY_VERSION,
-        workspace: native.workspace,
-      };
+      return { value: native.prefix, workspace: native.workspace };
     const enabledApps = context.enabledApps
       ? yield* runtimeCall(() => context.enabledApps!())
       : undefined;
@@ -351,16 +337,16 @@ export function createTurnExecutor(
     const workspace = native.prefix
       ? native.workspace
       : yield* runtimeCall(() => context.store.workspaces.get(org, native.userAgentId));
-    if (isolated) return { value, policyVersion: POLICY_VERSION, workspace };
-    yield* runtimeCall(() =>
-      context.store.nativeSessions.setPrefix(
-        org,
-        native.sessionId,
-        { prefix: value, policyVersion: POLICY_VERSION, workspace },
-        context.now(),
-      ),
-    );
-    return { value, policyVersion: POLICY_VERSION, workspace };
+    if (!isolated)
+      yield* runtimeCall(() =>
+        context.store.nativeSessions.setPrefix(
+          org,
+          native.sessionId,
+          { prefix: value, policyVersion: POLICY_VERSION, workspace },
+          context.now(),
+        ),
+      );
+    return { value, workspace };
   });
 
   /** The policy version whose updates an open session reads in this turn, or null for none. */
@@ -494,8 +480,6 @@ export function createTurnExecutor(
   const start = Effect.fn("agentHost.start")(function* (hostTurn: HostTurn, pending: StartingTurn) {
     const { turn, session } = hostTurn;
     const { ref } = pending;
-    // Reconciliation can request a stop at each asynchronous boundary.
-    const requestedStop = () => pending.stop;
     const cyclesAtLaunch = deps.cycles();
     const lookup = runtimeCall(() => context.agents.get(turn.userAgentId));
     const found = yield* Effect.result(
@@ -574,7 +558,7 @@ export function createTurnExecutor(
     );
     const managed =
       session.kind === "memory"
-        ? { value: "", policyVersion: POLICY_VERSION, workspace: null }
+        ? { value: "", workspace: null }
         : yield* prefix(native, agent, turn.handoff, isolated, profileAndNotes);
     let memoryCursor = null;
     if (!isolated) {
@@ -635,7 +619,8 @@ export function createTurnExecutor(
     const sync = synchronized
       ? undefined
       : yield* Effect.result(runtimeCall(() => context.harness.synchronize()));
-    const stop = requestedStop();
+    // Reconciliation can request a stop at each asynchronous boundary.
+    const stop = pending.stop;
     if (stop) return yield* endUnstarted(ref, stop);
     if (!context.transportAvailable()) return;
     if (sync && Result.isFailure(sync)) {
@@ -691,7 +676,7 @@ export function createTurnExecutor(
     const handle = harnessSession(context, session.id);
     const open: Parameters<typeof handle.open>[0] = {
       agentId: session.userAgentId,
-      folder: folderOf(session),
+      folder: session.kind === "memory" ? { keeper: true } : "main",
       epoch: native.epoch,
       requireResume: !isolated && !!native.nativeSessionId && native.epoch > 0,
       prefix: managed.value,
@@ -753,7 +738,7 @@ export function createTurnExecutor(
     // A replacement cannot inherit the old cursor until it receives the restored history.
     const persistSession = !isolated && main && opened.nativeSessionId !== native.nativeSessionId;
     if (!restoreThread && persistSession) yield* recordSession;
-    const stopped = requestedStop();
+    const stopped = pending.stop;
     if (stopped) return yield* endUnstarted(ref, stopped);
     const place = session.destination ?? session.origin;
     const state: LiveTurn = {
@@ -764,17 +749,6 @@ export function createTurnExecutor(
       isolated,
       ownerRecovery,
       generation: turn.generation,
-      ownerDm:
-        session.kind === "dm" &&
-        loaded.remaining.some((item) => {
-          if (item.sourceRef.source !== "owner_message") return false;
-          const source = loaded.messages.get(item.sourceRef.messageId);
-          return (
-            source?.conversationKind === "dm" &&
-            source.author.kind === "owner" &&
-            source.conversationId === session.origin?.conversationId
-          );
-        }),
       epoch: native.epoch,
       capabilities: opened.capabilities,
       items: loaded.remaining,
@@ -839,7 +813,7 @@ export function createTurnExecutor(
           state.epoch,
         ),
       );
-    const late = requestedStop();
+    const late = pending.stop;
     if (late) yield* requestStop(state, late);
     // A cycle that read the live turns while this one started could not steer into it: run
     // another. Without one, nothing for this turn waits, and hints bring what comes later.
@@ -1311,7 +1285,6 @@ export function createTurnExecutor(
         ]),
       ];
     },
-    closeNative,
     unsynchronize() {
       synchronized = false;
     },
@@ -1416,7 +1389,6 @@ export function createTurnExecutor(
     },
     append,
     progress,
-    flush,
     end,
   };
 }
