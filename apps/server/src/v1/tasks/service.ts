@@ -9,88 +9,17 @@ import type {
   tasksWrite,
 } from "@substrate/contracts/tasks/input";
 
-import type { createCommittedPublisher } from "../../shared/committed";
+import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import { exportProject } from "./export";
 import type { z } from "zod";
 
-export function createTasksService(deps: { publish: ReturnType<typeof createCommittedPublisher> }) {
-  const publishCommitted = deps.publish;
-  function getAssigned(scope: WorkspaceScope) {
-    return serviceResult(() => scope.repositories.tasks.assigned());
-  }
-  function taskDestinations(scope: WorkspaceScope) {
-    return serviceResult(() => scope.repositories.projects.taskDestinations());
-  }
-  function listProjects(scope: WorkspaceScope, input: z.output<typeof projectList>) {
-    return serviceResult(() => scope.repositories.projects.list(input.archived));
-  }
-
-  function getProject(scope: WorkspaceScope, input: z.output<typeof projectRequest>) {
-    return serviceResult(() => scope.repositories.projects.getDetail(input.projectEntityId));
-  }
-
-  function getTaskConfiguration(scope: WorkspaceScope, projectEntityId: string) {
-    return serviceResult(() => scope.repositories.projects.taskConfiguration(projectEntityId));
-  }
-
-  function publishTaskConfiguration(
-    scope: WorkspaceScope,
-    projectEntityId: string,
-    input: PublishProjectTaskConfiguration,
-  ) {
-    return serviceResult(async () =>
-      publishCommitted(
-        await scope.repositories.transaction((repos) =>
-          repos.projects.publishTaskConfiguration(projectEntityId, input),
-        ),
-      ),
-    );
-  }
-
-  /** The named tasks and their links, to patch a cached project detail after a task hint. */
-  function getProjectTasks(scope: WorkspaceScope, input: z.output<typeof projectTasksRequest>) {
-    return serviceResult(() =>
-      scope.repositories.projects.getTasks(input.projectEntityId, input.taskEntityIds),
-    );
-  }
-
-  /** A page of the project's archived tasks, which the project detail leaves out. */
-  function getProjectArchived(
-    scope: WorkspaceScope,
-    input: z.output<typeof projectArchivedRequest>,
-  ) {
-    return serviceResult(() =>
-      scope.repositories.projects.archivedTasks(input.projectEntityId, input.cursor),
-    );
-  }
-
-  /** The task's description, which the project detail leaves out. */
-  function getTask(scope: WorkspaceScope, input: z.output<typeof taskLocationRequest>) {
-    return serviceResult(async () => {
-      const task = await scope.repositories.tasks.get(input.taskEntityId);
-      return { description: task.description };
-    });
-  }
-
-  function getTaskLocation(scope: WorkspaceScope, input: z.output<typeof taskLocationRequest>) {
-    return serviceResult(() => scope.repositories.tasks.getLocation(input.taskEntityId));
-  }
-
-  function getTaskInspector(
-    scope: WorkspaceScope,
-    input: z.output<typeof projectRequest> & z.output<typeof taskLocationRequest>,
-  ) {
-    return serviceResult(() =>
-      scope.repositories.projects.getTaskInspector(input.projectEntityId, input.taskEntityId),
-    );
-  }
-
+export function createTasksService(deps: { publish: CommittedPublisher }) {
+  const mutate = committedMutation(deps.publish);
   function mutateTasks(scope: WorkspaceScope, input: z.output<typeof tasksWrite>) {
-    return serviceResult(async () => {
-      const { repositories } = scope;
-      const result = await repositories.transaction(async (repos) => {
+    return mutate(() =>
+      scope.repositories.transaction(async (repos) => {
         switch (input.action) {
           case "createProject":
             return { id: (await repos.projects.create(input)).entityId };
@@ -175,9 +104,8 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
             break;
         }
         return { id: input.projectEntityId };
-      });
-      return publishCommitted(result);
-    });
+      }),
+    );
   }
   return {
     export: exportProject,
@@ -186,17 +114,51 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
         scope.repositories.projects.previewRevocation(input.projectEntityId, input.actorEntityId),
       );
     },
-    getAssigned,
-    listProjects,
-    taskDestinations,
-    getProject,
-    getTaskConfiguration,
-    publishTaskConfiguration,
-    getProjectTasks,
-    getProjectArchived,
-    getTask,
-    getTaskLocation,
-    getTaskInspector,
+    getAssigned: (scope: WorkspaceScope) =>
+      serviceResult(() => scope.repositories.tasks.assigned()),
+    listProjects: (scope: WorkspaceScope, input: z.output<typeof projectList>) =>
+      serviceResult(() => scope.repositories.projects.list(input.archived)),
+    taskDestinations: (scope: WorkspaceScope) =>
+      serviceResult(() => scope.repositories.projects.taskDestinations()),
+    getProject: (scope: WorkspaceScope, input: z.output<typeof projectRequest>) =>
+      serviceResult(() => scope.repositories.projects.getDetail(input.projectEntityId)),
+    getTaskConfiguration: (scope: WorkspaceScope, projectEntityId: string) =>
+      serviceResult(() => scope.repositories.projects.taskConfiguration(projectEntityId)),
+    publishTaskConfiguration: (
+      scope: WorkspaceScope,
+      projectEntityId: string,
+      input: PublishProjectTaskConfiguration,
+    ) =>
+      mutate(() =>
+        scope.repositories.transaction((repos) =>
+          repos.projects.publishTaskConfiguration(projectEntityId, input),
+        ),
+      ),
+    /** The named tasks and their links, to patch a cached project detail after a task hint. */
+    getProjectTasks: (scope: WorkspaceScope, input: z.output<typeof projectTasksRequest>) =>
+      serviceResult(() =>
+        scope.repositories.projects.getTasks(input.projectEntityId, input.taskEntityIds),
+      ),
+    /** A page of the project's archived tasks, which the project detail leaves out. */
+    getProjectArchived: (scope: WorkspaceScope, input: z.output<typeof projectArchivedRequest>) =>
+      serviceResult(() =>
+        scope.repositories.projects.archivedTasks(input.projectEntityId, input.cursor),
+      ),
+    /** The task's description, which the project detail leaves out. */
+    getTask: (scope: WorkspaceScope, input: z.output<typeof taskLocationRequest>) =>
+      serviceResult(async () => {
+        const task = await scope.repositories.tasks.get(input.taskEntityId);
+        return { description: task.description };
+      }),
+    getTaskLocation: (scope: WorkspaceScope, input: z.output<typeof taskLocationRequest>) =>
+      serviceResult(() => scope.repositories.tasks.getLocation(input.taskEntityId)),
+    getTaskInspector: (
+      scope: WorkspaceScope,
+      input: z.output<typeof projectRequest> & z.output<typeof taskLocationRequest>,
+    ) =>
+      serviceResult(() =>
+        scope.repositories.projects.getTaskInspector(input.projectEntityId, input.taskEntityId),
+      ),
     mutateTasks,
   };
 }

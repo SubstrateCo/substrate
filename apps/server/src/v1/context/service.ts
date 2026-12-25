@@ -19,26 +19,27 @@ import type {
   notificationGroupReadInput,
 } from "@substrate/contracts/context/notification-groups";
 
-import type { createCommittedPublisher } from "../../shared/committed";
+import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import type { z } from "zod";
 
-export function createContextService({
-  publish,
-}: {
-  publish: ReturnType<typeof createCommittedPublisher>;
-}) {
+export function createContextService({ publish }: { publish: CommittedPublisher }) {
+  const mutate = committedMutation(publish);
+  const link =
+    (action: "attach" | "detach") => (scope: WorkspaceScope, input: z.output<typeof contextLink>) =>
+      serviceResult(async () => {
+        await publish(
+          await scope.repositories.transaction((repos) =>
+            repos.context[action](input.messageId, input.entityId),
+          ),
+        );
+        return null;
+      });
   return {
     changeRecordLink(this: void, scope: WorkspaceScope, input: RecordLinkInput, remove: boolean) {
-      return serviceResult(async () =>
-        publish(
-          await scope.repositories.context.changeRecordLink(
-            input.entityId,
-            input.otherEntityId,
-            remove,
-          ),
-        ),
+      return mutate(() =>
+        scope.repositories.context.changeRecordLink(input.entityId, input.otherEntityId, remove),
       );
     },
     getMessagePage(this: void, scope: WorkspaceScope, input: z.output<typeof contextMessagePage>) {
@@ -54,17 +55,13 @@ export function createContextService({
       return serviceResult(() => scope.repositories.context.findDiscussion(input.entityId));
     },
     openDiscussion(this: void, scope: WorkspaceScope, input: z.output<typeof contextEntity>) {
-      return serviceResult(async () =>
-        publish(await scope.repositories.context.openDiscussion(input.entityId)),
-      );
+      return mutate(() => scope.repositories.context.openDiscussion(input.entityId));
     },
     getRecordFollowing(this: void, scope: WorkspaceScope, input: z.output<typeof contextEntity>) {
       return serviceResult(() => scope.repositories.context.recordFollowing(input.entityId));
     },
     followRecord(this: void, scope: WorkspaceScope, input: z.output<typeof contextFollow>) {
-      return serviceResult(async () =>
-        publish(await scope.repositories.context.followRecord(input.entityId, input.following)),
-      );
+      return mutate(() => scope.repositories.context.followRecord(input.entityId, input.following));
     },
     getMessageTarget(this: void, scope: WorkspaceScope, input: z.output<typeof contextTarget>) {
       return serviceResult(() =>
@@ -99,34 +96,12 @@ export function createContextService({
       scope: WorkspaceScope,
       input: z.output<typeof contextSourceTask>,
     ) {
-      return serviceResult(async () =>
-        publish(
-          await scope.repositories.transaction((repos) =>
-            repos.context.createTaskFromMessage(input),
-          ),
-        ),
+      return mutate(() =>
+        scope.repositories.transaction((repos) => repos.context.createTaskFromMessage(input)),
       );
     },
-    attachWork(this: void, scope: WorkspaceScope, input: z.output<typeof contextLink>) {
-      return serviceResult(async () => {
-        await publish(
-          await scope.repositories.transaction((repos) =>
-            repos.context.attach(input.messageId, input.entityId),
-          ),
-        );
-        return null;
-      });
-    },
-    detachWork(this: void, scope: WorkspaceScope, input: z.output<typeof contextLink>) {
-      return serviceResult(async () => {
-        await publish(
-          await scope.repositories.transaction((repos) =>
-            repos.context.detach(input.messageId, input.entityId),
-          ),
-        );
-        return null;
-      });
-    },
+    attachWork: link("attach"),
+    detachWork: link("detach"),
     getActivity(this: void, scope: WorkspaceScope, input: z.output<typeof activityList>) {
       return serviceResult(() =>
         scope.repositories.activity.list(input.entityId, {
