@@ -220,23 +220,21 @@ test("Jev excludes the sender and rechecks membership across owners", async () =
   expect((await x.items()).filter((item) => item.source === "agent_message")).toHaveLength(1);
 });
 
-test("a peer acknowledgment is subscription data, and the last callback waits for Continue", async () => {
+test("a peer acknowledgment is quiet when the decision model selects none, and the last callback waits for Continue", async () => {
   const x = await exchange();
-  const thanks = await x.send(x.peer.actorId, x.peerId, "Thanks!");
+  await x.send(x.peer.actorId, x.peerId, "Thanks!");
   const quiet = await claimThreadReply(f.db);
   await quiet!.complete("none");
   expect((await x.items()).filter((item) => item.source === "agent_message")).toHaveLength(1);
-  expect((await x.items()).filter((item) => item.source === "subscription_event")).toMatchObject([
-    { sourceRef: { messageIds: [thanks.id] } },
-  ]);
-  expect((await x.turnRow(x.turnId)).collaborationDeliveries).toBe(2);
+  expect((await x.items()).filter((item) => item.source === "subscription_event")).toEqual([]);
+  expect((await x.turnRow(x.turnId)).collaborationDeliveries).toBe(1);
   await f.db.update(agentTurns).set({ collaborationSteps: 10 }).where(eq(agentTurns.id, x.turnId));
   await x.send(x.peer.actorId, x.peerId, "Here are my findings.");
   await x.finish(x.peerId);
   await (await claimThreadReply(f.db))!.complete(0);
   expect(await x.claim()).toHaveLength(0);
   expect((await queryNeedsYou(f.db, x.owner)).collaborations).toMatchObject([
-    { id: x.turnId, pending: 2 },
+    { id: x.turnId, pending: 1 },
   ]);
   await x.run((tx) => decideCollaboration(tx, x.owner, x.turnId, 0, "continue"));
   expect((await x.claim())[0]?.turn.userAgentId).toBe(x.agent.agentId);

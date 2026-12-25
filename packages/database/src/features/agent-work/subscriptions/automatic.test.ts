@@ -27,9 +27,15 @@ async function fixture() {
   return { ...x, follows };
 }
 
-test("an owner mention follows its root once and teammate replies queue work in that thread", async () => {
+test("same-org owner mentions do not create an automatic thread follow, and teammate replies route through the decision model", async () => {
   const x = await fixture();
   const root = await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] investigate`);
+  // Work budget: same-org owner mentions no longer create persistent 14-day thread follows.
+  expect(await x.follows()).toEqual([]);
+  expect(await x.items()).toEqual([]);
+  const reply = await x.post({ userId: "bob" }, "Can you explain the result?", root.id);
+  expect(await x.items()).toEqual([]);
+  await (await claimThreadReply(f.db))!.complete(0);
   const [follow] = await x.follows();
   expect(follow).toMatchObject({
     scope: "conversation",
@@ -39,10 +45,6 @@ test("an owner mention follows its root once and teammate replies queue work in 
     destinationThreadId: root.id,
   });
   expect(follow!.expiresAt!.getTime()).toBeGreaterThan(Date.now() + 13 * 86_400_000);
-  expect(await x.items()).toEqual([]);
-  const reply = await x.post({ userId: "bob" }, "Can you explain the result?", root.id);
-  expect(await x.items()).toEqual([]);
-  await (await claimThreadReply(f.db))!.complete(0);
   expect((await x.items()).map((item) => item.sourceRef)).toEqual([
     expect.objectContaining({ subscriptionId: follow!.id, messageIds: [reply.id] }),
   ]);
@@ -53,9 +55,9 @@ test("an owner mention follows its root once and teammate replies queue work in 
 test("deleting an automatically followed thread drops its queued work even when the channel is archived", async () => {
   const x = await fixture();
   const root = await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] investigate`);
-  const [follow] = await x.follows();
   await x.post({ userId: "bob" }, "Please check", root.id);
   await (await claimThreadReply(f.db))!.complete(0);
+  const [follow] = await x.follows();
   expect((await x.items()).map((item) => item.status)).toEqual(["pending"]);
 
   await f.messaging("alice").deleteMessage(root.id);
@@ -104,30 +106,29 @@ test("membership and other people's mentions do not start following, and unrelat
 test("human thread replies renew an active follow, but pauses and expired follows are not revived", async () => {
   const x = await fixture();
   const root = await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] investigate`);
-  const [follow] = await x.follows();
+  const follow = await x.run((db) => ensureThreadFollow(db, x.agentRef, x.channel.id, root.id));
   const soon = new Date(Date.now() + 60_000);
   await f.db
     .update(agentSubscriptions)
     .set({ expiresAt: soon })
-    .where(eq(agentSubscriptions.id, follow!.id));
+    .where(eq(agentSubscriptions.id, follow.id));
   await x.post({ userId: "bob" }, "More evidence", root.id);
   await (await claimThreadReply(f.db))!.complete(0);
-  expect((await x.reload(follow!)).expiresAt!.getTime()).toBeGreaterThan(soon.getTime());
-  await x.run((db) => updateSubscription(db, follow!, { paused: true }, "owner"));
-  const paused = await x.reload(follow!);
-  await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] one request`, root.id);
-  expect(await x.reload(follow!)).toMatchObject({ status: "paused", expiresAt: paused.expiresAt });
+  expect((await x.reload(follow)).expiresAt!.getTime()).toBeGreaterThan(soon.getTime());
+  await x.run((db) => updateSubscription(db, follow, { paused: true }, "owner"));
+  const paused = await x.reload(follow);
+  await x.run((db) => ensureThreadFollow(db, x.agentRef, x.channel.id, root.id));
+  expect(await x.reload(follow)).toMatchObject({ status: "paused", expiresAt: paused.expiresAt });
   await f.db
     .update(agentSubscriptions)
     .set({ expiresAt: new Date(0) })
-    .where(eq(agentSubscriptions.id, follow!.id));
+    .where(eq(agentSubscriptions.id, follow.id));
   const before = (await x.items()).length;
   await x.post({ userId: "bob" }, "Late evidence", root.id);
   expect(await x.items()).toHaveLength(before);
-  await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] follow again`, root.id);
-  const [renewed] = await x.follows();
-  expect(renewed!.id).not.toBe(follow!.id);
-  expect(renewed!.status).toBe("active");
+  const renewed = await x.run((db) => ensureThreadFollow(db, x.agentRef, x.channel.id, root.id));
+  expect(renewed.id).not.toBe(follow.id);
+  expect(renewed.status).toBe("active");
 });
 
 test("automatic follows have a bounded budget independent of manual subscriptions", async () => {
@@ -172,9 +173,9 @@ test("automatic follows have a bounded budget independent of manual subscription
 test("expiry cleanup is batched and drops pending events without deleting manual subscriptions", async () => {
   const x = await fixture();
   const root = await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] investigate`);
-  const [follow] = await x.follows();
   const reply = await x.post({ userId: "bob" }, "Evidence", root.id);
   await (await claimThreadReply(f.db))!.complete(0);
+  const [follow] = await x.follows();
   const manual = await x.subscribeTo();
   await f.db
     .update(agentSubscriptions)
@@ -205,9 +206,9 @@ test("an expired active follow hears no new replies and queued events cannot sta
       new Date(),
     ),
   );
-  const [follow] = await x.follows();
   await x.post({ userId: "bob" }, "Early evidence", root.id);
   await (await claimThreadReply(f.db))!.complete(0);
+  const [follow] = await x.follows();
   await f.db
     .update(agentSubscriptions)
     .set({ expiresAt: new Date(0) })
@@ -287,22 +288,22 @@ test("agent replies and messages after access loss do not renew automatic follow
     undefined,
     channel.id,
   );
-  const [follow] = await x.follows();
+  const follow = await x.run((db) => ensureThreadFollow(db, x.agentRef, channel.id, root.id));
   const soon = new Date(Date.now() + 60_000);
   await f.db
     .update(agentSubscriptions)
     .set({ expiresAt: soon })
-    .where(eq(agentSubscriptions.id, follow!.id));
+    .where(eq(agentSubscriptions.id, follow.id));
   await x.post(
     { userId: "alice", actorEntityId: x.agent.actorId },
     "My result",
     root.id,
     channel.id,
   );
-  expect((await x.reload(follow!)).expiresAt).toEqual(soon);
+  expect((await x.reload(follow)).expiresAt).toEqual(soon);
   await f.messaging("alice").leaveConversation(channel.id);
   await x.post({ userId: "bob" }, "Private evidence", root.id, channel.id);
-  expect((await x.reload(follow!)).expiresAt).toEqual(soon);
+  expect((await x.reload(follow)).expiresAt).toEqual(soon);
   expect(await x.items()).toEqual([]);
 });
 
@@ -325,13 +326,13 @@ test("an existing manual thread subscription keeps its instructions and persiste
 test("explicitly subscribing to an automatic follow makes it persistent without duplicating its target", async () => {
   const x = await fixture();
   const root = await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] investigate`);
-  const [follow] = await x.follows();
+  const follow = await x.run((db) => ensureThreadFollow(db, x.agentRef, x.channel.id, root.id));
   const manual = await x.subscribeTo(x.channel.id, {
     threadId: root.id,
     instructions: "Keep watching this thread for security findings.",
   });
   expect(manual).toMatchObject({
-    id: follow!.id,
+    id: follow.id,
     automaticSlot: null,
     expiresAt: null,
     instructions: "Keep watching this thread for security findings.",
@@ -345,14 +346,14 @@ test("automatic follows cannot be widened or moved to another watched thread", a
   const x = await fixture();
   const root = await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] investigate`);
   const other = await x.post({ userId: "bob" }, "Another investigation");
-  const [follow] = await x.follows();
+  const follow = await x.run((db) => ensureThreadFollow(db, x.agentRef, x.channel.id, root.id));
   for (const threadId of [null, other.id]) {
     const error = await rejection(
-      x.run((db) => updateSubscription(db, follow!, { threadId }, "owner")),
+      x.run((db) => updateSubscription(db, follow, { threadId }, "owner")),
     );
     expect(error).toBeInstanceOf(ValidationError);
   }
-  expect((await x.reload(follow!)).scopeThreadId).toBe(root.id);
+  expect((await x.reload(follow)).scopeThreadId).toBe(root.id);
 });
 
 test("automatic following alone does not start a model-driven weekly subscription review", async () => {
