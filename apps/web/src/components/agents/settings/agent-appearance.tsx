@@ -5,7 +5,7 @@ import {
   decodeAvatarCode,
   EYE_COLOR_NAMES,
   EYE_COLORS,
-  randomAvatarCode,
+  generateAvatarCode,
   readableEyeColors,
   withAvatarChoices,
   type AvatarBody,
@@ -29,8 +29,9 @@ import { useAgentAvatarMutation } from "@/queries/agents/mutations";
 import { Shuffle } from "lucide-react";
 
 function differentRandomAvatar(current: string) {
-  let next = randomAvatarCode(crypto.randomUUID());
-  while (next === current) next = randomAvatarCode(crypto.randomUUID());
+  let next: string;
+  do next = generateAvatarCode(crypto.randomUUID());
+  while (next === current);
   return next;
 }
 

@@ -110,15 +110,7 @@ export function agentAvatarLook(seed: string, choices: AgentLookChoices = {}): A
   return config;
 }
 
-/** The stored code for a new agent: its generated look, fixed from then on. */
+/** Use the agent ID for its initial look or a fresh seed to shuffle it. */
 export function generateAvatarCode(seed: string): string {
   return encodeAvatarCode(generateAvatar(seed, { customColorShare: 0 }));
-}
-
-/**
- * A stored code for a look picked at random from the presets, with readable eyes. Pass a fresh
- * seed, such as a random UUID, for a new look each time.
- */
-export function randomAvatarCode(seed: string): string {
-  return generateAvatarCode(seed);
 }

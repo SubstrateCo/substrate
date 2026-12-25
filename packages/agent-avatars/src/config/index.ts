@@ -12,7 +12,6 @@ export {
   generateAvatar,
   generateAvatarCode,
   hashSeed,
-  randomAvatarCode,
   type AgentLookChoices,
   type GenerateOptions,
 } from "./generate.ts";

@@ -5,7 +5,7 @@ import {
   readableEyeColors,
   withAvatarChoices,
 } from "./code.ts";
-import { agentAvatarLook, generateAvatarCode, randomAvatarCode } from "./generate.ts";
+import { agentAvatarLook, generateAvatarCode } from "./generate.ts";
 import {
   AVAILABLE_BODIES,
   BODY_SLOTS,
@@ -181,16 +181,15 @@ describe("withAvatarChoices", () => {
   });
 });
 
-describe("randomAvatarCode", () => {
-  test("gives a stored preset look with readable eyes, and the same seed gives the same look", () => {
-    for (const seed of ["a", "b", "c", "d", "e"]) {
-      const look = decodeAvatarCode(randomAvatarCode(seed));
-      expect(look).not.toBeNull();
-      expect(look && readable(look)).toBe(true);
-      if (!look) throw new Error("Expected a valid avatar code.");
-      expect(look.eyes).toBe(BODY_EYES[look.body]);
-      expect(randomAvatarCode(seed)).toBe(randomAvatarCode(seed));
-    }
-    expect(new Set(["a", "b", "c", "d", "e"].map(randomAvatarCode)).size).toBeGreaterThan(1);
-  });
+test("generated codes are stable per seed and vary across seeds", () => {
+  const seeds = ["a", "b", "c", "d", "e"];
+  const codes = seeds.map(generateAvatarCode);
+  expect(codes).toEqual(seeds.map(generateAvatarCode));
+  expect(new Set(codes).size).toBeGreaterThan(1);
+  for (const code of codes) {
+    const look = decodeAvatarCode(code);
+    if (!look) throw new Error(`Invalid generated code: ${code}`);
+    expect(readable(look)).toBe(true);
+    expect(look.eyes).toBe(BODY_EYES[look.body]);
+  }
 });
