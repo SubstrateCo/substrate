@@ -32,7 +32,6 @@ import {
   isNotNull,
   isNull,
   lte,
-  ne,
   or,
   sql,
   type SQLWrapper,
@@ -104,26 +103,7 @@ export function approvedParticipant(
         and(isNotNull(messagingParticipants.consentedAt), consentingHuman),
         and(eq(messagingParticipants.actorType, "agent"), consentingOwner),
       ),
-      exists(
-        db
-          .select({ id: messagingConnections.conversationId })
-          .from(messagingConnections)
-          .innerJoin(
-            organizationConnections,
-            connectedOrganizations(
-              conversation.organizationId,
-              messagingConnections.organizationId,
-              false,
-            ),
-          )
-          .where(
-            and(
-              eq(messagingConnections.conversationId, messagingParticipants.conversationId),
-              eq(messagingConnections.organizationId, messagingParticipants.organizationId),
-              isNull(messagingConnections.disconnectedAt),
-            ),
-          ),
-      ),
+      sharedWithOrganization(conversation, messagingParticipants),
     ),
   );
 }
@@ -135,28 +115,22 @@ export function publicChannel(
   return sql<boolean>`(${eq(conversation.kind, "channel")} and ${eq(conversation.private, false)})`;
 }
 
-/** The conversation is shared with the organization, and the two organizations are connected. */
+/** Public discovery requires active approval. Consenting participants keep access until disconnect. */
 function sharedWithOrganization(
-  db: DatabaseExecutor,
-  organizationId: string | SQLWrapper,
-  conversation: typeof messagingConversations = messagingConversations,
+  conversation: typeof messagingConversations,
+  target:
+    | { organizationId: string | SQLWrapper; conversationId: SQLWrapper }
+    | { publicOrganizationId: string | SQLWrapper },
 ) {
-  return exists(
-    db
-      .select({ id: messagingConnections.conversationId })
-      .from(messagingConnections)
-      .innerJoin(
-        organizationConnections,
-        connectedOrganizations(conversation.organizationId, messagingConnections.organizationId),
-      )
-      .where(
-        and(
-          eq(messagingConnections.conversationId, conversation.id),
-          eq(messagingConnections.organizationId, organizationId),
-          isNull(messagingConnections.disconnectedAt),
-        ),
-      ),
-  );
+  const discovery = "publicOrganizationId" in target;
+  return sql`EXISTS (
+    SELECT 1 FROM ${messagingConnections}
+    JOIN ${organizationConnections}
+      ON ${connectedOrganizations(conversation.organizationId, messagingConnections.organizationId, discovery)}
+    WHERE ${messagingConnections.conversationId} = ${discovery ? conversation.id : target.conversationId}
+      AND ${messagingConnections.organizationId} = ${discovery ? target.publicOrganizationId : target.organizationId}
+      AND ${messagingConnections.disconnectedAt} IS NULL
+  )`;
 }
 
 /** The connected organizations a conversation is shared with. */
@@ -185,12 +159,15 @@ function sharedOrganizations(db: DatabaseExecutor, conversationId: string) {
 }
 
 /** A public channel is open to its own workspace and to each connected workspace it is shared with. */
-function openPublicChannel(db: DatabaseExecutor, organizationId: string | SQLWrapper) {
+function openPublicChannel(
+  conversation: typeof messagingConversations,
+  organizationId: string | SQLWrapper,
+) {
   return and(
-    publicChannel(),
+    publicChannel(conversation),
     or(
-      eq(messagingConversations.organizationId, organizationId),
-      sharedWithOrganization(db, organizationId),
+      eq(conversation.organizationId, organizationId),
+      sharedWithOrganization(conversation, { publicOrganizationId: organizationId }),
     ),
   );
 }
@@ -267,6 +244,27 @@ export function visibleMessage(
 
 const participantActor = alias(actors, "participant_actor");
 
+/** Agent DMs belong to their creator. An agent must also be a live participant. */
+function agentDmAccess(
+  conversation: typeof messagingConversations,
+  scope: { organizationId: string | SQLWrapper; userId: string | SQLWrapper },
+  agentActorEntityId?: string,
+) {
+  const participant = agentActorEntityId
+    ? sql`AND EXISTS (
+        SELECT 1 FROM ${messagingParticipants} agent_dm_viewer
+        WHERE agent_dm_viewer.conversation_id = ${conversation.id}
+          AND agent_dm_viewer.actor_entity_id = ${agentActorEntityId}::uuid
+          AND agent_dm_viewer.left_at IS NULL
+      )`
+    : sql``;
+  return sql`(${conversation.kind} <> 'agent_dm' OR (
+    ${conversation.organizationId} = ${scope.organizationId}
+    AND ${conversation.createdBy} = ${scope.userId}
+    ${participant}
+  ))`;
+}
+
 export function visibleConversations(
   db: DatabaseExecutor,
   scope: {
@@ -275,35 +273,14 @@ export function visibleConversations(
     actorEntityId?: string;
   },
 ) {
-  const directParticipant = alias(messagingParticipants, "agent_dm_viewer");
   return and(
-    or(
-      ne(messagingConversations.kind, "agent_dm"),
-      and(
-        eq(messagingConversations.organizationId, scope.organizationId),
-        eq(messagingConversations.createdBy, scope.userId),
-        scope.actorEntityId
-          ? exists(
-              db
-                .select({ id: directParticipant.actorEntityId })
-                .from(directParticipant)
-                .where(
-                  and(
-                    eq(directParticipant.conversationId, messagingConversations.id),
-                    eq(directParticipant.actorEntityId, scope.actorEntityId),
-                    isNull(directParticipant.leftAt),
-                  ),
-                ),
-            )
-          : undefined,
-      ),
-    ),
+    agentDmAccess(messagingConversations, scope, scope.actorEntityId),
     or(
       discussionAccess(db, scope),
       and(
         isNull(messagingConversations.subjectEntityId),
         or(
-          openPublicChannel(db, scope.organizationId),
+          openPublicChannel(messagingConversations, scope.organizationId),
           inArray(
             messagingConversations.id,
             db
@@ -351,13 +328,7 @@ export function visibleParticipantConversation(
     liveApprovedParticipant(db, conversation),
     eq(messagingParticipants.organizationId, scope.organizationId),
     isNull(conversation.subjectEntityId),
-    or(
-      ne(conversation.kind, "agent_dm"),
-      and(
-        eq(conversation.organizationId, scope.organizationId),
-        eq(conversation.createdBy, scope.userId),
-      ),
-    ),
+    agentDmAccess(conversation, scope),
   );
 }
 
@@ -379,51 +350,22 @@ export function precomputedConversationVisible(
   },
   conversation: typeof messagingConversations = messagingConversations,
 ) {
-  const agentParticipantCheck = access.agentActorEntityId
-    ? sql`AND EXISTS (
-        SELECT 1 FROM ${messagingParticipants} agent_dm_viewer
-        WHERE agent_dm_viewer.conversation_id = ${conversation.id}
-          AND agent_dm_viewer.actor_entity_id = ${access.agentActorEntityId}::uuid
-          AND agent_dm_viewer.left_at IS NULL
-      )`
-    : sql``;
   return sql`(
-    (${conversation.kind} <> 'agent_dm' OR (
-      ${conversation.organizationId} = ${access.organizationId}
-      AND ${conversation.createdBy} = ${access.userId}
-      ${agentParticipantCheck}
-    ))
+    ${agentDmAccess(conversation, access, access.agentActorEntityId)}
     AND (
       (${conversation.subjectEntityId} IS NOT NULL
         AND ${conversation.organizationId} = ${access.organizationId}
         AND ${access.isMember}
         AND ${precomputedEntityReadable(access, conversation.subjectEntityId, "view")})
       OR (${conversation.subjectEntityId} IS NULL AND (
-        (${conversation.kind} = 'channel' AND ${conversation.private} = false AND (
-          ${conversation.organizationId} = ${access.organizationId}
-          OR EXISTS (
-            SELECT 1 FROM ${messagingConnections}
-            JOIN ${organizationConnections}
-              ON ${connectedOrganizations(conversation.organizationId, messagingConnections.organizationId, true)}
-            WHERE ${messagingConnections.conversationId} = ${conversation.id}
-              AND ${messagingConnections.organizationId} = ${access.organizationId}
-              AND ${messagingConnections.disconnectedAt} IS NULL
-          )
-        ))
+        ${openPublicChannel(conversation, access.organizationId)}
         OR (${access.ownParticipant.conversationId} IS NOT NULL
           AND ${access.ownParticipant.organizationId} = ${access.organizationId}
           AND (
             ${access.ownParticipant.organizationId} = ${conversation.organizationId}
             OR (${access.ownParticipant.consentedAt} IS NOT NULL
               AND ${access.memberCreatedAt} <= ${access.ownParticipant.consentedAt}
-              AND EXISTS (
-                SELECT 1 FROM ${messagingConnections}
-                JOIN ${organizationConnections}
-                  ON ${connectedOrganizations(conversation.organizationId, messagingConnections.organizationId, false)}
-                WHERE ${messagingConnections.conversationId} = ${access.ownParticipant.conversationId}
-                  AND ${messagingConnections.organizationId} = ${access.ownParticipant.organizationId}
-                  AND ${messagingConnections.disconnectedAt} IS NULL
-              ))
+              AND ${sharedWithOrganization(conversation, access.ownParticipant)})
           ))
       ))
     )
