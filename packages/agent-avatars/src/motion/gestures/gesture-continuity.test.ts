@@ -1,22 +1,10 @@
 import { AVAILABLE_BODIES, EYE_STYLES, WORLDS } from "../../config/presets.ts";
-import { AvatarController, type ControllerInput } from "../controller.ts";
+import { AvatarController } from "../controller.ts";
 import type { Frame } from "../frame/frame.ts";
-import { eyeBounds, eyeStyleFrames, frameMatrix, Violations } from "../test-support.ts";
+import { ENV, INPUT, eyeBounds, eyeStyleFrames, frameMatrix, Violations } from "../test-support.ts";
 import { MOTIONS } from "./gestures.ts";
 import { expect, test } from "bun:test";
 
-const INPUT: ControllerInput = {
-  mood: "listening",
-  body: "circle",
-  eyes: "round",
-  world: "floor",
-  ambient: "off",
-  sleepAfter: 0,
-  drowsyFor: 0,
-  speaking: false,
-  level: null,
-};
-const ENV = { lastActivity: 0, look: null };
 const height = (frame: Frame) => Number(/translate\([-\d.]+ ([-\d.]+)/.exec(frame.transform)?.[1]);
 const scales = (frame: Frame) =>
   /scale\(([-\d.]+) ([-\d.]+)/.exec(frame.transform)!.slice(1).map(Number);

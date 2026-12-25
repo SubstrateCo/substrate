@@ -1,19 +1,8 @@
 import { AVAILABLE_BODIES, EYE_STYLES, WORLDS } from "../../config/presets.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
-import { eyeBounds, eyeStyleFrames, frameMatrix, Violations } from "../test-support.ts";
+import { INPUT, eyeBounds, eyeStyleFrames, frameMatrix, Violations } from "../test-support.ts";
 import { expect, test } from "bun:test";
 
-const INPUT: ControllerInput = {
-  mood: "listening",
-  body: "circle",
-  eyes: "round",
-  world: "floor",
-  ambient: "off",
-  sleepAfter: 0,
-  drowsyFor: 0,
-  speaking: false,
-  level: null,
-};
 const env = (look: { x: number; y: number } | null) => ({ look, lastActivity: 0 });
 
 test("the shared controller renders fixed and jittering attention identically", () => {

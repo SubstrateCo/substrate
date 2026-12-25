@@ -1,21 +1,8 @@
 import { seededRandom } from "../../config/generate.ts";
 import { AVAILABLE_BODIES, EYE_STYLES, WORLDS } from "../../config/presets.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
-import { eyeBounds, eyeStyleFrames, frameMatrix, Violations } from "../test-support.ts";
+import { ENV, INPUT, eyeBounds, eyeStyleFrames, frameMatrix, Violations } from "../test-support.ts";
 import { expect, test } from "bun:test";
-
-const INPUT: ControllerInput = {
-  mood: "listening",
-  body: "circle",
-  eyes: "round",
-  world: "floor",
-  ambient: "off",
-  sleepAfter: 0,
-  drowsyFor: 0,
-  speaking: false,
-  level: null,
-};
-const ENV = { lastActivity: 0, look: null };
 
 test("rendered blinks close faster than they reopen and briefly hold closed", () => {
   const avatar = new AvatarController(3, INPUT, 0);

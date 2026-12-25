@@ -1,6 +1,20 @@
 import { EYE_STYLES, type EyeStyle } from "../config/presets.ts";
+import type { ControllerInput } from "./controller.ts";
 import * as frames from "./frame/frame.ts";
 import { spyOn } from "bun:test";
+
+export const INPUT: Readonly<ControllerInput> = {
+  mood: "listening",
+  body: "circle",
+  eyes: "round",
+  world: "floor",
+  ambient: "off",
+  sleepAfter: 0,
+  drowsyFor: 0,
+  speaking: false,
+  level: null,
+};
+export const ENV = { lastActivity: 0, look: null } as const;
 
 export interface EyeStyleFrames {
   /**

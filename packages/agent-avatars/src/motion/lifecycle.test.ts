@@ -1,20 +1,7 @@
 import { AVAILABLE_BODIES, EYE_STYLES, MOODS, WORLDS } from "../config/presets.ts";
 import { AvatarController, type ControllerInput } from "./controller.ts";
-import { eyeStyleFrames, frameMatrix, Violations } from "./test-support.ts";
+import { ENV, INPUT, eyeStyleFrames, frameMatrix, Violations } from "./test-support.ts";
 import { expect, test } from "bun:test";
-
-const INPUT: ControllerInput = {
-  mood: "listening",
-  body: "circle",
-  eyes: "round",
-  world: "floor",
-  ambient: "off",
-  sleepAfter: 0,
-  drowsyFor: 0,
-  speaking: false,
-  level: null,
-};
-const ENV = { lastActivity: 0, look: null };
 
 test("pause holds the exact last displayed jump, turn, wink, blink and expression transition", () => {
   for (const scenario of ["jump", "spin", "wink", "blink", "swap"] as const) {
