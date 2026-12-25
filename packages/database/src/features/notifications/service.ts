@@ -16,6 +16,7 @@ import { effectsFor } from "../../core/effects";
 import { displayTitle } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
+import { canonicalUuid } from "../../core/ids";
 import { disabledEntityTypesQuery } from "../../core/permissions/app-visibility";
 import { entityGrants } from "../../core/permissions/schema";
 import {
@@ -244,7 +245,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
             ]),
             eq(entityActivity.organizationId, notifications.organizationId),
             eq(entityActivity.entityId, notifications.entityId),
-            sql`${entityActivity.id}::text = ${notifications.eventKey}`,
+            eq(entityActivity.id, canonicalUuid(notifications.eventKey)),
           ),
         )
         .leftJoin(
@@ -253,9 +254,9 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
             inArray(notifications.kind, ["access_requested", "access_denied", "access_granted"]),
             eq(accessRequests.organizationId, notifications.organizationId),
             eq(accessRequests.resourceEntityId, notifications.entityId),
-            or(
-              sql`${accessRequests.id}::text = ${notifications.eventKey}`,
-              sql`${accessRequests.id}::text || ':decision' = ${notifications.eventKey}`,
+            eq(
+              accessRequests.id,
+              canonicalUuid(sql`regexp_replace(${notifications.eventKey}, ':decision$', '')`),
             ),
           ),
         )

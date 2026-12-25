@@ -5,7 +5,7 @@ import {
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { effectsFor } from "../../core/effects";
-import { isUuid } from "../../core/ids";
+import { canonicalUuid, isUuid } from "../../core/ids";
 import { disabledEntityTypesQuery } from "../../core/permissions/app-visibility";
 import {
   viewerAccessQuery,
@@ -384,7 +384,7 @@ export function createNotificationGroups(
             ON eligible.kind IN ('assignment', 'update', 'access_granted', 'access_changed', 'access_removed')
             AND ${entityActivity.organizationId} = ${scope.organizationId}
             AND ${entityActivity.entityId} = eligible.entity_id
-            AND ${entityActivity.id}::text = eligible.event_key
+            AND ${entityActivity.id} = ${canonicalUuid(sql`eligible.event_key`)}
           WHERE ${matchingKinds(kinds)}
         ),
         totals AS (

@@ -58,11 +58,11 @@ export async function matchVisibility(
     )}::jsonb) as m(key text, "actorEntityId" uuid, "organizationId" text, ref jsonb)`,
   ).where(sql`not exists (
       select 1 from ${agentObjectBindings} b where b.organization_id=m."organizationId"
-        and b.subscription_id::text=m.ref->>'subscriptionId'
+        and b.subscription_id=(m.ref->>'subscriptionId')::uuid
     ) or (
       ${objectBindingLive(sql`m."organizationId"`, sql`m."actorEntityId"`, sql`m.ref`)}
       and exists (select 1 from ${agentSubscriptions} sub
-        where sub.organization_id=m."organizationId" and sub.id::text=m.ref->>'subscriptionId'
+        where sub.organization_id=m."organizationId" and sub.id=(m.ref->>'subscriptionId')::uuid
           and sub.revision=(m.ref->>'revision')::integer and sub.status='active'
           and sub.created_by='owner')
     )`);

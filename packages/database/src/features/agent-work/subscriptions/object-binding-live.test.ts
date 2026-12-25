@@ -124,7 +124,7 @@ test.each([
     if (phase === "start") expect(assigned).toBeDefined();
     await bob.permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice });
 
-    const [live] = await f.db
+    const check = f.db
       .select({
         live: objectBindingLive(
           agentWorkItems.organizationId,
@@ -134,7 +134,12 @@ test.each([
       })
       .from(agentWorkItems)
       .where(eq(agentWorkItems.id, item!.id));
+    const [live] = await check;
     expect(live!.live).toBe(queuedY);
+    const catalogs = check
+      .toSQL()
+      .params.filter((value) => String(value).includes('"valueConditions"'));
+    expect(catalogs).toHaveLength(1);
     const bodies = await subscriptionEventBodies(f.db, items);
     if (queuedY) expect(bodies.get(item!.id)).toContain(x.task.entityId);
     else expect(bodies.get(item!.id)).toContain("no longer authorized");

@@ -5,6 +5,7 @@ import { permissionActorEntityId } from "../../../core/actors/access";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
+import { canonicalUuid } from "../../../core/ids";
 import { nativeScalarField } from "../../../core/objects/events";
 import {
   objectExtensionFields,
@@ -57,11 +58,14 @@ function objectBindingPredicate(
     where readers.entity_id=${permissionActorEntityId(scope)}
   ))`;
   return sql<boolean>`not exists (
+    with native_fields as (
+      select jsonb_array_elements(${JSON.stringify(nativeFields)}::jsonb) as n
+    )
     select 1 from ${agentObjectBindings} b
     join ${agentSubscriptions} bound_watch on bound_watch.organization_id=b.organization_id
       and bound_watch.id=b.subscription_id
     where b.organization_id=${organizationId}
-      and b.subscription_id::text=${sourceRef}->>'subscriptionId'
+      and b.subscription_id=${canonicalUuid(sql`${sourceRef}->>'subscriptionId'`)}
       and (
         b.disabled_reason is not null
         or b.subscription_revision <> (${sourceRef}->>'revision')::integer
@@ -110,7 +114,7 @@ function objectBindingPredicate(
          or b.definition_entity_id is not null
         or (b.definition_entity_id is null and exists (
            select 1 from jsonb_array_elements(b.fields) f where f->>'type'<>'variant' and
-            not exists (select 1 from jsonb_array_elements(${JSON.stringify(nativeFields)}::jsonb) n
+             not exists (select 1 from native_fields
               where n->>'definitionId'=b.definition_id and n->>'id'=f->>'id' and n->>'type'=f->>'type'
                  and n->>'owner'=f->>'owner'
                 and n->>'multiple' is not distinct from f->>'multiple')
@@ -124,7 +128,7 @@ function objectBindingPredicate(
         or (b.definition_entity_id is null and exists (
           select 1 from jsonb_array_elements(b.conditions) cond
           where not exists (
-            select 1 from jsonb_array_elements(${JSON.stringify(nativeFields)}::jsonb) n
+            select 1 from native_fields
             where n->>'definitionId'=b.definition_id and n->>'id'=cond->>'fieldId'
               and n->'valueConditions'='true'::jsonb
           ) and not exists (
@@ -144,7 +148,7 @@ function objectBindingPredicate(
         ))
         or exists (
           select 1 from jsonb_array_elements_text(${sourceRef}->'activityIds') ids
-          left join ${entityActivity} a on a.organization_id=b.organization_id and a.id::text=ids.value
+          left join ${entityActivity} a on a.organization_id=b.organization_id and a.id=${canonicalUuid(sql`ids.value`)}
            where a.id is null or a.created_at < b.activated_at
              or exists (
                select 1 from jsonb_array_elements(b.fields) vf
@@ -167,7 +171,7 @@ function objectBindingPredicate(
                 select 1 from jsonb_array_elements_text(${sourceRef}->'activityIds') visible_ids
                 join ${entityActivity} visible_activity
                   on visible_activity.organization_id=b.organization_id
-                    and visible_activity.id::text=visible_ids.value
+                    and visible_activity.id=${canonicalUuid(sql`visible_ids.value`)}
                 where ${readable(sql`case when b.definition_entity_id is null
                   then visible_activity.entity_id else visible_activity.related_entity_id end`)}
               ))`
@@ -200,7 +204,7 @@ export async function retireInvalidObjectWorkBindings(
             and ${agentWorkItems.userAgentId}=sub.user_agent_id
             and ${agentWorkItems.source}='subscription_event'
             and ${agentWorkItems.status} in ('pending','submitted','confirmed_unconsumed')
-            and ${agentWorkItems.sourceRef}->>'subscriptionId'=sub.id::text
+            and ${canonicalUuid(sql`${agentWorkItems.sourceRef}->>'subscriptionId'`)}=sub.id
             and (${agentWorkItems.sourceRef}->>'revision')::integer=${agentObjectBindings.subscriptionRevision}
             and not (${objectBindingPredicate(agentWorkItems.organizationId, agentWorkItems.agentActorEntityId, agentWorkItems.sourceRef, false)})
         )

@@ -1,6 +1,7 @@
 import { setupDatabase } from "../../testing/database/database";
 import { explainAnalyze, rowsVisited } from "../../testing/plans";
 import { recordQueries } from "../../testing/queries";
+import { entityActivity } from "../activity/schema";
 import { messagingMessages } from "../messaging/schema";
 import { notifications } from "./schema";
 import { createFeedService } from "./service";
@@ -8,6 +9,41 @@ import { expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("one assignment group reads bounded activity rows even on a frequently edited task", async () => {
+  await f.verifyEmails();
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Shared work" });
+  await alice.permissions.grant({
+    entityId: project.entityId,
+    actorEntityId: f.bob,
+    level: "edit",
+  });
+  const task = await alice.tasks.create({
+    projectEntityId: project.entityId,
+    title: "Ship",
+    assigneeActorEntityId: f.bob,
+  });
+  await f.db.execute(sql`
+    INSERT INTO entity_activity (organization_id, entity_id, entity_type, actor_entity_id, action)
+    SELECT organization_id, entity_id, entity_type, actor_entity_id, action
+    FROM entity_activity CROSS JOIN generate_series(1, 2000)
+    WHERE entity_id = ${task.entityId}
+  `);
+  await f.db.execute(sql`ANALYZE ${entityActivity}`);
+  const recorded = recordQueries();
+  const feed = createFeedService(recorded.db, { userId: "bob", organizationId: f.orgA });
+  const page = await feed.groups({ filter: "all", kinds: "assignment", limit: 10 });
+  expect(page.items).toMatchObject([{ entityId: task.entityId, actorName: "Alice", count: 1 }]);
+  let visited = 0;
+  for (const [i, query] of recorded.queries.entries()) {
+    if (!query.includes('"entity_activity"')) continue;
+    const plan = await explainAnalyze(query, recorded.parameters[i]!);
+    visited += rowsVisited(plan, (node) => node["Relation Name"] === "entity_activity");
+  }
+  expect(visited).toBeGreaterThan(0);
+  expect(visited).toBeLessThan(20);
+});
 
 test("unread and first-page all group reads stay bounded as read history grows", async () => {
   // DELETE and ordinary VACUUM retain index pages from earlier backlog and message fixtures.
