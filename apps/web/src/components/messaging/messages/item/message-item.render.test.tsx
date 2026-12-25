@@ -46,12 +46,7 @@ await mock.module("@/components/agent-work/conversation/agent-work-slot", () => 
   AgentWorkSlot: () => null,
 }));
 await mock.module("@/components/messaging/people/person-card", () => ({
-  PersonCardProvider: ({ children }: { children: React.ReactNode }) => children,
   PersonCardTarget: ({ children }: { children: React.ReactNode }) => children,
-  PersonHoverCard: ({ children }: { children: React.ReactNode }) => children,
-}));
-await mock.module("@/components/messaging/people/person-card-context", () => ({
-  useHasPersonCard: () => false,
 }));
 await mock.module("@/components/references/referenced-message-body", () => ({
   ReferencedMessageBody: ({ body }: { body: string }) => <p>{body}</p>,

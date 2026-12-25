@@ -1,4 +1,4 @@
-import type { Message } from "../types";
+import type { Message } from "@/api/messaging/requests";
 import { actorIdentity } from "@/lib/actors/identity";
 
 export function messageAuthorName(message: { authorName?: string | null }) {
@@ -6,7 +6,9 @@ export function messageAuthorName(message: { authorName?: string | null }) {
 }
 
 export function messageAuthor(
-  message: Pick<Message, "authorType" | "authorImage" | "authorAvatar" | "authorProvider"> & {
+  message: Partial<
+    Pick<Message, "authorType" | "authorImage" | "authorAvatar" | "authorProvider">
+  > & {
     authorName?: string | null;
   },
 ) {

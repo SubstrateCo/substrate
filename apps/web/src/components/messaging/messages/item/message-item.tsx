@@ -41,12 +41,11 @@ import { messageAuthor } from "@/components/messaging/messages/message-author";
 import { DeletedMessageBody } from "@/components/messaging/messages/message-loading";
 import { MessageRowLayout } from "@/components/messaging/messages/message-row-layout";
 import { ReactionPeopleDialog } from "@/components/messaging/messages/reactions/message-reaction";
+import { PersonCardTarget } from "@/components/messaging/people/person-card";
 import {
-  PersonCardProvider,
-  PersonCardTarget,
-  PersonHoverCard,
-} from "@/components/messaging/people/person-card";
-import { useHasPersonCard } from "@/components/messaging/people/person-card-context";
+  PersonCardContext,
+  useHasPersonCard,
+} from "@/components/messaging/people/person-card-context";
 import { ReplyTarget } from "@/components/messaging/threads/reply-target";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { LinkMessageWork } from "@/components/records/links/link-message-work";
@@ -254,13 +253,7 @@ export function MessageItem({
       tabIndex={highlighted ? -1 : undefined}
       aria-label={highlighted ? "Linked message" : undefined}
     >
-      <PersonCardProvider
-        render={(actorId, name, trigger) => (
-          <PersonHoverCard conversationId={message.conversationId} actorId={actorId} name={name}>
-            {trigger}
-          </PersonHoverCard>
-        )}
-      >
+      <PersonCardContext value={message.conversationId}>
         <MessageRowLayout
           author={
             grouped && !highlighted && !message.meeting
@@ -385,7 +378,7 @@ export function MessageItem({
         {!threadRoot && (
           <AgentWorkSlot messageId={message.id} fromAgent={message.authorType === "agent"} />
         )}
-      </PersonCardProvider>
+      </PersonCardContext>
     </div>
   );
 }

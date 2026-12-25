@@ -1,17 +1,22 @@
 import type { MessageRow } from "@substrate/contracts/messaging/message-layout";
 
-import type { Message } from "../../types";
+import type { Message } from "@/api/messaging/requests";
 import { isSameDay, toDate } from "@/lib/format/date";
+
+export type GroupingMessage = Pick<Message, "id" | "authorName" | "createdAt"> &
+  Partial<Pick<Message, "authorType" | "deletedAt" | "settledAt">> & {
+    authorActorEntityId?: string | null;
+  };
 
 const groupWindow = 5 * 60_000;
 
-function sameAuthor(a: Message, b: Message) {
+function sameAuthor(a: GroupingMessage, b: GroupingMessage) {
   if (a.authorActorEntityId || b.authorActorEntityId)
     return a.authorActorEntityId === b.authorActorEntityId;
   return a.authorName === b.authorName;
 }
 
-export function messageRows<T extends Message>(messages: T[]): MessageRow<T>[] {
+export function messageRows<T extends GroupingMessage>(messages: T[]): MessageRow<T>[] {
   let previousDate: Date | undefined;
   return messages.map((message, index) => {
     const date = toDate(message.createdAt);
@@ -50,7 +55,7 @@ export type TimelineEntry<T> =
  * own row. A settled message folds alone, unless `settled` leaves it open. The two kinds never
  * share a run, and a new day starts a new run.
  */
-export function timelineRows<T extends Message>(
+export function timelineRows<T extends GroupingMessage>(
   rows: MessageRow<T>[],
   pinned: (message: T) => boolean = () => false,
   settled: (message: T) => boolean = (message) => !!message.settledAt,
