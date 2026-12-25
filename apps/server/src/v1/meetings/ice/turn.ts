@@ -42,9 +42,12 @@ export function createMeetingIce(
       },
     };
   const { keyId, apiToken } = config;
+  const unavailable = () =>
+    new ServiceError("CONFLICT", "Meeting relay credentials are unavailable. Try again.");
   async function issue(organizationId?: string): Promise<IssuedMeetingIce> {
+    let result: Response;
     try {
-      const result = await request(
+      result = await request(
         `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(keyId)}/credentials/generate-ice-servers`,
         {
           method: "POST",
@@ -61,25 +64,22 @@ export function createMeetingIce(
           redirect: "error",
         },
       );
-      if (!result.ok)
-        throw new ServiceError("CONFLICT", "Meeting relay credentials are unavailable. Try again.");
-      const parsed = credentials.safeParse(await result.json());
-      if (!parsed.success)
-        throw new ServiceError("CONFLICT", "Meeting relay credentials are unavailable. Try again.");
-      const username = parsed.data.iceServers.find((server) => server.username)?.username;
-      if (!username)
-        throw new ServiceError("CONFLICT", "Meeting relay credentials are unavailable. Try again.");
-      return { iceServers: parsed.data.iceServers, username };
     } catch {
-      throw new ServiceError("CONFLICT", "Meeting relay credentials are unavailable. Try again.");
+      throw unavailable();
     }
+    if (!result.ok) throw unavailable();
+    const parsed = credentials.safeParse(await result.json().catch(() => null));
+    const username = parsed.data?.iceServers.find((server) => server.username)?.username;
+    if (!parsed.success || !username) throw unavailable();
+    return { iceServers: parsed.data.iceServers, username };
   }
   return {
     canRevoke: true,
     issue,
     async revoke(username) {
+      let result: Response;
       try {
-        const result = await request(
+        result = await request(
           `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(keyId)}/credentials/${encodeURIComponent(username)}/revoke`,
           {
             method: "POST",
@@ -88,10 +88,10 @@ export function createMeetingIce(
             redirect: "error",
           },
         );
-        if (result.status !== 204 && result.status !== 404) throw new Error("Revoke failed.");
       } catch {
-        throw new ServiceError("CONFLICT", "Meeting relay credentials are unavailable. Try again.");
+        throw unavailable();
       }
+      if (result.status !== 204 && result.status !== 404) throw unavailable();
     },
   };
 }

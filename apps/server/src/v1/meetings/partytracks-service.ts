@@ -11,9 +11,9 @@ import { finishMeetingCleanup, type Database } from "@substrate/database/trusted
 
 import type { CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
-import { ServiceError, serviceResult } from "../../shared/service-result";
+import { serviceResult } from "../../shared/service-result";
 import { validateMediaDescription, validatePublication } from "./sfu/publication";
-import { SfuError, type MeetingSfu } from "./sfu/sfu";
+import { SfuError, withSfuError, type MeetingSfu } from "./sfu/sfu";
 import type { z } from "zod";
 
 type Context = z.output<typeof meetingParticipantInput>;
@@ -112,6 +112,34 @@ export function createPartytracksService({
       return false;
     }
   }
+  async function prepareDuplex(
+    scope: WorkspaceScope,
+    context: Context,
+    sessionId: string,
+    untilAnswered: boolean,
+  ) {
+    const provider = await providerFor(scope, context);
+    const repository = scope.repositories.meetings;
+    const connection = await freeConnectionFor(scope, context, sessionId, untilAnswered);
+    const target: Target = { ...context, connectionId: connection.id, direction: "duplex" };
+    return { provider, repository, connection, target };
+  }
+  function runReserved<T>(
+    scope: WorkspaceScope,
+    target: Target,
+    operationId: string,
+    work: () => Promise<T>,
+    options: { releaseOnReject?: boolean; allocations?: readonly { id: string }[] } = {},
+  ) {
+    const repository = scope.repositories.meetings;
+    return withSfuError(work, async (rejected) => {
+      const released =
+        options.releaseOnReject &&
+        rejected &&
+        (await release(scope, target, operationId, options.allocations));
+      if (!released) await repository.fail(target.connectionId, operationId).then(publish);
+    });
+  }
   return {
     session(scope: WorkspaceScope, context: Context) {
       return serviceResult(async () => {
@@ -120,36 +148,38 @@ export function createPartytracksService({
         const reserved = await repository
           .reserve(context, "replace", undefined, "duplex")
           .then(publish);
-        try {
-          const sessionId = await provider.createSession();
-          await repository
-            .attachSession(reserved.connection.id, reserved.operationId, sessionId, provider.appId)
-            .then(publish);
-          await repository
-            .finish(
-              { ...context, connectionId: reserved.connection.id },
-              reserved.operationId,
-              [],
-              false,
-              "duplex",
-            )
-            .then(publish);
-          return { sessionId };
-        } catch (error) {
-          const target = {
-            ...context,
-            connectionId: reserved.connection.id,
-            direction: "duplex" as const,
-          };
-          const released =
-            error instanceof SfuError &&
-            error.rejected &&
-            (await release(scope, target, reserved.operationId));
-          if (!released)
-            await repository.fail(reserved.connection.id, reserved.operationId).then(publish);
-          if (error instanceof SfuError) throw new ServiceError("CONFLICT", error.message);
-          throw error;
-        }
+        const target: Target = {
+          ...context,
+          connectionId: reserved.connection.id,
+          direction: "duplex",
+        };
+        return runReserved(
+          scope,
+          target,
+          reserved.operationId,
+          async () => {
+            const sessionId = await provider.createSession();
+            await repository
+              .attachSession(
+                reserved.connection.id,
+                reserved.operationId,
+                sessionId,
+                provider.appId,
+              )
+              .then(publish);
+            await repository
+              .finish(
+                { ...context, connectionId: reserved.connection.id },
+                reserved.operationId,
+                [],
+                false,
+                "duplex",
+              )
+              .then(publish);
+            return { sessionId };
+          },
+          { releaseOnReject: true },
+        );
       });
     },
     tracks(
@@ -162,10 +192,12 @@ export function createPartytracksService({
       announce = false,
     ) {
       return serviceResult(async () => {
-        const provider = await providerFor(scope, context);
-        const repository = scope.repositories.meetings;
-        const connection = await freeConnectionFor(scope, context, sessionId, true);
-        const target = { ...context, connectionId: connection.id, direction: "duplex" as const };
+        const { provider, repository, connection, target } = await prepareDuplex(
+          scope,
+          context,
+          sessionId,
+          true,
+        );
         const local = input.tracks.every((track) => track.location === "local");
         const remote = input.tracks.every((track) => track.location === "remote");
         if (!local && !remote)
@@ -236,69 +268,69 @@ export function createPartytracksService({
             )
             .then(publish);
         }
-        try {
-          if (local)
-            validatePublication(
-              input.sessionDescription!.sdp,
-              reserved.allocations.map((track) => ({ mid: track.mid!, kind: track.kind })),
-              reserved.allowedSending,
+        return runReserved(
+          scope,
+          target,
+          reserved.operationId,
+          async () => {
+            if (local)
+              validatePublication(
+                input.sessionDescription!.sdp,
+                reserved.allocations.map((track) => ({ mid: track.mid!, kind: track.kind })),
+                reserved.allowedSending,
+              );
+            const result = await provider.tracks(
+              sessionId,
+              local ? requested : requested.map(withLayerFallback),
+              input.sessionDescription,
             );
-          const result = await provider.tracks(
-            sessionId,
-            local ? requested : requested.map(withLayerFallback),
-            input.sessionDescription,
-          );
-          if (
-            (local && result.sessionDescription?.type !== "answer") ||
-            (result.requiresImmediateRenegotiation && result.sessionDescription?.type !== "offer")
-          )
-            throw new SfuError();
-          const failed: string[] = [];
-          const mids = reserved.allocations.flatMap((allocation) => {
-            const source = reserved.sources.find((track) => track.id === allocation.sourceTrackId);
-            const pull = local
-              ? requested.find((track) => track.mid === allocation.mid)
-              : requested.find(
-                  (track) =>
-                    track.trackName === source?.providerTrackName &&
-                    track.sessionId === source.sessionId,
-                );
-            const track = result.tracks?.find(
-              (track) =>
-                track.trackName === pull?.trackName &&
-                (local ? track.mid === pull?.mid : track.sessionId === pull?.sessionId),
-            );
-            if (track?.mid && !track.errorCode) return [{ id: allocation.id, mid: track.mid }];
-            if (local) throw new SfuError();
-            // The provider reports pulls one by one. The SDK retries the ones it does not get.
-            failed.push(allocation.id);
-            return [];
-          });
-          if (failed.length) {
-            await repository.close({ ...target, trackIds: failed }).then(publish);
-            await finishMeetingCleanup(db, connection.id, failed, false).then(publish);
-          }
-          const needsAnswer = result.requiresImmediateRenegotiation ?? false;
-          const { lost } = await repository
-            .finish(target, reserved.operationId, mids, needsAnswer, "duplex", !local)
-            .then(publish);
-          if (local) return result;
-          const lostMids = mids.filter((mid) => lost.includes(mid.id)).map((mid) => mid.mid);
-          const tracks =
-            result.tracks?.filter(
-              (track) => track.mid && !track.errorCode && !lostMids.includes(track.mid),
-            ) ?? [];
-          // The SDK retries a pull only when a successful response omits its track.
-          return mids.length || needsAnswer ? { ...result, tracks } : { tracks };
-        } catch (error) {
-          const released =
-            error instanceof SfuError &&
-            error.rejected &&
-            (await release(scope, target, reserved.operationId, reserved.allocations));
-          if (!released) await repository.fail(connection.id, reserved.operationId).then(publish);
-          if (error instanceof SfuError) throw new ServiceError("CONFLICT", error.message);
-          throw error;
-        }
+            if (
+              (local && result.sessionDescription?.type !== "answer") ||
+              (result.requiresImmediateRenegotiation && result.sessionDescription?.type !== "offer")
+            )
+              throw new SfuError();
+            const failed: string[] = [];
+            const mids = reserved.allocations.flatMap((allocation) => {
+              const source = reserved.sources.find(
+                (track) => track.id === allocation.sourceTrackId,
+              );
+              const pull = local
+                ? requested.find((track) => track.mid === allocation.mid)
+                : requested.find(
+                    (track) =>
+                      track.trackName === source?.providerTrackName &&
+                      track.sessionId === source.sessionId,
+                  );
+              const track = result.tracks?.find(
+                (track) =>
+                  track.trackName === pull?.trackName &&
+                  (local ? track.mid === pull?.mid : track.sessionId === pull?.sessionId),
+              );
+              if (track?.mid && !track.errorCode) return [{ id: allocation.id, mid: track.mid }];
+              if (local) throw new SfuError();
+              // The provider reports pulls one by one. The SDK retries the ones it does not get.
+              failed.push(allocation.id);
+              return [];
+            });
+            if (failed.length) {
+              await repository.close({ ...target, trackIds: failed }).then(publish);
+              await finishMeetingCleanup(db, connection.id, failed, false).then(publish);
+            }
+            const needsAnswer = result.requiresImmediateRenegotiation ?? false;
+            const { lost } = await repository
+              .finish(target, reserved.operationId, mids, needsAnswer, "duplex", !local)
+              .then(publish);
+            if (local) return result;
+            const lostMids = mids.filter((mid) => lost.includes(mid.id)).map((mid) => mid.mid);
+            const tracks =
+              result.tracks?.filter(
+                (track) => track.mid && !track.errorCode && !lostMids.includes(track.mid),
+              ) ?? [];
+            // The SDK retries a pull only when a successful response omits its track.
+            return mids.length || needsAnswer ? { ...result, tracks } : { tracks };
+          },
+          { releaseOnReject: true, allocations: reserved.allocations },
+        );
       });
     },
     answer(
@@ -308,25 +340,23 @@ export function createPartytracksService({
       input: z.output<typeof partytracksAnswer>,
     ) {
       return serviceResult(async () => {
-        const provider = await providerFor(scope, context);
-        const repository = scope.repositories.meetings;
-        const connection = await freeConnectionFor(scope, context, sessionId, false);
-        const target = { ...context, connectionId: connection.id, direction: "duplex" as const };
+        const { provider, repository, target } = await prepareDuplex(
+          scope,
+          context,
+          sessionId,
+          false,
+        );
         const reserved = await repository
           .reserve(target, "renegotiate", undefined, "duplex")
           .then(publish);
-        try {
+        // Even a definite rejection retires: the SDK never resends an answer, and the SFU
+        // invalidates a session whose offer stays unanswered.
+        return runReserved(scope, target, reserved.operationId, async () => {
           validateMediaDescription(input.sessionDescription.sdp, reserved.allowedSending);
           const result = await provider.renegotiate(sessionId, input.sessionDescription);
           await repository.finish(target, reserved.operationId, [], false, "duplex").then(publish);
           return result;
-        } catch (error) {
-          // Even a definite rejection retires: the SDK never resends an answer, and the SFU
-          // invalidates a session whose offer stays unanswered.
-          await repository.fail(connection.id, reserved.operationId).then(publish);
-          if (error instanceof SfuError) throw new ServiceError("CONFLICT", error.message);
-          throw error;
-        }
+        });
       });
     },
     close(
@@ -336,39 +366,43 @@ export function createPartytracksService({
       input: z.output<typeof partytracksClose>,
     ) {
       return serviceResult(async () => {
-        const provider = await providerFor(scope, context);
-        const repository = scope.repositories.meetings;
-        const connection = await freeConnectionFor(scope, context, sessionId, true);
-        const target = { ...context, connectionId: connection.id, direction: "duplex" as const };
+        const { provider, repository, connection, target } = await prepareDuplex(
+          scope,
+          context,
+          sessionId,
+          true,
+        );
         const mids = input.tracks.map((track) => track.mid);
         const tracks = await repository.resolveMids(target, mids).then(publish);
         const trackIds = tracks.map((track) => track.id);
         const reserved = await repository
           .reserve(target, "close", undefined, "duplex", trackIds)
           .then(publish);
-        try {
-          validateMediaDescription(
-            input.sessionDescription.sdp,
-            reserved.allowedSending.filter((track) => !mids.includes(track.mid)),
-          );
-          await repository.close({ ...target, trackIds }).then(publish);
-          const result = await provider.closeNegotiated(sessionId, mids, input.sessionDescription);
-          const closed = tracks.flatMap((track) =>
-            track.mid && result.closed.includes(track.mid) ? [track.id] : [],
-          );
-          await finishMeetingCleanup(db, connection.id, closed, false, reserved.operationId).then(
-            publish,
-          );
-          return result.response;
-        } catch (error) {
-          const released =
-            error instanceof SfuError &&
-            error.rejected &&
-            (await release(scope, target, reserved.operationId));
-          if (!released) await repository.fail(connection.id, reserved.operationId).then(publish);
-          if (error instanceof SfuError) throw new ServiceError("CONFLICT", error.message);
-          throw error;
-        }
+        return runReserved(
+          scope,
+          target,
+          reserved.operationId,
+          async () => {
+            validateMediaDescription(
+              input.sessionDescription.sdp,
+              reserved.allowedSending.filter((track) => !mids.includes(track.mid)),
+            );
+            await repository.close({ ...target, trackIds }).then(publish);
+            const result = await provider.closeNegotiated(
+              sessionId,
+              mids,
+              input.sessionDescription,
+            );
+            const closed = tracks.flatMap((track) =>
+              track.mid && result.closed.includes(track.mid) ? [track.id] : [],
+            );
+            await finishMeetingCleanup(db, connection.id, closed, false, reserved.operationId).then(
+              publish,
+            );
+            return result.response;
+          },
+          { releaseOnReject: true },
+        );
       });
     },
     quality(
@@ -424,10 +458,9 @@ export function createPartytracksService({
           }
         }
         try {
-          return await provider.update(sessionId, input.tracks.map(withLayerFallback));
-        } catch (error) {
-          if (error instanceof SfuError) throw new ServiceError("CONFLICT", error.message);
-          throw error;
+          return await withSfuError(() =>
+            provider.update(sessionId, input.tracks.map(withLayerFallback)),
+          );
         } finally {
           await repository.releaseOperation(connection.id, reserved.operationId).then(publish);
         }

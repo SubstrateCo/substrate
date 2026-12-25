@@ -29,13 +29,13 @@ import {
 
 import type { CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
-import { ServiceError, serviceResult } from "../../shared/service-result";
+import { serviceResult } from "../../shared/service-result";
 import { createMeetingIceLimit } from "./ice/limit";
 import type { MeetingIce } from "./ice/turn";
 import { createPartytracksService } from "./partytracks-service";
 import { cleanupSfuConnection } from "./sfu/cleanup";
 import { validateMediaDescription, validatePublication } from "./sfu/publication";
-import { SfuError, type MeetingSfu, type SfuTrack } from "./sfu/sfu";
+import { SfuError, withSfuError, type MeetingSfu, type SfuTrack } from "./sfu/sfu";
 import type { z } from "zod";
 
 type Target = z.output<typeof meetingTargetInput>;
@@ -65,6 +65,16 @@ export function createMeetingService({
     sfu.requireAvailable();
     return sfu;
   }
+  function runReserved<T>(
+    scope: WorkspaceScope,
+    connectionId: string,
+    operationId: string,
+    work: () => Promise<T>,
+  ) {
+    return withSfuError(work, async () => {
+      await scope.repositories.meetings.fail(connectionId, operationId).then(publish);
+    });
+  }
   async function media(
     scope: WorkspaceScope,
     input: Participant & { connectionId: string },
@@ -89,7 +99,7 @@ export function createMeetingService({
       .reserve(input, operation, allocation, direction)
       .then(publish);
     const operationId = reserved.operationId;
-    try {
+    return runReserved(scope, reserved.connection.id, operationId, async () => {
       if (operation === "publish" && "tracks" in data)
         validatePublication(data.sessionDescription.sdp, data.tracks, reserved.allowedSending);
       if (operation === "renegotiate" && "sessionDescription" in data)
@@ -154,11 +164,7 @@ export function createMeetingService({
           mid: mids.find((m) => m.id === t.id)?.mid,
         })),
       };
-    } catch (error) {
-      await repository.fail(reserved.connection.id, operationId).then(publish);
-      if (error instanceof SfuError) throw new ServiceError("CONFLICT", error.message);
-      throw error;
-    }
+    });
   }
   async function cleanupTurn(scope?: Parameters<typeof meetingTurnCleanupWork>[1]) {
     if (ice.canRevoke) {
@@ -316,7 +322,7 @@ export function createMeetingService({
         const reserved = await repository
           .reserve(input, replace ? "replace" : "connect", undefined, input.direction)
           .then(publish);
-        try {
+        return runReserved(scope, reserved.connection.id, reserved.operationId, async () => {
           if (!reserved.connection.sessionId) {
             const sessionId = await provider.createSession();
             await repository
@@ -338,11 +344,7 @@ export function createMeetingService({
             )
             .then(publish);
           return { connectionId: reserved.connection.id, direction: input.direction };
-        } catch (error) {
-          await repository.fail(reserved.connection.id, reserved.operationId).then(publish);
-          if (error instanceof SfuError) throw new ServiceError("CONFLICT", error.message);
-          throw error;
-        }
+        });
       });
     },
     discard(this: void, scope: WorkspaceScope, input: z.output<typeof meetingConnectionInput>) {
@@ -410,34 +412,33 @@ export function createMeetingService({
           )
           .then(publish);
         try {
-          if (!reserved.connection.sessionId)
-            throw new ConflictError("The media connection changed.");
-          await provider.update(
-            reserved.connection.sessionId,
-            reserved.allocations.map((track) => {
-              const source = reserved.sources.find((source) => source.id === track.sourceTrackId);
-              if (!source?.sessionId || !track.mid)
-                throw new ConflictError("The publication changed. Try again.");
-              return {
-                location: "remote",
-                mid: track.mid,
-                sessionId: source.sessionId,
-                trackName: source.id,
-                simulcast: {
-                  preferredRid:
-                    input.tracks.find((item) => item.trackId === track.id)?.quality === "low"
-                      ? "l"
-                      : "h",
-                  priorityOrdering: "none",
-                  ridNotAvailable: "asciibetical",
-                },
-              };
-            }),
-          );
-          return {};
-        } catch (error) {
-          if (error instanceof SfuError) throw new ServiceError("CONFLICT", error.message);
-          throw error;
+          return await withSfuError(async () => {
+            if (!reserved.connection.sessionId)
+              throw new ConflictError("The media connection changed.");
+            await provider.update(
+              reserved.connection.sessionId,
+              reserved.allocations.map((track) => {
+                const source = reserved.sources.find((source) => source.id === track.sourceTrackId);
+                if (!source?.sessionId || !track.mid)
+                  throw new ConflictError("The publication changed. Try again.");
+                return {
+                  location: "remote",
+                  mid: track.mid,
+                  sessionId: source.sessionId,
+                  trackName: source.id,
+                  simulcast: {
+                    preferredRid:
+                      input.tracks.find((item) => item.trackId === track.id)?.quality === "low"
+                        ? "l"
+                        : "h",
+                    priorityOrdering: "none",
+                    ridNotAvailable: "asciibetical",
+                  },
+                };
+              }),
+            );
+            return {};
+          });
         } finally {
           await repository
             .releaseOperation(reserved.connection.id, reserved.operationId)

@@ -38,6 +38,20 @@ export class SfuError extends Error {
   }
 }
 
+export async function withSfuError<T>(
+  work: () => Promise<T>,
+  onFailure?: (rejected: boolean) => Promise<void>,
+): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    const isSfu = error instanceof SfuError;
+    await onFailure?.(isSfu && error.rejected);
+    if (isSfu) throw new ServiceError("CONFLICT", error.message);
+    throw error;
+  }
+}
+
 const transientCodes = new Set([
   "retryable_transient_error",
   "temporarily_unavailable_error",
