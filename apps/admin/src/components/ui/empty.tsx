@@ -1,4 +1,4 @@
-import { cva } from "class-variance-authority";
+import { cn } from "cn";
 
 function Empty(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
@@ -22,19 +22,6 @@ function EmptyHeader(props: Omit<React.ComponentProps<"div">, "className" | "sty
   );
 }
 
-const emptyMediaVariants = cva(
-  "mb-2 flex shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg]:shrink-0",
-  {
-    variants: {
-      variant: {
-        icon: "flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground [&_svg:not([class*='size-'])]:size-4",
-        error:
-          "flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-destructive [&_svg:not([class*='size-'])]:size-4",
-      },
-    },
-  },
-);
-
 function EmptyMedia({
   variant,
   ...props
@@ -44,7 +31,10 @@ function EmptyMedia({
       data-slot="empty-icon"
       data-variant={variant}
       {...props}
-      className={emptyMediaVariants({ variant })}
+      className={cn(
+        "mb-2 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        variant === "error" ? "text-destructive" : "text-foreground",
+      )}
       style={undefined}
     />
   );
