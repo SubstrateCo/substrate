@@ -1,5 +1,4 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
-import type { EntityType } from "@substrate/contracts/records";
 
 import { ConflictError, ValidationError } from "../../errors";
 import { activeActorCondition } from "../actors/access";
@@ -8,6 +7,7 @@ import { entities } from "../entities/schema";
 import type { DatabaseExecutor } from "../executor";
 import {
   RepositoryContext,
+  type AccessOptions,
   type AuthorizedAccess,
   type PermissionLevel,
 } from "../repository-context";
@@ -26,6 +26,26 @@ export function containerGrants(db: DatabaseExecutor, organizationId: string, en
     );
 }
 
+function directGrant(organizationId: string, entityId: string, actorEntityId: string) {
+  return and(
+    eq(entityGrants.organizationId, organizationId),
+    eq(entityGrants.entityId, entityId),
+    eq(entityGrants.actorEntityId, actorEntityId),
+  );
+}
+
+export async function directGrantLevel(
+  ctx: RepositoryContext,
+  access: AuthorizedAccess<"owner">,
+  actorEntityId: string,
+) {
+  const [grant] = await ctx.db
+    .select({ level: entityGrants.level })
+    .from(entityGrants)
+    .where(directGrant(ctx.scope.organizationId, access.entity.entityId, actorEntityId));
+  return grant?.level;
+}
+
 /** Preview the same access calculation with only this person's direct grant omitted. */
 export async function accessWithoutGrant(
   ctx: RepositoryContext,
@@ -40,13 +60,7 @@ export async function accessWithoutGrant(
   const [grant] = await ctx.db
     .select({ remainingLevel: sql<PermissionLevel | null>`${level}` })
     .from(entityGrants)
-    .where(
-      and(
-        eq(entityGrants.organizationId, organizationId),
-        eq(entityGrants.entityId, entityId),
-        eq(entityGrants.actorEntityId, actorEntityId),
-      ),
-    );
+    .where(directGrant(organizationId, entityId, actorEntityId));
   if (!grant) throw new ConflictError("Direct access changed. Review access again.");
   return grant.remainingLevel;
 }
@@ -74,17 +88,9 @@ export async function changePermission(
     if (target.type !== "human")
       throw new ValidationError("Agents use their owner's access. Share with the owner instead.");
   }
-  const target = and(
-    eq(entityGrants.organizationId, scope.organizationId),
-    eq(entityGrants.entityId, entityId),
-    eq(entityGrants.actorEntityId, input.actorEntityId),
-  );
-  const [existing] = await tx
-    .select({ level: entityGrants.level })
-    .from(entityGrants)
-    .where(target);
-  if (existing?.level === input.level) return;
-  if (existing?.level === "owner") {
+  const existing = await directGrantLevel(ctx, access, input.actorEntityId);
+  if (existing === input.level) return;
+  if (existing === "owner") {
     const [owners] = await tx.execute<{ remaining: boolean }>(sql`
       SELECT EXISTS (
         SELECT 1 FROM ${entityGrants}
@@ -116,7 +122,9 @@ export async function changePermission(
         set: { level: input.level },
       });
   } else {
-    await tx.delete(entityGrants).where(target);
+    await tx
+      .delete(entityGrants)
+      .where(directGrant(scope.organizationId, entityId, input.actorEntityId));
   }
   ctx.effects.hint({
     audience: realtimeKeys.actor(scope.organizationId, input.actorEntityId),
@@ -128,48 +136,25 @@ export async function changePermission(
       ? { audience: readers, domain: "tasks", projectId: entityId }
       : { audience: readers, domain: "access" },
   );
-  return { before: existing?.level ?? null, after: input.level ?? null };
+  return { before: existing ?? null, after: input.level ?? null };
 }
 
+type GrantTarget = AccessOptions & { entityId: string; actorEntityId: string };
+
 export function permissionRepository(context: RepositoryContext, changeAccess = changePermission) {
-  function change(input: {
-    entityId: string;
-    actorEntityId: string;
-    level?: PermissionLevel;
-    type?: EntityType | readonly EntityType[];
-  }) {
+  function change({ entityId, actorEntityId, type }: GrantTarget, level?: PermissionLevel) {
     return context.transaction(async (ctx) => {
-      const access = await ctx.requireStructuralAccess(input.entityId, "owner", {
-        type: input.type,
-      });
-      await changeAccess(ctx, access, input);
+      const access = await ctx.requireStructuralAccess(entityId, "owner", { type });
+      await changeAccess(ctx, access, { actorEntityId, level });
     });
   }
 
   return {
-    grant(input: {
-      entityId: string;
-      actorEntityId: string;
-      level: PermissionLevel;
-      type?: EntityType | readonly EntityType[];
-    }) {
-      return change({
-        entityId: input.entityId,
-        actorEntityId: input.actorEntityId,
-        level: input.level,
-        type: input.type,
-      });
+    grant(input: GrantTarget & { level: PermissionLevel }) {
+      return change(input, input.level);
     },
-    revoke(input: {
-      entityId: string;
-      actorEntityId: string;
-      type?: EntityType | readonly EntityType[];
-    }) {
-      return change({
-        entityId: input.entityId,
-        actorEntityId: input.actorEntityId,
-        type: input.type,
-      });
+    revoke(input: GrantTarget) {
+      return change(input);
     },
   };
 }
