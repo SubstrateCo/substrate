@@ -1,31 +1,11 @@
-import type { AcpConfigOption, AcpConfigSelectValue } from "../api.ts";
 import type { AcpUpdate } from "../driver.ts";
+import { configOption } from "../events.ts";
 import { noticeUpdate, progressPlan, toolSummary } from "../progress.ts";
 import { antigravityChildSessionId } from "./antigravity-children.ts";
 import type { SessionConfigOption, SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 
 export function configOptionsV1(options: SessionConfigOption[] | null | undefined) {
-  return (options ?? []).map((option): AcpConfigOption => {
-    const values: AcpConfigSelectValue[] =
-      option.type === "boolean"
-        ? []
-        : option.options
-            .flatMap((entry) => ("group" in entry ? entry.options : [entry]))
-            .map((entry) => {
-              const value: AcpConfigSelectValue = { value: entry.value, name: entry.name };
-              if (entry.description) value.description = entry.description;
-              return value;
-            });
-    const flattened: AcpConfigOption = {
-      id: option.id,
-      name: option.name,
-      type: option.type,
-      currentValue: option.currentValue,
-      values,
-    };
-    if (option.category) flattened.category = option.category;
-    return flattened;
-  });
+  return (options ?? []).map((option) => configOption(option.id, option));
 }
 
 export function updateV1(update: SessionUpdate): AcpUpdate | undefined {

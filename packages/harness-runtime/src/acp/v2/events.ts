@@ -1,10 +1,9 @@
 import type { ToolProgress } from "@substrate/contracts/harness-runtime";
 
 import type { HarnessError } from "../../errors.ts";
-import type { AcpConfigOption, AcpConfigSelectValue } from "../api.ts";
 import { diagnosticLog, type AcpDiagnosticLog } from "../connection/diagnostics.ts";
 import type { AcpPromptResult, AcpUpdate } from "../driver.ts";
-import { promptResult } from "../events.ts";
+import { configOption, promptResult } from "../events.ts";
 import {
   noticeUpdate,
   progressMaxCharacters,
@@ -30,36 +29,11 @@ const summaryBufferMaxCharacters = progressMaxCharacters + 1;
  * cannot set them (SessionConfigOption, dist/v2/unstable/schema/types.gen.d.ts:3054-3078).
  */
 export function configOptionsV2(options: SessionConfigOption[] | null | undefined) {
-  const flattened: AcpConfigOption[] = [];
-  for (const option of options ?? []) {
-    let entry: AcpConfigOption;
-    if (SessionConfigOption.isBoolean(option))
-      entry = {
-        id: option.configId,
-        name: option.name,
-        type: "boolean",
-        currentValue: option.currentValue,
-        values: [],
-      };
-    else if (SessionConfigOption.isSelect(option))
-      entry = {
-        id: option.configId,
-        name: option.name,
-        type: "select",
-        currentValue: option.currentValue,
-        values: option.options
-          .flatMap((value) => ("groupId" in value ? value.options : [value]))
-          .map((value) => {
-            const mapped: AcpConfigSelectValue = { value: value.value, name: value.name };
-            if (value.description) mapped.description = value.description;
-            return mapped;
-          }),
-      };
-    else continue;
-    if (option.category) entry.category = option.category;
-    flattened.push(entry);
-  }
-  return flattened;
+  return (options ?? []).flatMap((option) =>
+    SessionConfigOption.isBoolean(option) || SessionConfigOption.isSelect(option)
+      ? [configOption(option.configId, option)]
+      : [],
+  );
 }
 
 /** Slash commands only: skills and custom command types are not invoked as /name. */

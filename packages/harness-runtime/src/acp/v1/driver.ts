@@ -226,6 +226,23 @@ function connectionV1(
   const antigravityAppend = antigravityPromptAppend(initialized);
   const call = <T>(run: (signal: AbortSignal) => Promise<T>) =>
     nativeCall((signal) => native(() => run(signal), connection.signal));
+  const restoreSession = (
+    method: "session/load" | "session/resume",
+    sessionId: string,
+    setup: AcpSessionSetup,
+    signal: AbortSignal,
+  ) =>
+    call(async () => {
+      const restored = await sessions.create(async () => ({
+        ...(await agent.request(
+          method,
+          { sessionId, ...setupV1(setup, antigravityAppend) },
+          bounded(signal),
+        )),
+        sessionId,
+      }));
+      return { sessionId, configOptions: configOptionsV1(restored.configOptions) };
+    });
   const driverConnection: AcpDriverConnection = {
     protocolVersion: 1,
     capabilities,
@@ -250,29 +267,9 @@ function connectionV1(
         };
       }),
     loadSession: (sessionId, setup, signal) =>
-      call(async () => {
-        const loaded = await sessions.create(async () => ({
-          ...(await agent.request(
-            "session/load",
-            { sessionId, ...setupV1(setup, antigravityAppend) },
-            bounded(signal),
-          )),
-          sessionId,
-        }));
-        return { sessionId, configOptions: configOptionsV1(loaded.configOptions) };
-      }),
+      restoreSession("session/load", sessionId, setup, signal),
     resumeSession: (sessionId, setup, signal) =>
-      call(async () => {
-        const resumed = await sessions.create(async () => ({
-          ...(await agent.request(
-            "session/resume",
-            { sessionId, ...setupV1(setup, antigravityAppend) },
-            bounded(signal),
-          )),
-          sessionId,
-        }));
-        return { sessionId, configOptions: configOptionsV1(resumed.configOptions) };
-      }),
+      restoreSession("session/resume", sessionId, setup, signal),
     setConfigOption: (sessionId, configId, value, signal) =>
       call(async () => {
         const updated = await agent.request(

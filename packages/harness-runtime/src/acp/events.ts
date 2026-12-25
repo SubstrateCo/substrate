@@ -1,9 +1,11 @@
 import type { HarnessKind, Usage } from "@substrate/contracts/harness-runtime";
 
 import { toolCallLabel } from "../adapters/tool-label.ts";
+import type { AcpConfigOption, AcpConfigSelectValue } from "./api.ts";
 import type { AcpPromptResult, AcpUpdate } from "./driver.ts";
 import { progressSummary } from "./progress.ts";
-import type { PromptResponse } from "@agentclientprotocol/sdk/unstable";
+import type { SessionConfigOption as SessionConfigOptionV2 } from "@agentclientprotocol/sdk/experimental/v2/unstable";
+import type { PromptResponse, SessionConfigOption } from "@agentclientprotocol/sdk/unstable";
 import { z } from "zod";
 
 const tokenCount = z.number().nonnegative().optional();
@@ -27,6 +29,30 @@ const modelRow = z.object({
 const modelMetadata = z.object({
   quota: z.object({ model_usage: z.array(z.unknown()) }),
 });
+
+export function configOption(
+  id: string,
+  option: SessionConfigOption | Extract<SessionConfigOptionV2, { type: "boolean" | "select" }>,
+): AcpConfigOption {
+  const result: AcpConfigOption = {
+    id,
+    name: option.name,
+    type: option.type,
+    currentValue: option.currentValue,
+    values:
+      option.type === "boolean"
+        ? []
+        : option.options
+            .flatMap((entry) => ("options" in entry ? entry.options : [entry]))
+            .map((entry) => {
+              const value: AcpConfigSelectValue = { value: entry.value, name: entry.name };
+              if (entry.description) value.description = entry.description;
+              return value;
+            }),
+  };
+  if (option.category) result.category = option.category;
+  return result;
+}
 
 export function promptResult(response: {
   stopReason: string;
