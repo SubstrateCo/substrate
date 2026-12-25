@@ -1,13 +1,8 @@
+import type { ManagedGatewayRequest } from "@substrate/contracts/agent-tools/gateway";
 import type {
-  ManagedGatewayPort,
-  ManagedGatewayRequest,
-} from "@substrate/contracts/agent-tools/gateway";
-import type {
-  LocalToolProxy,
   LocalToolRequest,
   WorkspaceApiRequest,
   WorkspaceApiResult,
-  WorkspaceApiProxy,
 } from "@substrate/contracts/agent-tools/mcp";
 import type { ToolCallResult } from "@substrate/contracts/harness-runtime";
 import type { McpCredentialRequest, McpCredentials } from "@substrate/contracts/harness-runtime";
@@ -74,37 +69,31 @@ function channelProxy<ResKey extends string, Request, Result = WorkspaceApiResul
 export function createWorkspaceProxy(
   postMessage: (message: { id: number; api: WorkspaceApiRequest }) => void,
 ) {
-  const proxy = channelProxy<"apiResponse", WorkspaceApiRequest>(
+  return channelProxy<"apiResponse", WorkspaceApiRequest>(
     "apiResponse",
     (id, api) => postMessage({ id, api }),
     workspaceRequestTimeoutMs,
   );
-  const request: WorkspaceApiProxy = proxy.request;
-  return { ...proxy, request };
 }
 
 export function createGatewayProxy(
   postMessage: (message: { id: number; gateway: ManagedGatewayRequest }) => void,
 ) {
-  const proxy = channelProxy<"gatewayResponse", ManagedGatewayRequest, ToolCallResult>(
+  return channelProxy<"gatewayResponse", ManagedGatewayRequest, ToolCallResult>(
     "gatewayResponse",
     (id, gateway) => postMessage({ id, gateway }),
     workspaceRequestTimeoutMs,
   );
-  const request: ManagedGatewayPort = proxy.request;
-  return { ...proxy, request };
 }
 
 export function createLocalToolProxy(
   postMessage: (message: { id: number; local: LocalToolRequest }) => void,
 ) {
-  const proxy = channelProxy<"localResponse", LocalToolRequest>(
+  return channelProxy<"localResponse", LocalToolRequest>(
     "localResponse",
     (id, local) => postMessage({ id, local }),
     localToolTimeoutMs,
   );
-  const request: LocalToolProxy = proxy.request;
-  return { ...proxy, request };
 }
 
 /** Asks main for a connection's credentials from the vault. */
