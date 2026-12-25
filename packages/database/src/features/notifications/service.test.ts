@@ -35,6 +35,22 @@ const feed = (userId: string) => createFeedService(f.db, { userId, organizationI
 const activity = async (userId: string, entityId: string, limit?: number) =>
   (await (await f.forSession(userId)).activity.list(entityId, { limit })).items;
 
+function recordNotice(
+  entityId: string,
+  eventKey: string,
+  values: Partial<typeof notifications.$inferInsert> = {},
+): typeof notifications.$inferInsert {
+  return {
+    organizationId: f.orgA,
+    recipientActorEntityId: f.bob,
+    kind: "assignment",
+    entityId,
+    eventKey,
+    groupKey: `entity:${entityId}`,
+    ...values,
+  };
+}
+
 test("removing a project grant reports remaining workspace access and keeps task notifications visible", async () => {
   await f.verifyEmails();
   const alice = f.forActor(f.alice);
@@ -115,17 +131,14 @@ test("joined notification projections show agent avatars to every recipient", as
     })
     .returning();
   await f.db.insert(notifications).values(
-    [f.alice, f.bob].map((recipientActorEntityId) => ({
-      organizationId: f.orgA,
-      recipientActorEntityId,
-      entityId: task.entityId,
-      kind: "assignment" as const,
-      eventKey: event!.id,
-      groupKey: `entity:${task.entityId}`,
-      activityId: event!.id,
-      actorOrganizationId: f.orgA,
-      actorEntityId: agent.actorId,
-    })),
+    [f.alice, f.bob].map((recipientActorEntityId) =>
+      recordNotice(task.entityId, event!.id, {
+        recipientActorEntityId,
+        activityId: event!.id,
+        actorOrganizationId: f.orgA,
+        actorEntityId: agent.actorId,
+      }),
+    ),
   );
   const shown = { actorName: "Research", actorImage: null, actorAvatar: avatar };
   for (const userId of ["alice", "bob"])
@@ -253,14 +266,9 @@ test("marking a single group read keeps unrelated alerts out of the shared eligi
   await f.db.insert(notifications).values(
     Array.from({ length: 101 }, (_, i) => {
       const entityId = i ? other.entityId : task.entityId;
-      return {
-        organizationId: f.orgA,
+      return recordNotice(entityId, `notice-${i}`, {
         recipientActorEntityId: f.alice,
-        entityId,
-        kind: "assignment" as const,
-        eventKey: `notice-${i}`,
-        groupKey: `entity:${entityId}`,
-      };
+      });
     }),
   );
   const group = (await feed("alice").groups({ filter: "all", limit: 2 })).items.find(
@@ -299,17 +307,13 @@ test("work groups use entity identity, page tied timestamps after a deleted anch
     (_, index) => `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
   );
   await f.db.insert(notifications).values(
-    tasks.map((task, index) => ({
-      id: ids[index]!,
-      organizationId: f.orgA,
-      recipientActorEntityId: f.bob,
-      entityId: task.entityId,
-      kind: "assignment" as const,
-      eventKey: `group-task-${index}`,
-      groupKey: `entity:${task.entityId}`,
-      createdAt: new Date("2026-11-10T10:00:00Z"),
-      readAt: index === 0 ? new Date() : null,
-    })),
+    tasks.map((task, index) =>
+      recordNotice(task.entityId, `group-task-${index}`, {
+        id: ids[index]!,
+        createdAt: new Date("2026-11-10T10:00:00Z"),
+        readAt: index === 0 ? new Date() : null,
+      }),
+    ),
   );
   const service = feed("bob");
   const first = await service.groups({ limit: 1, filter: "all" });
@@ -353,14 +357,12 @@ test("work groups use entity identity, page tied timestamps after a deleted anch
 test("the unread indicator ignores readable targets that the feed cannot show", async () => {
   await setup();
   await f.db.delete(notifications);
-  await f.db.insert(notifications).values({
-    organizationId: f.orgA,
-    recipientActorEntityId: f.alice,
-    entityId: f.alice,
-    kind: "mention",
-    eventKey: "actor-mention",
-    groupKey: `entity:${f.alice}`,
-  });
+  await f.db.insert(notifications).values(
+    recordNotice(f.alice, "actor-mention", {
+      recipientActorEntityId: f.alice,
+      kind: "mention",
+    }),
+  );
   const service = feed("alice");
   expect(await service.list()).toEqual([]);
   expect((await service.groups({ limit: 20, filter: "all" })).items).toEqual([]);
@@ -371,14 +373,12 @@ test("the unread indicator includes readable records outside tasks when the feed
   await setup();
   const contact = await f.forActor(f.alice).contacts.create({ displayName: "Buyer" });
   await f.db.delete(notifications);
-  await f.db.insert(notifications).values({
-    organizationId: f.orgA,
-    recipientActorEntityId: f.alice,
-    entityId: contact.entityId,
-    kind: "mention",
-    eventKey: "contact-mention",
-    groupKey: `entity:${contact.entityId}`,
-  });
+  await f.db.insert(notifications).values(
+    recordNotice(contact.entityId, "contact-mention", {
+      recipientActorEntityId: f.alice,
+      kind: "mention",
+    }),
+  );
   const service = feed("alice");
   expect(await service.list()).toMatchObject([
     { entityId: contact.entityId, entityType: "contact", title: "Buyer" },
@@ -404,14 +404,9 @@ for (const lost of ["grant", "app", "task", "container"] as const)
     const contact = await alice.contacts.create({ displayName: "Workspace contact" });
     await f.db.delete(notifications);
     await f.db.insert(notifications).values(
-      [task, contact].map(({ entityId }) => ({
-        organizationId: f.orgA,
-        recipientActorEntityId: f.bob,
-        entityId,
-        kind: "mention" as const,
-        eventKey: `visibility-${entityId}`,
-        groupKey: `entity:${entityId}`,
-      })),
+      [task, contact].map(({ entityId }) =>
+        recordNotice(entityId, `visibility-${entityId}`, { kind: "mention" }),
+      ),
     );
     const service = feed("bob");
     expect(new Set((await service.list()).map((item) => item.entityId))).toEqual(
@@ -533,16 +528,10 @@ test("notification pages scan past inaccessible targets and filter unread before
   await f.db.insert(notifications).values(
     Array.from({ length: 125 }, (_, index) => {
       const entityId = index < 100 ? hidden.entityId : visible.entityId;
-      return {
-        organizationId: f.orgA,
-        recipientActorEntityId: f.bob,
-        kind: "assignment" as const,
-        entityId,
-        eventKey: `page-${index}`,
-        groupKey: `entity:${entityId}`,
+      return recordNotice(entityId, `page-${index}`, {
         createdAt: new Date(1800000000000 - index * 1000),
         readAt: index === 100 ? new Date() : null,
-      };
+      });
     }),
   );
   const service = feed("bob");
@@ -567,15 +556,11 @@ test("feed queries stay bounded as targets grow without changing page order", as
   const insert = async (ids: string[], messageIds: string[] = []) => {
     await f.db.delete(notifications);
     await f.db.insert(notifications).values([
-      ...ids.map((entityId, index) => ({
-        organizationId: f.orgA,
-        recipientActorEntityId: f.bob,
-        kind: "assignment" as const,
-        entityId,
-        eventKey: `work-${index}`,
-        groupKey: `entity:${entityId}`,
-        createdAt: new Date(1800000000000 - index * 1000),
-      })),
+      ...ids.map((entityId, index) =>
+        recordNotice(entityId, `work-${index}`, {
+          createdAt: new Date(1800000000000 - index * 1000),
+        }),
+      ),
       ...messageIds.map((messageId, index) => ({
         organizationId: f.orgA,
         recipientActorEntityId: f.bob,
@@ -701,16 +686,10 @@ test("feed fills readable pages and keeps tied timestamp ID order across hidden 
     Array.from({ length: 101 }, (_, index) => {
       const entityId =
         index === 0 || index === 100 || index === 99 ? task.entityId : hiddenProject.entityId;
-      return {
+      return recordNotice(entityId, `page-${index}`, {
         id: `00000000-0000-4000-8000-${index.toString().padStart(12, "0")}`,
-        organizationId: f.orgA,
-        recipientActorEntityId: f.bob,
-        kind: "assignment" as const,
-        entityId,
-        eventKey: `page-${index}`,
-        groupKey: `entity:${entityId}`,
         createdAt: timestamp,
-      };
+      });
     }),
   );
   const page = await feed("bob").list();
@@ -975,31 +954,18 @@ test("mark all read covers more than one page, preserves read timestamps, and is
   });
   const readAt = new Date("2026-01-01T00:00:00Z");
   await f.db.insert(notifications).values([
-    ...Array.from({ length: 105 }, (_, index) => ({
-      organizationId: f.orgA,
-      recipientActorEntityId: f.bob,
-      kind: "assignment" as const,
-      entityId: task.entityId,
-      eventKey: `bulk-${index}`,
-      groupKey: `entity:${task.entityId}`,
-      readAt: index === 0 ? readAt : null,
-    })),
-    {
-      organizationId: f.orgA,
+    ...Array.from({ length: 105 }, (_, index) =>
+      recordNotice(task.entityId, `bulk-${index}`, {
+        readAt: index === 0 ? readAt : null,
+      }),
+    ),
+    recordNotice(task.entityId, "alice-unread", {
       recipientActorEntityId: f.alice,
-      kind: "assignment",
-      entityId: task.entityId,
-      eventKey: "alice-unread",
-      groupKey: `entity:${task.entityId}`,
-    },
-    {
+    }),
+    recordNotice(outsideTask.entityId, "outside-unread", {
       organizationId: f.orgB,
       recipientActorEntityId: f.outsider,
-      kind: "assignment",
-      entityId: outsideTask.entityId,
-      eventKey: "outside-unread",
-      groupKey: `entity:${outsideTask.entityId}`,
-    },
+    }),
   ]);
   await feed("bob").markAllRead();
   const rows = await f.db.select().from(notifications);
@@ -1026,22 +992,15 @@ test("marking a record read reads only the caller's notifications for that recor
     projectEntityId: outsideProject.entityId,
     title: "Private",
   });
-  const notice = (organizationId: string, recipient: string, entityId: string, key: string) => ({
-    organizationId,
-    recipientActorEntityId: recipient,
-    kind: "assignment" as const,
-    entityId,
-    eventKey: key,
-    groupKey: `entity:${entityId}`,
-  });
-  await f.db
-    .insert(notifications)
-    .values([
-      notice(f.orgA, f.bob, task!.entityId, "mine"),
-      notice(f.orgA, f.bob, other!.entityId, "other-record"),
-      notice(f.orgA, f.alice, task!.entityId, "other-recipient"),
-      notice(f.orgB, f.outsider, outsideTask.entityId, "other-workspace"),
-    ]);
+  await f.db.insert(notifications).values([
+    recordNotice(task!.entityId, "mine"),
+    recordNotice(other!.entityId, "other-record"),
+    recordNotice(task!.entityId, "other-recipient", { recipientActorEntityId: f.alice }),
+    recordNotice(outsideTask.entityId, "other-workspace", {
+      organizationId: f.orgB,
+      recipientActorEntityId: f.outsider,
+    }),
+  ]);
   const mark = () =>
     commit(f.db, (tx) =>
       createFeedService(tx, { userId: "bob", organizationId: f.orgA }).markEntityRead(

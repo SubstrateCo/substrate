@@ -137,6 +137,11 @@ test("first-page all group reads fall back cleanly when one busy thread fills th
   });
   const baseTime = new Date("2026-02-01T00:00:00.000Z").getTime();
 
+  const messageFields = {
+    id: messagingMessages.id,
+    threadId: messagingMessages.threadId,
+    createdAt: messagingMessages.createdAt,
+  };
   const [olderRoot, busyRoot] = await f.db
     .insert(messagingMessages)
     .values([
@@ -155,7 +160,7 @@ test("first-page all group reads fall back cleanly when one busy thread fills th
         createdAt: new Date(baseTime + 1000),
       },
     ])
-    .returning({ id: messagingMessages.id, createdAt: messagingMessages.createdAt });
+    .returning(messageFields);
 
   // 70 replies exceeds the 64-row fast-path window for limit=2, forcing fallback to find olderRoot.
   const replies = await f.db
@@ -170,43 +175,21 @@ test("first-page all group reads fall back cleanly when one busy thread fills th
         createdAt: new Date(baseTime + (index + 2) * 1000),
       })),
     )
-    .returning({ id: messagingMessages.id, createdAt: messagingMessages.createdAt });
+    .returning(messageFields);
 
-  await f.db.insert(notifications).values([
-    {
+  await f.db.insert(notifications).values(
+    [olderRoot!, busyRoot!, ...replies].map((message): typeof notifications.$inferInsert => ({
       organizationId: f.orgA,
       recipientActorEntityId: f.bob,
-      kind: "message",
-      eventKey: `msg:${olderRoot!.id}`,
-      messageId: olderRoot!.id,
-      groupKey: `thread:${olderRoot!.id}`,
+      kind: message.threadId ? "reply" : "message",
+      eventKey: `${message.threadId ? "reply" : "msg"}:${message.id}`,
+      messageId: message.id,
+      groupKey: `thread:${message.threadId ?? message.id}`,
       actorOrganizationId: f.orgA,
       actorEntityId: f.alice,
-      createdAt: olderRoot!.createdAt,
-    },
-    {
-      organizationId: f.orgA,
-      recipientActorEntityId: f.bob,
-      kind: "message",
-      eventKey: `msg:${busyRoot!.id}`,
-      messageId: busyRoot!.id,
-      groupKey: `thread:${busyRoot!.id}`,
-      actorOrganizationId: f.orgA,
-      actorEntityId: f.alice,
-      createdAt: busyRoot!.createdAt,
-    },
-    ...replies.map((reply) => ({
-      organizationId: f.orgA,
-      recipientActorEntityId: f.bob,
-      kind: "reply" as const,
-      eventKey: `reply:${reply.id}`,
-      messageId: reply.id,
-      groupKey: `thread:${busyRoot!.id}`,
-      actorOrganizationId: f.orgA,
-      actorEntityId: f.alice,
-      createdAt: reply.createdAt,
+      createdAt: message.createdAt,
     })),
-  ]);
+  );
 
   const feed = createFeedService(f.db, { userId: "bob", organizationId: f.orgA });
   const page = await feed.groups({ filter: "all", limit: 2 });
@@ -233,17 +216,15 @@ test("moving messages updates thread notification group keys without changing re
   await f.messaging("bob").toggleReaction(moved.id, "👍");
 
   const identity = { userId: "alice", organizationId: f.orgA };
-  await f.db.transaction((tx) =>
-    moveMessages(
-      new RepositoryContext(tx, {
-        organizationId: f.orgA,
-        actorEntityId: f.alice,
-        userId: "alice",
-      }),
-      identity,
-      { messageIds: [moved.id], to: "thread", threadId: target.id },
-    ),
-  );
+  const move = (input: Parameters<typeof moveMessages>[2]) =>
+    f.db.transaction((tx) =>
+      moveMessages(
+        new RepositoryContext(tx, { ...identity, actorEntityId: f.alice }),
+        identity,
+        input,
+      ),
+    );
+  await move({ messageIds: [moved.id], to: "thread", threadId: target.id });
 
   const bobFeed = createFeedService(f.db, { userId: "bob", organizationId: f.orgA });
   const grouped = await bobFeed.groups({ filter: "all", limit: 10 });
@@ -259,17 +240,7 @@ test("moving messages updates thread notification group keys without changing re
     .where(eq(notifications.kind, "reaction"));
   expect(reactionNotice?.groupKey).toBe(`reaction:${moved.id}:👍`);
 
-  await f.db.transaction((tx) =>
-    moveMessages(
-      new RepositoryContext(tx, {
-        organizationId: f.orgA,
-        actorEntityId: f.alice,
-        userId: "alice",
-      }),
-      identity,
-      { messageIds: [moved.id], to: "top_level" },
-    ),
-  );
+  await move({ messageIds: [moved.id], to: "top_level" });
   const split = await bobFeed.groups({ filter: "all", limit: 10 });
   expect(split.items.map((item) => item.groupKey).sort()).toEqual(
     [`thread:${moved.id}`, `thread:${target.id}`].sort(),

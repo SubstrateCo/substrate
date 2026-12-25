@@ -32,6 +32,34 @@ const inA = (count: number, timeZone: string | null = null) => ({
   timeZone,
 });
 
+async function sharedProject() {
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Shared work" });
+  await alice.permissions.grant({
+    entityId: project.entityId,
+    actorEntityId: f.bob,
+    level: "edit",
+  });
+  return { alice, project };
+}
+
+async function bobInB() {
+  await f.db.insert(member).values({
+    id: "bob-b",
+    userId: "bob",
+    organizationId: f.orgB,
+    role: "member",
+  });
+  return ensureHumanActor(f.db, { userId: "bob", organizationId: f.orgB });
+}
+
+async function launchChannel() {
+  const chat = f.messaging("alice");
+  const channel = await chat.createConversation({ kind: "channel", name: "Launch" });
+  await chat.addMembers(channel.id, ["bob@example.com"]);
+  return { chat, channel };
+}
+
 test("an account without workspace memberships has no attention", async () => {
   expect(await accountAttention(f.db, "missing")).toEqual({
     count: 0,
@@ -42,9 +70,7 @@ test("an account without workspace memberships has no attention", async () => {
 
 test("a mention in a channel counts until its Inbox group is read", async () => {
   await f.verifyEmails();
-  const chat = f.messaging("alice");
-  const channel = await chat.createConversation({ kind: "channel", name: "Launch" });
-  await chat.addMembers(channel.id, ["bob@example.com"]);
+  const { chat, channel } = await launchChannel();
   await chat.sendMessage(channel.id, `@[person:${f.bob}] Please review`);
   expect(await accountAttention(f.db, "bob")).toEqual(inA(1));
   expect(await accountAttention(f.db, "alice")).toEqual(inA(0));
@@ -69,17 +95,9 @@ test("channel messages at level all and record updates do not count", async () =
   await f.db
     .insert(notificationWorkspacePreferences)
     .values({ organizationId: f.orgA, userId: "bob", channels: "all" });
-  const chat = f.messaging("alice");
-  const channel = await chat.createConversation({ kind: "channel", name: "Launch" });
-  await chat.addMembers(channel.id, ["bob@example.com"]);
+  const { chat, channel } = await launchChannel();
   await chat.sendMessage(channel.id, "Everyone, the release is out");
-  const alice = f.forActor(f.alice);
-  const project = await alice.projects.create({ name: "Shared work" });
-  await alice.permissions.grant({
-    entityId: project.entityId,
-    actorEntityId: f.bob,
-    level: "edit",
-  });
+  const { alice, project } = await sharedProject();
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Followed" });
   await f.db.insert(notifications).values({
     organizationId: f.orgA,
@@ -133,17 +151,11 @@ test("totals include other memberships but not private messages or former worksp
     private: true,
   });
   await first.sendMessage(privateChannel.id, "Not for Bob");
-  await f.db.insert(member).values({
-    id: "bob-b",
-    userId: "bob",
-    organizationId: f.orgB,
-    role: "member",
-  });
-  const bobInB = await ensureHumanActor(f.db, { userId: "bob", organizationId: f.orgB });
+  const partner = await bobInB();
   const second = f.messaging("outsider", f.orgB);
   const b = await second.createConversation({ kind: "channel", name: "Second" });
   await second.addMembers(b.id, ["bob@example.com"]);
-  await second.sendMessage(b.id, `@[person:${bobInB.entityId}] Second workspace`);
+  await second.sendMessage(b.id, `@[person:${partner.entityId}] Second workspace`);
   const summary = await accountAttention(f.db, "bob");
   expect(summary.count).toBe(2);
   expect(summary.organizations).toEqual(
@@ -159,16 +171,10 @@ test("totals include other memberships but not private messages or former worksp
 
 test("due tasks use each membership's workspace and actor and disappear on removal", async () => {
   await f.verifyEmails();
-  await f.db.insert(member).values({
-    id: "bob-b",
-    userId: "bob",
-    organizationId: f.orgB,
-    role: "member",
-  });
-  const bobInB = await ensureHumanActor(f.db, { userId: "bob", organizationId: f.orgB });
+  const partner = await bobInB();
   for (const [organizationId, actorId] of [
     [f.orgA, f.bob],
-    [f.orgB, bobInB.entityId],
+    [f.orgB, partner.entityId],
   ] as const) {
     const bob = f.forActor(actorId, organizationId);
     const project = await bob.projects.create({ name: "Mine" });
@@ -192,9 +198,7 @@ test("due tasks use each membership's workspace and actor and disappear on remov
 
 test("deleted message notifications and another recipient's notifications do not count", async () => {
   await f.verifyEmails();
-  const chat = f.messaging("alice");
-  const channel = await chat.createConversation({ kind: "channel", name: "Launch" });
-  await chat.addMembers(channel.id, ["bob@example.com"]);
+  const { chat, channel } = await launchChannel();
   const message = await chat.sendMessage(channel.id, `@[person:${f.bob}] Review`);
   expect(await accountAttention(f.db, "bob")).toMatchObject({ count: 1 });
   expect(await accountAttention(f.db, "outsider")).toMatchObject({ count: 0 });
@@ -204,13 +208,7 @@ test("deleted message notifications and another recipient's notifications do not
 
 test("assignments count per record and disappear after access is revoked", async () => {
   await f.verifyEmails();
-  const alice = f.forActor(f.alice);
-  const project = await alice.projects.create({ name: "Shared work" });
-  await alice.permissions.grant({
-    entityId: project.entityId,
-    actorEntityId: f.bob,
-    level: "edit",
-  });
+  const { alice, project } = await sharedProject();
   for (const title of ["First", "Second"])
     await alice.tasks.create({
       projectEntityId: project.entityId,
@@ -224,13 +222,7 @@ test("assignments count per record and disappear after access is revoked", async
 
 test("an overdue task counts once with its assignment and stops when completed or reassigned", async () => {
   await f.verifyEmails();
-  const alice = f.forActor(f.alice);
-  const project = await alice.projects.create({ name: "Shared work" });
-  await alice.permissions.grant({
-    entityId: project.entityId,
-    actorEntityId: f.bob,
-    level: "edit",
-  });
+  const { alice, project } = await sharedProject();
   const yesterday = dateIn("UTC", -1);
   const [done, moved] = await Promise.all(
     [yesterday, yesterday, dateIn("UTC", 2)].map((dueDate, index) =>
@@ -359,13 +351,7 @@ test("a workspace invitation counts in the account total only", async () => {
 
 test("shared messages deduplicate across workspaces while retaining each workspace's visibility", async () => {
   await f.verifyEmails();
-  await f.db.insert(member).values({
-    id: "bob-b",
-    userId: "bob",
-    organizationId: f.orgB,
-    role: "member",
-  });
-  const partner = await ensureHumanActor(f.db, { userId: "bob", organizationId: f.orgB });
+  const partner = await bobInB();
   const alice = f.messaging("alice");
   const conversation = await alice.createConversation({
     kind: "group",
