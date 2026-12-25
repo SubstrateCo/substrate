@@ -2,7 +2,7 @@ import { defaultExecutionLimits, type AgentConfiguration } from "@substrate/cont
 import type { HarnessMcpServer } from "@substrate/contracts/harness-runtime";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
-import { homedAgents, prepareLocalInput } from "./local-configuration.ts";
+import { homedAgents } from "./local-configuration.ts";
 import { fixture } from "./test-support.ts";
 import { describe, expect, jest, test } from "bun:test";
 import { rejects } from "node:assert/strict";
@@ -235,7 +235,10 @@ describe("desktop harness local configuration", () => {
     }
   });
 
-  test("local configuration rejects paths, traversal and organization selection", () => {
+  test("local configuration rejects paths, traversal and organization selection", async () => {
+    const f = fixture(undefined, [], { agents: [agent] });
+    await f.controller.run("synchronize");
+    const before = f.calls.length;
     for (const [method, value] of [
       ["scanConfiguration", { harness: "codex" }],
       ["scanConfiguration", { agentId: "../agent", harness: "codex" }],
@@ -247,7 +250,8 @@ describe("desktop harness local configuration", () => {
         { agentId: "agent-1", harness: "codex", name: "../notes", description: "", content: "" },
       ],
     ] as const)
-      expect(() => prepareLocalInput(method, value, "org")).toThrow();
+      await rejects(f.controller.run(method, value), Error);
+    expect(f.calls).toHaveLength(before);
   });
 
   test("local file operations use the verified active organization", async () => {

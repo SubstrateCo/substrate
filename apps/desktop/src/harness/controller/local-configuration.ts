@@ -1,17 +1,5 @@
 import type { HarnessCatalog } from "@substrate/contracts/agents";
-import type { IpcValue } from "@substrate/contracts/desktop/ipc";
-import {
-  harnessIdSchema,
-  type HarnessLocalScope,
-  type HarnessMcpServer,
-  type HarnessSkill,
-} from "@substrate/contracts/harness-runtime";
-import { rendererLocalSchemas, type LocalHarnessMethod } from "@substrate/contracts/harness/ipc";
-
-import type { z } from "zod";
-
-type MainLocalMethod = "chooseWorkspace" | "clearWorkspace";
-export type NativeLocalMethod = Exclude<LocalHarnessMethod, MainLocalMethod>;
+import type { HarnessMcpServer } from "@substrate/contracts/harness-runtime";
 
 /** The MCP connections an agent uses, as its sessions receive them. */
 export interface LocalMcpServers {
@@ -55,30 +43,4 @@ export function homedAgentsByOrganization(catalog: HarnessCatalog) {
     else organizations.set(agent.organizationId, [agent]);
   }
   return organizations;
-}
-
-type PreparedLocalInput<M extends NativeLocalMethod> = M extends "saveSkill"
-  ? HarnessLocalScope & { skill: HarnessSkill }
-  : z.output<(typeof rendererLocalSchemas)[M]> & { organizationId: string };
-
-export function prepareLocalInput<M extends NativeLocalMethod>(
-  method: M,
-  value: IpcValue,
-  organizationId: string,
-): PreparedLocalInput<M>;
-export function prepareLocalInput(
-  method: NativeLocalMethod,
-  value: IpcValue,
-  organizationId: string,
-) {
-  if (method === "saveSkill") {
-    const { harness, agentId, ...skill } = rendererLocalSchemas.saveSkill.parse(value);
-    return {
-      organizationId,
-      agentId,
-      harness,
-      skill: { ...skill, id: harnessIdSchema.parse(skill.id ?? skill.name) },
-    };
-  }
-  return { ...rendererLocalSchemas[method].parse(value), organizationId };
 }

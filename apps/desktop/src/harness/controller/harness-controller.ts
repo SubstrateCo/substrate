@@ -57,7 +57,6 @@ import {
   AgentNotHomedHere,
   homedAgents,
   homedAgentsByOrganization,
-  prepareLocalInput,
   requireHomedHere,
   type LocalMcpServers,
   type LocalWorkspaces,
@@ -239,7 +238,7 @@ export function createHarnessController(options: {
       case "scanConfiguration": {
         const parsed = rendererLocalSchemas[method].parse(value);
         const organizationId = await requireAgent(parsed.agentId);
-        const input = prepareLocalInput(method, value, organizationId);
+        const input = { ...parsed, organizationId };
         const native = harnessNativeConfigurationSchema.parse(await target.request(method, input));
         return harnessLocalConfigurationSchema.parse({
           ...native,
@@ -248,25 +247,30 @@ export function createHarnessController(options: {
         });
       }
       case "listModels": {
-        const { agentId } = rendererLocalSchemas[method].parse(value);
-        const agent = agentId
-          ? (await authority.catalog()).agents.find((entry) => entry.id === agentId)
+        const parsed = rendererLocalSchemas[method].parse(value);
+        const agent = parsed.agentId
+          ? (await authority.catalog()).agents.find((entry) => entry.id === parsed.agentId)
           : undefined;
-        const input = prepareLocalInput(
-          method,
-          value,
-          agent?.organizationId ?? auth.organizationId,
-        );
+        const input = { ...parsed, organizationId: agent?.organizationId ?? auth.organizationId };
         const catalog = harnessModelCatalogSchema.parse(await target.request(method, input));
         if (catalog.harness !== input.harness) throw new Error("Invalid model catalog.");
         return catalog;
       }
-      case "saveSkill":
+      case "saveSkill": {
+        const { harness, agentId, ...skill } = rendererLocalSchemas[method].parse(value);
+        const organizationId = await requireAgent(agentId);
+        return target.request(method, {
+          organizationId,
+          agentId,
+          harness,
+          skill: { ...skill, id: harnessIdSchema.parse(skill.id ?? skill.name) },
+        });
+      }
       case "deleteSkill":
       case "resetDefaults": {
-        const { agentId } = rendererLocalSchemas[method].parse(value);
-        const organizationId = await requireAgent(agentId);
-        return target.request(method, prepareLocalInput(method, value, organizationId));
+        const input = rendererLocalSchemas[method].parse(value);
+        const organizationId = await requireAgent(input.agentId);
+        return target.request(method, { ...input, organizationId });
       }
     }
   }
