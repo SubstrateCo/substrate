@@ -85,6 +85,16 @@ bun run test:integration  # Run server HTTP tests.
 bun run test:e2e          # Run browser workflows.
 ```
 
+## Production PostgreSQL role policy
+
+The existing Railway PostgreSQL database was migrated in place. Verify live role settings before making changes.
+
+- Keep `substrate_migration_owner` as the owner of application schemas, tables, and `SECURITY DEFINER` functions. Preserve the provider admin role and existing extension ownership.
+- Never drop the owner, grant membership in it, grant it other roles, or give its credentials to services.
+- Keep the owner `NOLOGIN` with `PASSWORD NULL` between migrations. Restore both settings after each migration attempt.
+- Use `substrate_runtime` for the API (`RUNTIME_DATABASE_URL`) and a separate `substrate_meeting_analytics` login for analytics (`MEETING_ANALYTICS_DATABASE_URL`). Set the API’s `MEETING_ANALYTICS_ROLE` to the role name only.
+- Do not run migrations automatically in the API predeploy step. Never commit secrets or temporary deployment scripts.
+
 <!-- BEGIN:turborepo-agent-rules -->
 
 # This is NOT the Turborepo you know
