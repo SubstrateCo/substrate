@@ -4,18 +4,9 @@ type AuthFailure = NonNullable<Awaited<ReturnType<typeof authClient.signIn.email
 
 const messages = new Map([
   ["INVALID_EMAIL_OR_PASSWORD", "Invalid email or password."],
-  ["USER_ALREADY_EXISTS", "An account with this email already exists."],
-  ["USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL", "An account with this email already exists."],
-  ["ORGANIZATION_ALREADY_EXISTS", "This workspace slug is already taken."],
-  ["ORGANIZATION_SLUG_ALREADY_TAKEN", "This workspace slug is already taken."],
-  [
-    "USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION",
-    "An invitation has already been sent to this email. You can resend it below.",
-  ],
-  [
-    "USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION",
-    "This person is already a member of this workspace.",
-  ],
+  ["INVALID_PASSWORD", "Your current password is incorrect."],
+  ["PASSWORD_TOO_SHORT", "Use at least 8 characters for your new password."],
+  ["PASSWORD_TOO_LONG", "Use no more than 128 characters for your new password."],
   ["EMAIL_NOT_VERIFIED", "Verify your email to continue."],
   ["INVALID_TOKEN", "This link is invalid or expired. Request a new link."],
   ["TOKEN_EXPIRED", "This link is invalid or expired. Request a new link."],

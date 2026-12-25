@@ -14,8 +14,6 @@ export function actionErrorMessage(
   switch (code) {
     case "UNAUTHENTICATED":
       return "Your session ended. Sign in again.";
-    case "WORKSPACE_CHANGED":
-      return "Your active workspace changed. Reload this page to continue.";
     case "INTERNAL_ERROR":
       return fallback;
   }

@@ -1,9 +1,8 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
-import { useState } from "react";
-
 import { useOperator } from "@/components/auth/operator-context";
 import { DirectorySearch } from "@/components/directory/directory-search";
+import { useDirectorySearch } from "@/components/directory/use-directory-search";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageBody } from "@/components/layout/page-layout/page-body";
 import { OrganizationsTable } from "@/components/organizations/organizations-table";
@@ -11,11 +10,9 @@ import { organizationLookupQuery } from "@/queries/operator/queries";
 
 export function OrganizationLookup() {
   const operator = useOperator();
-  const [draft, setDraft] = useState("");
-  const [query, setQuery] = useState("");
-  const [offset, setOffset] = useState(0);
+  const directory = useDirectorySearch();
   const result = useQuery({
-    ...organizationLookupQuery(operator.user.id, query, offset),
+    ...organizationLookupQuery(operator.user.id, directory.query, directory.offset),
     placeholderData: keepPreviousData,
   });
   return (
@@ -24,21 +21,12 @@ export function OrganizationLookup() {
       <DirectorySearch
         name="organizations"
         placeholder="Search name, slug, or ID…"
-        value={draft}
-        filtered={query.length > 0}
+        value={directory.draft}
+        filtered={directory.filtered}
         pending={result.isFetching}
-        onChange={setDraft}
-        onSearch={() => {
-          const next = draft.trim();
-          setOffset(0);
-          if (next === query && offset === 0) void result.refetch();
-          else setQuery(next);
-        }}
-        onClear={() => {
-          setDraft("");
-          setQuery("");
-          setOffset(0);
-        }}
+        onChange={directory.setDraft}
+        onSearch={() => directory.search(() => void result.refetch())}
+        onClear={directory.clear}
       />
       <OrganizationsTable
         organizations={result.data?.organizations ?? []}
@@ -52,7 +40,7 @@ export function OrganizationLookup() {
                 total: result.data.total,
                 offset: result.data.offset,
                 limit: result.data.limit,
-                onPage: setOffset,
+                onPage: directory.page,
               }
             : undefined
         }

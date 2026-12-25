@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { flagQueries } from "@/queries/operator/flags";
+import { operatorKeys } from "@/queries/operator/queries";
 
 export type Edit =
   | { action: "create" }
@@ -50,8 +50,8 @@ export function ChangeDialog({
   const [key, setKey] = useState(flag?.key ?? "");
   const [name, setName] = useState(flag?.name ?? "");
   const [description, setDescription] = useState(flag?.description ?? "");
-  const [value, setValue] = useState(
-    edit.action === "override" ? String(edit.enabled) : String(flag?.defaultEnabled ?? false),
+  const [value, setValue] = useState<boolean | null>(
+    edit.action === "override" ? edit.enabled : (flag?.defaultEnabled ?? false),
   );
   const [reason, setReason] = useState("");
   const defining = edit.action === "create" || edit.action === "update";
@@ -59,7 +59,7 @@ export function ChangeDialog({
     mutationFn: (change: FlagChange) =>
       writeFlag(key, { change, reason, expectedUserId: operator.user.id }),
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: flagQueries(operator.user.id) });
+      await client.invalidateQueries({ queryKey: operatorKeys.featureFlags(operator.user.id) });
       saved(key);
     },
   });
@@ -69,10 +69,10 @@ export function ChangeDialog({
         action: "override",
         organizationId: edit.organizationId,
         userId: edit.userId,
-        enabled: value === "null" ? null : value === "true",
+        enabled: value,
       });
     } else if (edit.action === "create" || edit.action === "update") {
-      mutation.mutate({ action: edit.action, name, description, defaultEnabled: value === "true" });
+      mutation.mutate({ action: edit.action, name, description, defaultEnabled: value === true });
     } else mutation.mutate({ action: edit.action });
   }
   let text = "The default applies to all organizations without an override.";
@@ -94,7 +94,7 @@ export function ChangeDialog({
         !reason.trim() ||
         !flagKey.safeParse(key).success ||
         (defining && !name.trim()) ||
-        (edit.action === "override" && value === String(edit.enabled))
+        (edit.action === "override" && value === edit.enabled)
       }
       confirmLabel={defining || edit.action === "override" ? "Save" : titles[edit.action]}
     >
@@ -144,13 +144,13 @@ export function ChangeDialog({
             <div role="group" aria-labelledby="flag-value" className="flex flex-wrap gap-2">
               {[
                 ...(edit.action === "override"
-                  ? [["null", `Inherit (${edit.inherited ? "on" : "off"})`] as const]
+                  ? [[null, `Inherit (${edit.inherited ? "on" : "off"})`] as const]
                   : []),
-                ["true", "Enabled"] as const,
-                ["false", "Disabled"] as const,
+                [true, "Enabled"] as const,
+                [false, "Disabled"] as const,
               ].map(([option, label]) => (
                 <Button
-                  key={option}
+                  key={String(option)}
                   type="button"
                   variant={value === option ? "default" : "outline"}
                   aria-pressed={value === option}

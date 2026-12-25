@@ -16,8 +16,19 @@ export const operatorKeys = {
   identity: (userId: string) => ["operator", userId, "identity"] as const,
   lookup: (userId: string, query: string, offset: number) =>
     ["operator", userId, "lookup", query, offset] as const,
+  users: (userId: string, query: string, offset: number, status: OperatorUserStatus) =>
+    ["operator", userId, "users", query, offset, status] as const,
+  banImpact: (operatorId: string, userId: string) =>
+    ["operator", operatorId, "ban-impact", userId] as const,
+  deletionImpact: (operatorId: string, organizationId: string) =>
+    ["operator", operatorId, "deletion-impact", organizationId] as const,
   organization: (userId: string, organizationId: string) =>
     ["operator", userId, "organizations", organizationId] as const,
+  featureFlags: (userId: string) => ["operator", userId, "feature-flags"] as const,
+  featureFlagDetail: (userId: string, key: string) =>
+    ["operator", userId, "feature-flags", "detail", key] as const,
+  organizationFlags: (userId: string, organizationId?: string) =>
+    ["operator", userId, "feature-flags", "organization", organizationId] as const,
 };
 
 export const operatorQuery = (userId: string) =>
@@ -39,20 +50,20 @@ export const usersQuery = (
   status: OperatorUserStatus = "all",
 ) =>
   queryOptions({
-    queryKey: ["operator", userId, "users", query, offset, status],
+    queryKey: operatorKeys.users(userId, query, offset, status),
     queryFn: ({ signal }) => listUsers(query, offset, status, signal),
   });
 
 export const banImpactQuery = (operatorId: string, userId: string) =>
   queryOptions({
-    queryKey: ["operator", operatorId, "ban-impact", userId],
+    queryKey: operatorKeys.banImpact(operatorId, userId),
     queryFn: ({ signal }) => readBanImpact(userId, signal),
     staleTime: 0,
   });
 
 export const deletionImpactQuery = (operatorId: string, organizationId: string) =>
   queryOptions({
-    queryKey: ["operator", operatorId, "deletion-impact", organizationId],
+    queryKey: operatorKeys.deletionImpact(operatorId, organizationId),
     queryFn: ({ signal }) => readDeletionImpact(organizationId, signal),
     staleTime: 0,
   });

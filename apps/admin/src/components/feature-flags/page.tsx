@@ -79,6 +79,12 @@ export function FeatureFlagsPage({
   );
 }
 
+const flagStatusFilters = [
+  ["all", "All flags"],
+  ["active", "Active"],
+  ["archived", "Archived"],
+] as const;
+
 function Catalog({
   flags,
   organizationId,
@@ -89,7 +95,7 @@ function Catalog({
   create: () => void;
 }) {
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("all");
+  const [status, setStatus] = useState<(typeof flagStatusFilters)[number][0]>("all");
   const workspace = useOrganizationFlags(useOperator().user.id, organizationId);
   const filtered = flags.filter(
     (row) =>
@@ -114,18 +120,16 @@ function Catalog({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        {Object.entries({ all: "All flags", active: "Active", archived: "Archived" }).map(
-          ([value, label]) => (
-            <Button
-              key={value}
-              variant={status === value ? "default" : "outline"}
-              aria-pressed={status === value}
-              onClick={() => setStatus(value)}
-            >
-              {label}
-            </Button>
-          ),
-        )}
+        {flagStatusFilters.map(([value, label]) => (
+          <Button
+            key={value}
+            variant={status === value ? "default" : "outline"}
+            aria-pressed={status === value}
+            onClick={() => setStatus(value)}
+          >
+            {label}
+          </Button>
+        ))}
       </div>
       <FormMessage error={workspace.error} />
       {filtered.length === 0 && (

@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { useOperator } from "@/components/auth/operator-context";
 import { DirectorySearch } from "@/components/directory/directory-search";
+import { useDirectorySearch } from "@/components/directory/use-directory-search";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageBody } from "@/components/layout/page-layout/page-body";
 import { Button } from "@/components/ui/button";
@@ -17,15 +18,13 @@ import { usersQuery } from "@/queries/operator/queries";
 
 export function UserDirectory() {
   const operator = useOperator();
-  const [draft, setDraft] = useState("");
-  const [query, setQuery] = useState("");
-  const [offset, setOffset] = useState(0);
   const [status, setStatus] = useState<OperatorUserStatus>("all");
   const [selected, setSelected] = useState<OperatorDirectoryUser | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkUsers, setBulkUsers] = useState<OperatorDirectoryUser[] | null>(null);
+  const directory = useDirectorySearch(() => setSelectedIds(new Set()));
   const result = useQuery({
-    ...usersQuery(operator.user.id, query, offset, status),
+    ...usersQuery(operator.user.id, directory.query, directory.offset, status),
     placeholderData: keepPreviousData,
   });
   const selectedUsers = (result.data?.users ?? []).filter(
@@ -37,29 +36,18 @@ export function UserDirectory() {
       <DirectorySearch
         name="users"
         placeholder="Search name, email, or ID…"
-        value={draft}
-        filtered={query.length > 0}
+        value={directory.draft}
+        filtered={directory.filtered}
         pending={result.isFetching}
-        onChange={setDraft}
-        onSearch={() => {
-          setSelectedIds(new Set());
-          setOffset(0);
-          if (query === draft.trim() && offset === 0) void result.refetch();
-          else setQuery(draft.trim());
-        }}
-        onClear={() => {
-          setSelectedIds(new Set());
-          setDraft("");
-          setQuery("");
-          setOffset(0);
-        }}
+        onChange={directory.setDraft}
+        onSearch={() => directory.search(() => void result.refetch())}
+        onClear={directory.clear}
       />
       <UserStatusFilter
         value={status}
         onChange={(next) => {
           setStatus(next);
-          setOffset(0);
-          setSelectedIds(new Set());
+          directory.resetPage();
         }}
       />
       {selectedUsers.length > 0 && (
@@ -108,10 +96,7 @@ export function UserDirectory() {
                 total: result.data.total,
                 offset: result.data.offset,
                 limit: result.data.limit,
-                onPage: (next) => {
-                  setSelectedIds(new Set());
-                  setOffset(next);
-                },
+                onPage: directory.page,
               }
             : undefined
         }
@@ -121,10 +106,7 @@ export function UserDirectory() {
           key={selected.id}
           user={selected}
           onClose={() => setSelected(null)}
-          onBanned={() => {
-            setOffset(0);
-            setSelectedIds(new Set());
-          }}
+          onBanned={directory.resetPage}
         />
       )}
       {bulkUsers && (
@@ -132,10 +114,7 @@ export function UserDirectory() {
           users={bulkUsers}
           onClose={() => setBulkUsers(null)}
           onBanned={(ids) => {
-            if (ids.length > 0) {
-              setOffset(0);
-              setSelectedIds(new Set());
-            }
+            if (ids.length > 0) directory.resetPage();
           }}
         />
       )}

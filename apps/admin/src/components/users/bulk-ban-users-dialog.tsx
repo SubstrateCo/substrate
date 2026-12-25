@@ -48,13 +48,16 @@ export function BulkBanUsersDialog({
       const results = await Promise.allSettled(
         targets.map((user) => banUser(user.id, banUserInput(expectedUserId, user.email))),
       );
-      return results.map((result, index) => ({
-        id: targets[index]!.id,
-        error:
-          result.status === "rejected"
-            ? actionErrorMessage(result.reason, "Couldn't ban this user. Try again.")
-            : null,
-      }));
+      return results.map((result, index) => {
+        const id = targets[index]!.id;
+        if (result.status !== "rejected") return { id, error: null };
+        const fallback = "Couldn't ban this user. Try again.";
+        return {
+          id,
+          error:
+            result.reason instanceof Error ? actionErrorMessage(result.reason, fallback) : fallback,
+        };
+      });
     },
     onSuccess: async (results) => {
       const ids = results.filter((result) => result.error === null).map((result) => result.id);
