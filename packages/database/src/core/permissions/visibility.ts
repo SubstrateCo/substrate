@@ -108,12 +108,12 @@ function grantOrWorkspace(workspaceLevel: SQLWrapper, granted: SQL, minimum: Per
   return sql`(coalesce(${workspaceLevel} >= ${permissionLevelLiteral(minimum)}, false) OR ${granted})`;
 }
 
-function joinedEntityAccessBranches(
+/** Resolve the same container policy from a live scope or a query's verified viewer columns. */
+function containerReadable(
+  viewer: ScopeExpression | PrecomputedAccessColumns,
   container: JoinedContainerColumns,
   minimum: PermissionLevel,
   types: readonly EntityType[] | undefined,
-  permissionActorId: () => SQLWrapper,
-  memberCondition: () => SQLWrapper,
   grantLevel?: SQLWrapper,
 ) {
   const hasGrant = !types || types.some((type) => !isMemberEdited(type));
@@ -126,18 +126,22 @@ function joinedEntityAccessBranches(
       SELECT 1 FROM ${entityGrants} g
       WHERE g.organization_id = ${container.organizationId}
         AND g.entity_id = ${container.entityId}
-        AND g.actor_entity_id = ${permissionActorId()}
+        AND g.actor_entity_id = ${"actorEntityId" in viewer ? permissionActorEntityId(viewer) : viewer.permissionActorId}
         AND g.level >= ${permissionLevelLiteral(minimum)}
     )`;
     branches.push(
       sql`(${container.entityType} NOT IN (${memberEditedTypes}) AND ${grantOrWorkspace(container.workspaceLevel, granted, minimum)})`,
     );
   }
-  if (hasMember)
-    branches.push(
-      sql`(${container.entityType} IN (${memberEditedTypes}) AND ${memberCondition()})`,
-    );
-  return branches;
+  if (hasMember) {
+    const admin = minimum === "owner";
+    const member =
+      "actorEntityId" in viewer
+        ? organizationMemberCondition(viewer, { admin })
+        : viewer[admin ? "isAdmin" : "isMember"];
+    branches.push(sql`(${container.entityType} IN (${memberEditedTypes}) AND ${member})`);
+  }
+  return branches.length ? sql.join(branches, sql` OR `) : undefined;
 }
 
 /**
@@ -151,20 +155,14 @@ export function readableJoinedEntity(
   minimum: PermissionLevel = "view",
   types?: readonly EntityType[],
 ) {
-  const branches = joinedEntityAccessBranches(
-    container,
-    minimum,
-    types,
-    () => permissionActorEntityId(scope),
-    () => organizationMemberCondition(scope, { admin: minimum === "owner" }),
-  );
-  if (!branches.length) return sql`false`;
+  const readable = containerReadable(scope, container, minimum, types);
+  if (!readable) return sql`false`;
   return sql`(${activeScopeActorCondition(scope)}
     AND ${container.organizationId} = ${scope.organizationId}
     AND ${entity.deletedAt} IS NULL
     AND ${container.deletedAt} IS NULL
     AND ${entityAppsEnabled(scope.organizationId, entity.entityType, scope.disabledApps)}
-    AND (${sql.join(branches, sql` OR `)}))`;
+    AND (${readable}))`;
 }
 
 /**
@@ -382,15 +380,8 @@ export function precomputedJoinedEntityReadable(
   types?: readonly EntityType[],
   joined?: { grantLevel: SQLWrapper; disabledEntityType: SQLWrapper },
 ) {
-  const branches = joinedEntityAccessBranches(
-    container,
-    minimum,
-    types,
-    () => access.permissionActorId,
-    () => (minimum === "owner" ? access.isAdmin : access.isMember),
-    joined?.grantLevel,
-  );
-  if (!branches.length) return sql`false`;
+  const readable = containerReadable(access, container, minimum, types, joined?.grantLevel);
+  if (!readable) return sql`false`;
   return sql`(${entity.entityId} IS NOT NULL
     AND ${access.isMember}
     AND ${container.organizationId} = ${access.organizationId}
@@ -402,7 +393,7 @@ export function precomputedJoinedEntityReadable(
         ? sql`${joined.disabledEntityType} IS NULL`
         : appAllowedFromCte(access, entity.organizationId, entity.entityType)
     }
-    AND (${sql.join(branches, sql` OR `)}))`;
+    AND (${readable}))`;
 }
 
 /**
@@ -416,14 +407,8 @@ export function precomputedEntityReadable(
   allowedTypes?: readonly EntityType[],
 ) {
   const allowed = allowedTypes ? sql`AND re.entity_type IN (${typeList(allowedTypes)})` : sql``;
-  const branches = joinedEntityAccessBranches(
-    alias(entities, "rc"),
-    minimum,
-    allowedTypes,
-    () => access.permissionActorId,
-    () => (minimum === "owner" ? access.isAdmin : access.isMember),
-  );
-  if (!branches.length) return sql`false`;
+  const readable = containerReadable(access, alias(entities, "rc"), minimum, allowedTypes);
+  if (!readable) return sql`false`;
   return sql`EXISTS (
     SELECT 1 FROM ${entities} re
     JOIN ${entities} rc ON rc.organization_id = re.organization_id
@@ -434,6 +419,6 @@ export function precomputedEntityReadable(
       AND re.deleted_at IS NULL
       ${allowed}
       AND ${appAllowedFromCte(access, sql`re.organization_id`, sql`re.entity_type`)}
-      AND (${sql.join(branches, sql` OR `)})
+      AND (${readable})
   )`;
 }
