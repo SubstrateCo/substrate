@@ -14,7 +14,7 @@ import {
 
 import type { LocalTransaction, RunTransaction } from "../../database.ts";
 import { memories, memoryReflections, turnRuns } from "../../schema/index.ts";
-import { and, asc, eq, gt, inArray, isNull, lt, min, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, min, or, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
 type MemoryRow = typeof memories.$inferSelect;
@@ -108,7 +108,7 @@ async function reviewReceipt(
         eq(turnRuns.organizationId, organizationId),
         eq(turnRuns.userAgentId, userAgentId),
         eq(turnRuns.turnId, turnId),
-        sql`${turnRuns.memoryReview} IS NOT NULL`,
+        isNotNull(turnRuns.memoryReview),
       ),
     )
     .limit(1)
@@ -255,18 +255,14 @@ export function memoryRepository(
         purgeDue = undefined;
         const createdIds: string[] = [];
         for (const { provenance, ...input } of operations) {
-          const operation = memoryOperationSchema.parse(
-            input.op === "add"
-              ? {
-                  op: input.op,
-                  scope: input.scope,
-                  text: input.text,
-                  expiresAt: input.expiresAt,
-                  private: input.private,
-                  sources: input.sources,
-                }
-              : input,
-          );
+          let replaces: string | undefined;
+          let rawOperation: MemoryOperation;
+          if (input.op === "add") {
+            ({ replaces, ...rawOperation } = input);
+          } else {
+            rawOperation = input;
+          }
+          const operation = memoryOperationSchema.parse(rawOperation);
           if (operation.op === "consolidate") {
             if (!expectedEntries)
               throw new Error("Only a snapshot-checked review can consolidate profile rules.");
@@ -327,7 +323,6 @@ export function memoryRepository(
               : []);
           if (operation.op === "add") {
             validateText(operation.scope, operation.text);
-            const replaces = input.op === "add" ? input.replaces : undefined;
             let originPrivate = origin.private === true || operation.private === true;
             let sources = mergeSources(source);
             if (replaces) {
@@ -376,7 +371,8 @@ export function memoryRepository(
               continue;
             }
             if (!row || !live(row, now)) throw new Error("Memory entry not found.");
-            validateText(view(row).scope, operation.text);
+            const { scope } = view(row);
+            validateText(scope, operation.text);
             const sources = mergeSources(row.sources, source);
             await tx
               .update(memories)
@@ -385,7 +381,7 @@ export function memoryRepository(
                 expiresAt:
                   operation.expiresAt === undefined
                     ? row.expiresAt
-                    : expiry(view(row).scope, operation.expiresAt, now),
+                    : expiry(scope, operation.expiresAt, now),
                 originTurnId: origin.turnId,
                 originConversationId: origin.conversationId,
                 originThreadId: origin.threadId,

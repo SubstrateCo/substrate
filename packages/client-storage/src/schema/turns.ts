@@ -44,7 +44,7 @@ export const turnEvents = sqliteTable(
   },
   (table) => [
     primaryKey({ columns: [table.organizationId, table.turnId, table.seq] }),
-    // Retention (owner decision D7) reads turn ends oldest first.
+    // Retention reads turn ends oldest first.
     index("turn_events_finished")
       .on(table.createdAt)
       .where(sql`${table.kind} = 'turn_finished'`),

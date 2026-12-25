@@ -234,7 +234,7 @@ export function eventRepository(run: RunTransaction) {
       });
     },
     /**
-     * Owner decision D7: deletes the events and attempts of turns whose every attempt here
+     * Deletes the events and attempts of turns whose every attempt here
      * finished before `cutoff`, `batchTurns` turns per transaction. Keeps each agent's newest turn
      * and the turn of the newest event, so that append positions and transcript cursors never go
      * back. A turn with an unfinished attempt (live, or lost before its end) is never deleted.

@@ -10,17 +10,17 @@ export type NativeSessionRow = typeof nativeSessions.$inferSelect;
 const scoped = (organizationId: string, sessionId: string) =>
   and(eq(nativeSessions.organizationId, organizationId), eq(nativeSessions.sessionId, sessionId));
 
-async function sessionOf(tx: LocalTransaction, organizationId: string, sessionId: string) {
+const missing = () => new Error("Session not found.");
+
+function sessionOf(tx: LocalTransaction, organizationId: string, sessionId: string) {
   return tx.select().from(nativeSessions).where(scoped(organizationId, sessionId)).get();
 }
 
 async function requireSession(tx: LocalTransaction, organizationId: string, sessionId: string) {
   const row = await sessionOf(tx, organizationId, sessionId);
-  if (!row) throw new Error("Session not found.");
+  if (!row) throw missing();
   return row;
 }
-
-const missing = () => new Error("Session not found.");
 
 async function rotate(
   tx: LocalTransaction,
@@ -136,7 +136,6 @@ export function nativeSessionRepository(run: RunTransaction) {
           policyVersion: input.policyVersion,
           updatedAt: now,
         };
-        // The epoch's first prefix fixes its working folder.
         if (row.first) values.workspace = input.workspace;
         await tx.update(nativeSessions).set(values).where(scoped(organizationId, sessionId));
       }),
