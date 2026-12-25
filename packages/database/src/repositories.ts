@@ -224,17 +224,18 @@ export class ActorRepositories {
     return (this._recordSidebar ??= recordSidebarRepository(this.repositoryContext));
   }
 
-  async transaction<T>(
-    work: (repositories: ActorRepositories) => Promise<T>,
-  ): Promise<Committed<T>> {
-    if (!isInTransaction(this.db))
-      return commit(this.db, (tx) =>
-        work(new ActorRepositories(tx, this.repositoryContext.scope, collectedEffects(tx) ?? null)),
-      );
-    const effects = new RepositoryEffects();
-    const result = await this.db.transaction((tx) =>
+  transaction<T>(work: (repositories: ActorRepositories) => Promise<T>): Promise<Committed<T>> {
+    return this.runTransaction((tx, effects) =>
       work(new ActorRepositories(tx, this.repositoryContext.scope, effects)),
     );
+  }
+
+  protected async runTransaction<T>(
+    work: (tx: DatabaseExecutor, effects?: RepositoryEffects) => Promise<T>,
+  ): Promise<Committed<T>> {
+    if (!isInTransaction(this.db)) return commit(this.db, work);
+    const effects = new RepositoryEffects();
+    const result = await this.db.transaction((tx) => work(tx, effects));
     collectedEffects(this.repositoryContext.db)?.merge(effects);
     return effects.committed(result);
   }
@@ -273,11 +274,7 @@ class WorkspaceRepositories extends ActorRepositories {
     private readonly resolved: ResolvedWorkspace,
     private readonly inTransaction = false,
   ) {
-    super(
-      workspaceContext.db,
-      workspaceContext.scope,
-      collectedEffects(workspaceContext.db) ?? null,
-    );
+    super(workspaceContext.db, workspaceContext.scope);
   }
 
   get messaging() {
@@ -374,38 +371,21 @@ class WorkspaceRepositories extends ActorRepositories {
     });
   }
 
-  override async transaction<T>(
+  override transaction<T>(
     work: (repositories: WorkspaceRepositories) => Promise<T>,
   ): Promise<Committed<T>> {
-    if (!isInTransaction(this.db))
-      return commit(this.db, async (tx) => {
-        const resolved = await workspaceContext(tx, this.identity);
-        return work(new WorkspaceRepositories(resolved.context, this.identity, resolved, true));
-      });
-    const effects = new RepositoryEffects();
-    const result = await this.db.transaction(async (tx) => {
+    return this.runTransaction(async (tx, effects) => {
       const resolved = await workspaceContext(tx, this.identity);
-      const { context } = resolved;
-      return work(
-        new WorkspaceRepositories(
-          new RepositoryContext(tx, context.scope, effects),
-          this.identity,
-          resolved,
-          true,
-        ),
-      );
+      const context = effects
+        ? new RepositoryContext(tx, resolved.context.scope, effects)
+        : resolved.context;
+      return work(new WorkspaceRepositories(context, this.identity, resolved, true));
     });
-    collectedEffects(this.repositoryContext.db)?.merge(effects);
-    return effects.committed(result);
   }
 }
 
-function standalone(
-  db: DatabaseExecutor,
-  identity: SessionIdentity,
-  repositories: WorkspaceRepositories,
-  resolved: ResolvedWorkspace,
-) {
+function standalone(db: DatabaseExecutor, identity: SessionIdentity, resolved: ResolvedWorkspace) {
+  const repositories = new WorkspaceRepositories(resolved.context, identity, resolved);
   const transaction = <T>(work: (repositories: WorkspaceRepositories) => Promise<T>) =>
     commit(db, async (tx) => {
       const current = await workspaceContext(tx, identity);
@@ -606,13 +586,7 @@ export function createRepositories(
       // entry's lifetime and forgetting already bound them.
       const kept = built.get(resolved);
       if (kept) return kept;
-      const session = Object.freeze({ ...identity });
-      const repositories = standalone(
-        db,
-        session,
-        new WorkspaceRepositories(resolved.context, session, resolved),
-        resolved,
-      );
+      const repositories = standalone(db, Object.freeze({ ...identity }), resolved);
       built.set(resolved, repositories);
       return repositories;
     },
