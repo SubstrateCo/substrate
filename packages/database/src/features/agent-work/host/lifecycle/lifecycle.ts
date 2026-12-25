@@ -6,7 +6,6 @@ import type {
   HostProgressInput,
   HostStartInput,
 } from "@substrate/contracts/agent-work/control";
-import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { userAgents } from "../../../../core/actors/user-agents.schema";
 import { desktopDevices } from "../../../../core/devices/schema";
@@ -19,11 +18,12 @@ import { reserveAutomaticStart } from "../../admission/device-budget";
 import { chargeStartEffect, exhausted } from "../../admission/goal-budget";
 import { currentTaskScope } from "../../admission/task-scope";
 import { turnAnalytics } from "../../analytics";
+import { hintAgentWork } from "../../hints";
 import { inStates } from "../../machine-sql";
 import { hintPresence, hintTurnPresence, isPresent } from "../../presence/presence";
 import { hintQueuedSources } from "../../presence/queued-presence";
 import { setItemStatusEffect } from "../../queue/items";
-import { setSessionStatus, type AgentOwner } from "../../queue/sessions";
+import { setSessionStatus, type SessionRow } from "../../queue/sessions";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { recordRoutineStart } from "../../routines/limits";
 import { retireInvalidObjectWorkBindings } from "../../subscriptions/object-binding-live";
@@ -95,22 +95,18 @@ function reserveStart(
   );
 }
 
-/**
- * Hints a change the home host made on its own turn. `host-attention` when it can change what
- * needs the owner or a routine (a turn's end or recovery, a routine run's start).
- */
-function changed(
+const hintTurnSettled = Effect.fnUntraced(function* (
   db: DatabaseExecutor,
-  turn: AgentOwner,
-  scope: "host" | "host-attention" = "host",
+  turn: TurnRow,
+  session: SessionRow | null,
+  presenceChanged = true,
 ) {
-  effectsFor(db).hint({
-    audience: realtimeKeys.user(turn.ownerUserId),
-    domain: "agent-work",
-    scope,
-    workOrganizationId: turn.organizationId,
-  });
-}
+  if (presenceChanged && isPresent(turn.status)) {
+    if (session?.kind === "subscription") yield* step(() => hintTurnPresence(db, [turn]));
+    else hintPresence(db, [session]);
+  }
+  hintAgentWork(db, turn, "host-attention");
+});
 
 async function statusOf(db: DatabaseExecutor, turnId: string) {
   const [row] = await db
@@ -231,7 +227,7 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
         { session },
       );
     }
-    changed(db, turn);
+    hintAgentWork(db, turn, "host");
     return { status: yield* step(() => statusOf(db, turn.id)) };
   });
   if (turn.status === "assigned" && turn.attempt === 1) {
@@ -241,7 +237,7 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
         fire(db, identity, turn, now, "cancel", { finishedAt: now, ...noLease }),
       );
       yield* step(() => setSessionStatus(db, turn.sessionId, "rest", now));
-      changed(db, turn);
+      hintAgentWork(db, turn, "host");
       return { status: status ?? (yield* step(() => statusOf(db, turn.id))) };
     }
   }
@@ -352,7 +348,7 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
       },
     });
   }
-  changed(db, turn, scheduledRun ? "host-attention" : "host");
+  hintAgentWork(db, turn, scheduledRun ? "host-attention" : "host");
   return { status };
 });
 
@@ -437,12 +433,7 @@ const progressTurnEffect = Effect.fn("AgentWork.progressTurn")(function* (
     );
     if (updated) {
       if (input.activity !== undefined && input.activity !== updated.replaced)
-        effectsFor(db).hint({
-          audience: realtimeKeys.user(identity.userId),
-          domain: "agent-work",
-          scope: "activity",
-          workOrganizationId: identity.organizationId,
-        });
+        hintAgentWork(db, identity, "activity");
       return { status: updated.status };
     }
   }
@@ -470,14 +461,9 @@ const progressTurnEffect = Effect.fn("AgentWork.progressTurn")(function* (
     !!sourceMessages && (yield* step(() => recordTurnSources(db, turn, sourceMessages)));
   yield* consumeEvidence(db, turn, input.consumedItemIds, now);
   if (flipped) yield* step(() => hintTurnPresence(db, [turn]));
-  if (input.state) changed(db, turn);
+  if (input.state) hintAgentWork(db, turn, "host");
   else if (sourced || (input.activity !== undefined && input.activity !== turn.activity))
-    effectsFor(db).hint({
-      audience: realtimeKeys.user(turn.ownerUserId),
-      domain: "agent-work",
-      scope: "activity",
-      workOrganizationId: turn.organizationId,
-    });
+    hintAgentWork(db, turn, "activity");
   return { status: updated.status };
 });
 
@@ -498,11 +484,7 @@ const finishHeldTurnEffect = Effect.fn("AgentWork.finishHeldTurn")(function* (
   );
   yield* receiveInlineEffect(db, turn, input.decidedRequestIds);
   const result = yield* finishTurnEffect(db, turn, input, identity.deviceId, now, { session });
-  if (result && isPresent(turn.status)) {
-    if (session?.kind === "subscription") yield* step(() => hintTurnPresence(db, [turn]));
-    else hintPresence(db, [session]);
-  }
-  changed(db, turn, "host-attention");
+  yield* hintTurnSettled(db, turn, session, Boolean(result));
   if (!result)
     return {
       status: yield* step(() => statusOf(db, turn.id)),
@@ -528,7 +510,7 @@ const retryTurnLaterEffect = Effect.fn("AgentWork.retryTurnLater")(function* (
   const turn = yield* step(() => requireHeldTurn(db, identity, turnId, input.attempt, now));
   if (neverStarted(turn)) {
     yield* requeueTurnEffect(db, turn, new Date(now.getTime() + input.delayMs), now, "host_retry");
-    changed(db, turn);
+    hintAgentWork(db, turn, "host");
     return { result: "requeued" as const };
   }
   return { result: "kept" as const };
@@ -550,11 +532,7 @@ const recoverHeldTurnEffect = Effect.fn("AgentWork.recoverHeldTurn")(function* (
     requireHeldTurnWithSession(db, identity, turnId, input.attempt, now),
   );
   const decision = yield* recoverTurnEffect(db, turn, input, identity.deviceId, now);
-  if (isPresent(turn.status)) {
-    if (session?.kind === "subscription") yield* step(() => hintTurnPresence(db, [turn]));
-    else hintPresence(db, [session]);
-  }
-  changed(db, turn, "host-attention");
+  yield* hintTurnSettled(db, turn, session);
   return decision;
 });
 

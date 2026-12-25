@@ -5,17 +5,16 @@ import {
   type RoutineApprovalState,
   type AgentWorkCaller,
 } from "@substrate/contracts/agent-work";
-import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 
 import { userAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
+import { toIsoOrNull } from "../../../core/values";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { createMessagingService } from "../../messaging/service";
-import { requirePlace } from "../place";
+import { hintAgentWork } from "../hints";
+import { resolveAgentDestination } from "../place";
 import type { AgentOwner } from "../queue/sessions";
-import { iso } from "../views";
 import { limitedNextFire } from "./limits";
 import { agentRoutines } from "./routines.schema";
 import { nextOccurrence, validCron } from "./schedule";
@@ -49,11 +48,11 @@ export function routineView(row: RoutineRow): AgentRoutineView {
     },
     catchUp: "latest",
     enabled: row.enabled,
-    expiresAt: iso(row.expiresAt),
+    expiresAt: toIsoOrNull(row.expiresAt),
     maxRuns: row.maxRuns,
     runsStarted: row.runsStarted,
-    nextFireAt: iso(row.nextFireAt),
-    lastFiredAt: iso(row.lastFiredAt),
+    nextFireAt: toIsoOrNull(row.nextFireAt),
+    lastFiredAt: toIsoOrNull(row.lastFiredAt),
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -64,29 +63,8 @@ function checkSchedule(cron: string, timezone: string) {
   if (!validCron(cron, timezone)) throw new ValidationError("Invalid cron expression.");
 }
 
-async function destinationOf(
-  db: DatabaseExecutor,
-  owner: WorkspaceIdentity,
-  userAgentId: string,
-  place: TurnPlace | null,
-): Promise<TurnPlace> {
-  if (place) {
-    await requirePlace(db, owner, place);
-    return place;
-  }
-  const direct = await createMessagingService(db, owner).createConversation({
-    kind: "agent_dm",
-    agentIds: [userAgentId],
-  });
-  return { conversationId: direct.id, threadId: null };
-}
-
 function changed(db: DatabaseExecutor, row: AgentOwner) {
-  effectsFor(db).hint({
-    audience: realtimeKeys.user(row.ownerUserId),
-    domain: "agent-work",
-    workOrganizationId: row.organizationId,
-  });
+  hintAgentWork(db, row);
   effectsFor(db).routinesChanged();
 }
 
@@ -169,7 +147,7 @@ export async function createRoutine(
     runsStarted: 0,
   };
   const actor = await userAgentActor(db, { ...owner, userAgentId, kind: "harness" });
-  const destination = await destinationOf(db, owner, userAgentId, input.destination);
+  const destination = await resolveAgentDestination(db, owner, userAgentId, input.destination);
   const [row] = await db
     .insert(agentRoutines)
     .values({
@@ -213,7 +191,7 @@ export async function updateRoutine(
   checkLimits(
     {
       ...rest,
-      expiresAt: expiresAt === iso(routine.expiresAt) ? undefined : expiresAt,
+      expiresAt: expiresAt === toIsoOrNull(routine.expiresAt) ? undefined : expiresAt,
     },
     now,
   );
@@ -228,7 +206,7 @@ export async function updateRoutine(
   if (expiresAt !== undefined) values.expiresAt = expiresAt === null ? null : new Date(expiresAt);
   if (place !== undefined) {
     const owner = { organizationId: routine.organizationId, userId: routine.ownerUserId };
-    const target = await destinationOf(db, owner, routine.userAgentId, place);
+    const target = await resolveAgentDestination(db, owner, routine.userAgentId, place);
     values.destinationConversationId = target.conversationId;
     values.destinationThreadId = target.threadId;
   }
@@ -236,7 +214,8 @@ export async function updateRoutine(
   const timezone = values.timezone ?? routine.timezone;
   checkSchedule(cron, timezone);
   const revised =
-    (expiresAt !== undefined && iso(values.expiresAt ?? null) !== iso(routine.expiresAt)) ||
+    (expiresAt !== undefined &&
+      toIsoOrNull(values.expiresAt ?? null) !== toIsoOrNull(routine.expiresAt)) ||
     revisedFields.some((field) => values[field] !== undefined && values[field] !== routine[field]);
   const revision = revised ? routine.revision + 1 : routine.revision;
   const limits = { ...routine, ...values };

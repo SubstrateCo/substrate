@@ -1,11 +1,10 @@
 import { objectField, type FieldOperator, type ObjectDefinition } from "../../../core/objects";
-import { nativeScalarField } from "../../../core/objects/events";
+import { nativeScalarField, objectEventValue } from "../../../core/objects/events";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { authorizedObjectDefinition } from "../../objects/definitions";
 import {
   fieldWatch,
-  objectValues,
   valueCondition,
   validCondition,
   matchesObjectChange,
@@ -13,6 +12,7 @@ import {
   type ObjectValues,
   type ValueCondition,
 } from "./object-conditions";
+import { z } from "zod";
 
 export function workflowDefinition(object: ObjectDefinition) {
   const fields: FieldWatch[] = [];
@@ -122,8 +122,9 @@ export function compatibleBinding(
       if (!fields.some((field) => field.id === condition.fieldId)) return false;
       normalizeWorkflowCondition(definition, condition);
     }
-  } catch {
-    return false;
+  } catch (error) {
+    if (error instanceof ValidationError || error instanceof z.ZodError) return false;
+    throw error;
   }
   return true;
 }
@@ -144,15 +145,16 @@ export function matchesDefinedChange(
       values[field.id] =
         value === null
           ? null
-          : objectValues.parse({
-              [field.id]: objectField(definition.object, field.id, "read").codec.parse(value),
-            })[field.id]!;
+          : objectEventValue.parse(
+              objectField(definition.object, field.id, "read").codec.parse(value),
+            );
     }
     return values;
   };
   try {
     return matchesObjectChange(fields, conditions, normalize(before), normalize(after));
-  } catch {
-    return false;
+  } catch (error) {
+    if (error instanceof ValidationError || error instanceof z.ZodError) return false;
+    throw error;
   }
 }

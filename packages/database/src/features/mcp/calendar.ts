@@ -47,11 +47,14 @@ export function mcpCalendarTools(ctx: RepositoryContext) {
       string,
       { name: string | null; email: string; who: ReturnType<typeof who> }[]
     >();
-    for (const row of rows)
-      people.set(row.eventEntityId, [
-        ...(people.get(row.eventEntityId) ?? []),
-        { name: row.name, email: row.email, who: who(row.normalizedEmail) },
-      ]);
+    for (const row of rows) {
+      let list = people.get(row.eventEntityId);
+      if (!list) {
+        list = [];
+        people.set(row.eventEntityId, list);
+      }
+      list.push({ name: row.name, email: row.email, who: who(row.normalizedEmail) });
+    }
     return people;
   }
 

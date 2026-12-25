@@ -430,7 +430,7 @@ export function taskRepository(context: RepositoryContext) {
       const { task, archived, archivedAt } = await readTask(context, entityId, "view");
       return { task, archived, archivedAt };
     },
-    async exportPage(projectEntityId: string, afterEntityId?: string) {
+    exportPage(projectEntityId: string, afterEntityId?: string) {
       return queryTasks(context, {
         projectEntityId,
         archived: "all",
@@ -439,7 +439,7 @@ export function taskRepository(context: RepositoryContext) {
         ascending: true,
       });
     },
-    async create(input: CreateTaskInput) {
+    create(input: CreateTaskInput) {
       return context.transaction(async (ctx) => {
         const project = await ctx.requireAccess(input.projectEntityId, "edit");
         return createTaskInProject(ctx, project, input);
@@ -450,7 +450,7 @@ export function taskRepository(context: RepositoryContext) {
         (row) => row.task,
       );
     },
-    async update(
+    update(
       entityId: string,
       input: Partial<TaskFields>,
       expectedProjectEntityId?: string,
@@ -465,7 +465,7 @@ export function taskRepository(context: RepositoryContext) {
     ensureDiscussion: (entityId: string, expectedProjectEntityId?: string) =>
       ensureTaskDiscussion(context, entityId, expectedProjectEntityId),
     /** Links the task to another one. `relation` is how this task relates to the other. */
-    async addLink(
+    addLink(
       entityId: string,
       relation: TaskLinkRelation,
       otherEntityId: string,
@@ -482,7 +482,7 @@ export function taskRepository(context: RepositoryContext) {
         return addTaskLink(ctx, task, other.task, relation);
       });
     },
-    async removeLink(entityId: string, linkId: string, expectedProjectEntityId?: string) {
+    removeLink(entityId: string, linkId: string, expectedProjectEntityId?: string) {
       return context.transaction(async (ctx) => {
         const task = await taskRepository(ctx).get(entityId, "edit");
         if (expectedProjectEntityId && task.projectEntityId !== expectedProjectEntityId)

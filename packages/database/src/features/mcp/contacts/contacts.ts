@@ -17,6 +17,7 @@ import { contactRecordsRepository } from "../../contacts/records";
 import { contactApplicationRepository } from "../../contacts/repository";
 import { contextContactInteractionRepository } from "../../context/interactions/contact-interactions";
 import { presentInteractions } from "../../context/interactions/present";
+import { supplied } from "../formatting";
 import { afterEntityCursor, jsonCursor, pageAfterEntity } from "../pagination";
 import { runRecordBatch } from "../record-batch";
 import { withRecordExtensions } from "../record-extensions";
@@ -35,10 +36,7 @@ export function form<T>(
   schema: z.ZodType<T>,
   value: { [field: string]: JsonValue | undefined },
 ): T {
-  const given = Object.fromEntries(
-    Object.entries(value).filter(([, field]) => field !== undefined),
-  );
-  const parsed = schema.safeParse(given);
+  const parsed = schema.safeParse(supplied(value));
   if (parsed.success) return parsed.data;
   throw new ValidationError(
     parsed.error.issues

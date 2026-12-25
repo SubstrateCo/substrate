@@ -5,10 +5,8 @@ import {
   turnMachine,
   type AgentSessionResetReason,
 } from "@substrate/contracts/agent-work";
-import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { userAgents } from "../../../core/actors/user-agents.schema";
-import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import {
@@ -19,6 +17,7 @@ import {
 } from "../../../errors";
 import { collaborationHeld } from "../admission/collaboration";
 import { homeDeviceOf, oneTaskAtATime } from "../device/home";
+import { hintAgentWork } from "../hints";
 import { backgroundSlot } from "../host/claims/claim";
 import { availableAgentSlotsEffect } from "../host/claims/execution-slots";
 import { liveStatuses, type TurnRow } from "../host/held-turn";
@@ -42,14 +41,6 @@ import { and, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { Effect } from "effect";
 
 const busy = "The agent is busy. Try again when it finishes.";
-
-function changed(db: DatabaseExecutor, identity: SessionIdentity) {
-  effectsFor(db).hint({
-    audience: realtimeKeys.user(identity.userId),
-    domain: "agent-work",
-    workOrganizationId: identity.organizationId,
-  });
-}
 
 const ownedTurn = Effect.fn("ownedTurn")(function* (
   db: DatabaseExecutor,
@@ -109,7 +100,7 @@ const stopTurnEffect = Effect.fn("stopTurn")(function* (
   if (!liveTurnStatuses.includes(turn.status))
     return yield* failWork(new ConflictError("This turn has ended."));
   yield* stopTurnsWorkflow(db, eq(agentTurns.id, turn.id), "stop");
-  changed(db, identity);
+  hintAgentWork(db, identity);
 });
 
 export const rerun = Effect.fn("rerun")(function* (
@@ -267,7 +258,7 @@ const retryTurnEffect = Effect.fn("retryTurn")(function* (
     yield* step(() => resendItems(db, eq(agentWorkItems.turnId, turn.id), now));
     yield* settleUncertainTurnEffect(db, turn.id, now);
   } else yield* rerun(db, turn, now);
-  changed(db, identity);
+  hintAgentWork(db, identity);
 });
 
 export function dismissTurn(...args: Parameters<typeof dismissTurnEffect>) {
@@ -308,7 +299,7 @@ const dismissTurnEffect = Effect.fn("dismissTurn")(function* (
     "dismiss",
     { reason: "dismissed" },
   );
-  changed(db, identity);
+  hintAgentWork(db, identity);
 });
 
 function resetSessions(
@@ -341,7 +332,7 @@ const startFreshEffect = Effect.fn("startFresh")(function* (
   const turn = yield* attentionTurn(db, identity, turnId);
   const [session] = yield* step(() => resetSessions(db, [turn.sessionId], "start_fresh", now));
   yield* rerun(db, turn, now, { resetGeneration: session!.resetGeneration });
-  changed(db, identity);
+  hintAgentWork(db, identity);
 });
 
 export function sendNow(...args: Parameters<typeof sendNowEffect>) {
@@ -374,7 +365,7 @@ const sendNowEffect = Effect.fn("sendNow")(function* (
     and(eq(agentTurns.sessionId, session!.id), inArray(agentTurns.status, liveStatuses)),
     "owner",
   );
-  changed(db, identity);
+  hintAgentWork(db, identity);
   return stopped?.id ?? null;
 });
 
@@ -410,7 +401,7 @@ export async function continueItem(
     )
     .returning({ id: agentWorkItems.id });
   if (!released) throw new ConflictError("This reply changed. Refresh and try again.");
-  changed(db, identity);
+  hintAgentWork(db, identity);
   hintPresence(db, [session]);
 }
 
@@ -428,7 +419,7 @@ const resendItemEffect = Effect.fn("resendItem")(function* (
   const [resent] = yield* step(() => resendItems(db, eq(agentWorkItems.id, item.id), now));
   if (!resent) return yield* failWork(new ConflictError("This item is not uncertain."));
   if (item.turnId) yield* settleUncertainTurnEffect(db, item.turnId, now);
-  changed(db, identity);
+  hintAgentWork(db, identity);
 });
 
 export function discardItem(...args: Parameters<typeof discardItemEffect>) {
@@ -458,7 +449,7 @@ const discardItemEffect = Effect.fn("discardItem")(function* (
     );
     if (session) hintPresence(db, [session]);
   }
-  changed(db, identity);
+  hintAgentWork(db, identity);
 });
 
 /** The owner cancels a wake their agent set for itself, before it runs. */
@@ -474,7 +465,7 @@ const cancelWakeItemEffect = Effect.fn("cancelWakeItem")(function* (
   const item = yield* ownedItemEffect(db, identity, itemId);
   const cancelled = yield* step(() => cancelWake(db, eq(agentWorkItems.id, item.id)));
   if (!cancelled) return yield* failWork(new ConflictError("This wake no longer waits."));
-  changed(db, identity);
+  hintAgentWork(db, identity);
 });
 
 export function newTopic(...args: Parameters<typeof newTopicEffect>) {
@@ -511,6 +502,6 @@ const newTopicEffect = Effect.fn("newTopic")(function* (
       now,
     ),
   );
-  changed(db, identity);
+  hintAgentWork(db, identity);
   return reset.map((session) => session.id);
 });

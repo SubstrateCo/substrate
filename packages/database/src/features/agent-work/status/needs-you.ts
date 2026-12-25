@@ -10,6 +10,7 @@ import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
+import { toIsoOrNull } from "../../../core/values";
 import { collaborationCheckpointCondition } from "../owner/collaboration";
 import { executionWarnings, heldReplies } from "../owner/execution-limits";
 import { agentSessions } from "../queue/sessions.schema";
@@ -20,7 +21,6 @@ import { routinesAwaitingApproval } from "../routines/awaiting-approval";
 import { routineView } from "../routines/routines";
 import { agentRoutines } from "../routines/routines.schema";
 import { agentTurns } from "../turns/turns.schema";
-import { iso } from "../views";
 import { visibleAmong, workPlace } from "./status";
 import { and, desc, eq, sql } from "drizzle-orm";
 
@@ -273,7 +273,7 @@ export async function queryNeedsYou(
           : null,
       place: workPlace(session, turn.kind, visible),
       createdAt: turn.createdAt.toISOString(),
-      finishedAt: iso(turn.finishedAt),
+      finishedAt: toIsoOrNull(turn.finishedAt),
     })),
     items: items.map(({ item, session, agent }): AgentUncertainItemView => ({
       id: item.id,

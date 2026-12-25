@@ -18,7 +18,7 @@ import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurnSourceMessages, agentTurns } from "../turns/turns.schema";
-import { queuedConversationPresence } from "./queued-presence";
+import { queuedConversationPresence, subscriptionSourceMessageOn } from "./queued-presence";
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 
 const presenceStatuses = ["running", "waiting"] as const satisfies TurnStatus[];
@@ -88,14 +88,7 @@ export async function conversationPresence(
       message: sql`json_build_object('messageId', ${messagingMessages.id}, 'threadId', ${messagingMessages.threadId})`,
     })
     .from(agentWorkItems)
-    .innerJoin(
-      messagingMessages,
-      and(
-        eq(messagingMessages.conversationId, conversationId),
-        sql`${messagingMessages.id} = ANY(ARRAY(SELECT jsonb_array_elements_text(coalesce(${agentWorkItems.sourceRef}->'messageIds', '[]'::jsonb))::uuid))`,
-        isNull(messagingMessages.deletedAt),
-      ),
-    )
+    .innerJoin(messagingMessages, subscriptionSourceMessageOn(conversationId))
     .where(
       and(
         eq(agentWorkItems.turnId, agentTurns.id),

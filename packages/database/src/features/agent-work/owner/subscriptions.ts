@@ -14,6 +14,7 @@ import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
+import { toIsoOrNull } from "../../../core/values";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { visibleConversations } from "../../messaging/access";
 import { conversationDisplayName } from "../../messaging/display-name";
@@ -33,7 +34,7 @@ import {
   type SubscriptionRow,
 } from "../subscriptions/subscriptions";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
-import { iso } from "../views";
+import { place } from "../views";
 import {
   clearTaskVariant,
   rebindTaskVariant,
@@ -137,15 +138,13 @@ export async function subscriptionViews(
       status: row.status,
       pauseReason: row.pauseReason,
       createdBy: row.createdBy,
-      expiresAt: iso(row.expiresAt),
+      expiresAt: toIsoOrNull(row.expiresAt),
       instructions: row.instructions,
       standing: row.standing,
-      destination: row.destinationConversationId
-        ? { conversationId: row.destinationConversationId, threadId: row.destinationThreadId }
-        : null,
+      destination: place(row.destinationConversationId, row.destinationThreadId),
       figures: figures.get(row.id)!,
-      lastEventAt: iso(row.lastEventAt),
-      lastFiredAt: iso(row.lastFiredAt),
+      lastEventAt: toIsoOrNull(row.lastEventAt),
+      lastFiredAt: toIsoOrNull(row.lastFiredAt),
       nextRun: nextRuns.get(row.id) ?? null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),

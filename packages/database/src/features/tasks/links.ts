@@ -172,7 +172,6 @@ function linksAround(ctx: RepositoryContext, projectEntityId: string, named?: SQ
     ? sql`(src.project_entity_id = ${projectEntityId} AND src.entity_id IN (${named}))`
     : sql`src.project_entity_id = ${projectEntityId}`;
   // With stale statistics, joining headers first can repeat each link probe millions of times.
-  // Collect the two ends once per selected task before resolving the linked records.
   return sql<TaskLinkRow[]>`coalesce((WITH candidates AS MATERIALIZED (
     SELECT link.id, link.organization_id, link.source_entity_id, link.target_entity_id,
       link.relation_type, link.created_at, project_task.entity_id AS matched_id

@@ -1,7 +1,12 @@
+import type { TurnPlace } from "@substrate/contracts/agent-tools";
+import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
+
 import type { DatabaseExecutor } from "../../core/executor";
+import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { requireThreadRoot, visibleConversations } from "../messaging/access";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
+import { createMessagingService } from "../messaging/service";
 import { and, eq } from "drizzle-orm";
 
 export interface Place {
@@ -51,4 +56,20 @@ export async function requirePlace(
   }
   return place;
 }
-import type { SessionIdentity } from "../../core/session/identity";
+
+export async function resolveAgentDestination(
+  db: DatabaseExecutor,
+  owner: WorkspaceIdentity,
+  userAgentId: string,
+  place: TurnPlace | null | undefined,
+): Promise<TurnPlace> {
+  if (place) {
+    await requirePlace(db, owner, place);
+    return place;
+  }
+  const direct = await createMessagingService(db, owner).createConversation({
+    kind: "agent_dm",
+    agentIds: [userAgentId],
+  });
+  return { conversationId: direct.id, threadId: null };
+}

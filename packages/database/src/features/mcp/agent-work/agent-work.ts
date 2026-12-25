@@ -8,6 +8,7 @@ import { entities } from "../../../core/entities/schema";
 import { disabledEntityTypesQuery } from "../../../core/permissions/app-visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
+import { toIsoOrNull } from "../../../core/values";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { subscriptionViews } from "../../agent-work/owner/subscriptions";
 import type { ItemRow } from "../../agent-work/queue/items";
@@ -39,8 +40,6 @@ import { hasOwnerRequest } from "./owner-request";
 import { listMyWork } from "./work-log";
 import { and, desc, eq, sql } from "drizzle-orm";
 
-const iso = (value: Date | null) => value?.toISOString() ?? null;
-
 const wakeResult = (item: ItemRow) => ({
   wakeId: item.id,
   at: item.availableAt.toISOString(),
@@ -56,7 +55,7 @@ function routineResult(row: RoutineRow): McpOutput<"create_routine"> {
     timezone: row.timezone,
     enabled: row.enabled,
     pauseReason: row.pauseReason,
-    expiresAt: iso(row.expiresAt),
+    expiresAt: toIsoOrNull(row.expiresAt),
     maxRuns: row.maxRuns,
     runsStarted: row.runsStarted,
     destination: {
@@ -68,8 +67,8 @@ function routineResult(row: RoutineRow): McpOutput<"create_routine"> {
       status: routineApproved(row) ? "approved" : "pending",
       revision: row.revision,
     },
-    nextFireAt: iso(row.nextFireAt),
-    lastFiredAt: iso(row.lastFiredAt),
+    nextFireAt: toIsoOrNull(row.nextFireAt),
+    lastFiredAt: toIsoOrNull(row.lastFiredAt),
   };
 }
 

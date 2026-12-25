@@ -126,7 +126,7 @@ export function sidebarOperations(
     },
 
     /** Deletes a section. Its conversations go back to the built-in sections. */
-    async deleteSidebarSection(sectionId: string) {
+    deleteSidebarSection(sectionId: string) {
       return write(async (tx) => {
         const person = await owner(tx);
         await deleteSection(tx, person, sectionId);
@@ -151,7 +151,7 @@ export function sidebarOperations(
      * Hides a direct conversation from the person's sidebar until someone posts again, or shows
      * it again. Hiding reads its unread messages, so no badge counts what the sidebar hides.
      */
-    async hideConversation(conversationId: string, hidden: boolean) {
+    hideConversation(conversationId: string, hidden: boolean) {
       return write(async (tx) => {
         const person = await owner(tx);
         await hideConversation(tx, person, conversationId, hidden);
@@ -162,7 +162,7 @@ export function sidebarOperations(
     },
 
     /** Files a conversation into one of the person's sections, or back to a built-in one. */
-    async moveToSidebarSection(conversationId: string, sectionId: string | null) {
+    moveToSidebarSection(conversationId: string, sectionId: string | null) {
       return write(async (tx) => {
         const person = await owner(tx);
         if (sectionId) await requireSection(tx, person, sectionId);
@@ -176,7 +176,7 @@ export function sidebarOperations(
      * Places a conversation in one of the person's sections, or in the built-in ones, right after
      * another conversation there, or first.
      */
-    async placeInSidebar(
+    placeInSidebar(
       conversationId: string,
       sectionId: string | null,
       afterConversationId: string | null,

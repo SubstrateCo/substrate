@@ -463,31 +463,19 @@ async function snapshotOf(
       .where(eq(meetingEndpoints.callId, call.id))
       .orderBy(meetingEndpoints.id));
   const ids = endpoints.map((endpoint) => endpoint.id);
-  const loadTracks = () => {
-    if (preloaded?.tracks) return Promise.resolve(preloaded.tracks);
-    if (!ids.length) return Promise.resolve([]);
-    return db
-      .select()
-      .from(meetingTracks)
-      .where(and(inArray(meetingTracks.endpointId, ids), ne(meetingTracks.state, "closed")));
-  };
-  const loadDemands = () => {
-    if (preloaded?.demands) return Promise.resolve(preloaded.demands);
-    if (!ids.length) return Promise.resolve([]);
-    return db
-      .select()
-      .from(meetingDemands)
-      .where(inArray(meetingDemands.receiverEndpointId, ids));
-  };
-  const loadMembers = () => {
-    if (preloaded?.members) return Promise.resolve(preloaded.members);
-    if (suppliedMembers) return Promise.resolve(suppliedMembers);
-    return meetingMembers(db, conversationId);
-  };
   const [tracks, demands, members] = await Promise.all([
-    loadTracks(),
-    loadDemands(),
-    loadMembers(),
+    preloaded?.tracks ??
+      (ids.length
+        ? db
+            .select()
+            .from(meetingTracks)
+            .where(and(inArray(meetingTracks.endpointId, ids), ne(meetingTracks.state, "closed")))
+        : []),
+    preloaded?.demands ??
+      (ids.length
+        ? db.select().from(meetingDemands).where(inArray(meetingDemands.receiverEndpointId, ids))
+        : []),
+    preloaded?.members ?? suppliedMembers ?? meetingMembers(db, conversationId),
   ]);
   const memberIds = new Set(members.map((m) => m.actorId));
   const live = endpoints.filter((e) => !e.endedAt && memberIds.has(e.actorEntityId));
@@ -631,7 +619,7 @@ function meetingRepository(
       );
     return call ? undefined : threadId;
   }
-  async function withCall<T>(
+  function withCall<T>(
     input: { conversationId: string; callId?: string },
     work: (
       tx: DatabaseExecutor,
@@ -706,7 +694,7 @@ function meetingRepository(
       });
       return snapshotOf(db, conversationId, undefined, scope, members);
     },
-    async join(
+    join(
       conversationId: string,
       turnUsername?: string,
       threadId?: string,
@@ -844,13 +832,13 @@ function meetingRepository(
         };
       });
     },
-    async ice(input: ParticipantInput) {
+    ice(input: ParticipantInput) {
       return withCall(input, async (_tx, _call, actorId, state) => {
         const endpoint = endpointIn(state.endpoints, actorId, input.participantId);
         return { turnUsername: endpoint.turnUsername };
       });
     },
-    async storeIce(input: ParticipantInput, previous: string | null, turnUsername?: string) {
+    storeIce(input: ParticipantInput, previous: string | null, turnUsername?: string) {
       return withCall(input, async (tx, _call, actorId, state) => {
         const endpoint = endpointIn(state.endpoints, actorId, input.participantId);
         const [updated] = await tx
@@ -869,7 +857,7 @@ function meetingRepository(
         if (!updated) throw new ConflictError("The meeting connection changed. Try again.");
       });
     },
-    async heartbeat(input: z.output<typeof meetingHeartbeatInput>) {
+    heartbeat(input: z.output<typeof meetingHeartbeatInput>) {
       return withCall(
         input,
         async (tx, call, actorId, state) => {
@@ -967,7 +955,7 @@ function meetingRepository(
         { reconcileRings: false },
       );
     },
-    async extend(input: z.output<typeof meetingExtendInput>) {
+    extend(input: z.output<typeof meetingExtendInput>) {
       return withCall(
         input,
         async (tx, call, actorId, state) => {
@@ -992,7 +980,7 @@ function meetingRepository(
         { reconcileRings: false },
       );
     },
-    async leave(input: ParticipantInput) {
+    leave(input: ParticipantInput) {
       return withCall(
         input,
         async (tx, call, actorId, state) => {
@@ -1008,7 +996,7 @@ function meetingRepository(
         { reconcileRings: false },
       );
     },
-    async end(input: { conversationId: string; callId: string }) {
+    end(input: { conversationId: string; callId: string }) {
       return withCall(
         input,
         async (tx, call, actorId, state) => {
@@ -1026,7 +1014,7 @@ function meetingRepository(
         { reconcileRings: false },
       );
     },
-    async remove(input: ParticipantInput) {
+    remove(input: ParticipantInput) {
       return withCall(
         input,
         async (tx, call, actorId, state) => {
@@ -1040,7 +1028,7 @@ function meetingRepository(
         { reconcileRings: false },
       );
     },
-    async close(
+    close(
       input: ParticipantInput & {
         trackIds: string[];
         connectionId: string;
@@ -1074,7 +1062,7 @@ function meetingRepository(
         { closedTracks: true },
       );
     },
-    async reserve(
+    reserve(
       input: MediaInput,
       operation:
         | "publish"
@@ -1280,9 +1268,7 @@ function meetingRepository(
         { closedTracks: operation === "close" },
       );
     },
-    async resolveSession(
-      input: ParticipantInput & { sessionId: string; direction: MeetingDirection },
-    ) {
+    resolveSession(input: ParticipantInput & { sessionId: string; direction: MeetingDirection }) {
       return withCall(input, async (tx, _call, actorId, state) => {
         const endpoint = await mediaEndpointFor(tx, state.endpoints, actorId, input.participantId);
         const connection = state.connections.find(
@@ -1296,7 +1282,7 @@ function meetingRepository(
         return connection;
       });
     },
-    async resolvePublications(
+    resolvePublications(
       input: ParticipantInput,
       requested: { sessionId?: string; trackName: string }[],
     ) {
@@ -1321,7 +1307,7 @@ function meetingRepository(
         });
       });
     },
-    async resolveMids(
+    resolveMids(
       input: ParticipantInput & { connectionId: string; direction: MeetingDirection },
       mids: string[],
     ) {
@@ -1401,7 +1387,7 @@ function meetingRepository(
       if (!connection || connection.retiredAt)
         throw new ConflictError("The media connection changed.");
     },
-    async finish(
+    finish(
       input: MediaInput,
       operationId: string,
       mids: { id: string; mid: string }[],
@@ -1519,7 +1505,7 @@ function meetingRepository(
         { reconcileRings: !mids.length },
       );
     },
-    async discard(
+    discard(
       input: ParticipantInput & { connectionId: string; direction: MeetingDirection },
       preserveDemand = false,
     ) {
@@ -1560,7 +1546,7 @@ function meetingRepository(
         if (connection) await retireConnection(tx, connection);
       });
     },
-    async closure(
+    closure(
       input: ParticipantInput & {
         direction: MeetingDirection;
         connectionId: string;

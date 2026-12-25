@@ -174,9 +174,7 @@ export async function reconcileMeetingRings(
         excluded ? notInArray(meetingRings.callId, excluded) : undefined,
       ),
     );
-  const byCall = context?.members
-    ? undefined
-    : new Map<string, PreloadedRingContext | undefined>();
+  const byCall = context?.members ? undefined : new Map<string, PreloadedRingContext | undefined>();
   if (context && !context.members && rings.length) {
     const active = rings.some((ring) => ring.expiresAt.getTime() > Date.now());
     const members =
@@ -326,7 +324,7 @@ function meetingRingRepository(
     return ring;
   }
   return {
-    async create(input: z.output<typeof meetingRingCreateInput>) {
+    create(input: z.output<typeof meetingRingCreateInput>) {
       return run(async (tx) => {
         const actorId = await actor(tx);
         const [candidate] = await tx
@@ -422,7 +420,7 @@ function meetingRingRepository(
         return visible(tx, ring, actorId);
       });
     },
-    async inbox() {
+    inbox() {
       return run(async (tx) => {
         const actorId = await actor(tx);
         const rings = await tx
@@ -460,7 +458,7 @@ function meetingRingRepository(
         return { rings: await visibleRings(tx, result, actorId, visibleByCall) };
       });
     },
-    async list(input: z.output<typeof meetingCallInput>) {
+    list(input: z.output<typeof meetingCallInput>) {
       return run(async (tx) => {
         const actorId = await actor(tx);
         const [call] = await tx
@@ -494,7 +492,7 @@ function meetingRingRepository(
         return { rings: await visibleRings(tx, result, actorId) };
       });
     },
-    async respond(input: z.output<typeof meetingRingRespondInput>) {
+    respond(input: z.output<typeof meetingRingRespondInput>) {
       return run(async (tx) => {
         const actorId = await actor(tx);
         const ring = await owned(tx, input.ringId, actorId, "target");
@@ -535,7 +533,7 @@ function meetingRingRepository(
         return { ...presented, state: updated.state };
       });
     },
-    async cancel(input: { ringId: string }) {
+    cancel(input: { ringId: string }) {
       return run(async (tx) => {
         const actorId = await actor(tx);
         const ring = await owned(tx, input.ringId, actorId, "caller");

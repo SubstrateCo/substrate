@@ -7,6 +7,7 @@ import {
 import { commit } from "../../../core/effects";
 import type { Database, DatabaseExecutor } from "../../../core/executor";
 import { AccessDeniedError } from "../../../errors";
+import { hintAgentWork } from "../hints";
 import { setItemStatusEffect } from "../queue/items";
 import type { AgentRef } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
@@ -14,7 +15,7 @@ import { agentWorkItems } from "../queue/work-items.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { runWorkflow, step, failWork } from "../workflow";
 import { conversationPairKey, visibleConversationPairs } from "./access";
-import { changed, insertSubscription } from "./creation";
+import { insertSubscription } from "./creation";
 import type { SubscriptionRow } from "./subscriptions";
 import { agentSubscriptions } from "./subscriptions.schema";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, notExists, or, sql } from "drizzle-orm";
@@ -137,7 +138,7 @@ export const ensureThreadFollowEffect = Effect.fn("ensureThreadFollowEffect")(fu
       if (!deleted) continue;
       // Claims lock queue items before updating a subscription's burst. Do not take those
       // locks after this delete: a concurrent claim could deadlock.
-      changed(db, deleted);
+      hintAgentWork(db, deleted);
     }
     const occupied = new Set(
       automatic.filter((row) => row.id !== replace?.id).map((row) => row.automaticSlot),
@@ -247,6 +248,6 @@ const deleteExpired = Effect.fn("deleteExpired")(function* (
       .where(and(inArray(agentSubscriptions.id, expired), lte(agentSubscriptions.expiresAt, now)))
       .returning(),
   );
-  for (const row of deleted) changed(tx, row);
+  for (const row of deleted) hintAgentWork(tx, row);
   return deleted;
 });

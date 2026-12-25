@@ -7,13 +7,12 @@ import {
   type AgentRequestPayload,
   type OpenRequestKind,
 } from "@substrate/contracts/agent-work";
-import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { type DeviceIdentity, type ResolvedDeviceIdentity } from "../../../core/session/device";
 import { AccessDeniedError, ConflictError } from "../../../errors";
 import { homedAgentIds } from "../device/device";
+import { hintAgentWork } from "../hints";
 import { requireDeviceTurn } from "../host/held-turn";
 import { inStates } from "../machine-sql";
 import { requirePlace } from "../place";
@@ -84,11 +83,7 @@ const openRequestForDeviceEffect = Effect.fn("openRequestForDeviceEffect")(funct
       .returning({ id: agentRequests.id, status: agentRequests.status }),
   );
   if (created) {
-    effectsFor(tx).hint({
-      audience: realtimeKeys.user(identity.userId),
-      domain: "agent-work",
-      workOrganizationId: identity.organizationId,
-    });
+    hintAgentWork(tx, identity);
     return created;
   }
   const [existing] = yield* step(() =>
@@ -153,11 +148,7 @@ const closeRequestForDeviceEffect = Effect.fn("closeRequestForDeviceEffect")(fun
         .returning({ id: agentRequests.id }),
     );
     if (changed.length) {
-      effectsFor(tx).hint({
-        audience: realtimeKeys.user(identity.userId),
-        domain: "agent-work",
-        workOrganizationId: identity.organizationId,
-      });
+      hintAgentWork(tx, identity);
       return { changed: true };
     }
   }

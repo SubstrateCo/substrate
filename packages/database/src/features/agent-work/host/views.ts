@@ -2,6 +2,7 @@ import type { AgentWakeRequestDetail } from "@substrate/contracts/agent-work";
 import type { HostItem, HostTurn } from "@substrate/contracts/agent-work/control";
 
 import type { DatabaseExecutor } from "../../../core/executor";
+import { toIsoOrNull } from "../../../core/values";
 import type { ItemRow } from "../queue/items";
 import type { SessionRow } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
@@ -9,12 +10,9 @@ import { agentWorkItems } from "../queue/work-items.schema";
 import { agentRequests } from "../requests/requests.schema";
 import { subscriptionEventBodies } from "../subscriptions/events/delivery";
 import { agentTurns } from "../turns/turns.schema";
-import { iso } from "../views";
+import { place } from "../views";
 import type { TurnRow } from "./held-turn";
 import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
-
-const place = (conversationId: string | null, threadId: string | null) =>
-  conversationId ? { conversationId, threadId } : null;
 
 function requestDetail(request: typeof agentRequests.$inferSelect): AgentWakeRequestDetail {
   return {
@@ -127,9 +125,9 @@ function hostTurnSummary(turn: TurnRow): HostTurn["turn"] {
     recoveries: turn.recoveries,
     autoContinue: turn.autoContinue,
     resumesTurnId: turn.resumesTurnId,
-    leaseExpiresAt: iso(turn.leaseExpiresAt),
+    leaseExpiresAt: toIsoOrNull(turn.leaseExpiresAt),
     createdAt: turn.createdAt.toISOString(),
-    startedAt: iso(turn.startedAt),
+    startedAt: toIsoOrNull(turn.startedAt),
   };
 }
 
@@ -163,9 +161,20 @@ export async function hostTurnsWhere(
     )
     .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id));
   const views = await hostItems(db, items);
+  const itemsByTurn = new Map<string, HostItem[]>();
+  for (const [index, view] of views.entries()) {
+    const turnId = items[index]?.turnId;
+    if (!turnId) continue;
+    let list = itemsByTurn.get(turnId);
+    if (!list) {
+      list = [];
+      itemsByTurn.set(turnId, list);
+    }
+    list.push(view);
+  }
   return rows.map(({ turn, session }) => ({
     turn: hostTurnSummary(turn),
     session: hostSession(session),
-    items: views.filter((_, index) => items[index]!.turnId === turn.id),
+    items: itemsByTurn.get(turn.id) ?? [],
   }));
 }

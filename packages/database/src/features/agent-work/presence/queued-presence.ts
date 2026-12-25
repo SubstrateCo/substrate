@@ -42,6 +42,14 @@ export async function hintQueuedSources(db: DatabaseExecutor, refs: readonly Inb
   for (const row of rows) if (row.conversationId) hintQueuedConversation(db, row.conversationId);
 }
 
+export function subscriptionSourceMessageOn(conversationId: string) {
+  return and(
+    eq(messagingMessages.conversationId, conversationId),
+    sql`${messagingMessages.id} = ANY(ARRAY(SELECT jsonb_array_elements_text(coalesce(${agentWorkItems.sourceRef}->'messageIds', '[]'::jsonb))::uuid))`,
+    isNull(messagingMessages.deletedAt),
+  );
+}
+
 /** Public presence of admitted conversation batches, including the reader's own agent. */
 export async function queuedConversationPresence(
   db: DatabaseExecutor,
@@ -88,14 +96,7 @@ export async function queuedConversationPresence(
       ),
     )
     .innerJoin(userAgents, eq(userAgents.id, agentWorkItems.userAgentId))
-    .innerJoin(
-      messagingMessages,
-      and(
-        eq(messagingMessages.conversationId, conversationId),
-        sql`${messagingMessages.id} = ANY(ARRAY(SELECT jsonb_array_elements_text(coalesce(${agentWorkItems.sourceRef}->'messageIds', '[]'::jsonb))::uuid))`,
-        isNull(messagingMessages.deletedAt),
-      ),
-    )
+    .innerJoin(messagingMessages, subscriptionSourceMessageOn(conversationId))
     .innerJoin(
       messagingConversations,
       eq(messagingConversations.id, messagingMessages.conversationId),

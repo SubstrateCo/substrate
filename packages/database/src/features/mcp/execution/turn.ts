@@ -32,6 +32,7 @@ import { agentSessions } from "../../agent-work/queue/sessions.schema";
 import { agentWorkItems } from "../../agent-work/queue/work-items.schema";
 import { agentSubscriptions } from "../../agent-work/subscriptions/subscriptions.schema";
 import { agentTurns } from "../../agent-work/turns/turns.schema";
+import { place } from "../../agent-work/views";
 import { runWorkflow, step, failWork } from "../../agent-work/workflow";
 import { messagingConversations, messagingParticipants } from "../../messaging/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -57,9 +58,6 @@ export interface ServerTurn {
   destination: TurnPlace | null;
   handoff: boolean;
 }
-
-const place = (conversationId: string | null, threadId: string | null) =>
-  conversationId ? { conversationId, threadId } : null;
 
 const turnEnded = "This turn has ended. Its calls no longer run.";
 

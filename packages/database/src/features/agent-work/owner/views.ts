@@ -18,6 +18,7 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import { activeScopeActorCondition } from "../../../core/permissions/visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
+import { toIsoOrNull } from "../../../core/values";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { visibleConversations } from "../../messaging/access";
 import { messagingMessages, messagingConversations } from "../../messaging/schema";
@@ -35,7 +36,7 @@ import { agentRequests } from "../requests/requests.schema";
 import { visibleAmong } from "../status/status";
 import { turnRequestAnchors, turnSourceMessages } from "../turns/turn-sources";
 import { agentTurns } from "../turns/turns.schema";
-import { iso } from "../views";
+import { place } from "../views";
 import { activitySubjects, queueBlocker, sourceFacts } from "./activity-context";
 import { executionWarnings, heldReplies } from "./execution-limits";
 import {
@@ -55,9 +56,6 @@ import {
 
 export const activityPageSize = 30;
 const conversationTurnLimit = 50;
-
-const place = (conversationId: string | null, threadId: string | null) =>
-  conversationId ? { conversationId, threadId } : null;
 
 export const ownedBy = (
   table: typeof agentSessions | typeof agentTurns | typeof agentWorkItems,
@@ -294,8 +292,8 @@ async function turnViews(
       usage: shown ? turn.usage : null,
       placeVisible: shown,
       createdAt: turn.createdAt.toISOString(),
-      startedAt: iso(turn.startedAt),
-      finishedAt: iso(turn.finishedAt),
+      startedAt: toIsoOrNull(turn.startedAt),
+      finishedAt: toIsoOrNull(turn.finishedAt),
     };
   });
 }

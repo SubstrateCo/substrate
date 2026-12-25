@@ -39,13 +39,14 @@ import { recordMetadata } from "./metadata";
 
 /** The other end of a link: exactly one of a record and a message. */
 function linkEnd(input: { otherRecordId?: string; messageId?: string; relation: string }) {
-  if (!input.otherRecordId === !input.messageId)
-    throw new ValidationError("Set otherRecordId or messageId, not both.");
-  if (input.messageId && input.relation !== "related_to")
-    throw new ValidationError("A message link has relation related_to.");
-  return input.messageId
-    ? { kind: "message" as const, messageId: input.messageId }
-    : { kind: "record" as const, id: input.otherRecordId! };
+  const { otherRecordId, messageId, relation } = input;
+  if (otherRecordId && !messageId) return { kind: "record" as const, id: otherRecordId };
+  if (messageId && !otherRecordId) {
+    if (relation !== "related_to")
+      throw new ValidationError("A message link has relation related_to.");
+    return { kind: "message" as const, messageId };
+  }
+  throw new ValidationError("Set otherRecordId or messageId, not both.");
 }
 
 export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity) {

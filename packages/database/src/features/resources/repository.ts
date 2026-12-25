@@ -19,7 +19,7 @@ export function resourceRepository(context: RepositoryContext) {
   return {
     async list(): Promise<ManagedResource[]> {
       await context.requireOrganizationAdmin({ human: true });
-      const rows = await context.db
+      return context.db
         .select({
           entityId: entities.entityId,
           // SAFETY: the filter below keeps only managed resource types.
@@ -37,7 +37,6 @@ export function resourceRepository(context: RepositoryContext) {
           ),
         )
         .orderBy(asc(entities.entityType), asc(entities.title), asc(entities.entityId));
-      return rows;
     },
     async manage(raw: z.input<typeof manageResource>) {
       const input = manageResource.parse(raw);

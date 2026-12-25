@@ -6,18 +6,20 @@ import {
   closeRequestForDevice,
   requestAnswersForDevice,
   requestStatusForDevice,
-  type OpenRequestInput,
 } from "../requests/device-requests";
 import { loadSourcesForDevice } from "./sources";
 
 export function createDeviceWorkRepository(db: DatabaseExecutor, identity: ResolvedDeviceIdentity) {
+  const write = <A extends unknown[], R>(
+    work: (tx: DatabaseExecutor, identity: ResolvedDeviceIdentity, ...args: A) => Promise<R>,
+  ) => {
+    const committed = committedWrite(work);
+    return (...args: A) => committed(db, identity, ...args);
+  };
   return {
-    loadSources: (messageIds: string[]) =>
-      committedWrite(loadSourcesForDevice)(db, identity, messageIds),
-    openRequest: (input: OpenRequestInput) =>
-      committedWrite(openRequestForDevice)(db, identity, input),
-    closeRequest: (requestId: string, status: Parameters<typeof closeRequestForDevice>[3]) =>
-      committedWrite(closeRequestForDevice)(db, identity, requestId, status),
+    loadSources: write(loadSourcesForDevice),
+    openRequest: write(openRequestForDevice),
+    closeRequest: write(closeRequestForDevice),
     requestAnswers: () => requestAnswersForDevice(db, identity),
     requestStatus: (requestId: string) => requestStatusForDevice(db, identity, requestId),
   };

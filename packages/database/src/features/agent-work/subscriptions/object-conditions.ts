@@ -36,8 +36,7 @@ export type VariantWatch = z.infer<typeof variantWatchInput> & {
 };
 export type FieldWatch = z.infer<typeof fieldWatch> | VariantWatch;
 const scalar = z.union([z.string(), z.number(), z.boolean(), z.null()]);
-export const objectValues = objectEventValues;
-export type ObjectValues = z.infer<typeof objectValues>;
+export type ObjectValues = z.infer<typeof objectEventValues>;
 export const valueCondition = z.discriminatedUnion("operator", [
   z.strictObject({
     fieldId: z.string(),

@@ -6,10 +6,12 @@ import type {
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 
 import { entities } from "../../core/entities/schema";
+import { toIsoOrNull } from "../../core/values";
 import type { agentRequests } from "./requests/requests.schema";
 import { sql, type SQLWrapper } from "drizzle-orm";
 
-export const iso = (value: Date | null) => value?.toISOString() ?? null;
+export const place = (conversationId: string | null, threadId: string | null) =>
+  conversationId ? { conversationId, threadId } : null;
 
 type Agent = AgentRequestView["agent"];
 
@@ -60,8 +62,8 @@ export function toRequestView(row: {
     mode: request.mode,
     status: request.status,
     createdAt: request.createdAt.toISOString(),
-    resolvedAt: iso(request.resolvedAt),
-    expiresAt: iso(request.expiresAt),
+    resolvedAt: toIsoOrNull(request.resolvedAt),
+    expiresAt: toIsoOrNull(request.expiresAt),
   };
   if (request.conversationId && (name === null || kind === null))
     return { ...common, place: { access: "hidden" } };

@@ -1,20 +1,10 @@
 import { eventGroups } from "@substrate/contracts/activity";
 import type { TurnPlace } from "@substrate/contracts/agent-tools";
-import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
-import type { AgentOwner } from "../queue/sessions";
+import { hintAgentWork } from "../hints";
 import type { SubscribingAgent } from "./subscriptions";
 import { agentSubscriptions } from "./subscriptions.schema";
-
-export function changed(db: DatabaseExecutor, row: AgentOwner) {
-  effectsFor(db).hint({
-    audience: realtimeKeys.user(row.ownerUserId),
-    domain: "agent-work",
-    workOrganizationId: row.organizationId,
-  });
-}
 
 type Fields = Pick<
   typeof agentSubscriptions.$inferInsert,
@@ -67,6 +57,6 @@ export async function insertSubscription(
     })
     .onConflictDoNothing()
     .returning();
-  if (row && row.scope !== "responsible") changed(db, row);
+  if (row && row.scope !== "responsible") hintAgentWork(db, row);
   return row;
 }

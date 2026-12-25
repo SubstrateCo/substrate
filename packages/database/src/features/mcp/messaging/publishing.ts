@@ -32,9 +32,9 @@ export async function replyConversation(
   ctx: RepositoryContext,
   to: { conversationId?: string; recordId?: string },
 ) {
-  if (!to.conversationId === !to.recordId)
-    throw new ValidationError("Set to.conversationId or to.recordId, not both.");
-  return to.conversationId ?? ensureDiscussion(ctx, to.recordId!);
+  if (to.conversationId && !to.recordId) return to.conversationId;
+  if (to.recordId && !to.conversationId) return ensureDiscussion(ctx, to.recordId);
+  throw new ValidationError("Set to.conversationId or to.recordId, not both.");
 }
 
 export async function fixedReplyTarget(

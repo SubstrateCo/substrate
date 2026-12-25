@@ -17,6 +17,7 @@ import { nativeTaskSelection, releaseNativeTaskVariants } from "../configuration
 import { taskScalars } from "../object";
 import { taskHeader, taskHeaderOn } from "../record";
 import { workspaceTasks } from "../tasks.schema";
+import { requireMovingAssignees } from "./assignment";
 import { and, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -82,7 +83,7 @@ export function taskLifecycle(context: RepositoryContext) {
      * Archives or restores one task; its subtasks keep their state. Needs edit access on the
      * task and an unarchived project.
      */
-    async setArchived(taskId: string, archived: boolean, expectedProjectEntityId?: string) {
+    setArchived(taskId: string, archived: boolean, expectedProjectEntityId?: string) {
       return context.transaction(async (ctx) => {
         // A live task's container is its project: the task row's key to its entity says so.
         const access = await ctx.authorize(taskId, "archive", {
@@ -100,7 +101,7 @@ export function taskLifecycle(context: RepositoryContext) {
         ctx.effects.hint(workHint(scope.organizationId, projectId, [taskId], "context"));
       });
     },
-    async delete(taskId: string, projectId: string) {
+    delete(taskId: string, projectId: string) {
       return context.transaction(async (ctx) => {
         const tx = ctx.db;
         await ctx.authorize(taskId, "delete", { type: "task", containerId: projectId });
@@ -133,7 +134,7 @@ export function taskLifecycle(context: RepositoryContext) {
           });
       });
     },
-    async move(
+    move(
       taskId: string,
       projectId: string,
       destinationProjectId: string,
@@ -258,4 +259,3 @@ export function taskLifecycle(context: RepositoryContext) {
     },
   };
 }
-import { requireMovingAssignees } from "./assignment";

@@ -235,8 +235,14 @@ export async function recordActivities(
   const unplaced = [];
   for (const task of tasks) {
     const project = containers.get(task);
-    if (project) projects.set(project, [...(projects.get(project) ?? []), task]);
-    else unplaced.push(task);
+    if (project) {
+      let ids = projects.get(project);
+      if (!ids) {
+        ids = [];
+        projects.set(project, ids);
+      }
+      ids.push(task);
+    } else unplaced.push(task);
   }
   for (const [project, ids] of projects)
     ctx.effects.hint(

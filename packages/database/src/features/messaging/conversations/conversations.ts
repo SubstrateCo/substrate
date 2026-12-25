@@ -220,7 +220,7 @@ export function conversationOperations(
 
   return {
     /** The Messages list, or only the selected conversation, which may be a record discussion. */
-    async listConversations(selectedConversationId?: string, state: RecordArchiveState = "active") {
+    listConversations(selectedConversationId?: string, state: RecordArchiveState = "active") {
       return read(async (tx) => {
         const { viewer, context, actor } = await authenticate(tx);
         const channel = alias(entities, "channel_entity");
@@ -229,7 +229,9 @@ export function conversationOperations(
         const rows = await tx
           .select({
             ...getTableColumns(messagingConversations),
-            name: sql<string | null>`CASE WHEN ${messagingConversations.kind} = 'channel' THEN ${channel.title} ELSE ${messagingConversations.name} END`,
+            name: sql<
+              string | null
+            >`CASE WHEN ${messagingConversations.kind} = 'channel' THEN ${channel.title} ELSE ${messagingConversations.name} END`,
             archived: sql<boolean>`${channel.archivedAt} IS NOT NULL`,
           })
           .from(messagingConversations)
@@ -368,7 +370,7 @@ export function conversationOperations(
     },
 
     /** Every live member of one conversation the reader can see. */
-    async listMembers(conversationId: string) {
+    listMembers(conversationId: string) {
       return read(async (tx) => {
         await authenticate(tx);
         await loadConversation(tx, scope, conversationId);
@@ -466,7 +468,7 @@ export function conversationOperations(
       });
     },
 
-    async setChannelArchived(conversationId: string, archived: boolean) {
+    setChannelArchived(conversationId: string, archived: boolean) {
       return inTransaction(db, async (tx) => {
         const { context, viewer } = await authenticate(tx);
         const conversation = await managedConversation(tx, viewer, conversationId);
@@ -675,7 +677,7 @@ export function conversationOperations(
       });
     },
 
-    async transferOwnership(conversationId: string, userId: string) {
+    transferOwnership(conversationId: string, userId: string) {
       return inTransaction(db, async (tx) => {
         const { viewer } = await authenticate(tx);
         const conversation = await requireManaged(tx, viewer, conversationId);
@@ -685,7 +687,7 @@ export function conversationOperations(
       });
     },
 
-    async deleteImpact(conversationId: string) {
+    deleteImpact(conversationId: string) {
       return read(async (tx) => {
         const { context, viewer } = await authenticate(tx);
         await managedConversation(tx, viewer, conversationId, true);
@@ -702,7 +704,7 @@ export function conversationOperations(
       });
     },
 
-    async deleteConversation(conversationId: string) {
+    deleteConversation(conversationId: string) {
       return inTransaction(db, async (tx) => {
         const { viewer, context } = await authenticate(tx);
         let conversation = await managedConversation(tx, viewer, conversationId, true);

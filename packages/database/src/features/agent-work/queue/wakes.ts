@@ -46,7 +46,7 @@ export const wakeHistoryEffect = Effect.fn("wakeHistoryEffect")(function* (
   turnId: string,
   sessionId: string,
 ) {
-  const rows = yield* step(() =>
+  return yield* step(() =>
     db
       .select({
         turnId: agentWorkItems.turnId,
@@ -67,7 +67,6 @@ export const wakeHistoryEffect = Effect.fn("wakeHistoryEffect")(function* (
       .groupBy(agentWorkItems.turnId)
       .limit(2),
   );
-  return rows;
 });
 
 /**

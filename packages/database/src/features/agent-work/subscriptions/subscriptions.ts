@@ -23,20 +23,21 @@ import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { RepositoryContext } from "../../../core/repository-context";
+import { sameStringSet } from "../../../core/values";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { entityActivity } from "../../activity/schema";
 import { requireThreadRoot, visibleConversations } from "../../messaging/access";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
-import { createMessagingService } from "../../messaging/service";
 import { workspaceTasks } from "../../tasks/tasks.schema";
+import { hintAgentWork } from "../hints";
 import { invalidateUnstarted } from "../host/lifecycle/invalidation";
 import { inStates } from "../machine-sql";
-import { requirePlace } from "../place";
+import { resolveAgentDestination } from "../place";
 import type { AgentOwner, AgentRef } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
 import { sourceRefSql } from "../queue/source-ref-sql";
 import { agentWorkItems } from "../queue/work-items.schema";
-import { changed, insertSubscription } from "./creation";
+import { insertSubscription } from "./creation";
 import { claimResumedObjectFields } from "./object-bindings";
 import { subscriptionPolicySql } from "./policy-sql";
 import { agentSubscriptions } from "./subscriptions.schema";
@@ -94,9 +95,6 @@ const ownerOf = (agent: AgentOwner): WorkspaceIdentity => ({
   userId: agent.ownerUserId,
 });
 
-const sameSet = (left: readonly string[], right: readonly string[]) =>
-  left.length === right.length && left.every((value) => right.includes(value));
-
 function checkText(input: { instructions?: string }) {
   if (
     input.instructions !== undefined &&
@@ -127,23 +125,6 @@ async function checkStatusTarget(
     .where(and(eq(entities.organizationId, organizationId), eq(entities.entityId, entityId)));
   if (target?.type !== (scope === "record" ? "task" : "project"))
     throw new ValidationError("Choose a task or a project for a task status condition.");
-}
-
-async function destinationOf(
-  db: DatabaseExecutor,
-  agent: AgentRef,
-  place: TurnPlace | null | undefined,
-): Promise<TurnPlace> {
-  const owner = ownerOf(agent);
-  if (place) {
-    await requirePlace(db, owner, place);
-    return place;
-  }
-  const direct = await createMessagingService(db, owner).createConversation({
-    kind: "agent_dm",
-    agentIds: [agent.userAgentId],
-  });
-  return { conversationId: direct.id, threadId: null };
 }
 
 /** The scope record, which the agent's owner must be able to read. A container scope uses the record's container. */
@@ -225,7 +206,8 @@ async function existingSubscription(
       ),
     );
   return rows.find(
-    (row) => scopeEntityId || scopeConversationId || sameSet(row.entityTypes, target.recordTypes),
+    (row) =>
+      scopeEntityId || scopeConversationId || sameStringSet(row.entityTypes, target.recordTypes),
   );
 }
 
@@ -322,7 +304,7 @@ export async function createSubscription(
       .where(eq(agentSubscriptions.id, existing.id))
       .returning();
     if (!promoted) return createSubscription(db, agent, input, caller, now);
-    changed(db, promoted);
+    hintAgentWork(db, promoted);
     return { subscription: promoted, created: false };
   }
   const row = await insertSubscription(
@@ -342,7 +324,9 @@ export async function createSubscription(
       createdBy: caller,
       instructions: input.instructions,
     },
-    inbox ? undefined : await destinationOf(db, agent, input.destination),
+    inbox
+      ? undefined
+      : await resolveAgentDestination(db, ownerOf(agent), agent.userAgentId, input.destination),
     now,
   );
   if (!row) {
@@ -473,7 +457,7 @@ export async function updateSubscription(
   if (fields.entityTypes) values.entityTypes = [...new Set(fields.entityTypes)];
   if (destination !== undefined) {
     if (deliversToInbox(row)) throw new ValidationError(noDestination);
-    const target = await destinationOf(db, row, destination);
+    const target = await resolveAgentDestination(db, ownerOf(row), row.userAgentId, destination);
     values.destinationConversationId = target.conversationId;
     values.destinationThreadId = target.threadId;
   }
@@ -520,9 +504,9 @@ export async function updateSubscription(
     next.destinationThreadId !== row.destinationThreadId;
   const filterChanged =
     next.taskStatus !== row.taskStatus ||
-    !sameSet(next.groups, row.groups) ||
-    !sameSet(next.changedFields, row.changedFields) ||
-    !sameSet(next.entityTypes, row.entityTypes);
+    !sameStringSet(next.groups, row.groups) ||
+    !sameStringSet(next.changedFields, row.changedFields) ||
+    !sameStringSet(next.entityTypes, row.entityTypes);
   const revised = instructionChanged || placeChanged || filterChanged;
   if (revised) {
     values.revision = row.revision + 1;
@@ -560,7 +544,7 @@ export async function updateSubscription(
           eq(agentSessions.key, sessionKeys.subscription(updated.id)),
         ),
       );
-  changed(db, updated);
+  hintAgentWork(db, updated);
   return updated;
 }
 
@@ -571,7 +555,7 @@ export async function updateSubscription(
 export async function deleteSubscription(db: DatabaseExecutor, row: SubscriptionRow) {
   await dropQueued(db, row, "subscription_deleted");
   await db.delete(agentSubscriptions).where(eq(agentSubscriptions.id, row.id));
-  changed(db, row);
+  hintAgentWork(db, row);
 }
 
 /** Deleted messages cannot remain watched roots or report destinations. */
@@ -588,7 +572,7 @@ export async function deleteMessageSubscriptions(db: DatabaseExecutor, messageId
     .returning();
   for (const row of rows) {
     await dropQueued(db, row, "subscription_deleted");
-    changed(db, row);
+    hintAgentWork(db, row);
   }
 }
 
@@ -635,7 +619,7 @@ export async function retireReportedWatch(
     .returning();
   if (!retired) return;
   await dropQueued(db, retired, "subscription_deleted");
-  changed(db, retired);
+  hintAgentWork(db, retired);
 }
 
 /** A subscription of the owner's agent, or AccessDeniedError. */
