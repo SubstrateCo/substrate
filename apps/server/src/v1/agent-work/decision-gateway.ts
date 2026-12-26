@@ -7,13 +7,12 @@ import {
   InvalidResponseDataError,
   type Experimental_DecisionModel,
 } from "ai";
-import { Effect, Schema } from "effect";
+import { Effect, Predicate, Schema } from "effect";
 
 class DecisionUnavailable extends Schema.TaggedError<
   DecisionUnavailable,
   { readonly brand: unique symbol }
 >()("DecisionUnavailable", {
-  invalid: Schema.Boolean,
   category: Schema.Literals(["api_error", "invalid_response", "provider_error"]),
   statusCode: Schema.optional(Schema.Number),
   retryable: Schema.optional(Schema.Boolean),
@@ -49,7 +48,7 @@ function decisionState(packet: AddressPacket) {
       ]),
     ),
     context: context.map(({ speaker, text }) => ({
-      speaker: typeof speaker === "number" ? `agent_${speaker}` : speaker,
+      speaker: Predicate.isNumber(speaker) ? `agent_${speaker}` : speaker,
       text,
     })),
     reply,
@@ -112,29 +111,28 @@ export const decideAddressee = Effect.fn("decideAddressee")(
           },
         }),
       catch: (cause) => {
-        const invalid = InvalidResponseDataError.isInstance(cause);
-        let category: DecisionUnavailable["category"] = "provider_error";
-        if (invalid) category = "invalid_response";
-        if (APICallError.isInstance(cause)) category = "api_error";
-        return new DecisionUnavailable({
-          invalid,
-          category,
-          ...(APICallError.isInstance(cause) && {
+        if (APICallError.isInstance(cause)) {
+          return new DecisionUnavailable({
+            category: "api_error",
             statusCode: cause.statusCode,
             retryable: cause.isRetryable,
-          }),
+          });
+        }
+        return new DecisionUnavailable({
+          category: InvalidResponseDataError.isInstance(cause)
+            ? "invalid_response"
+            : "provider_error",
         });
       },
     });
     const choice = result.answers.target.choice;
     const continuation = choice.startsWith("continue_");
     const recipient = choice.replace(/^continue_/, "");
-    const index = candidates.indexOf(recipient);
     const cost = result.providerMetadata?.gateway?.cost;
-    const usd = typeof cost === "string" && cost.trim() ? Number(cost) : cost;
+    const usd = Predicate.isString(cost) && cost.trim() ? Number(cost) : cost;
     const usage = {
       ...result.usage,
-      costUsd: typeof usd === "number" && Number.isFinite(usd) && usd >= 0 ? usd : null,
+      costUsd: Predicate.isNumber(usd) && Number.isFinite(usd) && usd >= 0 ? usd : null,
     };
     if (choice === "blocked") return { target: "blocked", decision: "blocked", usage } as const;
     if (choice === "none") return { target: "none", decision: "none", usage } as const;
@@ -142,23 +140,30 @@ export const decideAddressee = Effect.fn("decideAddressee")(
     if (group) return { target: group, decision: "multiple", usage, continuation } as const;
     if (recipient === "multiple" && packet.named)
       return { target: packet.named, decision: "multiple", usage, continuation } as const;
+    const index = candidates.indexOf(recipient);
     if (index < 0) return { target: null, decision: "uncertain", usage } as const;
     return { target: index, decision: "selected", usage, continuation } as const;
   },
   Effect.timeout("8 seconds"),
   // Provider errors can contain thread text. Fail closed without logging the payload.
-  Effect.catch((error) => {
-    let decision: "timeout" | "uncertain" | "unavailable" = "unavailable";
-    if (error._tag === "TimeoutError") decision = "timeout";
-    else if (error.invalid) decision = "uncertain";
-    const failure =
-      error._tag === "TimeoutError"
-        ? { category: "timeout" as const }
-        : {
-            category: error.category,
-            ...(error.statusCode !== undefined && { statusCode: error.statusCode }),
-            ...(error.retryable !== undefined && { retryable: error.retryable }),
-          };
-    return Effect.succeed({ target: null, decision, usage: null, failure } as const);
+  Effect.catchTags({
+    TimeoutError: () =>
+      Effect.succeed({
+        target: null,
+        decision: "timeout",
+        usage: null,
+        failure: { category: "timeout" },
+      } as const),
+    DecisionUnavailable: (error) =>
+      Effect.succeed({
+        target: null,
+        decision: error.category === "invalid_response" ? "uncertain" : "unavailable",
+        usage: null,
+        failure: {
+          category: error.category,
+          ...(error.statusCode !== undefined && { statusCode: error.statusCode }),
+          ...(error.retryable !== undefined && { retryable: error.retryable }),
+        },
+      } as const),
   }),
 );

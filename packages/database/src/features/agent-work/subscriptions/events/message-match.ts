@@ -120,12 +120,13 @@ export const matchSourceThreadCommentEffect = Effect.fn("matchSourceThreadCommen
   function* (
     db: DatabaseExecutor,
     organizationId: string,
-    message: RoutedMessageRow,
+    messages: RoutedMessageRow[],
     writer: EventWriter,
     addressedAgents: ReadonlySet<string>,
   ) {
-    const threadId = message.threadId;
-    if (!threadId) return [];
+    const primary = messages[0];
+    const threadId = primary?.threadId;
+    if (!primary || !threadId) return [];
     const records = yield* step(() =>
       db
         .select({
@@ -140,7 +141,7 @@ export const matchSourceThreadCommentEffect = Effect.fn("matchSourceThreadCommen
         .where(
           and(
             eq(messageEntityReferences.organizationId, organizationId),
-            eq(messageEntityReferences.conversationId, message.conversationId),
+            eq(messageEntityReferences.conversationId, primary.conversationId),
             eq(messageEntityReferences.messageId, threadId),
             eq(messageEntityReferences.purpose, "discussion"),
             isNull(messagingMessages.deletedAt),
@@ -160,7 +161,7 @@ export const matchSourceThreadCommentEffect = Effect.fn("matchSourceThreadCommen
         subscriptions.map((subscription) => ({
           actorEntityId: subscription.agentActorEntityId,
           ownerUserId: subscription.ownerUserId,
-          conversationId: message.conversationId,
+          conversationId: primary.conversationId,
         })),
       ),
     );
@@ -169,22 +170,23 @@ export const matchSourceThreadCommentEffect = Effect.fn("matchSourceThreadCommen
         !visible.has(
           conversationPairKey({
             actorEntityId: subscription.agentActorEntityId,
-            conversationId: message.conversationId,
+            conversationId: primary.conversationId,
           }),
         )
       )
         return [];
-      const events = records
-        .filter((record) => subscriptionCovers(subscription, record))
-        .map((record) => ({
+      const covered = records.filter((record) => subscriptionCovers(subscription, record));
+      const events = messages.flatMap((message) =>
+        covered.map((record) => ({
           messageId: message.id,
           entityId: record.entityId,
           entityType: record.entityType,
-        }));
+        })),
+      );
       return events.length ? [{ subscription, events }] : [];
     });
     if (!matches.length) return [];
-    const hops = yield* eventAgentHopsEffect(db, writer, message.originTurnId);
+    const hops = yield* eventAgentHopsEffect(db, writer, primary.originTurnId);
     return yield* admitSubscriptionMatchesEffect(db, organizationId, matches, undefined, hops);
   },
 );

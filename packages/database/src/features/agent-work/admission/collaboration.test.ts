@@ -251,7 +251,7 @@ test("turning off proactive assistance drops an inferred peer reply but permits 
 test("an unavailable classifier cannot infer a peer handoff or ask a human to edit the agent's message", async () => {
   const x = await exchange();
   const reply = await x.send(x.peer.actorId, x.peerId, "Research, include taxes?");
-  await (await claimThreadReply(f.db))!.complete("unavailable");
+  await (await claimThreadReply(f.db))!.complete(null);
   const [stored] = await f.db
     .select()
     .from(messagingMessages)

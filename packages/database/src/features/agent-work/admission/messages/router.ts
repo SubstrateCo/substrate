@@ -1,43 +1,70 @@
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 
+import { activeActorCondition } from "../../../../core/actors/access";
 import { actors } from "../../../../core/actors/schema";
+import { harnessAgent, userAgents } from "../../../../core/actors/user-agents.schema";
+import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { SessionIdentity } from "../../../../core/session/identity";
 import { deliverMessageToExternal } from "../../../external-assistants/inbox/delivery";
-import { messagingMessages } from "../../../messaging/schema";
+import { threadAgentParticipant } from "../../../messaging/access";
+import { messagingMessages, messagingParticipants } from "../../../messaging/schema";
 import { respondToRequestInTransaction } from "../../requests/decisions";
 import { answerableBy, ownedRequests } from "../../requests/request-views";
 import { agentRequests } from "../../requests/requests.schema";
 import type { EventWriter } from "../../subscriptions/events/match";
-import type { ConversationRoute, RoutedMessageRow } from "../../subscriptions/events/message-match";
-import { runWorkflow, step } from "../../workflow";
 import {
-  addressedText,
-  mentionedAgents,
-  mentionsPerson,
+  matchConversationMessagesEffect,
+  matchDiscussionCommentEffect,
+  matchSourceThreadCommentEffect,
+  type ConversationRoute,
+  type RoutedMessageRow,
+} from "../../subscriptions/events/message-match";
+import { runWorkflow, step, type WorkFailure } from "../../workflow";
+import { admitEffect, workspaceLocks } from "../admission";
+import {
+  parseAddressedBody,
   threadAddressEffect,
+  type ParsedAddressBody,
   type RoutedMessage,
-  type ThreadAddressResult,
 } from "./addressing";
 import { isWithdrawalMessage } from "./focus";
-import { withdrawPendingFragments } from "./fragments";
-import { executeMessageRoutePlanEffect, type MessageRoutePlan } from "./route-plan";
+import { clearPriorPendingFragments, fragmentPattern, withdrawPendingFragments } from "./fragments";
 import { and, eq, isNull } from "drizzle-orm";
-import { Effect } from "effect";
+import { DateTime, Effect } from "effect";
+
+const hasLiveAgentInConversation = Effect.fn("hasLiveAgentInConversation")(function* (
+  db: DatabaseExecutor,
+  organizationId: string,
+  message: RoutedMessageRow,
+) {
+  const [member] = yield* step(() =>
+    db
+      .select({ id: userAgents.id })
+      .from(messagingParticipants)
+      .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
+      .innerJoin(userAgents, and(eq(userAgents.id, actors.userAgentId), harnessAgent))
+      .where(
+        and(
+          threadAgentParticipant(message),
+          activeActorCondition(actors),
+          eq(actors.organizationId, organizationId),
+        ),
+      )
+      .limit(1),
+  );
+  return Boolean(member);
+});
 
 const replyTarget = Effect.fn("replyTarget")(function* (
   db: DatabaseExecutor,
   scope: SessionIdentity,
   message: RoutedMessageRow,
+  parsed: ParsedAddressBody,
 ) {
   const id = message.replyToMessageId;
-  if (
-    !id ||
-    scope.actorEntityId ||
-    (mentionsPerson(message.body) && !mentionedAgents(message.body).size)
-  )
-    return;
+  if (!id || scope.actorEntityId || (parsed.mentionsPerson && !parsed.mentions.size)) return;
   const [target, other] = yield* step(() =>
     db
       .select({ actorId: messagingMessages.authorActorEntityId, request: agentRequests })
@@ -68,17 +95,15 @@ const replyTarget = Effect.fn("replyTarget")(function* (
       .limit(2),
   );
   if (!target) return;
-  const mentioned = mentionedAgents(message.body);
-  if (mentioned.size && (mentioned.size !== 1 || !mentioned.has(target.actorId))) return;
+  if (parsed.mentions.size && (parsed.mentions.size !== 1 || !parsed.mentions.has(target.actorId)))
+    return;
   const request = other ? undefined : target.request;
   const payload = request?.payload;
   const question =
     payload?.type === "questions" && payload.questions.length === 1
       ? payload.questions[0]
       : undefined;
-  const text = addressedText(message.body)
-    .replace(/^@\[agent:[^\]]+\][,:]?\s*/i, "")
-    .trim();
+  const text = parsed.fullText.replace(/^@\[agent:[^\]]+\][,:]?\s*/i, "").trim();
   if (!text || !request || !question) return { actorId: target.actorId };
   if (question.allowCustom || question.options.some((option) => option.label === text)) {
     yield* step(() =>
@@ -92,112 +117,77 @@ const replyTarget = Effect.fn("replyTarget")(function* (
   return { actorId: target.actorId };
 });
 
-/** Pure planner converting addressing & reply resolution into a single executable route plan. */
-function buildMessageRoutePlan(input: {
-  scope: SessionIdentity;
-  message: RoutedMessageRow;
-  conversationKind: ConversationKind;
-  subscribed: boolean;
-  threadDiscussionOrganizationId?: string;
-  trigger: RoutedMessage;
-  reply?: { actorId: string; answered?: string };
-  address?: ThreadAddressResult;
-}): MessageRoutePlan {
-  const {
-    scope,
-    message,
-    conversationKind,
-    subscribed,
-    threadDiscussionOrganizationId,
-    trigger,
-    reply,
-    address,
-  } = input;
-  const writer: EventWriter = {
-    actorEntityId: message.authorActorEntityId,
-    kind: trigger.author.kind,
-  };
-  const preAddressed = reply?.answered ? [reply.answered] : [];
-
-  if (address?.kind === "blocked") return { kind: "noop" };
-
-  if (address?.kind === "decide") {
-    if (reply?.answered) return { kind: "noop" };
-    const mentions = mentionedAgents(message.body);
-    const immediateTriggers: RoutedMessage[] =
-      mentions.size && !address.origin?.approvedOnly
-        ? [
-            {
-              ...trigger,
-              ownerMentionOnly: true,
-              resolvedPeer: address.origin,
-            },
-          ]
-        : [];
-    return {
-      kind: "defer",
-      organizationId: scope.organizationId,
-      message,
-      writer,
-      immediateTriggers,
-      verifyLiveAgent: address.agents.length === 0,
-      sourceThreadOrganizationId:
-        conversationKind === "channel" ? threadDiscussionOrganizationId : undefined,
-      preAddressed,
-    };
+/**
+ * Shared tail for synchronous routing (`routeMessage`) and asynchronous classifier completion
+ * (`decision.ts`): admits direct triggers, then fans out comment and conversation subscriptions.
+ */
+export const dispatchMessageEffects = Effect.fn("dispatchMessageEffects")(function* (
+  db: DatabaseExecutor,
+  input: {
+    organizationId: string;
+    messages: RoutedMessageRow[];
+    writer: EventWriter;
+    senderOwner: string;
+    directTriggers: RoutedMessage[];
+    preAddressed?: readonly string[];
+    discussionComments?: boolean;
+    sourceThreadOrganizationId?: string;
+    conversation?: ConversationRoute;
+    at?: Date;
+    locked?: ReturnType<typeof workspaceLocks>;
+    deliverExternal?: (agentAddressed: boolean) => Promise<Set<string>>;
+  },
+): Effect.fn.Return<RealtimeHint[], WorkFailure> {
+  const { hints, suppressFollows: addressed } = yield* admitEffect(
+    db,
+    input.directTriggers,
+    input.at,
+    input.locked,
+  );
+  for (const agentId of input.preAddressed ?? []) addressed.add(agentId);
+  if (input.deliverExternal) {
+    const assistants = yield* step(() => input.deliverExternal!(addressed.size > 0));
+    for (const id of assistants) addressed.add(id);
   }
 
-  const mentions = mentionedAgents(message.body);
-  const ambient =
-    address?.kind === "ambient" ||
-    (!!message.replyToMessageId &&
-      !reply &&
-      !mentions.size &&
-      (conversationKind === "channel" || conversationKind === "group"));
-
-  const resolvedTrigger: RoutedMessage =
-    address?.kind === "direct"
-      ? {
-          ...trigger,
-          implicitActorId: address.agents[0]!.actorId,
-          inferred: address.inferred,
-          continuation: address.continuation,
-        }
-      : trigger;
-
-  const directTriggers =
-    ambient || reply?.answered || address?.kind === "human-only" ? [] : [resolvedTrigger];
-
-  const directActors = new Set(mentions);
-  if (resolvedTrigger.implicitActorId) directActors.add(resolvedTrigger.implicitActorId);
-  let conversation: ConversationRoute | undefined;
-  if (subscribed && (conversationKind === "channel" || conversationKind === "group")) {
-    conversation = directActors.size
-      ? { kind: "direct", actors: directActors }
-      : { kind: ambient ? "ambient" : "observe" };
+  const primary = input.messages[0]!;
+  if (input.discussionComments)
+    hints.push(
+      ...(yield* matchDiscussionCommentEffect(
+        db,
+        input.organizationId,
+        primary,
+        input.writer,
+        addressed,
+      )),
+    );
+  if (input.sourceThreadOrganizationId) {
+    const commentAddressed = new Set(addressed);
+    if (input.conversation?.kind === "direct")
+      for (const agent of input.conversation.invited ?? []) commentAddressed.add(agent.userAgentId);
+    hints.push(
+      ...(yield* matchSourceThreadCommentEffect(
+        db,
+        input.sourceThreadOrganizationId,
+        input.messages,
+        input.writer,
+        commentAddressed,
+      )),
+    );
   }
-
-  // Turnless agent messages can join a live thread as context, but cannot start a watch loop.
-  const contextOnly = writer.kind === "agent" && !message.originTurnId;
-  return {
-    kind: "dispatch",
-    organizationId: scope.organizationId,
-    conversationKind,
-    messages: [message],
-    writer,
-    senderOwner: scope.userId,
-    directTriggers,
-    preAddressed,
-    subscriptions: contextOnly
-      ? {}
-      : {
-          discussionComments: conversationKind === "discussion",
-          sourceThreadOrganizationId:
-            conversationKind === "channel" ? threadDiscussionOrganizationId : undefined,
-          conversation,
-        },
-  };
-}
+  if (input.conversation)
+    hints.push(
+      ...(yield* matchConversationMessagesEffect(
+        db,
+        input.messages,
+        input.writer,
+        addressed,
+        input.conversation,
+        input.senderOwner,
+      )),
+    );
+  return hints;
+});
 
 /**
  * `subscribed` is whether an active subscription hears the conversation, read with the
@@ -226,7 +216,8 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
     if (yield* step(() => withdrawPendingFragments(db, message))) return [];
   }
 
-  const reply = yield* replyTarget(db, scope, message);
+  const parsed = parseAddressedBody(message.body);
+  const reply = yield* replyTarget(db, scope, message, parsed);
   const trigger: RoutedMessage = {
     type: "message",
     implicitActorId: reply?.actorId,
@@ -235,27 +226,122 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
     message,
     conversationKind,
   };
-  const address = checkAddress ? yield* threadAddressEffect(db, trigger, true) : undefined;
-  const plan = buildMessageRoutePlan({
-    scope,
-    message,
-    conversationKind,
-    subscribed,
-    threadDiscussionOrganizationId,
-    trigger,
-    reply,
-    address,
-  });
+  const address = checkAddress ? yield* threadAddressEffect(db, trigger, true, parsed) : undefined;
+  if (address?.kind === "blocked") return [];
+
+  const writer: EventWriter = { actorEntityId: message.authorActorEntityId, kind: author.kind };
+  const sourceThreadOrganizationId =
+    conversationKind === "channel" ? threadDiscussionOrganizationId : undefined;
   const deliverExternal =
     author.kind === "human" && !reply?.answered
       ? (agentAddressed: boolean) =>
           deliverMessageToExternal(
             db,
             scope,
-            { ...message, body: addressedText(message.body) },
+            { ...message, body: parsed.fullText },
             conversationKind,
             agentAddressed,
           )
       : undefined;
-  return yield* executeMessageRoutePlanEffect(db, plan, undefined, deliverExternal);
+
+  if (address?.kind === "decide") {
+    if (reply?.answered) return [];
+    const addressed = new Set<string>();
+    if (deliverExternal) {
+      const assistants = yield* step(() => deliverExternal(false));
+      for (const id of assistants) addressed.add(id);
+    }
+    const now = yield* DateTime.nowAsDate;
+    const locked = workspaceLocks(db, now);
+    if (yield* locked(scope.organizationId)) {
+      if (message.threadId && fragmentPattern.test(message.body))
+        yield* step(() => clearPriorPendingFragments(db, message.id));
+      return [];
+    }
+
+    const hints: RealtimeHint[] = [];
+    if (parsed.mentions.size && !address.origin?.approvedOnly) {
+      const immediate: RoutedMessage = {
+        ...trigger,
+        ownerMentionOnly: true,
+        resolvedPeer: address.origin,
+      };
+      const admitted = yield* admitEffect(db, [immediate], now, locked);
+      hints.push(...admitted.hints);
+      for (const agentId of admitted.suppressFollows) addressed.add(agentId);
+    }
+
+    if (
+      address.agents.length === 0 &&
+      !(yield* hasLiveAgentInConversation(db, scope.organizationId, message))
+    ) {
+      if (sourceThreadOrganizationId)
+        hints.push(
+          ...(yield* matchSourceThreadCommentEffect(
+            db,
+            sourceThreadOrganizationId,
+            [message],
+            writer,
+            addressed,
+          )),
+        );
+      return hints;
+    }
+
+    yield* step(() =>
+      db
+        .update(messagingMessages)
+        .set({ attentionDueAt: now })
+        .where(and(eq(messagingMessages.id, message.id), isNull(messagingMessages.attentionDueAt))),
+    );
+    effectsFor(db).threadDecisionDue();
+    return hints;
+  }
+
+  const ambient =
+    address?.kind === "ambient" ||
+    (!!message.replyToMessageId &&
+      !reply &&
+      !parsed.mentions.size &&
+      (conversationKind === "channel" || conversationKind === "group"));
+
+  const resolvedTrigger: RoutedMessage =
+    address?.kind === "direct"
+      ? {
+          ...trigger,
+          implicitActorId: address.agent.actorId,
+          resolvedAgent: {
+            actorId: address.agent.actorId,
+            organizationId: scope.organizationId,
+            userAgentId: address.agent.userAgentId,
+            ownerUserId: address.agent.ownerUserId,
+          },
+          inferred: address.inferred,
+          continuation: address.continuation,
+        }
+      : trigger;
+
+  const directActors = new Set(parsed.mentions);
+  if (resolvedTrigger.implicitActorId) directActors.add(resolvedTrigger.implicitActorId);
+  let conversation: ConversationRoute | undefined;
+  if (subscribed && (conversationKind === "channel" || conversationKind === "group")) {
+    conversation = directActors.size
+      ? { kind: "direct", actors: directActors }
+      : { kind: ambient ? "ambient" : "observe" };
+  }
+
+  // Turnless agent messages can join a live thread as context, but cannot start a watch loop.
+  const contextOnly = writer.kind === "agent" && !message.originTurnId;
+  return yield* dispatchMessageEffects(db, {
+    organizationId: scope.organizationId,
+    messages: [message],
+    writer,
+    senderOwner: scope.userId,
+    directTriggers: ambient || reply?.answered ? [] : [resolvedTrigger],
+    preAddressed: reply?.answered ? [reply.answered] : undefined,
+    discussionComments: !contextOnly && conversationKind === "discussion",
+    sourceThreadOrganizationId: contextOnly ? undefined : sourceThreadOrganizationId,
+    conversation: contextOnly ? undefined : conversation,
+    deliverExternal,
+  });
 });

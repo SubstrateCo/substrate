@@ -13,18 +13,20 @@ import {
 import { agentRequests } from "../../requests/requests.schema";
 import { agentTurns } from "../../turns/turns.schema";
 import { step, type WorkFailure } from "../../workflow";
-import type { MessageTrigger } from "../admission";
+import type { AdmissionAgent, MessageTrigger } from "../admission";
 import { delegationOrigin } from "../collaboration";
 import { acknowledgment, continuationIntent, recentAssignment, shortAddress } from "./focus";
 import { fragmentPattern, hasPendingFragmentWindowSql } from "./fragments";
-import { and, eq, exists, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
-import { Clock, Effect } from "effect";
+import { and, eq, exists, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { DateTime, Effect } from "effect";
 
 export type DelegationOrigin = NonNullable<Awaited<ReturnType<typeof delegationOrigin>>>;
 
 export type RoutedMessage = MessageTrigger & {
   /** Only admit same-owner explicitly mentioned agents (used alongside deferred colleague decisions). */
   ownerMentionOnly?: boolean;
+  /** Verified direct target loaded in the same transaction as admission (skips re-querying participants). */
+  resolvedAgent?: AdmissionAgent;
   resolvedPeer?: DelegationOrigin;
 };
 
@@ -33,32 +35,38 @@ export interface ThreadAgent {
   userAgentId: string;
   ownerUserId: string;
   ownerName: string;
-  homeDeviceId: string | null;
-  proactiveEnabled: boolean;
+  available: boolean;
   name: string;
 }
 
 export type ThreadAddressResult =
-  | { kind: "ambient"; agents: [] }
-  | { kind: "human-only"; agents: [] }
-  | { kind: "blocked"; agents: ThreadAgent[] }
+  | { kind: "ambient" | "blocked" }
   | {
       kind: "direct";
-      agents: ThreadAgent[];
+      agent: ThreadAgent;
       inferred?: true;
       continuation?: true;
-      shared: boolean;
-      assigned?: string[];
     }
   | {
       kind: "decide";
       agents: ThreadAgent[];
-      shared: boolean;
       assigned?: string[];
       origin?: DelegationOrigin;
     };
 
+export interface ParsedAddressBody {
+  fullText: string;
+  text: string;
+  mentions: ReadonlySet<string>;
+  mentionsPerson: boolean;
+}
+
 const maxCandidates = 32;
+
+const agentAvailableSql = and(
+  eq(userAgents.proactiveEnabled, true),
+  isNotNull(userAgents.homeDeviceId),
+);
 
 /** A reference in quoted history or a code example is not an instruction. */
 export function addressedText(body: string) {
@@ -83,16 +91,24 @@ export function addressedText(body: string) {
     .trim();
 }
 
-export function mentionedAgents(body: string) {
-  return new Set(
-    messageReferences(addressedText(body))
-      .filter((reference) => reference.kind === "agent")
-      .map((reference) => reference.id),
-  );
+export function parseAddressedBody(body: string): ParsedAddressBody {
+  const fullText = addressedText(body);
+  const refs = messageReferences(fullText);
+  const mentions = new Set<string>();
+  let mentionsPerson = false;
+  for (const ref of refs) {
+    if (ref.kind === "agent") mentions.add(ref.id);
+    else if (ref.kind === "person") mentionsPerson = true;
+  }
+  return { fullText, text: fullText.slice(0, 1024), mentions, mentionsPerson };
+}
+
+export function mentionedAgents(body: string): Set<string> {
+  return new Set(parseAddressedBody(body).mentions);
 }
 
 export function mentionsPerson(body: string) {
-  return messageReferences(addressedText(body)).some((ref) => ref.kind === "person");
+  return parseAddressedBody(body).mentionsPerson;
 }
 
 export function namesAgent(text: string, name: string) {
@@ -102,8 +118,11 @@ export function namesAgent(text: string, name: string) {
   );
 }
 
-function explicitTargetFilter(db: DatabaseExecutor, message: MessageTrigger["message"]) {
-  const mentions = mentionedAgents(message.body);
+function explicitTargetFilter(
+  db: DatabaseExecutor,
+  message: MessageTrigger["message"],
+  mentions: ReadonlySet<string>,
+) {
   if (mentions.size) return inArray(actors.entityId, [...mentions]);
   if (!message.replyToMessageId) return undefined;
   return inArray(
@@ -122,12 +141,7 @@ function explicitTargetFilter(db: DatabaseExecutor, message: MessageTrigger["mes
 }
 
 function colleagueFilter(owner: string, target: SQL | undefined) {
-  return and(
-    ne(userAgents.userId, owner),
-    eq(userAgents.proactiveEnabled, true),
-    sql`${userAgents.homeDeviceId} is not null`,
-    target,
-  );
+  return and(ne(userAgents.userId, owner), agentAvailableSql, target);
 }
 
 function threadAgents(
@@ -142,8 +156,7 @@ function threadAgents(
       userAgentId: userAgents.id,
       ownerUserId: userAgents.userId,
       ownerName: user.name,
-      homeDeviceId: userAgents.homeDeviceId,
-      proactiveEnabled: userAgents.proactiveEnabled,
+      available: sql<boolean>`(${userAgents.proactiveEnabled} and ${userAgents.homeDeviceId} is not null)`,
       name: userAgents.name,
     })
     .from(messagingParticipants)
@@ -180,7 +193,7 @@ const resolveAgentAuthorAddress = Effect.fn("resolveAgentAuthorAddress")(functio
   const { message, organizationId } = trigger;
   if (!message.originTurnId) return;
   const threadId = message.threadId ?? message.id;
-  const now = new Date(yield* Clock.currentTimeMillis);
+  const now = yield* DateTime.nowAsDate;
   const origin = yield* step(() =>
     delegationOrigin(
       db,
@@ -236,18 +249,9 @@ const resolveAgentAuthorAddress = Effect.fn("resolveAgentAuthorAddress")(functio
       ),
     ).limit(maxCandidates + 1),
   );
-  if (
-    !agents.length ||
-    agents.length > maxCandidates ||
-    !agents.some((agent) => agent.proactiveEnabled && agent.homeDeviceId)
-  )
+  if (!agents.length || agents.length > maxCandidates || !agents.some((agent) => agent.available))
     return;
-  return {
-    kind: "decide",
-    agents,
-    shared: agents.some((agent) => agent.ownerUserId !== origin.ownerUserId),
-    origin,
-  };
+  return { kind: "decide", agents, origin };
 });
 
 /** Stage 2: Resolve explicit human mentions or direct replies targeting colleague agents. */
@@ -261,7 +265,7 @@ const resolveExplicitHumanTarget = Effect.fn("resolveExplicitHumanTarget")(funct
     threadAgents(db, trigger, userId, colleagueFilter(userId, target)).limit(maxCandidates + 1),
   );
   if (!agents.length || agents.length > maxCandidates) return;
-  return { kind: "decide", agents, shared: true };
+  return { kind: "decide", agents };
 });
 
 interface ThreadAuthorRow {
@@ -285,6 +289,7 @@ function selectHumanThreadAddress(input: {
   authors: readonly ThreadAuthorRow[];
   presentAgentAuthorIds: readonly string[];
   recent: readonly { actor: string; answered: boolean }[];
+  assigned: string[];
   members: readonly ThreadAgent[];
 }): ThreadAddressResult | undefined {
   const {
@@ -296,41 +301,44 @@ function selectHumanThreadAddress(input: {
     authors,
     presentAgentAuthorIds: ids,
     recent,
+    assigned,
     members,
   } = input;
-  const assigned = recent.map((entry) => entry.actor);
   const intent = continuationIntent(addressedBody);
   const alias = shortAddress(text);
   const includeAssignment = ids.length > 0 || intent === "supplement" || assigned.length > 1;
+  const namedIds = new Set(
+    members.filter((agent) => namesAgent(text, agent.name)).map((agent) => agent.actorId),
+  );
   const eligible = members.filter(
     (agent) =>
       agent.ownerUserId !== authorUserId ||
       ids.includes(agent.actorId) ||
       (includeAssignment && assigned.includes(agent.actorId)) ||
-      namesAgent(text, agent.name),
+      namedIds.has(agent.actorId),
   );
-  if (eligible.length > maxCandidates) return { kind: "blocked", agents: [] };
+  if (eligible.length > maxCandidates) return { kind: "blocked" };
 
   const aliases = alias
     ? eligible.filter((agent) => agent.name.toLowerCase().split(/\s+/).includes(alias))
     : [];
-  const named = eligible.filter((agent) => namesAgent(text, agent.name));
+  const named = eligible.filter((agent) => namedIds.has(agent.actorId));
 
   // Rule 1: Unique short-name direct address to the sender's own proactive agent.
   const uniqueAlias = !shared && !named.length && aliases.length === 1 ? aliases[0] : undefined;
   const ownAlias = uniqueAlias?.ownerUserId === authorUserId ? uniqueAlias : undefined;
-  if (!personMention && ownAlias?.proactiveEnabled && ownAlias.homeDeviceId)
-    return { kind: "direct", agents: aliases, inferred: true, shared };
+  if (!personMention && ownAlias?.available)
+    return { kind: "direct", agent: ownAlias, inferred: true };
 
   // Rule 2: Clear continuation of an active single-agent exchange with the sender's own agent.
   const focus = eligible.find((agent) => agent.actorId === assigned[0]);
-  const available = assigned.length === 1 && focus?.proactiveEnabled && focus.homeDeviceId;
+  const available = assigned.length === 1 && focus?.available;
   const continuation = intent === "supplement" || (recent[0]?.answered && intent === "follow-up");
   const redirect = [...named, ...aliases].some((agent) => agent !== focus);
   const solo = ids.length === 1 && ids[0] === focus?.actorId && !shared;
   const useFocus = continuation && !redirect && !solo;
   if (!personMention && available && useFocus)
-    return { kind: "direct", agents: [focus], inferred: true, continuation: true, shared };
+    return { kind: "direct", agent: focus, inferred: true, continuation: true };
 
   if (!eligible.length && !ids.length) return;
 
@@ -342,16 +350,12 @@ function selectHumanThreadAddress(input: {
     ![...named, ...aliases].some((agent) => agent.ownerUserId !== authorUserId) &&
     !authors.some((row) => row.owner && !row.present);
   const decide = personMention || shared || !soleParticipant;
-  const unavailable =
-    decide && !eligible.some((agent) => agent.proactiveEnabled && agent.homeDeviceId);
+  const unavailable = decide && !eligible.some((agent) => agent.available);
   if (ids.some((id) => !eligible.some((agent) => agent.actorId === id)) || unavailable)
-    return { kind: "blocked", agents: eligible };
-  return {
-    kind: decide ? "decide" : "direct",
-    shared,
-    assigned,
-    agents: decide ? eligible : own,
-  };
+    return { kind: "blocked" };
+  return decide
+    ? { kind: "decide", assigned, agents: eligible }
+    : { kind: "direct", agent: own[0]! };
 }
 
 /** Stage 3: Load thread authors/focus/candidates and apply the pure human thread rule chain. */
@@ -359,8 +363,7 @@ const resolveHumanThreadAddress = Effect.fn("resolveHumanThreadAddress")(functio
   db: DatabaseExecutor,
   trigger: MessageTrigger,
   userId: string,
-  text: string,
-  personMention: boolean,
+  parsed: ParsedAddressBody,
   collecting: boolean,
 ): Effect.fn.Return<ThreadAddressResult | undefined, WorkFailure> {
   const { message, organizationId } = trigger;
@@ -377,7 +380,9 @@ const resolveHumanThreadAddress = Effect.fn("resolveHumanThreadAddress")(functio
             owner: userAgents.userId,
             kind: userAgents.kind,
             organizationId: actors.organizationId,
-            pendingFragment: hasPendingFragmentWindowSql(actors.userId, userId, message),
+            pendingFragment: collecting
+              ? hasPendingFragmentWindowSql(actors.userId, userId, message)
+              : sql<boolean>`false`,
             present: sql<boolean>`${exists(
               db
                 .select({ id: messagingParticipants.actorEntityId })
@@ -390,8 +395,8 @@ const resolveHumanThreadAddress = Effect.fn("resolveHumanThreadAddress")(functio
                 ),
             )}`,
             hasAgentMember: sql<boolean>`exists (
-              select 1 from ${messagingParticipants} p join ${actors} member on member.entity_id=p.actor_entity_id
-              where p.conversation_id=${message.conversationId} and member.type='agent'
+              select 1 from ${messagingParticipants} p
+              where p.conversation_id=${message.conversationId} and p.actor_type='agent'
             )`,
           })
           .from(messagingMessages)
@@ -408,16 +413,16 @@ const resolveHumanThreadAddress = Effect.fn("resolveHumanThreadAddress")(functio
           ),
       );
   if (message.threadId && !authors[0]?.hasAgentMember && !authors.some((row) => row.owner))
-    return { kind: "human-only", agents: [] };
+    return { kind: "ambient" };
   if (authors.some((row) => row.organizationId !== organizationId)) return;
   const shared = authors.some((row) => (row.userId ?? row.owner) !== userId);
   const presentAgentAuthorIds = authors.flatMap((row) =>
     row.kind === "harness" && row.present ? [row.id] : [],
   );
   if (collecting && authors[0]?.pendingFragment && fragmentPattern.test(message.body))
-    return { kind: "decide", agents: [], shared };
+    return { kind: "decide", agents: [] };
   // Do not truncate the candidate list or let an oversized decision fall through to follows.
-  if (presentAgentAuthorIds.length > maxCandidates) return { kind: "blocked", agents: [] };
+  if (presentAgentAuthorIds.length > maxCandidates) return { kind: "blocked" };
 
   const recent = message.threadId ? yield* step(() => recentAssignment(db, trigger, userId)) : [];
   const assigned = recent.map((entry) => entry.actor);
@@ -429,19 +434,20 @@ const resolveHumanThreadAddress = Effect.fn("resolveHumanThreadAddress")(functio
       or(
         colleagueFilter(userId, undefined),
         inArray(actors.entityId, [...presentAgentAuthorIds, ...assigned]),
-        sql`strpos(lower(${text}), lower(${userAgents.name})) > 0`,
+        sql`strpos(lower(${parsed.text}), lower(${userAgents.name})) > 0`,
       ),
     ),
   );
   return selectHumanThreadAddress({
     authorUserId: userId,
-    text,
-    addressedBody: addressedText(message.body),
-    personMention,
+    text: parsed.text,
+    addressedBody: parsed.fullText,
+    personMention: parsed.mentionsPerson,
     shared,
     authors,
     presentAgentAuthorIds,
     recent,
+    assigned,
     members,
   });
 });
@@ -449,28 +455,21 @@ const resolveHumanThreadAddress = Effect.fn("resolveHumanThreadAddress")(functio
 export const threadAddressEffect = Effect.fn("threadAddressEffect")(function* (
   db: DatabaseExecutor,
   trigger: MessageTrigger,
-  collecting = false,
+  collecting: boolean,
+  parsed: ParsedAddressBody,
 ): Effect.fn.Return<ThreadAddressResult | undefined, WorkFailure> {
   const { message, author, conversationKind } = trigger;
   if (conversationKind !== "channel" && conversationKind !== "group") return;
-  const text = addressedText(message.body).slice(0, 1024);
-  if (!text) return;
+  if (!parsed.text) return;
 
-  const target = explicitTargetFilter(db, message);
+  const target = explicitTargetFilter(db, message, parsed.mentions);
   const ordinaryReply = Boolean(message.threadId && !target);
-  if (author.kind === "human" && ordinaryReply && acknowledgment(text))
-    return { kind: "ambient", agents: [] };
+  if (author.kind === "human" && ordinaryReply && acknowledgment(parsed.text))
+    return { kind: "ambient" };
 
   if (author.kind === "agent")
     return yield* resolveAgentAuthorAddress(db, trigger, author.actorEntityId, target, collecting);
   if (target) return yield* resolveExplicitHumanTarget(db, trigger, author.userId, target);
 
-  return yield* resolveHumanThreadAddress(
-    db,
-    trigger,
-    author.userId,
-    text,
-    mentionsPerson(message.body),
-    collecting,
-  );
+  return yield* resolveHumanThreadAddress(db, trigger, author.userId, parsed, collecting);
 });

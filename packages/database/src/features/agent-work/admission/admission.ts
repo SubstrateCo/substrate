@@ -35,7 +35,7 @@ import { afterAdmitTriggerEffect, beforeEnqueueTriggerEffect } from "./hooks";
 import { decideOwnerWork, type OwnerWorkDenial } from "./owner-work";
 import { wakeSessionKey } from "./wake-kind";
 import { and, eq } from "drizzle-orm";
-import { Effect } from "effect";
+import { DateTime, Effect } from "effect";
 import { createHash } from "node:crypto";
 
 const passiveWindowMs = 10 * 60_000;
@@ -175,7 +175,7 @@ type ReflectTrigger = {
   through: string;
 };
 
-type AdmissionAgent = {
+export type AdmissionAgent = {
   actorId: string;
   organizationId: string;
   userAgentId: string;
@@ -690,11 +690,6 @@ export function workspaceLocks(db: DatabaseExecutor, now: Date) {
   });
 }
 
-export function lockedWorkspaces(db: DatabaseExecutor, now: Date) {
-  const locked = workspaceLocks(db, now);
-  return (organizationId: string) => runWorkflow(locked(organizationId));
-}
-
 function continuationThread(trigger: AdmissionTrigger) {
   if (trigger.type === "message" && trigger.continuation && trigger.author.kind === "human")
     return trigger.message.threadId ?? undefined;
@@ -717,11 +712,17 @@ function parentOf(trigger: AdmissionTrigger) {
 export const admitEffect = Effect.fn("admitEffect")(function* (
   db: DatabaseExecutor,
   triggers: AdmissionTrigger[],
-  now = new Date(),
+  at?: Date,
+  sharedLocks?: ReturnType<typeof workspaceLocks>,
 ) {
   const suppressFollows = new Set<string>();
   const items: ItemRow[] = [];
-  const locked = workspaceLocks(db, now);
+  if (!triggers.length) {
+    const hints: RealtimeHint[] = [];
+    return { items, suppressFollows, hints };
+  }
+  const now = at ?? (yield* DateTime.nowAsDate);
+  const locked = sharedLocks ?? workspaceLocks(db, now);
   for (const trigger of triggers)
     for (const { agent, input } of yield* inputsFor(db, trigger)) {
       const decision = decideAdmission({

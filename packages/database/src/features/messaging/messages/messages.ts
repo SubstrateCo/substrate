@@ -300,9 +300,9 @@ export async function sendMessageAs(
       checkAddress:
         threadId || actor.type === "agent"
           ? sql<boolean>`${actor.type !== "agent" || !!originTurnId}::boolean`
-          : sql<boolean>`exists (
-        select 1 from ${messagingParticipants} p join ${actors} a on a.entity_id=p.actor_entity_id
-        where p.conversation_id=${messagingConversations.id} and p.left_at is null and a.type='agent'
+          : sql<boolean>`${messagingConversations.kind} in ('channel', 'group') and exists (
+        select 1 from ${messagingParticipants} p
+        where p.conversation_id=${messagingConversations.id} and p.left_at is null and p.actor_type='agent'
       )`,
       hasThreadDiscussions: hasThreadDiscussions(),
     })

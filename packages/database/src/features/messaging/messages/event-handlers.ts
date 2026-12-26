@@ -4,7 +4,7 @@ import type { ActorType } from "@substrate/contracts/records";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { messageReferences } from "../../../core/text/references";
-import { mentionedAgents, addressedText } from "../../agent-work/admission/messages/addressing";
+import { parseAddressedBody } from "../../agent-work/admission/messages/addressing";
 import { applyMessageEffects } from "../../context/message-references/message-effects";
 import type { ApplicationEventBus } from "../../events";
 import { notify } from "../../notifications/effects";
@@ -59,10 +59,8 @@ async function deliverMessage({
   seenBy,
   joined,
 }: MessageEvents["message.created"]) {
-  const peerAttention =
-    actor.type === "agent" &&
-    mentionedAgents(after.body).size > 0 &&
-    !messageReferences(addressedText(after.body)).some((reference) => reference.kind === "person");
+  const parsed = actor.type === "agent" ? parseAddressedBody(after.body) : undefined;
+  const peerAttention = Boolean(parsed && parsed.mentions.size > 0 && !parsed.mentionsPerson);
   const effects = await applyMessageEffects(context, scope, after, conversation, {
     seenBy,
     delivery: !peerAttention,

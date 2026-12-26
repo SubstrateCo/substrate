@@ -11,7 +11,7 @@ import { agentWorkItems } from "../queue/work-items.schema";
 import { agentRequests } from "../requests/requests.schema";
 import { agentTurns, agentTurnSourceMessages } from "../turns/turns.schema";
 import { currentTaskScope } from "./task-scope";
-import { and, eq, exists, inArray, isNull, or, sql, type SQLWrapper } from "drizzle-orm";
+import { and, eq, exists, gt, inArray, isNull, or, sql, type SQLWrapper } from "drizzle-orm";
 
 /** Validate the live sender at publication. A pending decision may outlast its turn. */
 export async function delegationOrigin(
@@ -60,7 +60,7 @@ export async function delegationOrigin(
           and(
             inArray(agentTurns.status, ["running", "waiting"]),
             eq(agentTurns.leaseDeviceId, userAgents.homeDeviceId),
-            sql`${agentTurns.leaseExpiresAt} > ${now.toISOString()}::timestamptz`,
+            gt(agentTurns.leaseExpiresAt, now),
           ),
           and(
             eq(agentTurns.status, "completed"),
