@@ -33,7 +33,7 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { workspaceContext } from "../../../core/session/workspace";
 import { AppDisabledError, ValidationError } from "../../../errors";
 import { proposalInput } from "../../agent-work/requests/proposals";
-import { mcpSubscriptionTools } from "../../mcp/agent-work/subscriptions";
+import { subscriptionTools } from "../../mcp/agent-work/agent-work";
 import { requirePendingRecordAccess } from "../../mcp/execution/targets";
 import {
   claimToolCall,
@@ -179,13 +179,12 @@ function directHandlers(run: ExternalRun, ctx: RepositoryContext): DirectHandler
   return {
     ...externalInboxTools(ctx, run.assistant),
     // The agents' own subscription tools: the assistant's kind makes its events inbox items.
-    ...mcpSubscriptionTools(ctx, {
-      organizationId: run.assistant.organizationId,
-      userAgentId: run.assistant.assistantId,
-      agentActorEntityId: run.identity.actorEntityId,
-      ownerUserId: run.assistant.userId,
-      kind: "external",
-    }),
+    ...subscriptionTools(
+      ctx,
+      { organizationId: run.assistant.organizationId, userId: run.assistant.userId },
+      run.assistant.assistantId,
+      "external",
+    ),
     ...externalFileTools(ctx, run.identity, run.assistant, run.options.files),
     get_overview: async () =>
       overview(

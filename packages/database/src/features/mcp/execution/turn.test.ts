@@ -19,7 +19,7 @@ import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { executeOwnerInstruction } from "./execution";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -248,6 +248,7 @@ test("a turn that ended, or continued as a newer attempt, runs no more calls", a
         .select()
         .from(messagingMessages)
         .where(eq(messagingMessages.conversationId, x.dm.id))
+        .orderBy(asc(messagingMessages.createdAt), asc(messagingMessages.id))
     ).map((row) => row.body),
   ).toEqual(["Please help", "Resumed"]);
 });
@@ -349,7 +350,7 @@ test("interactive reads and writes share the budget and a replay costs no extra 
     userAgentId: x.agent.agentId,
     installationId: x.agent.identity.installationId,
   };
-  await executeUserAgentTool(f.db, owner, "get_me", {}, context, undefined, f.db);
+  await executeUserAgentTool(f.db, owner, "get_me", {}, context);
   const input = { requestId: crypto.randomUUID(), body: "Answer" };
   const sent = await x.call("reply", input, spec);
   expect((await x.call("reply", input, spec)).messageId).toBe(sent.messageId);

@@ -22,7 +22,6 @@ test("a denied MCP batch charges every task and executes zero database or public
   let publications = 0;
   const service = createMcpService({
     db,
-    readOnlyDb: db,
     storage: memoryStorage(),
     images: createSharpImageCodec(),
     rateLimiter: { consume },
@@ -58,7 +57,6 @@ test("a denied upload performs zero authorization, storage preparation or databa
   const storage = memoryStorage();
   const service = createMcpService({
     db,
-    readOnlyDb: db,
     storage,
     images: createSharpImageCodec(),
     rateLimiter: { consume: async () => ({ allowed: false, retryAfterSeconds: 1 }) },

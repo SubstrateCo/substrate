@@ -19,6 +19,7 @@ import { companiesRepository } from "../../contacts/companies";
 import { contactApplicationRepository } from "../../contacts/repository";
 import { related } from "../../context/records/related";
 import { attachReference, detachReference } from "../../context/service";
+import { folderSubtreeIds } from "../../files/library/folder-tree";
 import { libraryRepository } from "../../files/library/library";
 import { loadConversation } from "../../messaging/access";
 import { archiveChannel } from "../../messaging/channels";
@@ -46,6 +47,30 @@ function linkEnd(input: { otherRecordId?: string; messageId?: string; relation: 
     return { kind: "message" as const, messageId };
   }
   throw new ValidationError("Set otherRecordId or messageId, not both.");
+}
+
+/** Checks that every record in a `delete_records` batch matches `recordType` and can be deleted. */
+export async function requireDeletableRecords(
+  ctx: RepositoryContext,
+  recordType: McpInput<"delete_records">["recordType"],
+  recordIds: readonly string[],
+) {
+  for (const recordId of recordIds) {
+    const { entity } = await ctx.requireAccess(recordId, "view");
+    if (entity.entityType !== recordType)
+      throw new ValidationError(`Every record ID must be a ${recordType}.`);
+    if (entity.entityType === "task") {
+      await ctx.requireAccess(recordId, "edit", { type: "task" });
+    } else if (entity.entityType === "project") {
+      const project = await projectRepository(ctx).get(recordId);
+      await ctx.requireAccess(recordId, "owner", { type: "project" });
+      if (!project.archivedAt) throw new ValidationError("Archive the project first.");
+    } else {
+      await ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType });
+      if (entity.entityType === "file_folder" && (await folderSubtreeIds(ctx, recordId)).length > 1)
+        throw new ValidationError("Move or delete this folder's contents first.");
+    }
+  }
 }
 
 export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity) {
@@ -196,11 +221,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
     },
     async delete({ recordType, recordIds }: McpInput<"delete_records">) {
       return ctx.transaction(async (tx) => {
-        for (const recordId of recordIds) {
-          const { entity } = await tx.requireAccess(recordId, "view");
-          if (entity.entityType !== recordType)
-            throw new ValidationError(`Every record ID must be a ${recordType}.`);
-        }
+        await requireDeletableRecords(tx, recordType, recordIds);
         const tasks = taskRepository(tx);
         const selected = new Set(recordIds);
         const roots: string[] = [];

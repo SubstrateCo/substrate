@@ -264,7 +264,7 @@ export function subscriptionTools(
         destination: input.destination ?? asked,
       });
     },
-    async updateSubscription(input: McpInput<"update_subscription">) {
+    async update_subscription(input: McpInput<"update_subscription">) {
       if (
         review &&
         (input.threadId !== undefined || input.destination !== undefined || input.paused === false)
@@ -298,7 +298,7 @@ export function subscriptionTools(
       await deleteSubscription(db, row);
       return { deleted: true as const };
     },
-    async listSubscriptions(input: McpInput<"list_subscriptions">) {
+    async list_subscriptions(input: McpInput<"list_subscriptions">) {
       const p = newestFirstPagination(ctx.scope, "list_subscriptions", input);
       const createdAt = newest(agentSubscriptions.createdAt);
       const rows = await db

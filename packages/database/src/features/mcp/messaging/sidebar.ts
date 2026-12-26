@@ -1,5 +1,4 @@
 import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
-import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { actors } from "../../../core/actors/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
@@ -10,6 +9,7 @@ import { loadConversation, visibleConversations } from "../../messaging/access";
 import { activeChannel } from "../../messaging/channel-record";
 import { conversationDisplayName } from "../../messaging/display-name";
 import { messagingConversations, messagingParticipants } from "../../messaging/schema";
+import { sidebarChanged } from "../../messaging/sidebar/sidebar";
 import {
   createSection,
   deleteSection,
@@ -112,11 +112,7 @@ export function mcpSidebarTools(ctx: RepositoryContext, identity: SessionIdentit
               `Conversation ${id} cannot be grouped: your owner must be a member of it, and record discussions cannot be grouped. Nothing was moved.`,
             );
           });
-        tx.effects.hint({
-          audience: realtimeKeys.actor(owner.organizationId, owner.actorEntityId),
-          domain: "messaging",
-          scope: "sidebar",
-        });
+        sidebarChanged(tx.db, owner.organizationId, owner.actorEntityId);
         return { section, conversationIds };
       });
     },
@@ -149,11 +145,7 @@ export function mcpSidebarTools(ctx: RepositoryContext, identity: SessionIdentit
           others.splice(Math.min(input.position - 1, others.length), 0, section.id);
           await orderSections(tx.db, owner, others);
         }
-        tx.effects.hint({
-          audience: realtimeKeys.actor(owner.organizationId, owner.actorEntityId),
-          domain: "messaging",
-          scope: "sidebar",
-        });
+        sidebarChanged(tx.db, owner.organizationId, owner.actorEntityId);
         return { deleted: input.delete, sections: await listSections(tx.db, owner) };
       });
     },

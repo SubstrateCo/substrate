@@ -41,7 +41,36 @@ export function form<T>(
   );
 }
 
-export const contactExtras = z.object(
+/** Pages an entity-ID-ordered MCP list with a cursor bound to the tool and its filters. */
+export async function pageEntityList<
+  I extends { cursor?: string; query?: string; limit?: number },
+  T,
+>(
+  context: RepositoryContext,
+  tool: string,
+  { cursor, query, ...input }: I,
+  read: (
+    page: Omit<I, "cursor" | "query"> & {
+      search: string | undefined;
+      afterEntityId: string | undefined;
+      limit: number;
+    },
+  ) => Promise<T[]>,
+  entityId: (row: T) => string,
+) {
+  const limit = input.limit ?? 25;
+  const position = afterEntityCursor(context, tool, { ...input, query, cursor });
+  const page = await pageAfterEntity(
+    limit,
+    (take) => read({ ...input, search: query, afterEntityId: position.value, limit: take }),
+    async (last) =>
+      (await read({ ...input, search: query, afterEntityId: last, limit: 1 })).length > 0,
+    entityId,
+  );
+  return { items: page.items, nextCursor: position.next(page.next) };
+}
+
+const contactExtras = z.object(
   mcpTools.create_contacts.input.shape.records.element.pick({
     email: true,
     phone: true,
@@ -138,7 +167,6 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
     }) => ({ record: await contacts.updateContact(entityId, changes) }),
   );
   return {
-    addContactDetails,
     async list({ email, phone, countryCode, cursor, query, ...input }: McpInput<"list_contacts">) {
       if (email || phone) {
         if (email && phone) throw new ValidationError("Search by email or by phone, not both.");
@@ -152,23 +180,13 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
           nextCursor: null,
         };
       }
-      const limit = input.limit ?? 25;
-      const position = afterEntityCursor(context, "list_contacts", { ...input, query, cursor });
-      const page = await pageAfterEntity(
-        limit,
-        (take) =>
-          contacts.listContacts({
-            ...input,
-            search: query,
-            afterEntityId: position.value,
-            limit: take,
-          }),
-        async (last) =>
-          (await contacts.listContacts({ ...input, search: query, afterEntityId: last, limit: 1 }))
-            .length > 0,
+      return pageEntityList(
+        context,
+        "list_contacts",
+        { ...input, query, cursor },
+        (page) => contacts.listContacts(page),
         (row) => row.contact.entityId,
       );
-      return { items: page.items, nextCursor: position.next(page.next) };
     },
     async get(input: { entityId: string }) {
       const record = await contacts.getContact(input.entityId);
@@ -199,9 +217,6 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
       if (!isDetailChange(change)) throw new ValidationError("Use a contact detail action.");
       await contacts.mutateContactDetail(change);
       return { record: await contacts.getContact(input.contactEntityId) };
-    },
-    async requireContact(entityId: string) {
-      await contacts.getContact(entityId);
     },
   };
 }

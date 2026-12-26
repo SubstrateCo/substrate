@@ -88,7 +88,6 @@ export async function executeUserAgentTool<K extends ServerToolName>(
   raw: WorkspaceApiRequest["input"],
   turn: TurnContext,
   reader: FileContentReader,
-  _readOnly?: DatabaseExecutor,
 ) {
   return commit(db, (tx) =>
     runWorkflow(

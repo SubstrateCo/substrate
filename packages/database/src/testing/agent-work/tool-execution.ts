@@ -34,7 +34,6 @@ export function executeUserAgentTool<K extends ServerToolName>(
   input: WorkspaceApiRequest["input"],
   turn: TurnContext,
   reader: FileContentReader = unexpectedFileReader,
-  readOnly?: DatabaseExecutor,
 ) {
-  return execution.executeUserAgentTool(db, owner, tool, input, turn, reader, readOnly);
+  return execution.executeUserAgentTool(db, owner, tool, input, turn, reader);
 }

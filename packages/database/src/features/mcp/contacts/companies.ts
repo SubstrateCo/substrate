@@ -7,11 +7,10 @@ import { companiesRepository } from "../../contacts/companies";
 import { createContactFromMessageInContext } from "../../contacts/from-message";
 import { contactApplicationRepository } from "../../contacts/repository";
 import { supplied } from "../formatting";
-import { afterEntityCursor, pageAfterEntity } from "../pagination";
 import { runRecordBatch } from "../record-batch";
 import { withRecordExtensions } from "../record-extensions";
 import { linkSummary } from "../records/links";
-import { form } from "./contacts";
+import { form, pageEntityList } from "./contacts";
 
 /** Companies and affiliations are core: every workspace has them. */
 export function mcpCompanyTools(context: RepositoryContext, identity: SessionIdentity) {
@@ -46,31 +45,14 @@ export function mcpCompanyTools(context: RepositoryContext, identity: SessionIde
     },
   );
   return {
-    async list({ cursor, query, ...input }: McpInput<"list_companies">) {
-      const limit = input.limit ?? 25;
-      const position = afterEntityCursor(context, "list_companies", { ...input, query, cursor });
-      const page = await pageAfterEntity(
-        limit,
-        (take) =>
-          companies.listCompanies({
-            ...input,
-            search: query,
-            afterEntityId: position.value,
-            limit: take,
-          }),
-        async (last) =>
-          (
-            await companies.listCompanies({
-              ...input,
-              search: query,
-              afterEntityId: last,
-              limit: 1,
-            })
-          ).length > 0,
+    list: (input: McpInput<"list_companies">) =>
+      pageEntityList(
+        context,
+        "list_companies",
+        input,
+        (page) => companies.listCompanies(page),
         (row) => row.entityId,
-      );
-      return { items: page.items, nextCursor: position.next(page.next) };
-    },
+      ),
     async get(input: { entityId: string }) {
       const record = await companies.getCompany(input.entityId);
       return { record, linked: await linkSummary(context, identity, input.entityId) };

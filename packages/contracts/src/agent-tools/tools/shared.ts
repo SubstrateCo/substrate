@@ -103,7 +103,6 @@ export const timestamp = utcTimestamp;
 export const level = z.enum(permissionLevels);
 /** A customer record as the contact and company handlers return it. */
 export const jsonRecord = z.record(z.string(), z.json());
-export const recordResult = z.object({ record: z.object({ entityId: id }).catchall(z.json()) });
 export const actorType = z.enum(actorTypes);
 export const actor = z.object({ id, name: z.string(), type: actorType });
 export const author = actor.extend({

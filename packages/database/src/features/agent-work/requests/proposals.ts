@@ -1,5 +1,4 @@
 import {
-  deletableTypes,
   fieldValues,
   mcpCall,
   mcpTools,
@@ -32,18 +31,17 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { messageReferences } from "../../../core/text/references";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { resolveAgentAttachments } from "../../files/agent-attachments";
-import { folderSubtreeIds } from "../../files/library/folder-tree";
 import { editableSubscription, requireWatchTypes } from "../../mcp/agent-work/agent-work";
 import { requireProposalTargets } from "../../mcp/execution/targets";
 import { serverToolHandlers } from "../../mcp/handlers";
 import { fixedReplyTarget } from "../../mcp/messaging/publishing";
 import { requireScalarFields } from "../../mcp/record-extensions";
+import { requireDeletableRecords } from "../../mcp/records/records";
 import { requireMessage } from "../../messaging/access";
 import { checkAttachmentRemoval } from "../../messaging/messages/editing/attachment-removal";
 import { checkMessageMove } from "../../messaging/messages/editing/message-moves";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { planAgentObjectConfiguration } from "../../objects/variants/agent-configuration";
-import { projectRepository } from "../../projects/repository";
 import { liveParent } from "../admission/activity";
 import { currentTaskScope } from "../admission/task-scope";
 import { requirePlace } from "../place";
@@ -170,34 +168,6 @@ const namedTargets = Effect.fn("namedTargets")(function* (
   return basis;
 });
 
-/** The access each record type needs before its deletion can wait for the owner. */
-const requireDeletable = Effect.fn("requireDeletable")(function* (
-  ctx: RepositoryContext,
-  recordId: string,
-) {
-  const { entity } = yield* step(() => ctx.requireAccess(recordId, "view"));
-  if (entity.entityType === "task")
-    yield* step(() => ctx.requireAccess(recordId, "edit", { type: "task" }));
-  else if (entity.entityType === "project") {
-    const project = yield* step(() => projectRepository(ctx).get(recordId));
-    yield* step(() => ctx.requireAccess(recordId, "owner", { type: "project" }));
-    if (!project.archivedAt)
-      return yield* failWork(new ValidationError("Archive the project first."));
-  } else if (entity.entityType === "file" || entity.entityType === "file_folder") {
-    yield* step(() => ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType }));
-    if (
-      entity.entityType === "file_folder" &&
-      (yield* step(() => folderSubtreeIds(ctx, recordId))).length > 1
-    )
-      return yield* failWork(new ValidationError("Move or delete this folder's contents first."));
-  } else
-    return yield* failWork(
-      new ValidationError(
-        `delete_records does not work for a ${entity.entityType}. It works for ${deletableTypes.join(", ")}.`,
-      ),
-    );
-});
-
 const precheck = Effect.fn("precheck")(function* (
   ctx: RepositoryContext,
   identity: SessionIdentity,
@@ -232,14 +202,7 @@ const precheck = Effect.fn("precheck")(function* (
   }
   if (tool === "delete_records") {
     const batch = mcpTools.delete_records.input.parse({ ...input, requestId });
-    for (const recordId of batch.recordIds) {
-      const { entity } = yield* step(() => ctx.requireAccess(recordId, "view"));
-      if (entity.entityType !== batch.recordType)
-        return yield* failWork(
-          new ValidationError(`Every record ID must be a ${batch.recordType}.`),
-        );
-      yield* requireDeletable(ctx, recordId);
-    }
+    yield* step(() => requireDeletableRecords(ctx, batch.recordType, batch.recordIds));
   }
   const definition: ToolDefinition = mcpTools[tool];
   if (definition.approval === "owner" || privateProposals.has(tool))

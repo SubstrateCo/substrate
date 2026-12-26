@@ -32,7 +32,6 @@ async function fixture() {
   const deps: Parameters<typeof createMcpService>[0] = {
     rateLimiter: { consume: async () => ({ allowed: true, retryAfterSeconds: 0 }) },
     db: f.db,
-    readOnlyDb: f.db,
     storage,
     images: createSharpImageCodec(),
     publish: async (committed) => committed.result,

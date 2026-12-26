@@ -31,12 +31,6 @@ const kinds: Record<Purpose, LinkKind> = {
   association: "attachment",
   discussion: "discussion",
 };
-const purposes: Record<LinkKind, Purpose> = {
-  origin: "source",
-  mention: "mention",
-  attachment: "association",
-  discussion: "discussion",
-};
 
 export async function recordsOfMessages(
   ctx: RepositoryContext,
@@ -81,120 +75,114 @@ export async function recordsOfMessages(
   return result;
 }
 
-function messageLinks(
+/** The newest references, and how many there are in all (from the same statement). */
+async function messageLinks(
   ctx: RepositoryContext,
   identity: SessionIdentity,
   entityId: string,
-  kind?: LinkKind,
+  limit: number,
 ) {
   const { db, scope } = ctx;
-  const references = and(
-    eq(messageEntityReferences.organizationId, scope.organizationId),
-    eq(messageEntityReferences.entityId, entityId),
-    kind ? eq(messageEntityReferences.purpose, purposes[kind]) : undefined,
-  );
+  const messages = db
+    .select({
+      purpose: messageEntityReferences.purpose,
+      id: messagingMessages.id,
+      conversationId: messagingMessages.conversationId,
+      threadId: messagingMessages.threadId,
+      author: actorSelection,
+      body: sql<string>`case when ${messagingMessages.deletedAt} is not null then 'Message deleted' else ${messagingMessages.body} end`,
+      createdAt: messagingMessages.createdAt,
+      // Window functions run before LIMIT, so this counts every visible reference.
+      total: sql<number>`count(*) over ()`.mapWith(Number),
+    })
+    .from(messageEntityReferences)
+    .$dynamic();
+  const rows = await joinActorAccount(joinReferenceMessages(messages))
+    .where(
+      and(
+        eq(messageEntityReferences.organizationId, scope.organizationId),
+        eq(messageEntityReferences.entityId, entityId),
+        visibleConversations(db, identity),
+      ),
+    )
+    .orderBy(
+      desc(messageEntityReferences.createdAt),
+      desc(messageEntityReferences.messageId),
+      desc(messageEntityReferences.purpose),
+    )
+    .limit(limit);
   return {
-    /** The newest references, and how many there are in all (from the same statement). */
-    async page(limit: number) {
-      const messages = db
-        .select({
-          purpose: messageEntityReferences.purpose,
-          id: messagingMessages.id,
-          conversationId: messagingMessages.conversationId,
-          threadId: messagingMessages.threadId,
-          author: actorSelection,
-          body: sql<string>`case when ${messagingMessages.deletedAt} is not null then 'Message deleted' else ${messagingMessages.body} end`,
-          createdAt: messagingMessages.createdAt,
-          // Window functions run before LIMIT, so this counts every visible reference.
-          total: sql<number>`count(*) over ()`.mapWith(Number),
-        })
-        .from(messageEntityReferences)
-        .$dynamic();
-      const rows = await joinActorAccount(joinReferenceMessages(messages))
-        .where(and(references, visibleConversations(db, identity)))
-        .orderBy(
-          desc(messageEntityReferences.createdAt),
-          desc(messageEntityReferences.messageId),
-          desc(messageEntityReferences.purpose),
-        )
-        .limit(limit);
-      return {
-        items: rows.map((row) => ({
-          ...messageRef(row),
-          author: row.author,
-          ...excerpt(row.body, 300),
-          createdAt: iso(row.createdAt),
-          kind: kinds[row.purpose],
-        })),
-        total: rows[0]?.total ?? 0,
-      };
-    },
+    items: rows.map((row) => ({
+      ...messageRef(row),
+      author: row.author,
+      ...excerpt(row.body, 300),
+      createdAt: iso(row.createdAt),
+      kind: kinds[row.purpose],
+    })),
+    total: rows[0]?.total ?? 0,
   };
 }
 
-function recordLinks(
+/** The newest links, and how many readable links there are in all (from the same statement). */
+async function recordLinks(
   ctx: RepositoryContext,
   entityId: string,
   types: readonly ContextEntityType[],
+  limit: number,
 ) {
   const { db, scope } = ctx;
   const opposite = sql<string>`case when ${entityLinks.sourceEntityId} = ${entityId}
     then ${entityLinks.targetEntityId} else ${entityLinks.sourceEntityId} end`;
+  const rows = await db
+    .select({
+      id: entities.entityId,
+      sourceEntityId: entityLinks.sourceEntityId,
+      relation: entityLinks.relationType,
+      // Window functions run before LIMIT, so this counts every readable link.
+      total: sql<number>`count(*) over ()`.mapWith(Number),
+    })
+    .from(entityLinks)
+    .innerJoin(
+      entities,
+      and(eq(entities.organizationId, scope.organizationId), eq(entities.entityId, opposite)),
+    )
+    .where(
+      and(
+        eq(entityLinks.organizationId, scope.organizationId),
+        or(eq(entityLinks.sourceEntityId, entityId), eq(entityLinks.targetEntityId, entityId)),
+        inArray(entities.entityType, types),
+        ctx.readable(entities.entityId),
+      ),
+    )
+    .orderBy(
+      desc(entityLinks.createdAt),
+      desc(entityLinks.sourceEntityId),
+      desc(entityLinks.targetEntityId),
+      desc(entityLinks.relationType),
+    )
+    .limit(limit);
+  const targets = await contextTargetsOf(
+    ctx,
+    rows.map((row) => row.id),
+  );
   return {
-    /** The newest links, and how many readable links there are in all (from the same statement). */
-    async page(limit: number) {
-      const rows = await db
-        .select({
-          id: entities.entityId,
-          sourceEntityId: entityLinks.sourceEntityId,
-          relation: entityLinks.relationType,
-          // Window functions run before LIMIT, so this counts every readable link.
-          total: sql<number>`count(*) over ()`.mapWith(Number),
-        })
-        .from(entityLinks)
-        .innerJoin(
-          entities,
-          and(eq(entities.organizationId, scope.organizationId), eq(entities.entityId, opposite)),
-        )
-        .where(
-          and(
-            eq(entityLinks.organizationId, scope.organizationId),
-            or(eq(entityLinks.sourceEntityId, entityId), eq(entityLinks.targetEntityId, entityId)),
-            inArray(entities.entityType, types),
-            ctx.readable(entities.entityId),
-          ),
-        )
-        .orderBy(
-          desc(entityLinks.createdAt),
-          desc(entityLinks.sourceEntityId),
-          desc(entityLinks.targetEntityId),
-          desc(entityLinks.relationType),
-        )
-        .limit(limit);
-      const targets = await contextTargetsOf(
-        ctx,
-        rows.map((row) => row.id),
-      );
-      return {
-        items: rows.flatMap((row) => {
-          const other = targets.get(row.id);
-          if (!other) return [];
-          let direction: RelationDirection = "none";
-          if (row.relation !== "related_to")
-            direction = row.sourceEntityId === entityId ? "outgoing" : "incoming";
-          return [
-            {
-              type: other.entityType,
-              id: row.id,
-              title: other.title,
-              relation: row.relation,
-              direction,
-            },
-          ];
-        }),
-        total: rows[0]?.total ?? 0,
-      };
-    },
+    items: rows.flatMap((row) => {
+      const other = targets.get(row.id);
+      if (!other) return [];
+      let direction: RelationDirection = "none";
+      if (row.relation !== "related_to")
+        direction = row.sourceEntityId === entityId ? "outgoing" : "incoming";
+      return [
+        {
+          type: other.entityType,
+          id: row.id,
+          title: other.title,
+          relation: row.relation,
+          direction,
+        },
+      ];
+    }),
+    total: rows[0]?.total ?? 0,
   };
 }
 
@@ -204,14 +192,13 @@ export async function linkSummary(
   entityId: string,
   exclude: readonly ContextEntityType[] = [],
 ): Promise<RecordLinks> {
-  const messages = messageLinks(ctx, identity, entityId);
-  const records = recordLinks(
+  const messagePage = await messageLinks(ctx, identity, entityId, linkPreview.messages);
+  const recordPage = await recordLinks(
     ctx,
     entityId,
     contextEntityTypes.filter((type) => !exclude.includes(type)),
+    linkPreview.records,
   );
-  const messagePage = await messages.page(linkPreview.messages);
-  const recordPage = await records.page(linkPreview.records);
   return {
     messages: messagePage.items,
     messageCount: messagePage.total,

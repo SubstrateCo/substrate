@@ -2,7 +2,9 @@ import { MAX_ATTACHMENTS, attachmentFileIds } from "@substrate/contracts/files/a
 import { attachmentTypes, recordTypes, type EntityType } from "@substrate/contracts/records";
 
 import { archivedRecordMessage } from "../../core/entities/archive";
+import type { DatabaseExecutor } from "../../core/executor";
 import type { EntityAccess, RepositoryContext } from "../../core/repository-context";
+import type { SessionIdentity } from "../../core/session/identity";
 import { messagingSession } from "../../core/session/messaging";
 import { storedFiles } from "../../core/storage/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
@@ -34,6 +36,30 @@ const tooManyFiles = (type: EntityType) =>
   new ValidationError(
     `This ${recordTypes[type].label.toLowerCase()} can have up to ${MAX_ATTACHMENTS} files.`,
   );
+
+/** The stored file of a live message attachment its reader can open in this organization. */
+export async function resolveMessageAttachment(
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  messageId: string,
+  attachmentId: string,
+) {
+  const { message, conversation } = await requireMessage(db, identity, messageId);
+  if (message.deletedAt) throw new AccessDeniedError();
+  const [row] = await db
+    .select({ file: storedFiles })
+    .from(messageAttachments)
+    .innerJoin(storedFiles, eq(storedFiles.id, messageAttachments.fileId))
+    .where(
+      and(
+        eq(messageAttachments.conversationId, conversation.id),
+        eq(messageAttachments.messageId, message.id),
+        eq(messageAttachments.id, attachmentId),
+      ),
+    );
+  if (!row || row.file.organizationId !== identity.organizationId) throw new AccessDeniedError();
+  return row.file;
+}
 
 export function createAttachmentRepository(context: RepositoryContext) {
   const { db, scope } = context;
@@ -167,25 +193,16 @@ export function createAttachmentRepository(context: RepositoryContext) {
     addFromMessage(input: { entityId: string; messageId: string; attachmentId: string }) {
       return context.transaction(async (ctx) => {
         const { access, existing, next } = await editableRecord(ctx, input.entityId);
-        const { message, conversation } = await requireMessage(ctx.db, identity, input.messageId);
-        if (message.deletedAt) throw new AccessDeniedError();
-        const [source] = await ctx.db
-          .select({ fileId: storedFiles.id, organizationId: storedFiles.organizationId })
-          .from(messageAttachments)
-          .innerJoin(storedFiles, eq(storedFiles.id, messageAttachments.fileId))
-          .where(
-            and(
-              eq(messageAttachments.conversationId, conversation.id),
-              eq(messageAttachments.messageId, message.id),
-              eq(messageAttachments.id, input.attachmentId),
-            ),
-          );
-        if (!source || source.organizationId !== ctx.scope.organizationId)
-          throw new AccessDeniedError();
-        const attached = existing.find((item) => item.fileId === source.fileId);
+        const source = await resolveMessageAttachment(
+          ctx.db,
+          identity,
+          input.messageId,
+          input.attachmentId,
+        );
+        const attached = existing.find((item) => item.fileId === source.id);
         if (attached) return { id: attached.id, changed: false };
         if (existing.length >= MAX_ATTACHMENTS) throw tooManyFiles(access.entity.entityType);
-        return attachOne(ctx, access, source.fileId, next);
+        return attachOne(ctx, access, source.id, next);
       });
     },
     remove(entityId: string, attachmentId: string) {

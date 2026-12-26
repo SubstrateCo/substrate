@@ -226,8 +226,8 @@ export function serverToolHandlers(
     list_wakes: () => own().listWakes(),
     cancel_wake: (value) => own().cancelWake(value),
     subscribe: (value) => watches().subscribe(value),
-    update_subscription: (value) => watches().updateSubscription(value),
+    update_subscription: (value) => watches().update_subscription(value),
     unsubscribe: (value) => watches().unsubscribe(value),
-    list_subscriptions: (value) => own().listSubscriptions(value),
+    list_subscriptions: (value) => own().list_subscriptions(value),
   };
 }

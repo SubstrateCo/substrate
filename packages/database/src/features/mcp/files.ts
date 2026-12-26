@@ -14,9 +14,9 @@ import { AccessDeniedError, ValidationError } from "../../errors";
 import { resolveAgentAttachments } from "../files/agent-attachments";
 import { libraryRepository } from "../files/library/library";
 import { messageAttachmentMetadata, recordAttachmentMetadata } from "../files/metadata";
-import { createAttachmentRepository } from "../files/repository";
+import { createAttachmentRepository, resolveMessageAttachment } from "../files/repository";
 import { entityAttachments, messageAttachments } from "../files/schema";
-import { requireMessage, visibleConversations } from "../messaging/access";
+import { visibleConversations } from "../messaging/access";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { iso } from "./formatting";
 import { newest, newestFirstPagination, olderThan } from "./pagination";
@@ -113,30 +113,22 @@ export function mcpFileTools(
     if (locator.type === "file_record") {
       const file = await libraryRepository(ctx).content(locator.recordId);
       const record = await libraryRepository(ctx).get(locator.recordId);
-      return { file, ref: { ...describe(file, locator), filename: record.name }, message: null };
+      return { file, ref: { ...describe(file, locator), filename: record.name } };
     }
     if (locator.type === "message_attachment") {
-      const { message } = await requireMessage(db, identity, locator.messageId);
-      if (message.deletedAt) throw new AccessDeniedError();
-      const [row] = await db
-        .select({ file: storedFiles, conversationId: messageAttachments.conversationId })
-        .from(messageAttachments)
-        .innerJoin(storedFiles, eq(storedFiles.id, messageAttachments.fileId))
-        .where(
-          and(
-            eq(messageAttachments.conversationId, message.conversationId),
-            eq(messageAttachments.messageId, message.id),
-            eq(messageAttachments.id, locator.attachmentId),
-          ),
-        );
-      if (!row) throw new AccessDeniedError();
-      return { file: row.file, ref: describe(row.file, locator), message };
+      const file = await resolveMessageAttachment(
+        db,
+        identity,
+        locator.messageId,
+        locator.attachmentId,
+      );
+      return { file, ref: describe(file, locator) };
     }
     const file = await createAttachmentRepository(ctx).content(
       locator.recordId,
       locator.attachmentId,
     );
-    return { file, ref: describe(file, locator), message: null };
+    return { file, ref: describe(file, locator) };
   }
 
   return {

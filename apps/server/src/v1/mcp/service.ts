@@ -26,14 +26,12 @@ export type ApprovalPending = {
 
 export function createMcpService({
   db,
-  readOnlyDb,
   publish,
   storage,
   images,
   rateLimiter,
 }: {
   db: Database;
-  readOnlyDb: Database;
   publish: CommittedPublisher;
   storage: ObjectStorage;
   images: ImageCodec;
@@ -59,15 +57,7 @@ export function createMcpService({
           };
         }
         return publish(
-          await executeUserAgentTool(
-            db,
-            owner,
-            call.tool,
-            call.input,
-            call.turn,
-            content,
-            readOnlyDb,
-          ),
+          await executeUserAgentTool(db, owner, call.tool, call.input, call.turn, content),
         );
       });
       if (!result.success) return result;
