@@ -18,11 +18,7 @@ export const skillSearchOptions = (userId: string, query: string) =>
     retry: false,
   });
 
-export function skillPackageController(
-  agentId: string,
-  harness: HarnessKind,
-  available: boolean,
-) {
+export function skillPackageController(agentId: string, harness: HarnessKind, available: boolean) {
   const bridge = harnessBridge();
   if (!bridge || !available) return undefined;
   const scope = { agentId, harness };

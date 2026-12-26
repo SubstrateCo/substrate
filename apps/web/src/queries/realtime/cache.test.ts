@@ -6,8 +6,8 @@ import { QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query
 import type { SearchInput } from "../context/search";
 import { queryKeys } from "../keys";
 import { queryTargetFilter } from "../targets";
-import { changePolicy, profileTargets, type Change } from "./domain-policy";
 import { countRead } from "../test-support";
+import { changePolicy, profileTargets, type Change } from "./domain-policy";
 import { coveredReady, testRealtimeCache } from "./test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 

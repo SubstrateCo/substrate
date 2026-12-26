@@ -270,7 +270,7 @@ export function compileQuery(
     references,
   });
   const byId = new Map(
-    columns.flatMap((column) => column.retired ? [] : [[column.id, column] as const]),
+    columns.flatMap((column) => (column.retired ? [] : [[column.id, column] as const])),
   );
   function requireColumn(id: string) {
     const column = byId.get(id);

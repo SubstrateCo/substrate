@@ -1,4 +1,5 @@
 import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
+
 import type { QueryClient } from "@tanstack/react-query";
 
 import { act, createElement, type ReactNode } from "react";

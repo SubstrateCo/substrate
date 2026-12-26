@@ -15,7 +15,10 @@ type WorkspaceChange = Omit<
   Parameters<typeof preferences.workspace.$patch>[0]["json"],
   "organizationId"
 >;
-type ConversationChange = Omit<z.input<typeof updateConversationNotificationPreferences>, "organizationId">;
+type ConversationChange = Omit<
+  z.input<typeof updateConversationNotificationPreferences>,
+  "organizationId"
+>;
 
 export const accountNotificationPreferencesOptions = (userId: string) =>
   queryOptions({
