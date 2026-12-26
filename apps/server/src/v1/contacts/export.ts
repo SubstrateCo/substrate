@@ -22,6 +22,7 @@ export function exportContacts(scope: WorkspaceScope, input: ContactsExport) {
         afterEntityId,
         archived: input.archived,
         search: input.search,
+        sort: "name" as const,
       };
       if (input.kind === "companies") {
         return scope.repositories.companies.listCompanies(options);

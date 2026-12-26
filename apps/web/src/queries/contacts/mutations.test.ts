@@ -93,6 +93,18 @@ test("a contact profile edit refreshes its detail and history, not its related r
   expect(reads).toEqual([1, 1, 0, 0, 0]);
 });
 
+test("renaming a company refreshes directory labels and company search matches", async () => {
+  const reads = await readsAfter(
+    { action: "updateCompany", organizationId: "org", entityId: "company", name: "Acme" },
+    [
+      collectionOptions("org", "contacts").queryKey,
+      collectionOptions("org", "contacts", "Acme").queryKey,
+      collectionOptions("other", "contacts").queryKey,
+    ],
+  );
+  expect(reads).toEqual([1, 1, 0]);
+});
+
 test("an affiliation change still refreshes the contact's related records", async () => {
   const related = [...recordAspectKey("org", "contact", "contact", "related"), "structure"];
   const reads = await readsAfter(

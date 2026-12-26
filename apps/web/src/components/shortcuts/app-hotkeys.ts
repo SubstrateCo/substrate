@@ -13,6 +13,7 @@ export const appHotkeys = defineAppHotkeys({
   "app.tables": shortcut("app.tables", "Go to Tables"),
   "app.files": shortcut("app.files", "Go to Files"),
   "app.calendar": shortcut("app.calendar", "Go to Calendar"),
+  "app.contacts": shortcut("app.contacts", "Go to Contacts"),
   "app.agents": shortcut("app.agents", "Go to Agents"),
   "app.notifications": shortcut("app.notifications", "Go to Notifications"),
   "search.open": shortcut("search.open", "Search workspace"),

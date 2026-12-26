@@ -13,7 +13,8 @@ export function ContactCollection({
   kind,
   filters,
   onFiltersChange,
-}: CollectionFiltersProps & { kind: "contacts" | "companies" }) {
+  selectedId,
+}: CollectionFiltersProps & { kind: "contacts" | "companies"; selectedId?: string }) {
   const collection = useRecordCollectionState(kind, filters);
   const { organizationId, debounced, pages } = collection;
   const query = useQuery({
@@ -28,14 +29,19 @@ export function ContactCollection({
   });
   const rows: ContactListRow[] | undefined = query.data?.map((row) => {
     if ("contact" in row) {
-      const { entityId, displayName, notes } = row.contact;
-      return { entityId, name: displayName, description: notes };
+      const { entityId, displayName } = row.contact;
+      return {
+        entityId,
+        name: displayName,
+        description: row.contact.primaryCompanyName,
+      };
     }
     return { entityId: row.entityId, name: row.name, description: row.domain };
   });
   return (
     <RecordCollection
       kind={kind}
+      selectedId={selectedId}
       filters={filters}
       onFiltersChange={onFiltersChange}
       collection={collection}

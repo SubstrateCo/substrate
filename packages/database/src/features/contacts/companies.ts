@@ -22,7 +22,8 @@ import { parseInput } from "../../core/validation";
 import { ConflictError } from "../../errors";
 import { recordContactActivity } from "./activity";
 import { companyPageWhere, readAuthorizedCompany } from "./company-queries";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { namePage } from "./name-page";
+import { and, asc, eq, or, sql } from "drizzle-orm";
 import type { PgSelect } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
@@ -33,6 +34,7 @@ export type RecordListOptions = {
   afterEntityId?: string;
   search?: string;
   archived?: RecordArchiveState;
+  sort?: "name";
 };
 
 export function companiesRepository(context: RepositoryContext) {
@@ -43,17 +45,36 @@ export function companiesRepository(context: RepositoryContext) {
   const projection = companyProjections(org);
   const contactProjection = contactProjections(org);
   const target = (id: string) => and(eq(companies.organizationId, org), eq(companies.entityId, id));
-  function listWhere(options: RecordListOptions) {
-    return companyPageWhere(context, options.afterEntityId, [
-      archiveFilter(companyHeader, options.archived),
-      options.search ? containsText(companyHeader.title, options.search) : undefined,
-    ]);
-  }
   function listPage<T extends PgSelect>(query: T, options: RecordListOptions = {}) {
+    const page =
+      options.sort === "name"
+        ? namePage(
+            context,
+            "company",
+            companyHeader.title,
+            companies.entityId,
+            options.afterEntityId,
+          )
+        : undefined;
+    const where = companyPageWhere(context, page ? undefined : options.afterEntityId, [
+      page?.after,
+      archiveFilter(companyHeader, options.archived),
+      options.search
+        ? or(
+            containsText(companyHeader.title, options.search),
+            options.sort === "name"
+              ? and(
+                  fieldActive(org, "company", "domain"),
+                  containsText(companies.domain, options.search),
+                )
+              : undefined,
+          )
+        : undefined,
+    ]);
     return query
       .innerJoin(companyHeader, companyHeaderOn(companies))
-      .where(listWhere(options))
-      .orderBy(asc(companies.entityId))
+      .where(where)
+      .orderBy(...(page?.order ?? [asc(companies.entityId)]))
       .limit(pageSize(options.limit));
   }
   return {

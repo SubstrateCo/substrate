@@ -10,6 +10,7 @@ export const defaultShortcuts = {
   "app.tables": ["G", "B"],
   "app.files": ["G", "F"],
   "app.calendar": ["G", "L"],
+  "app.contacts": ["G", "C"],
   "app.agents": ["G", "A"],
   "app.notifications": ["G", "N"],
   "search.open": "Mod+K",

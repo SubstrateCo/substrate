@@ -8,7 +8,11 @@ import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 
 const router = { ...(await import("@tanstack/react-router")) };
-await mock.module("@tanstack/react-router", () => ({ ...router, useNavigate: () => mock() }));
+await mock.module("@tanstack/react-router", () => ({
+  ...router,
+  Link: ({ children }: { children: React.ReactNode }) => <a href="/contacts">{children}</a>,
+  useNavigate: () => mock(),
+}));
 await mock.module("@/components/workspace/workspace-scope-context", () => ({
   useWorkspaceScope: () => ({ organizationId: "org" }),
 }));
