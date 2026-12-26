@@ -6,6 +6,10 @@ import type {
 import type { Video } from "electron";
 import { randomUUID } from "node:crypto";
 
+export type ScreenCaptureSelectionResult<Source> =
+  | { source: Source; failure?: never }
+  | { source?: never; failure: ScreenCaptureFailure };
+
 export function stageCaptureSources(
   available: Video[],
   sources: readonly (Video & { thumbnail: { toDataURL(): string } })[],
@@ -29,14 +33,14 @@ export function createScreenCaptureSelection<Frame, Source extends { id: string 
         frame: Frame;
         sources: Source[];
         current(): boolean;
-        complete(source: Source | undefined, failure?: ScreenCaptureFailure): void;
+        complete(result: ScreenCaptureSelectionResult<Source>): void;
       }
     | undefined;
   function cancel(failure: ScreenCaptureFailure = "interrupted") {
     const request = pending;
     pending = undefined;
     if (request) request.sources.length = 0;
-    request?.complete(undefined, failure);
+    request?.complete({ failure });
   }
   return {
     cancel,
@@ -44,7 +48,7 @@ export function createScreenCaptureSelection<Frame, Source extends { id: string 
       frame: Frame,
       sources: Source[],
       current: () => boolean,
-      complete: (source: Source | undefined, failure?: ScreenCaptureFailure) => void,
+      complete: (result: ScreenCaptureSelectionResult<Source>) => void,
     ) {
       if (pending) return undefined;
       const requestId = randomUUID();
@@ -57,11 +61,19 @@ export function createScreenCaptureSelection<Frame, Source extends { id: string 
       const source = request.sources.find((entry) => entry.id === sourceId);
       request.sources.length = 0;
       pending = undefined;
-      if (!request.current() || (sourceId !== null && !source)) {
-        request.complete(undefined, request.current() ? "invalid-source" : "interrupted");
+      if (!request.current()) {
+        request.complete({ failure: "interrupted" });
         return false;
       }
-      request.complete(source, sourceId === null ? "cancelled" : undefined);
+      if (sourceId === null) {
+        request.complete({ failure: "cancelled" });
+        return true;
+      }
+      if (!source) {
+        request.complete({ failure: "invalid-source" });
+        return false;
+      }
+      request.complete({ source });
       return true;
     },
   };

@@ -15,7 +15,7 @@ function fixture() {
     frame,
     sources,
     () => current,
-    (source, failure) => {
+    ({ source, failure }) => {
       result.push(source);
       failures.push(failure);
     },
@@ -46,6 +46,7 @@ describe("screen source selection", () => {
     expect(f.result).toEqual([]);
     expect(f.selection.select(f.frame, f.id, "window:2")).toBe(true);
     expect(f.result).toEqual([{ id: "window:2" }]);
+    expect(f.failures).toEqual([undefined]);
     expect(f.selection.select(f.frame, f.id, "screen:1")).toBe(false);
     expect(f.result).toHaveLength(1);
   });

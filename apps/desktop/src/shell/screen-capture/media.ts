@@ -4,7 +4,11 @@ import * as mediaIPC from "@substrate/contracts/desktop/media-ipc";
 import { navigationTarget } from "../navigation.ts";
 import { trustedSender } from "../trusted-sender.ts";
 import { createScreenCaptureIntent } from "./intent.ts";
-import { createScreenCaptureSelection, stageCaptureSources } from "./selection.ts";
+import {
+  createScreenCaptureSelection,
+  stageCaptureSources,
+  type ScreenCaptureSelectionResult,
+} from "./selection.ts";
 import {
   desktopCapturer,
   ipcMain,
@@ -106,7 +110,7 @@ export function configureScreenCapture(
       if (mainFrame && !inPlace) selection.cancel();
     };
     const cancel = () => selection.cancel();
-    const complete = (source: Video | undefined, failure?: mediaIPC.ScreenCaptureFailure) => {
+    const complete = ({ source, failure }: ScreenCaptureSelectionResult<Video>) => {
       if (settled) return;
       settled = true;
       choosing = false;
