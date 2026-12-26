@@ -15,6 +15,7 @@ import { MessageList } from "../messages/list/message-list";
 import { useMessageStream } from "../messages/use-message-history";
 import { ConversationAside } from "../threads/thread-pane";
 import { ConversationActions } from "./actions/conversation-actions";
+import { ownedConversationAgent } from "./conversation-agent";
 import {
   ConversationRecordSheet,
   ConversationSource,
@@ -186,12 +187,7 @@ function ConversationView({
   };
   const canAddMembers = conversation.canManage || canManageOwnAgents(conversation);
   const direct = conversation.kind === "dm" || conversation.kind === "agent_dm";
-  const agent =
-    conversation.kind === "agent_dm"
-      ? conversation.members.find(
-          (member) => member.type === "agent" && member.ownerUserId === userId,
-        )
-      : undefined;
+  const agent = ownedConversationAgent(conversation, userId);
   // Below md, secondary people controls move into the More menu so the name has room.
   const compact = !wide && !subject;
   const count = channel?.count ?? conversation.members.length;

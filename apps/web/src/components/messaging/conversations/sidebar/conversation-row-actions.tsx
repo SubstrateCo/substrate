@@ -5,6 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 
 import type { ReactElement, ReactNode } from "react";
 
+import { ownedConversationAgent } from "../conversation-agent";
 import type { SidebarOrganizer } from "./conversation-sidebar";
 import { SidebarWorkMenu } from "@/components/agent-work/conversation/sidebar-work-menu";
 import {
@@ -86,12 +87,7 @@ function RowMenuItems({
   const navigate = useNavigate();
   const { sections } = organizer;
   const onMove = (id: string | null) => organizer.onMove(conversation.id, id);
-  const agent =
-    conversation.kind === "agent_dm"
-      ? conversation.members.find(
-          (member) => member.type === "agent" && member.ownerUserId === userId,
-        )
-      : undefined;
+  const agent = ownedConversationAgent(conversation, userId);
   const { Item, Label, Separator, RadioGroup, RadioItem, Sub, SubTrigger, SubContent } = kit;
   const current = sections.find((section) => section.id === sectionId);
   const choices = (

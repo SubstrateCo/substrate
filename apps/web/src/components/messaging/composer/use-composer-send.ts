@@ -4,6 +4,11 @@ import { useComposerDrafts } from "./composer-draft-context";
 
 export const messageMaxLength = 20000;
 
+export function canSendMessage(text: string, hasAttachments: boolean, original?: string) {
+  const body = text.trim();
+  return (!!body || hasAttachments) && body !== original && text.length <= messageMaxLength;
+}
+
 /** Owns the IME and soft-keyboard boundary before a draft is captured for sending. */
 export function useComposerSend({
   draftKey,
@@ -44,13 +49,8 @@ export function useComposerSend({
     const send = () => {
       finishingInput.current = undefined;
       const sent = drafts.capture(draftKey);
+      if (!canSendMessage(sent.text ?? "", hasAttachments, original)) return;
       const body = sent.text?.trim() ?? "";
-      if (
-        (!body && !hasAttachments) ||
-        body === original ||
-        (sent.text?.length ?? 0) > messageMaxLength
-      )
-        return;
       // A blurred editor can still receive an IME commit through its retained selection.
       const selection = window.getSelection();
       if (phone && selection?.anchorNode && anchor.current?.contains(selection.anchorNode))

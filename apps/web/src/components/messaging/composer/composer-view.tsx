@@ -19,7 +19,7 @@ import {
 import { useComposerDrafts } from "./composer-draft-context";
 import { composerSendKey } from "./composer-send-key";
 import { EmojiPicker } from "./emoji/emoji-picker";
-import { messageMaxLength, useComposerSend } from "./use-composer-send";
+import { canSendMessage, messageMaxLength, useComposerSend } from "./use-composer-send";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { useWorkspaceDockObstacle } from "@/components/layout/workspace/workspace-dock-context";
@@ -149,11 +149,7 @@ export function Composer({
 
   const coarsePointer = useCoarsePointer();
   const phone = usePhone();
-  const canSend =
-    (draft.trim() !== "" || hasAttachments) &&
-    attachmentsReady &&
-    draft.trim() !== edit?.original &&
-    draft.length <= messageMaxLength;
+  const canSend = attachmentsReady && canSendMessage(draft, hasAttachments, edit?.original);
 
   const { submit, composingRef, onPointerDown, onMouseDown } = useComposerSend({
     draftKey,
