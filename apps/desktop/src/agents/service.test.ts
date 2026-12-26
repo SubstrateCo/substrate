@@ -421,12 +421,15 @@ test("usage cannot return a report if its session changes while reading prices",
   f.service.start();
   await f.service.call("homedAgents");
   const report = f.service.call("usage", { organizationId: "org-1", days: 7 });
-  const rejected = Promise.resolve(expect(report).rejects.toThrow("unavailable"));
+  const rejected = report.then(
+    () => "unexpected success",
+    (error: Error) => error.message,
+  );
   await pending.entered;
   f.account("user-2");
   f.service.onRealtime(change("session"));
   pending.release();
-  await rejected;
+  expect(await rejected).toBe("Agent work is unavailable. Sign in and try again.");
 });
 
 test("usage opened during cold start waits for the account store", async () => {
@@ -522,12 +525,15 @@ test("usage discards an in-flight report when the account changes", async () => 
   f.service.start();
   await f.service.call("homedAgents");
   const report = f.service.call("usage", { organizationId: "org-1", days: 7 });
-  const rejected = Promise.resolve(expect(report).rejects.toThrow("unavailable"));
+  const rejected = report.then(
+    () => "unexpected success",
+    (error: Error) => error.message,
+  );
   await pending.entered;
   f.account("user-2");
   f.service.onRealtime(change("session"));
   pending.release();
-  await rejected;
+  expect(await rejected).toBe("Agent work is unavailable. Sign in and try again.");
 });
 
 test("calls cannot open agent work before start or after stop", async () => {
