@@ -7,6 +7,14 @@ import {
 
 type Webhook = ExternalAssistantConfiguration["connection"]["webhook"];
 
+export function webhookFailure(
+  webhook: Webhook,
+): Exclude<NonNullable<Webhook>["lastStatus"], "sent"> {
+  if (!webhook) return null;
+  if (webhook.status === "ended") return webhook.endedReason === "gone" ? "gone" : "refused";
+  return webhook.lastStatus === "sent" ? null : webhook.lastStatus;
+}
+
 /**
  * The Instant replies row. missing: no webhook. active: wakes go out. failing: wakes go out, but
  * the last one failed. ended: the server stopped sending; the owner replaces it.
@@ -20,6 +28,7 @@ export type WebhookSummary = {
 
 export function webhookSummary(webhook: Webhook, provider: ExternalProvider): WebhookSummary {
   const app = externalProviderInfo[provider].app;
+  const failure = webhookFailure(webhook);
   if (!webhook)
     return {
       state: "missing",
@@ -30,12 +39,12 @@ export function webhookSummary(webhook: Webhook, provider: ExternalProvider): We
     return {
       state: "ended",
       text:
-        webhook.endedReason === "gone"
+        failure === "gone"
           ? `Stopped: the routine's webhook no longer exists in ${app}. Replace it with the current URL and key.`
           : `Stopped: ${app} refused the key. Replace it with the routine's current URL and key.`,
       since: null,
     };
-  switch (webhook.lastStatus) {
+  switch (failure) {
     case "refused":
       return {
         state: "failing",
@@ -55,7 +64,6 @@ export function webhookSummary(webhook: Webhook, provider: ExternalProvider): We
         since: null,
       };
     // A live webhook never ends on "gone"; it reads as its last sent wake.
-    case "sent":
     case "gone":
     case null:
       return webhook.lastDeliveryAt

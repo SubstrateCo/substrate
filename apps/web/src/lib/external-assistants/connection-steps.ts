@@ -11,6 +11,7 @@ import {
   wakeCopy,
   webhookProblemCopy,
 } from "./connection-copy";
+import { webhookFailure } from "./webhook";
 
 type SetupLineKey = "connected" | "instant" | "test";
 
@@ -78,26 +79,10 @@ type Fact = Omit<SetupLine, "state" | "detail" | "action"> & {
 type Connection = Assistant["connection"];
 
 function webhookProblem(webhook: Connection["webhook"], app: string): string | null {
-  if (!webhook) return null;
-  if (webhook.status === "ended")
-    return webhook.endedReason === "gone"
-      ? webhookProblemCopy.gone(app)
-      : webhookProblemCopy.refused(app);
   // A verified webhook keeps working through a missed wake; the row reports the last one.
-  if (webhook.verifiedAt) return null;
-  switch (webhook.lastStatus) {
-    case "refused":
-      return webhookProblemCopy.refused(app);
-    case "gone":
-      return webhookProblemCopy.gone(app);
-    case "failed":
-      return webhookProblemCopy.failed(app);
-    case "rejected":
-      return webhookProblemCopy.rejected(app);
-    case "sent":
-    case null:
-      return null;
-  }
+  if (webhook?.status === "active" && webhook.verifiedAt) return null;
+  const failure = webhookFailure(webhook);
+  return failure ? webhookProblemCopy[failure](app) : null;
 }
 
 /** A key assistant without a key needs one first; with one, the setup prompt connects it. */
