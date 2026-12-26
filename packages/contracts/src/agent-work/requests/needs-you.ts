@@ -31,14 +31,19 @@ export function needsYouItems(
 ) {
   const requests = data?.requests ?? [];
   const collaborations = data?.collaborations ?? [];
+  const uncertainByTurn = new Map<string, string[]>(
+    (data?.turns ?? []).map((turn) => [turn.id, []]),
+  );
+  const items = (data?.items ?? []).filter((item) => {
+    const turnId = item.turnId;
+    const uncertain = turnId === null ? undefined : uncertainByTurn.get(turnId);
+    uncertain?.push(item.id);
+    return !turnId || !uncertain;
+  });
   const turns = (data?.turns ?? []).map((turn) => ({
     ...turn,
-    uncertainItemIds: (data?.items ?? [])
-      .filter((item) => item.turnId === turn.id)
-      .map((item) => item.id),
+    uncertainItemIds: [...(uncertainByTurn.get(turn.id) ?? [])],
   }));
-  const listedTurns = new Set(turns.map((turn) => turn.id));
-  const items = (data?.items ?? []).filter((item) => !item.turnId || !listedTurns.has(item.turnId));
   const explained = new Set([
     ...requests.map((request) => request.userAgentId),
     ...turns.map((turn) => turn.userAgentId),
