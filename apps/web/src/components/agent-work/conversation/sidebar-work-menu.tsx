@@ -1,14 +1,11 @@
-import { hiddenConversation } from "@substrate/contracts/agent-work";
-
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
 import type { MenuKit } from "@/components/layout/actions/menu-kit";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { isWorkingTurn } from "@/lib/agent-work/conversation/working";
-import { workSubject } from "@/lib/agent-work/work-console";
-import { conversationTextLabel } from "@/lib/messaging/conversations";
-import { agentLink, messageLink, type RecordLink } from "@/lib/navigation/record-links";
+import { workspaceTurnLocation } from "@/lib/agent-work/workspace-location";
+import { agentLink, type RecordLink } from "@/lib/navigation/record-links";
 import { agentActivityOptions } from "@/queries/agent-work/server";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { ArrowUpRight, Hash, MessageSquare } from "lucide-react";
@@ -33,33 +30,26 @@ export function SidebarWorkMenu({ agentId, kit }: { agentId: string; kit: MenuKi
   const locations = (activity?.currentTurns ?? [])
     .filter((turn) => isWorkingTurn(turn))
     .flatMap<WorkLocation>((turn) => {
-      const session = sessions.get(turn.sessionId);
-      const place = session?.destination ?? session?.origin;
-      const key = place ? `${place.conversationId}:${place.threadId ?? ""}` : turn.id;
+      const location = workspaceTurnLocation(
+        organizationId,
+        turn,
+        sessions.get(turn.sessionId),
+        conversations,
+        activity?.subjects ?? {},
+      );
+      const target = location.link?.search;
+      const key = target ? `${target.conversationId}:${target.messageId ?? ""}` : turn.id;
       if (seen.has(key)) return [];
       seen.add(key);
-      const conversation = conversations.find((entry) => entry.id === place?.conversationId);
-      if (!turn.placeVisible || (session && !session.placeVisible) || (place && !conversation))
-        return [{ key, label: hiddenConversation }];
-      if (!place || !conversation)
-        return [
-          {
-            key,
-            label: workSubject(activity?.subjects[turn.id], session),
-            link: agentLink(organizationId, agentId, { view: "work", turnId: turn.id }),
-            activity: turn.activity,
-          },
-        ];
-      const subject =
-        place.threadId && (activity?.subjects[place.threadId] ?? activity?.subjects[turn.id]);
-      const threadSuffix = place.threadId ? ` › ${subject ? workSubject(subject) : "Thread"}` : "";
+      if (location.icon === "hidden") return [{ key, label: location.label }];
       return [
         {
           key,
-          label: `${conversationTextLabel(conversation)}${threadSuffix}`,
-          link: messageLink(organizationId, place.conversationId, place.threadId ?? undefined),
+          label: location.label,
+          link:
+            location.link ?? agentLink(organizationId, agentId, { view: "work", turnId: turn.id }),
           activity: turn.activity,
-          channel: conversation.kind === "channel",
+          channel: location.icon === "channel",
         },
       ];
     });

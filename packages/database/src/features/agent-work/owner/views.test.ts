@@ -9,12 +9,16 @@ import {
   desktopDevices,
   entityGrants,
   member,
+  messagingMessages,
   userAgents,
 } from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import { hostFixture } from "../../../testing/agent-work/host";
-import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
+import {
+  conversationSubscriptionFixture,
+  subscriptionFixture,
+} from "../../../testing/agent-work/subscriptions";
 import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { insertTurn, routineTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
@@ -504,6 +508,28 @@ test("access to the result DM does not reveal a watch after the owner loses the 
   expect(after.subjects).toEqual({});
   expect(after.deviceCounts?.waiting).toBe(0);
   expect(after.sessions[0]?.key).toBeNull();
+});
+
+test("activity orders matched messages by posting time even when delivered out of order", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const root = await x.post({ userId: "bob" }, "Report");
+  await x.subscribeTo(x.channel.id, { threadId: root.id });
+  const latest = await x.post({ userId: "bob" }, "Login fails", root.id);
+  const earlier = await x.post({ userId: "bob" }, "Details", root.id);
+  await f.db
+    .update(messagingMessages)
+    .set({ createdAt: new Date(Date.now() + 1000) })
+    .where(eq(messagingMessages.id, latest.id));
+  const owner = await ownerAgentWork(f.db, x.owner);
+  const [claim] = await x.claim({}, new Date(Date.now() + 600_000));
+  const host = await hostWork(f.db, x.agent.identity);
+  await host.start(claim!.turn.id, { attempt: 1, droppedItemIds: [] });
+  const activity = await owner.agentActivity(x.agent.agentId);
+  expect(activity.currentTurns[0]?.matchedMessages?.map((message) => message.messageId)).toEqual([
+    earlier.id,
+    latest.id,
+  ]);
+  expect(activity.subjects[latest.id]).toBe("Login fails");
 });
 
 test("running watch details explain the activation only while its source is readable", async () => {

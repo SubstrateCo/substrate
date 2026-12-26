@@ -46,12 +46,13 @@ export function workspaceTurnLocation(
   conversations: readonly Pick<Conversation, "id" | "name" | "kind" | "private" | "subject">[],
   subjects: Record<string, string>,
 ): WorkspaceTurnLocation {
-  if (!turn.placeVisible) return { label: hiddenConversation, icon: "hidden" };
+  if (!turn.placeVisible || session?.placeVisible === false)
+    return { label: hiddenConversation, icon: "hidden" };
   const link = turnWorkLink(organizationId, turn, session);
   if (!link) {
     return {
       label: workSubject(subjects[turn.id], session),
-      icon: session?.placeVisible === false ? "hidden" : "work",
+      icon: "work",
     };
   }
   const { conversationId, messageId } = link.search;
@@ -59,6 +60,15 @@ export function workspaceTurnLocation(
   if (!conversation) return { label: hiddenConversation, icon: "hidden" };
   const output = turn.outputs.find((entry) => entry.kind === "message" && entry.id === messageId);
   const source = turn.sourceMessages.find((entry) => entry.messageId === messageId);
+  if (!output && !source && messageId && turn.matchedMessages?.at(-1)?.messageId === messageId) {
+    const preview = subjects[messageId];
+    const name = conversationTextLabel(conversation);
+    return {
+      label: preview ? `${name} › ${workSubject(preview)}` : name,
+      icon: conversation.kind === "channel" ? "channel" : "conversation",
+      link,
+    };
+  }
   const place = session?.placeVisible && (session.destination ?? session.origin);
   let threadId: string | null = null;
   if (output?.kind === "message") threadId = output.threadId;
