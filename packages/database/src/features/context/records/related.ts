@@ -43,6 +43,10 @@ export interface RelatedRecord {
   /** A structural relation, such as "project", or a link relation, such as "related_to". */
   relation: string;
   direction: RelationDirection;
+  fieldId?: string;
+  label?: string;
+  description?: string;
+  note?: string;
 }
 
 interface Page<T> {
@@ -54,10 +58,13 @@ export interface RelatedOptions {
   group?: RelatedGroup;
   cursor?: string;
   limit?: number;
+  fieldId?: string;
 }
 
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const structureCursor = new RegExp(`^([a-z_]{1,40})\\|(${uuid})$`);
+const structureCursor = new RegExp(
+  `^([a-z_]{1,40})\\|(${uuid})\\|(${uuid}|)\\|(none|outgoing|incoming)$`,
+);
 const linkCursor = new RegExp(`^(\\d{1,15})\\|(${uuid})$`);
 const messageCursor = new RegExp(
   `^(\\d{1,15})\\|(${uuid})\\|(source|mention|association|discussion)$`,
@@ -106,9 +113,14 @@ function structureIds(organizationId: string, type: ContextEntityType, entityId:
   const edges = recordAdapter(type).structure;
   if (!edges.length) return undefined;
   return sql.join(
-    edges.map(
-      (edge) =>
-        sql`SELECT ${edge.relation}::text AS relation, edge.id FROM (${edge.ids({ organizationId, entityId })}) edge(id)`,
+    edges.map((edge) =>
+      "details" in edge
+        ? sql`SELECT ${edge.relation}::text AS relation, edge.*
+              FROM (${edge.details({ organizationId, entityId })}) edge`
+        : sql`SELECT ${edge.relation}::text AS relation, edge.id,
+              ''::text AS field_id, NULL::text AS label, NULL::text AS description,
+              NULL::text AS note, 'none'::text AS direction
+              FROM (${edge.ids({ organizationId, entityId })}) edge(id)`,
     ),
     sql` UNION ALL `,
   );
@@ -138,18 +150,44 @@ async function structurePage(
   entityId: string,
   cursor: string | undefined,
   limit: number,
+  fieldId?: string,
 ): Promise<Page<RelatedRecord>> {
   const structure = structureIds(ctx.scope.organizationId, type, entityId);
   if (!structure) return { items: [], nextCursor: null };
   const after = cursorParts(cursor, structureCursor);
-  const rows = await ctx.db.execute<RecordRow>(sql`SELECT r.relation, ${recordColumns}
+  const rows = await ctx.db.execute<
+    Omit<RelatedRecord, "fieldId" | "label" | "description" | "note"> & {
+      fieldId: string;
+      label: string | null;
+      description: string | null;
+      note: string | null;
+    }
+  >(sql`SELECT r.relation, r.field_id AS "fieldId", r.label, r.description, r.note,
+      r.direction, ${recordColumns}
     FROM (${structure}) r ${relatedEntity(ctx, sql`r.id`)}
-      AND rel.entity_id <> ${entityId}
-      ${after ? sql`AND (r.relation, rel.entity_id) > (${after[0]}::text, ${after[1]}::uuid)` : sql``}
-    ORDER BY r.relation, rel.entity_id LIMIT ${limit + 1}`);
-  const items = rows.slice(0, limit).map((row) => ({ ...row, direction: "none" as const }));
+      AND (rel.entity_id <> ${entityId} OR r.field_id <> '')
+      ${fieldId ? sql`AND r.field_id = ${fieldId}` : sql``}
+      ${
+        after
+          ? sql`AND (r.relation, rel.entity_id, r.field_id, r.direction)
+        > (${after[0]}::text, ${after[1]}::uuid, ${after[2]}::text, ${after[3]}::text)`
+          : sql``
+      }
+    ORDER BY r.relation, rel.entity_id, r.field_id, r.direction LIMIT ${limit + 1}`);
+  const items = rows.slice(0, limit).map(({ fieldId, label, description, note, ...row }) => ({
+    ...row,
+    ...(fieldId && { fieldId }),
+    ...(label !== null && { label }),
+    ...(description !== null && { description }),
+    ...(note !== null && { note }),
+  }));
   const last = rows.length > limit ? items.at(-1) : undefined;
-  return { items, nextCursor: last ? `${last.relation}|${last.entityId}` : null };
+  return {
+    items,
+    nextCursor: last
+      ? `${last.relation}|${last.entityId}|${last.fieldId ?? ""}|${last.direction}`
+      : null,
+  };
 }
 
 async function linkPage(
@@ -339,13 +377,16 @@ export async function related(
 ) {
   if (options.cursor !== undefined && !options.group)
     throw new ValidationError("A cursor pages one group: name the group.");
+  if (options.fieldId && options.group && options.group !== "structure")
+    throw new ValidationError("fieldId filters structure: use group structure.");
   const anchor = await requireRelatedAnchor(ctx, entityId);
   const limit = pageSize(options.limit ?? 50);
-  const wants = (group: RelatedGroup) => !options.group || options.group === group;
+  const wants = (group: RelatedGroup) =>
+    (!options.fieldId || group === "structure") && (!options.group || options.group === group);
   const cursor = (group: RelatedGroup) => (options.group === group ? options.cursor : undefined);
   const [structure, links, messages] = await Promise.all([
     wants("structure")
-      ? structurePage(ctx, anchor.entityType, entityId, cursor("structure"), limit)
+      ? structurePage(ctx, anchor.entityType, entityId, cursor("structure"), limit, options.fieldId)
       : undefined,
     wants("links") ? linkPage(ctx, entityId, cursor("links"), limit) : undefined,
     wants("messages")

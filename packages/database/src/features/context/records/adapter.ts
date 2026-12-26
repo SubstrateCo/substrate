@@ -14,11 +14,11 @@ export interface RecordKey {
  * `ids` returns a query with one column, `id`, of the related entity IDs. The reader checks access
  * and app state on each ID, so the query does not.
  */
-export interface StructureEdge {
+type EdgeQuery = (record: { organizationId: string; entityId: string }) => SQL;
+export type StructureEdge = {
   /** The name of the relation as seen from this record, such as "project" or "subtask". */
   relation: string;
-  ids: (record: { organizationId: string; entityId: string }) => SQL;
-}
+} & ({ ids: EdgeQuery } | { details: EdgeQuery });
 
 /**
  * A search condition over a type's non-title content columns, or `"title_only"` when the type has

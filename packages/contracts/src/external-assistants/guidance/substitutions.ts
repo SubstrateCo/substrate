@@ -110,7 +110,7 @@ const deniedTools: readonly ExternalSubstitution[] = [
   },
   {
     source: "substrate-agents",
-    find: "Creation goes to the owner in Needs you in either work mode. Authorized edits apply directly. While approval is pending, don't ask again, retry, or claim success. After a stale proposal, read the current state before proposing a fresh change.",
+    find: "Creation, edits to another agent, and unattended agent edits go to the owner in Needs you. Interactive edits to your own instructions apply directly. While approval is pending, don't ask again, retry, or claim success. After a stale proposal, read the current state before proposing a fresh change.",
     replace:
       "Authorized edits apply directly. Change standing instructions only on your owner's request.",
   },

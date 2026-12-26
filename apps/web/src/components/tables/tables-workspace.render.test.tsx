@@ -91,6 +91,17 @@ await mock.module("./table-pane", () => ({
   },
 }));
 await mock.module("./row-details", () => ({ RowDetailsContent: () => null }));
+let relationshipMapMounts = 0;
+await mock.module("./relationships-map", () => ({
+  TableRelationships: ({ onClose }: { onClose: () => void }) => {
+    relationshipMapMounts++;
+    return (
+      <section aria-label="Desktop relationship map">
+        <Button onClick={onClose}>Back to tables</Button>
+      </section>
+    );
+  },
+}));
 await mock.module("@/components/feedback/dialogs/name-dialog", () => ({
   NameDialog: ({
     onSave,
@@ -137,6 +148,120 @@ const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { TablesWorkspace } = await import("./tables-workspace");
 const { tableQueryOptions, tableRowQueryOptions, tableRowsQueryOptions, tablesQueryOptions } =
   await import("@/queries/tables/options");
+
+test("mobile relationships show a desktop notice without mounting the data-fetching canvas", () => {
+  desktop = false;
+  relationshipMapMounts = 0;
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  client.setQueryData(tablesQueryOptions("org").queryKey, []);
+  const view = (relationships = false) => (
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <TablesWorkspace query="" relationships={relationships} />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+  const ui = render(view());
+  try {
+    navigations.length = 0;
+    fireEvent.click(ui.getByRole("button", { name: "Relationship map" }));
+    expect(navigations.at(-1)).toMatchObject({
+      to: "/tables",
+      search: { workspaceId: "org", relationships: true },
+    });
+    ui.rerender(view(true));
+    expect(ui.getByText("View relationships on desktop")).toBeDefined();
+    expect(relationshipMapMounts).toBe(0);
+    expect(ui.queryByRole("region", { name: "Desktop relationship map" })).toBeNull();
+    const back = ui.getByRole("link", { name: "Back to tables" });
+    expect(JSON.parse(back.getAttribute("data-search")!)).toEqual({
+      workspaceId: "org",
+      overview: true,
+    });
+    ui.rerender(view());
+    expect(ui.queryByText("View relationships on desktop")).toBeNull();
+    desktop = true;
+    ui.rerender(view(true));
+    expect(ui.getByRole("region", { name: "Desktop relationship map" })).toBeDefined();
+    navigations.length = 0;
+    fireEvent.click(ui.getByRole("button", { name: "Back to tables" }));
+    expect(navigations.at(-1)).toMatchObject({
+      to: "/tables",
+      search: { workspaceId: "org", overview: true },
+    });
+    desktop = false;
+    ui.rerender(view(true));
+    expect(ui.queryByRole("region", { name: "Desktop relationship map" })).toBeNull();
+    expect(ui.getByText("View relationships on desktop")).toBeDefined();
+  } finally {
+    desktop = false;
+    ui.unmount();
+    client.clear();
+  }
+});
+
+test("URL-selected relationships clear other active selections and preserve filters in navigation", () => {
+  desktop = true;
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  client.setQueryData(tablesQueryOptions("org").queryKey, []);
+  const view = (relationships: boolean) => (
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <TablesWorkspace
+          query="Clients"
+          rows="gt:2"
+          overview
+          relationships={relationships}
+          tableId={relationships ? "previous" : undefined}
+          viewId={relationships ? "saved-view" : undefined}
+        />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+  const ui = render(view(true));
+  try {
+    const navigation = ui.getByRole("navigation", { name: "Tables navigation" });
+    const all = ui.getByRole("link", { name: "All tables" });
+    const relationships = ui.getByRole("button", { name: "Relationship map" });
+    expect(navigation.contains(all)).toBe(true);
+    expect(navigation.contains(relationships)).toBe(false);
+    expect(relationships.getAttribute("aria-pressed")).toBe("true");
+    expect(all.getAttribute("aria-current")).toBeNull();
+    expect(sidebar.selectedId).toBeUndefined();
+    expect(sidebar.selectedChildId).toBeUndefined();
+    navigations.length = 0;
+    fireEvent.click(relationships);
+    expect(navigations.at(-1)).toMatchObject({
+      to: "/tables",
+      search: {
+        workspaceId: "org",
+        search: "Clients",
+        rows: "gt:2",
+        relationships: true,
+      },
+    });
+    expect(JSON.parse(all.getAttribute("data-search")!)).toEqual({
+      workspaceId: "org",
+      overview: true,
+      search: "Clients",
+      rows: "gt:2",
+    });
+    ui.rerender(view(false));
+    expect(ui.getByRole("link", { name: "All tables" }).getAttribute("aria-current")).toBe("page");
+    expect(ui.getByRole("button", { name: "Relationship map" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+    expect(ui.queryByRole("region", { name: "Desktop relationship map" })).toBeNull();
+  } finally {
+    desktop = false;
+    ui.unmount();
+    client.clear();
+  }
+});
 
 test("creating a table refreshes its list without invalidating another table's open detail or rows", async () => {
   reads.list = 0;
@@ -196,10 +321,27 @@ test("overview filters do not remove sidebar items and a row-only deep link sele
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   client.setQueryData(tablesQueryOptions("org").queryKey, [
-    { entityId: "first", name: "First", rowCount: 2, schemaVersion: 1, archived: false, views: [] },
+    {
+      entityId: "first",
+      name: "First",
+      description: "",
+      aliases: [],
+      terms: [],
+      rules: [],
+      actions: [],
+      rowCount: 2,
+      schemaVersion: 1,
+      archived: false,
+      views: [],
+    },
     {
       entityId: "second",
       name: "Second",
+      description: "",
+      aliases: [],
+      terms: [],
+      rules: [],
+      actions: [],
       rowCount: 20,
       schemaVersion: 1,
       archived: false,
@@ -220,6 +362,11 @@ test("overview filters do not remove sidebar items and a row-only deep link sele
       entityType: "table",
       archived: false,
       name: "Second",
+      description: "",
+      aliases: [],
+      terms: [],
+      rules: [],
+      actions: [],
       schemaVersion: 1,
       rowCount: 20,
       columns: [],
@@ -360,6 +507,11 @@ test("the shared Status filter reveals archived tables and clearing it returns t
     {
       entityId: "active",
       name: "Live tracker",
+      description: "",
+      aliases: [],
+      terms: [],
+      rules: [],
+      actions: [],
       archived: false,
       rowCount: 2,
       schemaVersion: 1,
@@ -368,6 +520,11 @@ test("the shared Status filter reveals archived tables and clearing it returns t
     {
       entityId: "archived",
       name: "Old tracker",
+      description: "",
+      aliases: [],
+      terms: [],
+      rules: [],
+      actions: [],
       archived: true,
       rowCount: 3,
       schemaVersion: 1,
@@ -416,6 +573,11 @@ test("saved view sidebar children come from the table list without per-table rea
     {
       entityId: "tracker",
       name: "Tracker",
+      description: "",
+      aliases: [],
+      terms: [],
+      rules: [],
+      actions: [],
       archived: false,
       rowCount: 8,
       schemaVersion: 1,
@@ -472,6 +634,11 @@ test("saved view route changes reset the row query on sidebar selection and back
     {
       entityId: "tracker",
       name: "Tracker",
+      description: "",
+      aliases: [],
+      terms: [],
+      rules: [],
+      actions: [],
       archived: false,
       rowCount: 8,
       schemaVersion: 1,
@@ -484,6 +651,11 @@ test("saved view route changes reset the row query on sidebar selection and back
       organizationId: "org",
       entityType: "table",
       name: "Tracker",
+      description: "",
+      aliases: [],
+      terms: [],
+      rules: [],
+      actions: [],
       archived: false,
       schemaVersion: 1,
       rowCount: 8,

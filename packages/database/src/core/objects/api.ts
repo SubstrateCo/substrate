@@ -51,11 +51,13 @@ export interface ObjectReference {
     | { readonly type: "entities"; readonly types: readonly EntityType[] }
     | { readonly type: "table"; readonly tableId: string };
   readonly inverse: string;
+  readonly inverseName?: string;
 }
 
 export interface ObjectField<Value = unknown, Selection extends AnyColumn | SQL = AnyColumn | SQL> {
   readonly owner: string;
   readonly label: string;
+  readonly description?: string;
   readonly type: string;
   readonly cardinality: "one" | "many";
   readonly reference?: ObjectReference;

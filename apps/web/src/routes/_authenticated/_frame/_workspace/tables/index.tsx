@@ -9,6 +9,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/tables/"
     rowId: z.uuid().optional(),
     viewId: z.uuid().optional(),
     overview: z.boolean().optional(),
+    relationships: z.boolean().optional(),
     search: z.string().max(200).optional(),
     rows: z.string().max(50).optional(),
   }),
@@ -16,13 +17,14 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/tables/"
 });
 
 function TablesRoute() {
-  const { tableId, rowId, viewId, overview, search, rows } = Route.useSearch();
+  const { tableId, rowId, viewId, overview, relationships, search, rows } = Route.useSearch();
   return (
     <TablesWorkspace
       tableId={tableId}
       rowId={rowId}
       viewId={viewId}
       overview={overview}
+      relationships={relationships}
       query={search ?? ""}
       rows={rows}
     />

@@ -28,4 +28,24 @@ describe("record relation labels", () => {
       "Created from this record",
     );
   });
+
+  test("field labels stay distinct even when they name the record kind", () => {
+    expect(
+      relationCaption(
+        { relation: "reference", direction: "outgoing", label: "Company" },
+        "Company",
+        true,
+      ),
+    ).toBe("Company");
+    expect(
+      relationCaption(
+        { relation: "referenced_by_row", direction: "incoming", label: "Customers" },
+        "Row",
+        true,
+      ),
+    ).toBe("Customers");
+    expect(relationCaption({ relation: "referenced_by_row" }, "Row", true)).toBe(
+      "Referenced by row",
+    );
+  });
 });

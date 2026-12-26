@@ -11,6 +11,7 @@ import { libraryRepository } from "../files/library/library";
 import { renameChannel } from "../messaging/conversations/channel-names";
 import { removeMessageAttachments } from "../messaging/messages/editing/attachment-removal";
 import { moveMessages } from "../messaging/messages/editing/message-moves";
+import { objectsRepository } from "../objects/discovery";
 import {
   publishAgentObjectConfiguration,
   readAgentObjectConfiguration,
@@ -115,6 +116,10 @@ export function serverToolHandlers(
     };
   }
   return {
+    discover_objects: async ({ query, cursor, limit }) => {
+      const result = await objectsRepository(ctx).discover({ query, afterTableId: cursor, limit });
+      return { builtins: result.builtins, items: result.tables, nextCursor: result.afterTableId };
+    },
     read_object_configuration: async (input) => ({
       objectKey: input.objectKey,
       scopeId: input.scopeId,

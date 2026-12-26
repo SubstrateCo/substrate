@@ -15,7 +15,13 @@ export function mcpTableTools(ctx: RepositoryContext, identity: SessionIdentity)
     async list(input: McpInput<"list_custom_tables">) {
       const query = input.query?.toLowerCase();
       const found = (await tables.list()).filter(
-        (table) => !query || table.name.toLowerCase().includes(query),
+        (table) =>
+          !query ||
+          [
+            table.name,
+            ...table.aliases,
+            ...table.terms.flatMap((term) => [term.name, term.definition]),
+          ].some((value) => value.toLowerCase().includes(query)),
       );
       if (found.length > tablesWithColumns) return { items: found, nextCursor: null };
       const columns = await tables.columnsOfTables(found.map((table) => table.entityId));

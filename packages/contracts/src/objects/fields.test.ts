@@ -47,6 +47,20 @@ const id = crypto.randomUUID();
 const column = (type: ObjectFieldDefinition["type"], extra = {}) =>
   columnDefinition.parse({ id, name: "Field", type, ...extra });
 
+test("column descriptions and record inverse names preserve explicit empty metadata", () => {
+  expect(column("text", { description: "" })).toMatchObject({ description: "" });
+  expect(column("text", { description: "A".repeat(2000) }).description).toHaveLength(2000);
+  expect(() => column("text", { description: "A".repeat(2001) })).toThrow();
+  expect(column("record", { types: ["company"], inverseName: "" })).toMatchObject({
+    inverseName: "",
+  });
+  expect(column("record", { types: ["company"], inverseName: "A".repeat(100) })).toMatchObject({
+    inverseName: "A".repeat(100),
+  });
+  expect(() => column("record", { types: ["company"], inverseName: "A".repeat(101) })).toThrow();
+  expect(() => column("text", { inverseName: "Related" })).toThrow();
+});
+
 test("column formats require explicit currency and preserve percentage fractions", () => {
   expect(() => column("number", { format: "currency" })).toThrow();
   expect(() => column("number", { format: "currency", currency: "NOT" })).toThrow();

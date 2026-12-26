@@ -386,6 +386,7 @@ function standalone(db: DatabaseExecutor, identity: SessionIdentity, resolved: R
     recordSidebar: domain("recordSidebar", ["get"]),
     tables: domain("tables", [
       "list",
+      "relationships",
       "columnsOfTables",
       "get",
       "query",

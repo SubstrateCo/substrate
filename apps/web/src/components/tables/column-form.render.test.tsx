@@ -203,6 +203,46 @@ test.each([false, true])("people columns preserve multiple=%s and retirement", a
   }
 });
 
+test("editing a record column preserves its description and inverse relationship name", async () => {
+  const column: TableColumn = {
+    id: crypto.randomUUID(),
+    name: "Projects",
+    type: "record",
+    types: ["project"],
+    multiple: true,
+    description: "Projects reviewed by this row.",
+    inverseName: "Review rows",
+  };
+  const f = mount({ column });
+  try {
+    fireEvent.change(f.ui.getByLabelText("Column name"), {
+      target: { value: "Reviewed projects" },
+    });
+    await f.submit();
+    expect(f.saved).toEqual([{ ...column, name: "Reviewed projects" }]);
+  } finally {
+    f.ui.unmount();
+  }
+});
+
+test("clearing a people column description preserves retirement without adding empty metadata", async () => {
+  const column: TableColumn = {
+    id: crypto.randomUUID(),
+    name: "People",
+    type: "actor",
+    multiple: true,
+    retired: true,
+  };
+  const f = mount({ column: { ...column, description: "People assigned to this row." } });
+  try {
+    fireEvent.change(f.ui.getByLabelText("Description"), { target: { value: "" } });
+    await f.submit();
+    expect(f.saved).toEqual([column]);
+  } finally {
+    f.ui.unmount();
+  }
+});
+
 test("custom row links require a target table and cannot mix native record types", async () => {
   const tableId = crypto.randomUUID();
   const f = mount({
@@ -210,6 +250,11 @@ test("custom row links require a target table and cannot mix native record types
       {
         entityId: tableId,
         name: "Customers",
+        description: "",
+        aliases: [],
+        terms: [],
+        rules: [],
+        actions: [],
         views: [],
         rowCount: 0,
         schemaVersion: 1,

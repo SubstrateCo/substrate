@@ -41,12 +41,17 @@ export type RelatedGroup = (typeof relatedGroups)[number];
 export const contextRelated = contextEntity
   .extend({
     group: z.enum(relatedGroups).optional(),
+    fieldId: z.uuid().optional(),
     cursor: z.string().max(200).optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),
   })
   .refine((input) => !input.cursor || input.group, {
     message: "A cursor pages one group: name the group.",
     path: ["cursor"],
+  })
+  .refine((input) => !input.fieldId || !input.group || input.group === "structure", {
+    message: "fieldId filters structure: use group structure.",
+    path: ["fieldId"],
   });
 export const contextSearchKinds = [
   "all",

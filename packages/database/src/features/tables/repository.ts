@@ -1,6 +1,7 @@
 import type { ActivityAction, ActivityInput } from "@substrate/contracts/activity";
 import { realtimeTaskLimit, recordHint, type RecordAspect } from "@substrate/contracts/realtime";
 import type { TableActivityAction } from "@substrate/contracts/tables/activity";
+import { validateTableAutomation as validateDefinitions } from "@substrate/contracts/tables/automation";
 import {
   type RecordReference,
   createTable,
@@ -55,6 +56,7 @@ import {
   cellPairs,
   readReferences,
   storedValues,
+  writeReferenceNotes,
   writeReferences,
   type CellWrite,
 } from "./references";
@@ -71,8 +73,36 @@ import { and, asc, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm
 
 type TableChange =
   | RowValues
-  | { name: string; columns: TableColumn[]; views?: TableView[]; primaryColumnId: string | null }
+  | ({
+      name: string;
+      columns: TableColumn[];
+      views?: TableView[];
+      primaryColumnId: string | null;
+    } & TableMetadata)
   | null;
+
+type TableMetadata = Pick<
+  typeof dataTables.$inferSelect,
+  "description" | "aliases" | "terms" | "rules" | "actions"
+>;
+function tableMetadata(input: Partial<TableMetadata>): TableMetadata {
+  return {
+    description: input.description ?? "",
+    aliases: input.aliases ?? [],
+    terms: input.terms ?? [],
+    rules: input.rules ?? [],
+    actions: input.actions ?? [],
+  };
+}
+
+function validateTableAutomation(input: Parameters<typeof validateDefinitions>[0]) {
+  try {
+    validateDefinitions(input);
+  } catch (error) {
+    if (error instanceof Error) throw new ValidationError(error.message);
+    throw error;
+  }
+}
 
 const tableHeader = headerAlias("table_header");
 function columnRows(organizationId: string, tableEntityId: string, columns: TableColumn[]) {
@@ -165,6 +195,7 @@ function tableOperations(ctx: RepositoryContext) {
       schemaVersion: table.schemaVersion,
       rowCount: table.rowCount,
       views: table.views,
+      ...tableMetadata(table),
       primaryColumnId: table.primaryColumnId,
       name: access.entity.title,
       archived: !!access.entity.archivedAt,
@@ -185,6 +216,11 @@ function tableOperations(ctx: RepositoryContext) {
       .select({
         entityId: dataTables.entityId,
         name: tableHeader.title,
+        description: dataTables.description,
+        aliases: dataTables.aliases,
+        terms: dataTables.terms,
+        rules: dataTables.rules,
+        actions: dataTables.actions,
         rowCount: dataTables.rowCount,
         views: sql<Pick<TableView, "id" | "name">[]>`to_jsonb(ARRAY(
           SELECT jsonb_build_object('id', item->>'id', 'name', item->>'name')
@@ -203,6 +239,46 @@ function tableOperations(ctx: RepositoryContext) {
         ),
       )
       .orderBy(tableHeader.title, dataTables.entityId);
+  }
+  async function relationships() {
+    await requireAppsEnabled(ctx, ["tables"]);
+    const rows = await db
+      .select({
+        entityId: dataTables.entityId,
+        name: tableHeader.title,
+        description: dataTables.description,
+        column: tableColumns.definition,
+      })
+      .from(dataTables)
+      .innerJoin(tableHeader, headerOn(tableHeader, dataTables))
+      .leftJoin(
+        tableColumns,
+        and(
+          eq(tableColumns.organizationId, dataTables.organizationId),
+          eq(tableColumns.tableEntityId, dataTables.entityId),
+          sql`${tableColumns.definition}->>'type' = 'record'`,
+          sql`${tableColumns.definition}->>'retired' is distinct from 'true'`,
+        ),
+      )
+      .where(
+        and(
+          eq(dataTables.organizationId, scope.organizationId),
+          ctx.readable(dataTables.entityId, "view", "table"),
+        ),
+      )
+      .orderBy(tableHeader.title, dataTables.entityId, tableColumns.position);
+    const visible = new Set(rows.map((row) => row.entityId));
+    const result = new Map<
+      string,
+      { entityId: string; name: string; description: string; columns: TableColumn[] }
+    >();
+    for (const { column, ...table } of rows) {
+      const item = result.get(table.entityId) ?? { ...table, columns: [] };
+      if (column?.type === "record" && (!column.targetTableId || visible.has(column.targetTableId)))
+        item.columns.push(column);
+      result.set(table.entityId, item);
+    }
+    return [...result.values()];
   }
   async function availableActors(tableId: string) {
     await ctx.requireAccess(tableId, "view", { type: "table" });
@@ -297,7 +373,7 @@ function tableOperations(ctx: RepositoryContext) {
     await ctx.requireAccess(tableId, "view", { type: "table" });
     const [[table], catalog] = await Promise.all([
       db
-        .select({ schemaVersion: dataTables.schemaVersion })
+        .select({ schemaVersion: dataTables.schemaVersion, rules: dataTables.rules })
         .from(dataTables)
         .where(tableWhere(tableId)),
       catalogOf(tableId),
@@ -308,6 +384,11 @@ function tableOperations(ctx: RepositoryContext) {
   async function query(input: QueryRows) {
     input = queryRows.parse(input);
     const table = await structure(input.tableId);
+    if (input.ruleId) {
+      const rule = table.rules.find((rule) => rule.id === input.ruleId);
+      if (!rule) throw new ValidationError("Rule is not in this table. Reload its rules.");
+      input = { ...input, filters: [...rule.filters, ...input.filters] };
+    }
     const compiled = compileQuery(
       table.columns,
       table.schemaVersion,
@@ -485,6 +566,12 @@ function tableOperations(ctx: RepositoryContext) {
         requestFingerprint(input),
       );
       if (previous) return repo.get(previous);
+      const metadata = tableMetadata(input);
+      validateTableAutomation({
+        columns: input.columns,
+        rules: metadata.rules,
+        actions: metadata.actions,
+      });
       const primaryColumnId =
         input.primaryColumnId === undefined
           ? (input.columns.find((column) => column.type === "text" && !column.retired)?.id ?? null)
@@ -497,6 +584,7 @@ function tableOperations(ctx: RepositoryContext) {
       await tx.db.insert(dataTables).values({
         organizationId: scope.organizationId,
         entityId: entity.entityId,
+        ...metadata,
       });
       if (input.columns.length)
         await tx.db
@@ -510,6 +598,7 @@ function tableOperations(ctx: RepositoryContext) {
       await repo.audit(entity.entityId, input.requestId, "created", null, {
         name: input.name,
         columns: input.columns,
+        ...metadata,
         primaryColumnId,
       });
       await recordRequest(tx, "create_table", input.requestId, entity.entityId);
@@ -561,6 +650,14 @@ function tableOperations(ctx: RepositoryContext) {
       const catalog = await repo.catalogOf(input.tableId);
       const before = await repo.describe(claimed, access, catalog);
       const columns = input.columns ?? before.columns;
+      const metadata = tableMetadata({
+        description: input.description ?? before.description,
+        aliases: input.aliases ?? before.aliases,
+        terms: input.terms ?? before.terms,
+        rules: input.rules ?? before.rules,
+        actions: input.actions ?? before.actions,
+      });
+      validateTableAutomation({ columns, rules: metadata.rules, actions: metadata.actions });
       validateColumnChanges(before.columns, columns);
       await validateReferenceColumnChanges(tx, input.tableId, before.columns, columns);
       await validateLookups(tx, input.tableId, columns);
@@ -603,6 +700,7 @@ function tableOperations(ctx: RepositoryContext) {
         .update(dataTables)
         .set({
           views,
+          ...metadata,
           schemaVersion: sql`${dataTables.schemaVersion} + 1`,
         })
         .where(tableWhere(input.tableId));
@@ -629,6 +727,7 @@ function tableOperations(ctx: RepositoryContext) {
         name: input.name ?? before.name,
         columns,
         views,
+        ...metadata,
         primaryColumnId,
         schemaVersion: before.schemaVersion + 1,
       };
@@ -641,12 +740,14 @@ function tableOperations(ctx: RepositoryContext) {
           columns: before.columns,
           views: before.views,
           primaryColumnId: before.primaryColumnId,
+          ...tableMetadata(before),
         },
         {
           name: after.name,
           columns: after.columns,
           views: after.views,
           primaryColumnId: after.primaryColumnId,
+          ...metadata,
         },
       );
       await recordRequest(tx, "update_table", input.requestId, input.tableId);
@@ -815,8 +916,9 @@ function tableOperations(ctx: RepositoryContext) {
         set: RowValues;
         clear: string[];
         before: RowCells;
+        referenceNotes?: { fieldId: string; entityId: string; note: string }[];
       }[] = [];
-      for (const mutation of input.mutations) {
+      for (let mutation of input.mutations) {
         if (mutation.action === "create") {
           const entity = variantEntities?.[creates.length];
           const prepared = table.variantCatalog
@@ -846,6 +948,35 @@ function tableOperations(ctx: RepositoryContext) {
             before,
           });
           continue;
+        }
+        if (mutation.action === "apply") {
+          const actionId = mutation.actionId;
+          const action = table.actions.find((action) => action.id === actionId);
+          if (!action)
+            throw new ValidationError("Action is not in this table. Reload its actions.");
+          if (beforeRows.get(mutation.rowId)!.version !== mutation.expectedVersion)
+            throw new ConflictError("Row changed. Reload it before applying an action.");
+          if (action.ruleId) {
+            const rule = table.rules.find((rule) => rule.id === action.ruleId);
+            if (!rule) throw new ValidationError("Action rule is missing. Reconfigure the action.");
+            const guard = compileQuery(
+              table.columns,
+              table.schemaVersion,
+              scope,
+              queryRows.parse({ tableId: input.tableId, filters: rule.filters }),
+              table.referenceTargets,
+            );
+            const [eligible] = await tx.db
+              .select({ entityId: tableRows.entityId })
+              .from(tableRows)
+              .innerJoin(storage.table, storage.on(tableRows.entityId))
+              .where(and(rowWhere(input.tableId, mutation.rowId), guard.where));
+            if (!eligible)
+              throw new ValidationError(
+                "This row does not satisfy the action's rule. Reload the row.",
+              );
+          }
+          mutation = { ...mutation, action: "update", set: action.set, clear: [] };
         }
         validateCellWrites(table.columns, mutation.set, mutation.clear, before);
         const supplied = validateValues(definition, mutation.set);
@@ -888,6 +1019,7 @@ function tableOperations(ctx: RepositoryContext) {
           expectedVersion: mutation.expectedVersion,
           set,
           clear: mutation.clear,
+          referenceNotes: mutation.referenceNotes,
           before,
         });
       }
@@ -1008,6 +1140,7 @@ function tableOperations(ctx: RepositoryContext) {
       ];
       await repo.writeActors(input.tableId, table.columns, cellWrites);
       await writeReferences(tx, input.tableId, table.columns, cellWrites);
+      await writeReferenceNotes(tx, input.tableId, table.columns, updates);
       for (const prepared of preparedById.values()) await prepared?.save();
       if (updates.length || variantEntities?.length) {
         const titles = [
@@ -1216,6 +1349,7 @@ function tableOperations(ctx: RepositoryContext) {
     claim,
     columnsOf,
     catalogOf,
+    relationships,
     columnsOfTables,
     describe,
     writeActors,
@@ -1238,10 +1372,12 @@ export function tablesRepository(ctx: RepositoryContext) {
     mutate,
     share,
     remove,
+    relationships,
     columnsOfTables,
   } = tableOperations(ctx);
   return {
     list,
+    relationships,
     columnsOfTables,
     get,
     query,

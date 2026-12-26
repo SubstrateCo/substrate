@@ -33,8 +33,8 @@ export function createContextRoutes(ep: Endpoints) {
     )
     .get(
       "/related",
-      ...ep.workspace("query", contextRelated, (s, { entityId, group, cursor, limit }) =>
-        s.repositories.context.related(entityId, { group, cursor, limit }),
+      ...ep.workspace("query", contextRelated, (s, { entityId, group, cursor, limit, fieldId }) =>
+        s.repositories.context.related(entityId, { group, cursor, limit, fieldId }),
       ),
     )
     .post(

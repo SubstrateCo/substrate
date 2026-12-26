@@ -17,6 +17,7 @@ export interface DynamicReferenceDefinition {
     | { type: "entities"; types: Extract<TableColumn, { type: "record" }>["types"] }
     | { type: "table"; tableId: string };
   inverse: "referenced_by_row";
+  inverseName?: string;
 }
 
 function fieldOperations(column: TableColumn): ObjectField["operations"] {
@@ -49,6 +50,7 @@ export function resolveDynamicDefinition(input: {
           {
             owner: input.organizationId,
             label: column.name,
+            description: column.description,
             type: column.type,
             cardinality:
               column.type === "multi_select" ||

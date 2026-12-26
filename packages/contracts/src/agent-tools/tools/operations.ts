@@ -9,6 +9,7 @@ import { agentWorkTools } from "./agent-work.ts";
 import { agentTools } from "./agents.ts";
 import { contextTools } from "./context.ts";
 import { objectConfigurationTools } from "./object-configuration.ts";
+import { objectTools } from "./objects.ts";
 import { maxRecordBatch } from "./record-batch.ts";
 import { recordTools } from "./records.ts";
 import { isRecordBatch, mcpTools, toolApps, type McpToolName } from "./registry.ts";
@@ -46,7 +47,12 @@ const commands = {
 } as const satisfies Record<Exclude<EntityType, "actor">, Record<string, McpToolName>>;
 
 function category(name: McpToolName) {
-  if (Object.hasOwn(contextTools, name) || Object.hasOwn(recordTools, name)) return "workspace";
+  if (
+    Object.hasOwn(contextTools, name) ||
+    Object.hasOwn(recordTools, name) ||
+    Object.hasOwn(objectTools, name)
+  )
+    return "workspace";
   if (Object.hasOwn(objectConfigurationTools, name)) return "configuration";
   if (
     Object.hasOwn(agentWorkTools, name) ||

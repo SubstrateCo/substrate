@@ -22,6 +22,10 @@ export function createTablesRoutes(ep: Endpoints) {
     )
     .get("/", ...ep.workspace("query", workspaceInput, (s) => s.repositories.tables.list()))
     .get(
+      "/relationships",
+      ...ep.workspace("query", workspaceInput, (s) => s.repositories.tables.relationships()),
+    )
+    .get(
       "/table",
       ...ep.workspace("query", tableRequest, async (s, input) => ({
         table: await s.repositories.tables.get(input.tableId),
@@ -45,6 +49,7 @@ export function createTablesRoutes(ep: Endpoints) {
         s.repositories.tables.query({
           tableId: input.tableId,
           filters: input.filters,
+          ruleId: input.ruleId,
           sort: input.sort,
           cursor: input.cursor,
           limit: input.limit,

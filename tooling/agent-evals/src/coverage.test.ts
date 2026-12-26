@@ -28,6 +28,7 @@ const coverage = {
   "table-schema-change": "configure_custom_table",
   "table-create-linked-tracker": "create_custom_table",
   "table-delete-row": "delete_custom_rows",
+  "table-discover-alias-and-term": "discover_objects",
   "lead-from-chat": "list_companies create_companies list_contacts create_contacts",
   "company-rebrand": "update_companies",
   "contact-moved-company":
