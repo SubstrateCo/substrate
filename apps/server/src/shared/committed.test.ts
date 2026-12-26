@@ -9,6 +9,8 @@ test("field availability audits reach the security log independently of realtime
   const publish = createCommittedPublisher({
     publish: async () => {},
     sharingMail: { trigger: () => {} },
+    wakes: { trigger: () => {} },
+    threadDecisions: { wake: () => {} },
     push: { trigger: () => {}, queueAgentWork: () => {} },
     routines: { wake: () => {} },
     analytics: { track: () => {} },
@@ -58,6 +60,8 @@ test("committed effects enqueue analytics without waiting for realtime delivery"
   const publish = createCommittedPublisher({
     publish: () => realtime.promise,
     sharingMail: { trigger: () => {} },
+    wakes: { trigger: () => {} },
+    threadDecisions: { wake: () => {} },
     push: { trigger: () => {}, queueAgentWork: () => {} },
     routines: { wake: () => {} },
     analytics: {
@@ -77,6 +81,8 @@ test("agent-work hints queue agent pushes for their users, but turn progress doe
   const publish = createCommittedPublisher({
     publish: async () => {},
     sharingMail: { trigger: () => {} },
+    wakes: { trigger: () => {} },
+    threadDecisions: { wake: () => {} },
     push: { trigger: () => {}, queueAgentWork: (userIds) => queued.push(userIds) },
     routines: { wake: () => {} },
     analytics: { track: () => {} },
@@ -97,4 +103,24 @@ test("agent-work hints queue agent pushes for their users, but turn progress doe
     hints: [{ audience: ["user", "bob"], domain: "agent-work", scope: "activity" }],
   });
   expect(queued).toEqual([["alice"]]);
+});
+
+test("committed wake effects notify their workers only when requested", async () => {
+  let wakes = 0;
+  let decisions = 0;
+  const publish = createCommittedPublisher({
+    publish: async () => {},
+    sharingMail: { trigger: () => {} },
+    wakes: { trigger: () => wakes++ },
+    threadDecisions: { wake: () => decisions++ },
+    push: { trigger: () => {}, queueAgentWork: () => {} },
+    routines: { wake: () => {} },
+    analytics: { track: () => {} },
+  });
+  await publish({ result: null, hints: [] });
+  expect([wakes, decisions]).toEqual([0, 0]);
+  await publish({ result: null, hints: [], wakes: true });
+  expect([wakes, decisions]).toEqual([1, 0]);
+  await publish({ result: null, hints: [], attentionDue: true });
+  expect([wakes, decisions]).toEqual([1, 1]);
 });

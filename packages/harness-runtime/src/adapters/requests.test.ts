@@ -13,6 +13,7 @@ test("an invalid answer leaves the native request open for a corrected answer", 
       if (value !== "allow") throw new Error("Choose an offered option.");
       return { allowed: true };
     },
+    new AbortController().signal,
   );
   expect(() => requests.respond(id, "invalid")).toThrow("Choose an offered option.");
   requests.respond(id, "allow");
@@ -34,4 +35,20 @@ test("a cancelled request never opens and cannot be answered later", async () =>
     { code: "request-cancelled" },
   );
   expect(opened).toBe(false);
+});
+
+test("cancelling an open request rejects it and prevents a later answer", async () => {
+  const requests = new PendingRequests();
+  const controller = new AbortController();
+  let id = "";
+  const result = requests.request(
+    (value) => {
+      id = value;
+    },
+    (value) => value,
+    controller.signal,
+  );
+  controller.abort();
+  await rejects(result, { code: "request-cancelled" });
+  expect(() => requests.respond(id, "allow")).toThrow("Request is absent");
 });

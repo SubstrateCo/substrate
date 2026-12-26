@@ -7,6 +7,8 @@ import { expect, test } from "bun:test";
 const publish = createCommittedPublisher({
   publish: async () => {},
   sharingMail: { trigger: () => {} },
+  wakes: { trigger: () => {} },
+  threadDecisions: { wake: () => {} },
   push: { trigger: () => {}, queueAgentWork: () => {} },
   routines: { wake: () => {} },
   analytics: { track: () => {} },

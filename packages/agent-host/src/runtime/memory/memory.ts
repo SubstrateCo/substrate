@@ -106,9 +106,9 @@ export const prepareMemoryChanges = Effect.fnUntraced(function* (
 function selectMemory(
   native: MemorySession,
   delta: { entries: MemoryEntry[]; removedIds: string[] },
-  budget?: MemoryBudget,
-  query = "",
-  recalled = new Set<string>(),
+  budget: MemoryBudget | undefined,
+  query: string,
+  recalled: Set<string>,
 ) {
   let entries =
     native.memoryCursor === null && native.prefix?.includes("## What you remember")
