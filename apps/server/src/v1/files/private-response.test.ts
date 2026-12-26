@@ -1,4 +1,6 @@
-import { privateFileResponse } from "./private-response";
+import { publicFailure } from "@substrate/contracts/result";
+
+import { privateFileResponse, privateRedirectResponse } from "./private-response";
 import { expect, test } from "bun:test";
 import { Hono } from "hono";
 
@@ -8,6 +10,31 @@ const app = new Hono().get("/", (c) =>
     type: "application/octet-stream",
   }),
 );
+
+test("private redirects preserve the storage location and prevent caching", async () => {
+  const redirects = new Hono().get("/", (c) =>
+    privateRedirectResponse(c, { success: true, data: { url: "https://storage.test/file" } }),
+  );
+  const response = await redirects.request("/");
+  expect(response.status).toBe(302);
+  expect(response.headers.get("location")).toBe("https://storage.test/file");
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(response.headers.get("vary")).toBe("Cookie");
+});
+
+test.each([
+  ["FORBIDDEN", 403],
+  ["NOT_FOUND", 404],
+  ["SERVICE_UNAVAILABLE", 503],
+] as const)("private redirects preserve %s failures without a location", async (code, status) => {
+  const result = publicFailure(code, "File unavailable.");
+  const redirects = new Hono().get("/", (c) => privateRedirectResponse(c, result));
+  const response = await redirects.request("/");
+  expect(response.status).toBe(status);
+  expect(response.headers.get("location")).toBeNull();
+  expect(response.headers.get("cache-control")).toBeNull();
+  expect(await response.json()).toEqual(result);
+});
 
 test("private files advertise seekable bytes and their full length", async () => {
   const response = await app.request("/");

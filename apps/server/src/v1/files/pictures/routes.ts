@@ -9,7 +9,7 @@ import { publicFailure } from "@substrate/contracts/result";
 import { respond, v } from "../../../shared/http";
 import type { ScopeEnv, Scopes } from "../../../shared/scope/scope";
 import type { UserScope } from "../../../shared/scope/types";
-import { privateImageResponse, privateRedirect } from "../private-response";
+import { privateImageResponse, privateRedirectResponse } from "../private-response";
 import type { PictureService } from "./service";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -60,9 +60,7 @@ export function createPictureRoutes(service: PictureService, scopes: Scopes) {
             pictureKeepSeconds,
           );
         }
-        const result = await service.content(c.var.scope, purpose, owner);
-        if (!result.success) return respond(c, result);
-        return privateRedirect(c, result.data.url);
+        return privateRedirectResponse(c, await service.content(c.var.scope, purpose, owner));
       },
     );
 }

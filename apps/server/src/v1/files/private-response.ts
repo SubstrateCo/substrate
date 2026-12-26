@@ -57,9 +57,10 @@ export function privateFileResponse(
   return c.body(new Uint8Array(bytes));
 }
 
-export function privateRedirect(c: Context, url: string) {
+export function privateRedirectResponse(c: Context, result: ServiceResult<{ url: string }>) {
+  if (!result.success) return respond(c, result);
   privateHeaders(c);
-  return c.redirect(url, 302);
+  return c.redirect(result.data.url, 302);
 }
 
 export function privateImageResponse(
