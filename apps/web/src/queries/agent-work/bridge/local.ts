@@ -10,6 +10,18 @@ export const localWorkEnabled = (userId: string) => hasAgentWorkBridge() && !!us
 
 const localRead = (userId: string) => ({ enabled: localWorkEnabled(userId), retry: false });
 
+export const usageOptions = (userId: string, organizationId: string, days: 1 | 7 | 30 | 90) =>
+  queryOptions({
+    queryKey: queryKeys.agentWorkUsage(userId, organizationId, days),
+    queryFn: () => agentWorkBridge().usage({ organizationId, days }),
+    ...localRead(userId),
+    enabled: localWorkEnabled(userId) && !!organizationId,
+    // Refresh aggregate history on a timer, not on streaming transcript hints.
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    meta: { refreshError: "Couldn’t refresh agent usage" },
+  });
+
 export const homedAgentsOptions = (userId: string, organizationId: string) =>
   queryOptions({
     queryKey: queryKeys.agentWorkHomed(userId, organizationId),

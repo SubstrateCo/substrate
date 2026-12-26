@@ -3,7 +3,7 @@ import { needsYouCount } from "@substrate/contracts/agent-work";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 
-import { useRef, useState, type ReactNode } from "react";
+import { Suspense, useRef, useState, type ReactNode } from "react";
 
 import { ActivityTurnTranscript } from "../transcript/turn-transcript";
 import {
@@ -25,6 +25,7 @@ import { PageBody, PageContent, PageLayout } from "@/components/layout/page-layo
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
+import { LazyAgentUsagePage } from "@/components/workspace/lazy-surfaces";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import type { AgentSection, AgentSettingsPage } from "@/lib/agent-work/agent-sections";
@@ -41,10 +42,11 @@ export function AgentsWorkspace(
     agentId?: string;
     assistantId?: string;
     attentionId?: string;
+    agentFilter?: string;
     section?: AgentSection;
   },
 ) {
-  const { agentId, assistantId, attentionId, view, settings, section } = props;
+  const { agentId, assistantId, attentionId, agentFilter, view, settings, section } = props;
   const { userId, organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/agents" });
   const dismiss = usePanelReturn();
@@ -102,6 +104,16 @@ export function AgentsWorkspace(
       />
     );
   else if (selectedSection === "connections") content = <ConnectionsManager key={organizationId} />;
+  else if (selectedSection === "usage")
+    content = (
+      <Suspense fallback={<PaneState label="Loading usage" />}>
+        <LazyAgentUsagePage
+          key={`${userId}:${organizationId}`}
+          agents={agents}
+          initialAgentId={agentFilter}
+        />
+      </Suspense>
+    );
   else if (selectedSection === "marketplace")
     content = (
       <AgentMarketplace

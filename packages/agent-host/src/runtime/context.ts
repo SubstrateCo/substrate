@@ -8,7 +8,12 @@ import type {
 } from "@substrate/contracts/agent-work";
 import type { HostItem, HostSession } from "@substrate/contracts/agent-work/control";
 import type { AgentWorkChange } from "@substrate/contracts/agent-work/desktop";
-import type { AdapterCapabilities, TurnKind, Usage } from "@substrate/contracts/harness-runtime";
+import type {
+  AdapterCapabilities,
+  HarnessKind,
+  TurnKind,
+  Usage,
+} from "@substrate/contracts/harness-runtime";
 import type { EntityType } from "@substrate/contracts/records";
 
 import type {
@@ -67,6 +72,7 @@ export interface LiveTurn {
   attempt: number;
   generation: number;
   epoch: number;
+  harness: HarnessKind;
   handoff: boolean;
   capabilities: AdapterCapabilities;
   items: HostItem[];

@@ -18,6 +18,7 @@ import {
 } from "@substrate/contracts/realtime";
 
 import { createAgentWorkService } from "../agents/service.ts";
+import { createUsagePriceCache } from "../agents/usage/price-cache.ts";
 import { sessionTokenCookie } from "../auth/auth-client.ts";
 import { createHarnessController } from "../harness/controller/harness-controller.ts";
 import { createHarnessProcess, type WorkerRetention } from "../harness/worker/harness-process.ts";
@@ -49,6 +50,7 @@ export function composeDesktop(options: {
   fetchAPI: (url: string, init: RequestInit) => Promise<Response>;
   getCookie(): string;
   accountsDirectory: string;
+  cacheDirectory: string;
   installationId: string;
   device: { name: string; platform: string };
   workerEntry: string;
@@ -68,10 +70,12 @@ export function composeDesktop(options: {
   onRealtimeHandshakeIncompatible?: () => void;
 }) {
   const authority = new DesktopSessionAuthority(options);
+  const usagePrices = createUsagePriceCache({ directory: options.cacheDirectory });
   const agentWork = createAgentWorkService({
     ...options,
     resetConnections: (): Promise<void> => mcp.reset(),
     authority,
+    usagePrices: (ids) => usagePrices.read(ids),
     harness: {
       synchronize: () => harness.run("synchronize").then(() => {}),
       execute: (command) => harness.execute(command),

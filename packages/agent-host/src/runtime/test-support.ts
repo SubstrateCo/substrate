@@ -596,6 +596,7 @@ export async function runtimeFixture(
     capabilities?: Partial<AdapterCapabilities>;
     /** Every native connect fails, as when the native session is gone. */
     failOpen?: boolean;
+    model?: string;
     now?: number;
     agents?: CatalogAgent[];
     transportAvailable?: () => boolean;
@@ -762,6 +763,7 @@ export async function runtimeFixture(
           name: agent.name,
           instructions: agent.instructions,
           harness: agent.harness,
+          model: options.model,
           enabled: agent.enabled,
           disabledApps: agent.disabledApps,
           substrateGuide: false,
@@ -994,6 +996,7 @@ export async function runtimeFixture(
       harness.activeOrganizationId = id;
     },
     nativeSessions: () => [...open.keys()],
+    nativeContext: (sessionId: string) => open.get(sessionId)?.context,
     toolEndpoint: (sessionId: string) => open.get(sessionId)?.context.lease?.endpoint,
     synchronizations,
     async tick() {

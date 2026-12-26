@@ -540,6 +540,7 @@ function main() {
           },
           backend,
           accountsDirectory,
+          cacheDirectory: join(app.getPath("userData"), "cache", "agent-usage"),
           fetchAPI,
           getCookie: () => authClient.getCookie(),
           workerEntry: fileURLToPath(

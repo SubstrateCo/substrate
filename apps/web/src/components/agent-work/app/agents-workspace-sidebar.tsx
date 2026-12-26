@@ -29,11 +29,12 @@ import { agentStatus } from "@/lib/agent-work/status";
 import { agentLink } from "@/lib/navigation/record-links";
 import { listPhase, type ResourceState } from "@/lib/resource-state";
 import { cn } from "cn";
-import { Bot, Hand, Plug, Plus, Repeat, Store } from "lucide-react";
+import { Bot, Gauge, Hand, Plug, Plus, Repeat, Store } from "lucide-react";
 
 const sectionLinks: [AgentSection, string, typeof Repeat][] = [
   ["needs-you", "Needs you", Hand],
   ["routines", "Routines", Repeat],
+  ["usage", "Usage", Gauge],
   ["marketplace", "Marketplace", Store],
   ["connections", "Connections", Plug],
 ];

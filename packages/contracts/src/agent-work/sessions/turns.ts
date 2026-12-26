@@ -1,3 +1,4 @@
+import type { HarnessKind } from "../../harness-runtime/kinds.ts";
 import type {
   HarnessEventBody,
   HarnessPlan,
@@ -154,6 +155,8 @@ export interface TurnEventData {
     status: TurnStatus;
     outcome: TurnOutcome | null;
     usage?: Usage;
+    /** Local only: the harness that executed this attempt, fixed when its session opened. */
+    harness?: HarnessKind;
     /** Local only: minimum free space for the failed batch in each affected scope. */
     memoryRequired?: { key: string; free: number }[];
   };

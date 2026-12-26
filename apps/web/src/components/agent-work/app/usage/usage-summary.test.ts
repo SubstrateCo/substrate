@@ -1,0 +1,80 @@
+import type { UsageRow } from "@substrate/contracts/agent-work/desktop";
+
+import {
+  cacheReadShare,
+  filterUsage,
+  freshInput,
+  summarizeUsage,
+  tokenLabel,
+  usageTotals,
+} from "./usage-summary";
+import { describe, expect, test } from "bun:test";
+
+const row = (overrides: Partial<UsageRow> = {}): UsageRow => ({
+  bucket: 1000,
+  userAgentId: "research",
+  harness: "opencode",
+  model: "model-a",
+  turns: 2,
+  pricedTurns: 1,
+  costUsd: 0.2,
+  tokens: 120,
+  input: 100,
+  output: 20,
+  cacheRead: 40,
+  cacheWrite: 10,
+  reasoning: 5,
+  ...overrides,
+});
+
+describe("usage summary", () => {
+  test("combines agent and excluded harness filters before all aggregation", () => {
+    const rows = [row(), row({ harness: "codex" }), row({ userAgentId: "writer" })];
+    const filters = {
+      agent: { operator: "is" as const, values: ["research"] },
+      harness: { operator: "is not" as const, values: ["codex"] },
+    };
+    expect(filterUsage(rows, filters)).toEqual([rows[0]!]);
+    const summary = summarizeUsage({ buckets: [1000, 2000], rows }, filters);
+    expect(summary.totals.turns).toBe(2);
+    expect(summary.models).toHaveLength(1);
+    expect(summary.buckets[1]!.models.size).toBe(0);
+  });
+
+  test("does not double count cached input or reasoning output", () => {
+    const totals = usageTotals([row()]);
+    expect(totals.tokens).toBe(120);
+    expect(freshInput(totals)).toBe(50);
+    expect(cacheReadShare(totals)).toBe(0.4);
+    expect(totals.pricedTurns).toBe(1);
+    expect(totals.costUsd).toBe(0.2);
+  });
+
+  test("unknown token counts stay unavailable and partial totals are identified", () => {
+    const unknown = row({ tokens: null, input: null, cacheRead: null });
+    expect(tokenLabel(usageTotals([unknown]), "tokens")).toBe("—");
+    const partial = usageTotals([row(), unknown]);
+    expect(tokenLabel(partial, "tokens")).toBe("≥ 120");
+    expect(cacheReadShare(partial)).toBeNull();
+    expect(freshInput(partial)).toBeNull();
+  });
+
+  test("keeps zero reports distinct from missing counters", () => {
+    const totals = usageTotals([row({ tokens: 0, input: 0, cacheRead: 0 })]);
+    expect(tokenLabel(totals, "tokens")).toBe("0");
+    expect(cacheReadShare(totals)).toBeNull();
+  });
+
+  test("merges a model across agents and harnesses but retains unknown models", () => {
+    const summary = summarizeUsage(
+      {
+        buckets: [1000],
+        rows: [row(), row({ userAgentId: "writer", harness: "codex" }), row({ model: null })],
+      },
+      {},
+    );
+    expect(summary.models.find((model) => model.model === "model-a")?.turns).toBe(4);
+    expect(summary.models.find((model) => model.model === "Unknown model")?.turns).toBe(2);
+    expect(summary.buckets[0]!.models.size).toBe(2);
+  });
+});

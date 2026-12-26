@@ -44,6 +44,7 @@ const agentWorkspaceSearchKeys = [
   "turnId",
   "itemId",
   "attentionId",
+  "agentFilter",
   "messageId",
   "view",
   "settings",

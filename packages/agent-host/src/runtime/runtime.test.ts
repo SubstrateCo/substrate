@@ -1210,6 +1210,99 @@ test("a usage update writes nothing locally, and the finished row keeps the last
   });
 });
 
+test.each(["result", "update"] as const)(
+  "a default model selection preserves resolved %s usage through the host and local SQLite reads",
+  async (source) => {
+    const f = await started({ model: "default", capabilities: { usage: true } });
+    const sent = await f.message();
+    expect(f.nativeContext(sent.sessionId)?.model).toBe("default");
+    const usage = {
+      model: "claude-sonnet-4-6",
+      totalTokens: 140,
+      inputTokens: 100,
+      outputTokens: 40,
+      cachedInputTokens: 30,
+      cachedWriteTokens: 10,
+      reasoningTokens: 5,
+      modelUsage: [
+        {
+          model: "claude-sonnet-4-6",
+          inputTokens: 120,
+          outputTokens: 40,
+          cachedInputTokens: 30,
+          cachedWriteTokens: 10,
+          reasoningTokens: 5,
+        },
+      ],
+    };
+    if (source === "update") await f.emit(sent.turnId, { type: "usage.updated", usage });
+    else
+      await f.emit(sent.turnId, {
+        type: "usage.updated",
+        usage: { totalTokens: 1, inputTokens: 1, outputTokens: 0 },
+      });
+    await f.reply(sent.turnId);
+    await f.emit(sent.turnId, {
+      type: "turn.completed",
+      result: { status: "completed", ...(source === "result" && { usage }) },
+    });
+    expect(await f.store.events.ofKinds(organizationId, sent.turnId, ["turn_finished"])).toEqual([
+      expect.objectContaining({
+        data: { status: "completed", outcome: "replied", harness: "claude", usage },
+      }),
+    ]);
+    expect(await f.store.events.usage(organizationId, f.now(), f.now() + 1)).toEqual([
+      { createdAt: f.now(), userAgentId: agentId, harness: "claude", usage },
+    ]);
+    expect(f.finished(sent.turnId)?.usage).toEqual(usage);
+  },
+);
+
+test("finished attempts retain their execution harness after a switch and restart", async () => {
+  const f = await started();
+  const first = await f.message();
+  await f.completeWithReply(first.turnId);
+  f.catalog[0]!.harness = "codex";
+  await f.restart();
+  const second = await f.message({ dmReplyTo: first });
+  await f.completeWithReply(second.turnId);
+  expect(second.sessionId).toBe(first.sessionId);
+  expect(await f.store.nativeSessions.get(organizationId, first.sessionId)).toMatchObject({
+    harness: "codex",
+    epoch: 1,
+  });
+  for (const [sent, harness] of [
+    [first, "claude"],
+    [second, "codex"],
+  ] as const)
+    expect(
+      (await f.store.events.ofKinds(organizationId, sent.turnId, ["turn_finished"]))[0],
+    ).toMatchObject({ data: { harness } });
+  expect(
+    (await f.store.events.usage(organizationId, 0, f.now() + 1)).map((row) => row.harness),
+  ).toEqual(["claude", "codex"]);
+  expect(f.finished(second.turnId)).not.toHaveProperty("harness");
+});
+
+test("a finish records the opened harness, not a changed catalog or rotated session", async () => {
+  const f = await started();
+  // The worker still runs Claude while the catalog now asks for Codex.
+  f.catalog[0]!.harness = "codex";
+  const sent = await f.message();
+  await f.store.nativeSessions.ensure(
+    organizationId,
+    { sessionId: sent.sessionId, userAgentId: agentId, harness: "antigravity" },
+    f.now(),
+  );
+  await f.completeWithReply(sent.turnId);
+  expect(
+    (await f.store.events.ofKinds(organizationId, sent.turnId, ["turn_finished"]))[0],
+  ).toMatchObject({ data: { harness: "claude" } });
+  expect(await f.store.events.usage(organizationId, 0, f.now() + 1)).toEqual([
+    { createdAt: f.now(), userAgentId: agentId, harness: "claude" },
+  ]);
+});
+
 test("a transcript page is one store transaction that never reads the attempt's input", async () => {
   const f = await started();
   await f.message();

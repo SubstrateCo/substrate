@@ -1,9 +1,9 @@
 import type { TurnEventView } from "@substrate/contracts/agent-work";
-import { turnEventsPageSize } from "@substrate/contracts/agent-work/desktop";
+import { turnEventsPageSize, type UsageReport } from "@substrate/contracts/agent-work/desktop";
 
 import { QueryClient } from "@tanstack/react-query";
 
-import { loadTurnEvents, turnEventsOptions } from "./local";
+import { loadTurnEvents, turnEventsOptions, usageOptions } from "./local";
 import { expect, test } from "bun:test";
 
 function event(seq: number): TurnEventView {
@@ -30,6 +30,40 @@ function bridge(stored: TurnEventView[]) {
 }
 
 const sequence = (count: number) => Array.from({ length: count }, (_, index) => event(index + 1));
+
+test("usage reads the local bridge for the selected organization and window, isolated by owner", async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const client = new QueryClient();
+  const requests: { organizationId: string; days: number }[] = [];
+  const report: UsageReport = { buckets: [], rows: [] };
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      substrateAgentWork: {
+        usage: async (input: { organizationId: string; days: number }) => {
+          requests.push(input);
+          return report;
+        },
+      },
+    },
+  });
+  try {
+    const options = usageOptions("user", "org", 7);
+    expect(await client.query(options)).toEqual(report);
+    expect(requests).toEqual([{ organizationId: "org", days: 7 }]);
+    expect(client.getQueryData(usageOptions("other-user", "org", 7).queryKey)).toBeUndefined();
+    expect(client.getQueryData(usageOptions("user", "other-org", 7).queryKey)).toBeUndefined();
+    expect(client.getQueryData(usageOptions("user", "org", 30).queryKey)).toBeUndefined();
+    expect(usageOptions("", "org", 7).enabled).toBe(false);
+    expect(usageOptions("user", "", 7).enabled).toBe(false);
+    Object.defineProperty(globalThis, "window", { configurable: true, value: {} });
+    expect(usageOptions("user", "org", 7).enabled).toBe(false);
+  } finally {
+    client.clear();
+    if (original) Object.defineProperty(globalThis, "window", original);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
+});
 
 test("refreshing 10,000 transcript events reads only the cursor when idle and copies history once on append", async () => {
   const original = Object.getOwnPropertyDescriptor(globalThis, "window");

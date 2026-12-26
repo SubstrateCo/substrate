@@ -24,6 +24,12 @@ export const loadWorkspaceSearch = () =>
   }));
 export const LazyWorkspaceSearch = lazy(loadWorkspaceSearch);
 
+export const LazyAgentUsagePage = lazy(() =>
+  import("@/components/agent-work/app/usage/usage-page").then((module) => ({
+    default: module.UsagePage,
+  })),
+);
+
 /** Diagram engines load only for visible fenced diagrams, never for plain Markdown. */
 export const loadMermaidRenderer = () => import("@/components/messaging/markdown/render-mermaid");
 export const loadPlantUmlRenderer = () => import("@/components/messaging/markdown/render-plantuml");

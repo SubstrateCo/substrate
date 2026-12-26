@@ -92,6 +92,7 @@ export function agentLink(
     attentionId?: string;
     messageId?: string;
     section?: AgentSection;
+    agentFilter?: string;
     routineDraft?: string;
     routineId?: string;
     subscriptionId?: string;

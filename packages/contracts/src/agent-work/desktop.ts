@@ -35,6 +35,27 @@ export interface AgentWorkChange {
   turnId?: string;
 }
 
+export interface UsageRow {
+  bucket: number;
+  userAgentId: string;
+  harness: string | null;
+  model: string | null;
+  turns: number;
+  pricedTurns: number;
+  costUsd: number;
+  tokens: number | null;
+  input: number | null;
+  output: number | null;
+  cacheRead: number | null;
+  cacheWrite: number | null;
+  reasoning: number | null;
+}
+
+export interface UsageReport {
+  buckets: number[];
+  rows: UsageRow[];
+}
+
 /** Main derives the account and organization for every call, like the harness bridge. */
 export interface AgentWorkAPI extends AgentWorkMethods {
   onChange(callback: (change: AgentWorkChange) => void): () => void;

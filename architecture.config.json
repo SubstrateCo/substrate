@@ -479,7 +479,7 @@
     {
       "rule": "W3",
       "files": ["apps/web/src/components/workspace/lazy-surfaces.ts"],
-      "reason": "Code splitting only: the meeting call UI, record sheet details and search results load when they open, not at startup. They are driven by state and search params, so route-level autoCodeSplitting cannot reach them. All renderer dynamic imports live in this one file."
+      "reason": "Code splitting only: the meeting call UI, record sheet details, search results and agent usage load when they open, not at startup. They are driven by state and search params, so route-level autoCodeSplitting cannot reach them. All renderer dynamic imports live in this one file."
     },
     {
       "rule": "D4",

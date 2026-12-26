@@ -1,8 +1,22 @@
 import type { TurnEventData, TurnEventKind, TurnEventView } from "@substrate/contracts/agent-work";
 
 import type { RunTransaction } from "../../database.ts";
-import { turnEvents, turnRuns } from "../../schema/index.ts";
-import { and, asc, eq, exists, gt, inArray, lte, max, or, sql } from "drizzle-orm";
+import { nativeSessions, turnEvents, turnRuns } from "../../schema/index.ts";
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  gt,
+  gte,
+  inArray,
+  lt,
+  lte,
+  max,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
 export type NewTurnEvent = {
@@ -55,6 +69,73 @@ export function eventRepository(run: RunTransaction) {
   /** Each turn's last event number, once read. Only append numbers events, one at a time. */
   const lastSeq = new Map<string, number>();
   return {
+    /** Finished attempts in [since, until), in epoch milliseconds. Missing usage stays missing. */
+    usage: (
+      organizationId: string,
+      since: number,
+      until: number,
+    ): Promise<
+      Array<{
+        createdAt: number;
+        userAgentId: string;
+        harness: string | null;
+        usage?: TurnEventData["turn_finished"]["usage"];
+      }>
+    > =>
+      run(async (tx) => {
+        const earlier = alias(turnEvents, "earlier_finish");
+        const rows = await tx
+          .select({
+            createdAt: sql<number>`${turnEvents.createdAt}`,
+            userAgentId: turnRuns.userAgentId,
+            harness: nativeSessions.harness,
+            data: sql`${turnEvents.data}`.mapWith(turnEvents.data),
+          })
+          // Keep this read bounded by the report window, not all events of the organization.
+          .from(sql`${turnEvents} INDEXED BY turn_events_finished`)
+          .innerJoin(turnRuns, eventRun)
+          .leftJoin(
+            nativeSessions,
+            and(
+              eq(nativeSessions.organizationId, turnRuns.organizationId),
+              eq(nativeSessions.sessionId, turnRuns.sessionId),
+              eq(nativeSessions.userAgentId, turnRuns.userAgentId),
+              // Only the current epoch's harness is stored. A replacement is not historical evidence.
+              eq(nativeSessions.epoch, turnRuns.epoch),
+              lte(nativeSessions.createdAt, turnRuns.createdAt),
+            ),
+          )
+          .where(
+            and(
+              eq(turnEvents.organizationId, organizationId),
+              sql`${turnEvents.kind} = 'turn_finished'`,
+              gte(turnEvents.createdAt, since),
+              lt(turnEvents.createdAt, until),
+              // Duplicate finish events must not count again, even in a later report window.
+              notExists(
+                tx
+                  .select({ seq: earlier.seq })
+                  .from(earlier)
+                  .where(
+                    and(
+                      eq(earlier.organizationId, turnEvents.organizationId),
+                      eq(earlier.turnId, turnEvents.turnId),
+                      eq(earlier.attempt, turnEvents.attempt),
+                      eq(earlier.kind, "turn_finished"),
+                      lt(earlier.seq, turnEvents.seq),
+                    ),
+                  ),
+              ),
+            ),
+          )
+          .orderBy(asc(turnEvents.createdAt), asc(position))
+          .all();
+        return rows.map(({ data, ...row }) => {
+          // SAFETY: append pairs this kind with its canonical turn_finished data.
+          const { usage, harness } = data as TurnEventData["turn_finished"];
+          return { ...row, harness: harness ?? row.harness, ...(usage !== undefined && { usage }) };
+        });
+      }),
     /** Newest local append position of this agent, or "0" before its first event. */
     cursor: async (organizationId: string, userAgentId: string) => {
       const key = agentKey(organizationId, userAgentId);

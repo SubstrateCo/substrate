@@ -11,6 +11,7 @@ import {
   sessionVerificationMs,
 } from "../session/desktop-session-authority.ts";
 import { createAgentWorkService } from "./service.ts";
+import { parsePrices } from "./usage/pricing.ts";
 import { afterEach, expect, jest, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -94,7 +95,7 @@ async function serviceFixture(
   overrides: Partial<
     Pick<
       Parameters<typeof createAgentWorkService>[0],
-      "openStore" | "createRuntime" | "blocked" | "log" | "resetConnections"
+      "openStore" | "createRuntime" | "blocked" | "log" | "resetConnections" | "usagePrices"
     >
   > = {},
 ) {
@@ -273,8 +274,261 @@ async function serviceFixture(
       requests.filter((path) => path === "/api/v1/agent-work/device/heartbeat").length,
     memberChecks: () =>
       requests.filter((path) => path === "/api/auth/organization/get-active-member-role").length,
+    requests: () => [...requests],
   };
 }
+
+test("usage reads one bounded local window without new server requests", async () => {
+  const windows: [string, number, number][] = [];
+  const f = await serviceFixture({
+    openStore: async (path, migrationsDirectory) => {
+      const store = await AgentWorkStore.open(path, migrationsDirectory);
+      store.events.usage = async (organizationId, since, until) => {
+        windows.push([organizationId, since, until]);
+        return [{ createdAt: until - 1, userAgentId: agentId, harness: "claude" }];
+      };
+      return store;
+    },
+  });
+  f.service.start();
+  await f.service.call("homedAgents");
+  const requests = f.requests();
+  jest.useFakeTimers();
+  const now = Date.now();
+  jest.setSystemTime(now);
+  for (const days of [1, 7, 30, 90] as const) {
+    const report = await f.service.call("usage", { organizationId: "org-1", days });
+    const since = new Date(now);
+    if (days === 1) {
+      since.setMinutes(0, 0, 0);
+      since.setTime(since.getTime() - 23 * 60 * 60_000);
+    } else {
+      since.setHours(0, 0, 0, 0);
+      since.setDate(since.getDate() - days + 1);
+    }
+    expect(windows.at(-1)).toEqual(["org-1", since.getTime(), now + 1]);
+    expect(report).toMatchObject({
+      buckets: expect.arrayContaining([since.getTime()]),
+      rows: [expect.objectContaining({ userAgentId: agentId, turns: 1 })],
+    });
+  }
+  expect(windows).toHaveLength(4);
+  expect(f.requests()).toEqual(requests);
+});
+
+test("usage loads public prices only after authorization and uses them for estimates", async () => {
+  const reads: (readonly string[])[] = [];
+  const prices = parsePrices({
+    openai: { models: { "gpt-6.1-sol": { cost: { input: 20, output: 100 } } } },
+  });
+  const f = await serviceFixture({
+    usagePrices: async (ids) => {
+      reads.push(ids);
+      return prices;
+    },
+    openStore: async (path, migrationsDirectory) => {
+      const store = await AgentWorkStore.open(path, migrationsDirectory);
+      store.events.usage = async (_organizationId, _since, until) => [
+        {
+          createdAt: until - 1,
+          userAgentId: agentId,
+          harness: "codex",
+          usage: { model: "openai/gpt-6.1-sol", inputTokens: 1_000_000, outputTokens: 0 },
+        },
+      ];
+      return store;
+    },
+  });
+  await Promise.resolve(
+    expect(f.service.call("usage", { organizationId: "org-1", days: 7 })).rejects.toThrow(
+      "unavailable",
+    ),
+  );
+  f.service.start();
+  await f.service.call("homedAgents");
+  await Promise.resolve(
+    expect(f.service.call("usage", { organizationId: "org-2", days: 7 })).rejects.toThrow(
+      "unavailable",
+    ),
+  );
+  expect(reads).toEqual([]);
+  expect(await f.service.call("usage", { organizationId: "org-1", days: 7 })).toMatchObject({
+    rows: [expect.objectContaining({ costUsd: 20, pricedTurns: 1 })],
+  });
+  expect(reads).toEqual([["openai/gpt-6.1-sol"]]);
+});
+
+test("usage skips prices for empty or unmodeled attempts and selects nested model IDs", async () => {
+  const reads: (readonly string[])[] = [];
+  let rows: Awaited<ReturnType<AgentWorkStore["events"]["usage"]>> = [];
+  const f = await serviceFixture({
+    usagePrices: async (ids) => {
+      reads.push(ids);
+      return undefined;
+    },
+    openStore: async (path, migrationsDirectory) => {
+      const store = await AgentWorkStore.open(path, migrationsDirectory);
+      store.events.usage = async () => rows;
+      return store;
+    },
+  });
+  f.service.start();
+  expect(await f.service.call("usage", { organizationId: "org-1", days: 7 })).toMatchObject({
+    rows: [],
+  });
+  rows = [{ createdAt: Date.now(), userAgentId: agentId, harness: "claude" }];
+  await f.service.call("usage", { organizationId: "org-1", days: 7 });
+  expect(reads).toEqual([]);
+  rows = [
+    {
+      createdAt: Date.now(),
+      userAgentId: agentId,
+      harness: "claude",
+      usage: {
+        model: "ignored-top-level",
+        modelUsage: [
+          { model: "claude-sonnet-4.6-20260201" },
+          { model: "openrouter/vendor/model" },
+          { model: "claude-sonnet-4.6-20260201" },
+        ],
+      },
+    },
+  ];
+  await f.service.call("usage", { organizationId: "org-1", days: 7 });
+  expect(reads).toEqual([["claude-sonnet-4.6-20260201", "openrouter/vendor/model"]]);
+});
+
+test("usage cannot return a report if its session changes while reading prices", async () => {
+  const pending = gate();
+  const f = await serviceFixture({
+    usagePrices: async () => {
+      await pending.wait();
+      return undefined;
+    },
+    openStore: async (path, migrationsDirectory) => {
+      const store = await AgentWorkStore.open(path, migrationsDirectory);
+      store.events.usage = async (_organizationId, _since, until) => [
+        {
+          createdAt: until - 1,
+          userAgentId: agentId,
+          harness: "codex",
+          usage: { model: "gpt-6.1-sol" },
+        },
+      ];
+      return store;
+    },
+  });
+  f.service.start();
+  await f.service.call("homedAgents");
+  const report = f.service.call("usage", { organizationId: "org-1", days: 7 });
+  const rejected = Promise.resolve(expect(report).rejects.toThrow("unavailable"));
+  await pending.entered;
+  f.account("user-2");
+  f.service.onRealtime(change("session"));
+  pending.release();
+  await rejected;
+});
+
+test("usage opened during cold start waits for the account store", async () => {
+  const reads: string[] = [];
+  const f = await serviceFixture({
+    openStore: async (path, migrationsDirectory) => {
+      const store = await AgentWorkStore.open(path, migrationsDirectory);
+      store.events.usage = async (organizationId, _since, until) => {
+        reads.push(organizationId);
+        return [{ createdAt: until - 1, userAgentId: agentId, harness: "claude" }];
+      };
+      return store;
+    },
+  });
+  const pending = f.holdSession();
+  f.service.start();
+  const result = f.service.call("usage", { organizationId: "org-1", days: 7 }).then(
+    (report) => ({ report }),
+    (error: Error) => ({ error }),
+  );
+  await pending.entered;
+  pending.release();
+  expect(await result).toMatchObject({
+    report: { rows: [expect.objectContaining({ userAgentId: agentId, turns: 1 })] },
+  });
+  expect(reads).toEqual(["org-1"]);
+});
+
+test("usage opened during a workspace switch waits for the verified organization", async () => {
+  const reads: string[] = [];
+  const f = await serviceFixture({
+    openStore: async (path, migrationsDirectory) => {
+      const store = await AgentWorkStore.open(path, migrationsDirectory);
+      store.events.usage = async (organizationId, _since, until) => {
+        reads.push(organizationId);
+        return [{ createdAt: until - 1, userAgentId: agentId, harness: "claude" }];
+      };
+      return store;
+    },
+  });
+  f.service.start();
+  await f.service.call("homedAgents");
+  const pending = f.holdSession();
+  f.organization("org-2");
+  f.service.onRealtime(change("session"));
+  const result = f.service.call("usage", { organizationId: "org-2", days: 7 }).then(
+    (report) => ({ report }),
+    (error: Error) => ({ error }),
+  );
+  await pending.entered;
+  pending.release();
+  expect(await result).toMatchObject({
+    report: { rows: [expect.objectContaining({ userAgentId: agentId, turns: 1 })] },
+  });
+  expect(reads).toEqual(["org-2"]);
+});
+
+test("usage rejects another organization even when its agents run here", async () => {
+  let reads = 0;
+  const f = await serviceFixture({
+    openStore: async (path, migrationsDirectory) => {
+      const store = await AgentWorkStore.open(path, migrationsDirectory);
+      store.events.usage = async () => {
+        reads++;
+        return [];
+      };
+      return store;
+    },
+  });
+  f.homeAgentsIn("org-1", "org-2");
+  f.service.start();
+  await f.service.call("homedAgents");
+  await Promise.resolve(
+    expect(f.service.call("usage", { organizationId: "org-2", days: 7 })).rejects.toThrow(
+      "unavailable",
+    ),
+  );
+  expect(reads).toBe(0);
+});
+
+test("usage discards an in-flight report when the account changes", async () => {
+  const pending = gate();
+  const f = await serviceFixture({
+    openStore: async (path, migrationsDirectory) => {
+      const store = await AgentWorkStore.open(path, migrationsDirectory);
+      store.events.usage = async () => {
+        await pending.wait();
+        return [];
+      };
+      return store;
+    },
+  });
+  f.service.start();
+  await f.service.call("homedAgents");
+  const report = f.service.call("usage", { organizationId: "org-1", days: 7 });
+  const rejected = Promise.resolve(expect(report).rejects.toThrow("unavailable"));
+  await pending.entered;
+  f.account("user-2");
+  f.service.onRealtime(change("session"));
+  pending.release();
+  await rejected;
+});
 
 test("calls cannot open agent work before start or after stop", async () => {
   const f = await serviceFixture();

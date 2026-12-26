@@ -750,6 +750,7 @@ export function createTurnExecutor(
       ownerRecovery,
       generation: turn.generation,
       epoch: native.epoch,
+      harness: opened.harness,
       capabilities: opened.capabilities,
       items: loaded.remaining,
       steered: new Set(),
@@ -902,6 +903,7 @@ export function createTurnExecutor(
       const ended: TurnEventData["turn_finished"] = {
         status: finished?.status ?? status,
         outcome: input.outcome ?? null,
+        harness: state.harness,
       };
       if (usage) ended.usage = usage;
       if (capacity && state.reflection) {

@@ -1,6 +1,7 @@
 import type { AgentQuotaView, QuotaFailure, QuotaPool } from "@substrate/contracts/harness-runtime";
 
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 
 import { useState, type ReactNode } from "react";
 
@@ -28,9 +29,10 @@ import {
   quotaPoolLabel,
   quotaResetPassed,
 } from "@/lib/agent-work/quota";
+import { agentLink } from "@/lib/navigation/record-links";
 import { agentStatusOptions } from "@/queries/agent-work/server";
 import { useRealtimeLive } from "@/queries/realtime/health";
-import { ArrowUpRight, CircleAlert, Gauge, TriangleAlert } from "lucide-react";
+import { ArrowRight, ArrowUpRight, CircleAlert, Gauge, TriangleAlert } from "lucide-react";
 
 function poolState(state?: QuotaPool["state"]) {
   if (state === "available") return "Available";
@@ -206,6 +208,17 @@ export function QuotaUsage({
               loading={status.isPending}
               failed={status.isError && !status.data}
             />
+            <Button asChild variant="link" size="sm">
+              <Link
+                {...agentLink(organizationId, undefined, {
+                  section: "usage",
+                  agentFilter: agentId,
+                })}
+                onClick={() => setOpen(false)}
+              >
+                View agent usage <ArrowRight aria-hidden="true" />
+              </Link>
+            </Button>
           </DialogBody>
         </DialogContent>
       )}

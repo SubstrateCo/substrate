@@ -31,6 +31,7 @@ export async function localAgentWork(
       value: {
         // Native IPC returns fresh structured clones, never the host's mutable storage objects.
         homedAgents: async () => structuredClone(homed),
+        usage: async () => ({ buckets: [], rows: [] }),
         turnRuns: async () => [],
         turnEvents: async (turnId: string, after = 0) =>
           structuredClone(events.filter((event) => event.turnId === turnId && event.seq > after)),

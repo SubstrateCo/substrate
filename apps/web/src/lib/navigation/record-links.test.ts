@@ -1,6 +1,7 @@
 import type { ContextEntityType } from "@substrate/contracts/context/input";
 
 import {
+  agentLink,
   assistantLink,
   calendarLink,
   contactLink,
@@ -12,6 +13,19 @@ import {
   workLink,
 } from "./record-links";
 import { expect, test } from "bun:test";
+
+test("agent usage opens the workspace-wide report filtered to the source agent", () => {
+  expect(agentLink("team", undefined, { section: "usage", agentFilter: "agent" })).toEqual({
+    to: "/agents",
+    search: {
+      workspaceId: "team",
+      agentId: undefined,
+      view: undefined,
+      section: "usage",
+      agentFilter: "agent",
+    },
+  });
+});
 
 test("temporary records open the exact record over the current app and preserve its state", () => {
   const kinds: ContextEntityType[] = ["task", "company", "contact", "calendar_event", "file"];

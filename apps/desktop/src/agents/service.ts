@@ -14,6 +14,7 @@ import type {
   WorkspaceApiResult,
 } from "@substrate/contracts/agent-tools/mcp";
 import type { AgentWorkChange } from "@substrate/contracts/agent-work/desktop";
+import type { AgentWorkMethods } from "@substrate/contracts/agent-work/ipc";
 import type { IpcValue } from "@substrate/contracts/desktop/ipc";
 import type { HarnessEvent } from "@substrate/contracts/harness-runtime";
 import type { RealtimeUpdate } from "@substrate/contracts/realtime";
@@ -30,6 +31,8 @@ import {
 import { accountCall, createAccountResources, stopRuntime } from "./account-resources.ts";
 import { dispatchAgentWork } from "./bridge/agent-work-bridge.ts";
 import { agentWorkServiceMachine, type AgentWorkServiceState } from "./service-machine.ts";
+import { aggregateUsage, bucketStarts, usageModelIds } from "./usage/aggregate.ts";
+import type { PriceCatalog } from "./usage/pricing.ts";
 import { Cause, Effect, Exit, Option, Scope } from "effect";
 import { lstat, mkdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
@@ -101,6 +104,7 @@ export function createAgentWorkService(options: {
   openStore?: (path: string, migrationsDirectory?: string) => Promise<AgentWorkStore>;
   resetConnections?: () => Promise<void>;
   createRuntime?: typeof createAgentWorkRuntime;
+  usagePrices?: (ids: readonly string[]) => Promise<PriceCatalog | undefined>;
   blocked: () => boolean;
 }) {
   const log = options.log;
@@ -346,6 +350,29 @@ export function createAgentWorkService(options: {
     };
   }
 
+  const usage: AgentWorkMethods["usage"] = async ({ organizationId, days }) => {
+    const current = available(await ensure());
+    if (!current || !accepting())
+      throw new Error("Agent work is unavailable. Sign in and try again.");
+    const auth = await authority.verify();
+    const authorized = () =>
+      accepting() &&
+      available(active) === current &&
+      current.generation === authority.generation &&
+      current.identity === auth.accountKey &&
+      current.organizationId === auth.organizationId &&
+      organizationId === auth.organizationId;
+    if (!authorized()) throw new Error("Agent work is unavailable. Sign in and try again.");
+    const now = Date.now();
+    const since = bucketStarts(days, now)[0]!;
+    const rows = await current.store.events.usage(organizationId, since, now + 1);
+    if (!authorized()) throw new Error("Agent work is unavailable. Sign in and try again.");
+    const ids = usageModelIds(rows);
+    const prices = ids.length ? await options.usagePrices?.(ids) : undefined;
+    if (!authorized()) throw new Error("Agent work is unavailable. Sign in and try again.");
+    return aggregateUsage(rows, days, now, prices);
+  };
+
   /** The account's store, for an organization with agents here or the active one. */
   async function organizationStore(organizationId: string) {
     const current = available(await ensure());
@@ -516,7 +543,19 @@ export function createAgentWorkService(options: {
       return runtime.handleLocalTool(request);
     },
     async call(method: string, value?: IpcValue) {
-      return dispatchAgentWork(await required(), method, value);
+      return dispatchAgentWork(
+        {
+          memoryList: async (id) => (await required()).memoryList(id),
+          memoryUpdate: async (id, text) => (await required()).memoryUpdate(id, text),
+          memoryRemove: async (id) => (await required()).memoryRemove(id),
+          turnEvents: async (id, after) => (await required()).turnEvents(id, after),
+          turnRuns: async (id) => (await required()).turnRuns(id),
+          homedAgents: async () => (await required()).homedAgents(),
+          usage,
+        },
+        method,
+        value,
+      );
     },
   };
 }

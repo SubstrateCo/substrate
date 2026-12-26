@@ -187,6 +187,7 @@ describe("agent-work mutation invalidation", () => {
       queryKeys.agentWorkTurnRuns("user", "org", "t1"),
       queryKeys.agentWorkHomed("user", "org"),
       queryKeys.agentWorkMemory("user", "org", "agent"),
+      queryKeys.agentWorkUsage("user", "org", 30),
     ];
     const status = queryKeys.agentWorkStatus("user", "org");
     const keys = agentWorkInvalidations("user", "org", { kind: "agent-work" });
@@ -245,10 +246,24 @@ describe("bridge change hints", () => {
       queryKeys.agentWorkMemory("user", "org", "a2"),
       queryKeys.agentWorkTurnEvents("user", "org", "t2"),
       queryKeys.agentWorkTurnEvents("user", "other-org", "t1"),
+      queryKeys.agentWorkUsage("user", "org", 30),
       ...server,
     ];
     const change = { userAgentId: "a1", turnId: "t1" };
     expect(matched(local, bridgeChangeTargets("user", "org", change))).toEqual(local.slice(0, 4));
+  });
+
+  test("streaming transcript hints do not refresh usage aggregates", () => {
+    const usage = [
+      queryKeys.agentWorkUsage("user", "org", 1),
+      queryKeys.agentWorkUsage("user", "org", 7),
+      queryKeys.agentWorkUsage("user", "org", 30),
+      queryKeys.agentWorkUsage("user", "org", 90),
+    ];
+    expect(matched(usage, bridgeChangeTargets("user", "org", { turnId: "t1" }))).toEqual([]);
+    expect(
+      matched(usage, bridgeChangeTargets("user", "org", { userAgentId: "a1", turnId: "t1" })),
+    ).toEqual([]);
   });
 
   test("a hint without IDs refreshes every local read of this workspace", () => {
