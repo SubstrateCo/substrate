@@ -1,5 +1,4 @@
 import { filePreviewKind } from "@substrate/contracts/files/library";
-import { videoContentType } from "@substrate/contracts/files/media";
 
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
@@ -25,8 +24,7 @@ export function createLibraryService(deps: { storage: ObjectStorage; images: Ima
     playback: (scope: WorkspaceScope, recordId: string, request: PlaybackRequest) =>
       serviceResult(async () => {
         const file = await scope.repositories.library.content(recordId);
-        const contentType = videoContentType(file.contentType, file.name) ?? file.contentType;
-        return mediaContent(deps.storage, { ...file, contentType }, request);
+        return mediaContent(deps.storage, { ...file, filename: file.name }, request);
       }),
     preview: (scope: WorkspaceScope, recordId: string) =>
       serviceResult(async () => {
