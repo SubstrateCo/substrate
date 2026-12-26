@@ -86,6 +86,25 @@ describe("desktop harness authority", () => {
       code: "organization-unavailable",
     });
   });
+  test("a failed name lookup only blocks workspaces missing a catalog name", async () => {
+    const f = fixture(undefined, [], {
+      agents: [catalogAgent, { ...otherOrganizationAgent, organizationId: "org-3" }],
+      organizationListStatus: 503,
+    });
+    await f.controller.run("synchronize");
+    await f.controller.execute(open);
+    await rejects(f.controller.execute({ ...open, organizationId: "org-3" }), {
+      code: "organization-unavailable",
+    });
+    f.controller.disconnect();
+  });
+  test("access denial during name lookup still disconnects the worker", async () => {
+    const f = fixture(undefined, [], { agents: [catalogAgent], organizationListStatus: 403 });
+    await f.controller.run("synchronize");
+    f.setAgents([catalogAgent, { ...otherOrganizationAgent, organizationId: "org-3" }]);
+    await rejects(f.controller.run("synchronize"), { code: "harness-unavailable" });
+    expect(f.disposed()).toBe(1);
+  });
   test("billing-locked workspaces do not block healthy agents, even when active", async () => {
     for (const locked of ["org-1", "org-2"]) {
       const healthy = locked === "org-1" ? "org-2" : "org-1";
@@ -188,7 +207,7 @@ describe("desktop harness authority", () => {
         method: "configure",
         value: { organizationId: "org-1", agents: [] },
       });
-      await rejects(f.controller.execute(open), { code: "organization-unavailable" });
+      await rejects(f.controller.execute(open), { code: "invalid-config" });
       await f.controller.execute({ ...open, organizationId: "org-2" });
       f.setConfigureFailure();
       await f.controller.run("synchronize");

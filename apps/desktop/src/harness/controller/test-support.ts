@@ -57,6 +57,7 @@ export function fixture(
   storedMcpServers: HarnessMcpServer[] = [],
   options: {
     agents?: AgentConfiguration[];
+    organizationListStatus?: number;
     homedElsewhere?: string[];
     failExecute?: HarnessErrorCode;
     failConfigure?: HarnessErrorCode;
@@ -105,6 +106,8 @@ export function fixture(
         requests.push("membership");
         return membership ? Response.json({ role: "member" }) : new Response(null, { status: 403 });
       }
+      if (new URL(url).pathname === "/api/auth/organization/list")
+        return new Response(null, { status: options.organizationListStatus ?? 503 });
       if (new URL(url).pathname === "/api/v1/organizations/host/apps") {
         const status = appSettingsStatuses.get(new URL(url).searchParams.get("organizationId")!);
         if (status)
