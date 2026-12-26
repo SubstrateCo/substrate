@@ -49,7 +49,6 @@ import {
   FolderPlus,
   GripVertical,
   Pencil,
-  Plus,
   Trash2,
 } from "lucide-react";
 import { z } from "zod";
@@ -93,7 +92,7 @@ export function RecordSidebarGroups({
   const mobile = !useMinWidth("md");
   const preference = preferences.recordSidebarSections({ userId, organizationId, entityType });
   const collapsed = usePreference(preference);
-  const { createButton, open, save, saveError } = dialog;
+  const { open, save, saveError } = dialog;
   const groups = sections.filter(
     (section): section is RecordSidebarGroup & { id: string } => section.id !== null,
   );
@@ -240,7 +239,21 @@ export function RecordSidebarGroups({
                 ? [item]
                 : [];
             });
+            if (section.id === null && !listed.length) return null;
             const key = section.id ?? "ungrouped";
+            if (section.id === null && !groups.length) {
+              return (
+                <SectionDropZone
+                  key={key}
+                  id={`section:${key}`}
+                  target={{ sectionId: null, label: section.name }}
+                >
+                  <div className="flex flex-col gap-0.5">
+                    {listed.map((item) => row(item, section))}
+                  </div>
+                </SectionDropZone>
+              );
+            }
             const folded = !query && (collapsed[key] ?? false);
             const pinned = folded ? listed.find((item) => item.id === selectedId) : undefined;
             const at = section.id ? groupIds.indexOf(section.id) : -1;
@@ -296,18 +309,6 @@ export function RecordSidebarGroups({
               </SectionDropZone>
             );
           })}
-          {!mobile && (
-            <Button
-              ref={createButton}
-              variant="ghost"
-              size="sm"
-              disabled={pending}
-              onClick={() => open({ kind: "create" })}
-            >
-              <Plus aria-hidden="true" />
-              New group
-            </Button>
-          )}
         </div>
       </SidebarDrag>
       {currentDialog?.kind === "delete" ? (

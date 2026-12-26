@@ -150,7 +150,6 @@ export function TablesWorkspace({
           title="Tables"
           actions={
             <>
-              {!desktop && groupDialog.mobileAction}
               <IconAction
                 label="Relationship map"
                 aria-pressed={relationships}
@@ -166,6 +165,7 @@ export function TablesWorkspace({
               <IconAction label="New table" onClick={openCreate}>
                 <Plus aria-hidden="true" />
               </IconAction>
+              {groupDialog.headerAction}
             </>
           }
         />

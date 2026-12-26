@@ -1,7 +1,9 @@
 import { useRef, useState } from "react";
 
-import { IconAction } from "@/components/feedback/actions/icon-action";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
+import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
+import { useAfterClose } from "@/components/messaging/use-after-close";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { FolderPlus } from "lucide-react";
 
 type GroupDialog =
@@ -12,6 +14,7 @@ type GroupDialog =
 export function useRecordGroupDialog() {
   const createButton = useRef<HTMLButtonElement>(null);
   const dialog = useStateDialog<GroupDialog>(createButton);
+  const menu = useAfterClose();
   const [saveError, setSaveError] = useState<Error | null>(null);
   const open = (value: GroupDialog) => {
     setSaveError(null);
@@ -26,10 +29,16 @@ export function useRecordGroupDialog() {
       setSaveError(cause instanceof Error ? cause : new Error("Could not save this group."));
     }
   };
-  const mobileAction = (
-    <IconAction label="New group" ref={createButton} onClick={() => open({ kind: "create" })}>
-      <FolderPlus aria-hidden="true" />
-    </IconAction>
+  const headerAction = (
+    <DropdownMenu>
+      <MoreActionsTrigger label="Sidebar options" triggerRef={createButton} />
+      <DropdownMenuContent align="end" onCloseAutoFocus={menu.onCloseAutoFocus}>
+        <DropdownMenuItem onSelect={() => menu.later(() => open({ kind: "create" }))}>
+          <FolderPlus aria-hidden="true" />
+          New group…
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
-  return { ...dialog, open, save, saveError, createButton, mobileAction };
+  return { ...dialog, open, save, saveError, headerAction };
 }

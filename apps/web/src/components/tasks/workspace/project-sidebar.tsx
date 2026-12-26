@@ -79,13 +79,16 @@ export function ProjectSidebar({
         title="Projects"
         desktopOnly
         actions={
-          <IconAction
-            label="New project"
-            ref={mobile ? undefined : createButtonRef}
-            onClick={onCreate}
-          >
-            <Plus aria-hidden="true" />
-          </IconAction>
+          <>
+            <IconAction
+              label="New project"
+              ref={mobile ? undefined : createButtonRef}
+              onClick={onCreate}
+            >
+              <Plus aria-hidden="true" />
+            </IconAction>
+            {!mobile && groupDialog.headerAction}
+          </>
         }
       />
       <div className="md:hidden">
@@ -99,7 +102,6 @@ export function ProjectSidebar({
           search={{ label: "Search projects", value: search, onChange: setSearch }}
           actions={
             <>
-              {mobile && groupDialog.mobileAction}
               <IconAction
                 label="New project"
                 ref={mobile ? createButtonRef : undefined}
@@ -107,6 +109,7 @@ export function ProjectSidebar({
               >
                 <Plus aria-hidden="true" />
               </IconAction>
+              {mobile && groupDialog.headerAction}
             </>
           }
         />

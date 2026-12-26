@@ -47,7 +47,6 @@ await mock.module("@tanstack/react-router", () => ({
 }));
 const { RecordSidebarGroups } = await import("./record-sidebar-groups");
 const { useRecordGroupDialog } = await import("./use-record-group-dialog");
-const { useMinWidth } = await import("@/hooks/media/use-media-query");
 const { preferences } = await import("@/lib/device-preferences");
 const Providers = await appProviders({ scope: { userId: "viewer", organizationId: "org" } });
 const items = ["Alpha", "Beta", "Gamma"].map((name) => ({
@@ -75,10 +74,9 @@ beforeEach(() => {
 
 function Sidebar(props: Partial<ComponentProps<typeof RecordSidebarGroups>>) {
   const dialog = useRecordGroupDialog();
-  const desktop = useMinWidth("md");
   return (
     <Providers>
-      {!desktop && dialog.mobileAction}
+      {dialog.headerAction}
       <RecordSidebarGroups dialog={dialog} entityType="project" items={items} {...props} />
     </Providers>
   );
@@ -88,8 +86,11 @@ test("an empty sidebar can create a group and retains its draft after a failed s
   sections = [{ id: null, name: "Ungrouped", itemIds: [] }];
   create.mockRejectedValueOnce(new Error("Save failed"));
   const view = render(<Sidebar items={[]} />);
-  fireEvent.click(view.getByRole("button", { name: "New group" }));
-  const input = view.getByRole("textbox", { name: "Group name" });
+  expect(view.queryByRole("region", { name: "Ungrouped" })).toBeNull();
+  expect(view.queryByText("Drag records here")).toBeNull();
+  fireEvent.keyDown(view.getByRole("button", { name: "Sidebar options" }), { key: "Enter" });
+  fireEvent.click(await view.findByRole("menuitem", { name: "New group…" }));
+  const input = await view.findByRole("textbox", { name: "Group name" });
   await act(async () => fireEvent.change(input, { target: { value: "Launch" } }));
   expect(view.getByRole("button", { name: "Create group" }).hasAttribute("disabled")).toBe(false);
   await act(async () =>
@@ -100,6 +101,42 @@ test("an empty sidebar can create a group and retains its draft after a failed s
   if (!(input instanceof HTMLInputElement)) throw new Error("Expected a name input");
   expect(input.value).toBe("Launch");
   expect(view.getByRole("alert")).toBeDefined();
+  view.unmount();
+});
+
+test("records stay visible without a group header or an old collapsed preference before grouping", () => {
+  sections = [{ id: null, name: "Ungrouped", itemIds: ["alpha", "beta"] }];
+  preferences
+    .recordSidebarSections({ userId: "viewer", organizationId: "org", entityType: "project" })
+    .write({ ungrouped: true });
+  const view = render(<Sidebar selectedId="beta" />);
+  expect(view.queryByRole("region", { name: "Ungrouped" })).toBeNull();
+  expect(view.getByRole("link", { name: "Alpha" })).toBeDefined();
+  expect(view.getByRole("link", { name: "Beta" }).getAttribute("aria-current")).toBe("page");
+  expect(view.queryByRole("button", { name: "New group" })).toBeNull();
+  view.unmount();
+});
+
+test("empty Ungrouped is hidden while named groups remain available", () => {
+  const view = render(<Sidebar />);
+  expect(view.queryByRole("region", { name: "Ungrouped" })).toBeNull();
+  expect(view.getByRole("region", { name: "Other" })).toBeDefined();
+  expect(view.getByRole("button", { name: "Options for Other" })).toBeDefined();
+  view.unmount();
+});
+
+test("Ungrouped appears only when named groups and unfiled records coexist", () => {
+  sections = [
+    { id: "work", name: "Work", itemIds: ["alpha"] },
+    { id: null, name: "Ungrouped", itemIds: ["beta"] },
+  ];
+  const view = render(<Sidebar />);
+  expect(
+    within(view.getByRole("region", { name: "Ungrouped" })).getByRole("link", { name: "Beta" }),
+  ).toBeDefined();
+  expect(
+    within(view.getByRole("region", { name: "Work" })).getByRole("link", { name: "Alpha" }),
+  ).toBeDefined();
   view.unmount();
 });
 
