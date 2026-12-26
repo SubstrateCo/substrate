@@ -12,13 +12,7 @@ test("heartbeat rejects missing or mismatched installation headers and unregiste
   });
   const scopes = createTestScopes({ repositories: { forOwnerDevices: () => ({ touch }) } });
   const services = createTestServices();
-  const app = createAgentWorkRoutes(
-    services.agentWork,
-    services.devices,
-    services.host,
-    scopes,
-    createTestEndpoints(scopes),
-  );
+  const app = createAgentWorkRoutes(services.agentWork, createTestEndpoints(scopes));
 
   for (const header of [undefined, crypto.randomUUID(), installationId]) {
     const headers = new Headers({ "content-type": "application/json" });

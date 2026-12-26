@@ -3,9 +3,9 @@ import type { Committed } from "@substrate/database";
 import type { CommittedPublisher } from "./committed";
 import { respond, respondCancellable, v } from "./http";
 import type { ScopeEnv, Scopes } from "./scope/scope";
-import type { UserScope, WorkspaceScope } from "./scope/types";
+import type { DeviceScope, InstallationScope, UserScope, WorkspaceScope } from "./scope/types";
 import { serviceResult } from "./service-result";
-import type { Context, MiddlewareHandler, ValidationTargets } from "hono";
+import type { Context, Input, MiddlewareHandler, ValidationTargets } from "hono";
 import type { BlankInput } from "hono/types";
 import type { z } from "zod";
 
@@ -25,6 +25,48 @@ function readValid<T extends keyof ValidationTargets, S extends z.ZodType>(
 }
 
 export function createEndpoints(scopes: Scopes, publish: CommittedPublisher) {
+  function scoped<Scope, I extends Input, T extends Target, S extends z.ZodType, R>(
+    guard: MiddlewareHandler<ScopeEnv<Scope>, string, I>,
+    target: T,
+    schema: S,
+    work: (scope: Scope, input: z.output<S>) => Promise<R>,
+  ) {
+    return [
+      v(target, schema),
+      guard,
+      async (c: Context<ScopeEnv<Scope>, string, Validated<T, S>>) =>
+        respond(c, await serviceResult(() => work(c.var.scope, readValid(c, target, schema)))),
+    ] as const;
+  }
+
+  function scopedParam<
+    Scope,
+    I extends Input,
+    P extends z.ZodType,
+    T extends Target,
+    S extends z.ZodType,
+    R,
+  >(
+    guard: MiddlewareHandler<ScopeEnv<Scope>, string, I>,
+    paramSchema: P,
+    target: T,
+    schema: S,
+    work: (scope: Scope, param: z.output<P>, input: z.output<S>) => Promise<R>,
+  ) {
+    return [
+      v("param", paramSchema),
+      v(target, schema),
+      guard,
+      async (c: Context<ScopeEnv<Scope>, string, Validated<"param", P> & Validated<T, S>>) =>
+        respond(
+          c,
+          await serviceResult(() =>
+            work(c.var.scope, readValid(c, "param", paramSchema), readValid(c, target, schema)),
+          ),
+        ),
+    ] as const;
+  }
+
   function user<R>(work: (scope: UserScope) => Promise<R>) {
     return [
       scopes.user(),
@@ -33,16 +75,18 @@ export function createEndpoints(scopes: Scopes, publish: CommittedPublisher) {
     ] as const;
   }
 
+  function userQuery<S extends z.ZodType, R>(
+    schema: S,
+    work: (scope: UserScope, input: z.output<S>) => Promise<R>,
+  ) {
+    return scoped(scopes.user(), "query", schema, work);
+  }
+
   function userJson<S extends z.ZodType, R>(
     schema: S,
     work: (scope: UserScope, input: z.output<S>) => Promise<R>,
   ) {
-    return [
-      v("json", schema),
-      scopes.user(),
-      async (c: Context<ScopeEnv<UserScope>, string, Validated<"json", S>>) =>
-        respond(c, await serviceResult(() => work(c.var.scope, readValid(c, "json", schema)))),
-    ] as const;
+    return scoped(scopes.user(), "json", schema, work);
   }
 
   function userWrite<S extends z.ZodType, R>(
@@ -57,12 +101,7 @@ export function createEndpoints(scopes: Scopes, publish: CommittedPublisher) {
     schema: S,
     work: (scope: WorkspaceScope, input: z.output<S>) => Promise<R>,
   ) {
-    return [
-      v(target, schema),
-      scopes.workspace(target),
-      async (c: Context<ScopeEnv<WorkspaceScope>, string, Validated<T, S>>) =>
-        respond(c, await serviceResult(() => work(c.var.scope, readValid(c, target, schema)))),
-    ] as const;
+    return scoped(scopes.workspace(target), target, schema, work);
   }
 
   function workspaceWrite<T extends Target, S extends z.ZodType, R>(
@@ -94,20 +133,7 @@ export function createEndpoints(scopes: Scopes, publish: CommittedPublisher) {
     schema: S,
     work: (scope: WorkspaceScope, param: z.output<P>, input: z.output<S>) => Promise<R>,
   ) {
-    return [
-      v("param", paramSchema),
-      v(target, schema),
-      scopes.workspace(target),
-      async (
-        c: Context<ScopeEnv<WorkspaceScope>, string, Validated<"param", P> & Validated<T, S>>,
-      ) =>
-        respond(
-          c,
-          await serviceResult(() =>
-            work(c.var.scope, readValid(c, "param", paramSchema), readValid(c, target, schema)),
-          ),
-        ),
-    ] as const;
+    return scopedParam(scopes.workspace(target), paramSchema, target, schema, work);
   }
 
   function workspaceParamWrite<P extends z.ZodType, T extends Target, S extends z.ZodType, R>(
@@ -121,9 +147,63 @@ export function createEndpoints(scopes: Scopes, publish: CommittedPublisher) {
     );
   }
 
+  function member<T extends Target, S extends z.ZodType, R>(
+    target: T,
+    schema: S,
+    work: (scope: WorkspaceScope, input: z.output<S>) => Promise<R>,
+  ) {
+    return scoped(scopes.member(target), target, schema, work);
+  }
+
+  function installation<T extends Target, S extends z.ZodType, R>(
+    target: T,
+    schema: S,
+    work: (scope: InstallationScope, input: z.output<S>) => Promise<R>,
+  ) {
+    return scoped(scopes.installation(target), target, schema, work);
+  }
+
+  function device<T extends Target, S extends z.ZodType, R>(
+    target: T,
+    schema: S,
+    work: (scope: DeviceScope, input: z.output<S>) => Promise<R>,
+  ) {
+    return scoped(scopes.device(target), target, schema, work);
+  }
+
+  function deviceWrite<T extends Target, S extends z.ZodType, R>(
+    target: T,
+    schema: S,
+    work: (scope: DeviceScope, input: z.output<S>) => Promise<Committed<R>>,
+  ) {
+    return device(target, schema, async (scope, input) => publish(await work(scope, input)));
+  }
+
+  function deviceParam<P extends z.ZodType, T extends Target, S extends z.ZodType, R>(
+    paramSchema: P,
+    target: T,
+    schema: S,
+    work: (scope: DeviceScope, param: z.output<P>, input: z.output<S>) => Promise<R>,
+  ) {
+    return scopedParam(scopes.device(target), paramSchema, target, schema, work);
+  }
+
+  function deviceParamWrite<P extends z.ZodType, T extends Target, S extends z.ZodType, R>(
+    paramSchema: P,
+    target: T,
+    schema: S,
+    work: (scope: DeviceScope, param: z.output<P>, input: z.output<S>) => Promise<Committed<R>>,
+  ) {
+    return deviceParam(paramSchema, target, schema, async (scope, param, input) =>
+      publish(await work(scope, param, input)),
+    );
+  }
+
   return {
+    scopes,
     publish,
     user,
+    userQuery,
     userJson,
     userWrite,
     workspace,
@@ -131,6 +211,12 @@ export function createEndpoints(scopes: Scopes, publish: CommittedPublisher) {
     workspaceCancellable,
     workspaceParam,
     workspaceParamWrite,
+    member,
+    installation,
+    device,
+    deviceWrite,
+    deviceParam,
+    deviceParamWrite,
   };
 }
 

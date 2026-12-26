@@ -15,7 +15,6 @@ test("settings access grants only owner or admin access in the resolved workspac
     expect(
       await createOrganizationService({
         apiURL: "https://api.example.com",
-        publish: async (commit) => commit.result,
       }).settingsAccess({
         session: sessionFixture(),
         role,

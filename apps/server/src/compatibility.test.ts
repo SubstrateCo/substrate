@@ -8,7 +8,7 @@ import {
 import { success } from "@substrate/contracts/result";
 
 import { createApp } from "./app";
-import { appFixture, createTestScopes } from "./test-support";
+import { appFixture, createTestScopes, scopeFixture } from "./test-support";
 import { describe, expect, test } from "bun:test";
 
 test("compatibility bootstrap is public, plain, uncached, and readable by a trusted client", async () => {
@@ -37,6 +37,7 @@ describe.each(["/api/v1"])("%s compatibility admission", (prefix) => {
     let sessions = 0;
     let mutations = 0;
     const deps = appFixture();
+    const scope = scopeFixture();
     deps.scopes = createTestScopes({
       api: {
         getSession: async () => {
@@ -45,11 +46,19 @@ describe.each(["/api/v1"])("%s compatibility admission", (prefix) => {
         },
         getActiveMemberRole: async () => ({ role: "owner" }),
       },
+      repositories: {
+        forSession: async () => ({
+          ...scope.repositories,
+          organizations: {
+            ...scope.repositories.organizations,
+            updateApps: async () => {
+              mutations++;
+              throw new Error("Incompatible requests must not reach mutations.");
+            },
+          },
+        }),
+      },
     });
-    deps.services.organizations.updateApps = async () => {
-      mutations++;
-      throw new Error("Incompatible requests must not reach mutations.");
-    };
     const headers = new Headers({
       Origin: "http://localhost:3000",
       "Content-Type": "application/json",

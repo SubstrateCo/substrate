@@ -1,56 +1,83 @@
 import { workParams } from "@substrate/contracts/agent-work";
 import {
-  hostReconcileInput,
   hostFinishInput,
   hostProgressInput,
+  hostQuotaInput,
+  hostReceiptInput,
+  hostReconcileInput,
   hostRecoverInput,
   hostRetryLaterInput,
   hostStartInput,
-  hostReceiptInput,
   hostSubmitItemInput,
   hostSubmitReflectInput,
-  hostQuotaInput,
 } from "@substrate/contracts/agent-work/control";
 
-import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
-import type { DeviceScope } from "../../shared/scope/types";
-import type { HostService } from "./host-service";
+import type { Endpoints } from "../../shared/endpoint";
+import type { AgentWorkService } from "./service";
 import { Hono } from "hono";
-import type { z } from "zod";
 
-export function createHostRoutes(host: HostService, scopes: Scopes) {
-  const command = <P extends string, S extends z.ZodType>(path: P, schema: S) =>
-    [path, v("param", workParams), v("json", schema), scopes.device("json")] as const;
-  return new Hono<ScopeEnv<DeviceScope>>()
-    .post("/host/quota", v("json", hostQuotaInput), scopes.device("json"), async (c) =>
-      respond(c, await host.quota(c.var.scope, c.req.valid("json"))),
+function body<T extends { organizationId: string; installationId: string }>(input: T) {
+  const { organizationId: _, installationId: __, ...rest } = input;
+  return rest;
+}
+
+export function createHostRoutes(service: AgentWorkService, ep: Endpoints) {
+  return new Hono()
+    .post("/host/quota", ...ep.device("json", hostQuotaInput, service.reportQuota))
+    .post(
+      "/host/reconcile",
+      ...ep.deviceWrite("json", hostReconcileInput, (s, input) =>
+        s.device.host.reconcile(body(input)),
+      ),
     )
-    .post("/host/reconcile", v("json", hostReconcileInput), scopes.device("json"), async (c) =>
-      respond(c, await host.reconcile(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/host/turns/:id/start",
+      ...ep.deviceParamWrite(workParams, "json", hostStartInput, (s, { id }, input) =>
+        s.device.host.start(id, body(input)),
+      ),
     )
-    .post(...command("/host/turns/:id/start", hostStartInput), async (c) =>
-      respond(c, await host.start(c.var.scope, c.req.valid("param").id, c.req.valid("json"))),
+    .post(
+      "/host/turns/:id/progress",
+      ...ep.deviceParamWrite(workParams, "json", hostProgressInput, (s, { id }, input) =>
+        s.device.host.progress(id, body(input)),
+      ),
     )
-    .post(...command("/host/turns/:id/progress", hostProgressInput), async (c) =>
-      respond(c, await host.progress(c.var.scope, c.req.valid("param").id, c.req.valid("json"))),
+    .post(
+      "/host/turns/:id/finish",
+      ...ep.deviceParamWrite(workParams, "json", hostFinishInput, (s, { id }, input) =>
+        s.device.host.finish(id, body(input)),
+      ),
     )
-    .post(...command("/host/turns/:id/finish", hostFinishInput), async (c) =>
-      respond(c, await host.finish(c.var.scope, c.req.valid("param").id, c.req.valid("json"))),
+    .post(
+      "/host/turns/:id/retry-later",
+      ...ep.deviceParamWrite(workParams, "json", hostRetryLaterInput, (s, { id }, input) =>
+        s.device.host.retryLater(id, body(input)),
+      ),
     )
-    .post(...command("/host/turns/:id/retry-later", hostRetryLaterInput), async (c) =>
-      respond(c, await host.retryLater(c.var.scope, c.req.valid("param").id, c.req.valid("json"))),
+    .post(
+      "/host/turns/:id/recover",
+      ...ep.deviceParamWrite(workParams, "json", hostRecoverInput, (s, { id }, input) =>
+        s.device.host.recover(id, body(input)),
+      ),
     )
-    .post(...command("/host/turns/:id/recover", hostRecoverInput), async (c) =>
-      respond(c, await host.recover(c.var.scope, c.req.valid("param").id, c.req.valid("json"))),
+    .post(
+      "/host/receipts",
+      ...ep.deviceWrite("json", hostReceiptInput, (s, input) => s.device.host.receipt(body(input))),
     )
-    .post("/host/receipts", v("json", hostReceiptInput), scopes.device("json"), async (c) =>
-      respond(c, await host.receipt(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/host/reflect",
+      ...ep.deviceWrite("json", hostSubmitReflectInput, (s, input) =>
+        s.device.host.submitReflect(body(input)),
+      ),
     )
-    .post("/host/reflect", v("json", hostSubmitReflectInput), scopes.device("json"), async (c) =>
-      respond(c, await host.submitReflect(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/host/items", v("json", hostSubmitItemInput), scopes.device("json"), async (c) =>
-      respond(c, await host.submitItem(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/host/items",
+      ...ep.deviceWrite("json", hostSubmitItemInput, (s, input) =>
+        s.device.host.submitEpoch({
+          sessionId: input.sessionId,
+          fromEpoch: input.fromEpoch,
+          body: input.body,
+        }),
+      ),
     );
 }

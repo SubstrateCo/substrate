@@ -23,13 +23,7 @@ function hostApp(host: Partial<DeviceScope["device"]["host"]>) {
     },
   });
   const services = createTestServices();
-  return createAgentWorkRoutes(
-    services.agentWork,
-    services.devices,
-    services.host,
-    scopes,
-    createTestEndpoints(scopes),
-  );
+  return createAgentWorkRoutes(services.agentWork, createTestEndpoints(scopes));
 }
 
 const finish = (body: Partial<z.input<typeof hostFinishInput>> | { status: "running" }) => ({
@@ -116,13 +110,7 @@ test("reflect validates the host contract and submits only the agent and transcr
     },
   });
   const services = createTestServices();
-  const routes = createAgentWorkRoutes(
-    services.agentWork,
-    services.devices,
-    services.host,
-    scopes,
-    createTestEndpoints(scopes),
-  );
+  const routes = createAgentWorkRoutes(services.agentWork, createTestEndpoints(scopes));
   const request = (through: string) =>
     routes.request("/host/reflect", {
       method: "POST",

@@ -1,8 +1,10 @@
 import { defaultExecutionLimits } from "@substrate/contracts/agents";
 import type { Committed } from "@substrate/database";
 
+import { createEndpoints } from "../../shared/endpoint";
 import { ServiceError } from "../../shared/service-result";
-import { scopeFixture } from "../../test-support";
+import { createTestScopes, createTestServices, scopeFixture } from "../../test-support";
+import { createAgentsRoutes } from "./routes";
 import { createAgentService } from "./service";
 import { expect, mock, test } from "bun:test";
 
@@ -18,29 +20,53 @@ const input = {
   executionLimits: defaultExecutionLimits,
 };
 
+function post(body: string) {
+  return {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body,
+  };
+}
+
 test("agent reads and avatar changes use the resolved owner repository without a workspace", async () => {
-  const scope = { ...scopeFixture(), organizationId: null };
+  const base = scopeFixture();
   const id = crypto.randomUUID();
   const avatar = "131005";
   const configuration = { ...input, kind: "harness" as const, id, organizationId: "org-a", avatar };
   const updateAgent = mock(async () => ({ result: configuration, hints: [] }));
   const catalog = { agents: [], organizations: [], runSettings: [] };
   const list = mock(async () => catalog);
-  scope.owner = {
-    ...scope.owner,
-    agents: { ...scope.owner.agents, list, updateAgent },
-  };
-  const service = createAgentService({
-    publish: async (committed) => committed.result,
-    apiURL: "https://api.example.test",
+  const scopes = createTestScopes({
+    api: {
+      getSession: async () => ({
+        ...base.session,
+        session: { ...base.session.session, activeOrganizationId: null },
+      }),
+      getActiveMemberRole: async () => ({ role: "owner" }),
+    },
+    repositories: {
+      forVerifiedOwner: () => ({
+        ...base.owner,
+        agents: { ...base.owner.agents, list, updateAgent },
+      }),
+    },
   });
+  const publish = async <T>(committed: Committed<T>) => committed.result;
+  const service = createAgentService({ publish, apiURL: "https://api.example.test" });
+  const routes = createAgentsRoutes(
+    service,
+    createEndpoints(scopes, publish),
+    createTestServices().skillCatalog,
+  );
   // The server adds its URL, where each external agent's MCP URL starts.
-  expect(await service.listAgents(scope, { allOrganizations: true })).toEqual({
+  const listed = await routes.request("/list", post(JSON.stringify({ allOrganizations: true })));
+  expect(await listed.json()).toEqual({
     success: true,
     data: { ...catalog, serverUrl: "https://api.example.test" },
   });
   expect(list).toHaveBeenCalledWith({ allOrganizations: true });
-  expect(await service.updateAgent(scope, { id, avatar })).toEqual({
+  const updated = await routes.request("/actors/update", post(JSON.stringify({ id, avatar })));
+  expect(await updated.json()).toEqual({
     success: true,
     data: configuration,
   });
@@ -48,38 +74,47 @@ test("agent reads and avatar changes use the resolved owner repository without a
 });
 
 test("committed writes publish their hints and failed writes never publish", async () => {
-  const scope = scopeFixture();
+  const base = scopeFixture();
   const saved = {
     ...input,
     kind: "harness" as const,
     id: crypto.randomUUID(),
-    organizationId: scope.organizationId!,
+    organizationId: base.organizationId,
     avatar: "100000",
   };
   const committed: Committed<typeof saved> = {
     result: saved,
-    hints: [{ audience: ["user", scope.userId], domain: "agents" }],
+    hints: [{ audience: ["user", base.userId], domain: "agents" }],
   };
   const published: string[] = [];
-  scope.owner = {
-    ...scope.owner,
-    agents: {
-      ...scope.owner.agents,
-      saveAgent: async () => committed,
-      deleteAgent: async () => {
-        throw new ServiceError("FORBIDDEN", "Cannot delete.");
-      },
+  const scopes = createTestScopes({
+    repositories: {
+      forVerifiedOwner: () => ({
+        ...base.owner,
+        agents: {
+          ...base.owner.agents,
+          saveAgent: async () => committed,
+          deleteAgent: async () => {
+            throw new ServiceError("FORBIDDEN", "Cannot delete.");
+          },
+        },
+      }),
     },
-  };
-  const service = createAgentService({
-    publish: async (committed) => {
-      published.push(...committed.hints.map((hint) => hint.domain));
-      return committed.result;
-    },
-    apiURL: "https://api.example.test",
   });
-  expect(await service.saveAgent(scope, input)).toEqual({ success: true, data: saved });
+  const publish = async <T>(item: Committed<T>) => {
+    published.push(...item.hints.map((hint) => hint.domain));
+    return item.result;
+  };
+  const service = createAgentService({ publish, apiURL: "https://api.example.test" });
+  const routes = createAgentsRoutes(
+    service,
+    createEndpoints(scopes, publish),
+    createTestServices().skillCatalog,
+  );
+  const saveRes = await routes.request("/actors/save", post(JSON.stringify(input)));
+  expect(await saveRes.json()).toEqual({ success: true, data: saved });
   expect(published).toEqual(["agents"]);
-  expect(await service.deleteAgent(scope, { id: saved.id })).toMatchObject({ success: false });
+  const delRes = await routes.request("/actors/delete", post(JSON.stringify({ id: saved.id })));
+  expect(await delRes.json()).toMatchObject({ success: false });
   expect(published).toEqual(["agents"]);
 });

@@ -19,8 +19,6 @@ import type { RateLimiter } from "./shared/rate-limit/types";
 import type { SecretBox } from "./shared/secret-box";
 import { createSignalReader } from "./signals/route";
 import type { ObjectStorage } from "./storage/types";
-import { createDeviceService } from "./v1/agent-work/device-service";
-import { createHostService } from "./v1/agent-work/host-service";
 import { createQuotaStore } from "./v1/agent-work/quota-store";
 import { createAgentWorkService } from "./v1/agent-work/service";
 import { createAgentService } from "./v1/agents/service";
@@ -29,7 +27,6 @@ import { createBillingAccountRelease } from "./v1/billing/purge";
 import { createBillingService } from "./v1/billing/service";
 import type { StripeBillingWorkService } from "./v1/billing/stripe-billing";
 import { createCalendarService, type CalendarServiceDependencies } from "./v1/calendar/service";
-import { createContactsService } from "./v1/contacts/service";
 import type { ExternalKeyIssuer } from "./v1/external-assistants/keys";
 import { createExternalAssistantOAuthService } from "./v1/external-assistants/oauth-service";
 import { createExternalAssistantService } from "./v1/external-assistants/service";
@@ -49,14 +46,10 @@ import { createMcpService } from "./v1/mcp/service";
 import type { MeetingIce } from "./v1/meetings/ice/turn";
 import { createMeetingService } from "./v1/meetings/service";
 import type { MeetingSfu } from "./v1/meetings/sfu/sfu";
-import { createReadService } from "./v1/messaging/read-service";
-import { createMessagingService } from "./v1/messaging/service";
-import { createSharingService } from "./v1/messaging/sharing/service";
 import { createOperatorService } from "./v1/operator/service";
 import { createOrganizationPurgeService } from "./v1/organizations/purge-service";
 import { createOrganizationService } from "./v1/organizations/service";
 import { createPresenceService } from "./v1/presence/service";
-import { createTasksService } from "./v1/tasks/service";
 
 export function createServices(deps: {
   db: Database;
@@ -119,7 +112,6 @@ export function createServices(deps: {
       googleLink: deps.googleLink,
       desktopScheme: deps.desktop.desktopScheme,
     }),
-    contacts: createContactsService(deps),
     files: createFileService({ repository, storage: deps.storage, images: deps.images }),
     library: createLibraryService(deps),
     pictures: createPictureService({
@@ -129,16 +121,12 @@ export function createServices(deps: {
       projects: projectIconAccess(deps.db),
     }),
     attachments: createAttachmentService(deps),
-    messaging: createMessagingService(deps),
     meetings: createMeetingService({
       db: deps.db,
       publish: deps.publish,
       sfu: deps.meetingSfu,
       ice: deps.meetingIce,
     }),
-    messagingRead: createReadService(deps.publish),
-    sharing: createSharingService(deps),
-    tasks: createTasksService(deps),
     agents: createAgentService({
       publish: deps.publish,
       apiURL: deps.apiURL,
@@ -151,8 +139,6 @@ export function createServices(deps: {
       issueKey: deps.issueExternalKey,
     }),
     agentWork: createAgentWorkService({ ...deps, quotas }),
-    devices: createDeviceService(deps),
-    host: createHostService({ ...deps, quotas }),
     mcp: createMcpService(deps),
     externalMcp: createExternalMcpService({
       ...deps,
@@ -170,7 +156,7 @@ export function createServices(deps: {
     signals: createSignalReader(deps),
     managedMcp: createManagedConnectionService(deps),
     managedGateway: createManagedGatewayService(deps),
-    organizations: createOrganizationService(deps),
+    organizations: createOrganizationService({ apiURL: deps.apiURL }),
     organizationPurge,
   };
 }

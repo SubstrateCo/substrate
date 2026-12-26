@@ -48,33 +48,33 @@ export function createProductRoutes(
     .route("/attention", createAttentionRoutes(ep))
     .route("/billing", createBillingRoutes(services.billing, scopes))
     .route("/presence", createPresenceRoutes(services.presence, scopes))
-    .route("/organizations", createOrganizationRoutes(services.organizations, scopes))
+    .route("/organizations", createOrganizationRoutes(services.organizations, ep))
     .route("/notifications", createNotificationPreferencesRoutes(ep))
     .route("/notifications/push", createPushRoutes(ep, pushPublicKey))
     .route("/files/pictures", createPictureRoutes(services.pictures, scopes))
     .route("/files/attachments", createAttachmentRoutes(services.attachments, scopes))
     .route("/files", createFilesRoutes(services.files, scopes))
     .route("/file-library", createLibraryRoutes(services.library, scopes))
-    .route("/tasks", createTasksRoutes(services.tasks, scopes))
+    .route("/tasks", createTasksRoutes(ep))
     .route("/objects", createObjectRoutes(ep))
     .route("/record-sidebar", createRecordSidebarRoutes(ep))
     .route("/links", createLinkMetadataRoutes(services.linkMetadata, scopes))
-    .route("/contacts", createContactsExportRoutes(services.contacts, scopes))
-    .route("/contacts", createContactsRoutes(services.contacts, scopes))
+    .route("/contacts", createContactsExportRoutes(ep))
+    .route("/contacts", createContactsRoutes(ep))
     .route("/calendar", createCalendarRoutes(services.calendar, scopes))
     .route("/integrations", createIntegrationRoutes(services.integrations, scopes))
-    .route("/messaging", createMessagingRoutes(services.messaging, scopes))
+    .route("/messaging", createMessagingRoutes(ep))
     .route("/meetings", createMeetingRoutes(services.meetings, scopes))
     .route("/meetings/rings", createMeetingRingRoutes(ep))
-    .route("/messaging", createReadRoutes(services.messagingRead, scopes))
-    .route("/messaging/sharing", createSharingRoutes(services.sharing, scopes))
+    .route("/messaging", createReadRoutes(ep))
+    .route("/messaging/sharing", createSharingRoutes(ep))
     .route("/messaging/sidebar", createSidebarRoutes(ep))
     .route("/connections", createConnectionRoutes(ep))
     .route("/mcp", createMcpRoutes(services.mcp, scopes))
     .route("/mcp-connections", createManagedConnectionRoutes(services.managedMcp, scopes))
     .route("/mcp-gateway", createManagedGatewayRoutes(services.managedGateway, scopes))
     .route("/context", createContextRoutes(ep))
-    .route("/agents", createAgentsRoutes(services.agents, scopes, services.skillCatalog))
+    .route("/agents", createAgentsRoutes(services.agents, ep, services.skillCatalog))
     .route(
       "/external-assistants",
       createExternalAssistantRoutes(services.externalAssistants, services.externalWebhooks, scopes),
@@ -83,8 +83,5 @@ export function createProductRoutes(
       "/external-assistants/oauth",
       createExternalAssistantOAuthRoutes(services.externalAssistantOAuth, scopes),
     )
-    .route(
-      "/agent-work",
-      createAgentWorkRoutes(services.agentWork, services.devices, services.host, scopes, ep),
-    );
+    .route("/agent-work", createAgentWorkRoutes(services.agentWork, ep));
 }

@@ -5,26 +5,47 @@ import {
   unreadInput,
 } from "@substrate/contracts/messaging/input";
 
-import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
-import type { createReadService } from "./read-service";
+import type { Endpoints } from "../../shared/endpoint";
 import { Hono } from "hono";
 
-export function createReadRoutes(service: ReturnType<typeof createReadService>, scopes: Scopes) {
-  return new Hono<ScopeEnv>()
-    .get("/unread", v("query", unreadInput), scopes.workspace("query"), async (c) =>
-      respond(c, await service.unread(c.var.scope, c.req.valid("query").conversationId)),
+export function createReadRoutes(ep: Endpoints) {
+  return new Hono()
+    .get(
+      "/unread",
+      ...ep.workspace("query", unreadInput, (s, input) =>
+        s.repositories.messaging.unreadCounts(input.conversationId),
+      ),
     )
-    .post("/read", v("json", conversationReadInput), scopes.workspace("json"), async (c) =>
-      respond(c, await service.markRead(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/read",
+      ...ep.workspace("json", conversationReadInput, async (s, input) => {
+        const { messaging } = s.repositories;
+        const result = await ep.publish(
+          await messaging.markRead(input.conversationId, input.messageId, {
+            threadId: input.threadId,
+            viewing: input.viewing,
+            renewal: input.renewal,
+          }),
+        );
+        if (!result.moved) return result;
+        const unread = (await messaging.unreadCounts(input.conversationId)).at(0) ?? null;
+        return { ...result, unread };
+      }),
     )
     .get(
       "/threads/following",
-      v("query", threadFollowingInput),
-      scopes.workspace("query"),
-      async (c) => respond(c, await service.threadFollowing(c.var.scope, c.req.valid("query"))),
+      ...ep.workspace("query", threadFollowingInput, (s, input) =>
+        s.repositories.messaging.threadFollowing(input.conversationId, input.threadId),
+      ),
     )
-    .post("/threads/follow", v("json", threadFollowInput), scopes.workspace("json"), async (c) =>
-      respond(c, await service.followThread(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/threads/follow",
+      ...ep.workspaceWrite("json", threadFollowInput, (s, input) =>
+        s.repositories.messaging.setThreadFollowing(
+          input.conversationId,
+          input.threadId,
+          input.following,
+        ),
+      ),
     );
 }

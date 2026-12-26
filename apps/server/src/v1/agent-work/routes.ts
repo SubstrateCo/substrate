@@ -11,98 +11,78 @@ import {
 } from "@substrate/contracts/agent-work";
 
 import type { Endpoints } from "../../shared/endpoint";
-import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
-import type { DeviceScope, InstallationScope, UserScope } from "../../shared/scope/types";
-import type { DeviceService } from "./device-service";
 import { createHostRoutes } from "./host-routes";
-import type { HostService } from "./host-service";
 import type { AgentWorkService } from "./service";
 import { createWorkRoutes } from "./work-routes";
 import { Hono } from "hono";
 
-export function createAgentWorkRoutes(
-  service: AgentWorkService,
-  device: DeviceService,
-  host: HostService,
-  scopes: Scopes,
-  ep: Endpoints,
-) {
-  const owner = new Hono<ScopeEnv>()
-    .get("/needs-you", v("query", ownerScopeInput), scopes.workspace("query"), async (c) =>
-      respond(c, await service.listNeedsYou(c.var.scope)),
+export function createAgentWorkRoutes(service: AgentWorkService, ep: Endpoints) {
+  return new Hono()
+    .get(
+      "/needs-you",
+      ...ep.workspace("query", ownerScopeInput, (s) => s.repositories.agentWork.listNeedsYou()),
     )
-    .get("/status", v("query", ownerScopeInput), scopes.workspace("query"), async (c) =>
-      respond(c, await service.listStatus(c.var.scope)),
-    )
+    .get("/status", ...ep.workspace("query", ownerScopeInput, service.listStatus))
     .post(
       "/requests/:id/respond",
-      v("param", workParams),
-      v("json", respondRequestInput),
-      scopes.workspace("json"),
-      async (c) =>
-        respond(
-          c,
-          await service.respondToRequest(c.var.scope, c.req.valid("param").id, c.req.valid("json")),
-        ),
+      ...ep.workspaceParamWrite(workParams, "json", respondRequestInput, (s, { id }, input) =>
+        s.repositories.agentWork.respondToRequest(id, input.response),
+      ),
     )
     .post(
       "/requests/:id/approve",
-      v("param", workParams),
-      v("json", ownerScopeInput),
-      scopes.workspace("json"),
-      async (c) => respond(c, await service.approveProposal(c.var.scope, c.req.valid("param").id)),
+      ...ep.workspaceParamWrite(workParams, "json", ownerScopeInput, (s, { id }) =>
+        s.repositories.agentWork.approveProposal(id),
+      ),
     )
     .post(
       "/requests/:id/decline",
-      v("param", workParams),
-      v("json", ownerScopeInput),
-      scopes.workspace("json"),
-      async (c) => respond(c, await service.declineProposal(c.var.scope, c.req.valid("param").id)),
-    );
-  const registration = new Hono<ScopeEnv<UserScope>>().post(
-    "/device/register",
-    v("json", registerDeviceInput),
-    scopes.user(),
-    async (c) => respond(c, await device.registerDevice(c.var.scope, c.req.valid("json"))),
-  );
-  const heartbeat = new Hono<ScopeEnv<InstallationScope>>().post(
-    "/device/heartbeat",
-    v("json", deviceHeartbeatInput),
-    scopes.installation("json"),
-    async (c) => respond(c, await device.deviceHeartbeat(c.var.scope, c.req.valid("json"))),
-  );
-  const desktop = new Hono<ScopeEnv<DeviceScope>>()
-    .post("/device/sources", v("json", sourcesInput), scopes.device("json"), async (c) =>
-      respond(c, await device.loadSources(c.var.scope, c.req.valid("json"))),
+      ...ep.workspaceParamWrite(workParams, "json", ownerScopeInput, (s, { id }) =>
+        s.repositories.agentWork.declineProposal(id),
+      ),
     )
-    .post("/device/requests", v("json", openRequestInput), scopes.device("json"), async (c) =>
-      respond(c, await device.openRequest(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/device/register",
+      ...ep.userJson(registerDeviceInput, async (s, input) => ({
+        id: (await ep.publish(await s.owner.devices.register(input))).id,
+      })),
+    )
+    .post(
+      "/device/heartbeat",
+      ...ep.installation("json", deviceHeartbeatInput, async (s, input) => {
+        await ep.publish(await s.devices.touch(input.installationId));
+        return {};
+      }),
+    )
+    .post(
+      "/device/sources",
+      ...ep.deviceWrite("json", sourcesInput, (s, input) =>
+        s.device.agentWork.loadSources(input.messageIds),
+      ),
+    )
+    .post(
+      "/device/requests",
+      ...ep.deviceWrite("json", openRequestInput, (s, input) => {
+        const { organizationId: _, installationId: __, ...request } = input;
+        return s.device.agentWork.openRequest(request);
+      }),
     )
     .post(
       "/device/requests/close",
-      v("json", closeRequestInput),
-      scopes.device("json"),
-      async (c) => respond(c, await device.closeRequest(c.var.scope, c.req.valid("json"))),
+      ...ep.deviceWrite("json", closeRequestInput, (s, input) =>
+        s.device.agentWork.closeRequest(input.requestId, input.status),
+      ),
     )
     .post(
       "/device/requests/answers",
-      v("json", requestAnswersInput),
-      scopes.device("json"),
-      async (c) => respond(c, await device.requestAnswers(c.var.scope)),
+      ...ep.device("json", requestAnswersInput, (s) => s.device.agentWork.requestAnswers()),
     )
     .get(
       "/device/requests/:id",
-      v("param", workParams),
-      v("query", requestAnswersInput),
-      scopes.device("query"),
-      async (c) => respond(c, await device.requestStatus(c.var.scope, c.req.valid("param").id)),
-    );
-  return new Hono()
-    .route("/", owner)
+      ...ep.deviceParam(workParams, "query", requestAnswersInput, (s, { id }) =>
+        s.device.agentWork.requestStatus(id),
+      ),
+    )
     .route("/", createWorkRoutes(ep))
-    .route("/", registration)
-    .route("/", heartbeat)
-    .route("/", desktop)
-    .route("/", createHostRoutes(host, scopes));
+    .route("/", createHostRoutes(service, ep));
 }

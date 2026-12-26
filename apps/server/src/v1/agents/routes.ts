@@ -1,28 +1,27 @@
 import {
-  saveAgentTriggersInput,
-  saveAgentInput,
-  setAgentHomeInput,
   deleteAgentInput,
   listAgentsInput,
+  saveAgentInput,
+  saveAgentTriggersInput,
+  setAgentHomeInput,
   updateAgentInput,
 } from "@substrate/contracts/agents";
 import { searchSkillsInput } from "@substrate/contracts/agents/skill-catalog";
 import { createExternalAssistantInput } from "@substrate/contracts/external-assistants";
 
+import type { Endpoints } from "../../shared/endpoint";
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
-import type { UserScope } from "../../shared/scope/types";
 import type { AgentService } from "./service";
 import type { SkillCatalogService } from "./skill-catalog-service";
 import { Hono } from "hono";
 
 export function createAgentsRoutes(
-  services: AgentService,
-  scopes: Scopes,
+  service: AgentService,
+  ep: Endpoints,
   skills: SkillCatalogService,
 ) {
-  return new Hono<ScopeEnv<UserScope>>()
-    .post("/skills/search", v("json", searchSkillsInput), scopes.user(), async (c) => {
+  return new Hono()
+    .post("/skills/search", v("json", searchSkillsInput), ep.scopes.user(), async (c) => {
       const reply = await skills.search(c.var.scope.userId, c.req.valid("json").query);
       if (reply.retryAfterSeconds) {
         c.header("Retry-After", String(reply.retryAfterSeconds));
@@ -30,28 +29,32 @@ export function createAgentsRoutes(
       }
       return respond(c, reply.result);
     })
-    .get("/devices", scopes.user(), async (c) =>
-      respond(c, await services.listDevices(c.var.scope)),
+    .get("/devices", ...ep.user((s) => s.owner.agents.listDevices()))
+    .post("/list", ...ep.userJson(listAgentsInput, service.listAgents))
+    .post(
+      "/actors/save",
+      ...ep.userWrite(saveAgentInput, (s, input) => s.owner.agents.saveAgent(input)),
     )
-    .post("/list", v("json", listAgentsInput), scopes.user(), async (c) =>
-      respond(c, await services.listAgents(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/actors/update",
+      ...ep.userWrite(updateAgentInput, (s, input) => s.owner.agents.updateAgent(input)),
     )
-    .post("/actors/save", v("json", saveAgentInput), scopes.user(), async (c) =>
-      respond(c, await services.saveAgent(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/actors/external",
+      ...ep.userJson(createExternalAssistantInput, service.createExternalAgent),
     )
-    .post("/actors/update", v("json", updateAgentInput), scopes.user(), async (c) =>
-      respond(c, await services.updateAgent(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/actors/delete",
+      ...ep.userWrite(deleteAgentInput, (s, input) => s.owner.agents.deleteAgent(input.id)),
     )
-    .post("/actors/external", v("json", createExternalAssistantInput), scopes.user(), async (c) =>
-      respond(c, await services.createExternalAgent(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/actors/triggers",
+      ...ep.userWrite(saveAgentTriggersInput, (s, input) => s.owner.agents.saveTriggers(input)),
     )
-    .post("/actors/delete", v("json", deleteAgentInput), scopes.user(), async (c) =>
-      respond(c, await services.deleteAgent(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/actors/triggers", v("json", saveAgentTriggersInput), scopes.user(), async (c) =>
-      respond(c, await services.saveAgentTriggers(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/actors/home", v("json", setAgentHomeInput), scopes.user(), async (c) =>
-      respond(c, await services.setAgentHomeDevice(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/actors/home",
+      ...ep.userWrite(setAgentHomeInput, (s, input) =>
+        s.owner.agents.setHomeDevice(input.id, input.deviceId),
+      ),
     );
 }

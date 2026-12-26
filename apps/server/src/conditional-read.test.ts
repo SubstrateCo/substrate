@@ -1,4 +1,4 @@
-import { failure, success, type ServiceErrorCode } from "@substrate/contracts/result";
+import { success, type ServiceErrorCode } from "@substrate/contracts/result";
 import { workspaceCacheHeader } from "@substrate/contracts/workspace-cache";
 
 import { createApp } from "./app";
@@ -25,43 +25,70 @@ const tag = (body: Uint8Array) => `"${createHash("sha256").update(body).digest("
 
 function fixture() {
   const deps = appFixture();
-  deps.services.messaging.listConversations = async () => success([]);
-  deps.services.messaging.listMessages = async () => success([]);
-  deps.services.messaging.listMessagePreview = async () => success([]);
-  deps.services.messaging.listThreadPreview = async () => success([]);
-  deps.services.tasks.listProjects = async () => success([]);
-  deps.services.tasks.getTask = async () => success({ description: "Private café 🐈" });
-  deps.services.tasks.getProjectArchived = async () => success({ items: [], nextCursor: null });
-  deps.services.tasks.getProject = async () =>
-    success({
-      project: {
-        entityId: id,
-        organizationId: "org",
-        entityType: "project",
-        audience: "private",
-        name: "Private project",
-        description: "",
-        image: null,
-        taskLabels: [],
-        archivedAt: null,
-        archivedByActorEntityId: null,
-      },
-      level: "owner",
-      currentActorEntityId: id,
-      members: [],
-      actors: [],
-      tasks: [],
-      archivedParents: [],
-      archivedCount: 0,
-      links: [],
-    });
-  deps.services.tasks.getTaskInspector = deps.services.tasks.getProject;
-  return deps;
+  const base = scopeFixture();
+  const projectDetail = {
+    project: {
+      entityId: id,
+      organizationId: "org",
+      entityType: "project" as const,
+      audience: "private" as const,
+      name: "Private project",
+      description: "",
+      image: null,
+      taskLabels: [],
+      archivedAt: null,
+      archivedByActorEntityId: null,
+    },
+    level: "owner" as const,
+    currentActorEntityId: id,
+    members: [],
+    actors: [],
+    tasks: [],
+    archivedParents: [],
+    archivedCount: 0,
+    links: [],
+  };
+  let taskRead = async () => ({ description: "Private café 🐈" });
+  const repositories: ReturnType<typeof scopeFixture>["repositories"] = {
+    ...base.repositories,
+    messaging: {
+      ...base.repositories.messaging,
+      listConversations: async () => [],
+      listMessages: async () => [],
+      listMessagePreview: async () => [],
+      listThreadPreview: async () => [],
+    },
+    projects: {
+      ...base.repositories.projects,
+      list: async () => [],
+      archivedTasks: async () => ({ items: [], nextCursor: null }),
+      getDetail: async () => projectDetail,
+      getTaskInspector: async () => projectDetail,
+      // SAFETY: conditional-read tests only read `entityId` from project creation.
+      create: async () => ({ entityId: id }) as never,
+    },
+    tasks: {
+      ...base.repositories.tasks,
+      // SAFETY: /tasks/task reads only `description` from the task record.
+      get: async () => (await taskRead()) as never,
+      getLocation: async () => ({ projectEntityId: id }),
+    },
+    // SAFETY: conditional-read tests only reach the stubbed projects/tasks repositories inside transactions.
+    transaction: async (run) => ({ result: await run(repositories as never), hints: [] }),
+  };
+  deps.scopes = createTestScopes({ repositories: { forSession: async () => repositories } });
+  return {
+    deps,
+    repositories,
+    setTaskRead: (next: () => Promise<{ description: string }>) => {
+      taskRead = next;
+    },
+  };
 }
 
 describe.each(paths)("conditional GET /api/v1%s", (path) => {
   test("unchanged authorized data has a zero-byte body budget, with a strong raw-byte validator", async () => {
-    const app = createClientApp(fixture());
+    const app = createClientApp(fixture().deps);
     const url = `/api/v1${path}?${query}`;
     const first = await app.request(url, { headers: cacheHeaders });
     const body = new Uint8Array(await first.arrayBuffer());
@@ -86,7 +113,7 @@ describe.each(paths)("conditional GET /api/v1%s", (path) => {
   });
 
   test.each([undefined, "0", "true"])("does not opt in with header %s", async (optIn) => {
-    const app = createClientApp(fixture());
+    const app = createClientApp(fixture().deps);
     const headers = new Headers({ "If-None-Match": "*" });
     if (optIn !== undefined) headers.set(workspaceCacheHeader, optIn);
     const response = await app.request(`/api/v1${path}?${query}`, { headers });
@@ -97,7 +124,7 @@ describe.each(paths)("conditional GET /api/v1%s", (path) => {
 });
 
 test("validator generation has a zero-clone and zero-response-read work budget", async () => {
-  const app = createClientApp(fixture());
+  const app = createClientApp(fixture().deps);
   const clone = spyOn(Response.prototype, "clone");
   const read = spyOn(Response.prototype, "arrayBuffer");
   let response: Response;
@@ -118,13 +145,13 @@ test("validator generation has a zero-clone and zero-response-read work budget",
 });
 
 test("changed data returns new bytes and validator; unchanged reads still call the service", async () => {
-  const deps = fixture();
+  const { deps, setTaskRead } = fixture();
   let description = "a".repeat(20_000);
   let reads = 0;
-  deps.services.tasks.getTask = async () => {
+  setTaskRead(async () => {
     reads++;
-    return success({ description });
-  };
+    return { description };
+  });
   const app = createClientApp(deps);
   const url = `/api/v1/tasks/task?${query}`;
   const first = await app.request(url, { headers: cacheHeaders });
@@ -148,7 +175,7 @@ test("changed data returns new bytes and validator; unchanged reads still call t
 test.each(["list", "weak", "wildcard"] as const)(
   "accepts HTTP If-None-Match %s matching",
   async (kind) => {
-    const app = createClientApp(fixture());
+    const app = createClientApp(fixture().deps);
     const url = `/api/v1/tasks/task?${query}`;
     const first = await app.request(url, { headers: cacheHeaders });
     const etag = first.headers.get("ETag");
@@ -163,8 +190,8 @@ test.each(["list", "weak", "wildcard"] as const)(
 );
 
 test("hashes uncompressed JSON and leaves successful compression intact", async () => {
-  const deps = fixture();
-  deps.services.tasks.getTask = async () => success({ description: "é".repeat(10_000) });
+  const { deps, setTaskRead } = fixture();
+  setTaskRead(async () => ({ description: "é".repeat(10_000) }));
   const app = createClientApp(deps);
   const url = `/api/v1/tasks/task?${query}`;
   const response = await app.request(url, {
@@ -184,7 +211,7 @@ test("hashes uncompressed JSON and leaves successful compression intact", async 
 });
 
 test("rechecks authentication and workspace admission before using a validator", async () => {
-  const deps = fixture();
+  const { deps, repositories } = fixture();
   let session: ReturnType<typeof scopeFixture>["session"] | null = scopeFixture().session;
   let allowed = true;
   deps.scopes = createTestScopes({
@@ -195,7 +222,7 @@ test("rechecks authentication and workspace admission before using a validator",
     repositories: {
       forSession: async () => {
         if (!allowed) throw new ServiceError("FORBIDDEN", "Membership revoked.");
-        return scopeFixture().repositories;
+        return repositories;
       },
     },
   });
@@ -235,15 +262,18 @@ test.each<ServiceErrorCode>([
   "RATE_LIMITED",
   "INTERNAL_ERROR",
 ])("resource denial or error %s is never replaced with 304", async (code) => {
-  const deps = fixture();
+  const { deps, setTaskRead } = fixture();
   const app = createClientApp(deps);
   const url = `/api/v1/tasks/task?${query}`;
   const first = await app.request(url, { headers: cacheHeaders });
-  deps.services.tasks.getTask = async () => {
-    const result = failure(code, "Read denied.");
-    if (code === "RATE_LIMITED") result.error.retryAfterSeconds = 3;
-    return result;
-  };
+  setTaskRead(async () => {
+    throw new ServiceError(
+      code,
+      "Read denied.",
+      undefined,
+      code === "RATE_LIMITED" ? 3 : undefined,
+    );
+  });
   const denied = await app.request(url, {
     headers: { ...cacheHeaders, "If-None-Match": first.headers.get("ETag")! },
   });
@@ -255,7 +285,7 @@ test.each<ServiceErrorCode>([
 });
 
 test("compatibility and input validation cannot become 304", async () => {
-  const deps = fixture();
+  const { deps } = fixture();
   const incompatible = await createApp(deps).request(`/api/v1/tasks/task?${query}`, {
     headers: { ...cacheHeaders, "If-None-Match": "*" },
   });
@@ -269,9 +299,7 @@ test("compatibility and input validation cannot become 304", async () => {
 });
 
 test("mutations and neighboring GET routes do not use conditional reads", async () => {
-  const deps = fixture();
-  deps.services.tasks.mutateTasks = async () => success({ id });
-  deps.services.tasks.getTaskLocation = async () => success({ projectEntityId: id });
+  const { deps } = fixture();
   const app = createClientApp(deps);
   const headers = { ...cacheHeaders, "If-None-Match": "*", "Content-Type": "application/json" };
   const mutation = await app.request("/api/v1/tasks/mutations", {
@@ -292,7 +320,7 @@ test("mutations and neighboring GET routes do not use conditional reads", async 
 });
 
 test("CORS preflight permits cache request headers and exposes validators", async () => {
-  const response = await createClientApp(fixture()).request("/api/v1/tasks/task", {
+  const response = await createClientApp(fixture().deps).request("/api/v1/tasks/task", {
     method: "OPTIONS",
     headers: {
       Origin: cacheHeaders.Origin,

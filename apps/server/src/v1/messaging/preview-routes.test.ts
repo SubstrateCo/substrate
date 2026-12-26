@@ -71,11 +71,22 @@ test("message preview uses a bounded read without changing the normal history en
 
 test("host message context can read a member workspace other than the active workspace", async () => {
   const deps = appFixture();
+  const scope = scopeFixture();
   const reads: string[] = [];
-  deps.services.messaging.listMessageTimes = async (scope) => {
-    reads.push(scope.organizationId);
-    return { success: true, data: [] };
-  };
+  deps.scopes = createTestScopes({
+    repositories: {
+      forSession: async ({ organizationId }) => ({
+        ...scope.repositories,
+        messaging: {
+          ...scope.repositories.messaging,
+          listMessageTimes: async () => {
+            reads.push(organizationId);
+            return [];
+          },
+        },
+      }),
+    },
+  });
   const app = createClientApp(deps);
   const query = `organizationId=other&conversationId=${crypto.randomUUID()}`;
   expect((await app.request(`/api/v1/messaging/messages?${query}`)).status).toBe(403);

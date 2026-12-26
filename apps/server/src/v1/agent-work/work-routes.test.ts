@@ -22,13 +22,7 @@ function app(agentWork: Partial<AgentWork>) {
   scope.repositories = { agentWork } as never;
   const scopes = createTestScopes({ repositories: { forSession: async () => scope.repositories } });
   const services = createTestServices();
-  return createAgentWorkRoutes(
-    services.agentWork,
-    services.devices,
-    services.host,
-    scopes,
-    createTestEndpoints(scopes),
-  );
+  return createAgentWorkRoutes(services.agentWork, createTestEndpoints(scopes));
 }
 
 const post = (body: Body = { organizationId: "org" }) => ({

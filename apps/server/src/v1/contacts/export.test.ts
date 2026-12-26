@@ -1,19 +1,17 @@
 import { AccessDeniedError, AppDisabledError, PermissionRequiredError } from "@substrate/database";
 
-import { createTestScopes, scopeFixture } from "../../test-support";
+import { createTestEndpoints, createTestScopes, scopeFixture } from "../../test-support";
 import { exportContacts } from "./export";
 import { createContactsExportRoutes } from "./export-routes";
-import { createContactsService } from "./service";
 import { expect, mock, test } from "bun:test";
-
-const service = createContactsService({ publish: async (committed) => committed.result });
 
 test("JSON exports use the same safe fields without changing formula-like names", async () => {
   const { scope, listCompanies } = fixture();
   listCompanies.mockResolvedValue([account("customer", "=North")]);
   const app = createContactsExportRoutes(
-    service,
-    createTestScopes({ repositories: { forSession: async () => scope.repositories } }),
+    createTestEndpoints(
+      createTestScopes({ repositories: { forSession: async () => scope.repositories } }),
+    ),
   );
   const response = await app.request("/export?organizationId=org&kind=companies&format=json");
   expect(response.headers.get("content-type")).toBe("application/json; charset=utf-8");
@@ -119,8 +117,9 @@ function fixture(admin = true, retired: string[] = []) {
 test("a denied export fails with 403 before reading records", async () => {
   const { scope, listCompanies } = fixture(false);
   const app = createContactsExportRoutes(
-    service,
-    createTestScopes({ repositories: { forSession: async () => scope.repositories } }),
+    createTestEndpoints(
+      createTestScopes({ repositories: { forSession: async () => scope.repositories } }),
+    ),
   );
   const response = await app.request("/export?organizationId=org&kind=companies");
   expect(response.status).toBe(403);
@@ -144,8 +143,9 @@ test("search exports matching rows beyond 1,000 records and rejects searches abo
       .slice(0, limit),
   );
   const app = createContactsExportRoutes(
-    service,
-    createTestScopes({ repositories: { forSession: async () => scope.repositories } }),
+    createTestEndpoints(
+      createTestScopes({ repositories: { forSession: async () => scope.repositories } }),
+    ),
   );
   const response = await app.request(
     "/export?organizationId=org&kind=companies&format=json&search=%20North%20",
@@ -193,8 +193,9 @@ test("first-page app and access errors fail inside serviceResult before HTTP 200
     const { scope, listCompanies } = fixture();
     listCompanies.mockRejectedValue(error);
     const app = createContactsExportRoutes(
-      service,
-      createTestScopes({ repositories: { forSession: async () => scope.repositories } }),
+      createTestEndpoints(
+        createTestScopes({ repositories: { forSession: async () => scope.repositories } }),
+      ),
     );
     const response = await app.request("/export?organizationId=org&kind=companies");
     expect(response.status).toBe(status);
@@ -205,8 +206,9 @@ test("first-page app and access errors fail inside serviceResult before HTTP 200
 test("attachment responses are private and foreign workspace requests are rejected before reads", async () => {
   const { scope, listCompanies } = fixture();
   const app = createContactsExportRoutes(
-    service,
-    createTestScopes({ repositories: { forSession: async () => scope.repositories } }),
+    createTestEndpoints(
+      createTestScopes({ repositories: { forSession: async () => scope.repositories } }),
+    ),
   );
   const response = await app.request("/export?organizationId=org&kind=companies");
   expect(response.status).toBe(200);
@@ -227,19 +229,20 @@ test("export requires a verified session and validates kind before reading recor
     { ...scope.session, user: { ...scope.session.user, emailVerified: false } },
   ]) {
     const app = createContactsExportRoutes(
-      service,
-      createTestScopes({
-        api: {
-          getSession: async () => session,
-          getActiveMemberRole: async () => ({ role: "owner" }),
-        },
-      }),
+      createTestEndpoints(
+        createTestScopes({
+          api: {
+            getSession: async () => session,
+            getActiveMemberRole: async () => ({ role: "owner" }),
+          },
+        }),
+      ),
     );
     expect((await app.request("/export?organizationId=org&kind=companies")).status).toBe(
       session ? 403 : 401,
     );
   }
-  const app = createContactsExportRoutes(service, createTestScopes());
+  const app = createContactsExportRoutes(createTestEndpoints());
   expect((await app.request("/export?organizationId=org&kind=unknown")).status).toBe(400);
   expect(listCompanies).not.toHaveBeenCalled();
 });

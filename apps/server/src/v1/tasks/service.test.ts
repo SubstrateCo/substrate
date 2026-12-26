@@ -5,13 +5,38 @@ import { entityGrants } from "../../../../../packages/database/src/core/permissi
 import { createRepositories } from "../../../../../packages/database/src/repositories";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { recordQueries } from "../../../../../packages/database/src/testing/queries";
-import { createCommittedPublisher } from "../../shared/committed";
-import { scopeFixture } from "../../test-support";
-import { createTasksService } from "./service";
+import { sessionFixture } from "../../auth/test-support";
+import { committedMutation, createCommittedPublisher } from "../../shared/committed";
+import { createTestEndpoints, createTestScopes, scopeFixture } from "../../test-support";
+import { exportProject } from "./export";
+import { createTasksRoutes } from "./routes";
+import { mutateTasks } from "./service";
 import { expect, mock, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+const noopMutate = committedMutation(async (committed) => committed.result);
+
+function routesFor(
+  repositories: ReturnType<typeof scopeFixture>["repositories"],
+  organizationId = f.orgA,
+  userId = "alice",
+) {
+  const base = sessionFixture({ organizationId });
+  const session = {
+    ...base,
+    user: { ...base.user, id: userId },
+    session: { ...base.session, userId },
+  };
+  const scopes = createTestScopes({
+    api: {
+      getSession: async () => session,
+      getActiveMemberRole: async () => ({ role: "owner" }),
+    },
+    repositories: { forSession: async () => repositories },
+  });
+  return createTasksRoutes(createTestEndpoints(scopes));
+}
 
 test("project creation exposes the selected audience and the reader's effective level", async () => {
   await f.verifyEmails();
@@ -21,20 +46,21 @@ test("project creation exposes the selected audience and the reader's effective 
     organizationId: f.orgA,
     repositories: await f.forSession(userId),
   });
-  const service = createTasksService({ publish: async (committed) => committed.result });
-  const created = await service.mutateTasks(await scope("alice"), {
-    action: "createProject",
-    organizationId: f.orgA,
-    name: "Launch",
-    audience: "workspace_edit",
-  });
-  if (!created.success) throw new Error(created.error.message);
-  expect(
-    await service.getProject(await scope("bob"), {
+  const aliceScope = await scope("alice");
+  const created = await noopMutate(() =>
+    mutateTasks(aliceScope, {
+      action: "createProject",
       organizationId: f.orgA,
-      projectEntityId: created.data.id,
+      name: "Launch",
+      audience: "workspace_edit",
     }),
-  ).toMatchObject({
+  );
+  if (!created.success) throw new Error(created.error.message);
+  const bobRoutes = routesFor(await f.forSession("bob"), f.orgA, "bob");
+  const response = await bobRoutes.request(
+    `/project?organizationId=${f.orgA}&projectEntityId=${created.data.id}`,
+  );
+  expect(await response.json()).toMatchObject({
     success: true,
     data: { project: { audience: "workspace_edit" }, level: "edit" },
   });
@@ -51,16 +77,17 @@ test("human create with a discussion reference uses the same thread without open
     ...identity,
     repositories: await createRepositories(f.db).forSession(identity),
   };
-  const service = createTasksService({ publish: async (committed) => committed.result });
-  const result = await service.mutateTasks(scope, {
-    action: "createTask",
-    organizationId: f.orgA,
-    projectEntityId: project.entityId,
-    title: "Fix address parsing",
-    sourceMessageId: root.id,
-    useSourceThreadAsDiscussion: true,
-    requestId: crypto.randomUUID(),
-  });
+  const result = await noopMutate(() =>
+    mutateTasks(scope, {
+      action: "createTask",
+      organizationId: f.orgA,
+      projectEntityId: project.entityId,
+      title: "Fix address parsing",
+      sourceMessageId: root.id,
+      useSourceThreadAsDiscussion: true,
+      requestId: crypto.randomUUID(),
+    }),
+  );
   expect(result.success).toBe(true);
   if (!result.success) throw new Error("Expected task creation to succeed");
   expect(await scope.repositories.context.findDiscussion(result.data.id)).toMatchObject({
@@ -76,16 +103,14 @@ test("project detail hides persistence failures behind the scoped detail read", 
   const getDetail = mock(async () => {
     throw new Error("private persistence failure");
   });
-  scope.repositories = {
-    ...scope.repositories,
-    projects: { ...scope.repositories.projects, getDetail },
-  };
-  const service = createTasksService({
-    publish: async (committed) => committed.result,
-  });
-  expect(
-    await service.getProject(scope, { organizationId: scope.organizationId, projectEntityId }),
-  ).toEqual({
+  const routes = routesFor(
+    { ...scope.repositories, projects: { ...scope.repositories.projects, getDetail } },
+    scope.organizationId,
+  );
+  const response = await routes.request(
+    `/project?organizationId=${scope.organizationId}&projectEntityId=${projectEntityId}`,
+  );
+  expect(await response.json()).toEqual({
     success: false,
     error: { code: "INTERNAL_ERROR", message: "The operation is unavailable. Please try again." },
   });
@@ -102,15 +127,13 @@ test("the task read returns the description only to readers of its project", asy
     title: "Described",
     description,
   });
-  const service = createTasksService({ publish: async (committed) => committed.result });
   const read = async (userId: string) => {
     const identity = { userId, organizationId: f.orgA };
-    const scope = {
-      ...scopeFixture(),
-      ...identity,
-      repositories: await createRepositories(f.db).forSession(identity),
-    };
-    return service.getTask(scope, { organizationId: f.orgA, taskEntityId: task.entityId });
+    const routes = routesFor(await createRepositories(f.db).forSession(identity), f.orgA, userId);
+    const response = await routes.request(
+      `/task?organizationId=${f.orgA}&taskEntityId=${task.entityId}`,
+    );
+    return response.json();
   };
   expect(await read("alice")).toEqual({ success: true, data: { description } });
   expect(await read("bob")).toMatchObject({ success: false, error: { code: "NOT_FOUND" } });
@@ -129,23 +152,25 @@ test("sharing checks the project type without a project read, publishes hints, a
     repositories: await createRepositories(db).forSession(identity),
   };
   const publish = mock(async (_hints: RealtimeHint[]) => {});
-  const service = createTasksService({
-    publish: createCommittedPublisher({
+  const mutate = committedMutation(
+    createCommittedPublisher({
       publish,
       sharingMail: { trigger: () => {} },
       push: { trigger: () => {}, queueAgentWork: () => {} },
       routines: { wake: () => {} },
       analytics: { track: () => {} },
     }),
-  });
+  );
   const share = (projectEntityId: string) =>
-    service.mutateTasks(scope, {
-      organizationId: f.orgA,
-      action: "share",
-      projectEntityId,
-      actorEntityId: f.bob,
-      level: "edit",
-    });
+    mutate(() =>
+      mutateTasks(scope, {
+        organizationId: f.orgA,
+        action: "share",
+        projectEntityId,
+        actorEntityId: f.bob,
+        level: "edit",
+      }),
+    );
   queries.length = 0;
   expect(await share(project.entityId)).toEqual({ success: true, data: { id: project.entityId } });
   const readsProjects = /\b(?:from|join)\s+(?:"[^"]+"\.)?"projects"/i;
@@ -176,11 +201,8 @@ test("project export fails inside serviceResult when export startup throws", asy
       },
     },
   };
-  const service = createTasksService({
-    publish: async (committed) => committed.result,
-  });
   expect(
-    await service.export(scope, {
+    await exportProject(scope, {
       organizationId: scope.organizationId,
       projectEntityId,
       format: "csv",
@@ -235,10 +257,7 @@ test("project export consumes startup records and pages from the last task curso
     projects: { ...scope.repositories.projects, exportStart },
     tasks: { ...scope.repositories.tasks, exportPage },
   };
-  const service = createTasksService({
-    publish: async (committed) => committed.result,
-  });
-  const result = await service.export(scope, {
+  const result = await exportProject(scope, {
     organizationId: scope.organizationId,
     projectEntityId: project.entityId,
     format: "csv",
@@ -279,11 +298,8 @@ test("project export starts and consumes a short page with one database query", 
     ...identity,
     repositories: await createRepositories(db).forSession(identity),
   };
-  const service = createTasksService({
-    publish: async (committed) => committed.result,
-  });
   queries.length = 0;
-  const result = await service.export(scope, {
+  const result = await exportProject(scope, {
     organizationId: f.orgA,
     projectEntityId: project.entityId,
     format: "json",

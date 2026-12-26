@@ -1,6 +1,6 @@
 import { agentLimits } from "@substrate/contracts/agents";
-import { publicFailure } from "@substrate/contracts/result";
 
+import { ServiceError } from "../../shared/service-result";
 import { appFixture, createClientApp } from "../../test-support";
 import { expect, test } from "bun:test";
 
@@ -12,7 +12,7 @@ function appWithCreate() {
   const calls: { organizationId: string; input: unknown }[] = [];
   deps.services.agents.createExternalAgent = async (scope, input) => {
     calls.push({ organizationId: scope.organizationId ?? "", input });
-    return publicFailure("NOT_FOUND", "Not found.");
+    throw new ServiceError("NOT_FOUND", "Not found.");
   };
   const app = createClientApp(deps);
   const create = (body: CreateBody) =>

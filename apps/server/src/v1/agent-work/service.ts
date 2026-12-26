@@ -1,8 +1,8 @@
-import type { respondRequestInput } from "@substrate/contracts/agent-work";
+import type { hostQuotaInput } from "@substrate/contracts/agent-work/control";
+import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { committedMutation, type CommittedPublisher } from "../../shared/committed";
-import type { WorkspaceScope } from "../../shared/scope/types";
-import { serviceResult } from "../../shared/service-result";
+import type { CommittedPublisher } from "../../shared/committed";
+import type { DeviceScope, WorkspaceScope } from "../../shared/scope/types";
 import type { QuotaScope, QuotaStore } from "./quota-store";
 import type { z } from "zod";
 
@@ -13,48 +13,57 @@ export function createAgentWorkService({
   publish: CommittedPublisher;
   quotas: QuotaStore;
 }) {
-  const mutate = committedMutation(publish);
   return {
-    listNeedsYou(this: void, scope: WorkspaceScope) {
-      return serviceResult(() => scope.repositories.agentWork.listNeedsYou());
+    async listStatus(this: void, scope: WorkspaceScope) {
+      const statuses = await scope.repositories.agentWork.listStatus();
+      const eligible: QuotaScope[] = [];
+      for (const { device, harness, userAgentId } of statuses) {
+        if (!device?.online || !harness) continue;
+        eligible.push({
+          userId: scope.userId,
+          organizationId: scope.organizationId,
+          userAgentId,
+          deviceId: device.id,
+          harness,
+        });
+      }
+      const values = await quotas.read(eligible);
+      const byAgent = new Map(eligible.map((status, index) => [status.userAgentId, values[index]]));
+      return statuses.map((status) => ({
+        ...status,
+        quota: byAgent.get(status.userAgentId) ?? null,
+      }));
     },
-    listStatus(this: void, scope: WorkspaceScope) {
-      return serviceResult(async () => {
-        const statuses = await scope.repositories.agentWork.listStatus();
-        const eligible: QuotaScope[] = [];
-        for (const { device, harness, userAgentId } of statuses) {
-          if (!device?.online || !harness) continue;
-          eligible.push({
-            userId: scope.userId,
-            organizationId: scope.organizationId,
-            userAgentId,
-            deviceId: device.id,
-            harness,
-          });
-        }
-        const values = await quotas.read(eligible);
-        const byAgent = new Map(
-          eligible.map((status, index) => [status.userAgentId, values[index]]),
-        );
-        return statuses.map((status) => ({
-          ...status,
-          quota: byAgent.get(status.userAgentId) ?? null,
-        }));
-      });
-    },
-    respondToRequest(
-      this: void,
-      scope: WorkspaceScope,
-      requestId: string,
-      input: z.output<typeof respondRequestInput>,
-    ) {
-      return mutate(() => scope.repositories.agentWork.respondToRequest(requestId, input.response));
-    },
-    approveProposal(this: void, scope: WorkspaceScope, requestId: string) {
-      return mutate(() => scope.repositories.agentWork.approveProposal(requestId));
-    },
-    declineProposal(this: void, scope: WorkspaceScope, requestId: string) {
-      return mutate(() => scope.repositories.agentWork.declineProposal(requestId));
+    async reportQuota(this: void, scope: DeviceScope, input: z.output<typeof hostQuotaInput>) {
+      const { organizationId: _, installationId: __, ...body } = input;
+      const authorized = await scope.device.host.quotaScope(body);
+      const changed = await quotas.report(
+        {
+          userId: scope.userId,
+          organizationId: scope.organizationId,
+          userAgentId: input.userAgentId,
+          deviceId: authorized.deviceId,
+          harness: input.harness,
+        },
+        {
+          connectionId: input.connectionId,
+          snapshot: input.snapshot,
+          receivedAt: input.receivedAt,
+        },
+      );
+      return changed
+        ? publish({
+            result: {},
+            hints: [
+              {
+                audience: realtimeKeys.user(scope.userId),
+                domain: "agent-work",
+                scope: "activity",
+                workOrganizationId: scope.organizationId,
+              },
+            ],
+          })
+        : {};
     },
   };
 }

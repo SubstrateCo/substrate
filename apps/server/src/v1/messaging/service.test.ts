@@ -1,6 +1,7 @@
 import { createCommittedPublisher } from "../../shared/committed";
+import { serviceResult } from "../../shared/service-result";
 import { scopeFixture } from "../../test-support";
-import { createMessagingService } from "./service";
+import { listConversationLinks, sendConversationMessage } from "./service";
 import { expect, test } from "bun:test";
 
 type SourcePage = Awaited<
@@ -35,14 +36,12 @@ function linkSourceScope(bodies: string[]) {
   return scope;
 }
 
-const service = createMessagingService({
-  publish: createCommittedPublisher({
-    publish: async () => {},
-    sharingMail: { trigger: () => {} },
-    push: { trigger: () => {}, queueAgentWork: () => {} },
-    routines: { wake: () => {} },
-    analytics: { track: () => {} },
-  }),
+const publish = createCommittedPublisher({
+  publish: async () => {},
+  sharingMail: { trigger: () => {} },
+  push: { trigger: () => {}, queueAgentWork: () => {} },
+  routines: { wake: () => {} },
+  analytics: { track: () => {} },
 });
 const input = { organizationId: "org", conversationId: crypto.randomUUID() };
 
@@ -60,11 +59,17 @@ test("a staged message cannot be sent as a different account even within the sam
     },
   };
   expect(
-    await service.sendMessage(scope, {
-      ...input,
-      expectedUserId: "previous-account",
-      body: "Private shared content",
-    }),
+    await serviceResult(() =>
+      sendConversationMessage(
+        scope,
+        {
+          ...input,
+          expectedUserId: "previous-account",
+          body: "Private shared content",
+        },
+        publish,
+      ),
+    ),
   ).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
   expect(writes).toBe(0);
 });
@@ -74,7 +79,7 @@ test("shared links offer no next page when only messages without links are older
     "https://github.com/acme/app/issues/1",
     ...Array.from({ length: 60 }, (_, index) => `No link ${index}`),
   ]);
-  const result = await service.listLinks(scope, input);
+  const result = await serviceResult(() => listConversationLinks(scope, input));
   expect(result).toMatchObject({
     success: true,
     data: { items: [{ messageId: "message-0" }], nextCursor: null },
@@ -90,7 +95,9 @@ test("shared links page through every link message exactly once", async () => {
   const seen: string[] = [];
   let beforeMessageId: string | undefined;
   for (let page = 0; page < 3; page++) {
-    const result = await service.listLinks(scope, { ...input, beforeMessageId });
+    const result = await serviceResult(() =>
+      listConversationLinks(scope, { ...input, beforeMessageId }),
+    );
     if (!result.success) throw new Error(result.error.message);
     seen.push(...result.data.items.map((item) => item.messageId));
     beforeMessageId = result.data.nextCursor ?? undefined;
@@ -138,7 +145,11 @@ test.each(["missing", "failed"] as const)(
         },
       },
     };
-    expect(await service.sendMessage(scope, { ...input, body: sent.body })).toEqual({
+    expect(
+      await serviceResult(() =>
+        sendConversationMessage(scope, { ...input, body: sent.body }, publish),
+      ),
+    ).toEqual({
       success: true,
       data: sent,
     });

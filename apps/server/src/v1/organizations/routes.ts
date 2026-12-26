@@ -3,50 +3,52 @@ import { invitationParams } from "@substrate/contracts/organizations/input";
 import { manageResource } from "@substrate/contracts/organizations/resources";
 import { workspaceInput } from "@substrate/contracts/workspace";
 
+import type { Endpoints } from "../../shared/endpoint";
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
-import type { SettingsScope } from "../../shared/scope/types";
 import type { OrganizationService } from "./service";
 import { Hono } from "hono";
 
-export function createOrganizationRoutes(service: OrganizationService, scopes: Scopes) {
-  const settings = new Hono<ScopeEnv<SettingsScope>>().get(
-    "/settings-access",
-    scopes.settings(),
-    async (c) => respond(c, await service.settingsAccess(c.var.scope)),
-  );
-  const workspace = new Hono<ScopeEnv>()
-    .get("/feature-flags", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
+export function createOrganizationRoutes(service: OrganizationService, ep: Endpoints) {
+  return new Hono()
+    .get("/settings-access", ep.scopes.settings(), async (c) =>
+      respond(c, await service.settingsAccess(c.var.scope)),
+    )
+    .get("/feature-flags", v("query", workspaceInput), ep.scopes.workspace("query"), async (c) =>
       respond(c, await service.featureFlags(c.var.scope)),
     )
-    .get("/resources", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
-      respond(c, await service.resources(c.var.scope)),
+    .get(
+      "/resources",
+      ...ep.workspace("query", workspaceInput, (s) => s.repositories.resources.list()),
     )
-    .post("/resources", v("json", manageResource), scopes.workspace("json"), async (c) =>
-      respond(c, await service.manageResource(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/resources",
+      ...ep.workspaceWrite("json", manageResource, (s, input) =>
+        s.repositories.resources.manage(input),
+      ),
     )
-    .get("/apps", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
-      respond(c, await service.apps(c.var.scope)),
+    .get(
+      "/apps",
+      ...ep.workspace("query", workspaceInput, (s) => s.repositories.organizations.apps()),
     )
-    .get("/host/apps", v("query", workspaceInput), scopes.member("query"), async (c) =>
-      respond(c, await service.apps(c.var.scope)),
+    .get(
+      "/host/apps",
+      ...ep.member("query", workspaceInput, (s) => s.repositories.organizations.apps()),
     )
-    .patch("/apps", v("json", updateApps), scopes.workspace("json"), async (c) =>
-      respond(c, await service.updateApps(c.var.scope, c.req.valid("json").enabledApps)),
+    .patch(
+      "/apps",
+      ...ep.workspaceWrite("json", updateApps, (s, input) =>
+        s.repositories.organizations.updateApps(input.enabledApps),
+      ),
     )
-    .get("/current", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
-      respond(c, await service.current(c.var.scope)),
-    )
-    .get("/people", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
-      respond(c, await service.people(c.var.scope)),
+    .get("/current", ...ep.workspace("query", workspaceInput, service.current))
+    .get(
+      "/people",
+      ...ep.workspace("query", workspaceInput, (s) => s.repositories.organizations.people()),
     )
     .get(
       "/invitations/:invitationId/link",
-      v("param", invitationParams),
-      v("query", workspaceInput),
-      scopes.workspace("query"),
-      async (c) =>
-        respond(c, await service.invitationLink(c.var.scope, c.req.valid("param").invitationId)),
+      ...ep.workspaceParam(invitationParams, "query", workspaceInput, (s, { invitationId }) =>
+        service.invitationLink(s, invitationId),
+      ),
     );
-  return new Hono().route("/", settings).route("/", workspace);
 }

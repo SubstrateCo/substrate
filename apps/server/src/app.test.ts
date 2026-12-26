@@ -1,6 +1,6 @@
 import { success } from "@substrate/contracts/result";
 
-import { appFixture, createClientApp } from "./test-support";
+import { appFixture, createClientApp, createTestScopes, scopeFixture } from "./test-support";
 import { describe, expect, test } from "bun:test";
 
 const createApp = () => createClientApp(appFixture());
@@ -143,9 +143,20 @@ describe.each(["/api/v1"])("%s product API", (prefix) => {
 
   test("large results are compressed for clients that accept it, and small ones are sent as they are", async () => {
     const dependencies = appFixture();
+    const scope = scopeFixture();
     const person = { userId: "user", name: "A member", email: "member@example.com", image: null };
     let people = Array.from({ length: 100 }, () => person);
-    dependencies.services.organizations.people = async () => success(people);
+    dependencies.scopes = createTestScopes({
+      repositories: {
+        forSession: async () => ({
+          ...scope.repositories,
+          organizations: {
+            ...scope.repositories.organizations,
+            people: async () => people,
+          },
+        }),
+      },
+    });
     const read = () =>
       createClientApp(dependencies).request(`${prefix}/organizations/people?organizationId=org`, {
         headers: { "Accept-Encoding": "gzip" },

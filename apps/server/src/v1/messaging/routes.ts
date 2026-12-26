@@ -1,180 +1,237 @@
 import {
-  conversationListInput,
+  addAgentInput,
+  addDiscussionAgentInput,
   archiveChannelInput,
   conversationInput,
-  messageListInput,
-  threadPreviewInput,
+  conversationListInput,
+  conversationTargetInput,
+  discussionAgentsInput,
+  editMessageInput,
+  leaveInput,
+  membersInput,
   messageInput,
+  messageListInput,
+  messageSummaryInput,
+  messageTargetInput,
+  moveThreadInput,
+  ownerInput,
+  profileInput,
   reactionInput,
   reactionListInput,
-  membersInput,
-  profileInput,
-  conversationTargetInput,
-  leaveInput,
-  ownerInput,
-  addAgentInput,
   removeAgentInput,
-  removeMemberInput,
-  discussionAgentsInput,
-  addDiscussionAgentInput,
   removeDiscussionAgentInput,
-  messageTargetInput,
-  messageSummaryInput,
-  editMessageInput,
+  removeMemberInput,
   settleMessageInput,
-  moveThreadInput,
+  threadPreviewInput,
 } from "@substrate/contracts/messaging/input";
 import { conversationLinksInput } from "@substrate/contracts/urls/input";
 import { workspaceInput } from "@substrate/contracts/workspace";
 
-import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
-import type { MessagingService } from "./service";
+import type { Endpoints } from "../../shared/endpoint";
+import { listConversationLinks, sendConversationMessage } from "./service";
 import { Hono } from "hono";
 
-export function createMessagingRoutes(services: MessagingService, scopes: Scopes) {
-  return new Hono<ScopeEnv>()
-    .get("/recent-channels", scopes.user(), async (c) =>
-      respond(c, await services.recentShareChannels(c.var.scope)),
-    )
-    .get(
-      "/conversations",
-      v("query", conversationListInput),
-      scopes.workspace("query"),
-      async (c) => respond(c, await services.listConversations(c.var.scope, c.req.valid("query"))),
-    )
-    .post("/conversations", v("json", conversationInput), scopes.workspace("json"), async (c) =>
-      respond(c, await services.createConversation(c.var.scope, c.req.valid("json"))),
-    )
-    .post(
-      "/conversations/archive",
-      v("json", archiveChannelInput),
-      scopes.workspace("json"),
-      async (c) => respond(c, await services.setChannelArchived(c.var.scope, c.req.valid("json"))),
-    )
-    .get("/profiles", v("query", profileInput), scopes.workspace("query"), async (c) =>
-      respond(c, await services.getProfile(c.var.scope, c.req.valid("query"))),
-    )
-    .get("/messages", v("query", messageListInput), scopes.workspace("query"), async (c) =>
-      respond(c, await services.listMessages(c.var.scope, c.req.valid("query"))),
-    )
-    .get(
-      "/messages/preview",
-      v("query", conversationTargetInput),
-      scopes.workspace("query"),
-      async (c) => respond(c, await services.listMessagePreview(c.var.scope, c.req.valid("query"))),
-    )
-    .get(
-      "/messages/thread-preview",
-      v("query", threadPreviewInput),
-      scopes.workspace("query"),
-      async (c) => respond(c, await services.listThreadPreview(c.var.scope, c.req.valid("query"))),
-    )
-    .get("/host/messages", v("query", messageListInput), scopes.member("query"), async (c) =>
-      respond(c, await services.listMessageTimes(c.var.scope, c.req.valid("query"))),
-    )
-    .get(
-      "/messages/summary",
-      v("query", messageSummaryInput),
-      scopes.workspace("query"),
-      async (c) => respond(c, await services.messageSummary(c.var.scope, c.req.valid("query"))),
-    )
-    .get("/links", v("query", conversationLinksInput), scopes.workspace("query"), async (c) =>
-      respond(c, await services.listLinks(c.var.scope, c.req.valid("query"))),
-    )
-    .post("/messages", v("json", messageInput), scopes.workspace("json"), async (c) =>
-      respond(c, await services.sendMessage(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/messages/edit", v("json", editMessageInput), scopes.workspace("json"), async (c) =>
-      respond(c, await services.editMessage(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/messages/delete", v("json", messageTargetInput), scopes.workspace("json"), async (c) =>
-      respond(c, await services.deleteMessage(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/messages/settle", v("json", settleMessageInput), scopes.workspace("json"), async (c) =>
-      respond(c, await services.settleMessage(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/messages/move", v("json", moveThreadInput), scopes.workspace("json"), async (c) =>
-      respond(c, await services.moveThread(c.var.scope, c.req.valid("json"))),
-    )
-    .get("/reactions", v("query", reactionListInput), scopes.workspace("query"), async (c) =>
-      respond(c, await services.listReactions(c.var.scope, c.req.valid("query"))),
-    )
-    .post("/reactions", v("json", reactionInput), scopes.workspace("json"), async (c) =>
-      respond(c, await services.toggleReaction(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/members", v("json", membersInput), scopes.workspace("json"), async (c) =>
-      respond(c, await services.addMembers(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/members/remove", v("json", removeMemberInput), scopes.workspace("json"), async (c) =>
-      respond(c, await services.removeMember(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/agents/add", v("json", addAgentInput), scopes.workspace("json"), async (c) =>
-      respond(c, await services.addAgent(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/agents/remove", v("json", removeAgentInput), scopes.workspace("json"), async (c) =>
-      respond(c, await services.removeAgent(c.var.scope, c.req.valid("json"))),
-    )
-    .get(
-      "/conversations/members",
-      v("query", conversationTargetInput),
-      scopes.workspace("query"),
-      async (c) => respond(c, await services.listMembers(c.var.scope, c.req.valid("query"))),
-    )
-    .get(
-      "/discussion-agents",
-      v("query", discussionAgentsInput),
-      scopes.workspace("query"),
-      async (c) =>
-        respond(c, await services.listDiscussionAgents(c.var.scope, c.req.valid("query"))),
-    )
-    .post(
-      "/discussion-agents/add",
-      v("json", addDiscussionAgentInput),
-      scopes.workspace("json"),
-      async (c) => respond(c, await services.addDiscussionAgent(c.var.scope, c.req.valid("json"))),
-    )
-    .post(
-      "/discussion-agents/remove",
-      v("json", removeDiscussionAgentInput),
-      scopes.workspace("json"),
-      async (c) =>
-        respond(c, await services.removeDiscussionAgent(c.var.scope, c.req.valid("json"))),
-    )
-    .get(
-      "/conversations/managed",
-      v("query", workspaceInput),
-      scopes.workspace("query"),
-      async (c) => respond(c, await services.listManagedConversations(c.var.scope)),
-    )
-    .get(
-      "/conversations/managed/members",
-      v("query", conversationTargetInput),
-      scopes.workspace("query"),
-      async (c) => respond(c, await services.listManagedMembers(c.var.scope, c.req.valid("query"))),
-    )
-    .get(
-      "/conversations/delete-impact",
-      v("query", conversationTargetInput),
-      scopes.workspace("query"),
-      async (c) => respond(c, await services.deleteImpact(c.var.scope, c.req.valid("query"))),
-    )
-    .post(
-      "/conversations/join",
-      v("json", conversationTargetInput),
-      scopes.workspace("json"),
-      async (c) => respond(c, await services.joinConversation(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/conversations/leave", v("json", leaveInput), scopes.workspace("json"), async (c) =>
-      respond(c, await services.leaveConversation(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/conversations/owner", v("json", ownerInput), scopes.workspace("json"), async (c) =>
-      respond(c, await services.transferOwnership(c.var.scope, c.req.valid("json"))),
-    )
-    .post(
-      "/conversations/delete",
-      v("json", conversationTargetInput),
-      scopes.workspace("json"),
-      async (c) => respond(c, await services.deleteConversation(c.var.scope, c.req.valid("json"))),
-    );
+export function createMessagingRoutes(ep: Endpoints) {
+  return (
+    new Hono()
+      .get("/recent-channels", ...ep.user((s) => s.owner.recentShareChannels()))
+      .get(
+        "/conversations",
+        ...ep.workspace("query", conversationListInput, (s, input) =>
+          s.repositories.messaging.listConversations(input.conversationId, input.state),
+        ),
+      )
+      .post(
+        "/conversations",
+        ...ep.workspaceWrite("json", conversationInput, (s, input) =>
+          s.repositories.messaging.createConversation(input),
+        ),
+      )
+      .post(
+        "/conversations/archive",
+        ...ep.workspaceWrite("json", archiveChannelInput, (s, input) =>
+          s.repositories.messaging.setChannelArchived(input.conversationId, input.archived),
+        ),
+      )
+      .get(
+        "/profiles",
+        ...ep.workspace("query", profileInput, (s, input) =>
+          s.repositories.messaging.getProfile(input.conversationId, input.actorId),
+        ),
+      )
+      .get(
+        "/messages",
+        ...ep.workspace("query", messageListInput, (s, input) =>
+          s.repositories.messaging.listMessages(input.conversationId, input.threadId, input),
+        ),
+      )
+      .get(
+        "/messages/preview",
+        ...ep.workspace("query", conversationTargetInput, (s, input) =>
+          s.repositories.messaging.listMessagePreview(input.conversationId),
+        ),
+      )
+      .get(
+        "/messages/thread-preview",
+        ...ep.workspace("query", threadPreviewInput, (s, input) =>
+          s.repositories.messaging.listThreadPreview(input.conversationId, input.threadId),
+        ),
+      )
+      // The host compares only IDs and times with its session's cursor; it reads bodies as sources.
+      .get(
+        "/host/messages",
+        ...ep.member("query", messageListInput, (s, input) =>
+          s.repositories.messaging.listMessageTimes(input.conversationId, input.threadId, input),
+        ),
+      )
+      .get(
+        "/messages/summary",
+        ...ep.workspace("query", messageSummaryInput, (s, input) =>
+          s.repositories.messaging.messageSummary(input.conversationId, input.messageId),
+        ),
+      )
+      .get("/links", ...ep.workspace("query", conversationLinksInput, listConversationLinks))
+      .post(
+        "/messages",
+        ...ep.workspace("json", messageInput, (s, input) =>
+          sendConversationMessage(s, input, ep.publish),
+        ),
+      )
+      .post(
+        "/messages/edit",
+        ...ep.workspaceWrite("json", editMessageInput, (s, input) =>
+          s.repositories.messaging.editMessage(input.messageId, input.body),
+        ),
+      )
+      .post(
+        "/messages/delete",
+        ...ep.workspaceWrite("json", messageTargetInput, (s, input) =>
+          s.repositories.messaging.deleteMessage(input.messageId),
+        ),
+      )
+      .post(
+        "/messages/settle",
+        ...ep.workspaceWrite("json", settleMessageInput, (s, input) =>
+          input.settled
+            ? s.repositories.messaging.settleMessage(input.messageId)
+            : s.repositories.messaging.reopenMessage(input.messageId),
+        ),
+      )
+      .post(
+        "/messages/move",
+        ...ep.workspaceWrite("json", moveThreadInput, (s, input) =>
+          s.repositories.messaging.moveThread(
+            input.messageId,
+            input.conversationId,
+            input.threadId,
+          ),
+        ),
+      )
+      .get(
+        "/reactions",
+        ...ep.workspace("query", reactionListInput, (s, input) =>
+          s.repositories.messaging.listReactions(input.messageId, input),
+        ),
+      )
+      .post(
+        "/reactions",
+        ...ep.workspaceWrite("json", reactionInput, (s, input) =>
+          s.repositories.messaging.toggleReaction(input.messageId, input.emoji),
+        ),
+      )
+      .post(
+        "/members",
+        ...ep.workspaceWrite("json", membersInput, (s, input) =>
+          s.repositories.messaging.addMembers(input.conversationId, input.emails),
+        ),
+      )
+      .post(
+        "/members/remove",
+        ...ep.workspaceWrite("json", removeMemberInput, (s, input) =>
+          s.repositories.messaging.removeMember(input.conversationId, input.actorId),
+        ),
+      )
+      .post(
+        "/agents/add",
+        ...ep.workspaceWrite("json", addAgentInput, (s, input) =>
+          s.repositories.messaging.addAgent(input.conversationId, input.agentId),
+        ),
+      )
+      .post(
+        "/agents/remove",
+        ...ep.workspaceWrite("json", removeAgentInput, (s, input) =>
+          s.repositories.messaging.removeAgent(input.conversationId, input.actorId),
+        ),
+      )
+      .get(
+        "/conversations/members",
+        ...ep.workspace("query", conversationTargetInput, (s, input) =>
+          s.repositories.messaging.listMembers(input.conversationId),
+        ),
+      )
+      .get(
+        "/discussion-agents",
+        ...ep.workspace("query", discussionAgentsInput, (s, input) =>
+          s.repositories.messaging.listDiscussionAgents(input.containerEntityId),
+        ),
+      )
+      .post(
+        "/discussion-agents/add",
+        ...ep.workspaceWrite("json", addDiscussionAgentInput, (s, input) =>
+          s.repositories.messaging.addDiscussionAgent(input.containerEntityId, input.agentId),
+        ),
+      )
+      .post(
+        "/discussion-agents/remove",
+        ...ep.workspaceWrite("json", removeDiscussionAgentInput, (s, input) =>
+          s.repositories.messaging.removeDiscussionAgent(input.containerEntityId, input.actorId),
+        ),
+      )
+      .get(
+        "/conversations/managed",
+        ...ep.workspace("query", workspaceInput, (s) =>
+          s.repositories.messaging.listManagedConversations(),
+        ),
+      )
+      .get(
+        "/conversations/managed/members",
+        ...ep.workspace("query", conversationTargetInput, (s, input) =>
+          s.repositories.messaging.listManagedMembers(input.conversationId),
+        ),
+      )
+      .get(
+        "/conversations/delete-impact",
+        ...ep.workspace("query", conversationTargetInput, (s, input) =>
+          s.repositories.messaging.deleteImpact(input.conversationId),
+        ),
+      )
+      .post(
+        "/conversations/join",
+        ...ep.workspace("json", conversationTargetInput, async (s, input) => {
+          const { changed: _, ...result } = await ep.publish(
+            await s.repositories.messaging.joinConversation(input.conversationId),
+          );
+          return result;
+        }),
+      )
+      .post(
+        "/conversations/leave",
+        ...ep.workspaceWrite("json", leaveInput, (s, input) =>
+          s.repositories.messaging.leaveConversation(input.conversationId, input.newOwnerUserId),
+        ),
+      )
+      .post(
+        "/conversations/owner",
+        ...ep.workspaceWrite("json", ownerInput, (s, input) =>
+          s.repositories.messaging.transferOwnership(input.conversationId, input.userId),
+        ),
+      )
+      .post(
+        "/conversations/delete",
+        ...ep.workspace("json", conversationTargetInput, async (s, input) => {
+          await ep.publish(await s.repositories.messaging.deleteConversation(input.conversationId));
+          return { deleted: true };
+        }),
+      )
+  );
 }

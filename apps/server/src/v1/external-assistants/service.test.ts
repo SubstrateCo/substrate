@@ -10,6 +10,8 @@ import { apikey, session } from "@substrate/database/schema";
 
 import { createRepositories } from "../../../../../packages/database/src/repositories";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
+import { committedMutation } from "../../shared/committed";
+import { serviceResult } from "../../shared/service-result";
 import { scopeFixture } from "../../test-support";
 import { createAgentService } from "../agents/service";
 import { createExternalAssistantService } from "./service";
@@ -27,6 +29,7 @@ function serviceFixture() {
     published.push(...committed.hints.map((hint) => hint.domain));
     return committed.result;
   };
+  const mutate = committedMutation(publish);
   const agents = createAgentService({ publish, apiURL: serverUrl });
   const keys = createExternalAssistantService({
     publish,
@@ -36,14 +39,20 @@ function serviceFixture() {
   const external = (catalog: AgentCatalog) =>
     catalog.agents.flatMap((agent) => (agent.kind === "external" ? [agent] : []));
   const service = {
-    create: agents.createExternalAgent,
+    create: (
+      scope: Parameters<typeof agents.createExternalAgent>[0],
+      input: Parameters<typeof agents.createExternalAgent>[1],
+    ) => serviceResult(() => agents.createExternalAgent(scope, input)),
     list: async (scope: Parameters<typeof agents.listAgents>[0]) => {
-      const catalog = data(await agents.listAgents(scope));
+      const catalog = await agents.listAgents(scope);
       return { assistants: external(catalog), serverUrl: catalog.serverUrl };
     },
-    update: agents.updateAgent,
-    remove: (scope: Parameters<typeof agents.deleteAgent>[0], id: string) =>
-      agents.deleteAgent(scope, { id }),
+    update: (
+      scope: Parameters<typeof agents.listAgents>[0],
+      input: Parameters<typeof scope.owner.agents.updateAgent>[0],
+    ) => mutate(() => scope.owner.agents.updateAgent(input)),
+    remove: (scope: Parameters<typeof agents.listAgents>[0], id: string) =>
+      mutate(() => scope.owner.agents.deleteAgent(id)),
     issueKey: keys.issueKey,
   };
   return { service, published };

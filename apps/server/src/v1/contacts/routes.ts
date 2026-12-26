@@ -7,38 +7,54 @@ import {
 } from "@substrate/contracts/contacts/input";
 import { contactRecordWrite } from "@substrate/contracts/contacts/records";
 
-import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
-import type { ContactsService } from "./service";
+import type { Endpoints } from "../../shared/endpoint";
+import { mutateCompany, mutateContact } from "./service";
 import { Hono } from "hono";
 
-export function createContactsRoutes(service: ContactsService, scopes: Scopes) {
-  return new Hono<ScopeEnv>()
-    .get("/", v("query", contactsList), scopes.workspace("query"), async (c) =>
-      respond(c, await service.list(c.var.scope, c.req.valid("query"))),
+export function createContactsRoutes(ep: Endpoints) {
+  return new Hono()
+    .get(
+      "/",
+      ...ep.workspace("query", contactsList, (s, input) =>
+        s.repositories.contacts.contactListPage(input),
+      ),
     )
-    .get("/record", v("query", contactsRecord), scopes.workspace("query"), async (c) =>
-      respond(c, await service.get(c.var.scope, c.req.valid("query").entityId)),
+    .get(
+      "/record",
+      ...ep.workspace("query", contactsRecord, (s, input) =>
+        s.repositories.contacts.getContact(input.entityId),
+      ),
     )
-    .get("/follow-ups", v("query", contactsRecord), scopes.workspace("query"), async (c) =>
-      respond(c, await service.followUps(c.var.scope, c.req.valid("query").entityId)),
+    .get(
+      "/follow-ups",
+      ...ep.workspace("query", contactsRecord, (s, input) =>
+        s.repositories.contactRecords.followUps(input.entityId),
+      ),
     )
-    .post("/follow-ups", v("json", contactRecordWrite), scopes.workspace("json"), async (c) =>
-      respond(c, await service.createFollowUp(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/follow-ups",
+      ...ep.workspaceWrite("json", contactRecordWrite, (s, input) =>
+        s.repositories.contactRecords.createFollowUp(input),
+      ),
     )
-    .post("/from-message", v("json", contactFromMessage), scopes.workspace("json"), async (c) =>
-      respond(c, await service.fromMessage(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/from-message",
+      ...ep.workspaceWrite("json", contactFromMessage, (s, input) =>
+        s.repositories.transaction((repos) => repos.contactFromMessage.create(input)),
+      ),
     )
-    .post("/mutations", v("json", contactWrite), scopes.workspace("json"), async (c) =>
-      respond(c, await service.mutate(c.var.scope, c.req.valid("json"))),
+    .post("/mutations", ...ep.workspaceWrite("json", contactWrite, mutateContact))
+    .get(
+      "/companies",
+      ...ep.workspace("query", contactsList, (s, input) =>
+        s.repositories.companies.companyListPage(input),
+      ),
     )
-    .get("/companies", v("query", contactsList), scopes.workspace("query"), async (c) =>
-      respond(c, await service.listCompanies(c.var.scope, c.req.valid("query"))),
+    .get(
+      "/company",
+      ...ep.workspace("query", contactsRecord, (s, input) =>
+        s.repositories.companies.getCompany(input.entityId),
+      ),
     )
-    .get("/company", v("query", contactsRecord), scopes.workspace("query"), async (c) =>
-      respond(c, await service.getCompany(c.var.scope, c.req.valid("query").entityId)),
-    )
-    .post("/companies/mutations", v("json", companyWrite), scopes.workspace("json"), async (c) =>
-      respond(c, await service.mutateCompany(c.var.scope, c.req.valid("json"))),
-    );
+    .post("/companies/mutations", ...ep.workspaceWrite("json", companyWrite, mutateCompany));
 }

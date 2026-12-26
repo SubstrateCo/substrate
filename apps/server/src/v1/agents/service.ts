@@ -1,19 +1,9 @@
-import type {
-  saveAgentTriggersInput,
-  saveAgentInput,
-  setAgentHomeInput,
-  deleteAgentInput,
-  AgentCatalog,
-  ListAgentsInput,
-  UpdateAgentValues,
-} from "@substrate/contracts/agents";
+import type { AgentCatalog, ListAgentsInput } from "@substrate/contracts/agents";
 import type { CreateExternalAssistantValues } from "@substrate/contracts/external-assistants";
 
-import { committedMutation, type CommittedPublisher } from "../../shared/committed";
+import type { CommittedPublisher } from "../../shared/committed";
 import type { UserScope } from "../../shared/scope/types";
-import { serviceResult } from "../../shared/service-result";
 import type { ExternalAssistantOAuthService } from "../external-assistants/oauth-service";
-import type { z } from "zod";
 
 /**
  * The owner's agents of both kinds. `apiURL` is the server's public base URL, where each external
@@ -29,43 +19,22 @@ export function createAgentService({
   apiURL: string;
   oauthResources?: Pick<ExternalAssistantOAuthService, "registerResource">;
 }) {
-  const mutate = committedMutation(publish);
   return {
-    listDevices(this: void, scope: UserScope) {
-      return serviceResult(() => scope.owner.agents.listDevices());
-    },
-    listAgents(this: void, scope: UserScope, input: ListAgentsInput = {}) {
-      return serviceResult(async (): Promise<AgentCatalog> => ({
-        ...(await scope.owner.agents.list(input)),
-        serverUrl: apiURL,
-      }));
-    },
-    updateAgent(this: void, scope: UserScope, input: UpdateAgentValues) {
-      return mutate(() => scope.owner.agents.updateAgent(input));
-    },
-    createExternalAgent(this: void, scope: UserScope, input: CreateExternalAssistantValues) {
-      return serviceResult(async () => {
-        const created = await publish(await scope.owner.agents.createExternal(input));
-        // Idempotent: an authorization request for the assistant registers it again if needed.
-        if (created.kind === "external") await oauthResources?.registerResource(created);
-        return created;
-      });
-    },
-    saveAgent(this: void, scope: UserScope, input: z.output<typeof saveAgentInput>) {
-      return mutate(() => scope.owner.agents.saveAgent(input));
-    },
-    deleteAgent(this: void, scope: UserScope, input: z.output<typeof deleteAgentInput>) {
-      return mutate(() => scope.owner.agents.deleteAgent(input.id));
-    },
-    saveAgentTriggers(
+    async listAgents(
       this: void,
       scope: UserScope,
-      input: z.output<typeof saveAgentTriggersInput>,
-    ) {
-      return mutate(() => scope.owner.agents.saveTriggers(input));
+      input: ListAgentsInput = {},
+    ): Promise<AgentCatalog> {
+      return {
+        ...(await scope.owner.agents.list(input)),
+        serverUrl: apiURL,
+      };
     },
-    setAgentHomeDevice(this: void, scope: UserScope, input: z.output<typeof setAgentHomeInput>) {
-      return mutate(() => scope.owner.agents.setHomeDevice(input.id, input.deviceId));
+    async createExternalAgent(this: void, scope: UserScope, input: CreateExternalAssistantValues) {
+      const created = await publish(await scope.owner.agents.createExternal(input));
+      // Idempotent: an authorization request for the assistant registers it again if needed.
+      if (created.kind === "external") await oauthResources?.registerResource(created);
+      return created;
     },
   };
 }

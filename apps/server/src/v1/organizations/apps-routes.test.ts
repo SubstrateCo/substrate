@@ -1,20 +1,29 @@
-import { publicFailure, success } from "@substrate/contracts/result";
+import { AppDisabledError } from "@substrate/database";
 
-import { appFixture, createClientApp, createTestScopes } from "../../test-support";
+import { appFixture, createClientApp, createTestScopes, scopeFixture } from "../../test-support";
 import { describe, expect, test } from "bun:test";
 
 describe.each(["/api/v1"])("%s app settings", (prefix) => {
   test("anonymous app reads stop before the service", async () => {
     const deps = appFixture();
+    const scope = scopeFixture();
     deps.scopes = createTestScopes({
       api: {
         getSession: async () => null,
         getActiveMemberRole: async () => ({ role: "owner" }),
       },
+      repositories: {
+        forSession: async () => ({
+          ...scope.repositories,
+          organizations: {
+            ...scope.repositories.organizations,
+            apps: async () => {
+              throw new Error("must not reach service");
+            },
+          },
+        }),
+      },
     });
-    deps.services.organizations.apps = async () => {
-      throw new Error("must not reach service");
-    };
     const response = await createClientApp(deps).request(
       `${prefix}/organizations/apps?organizationId=org`,
     );
@@ -27,9 +36,20 @@ describe.each(["/api/v1"])("%s app settings", (prefix) => {
 
   test("app updates reject missing core apps before calling the service", async () => {
     const deps = appFixture();
-    deps.services.organizations.updateApps = async () => {
-      throw new Error("must not reach service");
-    };
+    const scope = scopeFixture();
+    deps.scopes = createTestScopes({
+      repositories: {
+        forSession: async () => ({
+          ...scope.repositories,
+          organizations: {
+            ...scope.repositories.organizations,
+            updateApps: async () => {
+              throw new Error("must not reach service");
+            },
+          },
+        }),
+      },
+    });
     const response = await createClientApp(deps).request(`${prefix}/organizations/apps`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" },
@@ -44,8 +64,20 @@ describe.each(["/api/v1"])("%s app settings", (prefix) => {
 
   test("disabled apps map to HTTP 403 without record metadata", async () => {
     const deps = appFixture();
-    deps.services.organizations.apps = async () =>
-      publicFailure("APP_DISABLED", "This app is disabled for this organization.");
+    const scope = scopeFixture();
+    deps.scopes = createTestScopes({
+      repositories: {
+        forSession: async () => ({
+          ...scope.repositories,
+          organizations: {
+            ...scope.repositories.organizations,
+            apps: async () => {
+              throw new AppDisabledError();
+            },
+          },
+        }),
+      },
+    });
     const response = await createClientApp(deps).request(
       `${prefix}/organizations/apps?organizationId=org`,
     );
@@ -63,11 +95,22 @@ describe.each(["/api/v1"])("%s app settings", (prefix) => {
 
 test("host app settings can read a member workspace other than the active workspace", async () => {
   const deps = appFixture();
+  const scope = scopeFixture();
   const reads: string[] = [];
-  deps.services.organizations.apps = async (scope) => {
-    reads.push(scope.organizationId);
-    return success({ organizationId: scope.organizationId, enabledApps: ["messages", "agents"] });
-  };
+  deps.scopes = createTestScopes({
+    repositories: {
+      forSession: async ({ organizationId }) => ({
+        ...scope.repositories,
+        organizations: {
+          ...scope.repositories.organizations,
+          apps: async () => {
+            reads.push(organizationId);
+            return { organizationId, enabledApps: ["messages", "agents"] };
+          },
+        },
+      }),
+    },
+  });
   const app = createClientApp(deps);
   expect((await app.request("/api/v1/organizations/apps?organizationId=other")).status).toBe(403);
   expect(reads).toEqual([]);
