@@ -3,10 +3,9 @@ import type { PresenceState } from "@substrate/contracts/presence";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { ButtonContent } from "@/components/feedback/actions/button-content";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import {
@@ -71,6 +70,22 @@ export function UserMenu({
   presence?: PresenceState | "unknown";
 }) {
   const [open, setOpen] = useState(false);
+  const openedOnHover = useRef(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelClose = () => {
+    clearTimeout(closeTimer.current);
+    closeTimer.current = undefined;
+  };
+  const openOnHover = () => {
+    cancelClose();
+    openedOnHover.current = true;
+    setOpen(true);
+  };
+  const closeAfterHover = () => {
+    cancelClose();
+    closeTimer.current = setTimeout(() => setOpen(false), 200);
+  };
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
   const desktop = useMinWidth("md");
   const installOffer = useInstallOffer();
   const avatar = (
@@ -82,24 +97,34 @@ export function UserMenu({
       {presence && <PresenceIndicator state={presence} />}
     </span>
   );
-  const close = () => setOpen(false);
+  const close = () => {
+    cancelClose();
+    setOpen(false);
+  };
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <ActionTooltip
-        label={
-          <>
-            Signed in as {name}
-            <span className="block">Your account &amp; settings</span>
-          </>
-        }
-        side={desktop ? "right" : "top"}
-      >
-        <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon-touch" aria-label={`Signed in as ${name}`}>
-            <span className="size-7">{avatar}</span>
-          </Button>
-        </PopoverTrigger>
-      </ActionTooltip>
+    <Popover
+      open={open}
+      onOpenChange={(value) => {
+        cancelClose();
+        openedOnHover.current = false;
+        setOpen(value);
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-touch"
+          aria-label={`Signed in as ${name}`}
+          onPointerEnter={(event) => {
+            if (desktop && event.pointerType === "mouse") openOnHover();
+          }}
+          onPointerLeave={(event) => {
+            if (desktop && event.pointerType === "mouse") closeAfterHover();
+          }}
+        >
+          <span className="size-7">{avatar}</span>
+        </Button>
+      </PopoverTrigger>
       <PopoverContent
         aria-label="User actions"
         side={desktop ? "right" : "top"}
@@ -107,6 +132,18 @@ export function UserMenu({
         sideOffset={12}
         variant="menu"
         onKeyDown={moveFocusWithArrows}
+        onPointerEnter={cancelClose}
+        onPointerLeave={(event) => {
+          const interacting =
+            event.currentTarget.contains(document.activeElement) ||
+            event.currentTarget.querySelector('[aria-expanded="true"]');
+          if (desktop && event.pointerType === "mouse" && !interacting) {
+            closeAfterHover();
+          }
+        }}
+        onOpenAutoFocus={(event) => {
+          if (openedOnHover.current) event.preventDefault();
+        }}
       >
         <div className="flex min-w-0 items-center gap-2.5 p-2">
           <div className="size-8 shrink-0">{avatar}</div>
