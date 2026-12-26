@@ -268,7 +268,7 @@ test("an agent can apply an owner's requested standing-watch changes", async () 
   const created = await x.subscribe({ scope: "record", recordId: x.task.entityId });
   await f.db
     .update(agentSubscriptions)
-    .set({ standing: true })
+    .set({ mode: "standing" })
     .where(eq(agentSubscriptions.id, created.subscriptionId));
   const update = (changes: WorkspaceApiRequest["input"]) =>
     x.call(
@@ -332,7 +332,7 @@ test("an agent manages only its own subscriptions, and unsubscribing deletes one
       ownerUserId: "alice",
       scope: "type",
       entityTypes: ["task"],
-      groups: ["content"],
+      filter: { groups: ["content"], changedFields: [], taskStatus: null, rootMessagesOnly: false },
       status: "active",
       createdBy: "agent",
       instructions: "Theirs.",
@@ -400,7 +400,7 @@ test("a subscription created from a DM replies in its explicit destination threa
   expect(created).toMatchObject({ destination });
   await f.db
     .update(agentSubscriptions)
-    .set({ standing: true })
+    .set({ mode: "standing" })
     .where(eq(agentSubscriptions.id, created.subscriptionId));
   await x.host.finish(x.main.turnId, {
     attempt: 1,

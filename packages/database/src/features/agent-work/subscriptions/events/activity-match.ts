@@ -150,13 +150,13 @@ const matchWrittenActivities = Effect.fn("matchWrittenActivities")(function* (
         !event.objectOnly &&
         (event.action !== "updated" || event.changedFields.length > 0) &&
         (!policy.suppressWhenAddressed || !wakes.has(`${subscription.userAgentId}:${event.id}`)) &&
-        (subscription.taskStatus === null ||
+        (subscription.filter.taskStatus === null ||
           (event.entityType === "task" &&
             event.action === "status_changed" &&
-            event.taskStatus === subscription.taskStatus)) &&
+            event.taskStatus === subscription.filter.taskStatus)) &&
         subscriptionCovers(subscription, event) &&
         groupMatches(
-          subscription,
+          subscription.filter,
           objectActivityHistory(event).group,
           objectActivityHistory(event).changedFields,
         ),

@@ -60,9 +60,8 @@ test("stored watches follow the same limit, review and pause rules as live match
   const rows = await f.db
     .select({
       scope: agentSubscriptions.scope,
-      standing: agentSubscriptions.standing,
+      mode: agentSubscriptions.mode,
       automaticSlot: agentSubscriptions.automaticSlot,
-      stopOnCompletion: agentSubscriptions.stopOnCompletion,
       countsTowardManualLimit: subscriptionPolicySql("countsTowardManualLimit"),
       includedInWeeklyReview: subscriptionPolicySql("includedInWeeklyReview"),
       optionalObservation: subscriptionPolicySql("optionalObservation"),
@@ -106,9 +105,8 @@ test("an agent can narrow and widen a standing watch's filters without changing 
     updateSubscription(db, watch, { groups: ["content"], changedFields: ["title"] }, "agent"),
   );
   expect(narrowed).toMatchObject({
-    groups: ["content"],
-    changedFields: ["title"],
-    standing: true,
+    filter: { groups: ["content"], changedFields: ["title"] },
+    mode: "standing",
     instructions: watch.instructions,
     scopeEntityId: watch.scopeEntityId,
     destinationConversationId: watch.destinationConversationId,
@@ -123,9 +121,8 @@ test("an agent can narrow and widen a standing watch's filters without changing 
     ),
   );
   expect(widened).toMatchObject({
-    groups: ["progress", "content"],
-    changedFields: [],
-    standing: true,
+    filter: { groups: ["progress", "content"], changedFields: [] },
+    mode: "standing",
     revision: narrowed.revision + 1,
   });
   const paused = await x.run((db) => updateSubscription(db, widened, { paused: true }, "owner"));
@@ -133,7 +130,7 @@ test("an agent can narrow and widen a standing watch's filters without changing 
     updateSubscription(db, paused, { groups: ["progress"] }, "agent"),
   );
   expect(edited).toMatchObject({
-    groups: ["progress"],
+    filter: { groups: ["progress"] },
     status: "paused",
     pauseReason: "owner",
   });
@@ -158,7 +155,7 @@ test("standing instructions, destination and target identity remain owner-contro
     expect(error.message).toContain("standing instruction");
   }
   expect(await x.reload(watch)).toMatchObject({
-    standing: true,
+    mode: "standing",
     instructions: watch.instructions,
     scopeThreadId: root.id,
     destinationConversationId: watch.destinationConversationId,
@@ -230,7 +227,7 @@ test("a status condition matches only transitions to its target and revising it 
     updateSubscription(db, watch, { taskStatus: "in_review" }, "owner"),
   );
   expect(revised).toMatchObject({
-    taskStatus: "in_review",
+    filter: { taskStatus: "in_review", groups: ["progress"] },
     revision: watch.revision + 1,
   });
   expect((await x.items()).map((item) => item.status)).toEqual(["dropped"]);
@@ -251,7 +248,9 @@ test("an agent subscribes at once", async () => {
   expect(created).toMatchObject({
     status: "active",
     createdBy: "agent",
-    groups: ["lifecycle", "responsibility", "progress", "content", "related", "comments"],
+    filter: {
+      groups: ["lifecycle", "responsibility", "progress", "content", "related", "comments"],
+    },
     destinationConversationId: x.dm.id,
   });
 });
@@ -292,7 +291,12 @@ test("the same target returns the existing subscription, and each agent has a li
       ...x.agentRef,
       scope: "type" as const,
       entityTypes: ["project" as const],
-      groups: ["lifecycle" as const],
+      filter: {
+        groups: ["lifecycle" as const],
+        changedFields: [],
+        taskStatus: null,
+        rootMessagesOnly: false,
+      },
       status: "active" as const,
       createdBy: "agent" as const,
       instructions: "Filler",
@@ -363,8 +367,7 @@ test("an agent subscribes once to a channel or group its owner sees, with no eve
     scopeConversationId: x.channel.id,
     scopeEntityId: null,
     entityTypes: [],
-    groups: ["comments"],
-    changedFields: [],
+    filter: { groups: ["comments"], changedFields: [] },
   });
   const again = await x.subscribeTo(x.channel.id, { instructions: "Other" }, "agent");
   expect(again).toMatchObject({ id: created.id, instructions: "Follow the channel." });

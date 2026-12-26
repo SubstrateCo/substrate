@@ -542,8 +542,25 @@ test("0088 subscriptions and records survive the combined migration and ordinary
     } finally {
       await connection.close();
     }
-    const subscriptions = (await legacyData(sql)).agent_subscriptions!;
-    for (const subscription of before.agent_subscriptions!)
-      expect(subscriptions).toContainEqual(subscription);
+    const subscriptions = await sql`SELECT filter, mode, to_jsonb(s) - 'mode' - 'filter' AS row
+      FROM agent_subscriptions s`;
+    for (const { filter, mode, row } of subscriptions) {
+      expect(mode).toBe("standing");
+      expect(filter).toEqual({
+        groups: ["content"],
+        changedFields: ["title"],
+        taskStatus: null,
+        rootMessagesOnly: false,
+      });
+      expect(before.agent_subscriptions).toContainEqual({
+        ...row,
+        standing: true,
+        stop_on_completion: false,
+        groups: ["content"],
+        changed_fields: ["title"],
+        task_status: null,
+      });
+    }
+    expect(subscriptions).toHaveLength(before.agent_subscriptions!.length);
   });
 }, 60_000);

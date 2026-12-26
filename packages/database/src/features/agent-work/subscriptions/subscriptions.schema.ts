@@ -1,6 +1,7 @@
 import type { ActivityField, EventGroup } from "@substrate/contracts/activity";
 import {
   type SubscriptionCreator,
+  type SubscriptionMode,
   type SubscriptionPauseReason,
   type SubscriptionScope,
   type SubscriptionStatus,
@@ -14,7 +15,6 @@ import { messagingConversations, messagingMessages } from "../../messaging/schem
 import { agentWorkColumns, agentWorkForeignKeys } from "../provenance.schema";
 import { sql } from "drizzle-orm";
 import {
-  boolean,
   check,
   foreignKey,
   index,
@@ -27,6 +27,13 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+
+export type SubscriptionFilter = {
+  groups: EventGroup[];
+  changedFields: ActivityField[];
+  taskStatus: TaskStatus | null;
+  rootMessagesOnly: boolean;
+};
 
 /**
  * Record events and channel or group messages an agent of either kind wants to hear about. They
@@ -47,16 +54,10 @@ export const agentSubscriptions = pgTable(
     scopeConversationId: uuid("scope_conversation_id"),
     /** The watched root, not the report destination. Null: the whole conversation. */
     scopeThreadId: uuid("scope_thread_id"),
-    /** For whole-conversation watches: true delivers only top-level root messages, skipping replies. */
-    rootMessagesOnly: boolean("root_messages_only").notNull().default(false),
     /** The record types of a type scope. */
     entityTypes: jsonb("entity_types").$type<EntityType[]>().notNull().default([]),
-    groups: jsonb("groups").$type<EventGroup[]>().notNull(),
-    /** Narrows content events to changes of any of these fields. Empty: every content event. */
-    changedFields: jsonb("changed_fields").$type<ActivityField[]>().notNull().default([]),
-    taskStatus: text("task_status").$type<TaskStatus>(),
-    stopOnCompletion: boolean("stop_on_completion").notNull().default(false),
-    standing: boolean("standing").notNull().default(false),
+    filter: jsonb("filter").$type<SubscriptionFilter>().notNull(),
+    mode: text("mode").$type<SubscriptionMode>().notNull().default("observation"),
     revision: integer("revision").notNull().default(1),
     status: text("status").$type<SubscriptionStatus>().notNull(),
     pauseReason: text("pause_reason").$type<SubscriptionPauseReason>(),
@@ -137,14 +138,21 @@ export const agentSubscriptions = pgTable(
     index("agent_subscriptions_expiry_idx")
       .on(table.expiresAt)
       .where(sql`${table.expiresAt} IS NOT NULL`),
-    check("agent_subscriptions_groups_check", sql`jsonb_array_length(${table.groups}) > 0`),
+    check(
+      "agent_subscriptions_filter_check",
+      sql`(${table.filter} ?& array['groups', 'changedFields', 'taskStatus', 'rootMessagesOnly'])
+        AND jsonb_array_length(${table.filter}->'groups') > 0
+        AND jsonb_typeof(${table.filter}->'changedFields') = 'array'
+        AND jsonb_typeof(${table.filter}->'taskStatus') IN ('string', 'null')
+        AND jsonb_typeof(${table.filter}->'rootMessagesOnly') = 'boolean'`,
+    ),
     check(
       "agent_subscriptions_thread_check",
       sql`${table.scopeThreadId} IS NULL OR ${table.scopeConversationId} IS NOT NULL`,
     ),
     check(
       "agent_subscriptions_root_only_check",
-      sql`NOT ${table.rootMessagesOnly} OR (${table.scope} = 'conversation' AND ${table.scopeThreadId} IS NULL)`,
+      sql`${table.filter}->'rootMessagesOnly' = 'false'::jsonb OR (${table.scope} = 'conversation' AND ${table.scopeThreadId} IS NULL)`,
     ),
     check(
       "agent_subscriptions_pause_check",

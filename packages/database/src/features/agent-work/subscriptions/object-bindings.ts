@@ -44,11 +44,12 @@ export async function bindObjectFields(
     const ownerAuthorized =
       subscription.status === "active" &&
       subscription.createdBy === "owner" &&
-      subscription.taskStatus === null;
+      subscription.filter.taskStatus === null;
     const recordScope =
       subscription.scope !== "conversation" && subscription.scope !== "responsible";
     const contentDestination =
-      subscription.destinationConversationId !== null && subscription.groups.includes("content");
+      subscription.destinationConversationId !== null &&
+      subscription.filter.groups.includes("content");
     if (!ownerAuthorized || !recordScope || !contentDestination)
       throw new ValidationError("Use an active owner-authorized record subscription.");
     const definition = await objectDefinition(ctx, parsed.data.definitionId);

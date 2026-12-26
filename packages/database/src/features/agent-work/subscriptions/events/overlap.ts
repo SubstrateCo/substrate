@@ -8,7 +8,7 @@ export type Watch = Pick<
   | "agentActorEntityId"
   | "scope"
   | "scopeThreadId"
-  | "standing"
+  | "mode"
   | "instructions"
   | "destinationConversationId"
   | "destinationThreadId"
@@ -45,7 +45,7 @@ function operationKey(watch: Watch, event: Source) {
 }
 
 function suppressionReason(winner: Watch, watch: Watch) {
-  if (winner.standing && !watch.standing) return "standing_instruction";
+  if (winner.mode === "standing" && watch.mode !== "standing") return "standing_instruction";
   if (priority(winner) < priority(watch)) return "narrower_watch";
   return "duplicate_operation";
 }
@@ -71,8 +71,10 @@ export function resolveOverlaps<S extends Watch, E extends Source>(
       const key = JSON.stringify([watch.agentActorEntityId, event.messageId]);
       const winner = observations.get(key);
       if (!winner) observations.set(key, watch);
-      if (!watch.standing) return winner ? suppressed(winner, watch) : { type: "deliver" };
-    } else if (watch.standing || watch.scope === "responsible") return { type: "deliver" };
+      if (watch.mode !== "standing")
+        return winner ? suppressed(winner, watch) : { type: "deliver" };
+    } else if (watch.mode === "standing" || watch.scope === "responsible")
+      return { type: "deliver" };
 
     const key = operationKey(watch, event);
     const winner = operations.get(key);

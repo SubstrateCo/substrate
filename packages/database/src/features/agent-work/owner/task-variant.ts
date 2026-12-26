@@ -58,7 +58,7 @@ export async function requireTaskVariant(
   row: SubscriptionRow,
   condition: TaskVariantCondition,
 ) {
-  const message = taskVariantConditionError(row);
+  const message = taskVariantConditionError({ ...row.filter, scope: row.scope });
   if (message) throw new ValidationError(message);
   if (!row.destinationConversationId)
     throw new ValidationError(
@@ -86,7 +86,8 @@ export function requireSameTaskVariant(
       (key) => saved[key] === requested[key],
     );
   const sameInstruction =
-    row.instructions === input.instructions && row.standing === (input.standing ?? false);
+    row.instructions === input.instructions &&
+    (row.mode === "standing") === (input.standing ?? false);
   const authorized =
     row.createdBy === "owner" &&
     binding?.disabledReason === null &&

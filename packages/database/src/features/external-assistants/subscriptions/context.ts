@@ -130,7 +130,7 @@ export async function subscriptionItemContext(
   const visible = events.length + messages.length > 0;
   const management =
     subscription.scope === "responsible" ||
-    subscription.standing ||
+    subscription.mode === "standing" ||
     subscription.pauseReason === "owner"
       ? "Only your owner can change this protected subscription."
       : "When the work you watch is finished, closed or archived, reply if your owner needs to know, then unsubscribe.";

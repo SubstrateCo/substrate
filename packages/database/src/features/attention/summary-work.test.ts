@@ -257,7 +257,12 @@ test("account attention uses the pending-subscription partial index under a forc
         scope: "conversation" as const,
         scopeConversationId: channel.id,
         scopeThreadId: root.id,
-        groups: ["comments" as const],
+        filter: {
+          groups: ["comments" as const],
+          changedFields: [],
+          taskStatus: null,
+          rootMessagesOnly: false,
+        },
         status: "active" as const,
         createdBy: "owner" as const,
         automaticSlot: index + 1,

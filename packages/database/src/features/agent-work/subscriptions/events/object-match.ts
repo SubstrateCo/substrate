@@ -111,7 +111,7 @@ export async function boundObjectEvents(
           ]),
         ]
       : candidate.historical.changedFields;
-    if (!groupMatches(subscription, "content", filteredFields)) return [];
+    if (!groupMatches(subscription.filter, "content", filteredFields)) return [];
     if (
       fields.length > 0 &&
       (historical.length

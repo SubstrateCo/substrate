@@ -156,7 +156,12 @@ test("a subscription's reports stay in the thread its first report started", asy
       agentActorEntityId: x.agent.actorId,
       scope: "type",
       entityTypes: ["task"],
-      groups: ["progress"],
+      filter: {
+        groups: ["progress"],
+        changedFields: [],
+        taskStatus: null,
+        rootMessagesOnly: false,
+      },
       status: "active",
       createdBy: "owner",
       destinationConversationId: x.dm.id,

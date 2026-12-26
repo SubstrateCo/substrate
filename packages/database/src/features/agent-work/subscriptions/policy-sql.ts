@@ -8,8 +8,8 @@ export function subscriptionPolicySql(key: keyof SubscriptionKindPolicy) {
   return sql<boolean>`case
     when ${agentSubscriptions.scope} = 'responsible' then ${subscriptionPolicy.responsible[key]}::boolean
     when ${agentSubscriptions.automaticSlot} is not null then ${subscriptionPolicy.thread_follow[key]}::boolean
-    when ${agentSubscriptions.standing} then ${subscriptionPolicy.standing[key]}::boolean
-    when ${agentSubscriptions.stopOnCompletion} then ${subscriptionPolicy.completion_watch[key]}::boolean
+    when ${agentSubscriptions.mode} = 'standing' then ${subscriptionPolicy.standing[key]}::boolean
+    when ${agentSubscriptions.mode} = 'completion_watch' then ${subscriptionPolicy.completion_watch[key]}::boolean
     else ${subscriptionPolicy.observation[key]}::boolean
   end`;
 }

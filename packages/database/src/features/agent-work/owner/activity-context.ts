@@ -58,7 +58,7 @@ export async function sourceFacts(
           agentId: agentSubscriptions.userAgentId,
           record: agentSubscriptions.scopeEntityId,
           conversation: agentSubscriptions.scopeConversationId,
-          standing: agentSubscriptions.standing,
+          mode: agentSubscriptions.mode,
           scope: agentSubscriptions.scope,
           automatic: agentSubscriptions.automaticSlot,
           status: agentSubscriptions.status,
@@ -189,7 +189,7 @@ export async function sourceFacts(
         const watch = readableWatches.get(ref.subscriptionId);
         let label = "Observation watch";
         if (watch?.scope === "responsible") label = "Assigned work";
-        else if (watch?.standing) label = "Standing instruction";
+        else if (watch?.mode === "standing") label = "Standing instruction";
         else if (watch?.automatic != null) label = "Thread follow";
         if (ref.messageIds.length) reasons.add(`${label}: new message`);
         for (const id of ref.activityIds) {

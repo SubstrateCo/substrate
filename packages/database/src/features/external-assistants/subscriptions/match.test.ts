@@ -260,7 +260,12 @@ test("an assistant holds at most 50 subscriptions", async () => {
       ownerUserId: "alice",
       scope: "type" as const,
       entityTypes: ["task" as const],
-      groups: ["content" as const],
+      filter: {
+        groups: ["content" as const],
+        changedFields: [],
+        taskStatus: null,
+        rootMessagesOnly: false,
+      },
       status: "active" as const,
       createdBy: "agent" as const,
       instructions: "Filler.",

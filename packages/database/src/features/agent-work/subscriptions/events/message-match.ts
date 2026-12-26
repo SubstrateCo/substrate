@@ -60,7 +60,7 @@ function matchesCommentSubscription(
     hearsMessage(subscription, writer, addressedAgents) &&
     (!policyForSubscription(subscription).suppressWhenAddressed ||
       !addressedAgents.has(subscription.userAgentId)) &&
-    groupMatches(subscription, "comments")
+    groupMatches(subscription.filter, "comments")
   );
 }
 

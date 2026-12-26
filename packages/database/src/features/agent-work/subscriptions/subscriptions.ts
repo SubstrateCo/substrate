@@ -8,6 +8,7 @@ import {
   subscriptionKindOf,
   subscriptionLimits,
   subscriptionMachine,
+  subscriptionModeOf,
   subscriptionTargetIssues,
   type CreatedSubscriptionScope,
   type InboxSourceRef,
@@ -35,7 +36,7 @@ import { resolveAgentDestination } from "../place";
 import type { AgentOwner, AgentRef } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
-import { insertSubscription } from "./creation";
+import { insertSubscription, subscriptionFilter } from "./creation";
 import { claimResumedObjectFields } from "./object-bindings";
 import { subscriptionPolicySql } from "./policy-sql";
 import { agentSubscriptions } from "./subscriptions.schema";
@@ -316,13 +317,9 @@ export async function createSubscription(
       scopeEntityId: target.scopeEntityId,
       scopeConversationId: target.scopeConversationId,
       scopeThreadId: target.scopeThreadId,
-      rootMessagesOnly: input.rootMessagesOnly ?? false,
       entityTypes: target.recordTypes,
-      groups: input.groups,
-      changedFields: [...new Set(input.changedFields ?? [])],
-      taskStatus: input.taskStatus,
-      stopOnCompletion: input.stopOnCompletion ?? false,
-      standing: caller === "owner" && input.standing === true,
+      filter: input,
+      mode: subscriptionModeOf(input),
       createdBy: caller,
       instructions: input.instructions,
     },
@@ -418,10 +415,12 @@ export async function updateSubscription(
     throw new ValidationError(conversationFilterRefused);
   const { paused, destination, threadId, ...fields } = changes;
   const rowPolicy = policyForSubscription(row);
+  const wasStanding = row.mode === "standing";
+  const standing = fields.standing ?? wasStanding;
   if (
     caller !== "owner" &&
     !ownerAuthorized &&
-    ((fields.standing !== undefined && fields.standing !== row.standing) ||
+    (standing !== wasStanding ||
       (rowPolicy.ownerControlled &&
         Object.values({
           instructions: fields.instructions,
@@ -432,7 +431,8 @@ export async function updateSubscription(
         }).some((value) => value !== undefined)))
   )
     throw new ValidationError("Only the owner can change a standing instruction.");
-  const values: Partial<typeof agentSubscriptions.$inferInsert> = { ...fields, updatedAt: now };
+  const values: Partial<typeof agentSubscriptions.$inferInsert> = { updatedAt: now };
+  if (fields.instructions !== undefined) values.instructions = fields.instructions;
   if (threadId !== undefined) {
     if (subscriptionKindOf(row) === "thread_follow" && threadId !== row.scopeThreadId)
       throw new ValidationError(
@@ -455,20 +455,21 @@ export async function updateSubscription(
     values.scopeThreadId = threadId;
   }
   const nextThreadId = threadId !== undefined ? threadId : row.scopeThreadId;
-  const nextRootMessagesOnly =
-    fields.rootMessagesOnly !== undefined ? fields.rootMessagesOnly : row.rootMessagesOnly;
-  if (nextRootMessagesOnly && (row.scope !== "conversation" || nextThreadId !== null))
+  const filter = subscriptionFilter(fields, row.filter);
+  if (filter.rootMessagesOnly && (row.scope !== "conversation" || nextThreadId !== null))
     throw new ValidationError(
       "Only a whole-conversation subscription can filter to root messages.",
     );
-  if (fields.groups) values.groups = [...new Set(fields.groups)];
-  if (fields.changedFields) values.changedFields = [...new Set(fields.changedFields)];
   if (fields.entityTypes) values.entityTypes = [...new Set(fields.entityTypes)];
+  let placeChanged = nextThreadId !== row.scopeThreadId;
   if (destination !== undefined) {
     if (deliversToInbox(row)) throw new ValidationError(noDestination);
     const target = await resolveAgentDestination(db, ownerOf(row), row.userAgentId, destination);
     values.destinationConversationId = target.conversationId;
     values.destinationThreadId = target.threadId;
+    placeChanged ||=
+      target.conversationId !== row.destinationConversationId ||
+      target.threadId !== row.destinationThreadId;
   }
   let event: "pause" | "resume" | null = null;
   if (paused === true && row.status === "active") {
@@ -489,41 +490,28 @@ export async function updateSubscription(
     values.pauseReason = null;
     values.pausedAt = null;
   }
-  const next = {
-    ...row,
-    ...values,
-    standing: values.standing ?? row.standing,
-    instructions: values.instructions ?? row.instructions,
-    groups: values.groups ?? row.groups,
-    changedFields: values.changedFields ?? row.changedFields,
-    taskStatus: fields.taskStatus === undefined ? row.taskStatus : fields.taskStatus,
-    entityTypes: values.entityTypes ?? row.entityTypes,
-  };
-  const instructionChanged =
-    next.standing !== row.standing || next.instructions !== row.instructions;
-  const error = subscriptionConditionError(next);
+  const instructions = fields.instructions ?? row.instructions;
+  const entityTypes = values.entityTypes ?? row.entityTypes;
+  const instructionChanged = standing !== wasStanding || instructions !== row.instructions;
+  const error = subscriptionConditionError({ ...filter, scope: row.scope, standing, entityTypes });
   if (error) throw new ValidationError(error);
-  if (next.standing && !next.instructions.trim())
-    throw new ValidationError("Supply a standing instruction.");
+  if (standing && !instructions.trim()) throw new ValidationError("Supply a standing instruction.");
   if (fields.taskStatus)
     await checkStatusTarget(db, row.organizationId, row.scope, row.scopeEntityId);
-  const placeChanged =
-    next.scopeThreadId !== row.scopeThreadId ||
-    next.destinationConversationId !== row.destinationConversationId ||
-    next.destinationThreadId !== row.destinationThreadId;
   const filterChanged =
-    next.rootMessagesOnly !== row.rootMessagesOnly ||
-    next.taskStatus !== row.taskStatus ||
-    !sameStringSet(next.groups, row.groups) ||
-    !sameStringSet(next.changedFields, row.changedFields) ||
-    !sameStringSet(next.entityTypes, row.entityTypes);
-  const revised = instructionChanged || placeChanged || filterChanged;
+    filter.rootMessagesOnly !== row.filter.rootMessagesOnly ||
+    filter.taskStatus !== row.filter.taskStatus ||
+    !sameStringSet(filter.groups, row.filter.groups) ||
+    !sameStringSet(filter.changedFields, row.filter.changedFields);
+  const targetChanged = placeChanged || !sameStringSet(entityTypes, row.entityTypes);
+  const revised = instructionChanged || targetChanged || filterChanged;
   if (revised) {
     values.revision = row.revision + 1;
-    values.stopOnCompletion = false;
+    values.mode = standing ? "standing" : "observation";
   } else if (event === "resume" && row.scope !== "conversation" && row.scope !== "responsible") {
     await claimResumedObjectFields(db, row);
   }
+  if (filterChanged || fields.groups || fields.changedFields) values.filter = filter;
   const [updated] = await db
     .update(agentSubscriptions)
     .set(values)
@@ -602,11 +590,10 @@ export async function retireReportedWatch(
         eq(s.id, source.subscriptionId),
         eq(s.organizationId, turn.organizationId),
         eq(s.userAgentId, turn.userAgentId),
-        eq(s.stopOnCompletion, true),
+        eq(s.mode, "completion_watch"),
         eq(s.revision, source.revision),
         eq(s.status, "active"),
         eq(s.scope, "record"),
-        eq(s.standing, false),
         sql`exists (
             select 1 from ${messagingMessages} m
             where m.origin_turn_id=${turn.id} and m.deleted_at is null

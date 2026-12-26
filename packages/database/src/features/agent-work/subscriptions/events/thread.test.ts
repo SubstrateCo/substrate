@@ -2,6 +2,7 @@ import { AccessDeniedError, ValidationError } from "../../../../errors";
 import { agentSubscriptions, agentWorkItems, messagingMessages } from "../../../../schema";
 import { conversationSubscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
+import { recordQueries } from "../../../../testing/queries";
 import { rejection } from "../../../../testing/rejection";
 import { claimThreadReply } from "../../admission/messages/decision";
 import { routeMessage } from "../../admission/messages/router";
@@ -19,8 +20,10 @@ test("routing loads only the channel watch and the addressed thread", async () =
   const channel = await x.subscribeTo();
   const thread = await x.subscribeTo(x.channel.id, { threadId: first.id });
   await x.subscribeTo(x.channel.id, { threadId: second.id });
-  const rows = await conversationCandidates(f.db, x.channel.id, first.id);
+  const { db, queries } = recordQueries();
+  const rows = await conversationCandidates(db, x.channel.id, first.id);
   expect(rows.map((row) => row.id).sort()).toEqual([channel.id, thread.id].sort());
+  expect(queries.filter((query) => query.includes("agent_object_bindings"))).toHaveLength(0);
 });
 
 test("a standing channel instruction handles a reply once despite an automatic follow", async () => {
@@ -42,13 +45,13 @@ test("an automatic thread follow handles a teammate reply once despite a separat
   const x = await conversationSubscriptionFixture(f);
   await f.messaging("alice").addAgent(x.channel.id, x.agent.agentId);
   const root = await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] check tasks`);
+  const channel = await x.subscribeTo();
+  const reply = await x.post({ userId: "bob" }, "How many are ready to close?", root.id);
+  await (await claimThreadReply(f.db))!.complete(0);
   const [follow] = await f.db
     .select()
     .from(agentSubscriptions)
     .where(eq(agentSubscriptions.scopeThreadId, root.id));
-  const channel = await x.subscribeTo();
-  const reply = await x.post({ userId: "bob" }, "How many are ready to close?", root.id);
-  await (await claimThreadReply(f.db))!.complete(0);
   expect((await x.items()).map((item) => item.sourceRef)).toEqual([
     expect.objectContaining({ subscriptionId: follow!.id, messageIds: [reply.id] }),
   ]);

@@ -29,6 +29,7 @@ test("pre-0089 saved filters, pauses, pending delivery and receipts retain their
     const agent = crypto.randomUUID();
     const project = crypto.randomUUID();
     const task = crypto.randomUUID();
+    const completionTask = crypto.randomUUID();
     const destination = crypto.randomUUID();
     const oldActivity = crypto.randomUUID();
     const pending = crypto.randomUUID();
@@ -93,7 +94,7 @@ test("pre-0089 saved filters, pauses, pending delivery and receipts retain their
     url.pathname = `/${database!.name}`;
     const connection = createDatabase({ connectionString: url.href, maxConnections: 1 });
     try {
-      await upgrade({
+      const originalRules = {
         after: "0088_external_assistants",
         run: async () => {
           await sql`INSERT INTO organization (id, name, slug) VALUES (${org}, ${org}, ${org})`;
@@ -106,6 +107,7 @@ test("pre-0089 saved filters, pauses, pending delivery and receipts retain their
             [externalActor, "actor", externalActor],
             [project, "project", project],
             [task, "task", project],
+            [completionTask, "task", project],
           ])
             await sql`INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id, title)
               VALUES (${id!}, ${org}, ${type!}, ${container!}, 'Existing record')`;
@@ -119,7 +121,8 @@ test("pre-0089 saved filters, pauses, pending delivery and receipts retain their
             VALUES (${owner}, ${org}, 'human', ${org}, NULL), (${actor}, ${org}, 'agent', NULL, ${agent}),
               (${externalActor}, ${org}, 'agent', NULL, ${externalAgent})`;
           await sql`INSERT INTO projects (entity_id, organization_id) VALUES (${project}, ${org})`;
-          await sql`INSERT INTO tasks (entity_id, organization_id, project_entity_id) VALUES (${task}, ${org}, ${project})`;
+          await sql`INSERT INTO tasks (entity_id, organization_id, project_entity_id)
+            VALUES (${task}, ${org}, ${project}), (${completionTask}, ${org}, ${project})`;
           await sql`INSERT INTO entity_grants (organization_id, entity_id, actor_entity_id, level)
             VALUES (${org}, ${project}, ${owner}, 'owner')`;
           await sql`INSERT INTO messaging_conversations (id, organization_id, kind, name, created_by)
@@ -170,29 +173,50 @@ test("pre-0089 saved filters, pauses, pending delivery and receipts retain their
              session_id, source, source_ref, lane, dedupe_key, available_at, deadline_at)
             VALUES (${pending}, ${org}, ${agent}, ${actor}, ${org}, ${session},
               'subscription_event', ${sql.json(ref)}, 'background', 'existing-pending-delivery', now(), now())`;
-          const [subscription] = await connection.db
-            .select()
-            .from(agentSubscriptions)
-            .where(eq(agentSubscriptions.id, rules[0]!.id));
-          const receipt = subscriptionReceipt(subscription!, {
-            activityId: oldActivity,
-            entityId: task,
-          });
+          const receipt = subscriptionReceipt(
+            {
+              id: rules[0]!.id,
+              scope: "record",
+              organizationId: org,
+              agentActorEntityId: actor,
+            },
+            {
+              activityId: oldActivity,
+              entityId: task,
+            },
+          );
           await sql`INSERT INTO idempotent_requests
             (organization_id, actor_entity_id, operation, request_id, fingerprint)
             VALUES (${org}, ${actor}, ${receipt.operation}, ${receipt.requestId}, ${receipt.fingerprint})`;
-          const [external] = await connection.db
-            .select()
-            .from(agentSubscriptions)
-            .where(eq(agentSubscriptions.id, externalSubscription));
-          const externalReceipt = subscriptionReceipt(external!, {
-            activityId: oldActivity,
-            entityId: task,
-          });
+          const externalReceipt = subscriptionReceipt(
+            {
+              id: externalSubscription,
+              scope: "record",
+              organizationId: org,
+              agentActorEntityId: externalActor,
+            },
+            {
+              activityId: oldActivity,
+              entityId: task,
+            },
+          );
           await sql`INSERT INTO idempotent_requests
             (organization_id, actor_entity_id, operation, request_id, fingerprint)
             VALUES (${org}, ${externalActor}, ${externalReceipt.operation},
               ${externalReceipt.requestId}, ${externalReceipt.fingerprint})`;
+        },
+      };
+      await upgrade(originalRules, {
+        after: "0112_remove_interactions",
+        run: async () => {
+          await sql`INSERT INTO agent_subscriptions
+            (organization_id, user_agent_id, agent_actor_entity_id, owner_user_id,
+             scope, scope_entity_id, scope_conversation_id, groups, root_messages_only,
+             stop_on_completion, status, created_by, destination_conversation_id)
+            VALUES (${org}, ${agent}, ${actor}, ${org}, 'record', ${completionTask}, null,
+              '["progress"]', false, true, 'active', 'owner', ${destination}),
+              (${org}, ${agent}, ${actor}, ${org}, 'conversation', null, ${destination},
+              '["comments"]', true, false, 'active', 'owner', ${destination})`;
         },
       });
 
@@ -205,6 +229,14 @@ test("pre-0089 saved filters, pauses, pending delivery and receipts retain their
       ).toHaveLength(0);
       await copyWorkspaceTables(connection.db, org);
       const subscriptions = await connection.db.select().from(agentSubscriptions);
+      expect(subscriptions.find((row) => row.scopeEntityId === completionTask)).toMatchObject({
+        mode: "completion_watch",
+        filter: { groups: ["progress"], rootMessagesOnly: false },
+      });
+      expect(subscriptions.find((row) => row.scopeConversationId === destination)).toMatchObject({
+        mode: "observation",
+        filter: { groups: ["comments"], rootMessagesOnly: true },
+      });
       const [oldItem] = await connection.db
         .select()
         .from(agentWorkItems)

@@ -38,9 +38,11 @@ export const subscriptionKinds = [
   "thread_follow",
 ] as const;
 export type SubscriptionKind = (typeof subscriptionKinds)[number];
+export type SubscriptionMode = Exclude<SubscriptionKind, "responsible" | "thread_follow">;
 
 export interface SubscriptionKindInput {
   scope: SubscriptionScope;
+  mode?: SubscriptionMode;
   standing?: boolean;
   stopOnCompletion?: boolean;
   automaticSlot?: number | null;
@@ -49,6 +51,12 @@ export interface SubscriptionKindInput {
 export function subscriptionKindOf(subscription: SubscriptionKindInput): SubscriptionKind {
   if (subscription.scope === "responsible") return "responsible";
   if (subscription.automaticSlot != null) return "thread_follow";
+  return subscription.mode ?? subscriptionModeOf(subscription);
+}
+
+export function subscriptionModeOf(
+  subscription: Pick<SubscriptionKindInput, "standing" | "stopOnCompletion">,
+): SubscriptionMode {
   if (subscription.standing) return "standing";
   if (subscription.stopOnCompletion) return "completion_watch";
   return "observation";

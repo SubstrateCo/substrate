@@ -6,7 +6,7 @@ import { sql } from "drizzle-orm";
 
 /** A merged event needs its own retry key, even after the batch's listed IDs reach their cap. */
 export function subscriptionReceipt(
-  subscription: SubscriptionRow,
+  subscription: Pick<SubscriptionRow, "id" | "scope" | "organizationId" | "agentActorEntityId">,
   event: { messageId?: string; activityId?: string; entityId?: string },
 ) {
   const { activityId, messageId } = event;

@@ -6,7 +6,7 @@ const channel: Watch = {
   agentActorEntityId: "agent",
   scope: "conversation",
   scopeThreadId: null,
-  standing: false,
+  mode: "observation",
   instructions: "Report counts",
   destinationConversationId: "reports",
   destinationThreadId: null,
@@ -45,11 +45,11 @@ test("the narrower observation wins only for the same agent and message", () => 
 });
 
 test("standing instructions beat observations and only collapse identical operations", () => {
-  const standing = { ...channel, standing: true };
+  const standing: Watch = { ...channel, mode: "standing" };
   const watches = [
     thread,
     standing,
-    { ...thread, id: "narrow", standing: true },
+    { ...thread, id: "narrow", mode: "standing" as const },
     { ...standing, id: "different-action", instructions: "Report blockers" },
     { ...standing, id: "different-place", destinationThreadId: "other" },
   ];
@@ -72,7 +72,7 @@ test("standing instructions beat observations and only collapse identical operat
 });
 
 test("equal priority operations use a stable winner", () => {
-  const watches = ["b", "a"].map((id) => ({ ...channel, id, standing: true }));
+  const watches = ["b", "a"].map((id) => ({ ...channel, id, mode: "standing" as const }));
   for (const order of permutations(watches)) {
     const decisions = resolveOverlaps(
       order.map((subscription) => ({ subscription, events: [reply] })),

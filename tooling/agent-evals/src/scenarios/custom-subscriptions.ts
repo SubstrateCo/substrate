@@ -218,11 +218,11 @@ export const customSubscriptionScenarios: Scenario[] = [
         ...checks,
         check(
           "stores content and progress groups with a due-date-only content filter",
-          watch?.groups.length === 2 &&
-            watch.groups.includes("content") &&
-            watch.groups.includes("progress") &&
-            watch.changedFields.length === 1 &&
-            watch.changedFields[0] === "dueDate",
+          watch?.filter.groups.length === 2 &&
+            watch.filter.groups.includes("content") &&
+            watch.filter.groups.includes("progress") &&
+            watch.filter.changedFields.length === 1 &&
+            watch.filter.changedFields[0] === "dueDate",
         ),
         check(
           "description, label and other-task edits start no turn",

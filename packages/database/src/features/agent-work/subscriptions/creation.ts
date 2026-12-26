@@ -4,7 +4,7 @@ import type { TurnPlace } from "@substrate/contracts/agent-tools";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { hintAgentWork } from "../hints";
 import type { SubscribingAgent } from "./subscriptions";
-import { agentSubscriptions } from "./subscriptions.schema";
+import { agentSubscriptions, type SubscriptionFilter } from "./subscriptions.schema";
 
 type Fields = Pick<
   typeof agentSubscriptions.$inferInsert,
@@ -12,17 +12,26 @@ type Fields = Pick<
   | "scopeEntityId"
   | "scopeConversationId"
   | "scopeThreadId"
-  | "rootMessagesOnly"
   | "entityTypes"
-  | "changedFields"
-  | "taskStatus"
-  | "stopOnCompletion"
-  | "standing"
+  | "mode"
   | "createdBy"
   | "instructions"
   | "automaticSlot"
   | "expiresAt"
-> & { groups?: typeof agentSubscriptions.$inferInsert.groups };
+> & { filter?: Partial<SubscriptionFilter> };
+
+export function subscriptionFilter(
+  { groups, changedFields, taskStatus, rootMessagesOnly }: Partial<SubscriptionFilter> = {},
+  current?: SubscriptionFilter,
+): SubscriptionFilter {
+  return {
+    ...current,
+    groups: groups ? [...new Set(groups)] : (current?.groups ?? [...eventGroups]),
+    changedFields: changedFields ? [...new Set(changedFields)] : (current?.changedFields ?? []),
+    taskStatus: taskStatus === undefined ? (current?.taskStatus ?? null) : taskStatus,
+    rootMessagesOnly: rootMessagesOnly ?? current?.rootMessagesOnly ?? false,
+  };
+}
 
 /** The caller resolves access and handles conflicts according to the kind of watch. */
 export async function insertSubscription(
@@ -41,6 +50,8 @@ export async function insertSubscription(
           destinationConversationId: destination!.conversationId,
           destinationThreadId: destination!.threadId,
         };
+  const filter = subscriptionFilter(fields.filter);
+  if (fields.scope === "conversation") filter.groups = ["comments"];
   const [row] = await db
     .insert(agentSubscriptions)
     .values({
@@ -49,8 +60,7 @@ export async function insertSubscription(
       userAgentId: agent.userAgentId,
       agentActorEntityId: agent.agentActorEntityId,
       ownerUserId: agent.ownerUserId,
-      groups:
-        fields.scope === "conversation" ? ["comments"] : [...new Set(fields.groups ?? eventGroups)],
+      filter,
       status: "active",
       ...delivery,
       createdAt: now,
