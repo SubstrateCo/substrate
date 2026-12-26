@@ -2,7 +2,7 @@ import { failure, success } from "@substrate/contracts/result";
 
 import { createTestScopes } from "../../../test-support";
 import { createPictureRoutes } from "./routes";
-import type { PictureService } from "./service";
+import { createPictureService, type PictureService } from "./service";
 import { expect, mock, test } from "bun:test";
 
 test("picture uploads accept multipart bytes and return the URL without saving a profile", async () => {
@@ -72,7 +72,7 @@ test("picture content redirects only after authorization and is not cached", asy
 });
 
 test.each([
-  ["/avatar/alice?v=one", "private, max-age=86400, immutable"],
+  ["/avatar/alice?v=one", "private, no-store"],
   ["/avatar/alice/bytes?v=one", "private, no-store"],
 ])("%s serves authorized bytes with %s caching and no redirect", async (path, cacheControl) => {
   let allowed = true;
@@ -99,4 +99,53 @@ test.each([
   const denied = await app.request(path);
   expect(denied.status).toBe(404);
   expect(denied.headers.get("cache-control")).toBeNull();
+});
+
+test("upload cache-busters read current owner bytes without caching either URL", async () => {
+  const objects = new Map<string, Uint8Array>();
+  const service = createPictureService({
+    repository: {
+      requirePictureAccess: async () => {},
+      canReadPicture: async () => true,
+    },
+    projects: { requireEdit: async () => {}, canRead: async () => true },
+    storage: {
+      put: async (key, bytes) => {
+        objects.set(key, bytes);
+      },
+      read: async (key) => objects.get(key)!,
+      signDownload: async (key) => `https://storage.test/${key}`,
+    },
+    images: {
+      decode: async (bytes) => ({
+        format: "png",
+        width: 1,
+        height: 1,
+        pages: 1,
+        toWebp: async () => bytes,
+      }),
+    },
+  });
+  const app = createPictureRoutes(service, createTestScopes());
+  async function upload(value: string) {
+    const form = new FormData();
+    form.set("file", new File([value], "image.png", { type: "image/png" }));
+    const response = await app.request("/avatar", { method: "POST", body: form });
+    expect(response.status).toBe(200);
+    const result: { data: { url: string } } = await response.json();
+    return result.data.url.replace("/api/v1/files/pictures", "");
+  }
+  const first = await upload("picture-A");
+  expect(await (await app.request(first)).text()).toBe("picture-A");
+  const second = await upload("picture-B");
+  expect(second).not.toBe(first);
+  expect(objects.size).toBe(1);
+  for (const url of [first, second]) {
+    const response = await app.request(url);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("picture-B");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("vary")).toBe("Cookie");
+    expect(response.headers.get("location")).toBeNull();
+  }
 });
