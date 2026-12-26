@@ -1,11 +1,12 @@
 import { activityCursor } from "@substrate/contracts/activity";
+import type { McpInput } from "@substrate/contracts/agent-tools/tools";
+import { contextEntityTypes } from "@substrate/contracts/context/input";
 import {
   archivableTypes,
+  attachmentTypes,
   shareableTypes,
-  type McpInput,
-} from "@substrate/contracts/agent-tools/tools";
-import { contextEntityTypes } from "@substrate/contracts/context/input";
-import { attachmentTypes, type EntityType } from "@substrate/contracts/records";
+  type EntityType,
+} from "@substrate/contracts/records";
 import { taskLinkRelation } from "@substrate/contracts/tasks/links";
 
 import { displayTitleOf } from "../../../core/entities/header";

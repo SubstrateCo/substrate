@@ -164,6 +164,10 @@ export function recordTypesWith<Flag extends RecordFlag, const Value extends Rec
 /** Record types that have their own discussion thread. */
 export const discussionTypes = recordTypesWith("discuss", true);
 
+export const archivableTypes = recordTypesWith("archive", true);
+export const deletableTypes = recordTypesWith("delete", true);
+export const shareableTypes = recordTypesWith("share", true);
+
 /** Containers whose agents join each discussion of the records inside them. */
 export const discussionAgentContainerTypes = ["project"] as const satisfies readonly EntityType[];
 

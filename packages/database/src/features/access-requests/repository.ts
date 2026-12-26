@@ -1,7 +1,7 @@
 import { atLeast } from "@substrate/contracts/access/levels";
-import { shareableTypes } from "@substrate/contracts/agent-tools/tools";
 import type { AccessDecision } from "@substrate/contracts/attention";
 import { attentionHint, realtimeKeys } from "@substrate/contracts/realtime";
+import { shareableTypes } from "@substrate/contracts/records";
 
 import { activeActorCondition, permissionActorEntityId } from "../../core/actors/access";
 import { actors } from "../../core/actors/schema";
