@@ -1,12 +1,12 @@
 import { organizationSettingsAccess } from "@substrate/contracts/auth/roles";
 
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useState } from "react";
 
 import { RecordEditor } from "../changes/record-editor";
-import { sectionLabels, singularLabels, type ContactKind } from "../record-kinds";
+import { singularLabels, type ContactKind } from "../record-kinds";
 import type { RecordCollectionFilters } from "./record-collection-search";
 import {
   archivedFromFilterValue,
@@ -18,7 +18,7 @@ import type { useRecordCollectionState } from "./use-record-collection-state";
 import { contactsExportUrl } from "@/api/exports";
 import { DownloadMenu } from "@/components/exports/download-menu";
 import { FilterBar, type FilterField } from "@/components/filters";
-import { PageSection, PageToolbar, PageView } from "@/components/layout/page-layout";
+import { PageBody, PageSection, PageToolbar } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { RecordResourceBoundary } from "@/components/records/record-resource-state";
 import { Button } from "@/components/ui/button";
@@ -56,6 +56,7 @@ export function RecordCollection({
   fetching,
   placeholder,
   onRetry,
+  selectedId,
 }: CollectionFiltersProps & {
   kind: ContactKind;
   collection: ReturnType<typeof useRecordCollectionState>;
@@ -63,6 +64,7 @@ export function RecordCollection({
   fetching: boolean;
   placeholder: boolean;
   onRetry: () => void;
+  selectedId?: string;
 }) {
   const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
@@ -70,9 +72,10 @@ export function RecordCollection({
   const rows = state.data ?? [];
   const filtered = debounced.query !== "" || archived;
   const onCreate = () => setCreating(true);
-  const pagination = pages.tablePagination(
+  const pagination = pages.pager(
+    kind,
     rows.length === pageSize ? rows.at(-1)?.entityId : undefined,
-    { pageSize },
+    fetching || debounced.pending,
   );
   const loaded = state.status === "ready" && !placeholder;
   const emptyStateCreates =
@@ -89,10 +92,12 @@ export function RecordCollection({
     });
   return (
     <>
-      <PageView
+      <PageBody
+        variant="pane"
+        scroll="content"
         header={
           <PageHeader
-            title={sectionLabels[kind]}
+            title="Contacts"
             collapseToMobileNav
             actions={
               <>
@@ -115,7 +120,27 @@ export function RecordCollection({
         }
       >
         <PageSection>
+          <nav
+            aria-label="Contacts sections"
+            className="mx-4 mt-3 hidden grid-cols-2 gap-1 rounded-lg bg-muted p-1 md:grid"
+          >
+            {(["people", "companies"] as const).map((section) => {
+              const active = (kind === "companies") === (section === "companies");
+              return (
+                <Button key={section} asChild size="sm" variant={active ? "outline" : "ghost"}>
+                  <Link
+                    to="/contacts"
+                    search={{ workspaceId: organizationId, section }}
+                    aria-current={active ? "page" : undefined}
+                  >
+                    {section === "people" ? "People" : "Companies"}
+                  </Link>
+                </Button>
+              );
+            })}
+          </nav>
           <PageToolbar
+            variant="pane"
             search={{
               label: `Search ${kind}`,
               placeholder: `Search ${kind}`,
@@ -151,12 +176,14 @@ export function RecordCollection({
                 fetching={fetching}
                 pagination={pagination}
                 filtered={filtered}
+                archived={archived}
+                selectedId={selectedId}
                 onCreate={onCreate}
               />
             )}
           </RecordResourceBoundary>
         </PageSection>
-      </PageView>
+      </PageBody>
       {creating && (
         <RecordEditor
           kind={kind}

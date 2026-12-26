@@ -33,14 +33,8 @@ export const workspaceApps = [
   railApp("tables", "Tables", Table2),
   railApp("files", "Files", Folder),
   railApp("calendar", "Calendar", CalendarDays),
+  railApp("contacts", "Contacts", Contact),
 ] as const satisfies ReadonlyArray<WorkspaceApp & { id: string }>;
-
-/** Contacts are a core app without a rail entry; links and search open them. */
-export const contactsApp = {
-  label: "Contacts",
-  icon: Contact,
-  to: "/contacts",
-} as const satisfies Omit<WorkspaceApp, "shortcut">;
 
 export const notificationsApp = {
   label: "Inbox",

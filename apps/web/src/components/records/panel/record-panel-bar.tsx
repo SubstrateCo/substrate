@@ -20,7 +20,8 @@ import { Ellipsis, Plus, RotateCcw, SlidersHorizontal } from "lucide-react";
 export function RecordPanelBar({ children }: { children?: ReactNode }) {
   const panel = useRecordPanel();
   if (!panel) return null;
-  if (panel.type === "task") return <TaskPanelActions>{children}</TaskPanelActions>;
+  if (panel.type === "task" || panel.type === "contact" || panel.type === "company")
+    return <PanelActions>{children}</PanelActions>;
   return (
     <div className="flex min-h-7 items-start gap-2">
       <div
@@ -37,14 +38,16 @@ export function RecordPanelBar({ children }: { children?: ReactNode }) {
   );
 }
 
-function TaskPanelActions({ children }: { children?: ReactNode }) {
+function PanelActions({ children }: { children?: ReactNode }) {
   const panel = useRecordPanel()!;
   const [open, setOpen] = useState(false);
   const trigger = panel.menuTrigger;
   const focusAfterRender = useFocusAfterRender();
   const mobile = !useMinWidth("sm");
   const sheet = usePageSheet();
-  const label = mobile ? "Task actions" : "Add to task";
+  const mobileTask = mobile && panel.type === "task";
+  const addLabel = `Add to ${panelNouns[panel.type]}`;
+  const label = mobileTask ? "Task actions" : addLabel;
   return (
     <div className="flex items-center gap-0.5">
       <div ref={panel.setDiscussionBar} className="contents" />
@@ -67,8 +70,8 @@ function TaskPanelActions({ children }: { children?: ReactNode }) {
               size={mobile ? "icon-sm" : "sm"}
               aria-label={label}
             >
-              {mobile ? <Ellipsis aria-hidden="true" /> : <Plus aria-hidden="true" />}
-              {!mobile && "Add to task"}
+              {mobileTask ? <Ellipsis aria-hidden="true" /> : <Plus aria-hidden="true" />}
+              {!mobile && addLabel}
             </Button>
           </PopoverTrigger>
         </ActionTooltip>
@@ -98,7 +101,7 @@ function TaskPanelActions({ children }: { children?: ReactNode }) {
             <div
               ref={panel.setAddBar}
               role="group"
-              aria-label="Add to task"
+              aria-label={addLabel}
               className="grid gap-1 empty:hidden [&>*]:w-full [&>*]:justify-start"
             />
             <p className="p-2 text-xs text-muted-foreground group-has-[a]/add-menu:hidden group-has-[button]/add-menu:hidden">
@@ -106,9 +109,11 @@ function TaskPanelActions({ children }: { children?: ReactNode }) {
             </p>
             {mobile && (
               <>
-                <div className="grid gap-1 border-t pt-1 [&_button]:w-full [&_button]:justify-start">
-                  {children}
-                </div>
+                {children && (
+                  <div className="grid gap-1 border-t pt-1 [&_button]:w-full [&_button]:justify-start">
+                    {children}
+                  </div>
+                )}
                 <div data-slot="panel-options" className="grid gap-1 border-t pt-1">
                   <div ref={panel.setToolBar} className="contents" />
                   <CustomizePanel labelled />

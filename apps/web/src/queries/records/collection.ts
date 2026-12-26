@@ -30,6 +30,7 @@ export function collectionOptions(
         data: {
           organizationId,
           search,
+          sort: "name",
           archived: archived ? "archived" : "active",
           afterEntityId,
           limit: "100",

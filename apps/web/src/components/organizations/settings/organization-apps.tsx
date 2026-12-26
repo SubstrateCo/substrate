@@ -14,7 +14,7 @@ import { ResourceBoundary } from "@/components/feedback/states/resource-boundary
 import { SettingsList, SettingsPanel, SettingsSection } from "@/components/layout/settings";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { contactsApp, workspaceApps } from "@/components/workspace/apps/workspace-apps";
+import { workspaceApps } from "@/components/workspace/apps/workspace-apps";
 import { resourceState } from "@/lib/resource-state";
 import {
   organizationAppsOptions,
@@ -51,7 +51,7 @@ const catalogEntries: readonly [id: AppId, description: string, skill?: string][
 ];
 
 const catalog = catalogEntries.map(([id, description, skill]) => {
-  const app = id === "contacts" ? contactsApp : workspaceApps.find((item) => item.id === id)!;
+  const app = workspaceApps.find((item) => item.id === id)!;
   return { id, label: app.label, icon: app.icon, description, skill };
 });
 

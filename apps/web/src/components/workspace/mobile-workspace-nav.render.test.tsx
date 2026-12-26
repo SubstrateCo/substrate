@@ -123,6 +123,7 @@ test("mobile app return destinations stay within their workspace and reselecting
 
 test.each([
   { name: "Calendar", pathname: "/calendar", search: { date: "2026-12-12" } },
+  { name: "Contacts", pathname: "/contacts", search: { section: "people", recordId: "person" } },
   { name: "Tables", pathname: "/tables", search: { tableId: "leads", viewId: "qualified" } },
 ])(
   "Apps restores the saved $name view without reopening a temporary record sheet",
@@ -152,6 +153,23 @@ test.each([
     }
   },
 );
+
+test("Apps shows Contacts once from the shared app list", () => {
+  location = { pathname: "/messages", search: { workspaceId: "first" } };
+  const view = render(<Navigation />);
+  try {
+    fireEvent.click(view.getByRole("button", { name: "All apps" }));
+    const apps = within(view.getByRole("navigation", { name: "All workspace apps" }));
+    const contacts = apps.getAllByRole("link", { name: "Contacts" });
+    expect(contacts).toHaveLength(1);
+    expect(contacts[0]?.getAttribute("href")).toBe("/contacts");
+    expect(contacts[0]?.getAttribute("data-destination")).toBe(
+      JSON.stringify({ workspaceId: "first" }),
+    );
+  } finally {
+    view.unmount();
+  }
+});
 
 test("phone search opens workspace-wide search from app actions and Apps, not the activity bar", () => {
   location = { pathname: "/messages", search: { workspaceId: "first" } };

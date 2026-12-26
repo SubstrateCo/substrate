@@ -121,10 +121,18 @@ function RecordSheetLayout({
   children,
   loadingLabel,
 }: RecordLayoutProps & { label: string }) {
-  const taskPanel = useRecordPanel()?.type === "task";
+  const panel = useRecordPanel()?.type;
+  const taskPanel = panel === "task";
+  const directory = panel === "contact" || panel === "company";
   const body = (
     <PanelDropZone>
-      <div className="grid min-w-0 gap-8 wrap-anywhere">
+      <div
+        className={
+          directory
+            ? "mx-auto grid w-full max-w-2xl min-w-0 gap-6 wrap-anywhere"
+            : "grid min-w-0 gap-8 wrap-anywhere"
+        }
+      >
         <div className={taskPanel ? "grid min-w-0 gap-4" : "grid min-w-0 gap-6"}>
           {title ?? (
             <RecordTitle name={name} archived={archived}>
@@ -132,7 +140,7 @@ function RecordSheetLayout({
             </RecordTitle>
           )}
           {properties}
-          {!taskPanel && <RecordPanelBar />}
+          {!taskPanel && !directory && <RecordPanelBar />}
         </div>
         {children}
       </div>
@@ -146,6 +154,7 @@ function RecordSheetLayout({
           (tools || taskPanel) && (
             <>
               {taskPanel && <RecordPanelBar>{tools?.menu}</RecordPanelBar>}
+              {directory && <RecordPanelBar />}
               {tools?.edit && (
                 <IconAction label="Edit" onClick={tools.edit.onEdit} disabled={tools.edit.disabled}>
                   <Pencil aria-hidden="true" />
@@ -272,9 +281,17 @@ export function RecordTitle({
   archived: boolean;
   children?: ReactNode;
 }) {
+  const panel = useRecordPanel()?.type;
+  const directory = panel === "contact" || panel === "company";
   return (
     <div className="grid gap-2">
-      <div className="flex flex-wrap items-start gap-2">
+      <div
+        className={
+          directory
+            ? "flex flex-wrap items-center justify-center gap-2"
+            : "flex flex-wrap items-start gap-2"
+        }
+      >
         <div className="min-w-0">
           <Heading level={2} variant="record">
             <span className="block wrap-anywhere">{name}</span>
