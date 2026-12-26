@@ -8,6 +8,7 @@ import { queryOptions, skipToken } from "@tanstack/react-query";
 
 import { cachedQuery, startsInAnyOrganization } from "../cached-data";
 import { queryKeys } from "../keys";
+import { recordKeys } from "../records/keys";
 import { lookupDependencies, lookupReferences, type WithLookupDependencies } from "./dependencies";
 import {
   getTable,
@@ -19,14 +20,14 @@ import {
 
 export const tablesQueryOptions = (organizationId: string) =>
   queryOptions({
-    queryKey: [...queryKeys.tables(organizationId), "list"],
+    queryKey: recordKeys.table.list(organizationId),
     meta: { refreshError: "Couldn’t refresh tables" },
     queryFn: ({ signal }) => listTables({ data: { organizationId }, signal }),
     retry: false,
   });
 export const tableQueryOptions = (organizationId: string, tableId?: string) =>
   queryOptions({
-    queryKey: [...queryKeys.tables(organizationId), "table", tableId],
+    queryKey: recordKeys.table.detail(organizationId, tableId),
     meta: { refreshError: "Couldn’t refresh table" },
     queryFn: tableId
       ? ({ signal }) => getTable({ data: { organizationId, tableId }, signal })
@@ -46,7 +47,7 @@ export const tablePeopleQueryOptions = (organizationId: string, tableEntityId?: 
   });
 export const tableRowQueryOptions = (organizationId: string, rowId?: string) =>
   queryOptions({
-    queryKey: [...queryKeys.tables(organizationId), "row", rowId],
+    queryKey: recordKeys.table_row.detail(organizationId, rowId),
     meta: { refreshError: "Couldn’t refresh row" },
     queryFn: rowId
       ? async ({ signal, client }) => {

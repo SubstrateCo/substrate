@@ -2,18 +2,19 @@ import { queryOptions } from "@tanstack/react-query";
 
 import { cachedQuery, startsInAnyOrganization } from "../cached-data";
 import { queryKeys } from "../keys";
+import { recordKeys } from "../records/keys";
 import { getContact, getCompany } from "@/api/contacts/requests";
 
 export const contactOptions = (organizationId: string, entityId: string) =>
   queryOptions({
-    queryKey: [...queryKeys.contacts(organizationId), "record", entityId],
+    queryKey: recordKeys.contact.detail(organizationId, entityId),
     meta: { refreshError: "Couldn’t refresh contact" },
     queryFn: ({ signal }) => getContact({ data: { organizationId, entityId }, signal }),
     retry: false,
   });
 export const companyOptions = (organizationId: string, entityId: string) =>
   queryOptions({
-    queryKey: [...queryKeys.contacts(organizationId), "company", entityId],
+    queryKey: recordKeys.company.detail(organizationId, entityId),
     meta: { refreshError: "Couldn’t refresh company" },
     queryFn: ({ signal }) => getCompany({ data: { organizationId, entityId }, signal }),
     retry: false,
