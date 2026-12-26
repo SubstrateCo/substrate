@@ -50,7 +50,11 @@ test("table sharing records one grant change without reloading access, metadata 
   const measured = tablesRepository(context(f.alice, recorded.db));
   const work = await measureDatabaseWork(() => measured.share(change));
   expect(work.result).toEqual({ tableId: table.entityId });
-  expect(await grants(table.entityId)).toContainEqual({ actorEntityId: f.bob, level: "edit" });
+  expect(await grants(table.entityId)).toContainEqual({
+    actorEntityId: f.bob,
+    level: "edit",
+    isLastActiveOwner: false,
+  });
   const shared = (await events(table.entityId)).filter((event) => event.action === "shared");
   expect(shared).toHaveLength(1);
   expect(shared[0]).toMatchObject({
@@ -144,5 +148,9 @@ test("table sharing rolls back the grant, audit and request together", async () 
   expect(await grants(table.entityId)).toEqual(before);
   expect(await events(table.entityId)).toEqual(history);
   expect(await repo().share(change)).toEqual({ tableId: table.entityId });
-  expect(await grants(table.entityId)).toContainEqual({ actorEntityId: f.bob, level: "view" });
+  expect(await grants(table.entityId)).toContainEqual({
+    actorEntityId: f.bob,
+    level: "view",
+    isLastActiveOwner: false,
+  });
 });

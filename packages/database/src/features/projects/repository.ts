@@ -34,7 +34,7 @@ import { objectChanges } from "../../core/objects/events";
 import { objectExtensionSchemas } from "../../core/objects/extensions/schema";
 import { objectProjection } from "../../core/objects/projection";
 import { member } from "../../core/organizations/schema";
-import { accessWithoutGrant } from "../../core/permissions/repository";
+import { accessWithoutGrant, lastActiveOwnerCondition } from "../../core/permissions/repository";
 import { entityGrants } from "../../core/permissions/schema";
 import { entityReaders } from "../../core/permissions/visibility";
 import { RepositoryContext, type PermissionLevel } from "../../core/repository-context";
@@ -175,6 +175,7 @@ export function projectRepository(context: RepositoryContext) {
             provider: ExternalProvider | null;
             type: ActorType;
             level: PermissionLevel;
+            isLastActiveOwner: boolean;
           }[]
         >`coalesce(json_agg(json_build_object(${jsonObject({
           actorEntityId: actors.entityId,
@@ -184,6 +185,7 @@ export function projectRepository(context: RepositoryContext) {
           provider,
           type: actors.type,
           level: entityGrants.level,
+          isLastActiveOwner: lastActiveOwnerCondition(scope.organizationId, projectEntityId),
         })}) ORDER BY ${name}, ${actors.entityId}), '[]'::json)`,
       })
       .from(entityGrants)

@@ -15,11 +15,45 @@ import { permissionLevel } from "./level";
 import { entityGrants } from "./schema";
 import { entityAccessLevel, isMemberEdited } from "./visibility";
 import { and, eq, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+
+function otherActiveOwner(
+  organizationId: string,
+  entityId: string,
+  actorEntityId: string | typeof entityGrants.actorEntityId,
+) {
+  const grant = alias(entityGrants, "other_owner_grant");
+  const actor = alias(actors, "other_owner_actor");
+  const entity = alias(entities, "other_owner_entity");
+  return sql<boolean>`EXISTS (
+    SELECT 1 FROM ${entityGrants} AS "other_owner_grant"
+    JOIN ${actors} AS "other_owner_actor" ON ${actor.organizationId} = ${grant.organizationId}
+      AND ${actor.entityId} = ${grant.actorEntityId}
+      AND ${activeActorCondition(actor)}
+    JOIN ${entities} AS "other_owner_entity" ON ${entity.organizationId} = ${actor.organizationId}
+      AND ${entity.entityId} = ${actor.entityId}
+      AND ${entity.deletedAt} IS NULL
+    WHERE ${grant.organizationId} = ${organizationId}
+      AND ${grant.entityId} = ${entityId}
+      AND ${grant.level} = 'owner'
+      AND ${grant.actorEntityId} <> ${actorEntityId}
+  )`;
+}
+
+export function lastActiveOwnerCondition(organizationId: string, entityId: string) {
+  return sql<boolean>`CASE WHEN ${entityGrants.level} = 'owner'
+    THEN NOT ${otherActiveOwner(organizationId, entityId, entityGrants.actorEntityId)}
+    ELSE false END`;
+}
 
 /** The grants set on an access container. The caller authorizes the container. */
 export function containerGrants(db: DatabaseExecutor, organizationId: string, entityId: string) {
   return db
-    .select({ actorEntityId: entityGrants.actorEntityId, level: entityGrants.level })
+    .select({
+      actorEntityId: entityGrants.actorEntityId,
+      level: entityGrants.level,
+      isLastActiveOwner: lastActiveOwnerCondition(organizationId, entityId),
+    })
     .from(entityGrants)
     .where(
       and(eq(entityGrants.organizationId, organizationId), eq(entityGrants.entityId, entityId)),
@@ -92,19 +126,7 @@ export async function changePermission(
   if (existing === input.level) return;
   if (existing === "owner") {
     const [owners] = await tx.execute<{ remaining: boolean }>(sql`
-      SELECT EXISTS (
-        SELECT 1 FROM ${entityGrants}
-        JOIN ${actors} ON ${actors.organizationId} = ${entityGrants.organizationId}
-          AND ${actors.entityId} = ${entityGrants.actorEntityId}
-          AND ${activeActorCondition(actors)}
-        JOIN ${entities} ON ${entities.organizationId} = ${actors.organizationId}
-          AND ${entities.entityId} = ${actors.entityId}
-          AND ${entities.deletedAt} IS NULL
-        WHERE ${entityGrants.organizationId} = ${scope.organizationId}
-          AND ${entityGrants.entityId} = ${entityId}
-          AND ${entityGrants.level} = 'owner'
-          AND ${entityGrants.actorEntityId} <> ${input.actorEntityId}
-      ) AS remaining
+      SELECT ${otherActiveOwner(scope.organizationId, entityId, input.actorEntityId)} AS remaining
     `);
     if (!owners?.remaining) throw new ValidationError("Cannot remove or downgrade the last owner.");
   }

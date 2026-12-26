@@ -24,14 +24,13 @@ export function AccessList({
   onRemove,
 }: {
   people: readonly AccessPerson[];
-  members: readonly { actorEntityId: string; level: PermissionLevel }[];
+  members: readonly { actorEntityId: string; level: PermissionLevel; isLastActiveOwner: boolean }[];
   pending: boolean;
   labels: Record<PermissionLevel, string>;
   ownerNoun: string;
   onChange?: (person: AccessPerson, level: PermissionLevel) => void;
   onRemove?: (person: AccessPerson) => void;
 }) {
-  const owners = members.filter((member) => member.level === "owner").length;
   if (!members.length)
     return <FieldDescription>No one has a direct access grant.</FieldDescription>;
   const rows = members.map((member) => ({
@@ -50,7 +49,7 @@ export function AccessList({
       itemKey={(row) => row.member.actorEntityId}
       searchable={(row) => row.person ?? { name: "" }}
       renderItem={({ member, person }) => {
-        const onlyOwner = member.level === "owner" && owners === 1;
+        const onlyOwner = member.isLastActiveOwner;
         const editable = !!person && !onlyOwner;
         return (
           <PersonRow

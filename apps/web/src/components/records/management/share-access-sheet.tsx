@@ -162,7 +162,7 @@ export function ShareAccessSheet({
               : undefined
           }
         />
-        {canManage && members.filter((m) => m.level === "owner").length === 1 && (
+        {canManage && members.some((member) => member.isLastActiveOwner) && (
           <div className="shrink-0">
             <FieldDescription>
               Add another {ownerNoun} before changing or removing the only {ownerNoun}.

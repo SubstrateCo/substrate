@@ -348,7 +348,13 @@ describe("access controls", () => {
       actorEntityId: f.bob,
       level: "owner",
     });
+    const aliceGrant = async () =>
+      (await repo.projects.getDetail(project.entityId)).members.find(
+        (member) => member.actorEntityId === f.alice,
+      );
+    expect(await aliceGrant()).toMatchObject({ isLastActiveOwner: false });
     await f.db.update(actors).set({ disabledAt: new Date() }).where(eq(actors.entityId, f.bob));
+    expect(await aliceGrant()).toMatchObject({ isLastActiveOwner: true });
     expect(
       await rejection(
         repo.permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice }),
