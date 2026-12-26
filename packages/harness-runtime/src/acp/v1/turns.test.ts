@@ -6,7 +6,42 @@ import { expect, test } from "bun:test";
 import { Effect, Fiber, Result } from "effect";
 import { TestClock } from "effect/testing";
 
-const { quietGraceMs, subagentWaitMs } = runtimeLimits.acp;
+const { quietGraceMs, followUpGraceMs, subagentWaitMs } = runtimeLimits.acp;
+
+test("v1 retains a delegated parent through delayed output and gaps between follow-up tools", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const turns = new SessionTurnsV1();
+      const done = yield* turns
+        .runPrompt(async () => ({ stopReason: "end_turn" }), false, undefined, true)
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      turns.onSubagent("child", "running");
+      yield* Effect.yieldNow;
+      turns.onSubagent("child", "idle");
+      yield* TestClock.adjust(quietGraceMs + 700);
+      expect(done.pollUnsafe()).toBeUndefined();
+      turns.onUpdate({ sessionUpdate: "tool_call", toolCallId: "read", title: "Read" });
+      turns.onUpdate({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "read",
+        status: "completed",
+      });
+      yield* TestClock.adjust(followUpGraceMs - 2_000);
+      expect(done.pollUnsafe()).toBeUndefined();
+      turns.onUpdate({ sessionUpdate: "tool_call", toolCallId: "publish", title: "Publish" });
+      yield* TestClock.adjust(followUpGraceMs);
+      expect(done.pollUnsafe()).toBeUndefined();
+      turns.onUpdate({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "publish",
+        status: "completed",
+      });
+      yield* TestClock.adjust(followUpGraceMs - 1);
+      expect(done.pollUnsafe()).toBeUndefined();
+      yield* TestClock.adjust(1);
+      expect(yield* Fiber.join(done)).toEqual({ stopReason: "end_turn" });
+    }).pipe(Effect.provide(TestClock.layer())),
+  ));
 
 test("v1 waits for every child and the parent's final tool before settling", () =>
   Effect.runPromise(
@@ -45,6 +80,54 @@ test("v1 waits for every child and the parent's final tool before settling", () 
       });
       yield* TestClock.adjust(quietGraceMs);
       expect(yield* Fiber.join(done)).toEqual({ stopReason: "end_turn" });
+    }).pipe(Effect.provide(TestClock.layer())),
+  ));
+
+test("v1 bounds continuous parent follow-up traffic by the original delegated deadline", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const turns = new SessionTurnsV1();
+      const done = yield* turns
+        .runPrompt(async () => ({ stopReason: "end_turn" }), false, undefined, true)
+        .pipe(Effect.result, Effect.forkChild({ startImmediately: true }));
+      turns.onSubagent("child", "running");
+      yield* Effect.yieldNow;
+      turns.onSubagent("child", "idle");
+      for (let elapsed = 0; elapsed < subagentWaitMs; elapsed += followUpGraceMs / 2) {
+        expect(done.pollUnsafe()).toBeUndefined();
+        turns.onUpdate({
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: "Working" },
+        });
+        yield* TestClock.adjust(followUpGraceMs / 2);
+      }
+      const result = yield* Fiber.join(done);
+      expect(Result.isFailure(result) && result.failure.code).toBe("timeout");
+      expect(yield* turns.runPrompt(async () => ({ stopReason: "end_turn" }))).toEqual({
+        stopReason: "end_turn",
+      });
+    }).pipe(Effect.provide(TestClock.layer())),
+  ));
+
+test("v1 cancellation ends the extended parent follow-up wait", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const turns = new SessionTurnsV1();
+      const done = yield* turns
+        .runPrompt(async () => ({ stopReason: "end_turn" }), false, undefined, true)
+        .pipe(Effect.result, Effect.forkChild({ startImmediately: true }));
+      turns.onSubagent("child", "running");
+      yield* Effect.yieldNow;
+      turns.onSubagent("child", "idle");
+      yield* TestClock.adjust(quietGraceMs + 1);
+      expect(done.pollUnsafe()).toBeUndefined();
+      turns.beginCancel();
+      turns.cancel();
+      const result = yield* Fiber.join(done);
+      expect(Result.isFailure(result) && result.failure.code).toBe("request-cancelled");
+      expect(yield* turns.runPrompt(async () => ({ stopReason: "end_turn" }))).toEqual({
+        stopReason: "end_turn",
+      });
     }).pipe(Effect.provide(TestClock.layer())),
   ));
 

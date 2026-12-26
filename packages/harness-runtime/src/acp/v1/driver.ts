@@ -280,7 +280,7 @@ function connectionV1(
         );
         return configOptionsV1(updated.configOptions);
       }),
-    prompt: (sessionId, text) =>
+    prompt: (sessionId, text, _submissionId, awaitFollowUp) =>
       mapPromptError(
         Effect.suspend(() =>
           sessions.associations.run(
@@ -291,6 +291,7 @@ function connectionV1(
                 (signal) => sendPrompt(sessionId, text, signal),
                 steersWithPrompt,
                 () => sessions.peer.createChildWork?.(sessionId),
+                awaitFollowUp,
               );
             }),
           ),

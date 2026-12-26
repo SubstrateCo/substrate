@@ -22,7 +22,7 @@ import type { ChildWorkV1 } from "./peer-strategy.ts";
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import { Deferred, Effect, type Fiber } from "effect";
 
-const { quietGraceMs, subagentWaitMs } = runtimeLimits.acp;
+const { quietGraceMs, followUpGraceMs, subagentWaitMs } = runtimeLimits.acp;
 
 type SendPrompt = (signal: AbortSignal) => Promise<AcpPromptResult>;
 
@@ -62,6 +62,7 @@ interface Turn extends TurnScope {
   foregroundTools: Set<string>;
   tools: Set<string>;
   heldForSubagents: boolean;
+  awaitFollowUp: boolean;
   cancelled: boolean;
   cancelling?: boolean;
   result?: AcpPromptResult;
@@ -175,6 +176,7 @@ export class SessionTurnsV1 {
     send: SendPrompt,
     steersWithPrompt = false,
     createChildWork?: () => ChildWorkV1 | undefined,
+    awaitFollowUp = false,
   ) {
     return runTurnPrompt({
       hasTurn: () => this.turn !== undefined,
@@ -185,6 +187,7 @@ export class SessionTurnsV1 {
           foregroundTools: new Set(),
           tools: new Set(),
           heldForSubagents: false,
+          awaitFollowUp,
           cancelled: false,
         };
         if (createChildWork) turn.children = createChildWork();
@@ -334,12 +337,14 @@ export class SessionTurnsV1 {
         return;
       }
       if (turn.quiet) return;
+      // v1 has no parent state update to distinguish generation from a tool gap.
+      const graceMs = turn.awaitFollowUp ? followUpGraceMs : quietGraceMs;
       this.log("acp.turn.waiting", {
         level: "info",
         reason: "background-follow-up",
-        deadlineMs: quietGraceMs,
+        deadlineMs: graceMs,
       });
-      turn.quiet = turn.deadline(quietGraceMs, () => this.resolve(turn));
+      turn.quiet = turn.deadline(graceMs, () => this.resolve(turn));
       return;
     }
     this.resolve(turn);
