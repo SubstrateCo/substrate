@@ -86,12 +86,3 @@ export function eventAttendees(
     )
     .orderBy(asc(calendarEventAttendees.normalizedEmail));
 }
-
-/** SQL: the `calendars` row is another member's calendar, such as their shared primary calendar. */
-export function belongsToAnotherMember() {
-  return sql<boolean>`${anotherMemberUses(
-    outer(calendars, calendars.organizationId),
-    outer(calendars, calendars.ownerUserId),
-    outer(calendars, calendars.providerCalendarId),
-  )}`;
-}

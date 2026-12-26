@@ -327,26 +327,6 @@ async function messagePage(
 }
 
 /**
- * The records one hop from a record: its structure and its links, each one page. Call it after
- * checking access on the record with `requireRelatedAnchor`.
- */
-export async function relatedRecords(
-  ctx: RepositoryContext,
-  anchor: { entityId: string; entityType: ContextEntityType },
-  limit = 50,
-  options: { structure?: boolean } = {},
-) {
-  const size = pageSize(limit);
-  const [structure, links] = await Promise.all([
-    options.structure === false
-      ? Promise.resolve({ items: [], nextCursor: null })
-      : structurePage(ctx, anchor.entityType, anchor.entityId, undefined, size),
-    linkPage(ctx, anchor.entityId, undefined, size),
-  ]);
-  return { structure, links };
-}
-
-/**
  * Everything one hop from a record that the reader can open: its structural records, its links
  * in both directions, and the messages that reference or discuss it, newest first. Each group is
  * one page; name a group and pass its cursor for the next page.

@@ -1,5 +1,4 @@
 export type {
-  FieldCodec,
   FieldOperator,
   ObjectDefinition,
   ObjectField,

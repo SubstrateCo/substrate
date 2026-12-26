@@ -19,16 +19,6 @@ export function relatedPair(entityId: string, otherEntityId: string) {
     : { sourceEntityId: otherEntityId, targetEntityId: entityId };
 }
 
-export function relatedLink(entityId: string | SQLWrapper, otherEntityId: string | SQLWrapper) {
-  return and(
-    eq(entityLinks.relationType, "related_to"),
-    or(
-      and(eq(entityLinks.sourceEntityId, entityId), eq(entityLinks.targetEntityId, otherEntityId)),
-      and(eq(entityLinks.targetEntityId, entityId), eq(entityLinks.sourceEntityId, otherEntityId)),
-    ),
-  );
-}
-
 /** The `created_from` link from a record to the record it was created from. */
 export function createdFromLink(entityId: string | SQLWrapper, fromEntityId: string | SQLWrapper) {
   return and(

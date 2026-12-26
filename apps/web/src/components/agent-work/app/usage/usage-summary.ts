@@ -5,14 +5,7 @@ import type { FilterValue } from "@/components/filters";
 export type UsageFilters = FilterValue<"agent" | "harness">;
 export type UsageMode = "costUsd" | "tokens" | "turns";
 export type UsageDays = 1 | 7 | 30 | 90;
-export const tokenFields = [
-  "tokens",
-  "input",
-  "output",
-  "cacheRead",
-  "cacheWrite",
-  "reasoning",
-] as const;
+const tokenFields = ["tokens", "input", "output", "cacheRead", "cacheWrite", "reasoning"] as const;
 type TokenField = (typeof tokenFields)[number];
 export type UsageTotals = {
   turns: number;

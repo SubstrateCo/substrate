@@ -136,13 +136,6 @@ export function calendarLink(organizationId: string, eventId?: string, date?: st
   });
 }
 
-export function calendarSettingsLink(organizationId: string) {
-  return linkOptions({
-    to: "/calendar",
-    search: { workspaceId: organizationId, section: "settings" },
-  });
-}
-
 export type RecordLink =
   | ReturnType<typeof recordOverlayLink>
   | ReturnType<typeof filesLink>
