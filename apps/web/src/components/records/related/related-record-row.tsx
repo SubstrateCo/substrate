@@ -13,12 +13,16 @@ export function RelatedRecordRow({
   title,
   archived,
   caption,
+  description,
+  note,
   actions,
 }: {
   target: RecordTarget;
   title: string;
   archived?: boolean;
   caption?: ReactNode;
+  description?: string;
+  note?: string;
   actions?: ReactNode;
 }) {
   const { organizationId } = useWorkspaceScope();
@@ -42,11 +46,15 @@ export function RelatedRecordRow({
               {archived && <Tag>Archived</Tag>}
             </ItemTitle>
             {caption && (
-              <span className="min-w-0 shrink truncate text-xs text-muted-foreground">
+              <span
+                title={description}
+                className="min-w-0 shrink truncate text-xs text-muted-foreground"
+              >
                 {caption}
               </span>
             )}
           </div>
+          {note && <p className="text-sm whitespace-pre-wrap">{note}</p>}
         </ItemContent>
         {actions && (
           <div className="-my-1">

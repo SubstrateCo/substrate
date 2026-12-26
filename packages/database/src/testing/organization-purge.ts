@@ -46,6 +46,7 @@ import { objectVariantCatalogs, objectVariantRecords } from "../features/objects
 import { workspaceProjects } from "../features/projects/schema";
 import { tablesRepository } from "../features/tables/repository";
 import {
+  dataTables,
   tableColumns,
   tableRowActors,
   tableRowReferences,
@@ -124,6 +125,16 @@ async function fillRecordDetails(
     .limit(1);
   const actorColumn = crypto.randomUUID();
   const recordColumn = crypto.randomUUID();
+  await db
+    .update(dataTables)
+    .set({
+      description: "Purge table metadata",
+      aliases: ["Purge records"],
+      terms: [{ name: "Purge", definition: "Remove organization data." }],
+      rules: [],
+      actions: [],
+    })
+    .where(eq(dataTables.entityId, row!.tableEntityId));
   await db.insert(tableColumns).values([
     {
       organizationId: org,
@@ -140,6 +151,8 @@ async function fillRecordDetails(
       definition: {
         id: recordColumn,
         name: "Contact",
+        description: "A related contact.",
+        inverseName: "Purge records",
         type: "record",
         types: ["contact"],
         multiple: false,
@@ -159,6 +172,7 @@ async function fillRecordDetails(
     rowEntityId: row!.entityId,
     columnId: recordColumn,
     referencedEntityId: contact,
+    note: "Purge this reference note.",
     position: 0,
   });
   const sidebarScope = {

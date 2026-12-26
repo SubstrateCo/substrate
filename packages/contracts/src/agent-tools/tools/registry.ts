@@ -12,6 +12,7 @@ import { fileTools } from "./files.ts";
 import { localTools } from "./local.ts";
 import { messagingTools } from "./messaging.ts";
 import { objectConfigurationTools } from "./object-configuration.ts";
+import { objectTools } from "./objects.ts";
 import { recordTools } from "./records.ts";
 import type { ToolDefinition } from "./shared.ts";
 import { tableTools } from "./tables.ts";
@@ -27,6 +28,7 @@ const serverTools = {
   ...contextTools,
   ...recordTools,
   ...objectConfigurationTools,
+  ...objectTools,
   ...required(taskTools, ["tasks"]),
   ...required(tableTools, ["tables"]),
   ...required(calendarTools, ["calendar"]),

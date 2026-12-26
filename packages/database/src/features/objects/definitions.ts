@@ -86,6 +86,11 @@ export function objectTableSelection(ctx: RepositoryContext, includeVariantConfi
     .select({
       entityId: dataTables.entityId,
       name: entities.title,
+      description: dataTables.description,
+      aliases: dataTables.aliases,
+      terms: dataTables.terms,
+      rules: dataTables.rules,
+      actions: dataTables.actions,
       schemaVersion: dataTables.schemaVersion,
       primaryColumnId: dataTables.primaryColumnId,
       ...(includeVariantConfiguration && {
@@ -146,6 +151,11 @@ export async function authorizedObjectDefinition(
     name: table.name,
     revision: table.schemaVersion,
     extensionRevision: 0,
+    description: table.description,
+    aliases: table.aliases,
+    terms: table.terms,
+    rules: table.rules,
+    actions: table.actions,
     variantsConfigured: table.variantsConfigured ?? false,
   };
 }

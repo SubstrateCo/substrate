@@ -2,12 +2,26 @@ import type { RecordAdapters, StructureEdge } from "../context/records/adapter";
 import { tableColumns, tableRowReferences, tableRows } from "./schema";
 import { sql } from "drizzle-orm";
 
-const activeReference = sql`EXISTS (SELECT 1 FROM ${tableColumns}
-  WHERE ${tableColumns.organizationId} = ${tableRowReferences.organizationId}
-    AND ${tableColumns.tableEntityId} = ${tableRowReferences.tableEntityId}
-    AND ${tableColumns.id} = ${tableRowReferences.columnId}
-    AND ${tableColumns.definition}->>'type' = 'record'
-    AND coalesce((${tableColumns.definition}->>'retired')::boolean, false) = false)`;
+function referenceDetails(
+  { organizationId, entityId }: { organizationId: string; entityId: string },
+  incoming: boolean,
+) {
+  const id = incoming ? tableRowReferences.rowEntityId : tableRowReferences.referencedEntityId;
+  const anchor = incoming ? tableRowReferences.referencedEntityId : tableRowReferences.rowEntityId;
+  return sql`SELECT ${id} AS id, ${tableRowReferences.columnId}::text AS field_id,
+      ${tableColumns.definition}->>${incoming ? "inverseName" : "name"} AS label,
+      ${tableColumns.definition}->>'description' AS description,
+      ${tableRowReferences.note} AS note, ${incoming ? "incoming" : "outgoing"}::text AS direction
+    FROM ${tableRowReferences}
+    JOIN ${tableColumns}
+      ON ${tableColumns.organizationId} = ${tableRowReferences.organizationId}
+      AND ${tableColumns.tableEntityId} = ${tableRowReferences.tableEntityId}
+      AND ${tableColumns.id} = ${tableRowReferences.columnId}
+    WHERE ${tableRowReferences.organizationId} = ${organizationId}
+      AND ${anchor} = ${entityId}
+      AND ${tableColumns.definition}->>'type' = 'record'
+      AND coalesce((${tableColumns.definition}->>'retired')::boolean, false) = false`;
+}
 
 export const tableRecordAdapters = {
   table: {
@@ -32,11 +46,7 @@ export const tableRecordAdapters = {
       {
         // The records that the row's record cells name.
         relation: "reference",
-        ids: ({ organizationId, entityId }) => sql`SELECT DISTINCT
-            ${tableRowReferences.referencedEntityId} AS id
-          FROM ${tableRowReferences} WHERE ${tableRowReferences.organizationId} = ${organizationId}
-            AND ${tableRowReferences.rowEntityId} = ${entityId}
-            AND ${activeReference}`,
+        details: (record) => referenceDetails(record, false),
       },
     ],
     contentSearch: "title_only",
@@ -46,8 +56,5 @@ export const tableRecordAdapters = {
 /** The rows whose record cells name a record. Any record type can be named, so it applies to all. */
 export const referencingRowsEdge: StructureEdge = {
   relation: "referenced_by_row",
-  ids: ({ organizationId, entityId }) => sql`SELECT DISTINCT ${tableRowReferences.rowEntityId} AS id
-    FROM ${tableRowReferences} WHERE ${tableRowReferences.organizationId} = ${organizationId}
-      AND ${tableRowReferences.referencedEntityId} = ${entityId}
-      AND ${activeReference}`,
+  details: (record) => referenceDetails(record, true),
 };

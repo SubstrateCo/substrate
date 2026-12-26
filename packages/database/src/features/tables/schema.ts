@@ -1,3 +1,4 @@
+import type { TableAction, TableRule } from "@substrate/contracts/tables/automation";
 import type { TableColumn, TableView } from "@substrate/contracts/tables/input";
 
 import { actors } from "../../core/actors/schema";
@@ -26,6 +27,11 @@ export const dataTables = pgTable(
     schemaVersion: integer("schema_version").default(1).notNull(),
     rowCount: integer("row_count").default(0).notNull(),
     views: jsonb("views").$type<TableView[]>().default([]).notNull(),
+    description: text("description").default("").notNull(),
+    aliases: jsonb("aliases").$type<string[]>().default([]).notNull(),
+    terms: jsonb("terms").$type<{ name: string; definition: string }[]>().default([]).notNull(),
+    rules: jsonb("rules").$type<TableRule[]>().default([]).notNull(),
+    actions: jsonb("actions").$type<TableAction[]>().default([]).notNull(),
     /** The column whose cell is each row's title. Only `primaryColumnTypes` can title rows. */
     primaryColumnId: uuid("primary_column_id"),
   },
@@ -162,6 +168,7 @@ export const tableRowReferences = pgTable(
     columnId: uuid("column_id").notNull(),
     referencedEntityId: uuid("referenced_entity_id").notNull(),
     referencedTableEntityId: uuid("referenced_table_entity_id"),
+    note: text("note"),
     referenceTargetKey: uuid("reference_target_key")
       .default("00000000-0000-0000-0000-000000000000")
       .notNull(),

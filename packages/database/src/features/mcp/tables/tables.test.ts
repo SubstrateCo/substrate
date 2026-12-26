@@ -326,6 +326,29 @@ test("custom row reference writes reject inaccessible records and redact lost ta
   expect(row.values[fieldId]).toEqual([
     { entityType: "project", entityId: target.entityId, title: "Target" },
   ]);
+  const noteWrite = {
+    requestId: crypto.randomUUID(),
+    tableId: table.entityId,
+    expectedSchemaVersion: 1,
+    mutations: [
+      {
+        action: "update",
+        rowId: row.entityId,
+        expectedVersion: row.version,
+        referenceNotes: [{ fieldId, entityId: target.entityId, note: "Private reference note" }],
+      },
+    ],
+  };
+  const noted = await fixture.call("mutate_custom_rows", noteWrite, turn);
+  expect(noted.rows[0]!.values[fieldId]).toEqual([
+    {
+      entityType: "project",
+      entityId: target.entityId,
+      title: "Target",
+      note: "Private reference note",
+    },
+  ]);
+  expect(await fixture.call("mutate_custom_rows", noteWrite, turn)).toEqual(noted);
   await f.forActor(f.bob).permissions.revoke({ entityId: target.entityId, actorEntityId: f.alice });
   const locked = detail(
     "table_row",
@@ -337,6 +360,22 @@ test("custom row reference writes reject inaccessible records and redact lost ta
   expect(await rejection(fixture.call("mutate_custom_rows", write, turn))).toBeInstanceOf(
     AccessDeniedError,
   );
+  expect(await rejection(fixture.call("mutate_custom_rows", noteWrite, turn))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  expect(
+    await rejection(
+      fixture.call(
+        "mutate_custom_rows",
+        {
+          ...noteWrite,
+          requestId: crypto.randomUUID(),
+          mutations: [{ ...noteWrite.mutations[0]!, expectedVersion: 2 }],
+        },
+        turn,
+      ),
+    ),
+  ).toBeInstanceOf(ValidationError);
   expect(
     await rejection(
       fixture.call("mutate_custom_rows", { ...write, requestId: crypto.randomUUID() }, turn),

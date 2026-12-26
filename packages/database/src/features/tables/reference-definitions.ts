@@ -84,6 +84,7 @@ export interface TableReferenceDefinition {
     | { type: "entities"; types: Extract<TableColumn, { type: "record" }>["types"] }
     | { type: "table"; tableId: string };
   inverse: "referenced_by_row";
+  inverseName?: string;
 }
 
 export function referenceDefinition(
@@ -100,5 +101,6 @@ export function referenceDefinition(
         ? { type: "entities", types: column.types }
         : { type: "table", tableId: targetTableId },
     inverse: "referenced_by_row",
+    inverseName: column.inverseName,
   };
 }

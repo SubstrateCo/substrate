@@ -7,7 +7,11 @@ import {
   type ObjectFieldDefinition,
 } from "../objects/fields.ts";
 import { organizationId, workspaceInput } from "../workspace.ts";
+import { tableAutomationFields } from "./automation.ts";
+import { tableFilter } from "./filters.ts";
 import { z } from "zod";
+
+export { tableFilter, type TableFilter } from "./filters.ts";
 
 export {
   columnDefinition,
@@ -43,6 +47,7 @@ const recordReference = z.object({
   entityType: z.enum([...referenceableTypes, "actor"]),
   entityId: z.uuid(),
   title: z.string().nullable(),
+  note: z.string().optional(),
 });
 export type RecordReference = z.output<typeof recordReference>;
 const cellValue = rowValues.valueType;
@@ -64,24 +69,6 @@ export function writtenCellValue(value: ReadCellValue | undefined): CellValue | 
   return found.length ? found.map((reference) => reference.entityId) : cellValue.parse(value);
 }
 
-const tableFilter = z.strictObject({
-  fieldId: z.uuid(),
-  operator: z.enum([
-    "eq",
-    "neq",
-    "contains",
-    "gt",
-    "gte",
-    "lt",
-    "lte",
-    "is_empty",
-    "is_not_empty",
-    "any_of",
-    "none_of",
-  ]),
-  value: cellValue.optional(),
-});
-export type TableFilter = z.output<typeof tableFilter>;
 const tableSort = z.strictObject({ fieldId: z.uuid(), direction: z.enum(["asc", "desc"]) });
 const filters = z.array(tableFilter).max(tableColumnLimit).default([]);
 const sort = tableSort.nullable().default(null);
@@ -101,6 +88,7 @@ export const tableRowRequest = workspaceInput.extend({ rowId: z.uuid() });
 export const tablePeopleRequest = workspaceInput.extend({ tableEntityId: z.uuid() });
 const tableQueryFields = {
   tableId: z.uuid(),
+  ruleId: z.uuid().optional(),
   filters,
   sort,
   columnIds: columnIds.optional(),
@@ -111,10 +99,20 @@ export const queryRows = z.strictObject(tableQueryFields);
 export type QueryRows = z.output<typeof queryRows>;
 const tableName = z.string().trim().min(1).max(200);
 const version = z.number().int().positive();
+const tableMetadataFields = {
+  description: z.string().max(2000).optional(),
+  aliases: z.array(name).max(100).optional(),
+  terms: z
+    .array(z.strictObject({ name, definition: z.string().max(2000) }))
+    .max(100)
+    .optional(),
+  ...tableAutomationFields,
+};
 export const createTable = z.strictObject({
   requestId: z.uuid(),
   name: tableName,
   columns: columnsSchema.default([]),
+  ...tableMetadataFields,
   /** Omitted: the first text column. Null: no row titles. */
   primaryColumnId: z.uuid().nullable().optional(),
 });
@@ -126,6 +124,7 @@ export const updateTable = z.strictObject({
   name: tableName.optional(),
   columns: columnsSchema.optional(),
   views: z.array(viewDefinition).max(20).optional(),
+  ...tableMetadataFields,
   /** Omitted: unchanged. Null: rows have no titles. */
   primaryColumnId: z.uuid().nullable().optional(),
 });
@@ -142,6 +141,15 @@ export const rowMutation = z.discriminatedUnion("action", [
     expectedVersion: version,
     set: rowValues.default({}),
     clear: columnIds.default([]),
+    referenceNotes: z
+      .array(z.strictObject({ fieldId: z.uuid(), entityId: z.uuid(), note: z.string() }))
+      .optional(),
+  }),
+  z.strictObject({
+    action: z.literal("apply"),
+    rowId: z.uuid(),
+    expectedVersion: version,
+    actionId: z.uuid(),
   }),
   z.strictObject({
     action: z.literal("delete"),

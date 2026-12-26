@@ -28,11 +28,13 @@ export function RelatedRecords({
         const caption = renderDescription?.(record) ?? relationCaption(record, kind.label, oneKind);
         return (
           <RelatedRecordRow
-            key={`${record.entityType}:${record.entityId}:${record.relation}`}
+            key={`${record.entityType}:${record.entityId}:${record.relation}:${record.fieldId ?? ""}:${record.direction}`}
             target={record}
             title={record.title}
             archived={record.archived}
             caption={caption}
+            description={record.description}
+            note={record.note}
             actions={tools}
           />
         );

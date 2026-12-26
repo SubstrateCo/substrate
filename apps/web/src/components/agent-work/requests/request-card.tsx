@@ -3,7 +3,7 @@ import { hiddenConversation } from "@substrate/contracts/agent-work";
 import type { RecordLabel } from "@substrate/contracts/context/input";
 import { ApiError } from "@substrate/contracts/http-result";
 
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { useState, type ReactNode } from "react";
@@ -32,6 +32,7 @@ import { proposalResultLink } from "@/lib/agent-work/links";
 import {
   proposalDetailTasks,
   proposalRecordIds,
+  proposalTable,
   proposalTarget,
   proposalTargetDeleted,
   proposalTargetHidden,
@@ -49,6 +50,7 @@ import { formatDuration } from "@/lib/agent-work/time";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import { useRequestAction, type RequestAction } from "@/queries/agent-work/mutations";
 import { recordLabelsOptions } from "@/queries/context/links";
+import { tableQueryOptions } from "@/queries/tables/options";
 import { projectQueryOptions } from "@/queries/tasks/options";
 import {
   ArrowUpRight,
@@ -106,10 +108,15 @@ function useProposalTarget(
   const details = useQueries({
     queries: projectIds.map((id) => projectQueryOptions(organizationId, id)),
   });
+  const table = action && proposalTable(action);
+  const schema = useQuery(
+    tableQueryOptions(organizationId, table?.actions || table?.rules ? table.tableId : undefined),
+  );
   if (!action) return null;
 
   const lookups: ProposalLookups = {
     organizationId,
+    table: schema.data?.table,
     deletedIds: request.proposal?.deletedRecordIds,
     label: (id) => labels.get(id) ?? (pending && !failed ? undefined : null),
     project: (id) => {

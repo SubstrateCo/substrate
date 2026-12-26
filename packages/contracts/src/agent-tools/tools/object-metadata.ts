@@ -8,16 +8,22 @@ import {
 import { relationField, type RelationValues } from "../../objects/relations.ts";
 import { variantMetadata } from "../../objects/variants.ts";
 import { entityTypes } from "../../records/registry.ts";
+import { createTable } from "../../tables/input.ts";
 import { projectLabels } from "../../tasks/labels.ts";
 import { id } from "./shared.ts";
 import { z } from "zod";
 
-const objectMetadata = z.object({
+export const objectMetadata = z.object({
   identity: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("builtin"), key: z.string() }),
     z.object({ kind: z.literal("table"), tableId: id }),
   ]),
   name: z.string(),
+  description: createTable.shape.description.optional(),
+  aliases: createTable.shape.aliases.optional(),
+  terms: createTable.shape.terms.optional(),
+  rules: createTable.shape.rules.optional(),
+  actions: createTable.shape.actions.optional(),
   revision: z.number().int().positive(),
   extensionRevision: z.number().int().nonnegative(),
   primaryFieldId: z.string().optional(),
@@ -26,6 +32,7 @@ const objectMetadata = z.object({
       id: z.string(),
       owner: z.string(),
       label: z.string(),
+      description: z.string().optional(),
       type: z.string(),
       cardinality: z.enum(["one", "many"]),
       operations: z.array(z.enum(["read", "write", "filter", "sort"])),
@@ -56,6 +63,7 @@ const objectMetadata = z.object({
             z.object({ type: z.literal("unavailable") }),
           ]),
           inverse: z.string(),
+          inverseName: z.string().optional(),
         })
         .optional(),
     }),

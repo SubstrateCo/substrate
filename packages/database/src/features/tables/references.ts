@@ -58,6 +58,10 @@ export async function readReferences(
         string | null
       >`CASE WHEN ${readableJoinedEntity(ctx.scope, entities, container, "view")}
         THEN ${displayTitle()} ELSE NULL END`,
+      note: sql<
+        string | null
+      >`CASE WHEN ${readableJoinedEntity(ctx.scope, entities, container, "view")}
+        THEN ${tableRowReferences.note} ELSE NULL END`,
     })
     .from(tableRowReferences)
     .innerJoin(
@@ -76,6 +80,7 @@ export async function readReferences(
       and(
         eq(tableRowReferences.organizationId, ctx.scope.organizationId),
         inArray(tableRowReferences.rowEntityId, rowIds),
+        ctx.readable(tableRowReferences.rowEntityId, "view", "table_row"),
         columnIds ? inArray(tableRowReferences.columnId, columnIds) : undefined,
       ),
     )
@@ -85,11 +90,13 @@ export async function readReferences(
     const entityType = item.entityType;
     if (!isReferenceableType(entityType)) continue;
     const row = cells.get(item.rowId) ?? {};
-    (row[item.columnId] ??= []).push({
+    const reference: RecordReference = {
       entityType,
       entityId: item.entityId,
       title: item.title,
-    });
+    };
+    if (item.note !== null) reference.note = item.note;
+    (row[item.columnId] ??= []).push(reference);
     cells.set(item.rowId, row);
   }
   return cells;
@@ -200,11 +207,15 @@ export async function writeReferences(
           rowId: tableRowReferences.rowEntityId,
           columnId: tableRowReferences.columnId,
           entityId: tableRowReferences.referencedEntityId,
+          note: tableRowReferences.note,
         })
         .from(tableRowReferences)
         .where(replacedCells)
     : [];
   const kept = new Set(current.map((item) => `${item.rowId}:${item.columnId}:${item.entityId}`));
+  const notes = new Map(
+    current.map((item) => [`${item.rowId}:${item.columnId}:${item.entityId}`, item.note]),
+  );
   const added = cells.flatMap((cell) =>
     chosen(cell)
       .filter((entityId) => !kept.has(`${cell.rowId}:${cell.columnId}:${entityId}`))
@@ -258,7 +269,78 @@ export async function writeReferences(
       referenceTargetKey: bindingById.get(cell.columnId)!.targetKey,
       referenceMultiple: bindingById.get(cell.columnId)!.multiple,
       position,
+      note: notes.get(`${cell.rowId}:${cell.columnId}:${referencedEntityId}`) ?? null,
     })),
   );
   if (rows.length) await ctx.db.insert(tableRowReferences).values(rows);
+}
+
+/** Notes belong to an existing reference, not to the whole cell or the referenced record. */
+export async function writeReferenceNotes(
+  ctx: RepositoryContext,
+  tableId: string,
+  columns: TableColumn[],
+  writes: {
+    rowId: string;
+    referenceNotes?: { fieldId: string; entityId: string; note: string }[];
+  }[],
+) {
+  const notes = writes.flatMap(({ rowId, referenceNotes }) =>
+    (referenceNotes ?? []).map((note) => ({ ...note, rowId })),
+  );
+  if (!notes.length) return;
+  const key = (note: { rowId: string; fieldId: string; entityId: string }) =>
+    `${note.rowId}:${note.fieldId}:${note.entityId}`;
+  if (new Set(notes.map(key)).size !== notes.length)
+    throw new ValidationError("Change each reference note only once in a row.");
+  const fields = new Set(
+    columns.flatMap((column) => (column.type === "record" && !column.retired ? [column.id] : [])),
+  );
+  if (notes.some((note) => !fields.has(note.fieldId)))
+    throw new ValidationError("Reference notes require an active record field.");
+  await requireReadable(ctx, [...new Set(notes.flatMap((note) => [note.rowId, note.entityId]))]);
+  const current = await ctx.db
+    .select({
+      rowId: tableRowReferences.rowEntityId,
+      fieldId: tableRowReferences.columnId,
+      entityId: tableRowReferences.referencedEntityId,
+    })
+    .from(tableRowReferences)
+    .where(
+      and(
+        eq(tableRowReferences.organizationId, ctx.scope.organizationId),
+        eq(tableRowReferences.tableEntityId, tableId),
+        cellPairs(
+          tableRowReferences.rowEntityId,
+          tableRowReferences.columnId,
+          notes.map((note) => ({ rowId: note.rowId, columnId: note.fieldId })),
+        ),
+      ),
+    );
+  const existing = new Set(current.map(key));
+  if (notes.some((note) => !existing.has(key(note))))
+    throw new ValidationError("Reference notes require a record linked in that field.");
+  const changes = JSON.stringify(
+    notes.map((note) => ({
+      row_id: note.rowId,
+      field_id: note.fieldId,
+      entity_id: note.entityId,
+      note: note.note || null,
+    })),
+  );
+  await ctx.db
+    .update(tableRowReferences)
+    .set({ note: sql`reference_note.note` })
+    .from(
+      sql`jsonb_to_recordset(${changes}::jsonb) AS reference_note(row_id uuid, field_id uuid, entity_id uuid, note text)`,
+    )
+    .where(
+      and(
+        eq(tableRowReferences.organizationId, ctx.scope.organizationId),
+        eq(tableRowReferences.tableEntityId, tableId),
+        sql`${tableRowReferences.rowEntityId} = reference_note.row_id`,
+        sql`${tableRowReferences.columnId} = reference_note.field_id`,
+        sql`${tableRowReferences.referencedEntityId} = reference_note.entity_id`,
+      ),
+    );
 }

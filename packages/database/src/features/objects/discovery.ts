@@ -1,6 +1,7 @@
 import { fieldDeletionPolicy, isScalarField } from "@substrate/contracts/objects/fields";
-import type { TableColumn } from "@substrate/contracts/tables/input";
+import type { CreateTable, TableColumn } from "@substrate/contracts/tables/input";
 
+import { entities } from "../../core/entities/schema";
 import type { ObjectDefinition, ObjectIdentity, ObjectReference } from "../../core/objects";
 import type { ExtensionObjectKey, ExtensionSchema } from "../../core/objects/extensions/definition";
 import { entityCursor, pageSize, type RepositoryContext } from "../../core/repository-context";
@@ -15,7 +16,7 @@ import {
 } from "./definitions";
 import { nativeObjectDefinition, nativeObjectDefinitions } from "./native";
 import type { VariantScope } from "./variants/catalog";
-import { and, asc, eq, gt, inArray } from "drizzle-orm";
+import { and, asc, eq, gt, ilike, inArray, or, sql } from "drizzle-orm";
 
 function describe(
   definition: ObjectDefinition,
@@ -33,6 +34,7 @@ function describe(
       id,
       owner: field.owner,
       label: field.label,
+      description: field.description,
       type: field.type,
       cardinality: field.cardinality,
       operations: field.operations.filter((operation) => operation !== "write" || !field.protected),
@@ -55,17 +57,25 @@ async function describeNative(ctx: RepositoryContext, definitions: readonly Obje
 
 function describeTables(
   ctx: RepositoryContext,
-  tables: {
+  tables: ({
     entityId: string;
     name: string;
     schemaVersion: number;
     primaryColumnId: string | null;
     columns: { definition: TableColumn; targetTableId: string | null }[];
-  }[],
+  } & Partial<Pick<CreateTable, "description" | "aliases" | "terms" | "rules" | "actions">>)[],
 ) {
   return tables.map((table) => {
     const definition = resolveTableDefinition(ctx, table);
-    return describe(definition, table.name, 0, definition.references);
+    const object = describe(definition, table.name, 0, definition.references);
+    return {
+      ...object,
+      description: table.description,
+      aliases: table.aliases,
+      terms: table.terms,
+      rules: table.rules,
+      actions: table.actions,
+    };
   });
 }
 
@@ -100,7 +110,11 @@ async function readableTargets(ctx: RepositoryContext, objects: readonly Discove
         return field;
       return {
         ...field,
-        reference: { inverse: reference.inverse, target: { type: "unavailable" } },
+        reference: {
+          inverse: reference.inverse,
+          inverseName: reference.inverseName,
+          target: { type: "unavailable" },
+        },
       };
     }),
   }));
@@ -145,8 +159,18 @@ export function objectsRepository(ctx: RepositoryContext) {
   async function read(identity: ObjectIdentity, includeVariantConfiguration = false) {
     const resolved = await authorizedObjectDefinition(ctx, identity, includeVariantConfiguration);
     const { definition, name, revision, extensionRevision, references } = resolved;
+    const metadata =
+      "description" in resolved
+        ? {
+            description: resolved.description,
+            aliases: resolved.aliases,
+            terms: resolved.terms,
+            rules: resolved.rules,
+            actions: resolved.actions,
+          }
+        : {};
     const [object] = await readableTargets(ctx, [
-      { ...describe(definition, name, extensionRevision, references), revision },
+      { ...describe(definition, name, extensionRevision, references), ...metadata, revision },
     ]);
     return {
       object: object!,
@@ -156,10 +180,12 @@ export function objectsRepository(ctx: RepositoryContext) {
   }
   return {
     async discover(
-      input: { afterTableId?: string; limit?: number } = {},
+      input: { query?: string; afterTableId?: string; limit?: number } = {},
     ): Promise<ObjectDiscoveryPage> {
       const after = entityCursor(input.afterTableId);
       const limit = pageSize(input.limit);
+      const query = input.query?.trim().toLowerCase();
+      const pattern = query ? `%${query.replace(/[\\%_]/g, "\\$&")}%` : undefined;
       const enabled = await authorizeObjectDefinitions(ctx);
       const [builtins, rows] = await Promise.all([
         describeNative(ctx, nativeObjectDefinitions(ctx.scope.organizationId, enabled)),
@@ -169,6 +195,16 @@ export function objectsRepository(ctx: RepositoryContext) {
                 and(
                   eq(dataTables.organizationId, ctx.scope.organizationId),
                   ctx.readable(dataTables.entityId, "view", "table"),
+                  pattern
+                    ? or(
+                        ilike(entities.title, pattern),
+                        sql`exists (select 1 from jsonb_array_elements_text(${dataTables.aliases}) alias(value)
+                          where alias.value ilike ${pattern})`,
+                        sql`exists (select 1 from jsonb_array_elements(${dataTables.terms}) term(value)
+                          where term.value->>'name' ilike ${pattern}
+                            or term.value->>'definition' ilike ${pattern})`,
+                      )
+                    : undefined,
                   after ? gt(dataTables.entityId, after) : undefined,
                 ),
               )
@@ -180,7 +216,17 @@ export function objectsRepository(ctx: RepositoryContext) {
       const tables = describeTables(ctx, page);
       const visible = await readableTargets(ctx, [...builtins, ...tables]);
       return {
-        builtins: visible.slice(0, builtins.length),
+        builtins: visible
+          .slice(0, builtins.length)
+          .filter(
+            (object) =>
+              !query ||
+              [
+                object.name,
+                ...(object.aliases ?? []),
+                ...(object.terms ?? []).flatMap((term) => [term.name, term.definition]),
+              ].some((value) => value.toLowerCase().includes(query)),
+          ),
         tables: visible.slice(builtins.length),
         afterTableId: rows.length > limit ? page.at(-1)!.entityId : null,
       };
