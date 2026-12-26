@@ -24,6 +24,12 @@ export type NewTurnEvent = {
 }[TurnEventKind];
 
 type TurnEventRow = typeof turnEvents.$inferSelect;
+type UsageRow = {
+  createdAt: number;
+  userAgentId: string;
+  harness: string | null;
+  usage?: TurnEventData["turn_finished"]["usage"];
+};
 /** The local append position, not the sequence within one turn. */
 const position = sql<number>`turn_events.rowid`;
 
@@ -68,27 +74,53 @@ export function eventRepository(run: RunTransaction) {
     JSON.stringify([organizationId, userAgentId]);
   /** Each turn's last event number, once read. Only append numbers events, one at a time. */
   const lastSeq = new Map<string, number>();
+  // One report window per store. Callers read these rows immutably.
+  let usageWindow:
+    | {
+        organizationId: string;
+        since: number;
+        until: number;
+        latestRunAt: number;
+        rows: UsageRow[];
+      }
+    | undefined;
+  const invalidateUsage = (organizationId: string, changedAt?: number) => {
+    if (
+      usageWindow?.organizationId === organizationId &&
+      (changedAt === undefined ||
+        changedAt < usageWindow.until ||
+        // A later-created session can label a backdated finish of a future-dated run.
+        changedAt <= usageWindow.latestRunAt)
+    )
+      usageWindow = undefined;
+  };
   return {
+    invalidateUsage,
     /** Finished attempts in [since, until), in epoch milliseconds. Missing usage stays missing. */
-    usage: (
-      organizationId: string,
-      since: number,
-      until: number,
-    ): Promise<
-      Array<{
-        createdAt: number;
-        userAgentId: string;
-        harness: string | null;
-        usage?: TurnEventData["turn_finished"]["usage"];
-      }>
-    > =>
+    usage: (organizationId: string, since: number, until: number): Promise<UsageRow[]> =>
       run(async (tx) => {
+        const cached =
+          usageWindow?.organizationId === organizationId &&
+          since >= usageWindow.since &&
+          until >= usageWindow.until
+            ? usageWindow
+            : undefined;
+        let retained = cached?.rows ?? [];
+        if (retained.length && retained[0]!.createdAt < since)
+          retained = retained.filter((row) => row.createdAt >= since);
+        let latestRunAt = cached?.latestRunAt ?? -Infinity;
+        const readSince = cached ? Math.max(since, cached.until) : since;
+        if (cached && readSince >= until) {
+          usageWindow = { organizationId, since, until, latestRunAt, rows: retained };
+          return retained;
+        }
         const earlier = alias(turnEvents, "earlier_finish");
         const rows = await tx
           .select({
             createdAt: sql<number>`${turnEvents.createdAt}`,
             userAgentId: turnRuns.userAgentId,
             harness: nativeSessions.harness,
+            runCreatedAt: turnRuns.createdAt,
             data: sql`${turnEvents.data}`.mapWith(turnEvents.data),
           })
           // Keep this read bounded by the report window, not all events of the organization.
@@ -109,7 +141,7 @@ export function eventRepository(run: RunTransaction) {
             and(
               eq(turnEvents.organizationId, organizationId),
               sql`${turnEvents.kind} = 'turn_finished'`,
-              gte(turnEvents.createdAt, since),
+              gte(turnEvents.createdAt, readSince),
               lt(turnEvents.createdAt, until),
               // Duplicate finish events must not count again, even in a later report window.
               notExists(
@@ -130,11 +162,16 @@ export function eventRepository(run: RunTransaction) {
           )
           .orderBy(asc(turnEvents.createdAt), asc(position))
           .all();
-        return rows.map(({ data, ...row }) => {
+        const added = rows.map(({ data, runCreatedAt, ...row }) => {
+          latestRunAt = Math.max(latestRunAt, runCreatedAt);
           // SAFETY: append pairs this kind with its canonical turn_finished data.
           const { usage, harness } = data as TurnEventData["turn_finished"];
           return { ...row, harness: harness ?? row.harness, ...(usage !== undefined && { usage }) };
         });
+        let result = retained;
+        if (added.length) result = retained.length ? retained.concat(added) : added;
+        usageWindow = { organizationId, since, until, latestRunAt, rows: result };
+        return result;
       }),
     /** Newest local append position of this agent, or "0" before its first event. */
     cursor: async (organizationId: string, userAgentId: string) => {
@@ -258,6 +295,8 @@ export function eventRepository(run: RunTransaction) {
       if (!events.length) return Promise.resolve([]);
       const turnKey = JSON.stringify([organizationId, turn.turnId]);
       const appended = run(async (tx) => {
+        if (events.some((event) => event.kind === "turn_finished"))
+          invalidateUsage(organizationId, now);
         const attempt = and(
           eq(turnRuns.organizationId, organizationId),
           eq(turnRuns.turnId, turn.turnId),
@@ -369,6 +408,7 @@ export function eventRepository(run: RunTransaction) {
             );
             for (const [organizationId, turnId] of turns)
               lastSeq.delete(JSON.stringify([organizationId, turnId]));
+            for (const [organizationId] of turns) invalidateUsage(organizationId);
           }
           if (turns.length === batchTurns) return { count: turns.length, next: undefined };
           const next = await tx.get<[number | null]>(sql`

@@ -23,7 +23,10 @@ export function turnRunView(row: TurnRunRow): AgentTurnRunView {
   };
 }
 
-export function turnRunRepository(run: RunTransaction) {
+export function turnRunRepository(
+  run: RunTransaction,
+  invalidateUsage: (organizationId: string) => void,
+) {
   return {
     forAgent: (organizationId: string, userAgentId: string) =>
       run((tx) =>
@@ -38,8 +41,8 @@ export function turnRunRepository(run: RunTransaction) {
       ),
     /** Records an attempt before it runs. A retried start of the same attempt replaces its input. */
     begin: (organizationId: string, input: NewTurnRun, now: number) =>
-      run((tx) =>
-        tx
+      run(async (tx) => {
+        const rows = await tx
           .insert(turnRuns)
           .values({ organizationId, ...input, createdAt: now })
           .onConflictDoUpdate({
@@ -50,8 +53,11 @@ export function turnRunRepository(run: RunTransaction) {
               epoch: input.epoch,
               memoryCursor: input.memoryCursor ?? null,
             },
-          }),
-      ),
+          })
+          .returning({ eventCount: turnRuns.eventCount })
+          .all();
+        if (rows.some((row) => row.eventCount > 0)) invalidateUsage(organizationId);
+      }),
     /** Whether an attempt of the turn ran here, without reading its input. */
     ranHere: (organizationId: string, turnId: string) =>
       run(async (tx) =>

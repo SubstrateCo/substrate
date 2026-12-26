@@ -47,7 +47,14 @@ async function rotate(
   return row.epoch + 1;
 }
 
-export function nativeSessionRepository(run: RunTransaction) {
+export function nativeSessionRepository(
+  run: RunTransaction,
+  invalidateUsage: (organizationId: string, changedAt?: number) => void,
+) {
+  const rotateSession: typeof rotate = (tx, row, now, resetGeneration) => {
+    invalidateUsage(row.organizationId);
+    return rotate(tx, row, now, resetGeneration);
+  };
   return {
     get: (organizationId: string, sessionId: string) =>
       run((tx) => sessionOf(tx, organizationId, sessionId)),
@@ -57,13 +64,16 @@ export function nativeSessionRepository(run: RunTransaction) {
       now: number,
     ) =>
       run(async (tx) => {
-        await tx
+        const inserted = await tx
           .insert(nativeSessions)
           .values({ organizationId, ...input, createdAt: now, updatedAt: now })
-          .onConflictDoNothing();
+          .onConflictDoNothing()
+          .returning({ sessionId: nativeSessions.sessionId })
+          .all();
+        if (inserted.length) invalidateUsage(organizationId, now);
         const row = await requireSession(tx, organizationId, input.sessionId);
         if (row.harness === input.harness) return row;
-        await rotate(tx, row, now);
+        await rotateSession(tx, row, now);
         await tx
           .update(nativeSessions)
           .set({ harness: input.harness })
@@ -213,7 +223,7 @@ export function nativeSessionRepository(run: RunTransaction) {
         const row = await requireSession(tx, organizationId, sessionId);
         if (row.rotation && row.rotation !== "retry") return { action: "pending" as const };
         if (!row.nativeSessionId) {
-          await rotate(tx, row, now);
+          await rotateSession(tx, row, now);
           return { action: "rotated" as const };
         }
         await tx
@@ -230,7 +240,9 @@ export function nativeSessionRepository(run: RunTransaction) {
           .where(and(scoped(organizationId, sessionId), eq(nativeSessions.epoch, epoch))),
       ),
     rotate: (organizationId: string, sessionId: string, now: number) =>
-      run(async (tx) => rotate(tx, await requireSession(tx, organizationId, sessionId), now)),
+      run(async (tx) =>
+        rotateSession(tx, await requireSession(tx, organizationId, sessionId), now),
+      ),
     /**
      * Applies the server session's reset generation. A higher generation than the current
      * epoch started after begins a new epoch. Returns whether it did.
@@ -239,7 +251,7 @@ export function nativeSessionRepository(run: RunTransaction) {
       run(async (tx) => {
         const row = await requireSession(tx, organizationId, sessionId);
         if (resetGeneration <= row.resetGeneration) return false;
-        await rotate(tx, row, now, resetGeneration);
+        await rotateSession(tx, row, now, resetGeneration);
         return true;
       }),
     /** Open sessions whose policy is older than `below`, and that do not rotate yet. */
