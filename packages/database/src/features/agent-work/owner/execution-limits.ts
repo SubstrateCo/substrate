@@ -51,12 +51,18 @@ export function pendingReply(identity?: SessionIdentity) {
 
 // Only public thread follows have a shared warning. Private watches, timers and
 // other work must never reveal their existence to a conversation reader.
-export function heldReplies(
-  db: DatabaseExecutor,
-  conversationId?: string,
-  identity?: SessionIdentity,
-  conversationVisible?: (conversation: typeof messagingConversations) => SQLWrapper,
-) {
+type HeldReplyScope =
+  | { kind: "conversation"; conversationId: string }
+  | { kind: "owner"; identity: SessionIdentity }
+  | {
+      kind: "visible";
+      conversationVisible: (conversation: typeof messagingConversations) => SQLWrapper;
+    };
+
+export function heldReplies(db: DatabaseExecutor, scope: HeldReplyScope) {
+  const conversationId = scope.kind === "conversation" ? scope.conversationId : undefined;
+  const identity = scope.kind === "owner" ? scope.identity : undefined;
+  const conversationVisible = scope.kind === "visible" ? scope.conversationVisible : undefined;
   const conversation = conversationId ?? agentSubscriptions.scopeConversationId;
   return db
     .select({

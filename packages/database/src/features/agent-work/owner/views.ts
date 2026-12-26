@@ -666,7 +666,7 @@ export async function conversationWork(
   conversationId: string,
 ): Promise<AgentConversationWorkView> {
   const { db } = ctx;
-  const held = heldReplies(db, conversationId).as("held_replies");
+  const held = heldReplies(db, { kind: "conversation", conversationId }).as("held_replies");
   const [conversation] = await db
     .select({
       held: sql<

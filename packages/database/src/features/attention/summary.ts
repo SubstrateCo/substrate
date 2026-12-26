@@ -109,11 +109,9 @@ async function focusKeyQuery(db: DatabaseExecutor, userId: string) {
     disabledTypesRef: sql`disabled_entity_types`,
     multiWorkspace: true,
   };
-  const held = heldReplies(
-    db,
-    undefined,
-    undefined,
-    (conversation) => sql`EXISTS (
+  const held = heldReplies(db, {
+    kind: "visible",
+    conversationVisible: (conversation) => sql`EXISTS (
     SELECT 1 FROM workspaces w
     LEFT JOIN ${messagingParticipants} hwp
       ON hwp.conversation_id = ${conversation.id}
@@ -129,7 +127,7 @@ async function focusKeyQuery(db: DatabaseExecutor, userId: string) {
         conversation,
       )}
   )`,
-  ).as("held_reply");
+  }).as("held_reply");
   const directNotifications = sql`
     SELECT DISTINCT w.organization_id,
       CASE WHEN ${notifications.entityId} IS NOT NULL

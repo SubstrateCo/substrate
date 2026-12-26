@@ -385,7 +385,7 @@ export async function continueItem(
   const conversationId = session?.destinationConversationId;
   if (!conversationId || !(await visibleAmong(db, identity, [conversationId])).size)
     throw new AccessDeniedError();
-  const held = heldReplies(db, conversationId).as("held");
+  const held = heldReplies(db, { kind: "conversation", conversationId }).as("held");
   // Seal this exact batch. Later observations must not borrow the owner's override.
   const [released] = await db
     .update(agentWorkItems)

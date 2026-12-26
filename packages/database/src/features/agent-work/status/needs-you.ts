@@ -235,7 +235,7 @@ export async function queryNeedsYou(
     found.work ? attention : [],
     found.items ? uncertain : [],
     found.routines ? approval : [],
-    found.limits ? heldReplies(db, undefined, identity).limit(100) : [],
+    found.limits ? heldReplies(db, { kind: "owner", identity }).limit(100) : [],
   ]);
   const turns = work.filter((row) => !row.collaboration);
   const visible = await visibleAmong(
