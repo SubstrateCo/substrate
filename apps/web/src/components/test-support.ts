@@ -1,8 +1,8 @@
+import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 import type { QueryClient } from "@tanstack/react-query";
 
 import { act, createElement, type ReactNode } from "react";
 
-import type { WorkspaceScope } from "@/components/workspace/workspace-scope-context";
 /**
  * Render-budget tests: a DOM (happy-dom) and the React Compiler, for `*.render.test.tsx` only.
  *
@@ -49,7 +49,7 @@ plugin({
  * the rest. Callable directly as a component (`const Providers = await appProviders()`) or
  * destructured as `{ Providers, client }`.
  */
-export async function appProviders(options?: { client?: QueryClient; scope?: WorkspaceScope }) {
+export async function appProviders(options?: { client?: QueryClient; scope?: WorkspaceIdentity }) {
   const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
   const { TooltipProvider } = await import("@/components/ui/tooltip");
   const WorkspaceScopeContext = options?.scope

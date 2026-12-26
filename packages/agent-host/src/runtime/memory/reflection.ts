@@ -340,7 +340,8 @@ export async function commitEmptyReview(
   >,
 ) {
   const review = turn.reflection;
-  if (!review || review.committed || review.attempted || review.capacity) return;
+  if (!review) return;
+  if (review.committed || review.attempted || review.capacity) return;
   await context.store.memories.apply(
     context.organizationId,
     turn.userAgentId,
@@ -451,12 +452,8 @@ export function createReflection(
         const work = new Set<string>();
         for (const end of triggerable) {
           if (end.kind === "interactive") oldestOwner = Math.min(oldestOwner, end.createdAt);
-          if (
-            end.work ||
-            end.status !== "completed" ||
-            end.outcome === "asked" ||
-            end.outcome === "proposed"
-          ) {
+          const needsResponse = end.outcome === "asked" || end.outcome === "proposed";
+          if (end.work || end.status !== "completed" || needsResponse) {
             work.add(end.turnId);
             oldestWork = Math.min(oldestWork, end.createdAt);
           }

@@ -1,6 +1,5 @@
 export type {
   FieldBinding,
-  FieldCodec,
   FieldOperator,
   ObjectDefinition,
   ObjectField,

@@ -11,7 +11,7 @@ import {
 import { ValidationError } from "../../../errors";
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 
-export function tableStorageName(organizationId: string, tableId: string) {
+function tableStorageName(organizationId: string, tableId: string) {
   return sql`${sql.identifier(workspaceSchemaName({ organizationId }))}.${sql.identifier(objectTableName(tableId))}`;
 }
 

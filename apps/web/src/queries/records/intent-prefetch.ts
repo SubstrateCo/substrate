@@ -53,6 +53,8 @@ export function recordSheetPrefetch(client: QueryClient, organizationId: string,
       case "message":
       case "project":
       case "task_link":
+      case "table":
+      case "table_row":
         return;
     }
     await Promise.all(details.map((detail) => detail.continue()));

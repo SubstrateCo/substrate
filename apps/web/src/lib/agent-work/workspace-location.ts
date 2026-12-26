@@ -60,7 +60,8 @@ export function workspaceTurnLocation(
   if (!conversation) return { label: hiddenConversation, icon: "hidden" };
   const output = turn.outputs.find((entry) => entry.kind === "message" && entry.id === messageId);
   const source = turn.sourceMessages.find((entry) => entry.messageId === messageId);
-  if (!output && !source && messageId && turn.matchedMessages?.at(-1)?.messageId === messageId) {
+  const matchedMessage = messageId && turn.matchedMessages?.at(-1)?.messageId === messageId;
+  if (!output && !source && matchedMessage) {
     const preview = subjects[messageId];
     const name = conversationTextLabel(conversation);
     return {

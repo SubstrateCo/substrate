@@ -143,6 +143,7 @@ switch (process.argv[2]) {
     console.log(JSON.stringify({ blocked, allowed }));
     break;
   }
+  case undefined:
   default:
     throw new Error("Unknown meeting window scenario");
 }

@@ -202,6 +202,7 @@ if (import.meta.main) {
     case "finalize":
       finalize();
       break;
+    case undefined:
     default:
       throw new Error("Expected prepare or finalize");
   }
