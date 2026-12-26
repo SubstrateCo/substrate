@@ -61,13 +61,7 @@ export function pictureMutationOptions(
             signal,
             onCommit,
           );
-        return pictures.uploadPicture(
-          file,
-          target.kind,
-          signal,
-          onCommit,
-          target.kind === "avatar" ? undefined : target.organizationId,
-        );
+        return pictures.uploadPicture(file, target, signal, onCommit);
       },
       onSettled,
     }),
@@ -76,10 +70,7 @@ export function pictureMutationOptions(
       mutationFn: async () =>
         target.kind === "project"
           ? setProjectPicture(target.organizationId, target.projectEntityId, null)
-          : pictures.removePicture(
-              target.kind,
-              target.kind === "avatar" ? undefined : target.organizationId,
-            ),
+          : pictures.removePicture(target),
       onSettled,
     }),
   };

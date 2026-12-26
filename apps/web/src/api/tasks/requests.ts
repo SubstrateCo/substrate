@@ -78,10 +78,8 @@ export async function uploadProjectPicture(
 ) {
   const { url } = await uploadPictureBytes(
     file,
-    "project-icon",
+    { kind: "project-icon", organizationId, projectEntityId },
     signal,
-    organizationId,
-    projectEntityId,
   );
   signal?.throwIfAborted();
   onCommit?.();

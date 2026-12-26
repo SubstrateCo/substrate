@@ -1,3 +1,4 @@
+import { uploadPictureBytes } from "./pictures";
 import { fakePictureServer, jsonBody } from "./pictures.test-support";
 import { expect, test } from "bun:test";
 
@@ -13,7 +14,7 @@ test("uploads picture bytes before saving the returned URL through Better Auth",
   );
   const picture = file();
   const controller = new AbortController();
-  await pictures.uploadPicture(picture, "avatar", controller.signal);
+  await pictures.uploadPicture(picture, { kind: "avatar" }, controller.signal);
   expect(requests[0]?.url).toEndWith("/api/v1/files/pictures/avatar");
   const body = requests[0]?.init?.body;
   if (!(body instanceof FormData)) throw new Error("Expected multipart upload.");
@@ -27,6 +28,22 @@ test("uploads picture bytes before saving the returned URL through Better Auth",
   expect(requests).toHaveLength(2);
 });
 
+test("keeps the workspace and project scope on a project picture upload", async () => {
+  const { requests, http } = fakePictureServer(() => success({ url: pictureUrl }));
+  await uploadPictureBytes(
+    file(),
+    { kind: "project-icon", organizationId: "organization-a", projectEntityId: "project-a" },
+    undefined,
+    http,
+  );
+  expect(requests[0]?.url).toEndWith("/api/v1/files/pictures/project-icon");
+  const body = requests[0]?.init?.body;
+  if (!(body instanceof FormData)) throw new Error("Expected multipart upload.");
+  expect(body.get("organizationId")).toBe("organization-a");
+  expect(body.get("projectEntityId")).toBe("project-a");
+  expect(requests).toHaveLength(1);
+});
+
 test("does not save a picture URL when the upload fails", async () => {
   const { requests, pictures } = fakePictureServer(() =>
     Response.json(
@@ -34,14 +51,16 @@ test("does not save a picture URL when the upload fails", async () => {
       { status: 500 },
     ),
   );
-  await pictures.uploadPicture(file(), "organization-logo").then(
-    () => {
-      throw new Error("Expected a failed upload");
-    },
-    (error: Error) => {
-      expect(error.message).toBe("Upload failed.");
-    },
-  );
+  await pictures
+    .uploadPicture(file(), { kind: "organization-logo", organizationId: "organization-a" })
+    .then(
+      () => {
+        throw new Error("Expected a failed upload");
+      },
+      (error: Error) => {
+        expect(error.message).toBe("Upload failed.");
+      },
+    );
   expect(requests).toHaveLength(1);
 });
 
@@ -53,7 +72,7 @@ test("cancellation after preparation prevents the committing attachment", async 
   });
   let committing = false;
   await pictures
-    .uploadPicture(file(), "avatar", controller.signal, () => {
+    .uploadPicture(file(), { kind: "avatar" }, controller.signal, () => {
       committing = true;
     })
     .then(
@@ -80,7 +99,7 @@ test("a late cancellation cannot abort a committing attachment or hide its succe
     },
   );
   let committing = false;
-  const upload = pictures.uploadPicture(file(), "avatar", controller.signal, () => {
+  const upload = pictures.uploadPicture(file(), { kind: "avatar" }, controller.signal, () => {
     committing = true;
   });
   const attachment = await started.promise;
@@ -99,21 +118,24 @@ test("keeps upload access failures actionable without updating Better Auth", asy
       { status: 403 },
     ),
   );
-  await pictures.uploadPicture(file(), "organization-logo").then(
-    () => {
-      throw new Error("Expected access to be denied");
-    },
-    (error: Error) => {
-      expect(error).toMatchObject({ code: "FORBIDDEN", status: 403 });
-    },
-  );
+  await pictures
+    .uploadPicture(file(), { kind: "organization-logo", organizationId: "organization-a" })
+    .then(
+      () => {
+        throw new Error("Expected access to be denied");
+      },
+      (error: Error) => {
+        expect(error).toMatchObject({ code: "FORBIDDEN", status: 403 });
+      },
+    );
   expect(requests).toHaveLength(1);
 });
 
 for (const kind of ["avatar", "organization-logo"] as const) {
+  const target = kind === "avatar" ? { kind } : { kind, organizationId: "organization-a" };
   test(`removes ${kind} with a nullable native Better Auth update`, async () => {
     const { requests, pictures } = fakePictureServer(() => Response.json({ status: true }));
-    await pictures.removePicture(kind, "organization-a");
+    await pictures.removePicture(target);
     expect(requests[0]?.url).toEndWith(
       kind === "avatar" ? "/api/auth/update-user" : "/api/auth/organization/update",
     );
@@ -134,7 +156,7 @@ for (const kind of ["avatar", "organization-logo"] as const) {
           { status: 400 },
         ),
     );
-    await pictures.uploadPicture(file(), kind, undefined, undefined, "organization-a").then(
+    await pictures.uploadPicture(file(), target).then(
       () => {
         throw new Error("Expected native picture validation to fail");
       },
@@ -146,6 +168,10 @@ for (const kind of ["avatar", "organization-logo"] as const) {
         });
       },
     );
+    const body = requests[0]?.init?.body;
+    if (!(body instanceof FormData)) throw new Error("Expected multipart upload.");
+    expect(body.get("organizationId")).toBe(kind === "avatar" ? null : "organization-a");
+    expect(body.get("projectEntityId")).toBeNull();
     expect(requests[1]?.url).toEndWith(
       kind === "avatar" ? "/api/auth/update-user" : "/api/auth/organization/update",
     );

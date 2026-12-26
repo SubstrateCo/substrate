@@ -33,6 +33,7 @@ export function fakePictureServer(...responders: Responder[]) {
   });
   return {
     requests,
+    http,
     pictures: createPictureApi(auth, http),
   };
 }
