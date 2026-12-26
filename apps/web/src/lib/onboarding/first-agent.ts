@@ -10,5 +10,5 @@ export function needsFirstAgent(
   desktop: boolean,
   agents: ResourceState<{ agents: readonly unknown[] }>,
 ) {
-  return desktop && agents.status === "ready" && agents.data?.agents.length === 0;
+  return desktop && agents.status === "ready" && agents.data.agents.length === 0;
 }

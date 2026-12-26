@@ -1,11 +1,11 @@
 import { isAccessFailure } from "@/api/access-failure";
 
-export type ResourceStatus = "loading" | "unavailable" | "error" | "stale" | "ready";
-export type ResourceState<T> = {
-  status: ResourceStatus;
-  data: T | undefined;
-  error: Error | null;
-};
+export type ResourceState<T> =
+  | { status: "loading"; data: undefined; error: null }
+  | { status: "unavailable" | "error"; data: undefined; error: Error }
+  | { status: "stale"; data: T; error: Error }
+  | { status: "ready"; data: T; error: null };
+export type ResourceStatus = ResourceState<unknown>["status"];
 
 export function resourceState<T>(query: {
   data: T | undefined;
@@ -13,9 +13,11 @@ export function resourceState<T>(query: {
   isPending?: boolean;
 }): ResourceState<T> {
   const error = query.error ?? null;
-  if (isAccessFailure(error)) return { status: "unavailable", data: undefined, error };
-  if (error)
-    return { status: query.data === undefined ? "error" : "stale", data: query.data, error };
+  if (error && isAccessFailure(error)) return { status: "unavailable", data: undefined, error };
+  if (error) {
+    if (query.data === undefined) return { status: "error", data: undefined, error };
+    return { status: "stale", data: query.data, error };
+  }
   if (query.data === undefined) return { status: "loading", data: undefined, error };
   return { status: "ready", data: query.data, error };
 }

@@ -72,7 +72,7 @@ export function AssistantPage({
 
   if (!assistant || serverUrl === undefined) {
     if (state.status === "loading") return <PaneState label="Loading assistant" />;
-    if (state.status === "error" && state.error)
+    if (state.status === "error")
       return (
         <PaneState
           label="Couldn't load assistant"

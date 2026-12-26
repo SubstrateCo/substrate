@@ -16,11 +16,18 @@ describe("resourceState", () => {
     expect(resourceState({ data, error })).toEqual({ status: "stale", data, error });
   });
   test("distinguishes initial loading, failure and an empty result", () => {
-    expect(resourceState({ data: undefined }).status).toBe("loading");
-    expect(
-      resourceState({ data: undefined, error: new Error("Network request failed") }).status,
-    ).toBe("error");
-    expect(resourceState({ data: [] }).status).toBe("ready");
+    const error = new Error("Network request failed");
+    expect(resourceState({ data: undefined })).toEqual({
+      status: "loading",
+      data: undefined,
+      error: null,
+    });
+    expect(resourceState({ data: undefined, error })).toEqual({
+      status: "error",
+      data: undefined,
+      error,
+    });
+    expect(resourceState({ data: [] })).toEqual({ status: "ready", data: [], error: null });
   });
 });
 
