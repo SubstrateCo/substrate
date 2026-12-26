@@ -168,6 +168,7 @@ test("retries of one background turn do not fill a three-turn work batch", async
       epoch: 0,
       envelope: '<turn session="subscription" kind="unattended"></turn>',
       prefixHash: "",
+      memoryCursor: null,
     };
     await f.store.turnRuns.begin(organizationId, run, f.now());
     await f.store.events.append(

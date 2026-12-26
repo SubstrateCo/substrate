@@ -35,6 +35,7 @@ export function turnRun(overrides: Partial<NewTurnRun> = {}): NewTurnRun {
     epoch: 0,
     envelope: "<turn></turn>",
     prefixHash: "hash",
+    memoryCursor: null,
     ...overrides,
   };
 }

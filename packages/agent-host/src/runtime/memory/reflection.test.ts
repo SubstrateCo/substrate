@@ -652,6 +652,7 @@ test("an attempt with only bookkeeping events still shows its input and is a val
       envelope:
         '<turn time="2026-01-01T00:00:00.000Z" session="subscription" kind="unattended" attempt="1">\n<item id="i" source="subscription_event">ONLY_NOISE_ITEM</item>\n</turn>',
       prefixHash: "",
+      memoryCursor: null,
     };
     await f.store.turnRuns.begin(organizationId, silent, f.now());
     await f.store.events.append(

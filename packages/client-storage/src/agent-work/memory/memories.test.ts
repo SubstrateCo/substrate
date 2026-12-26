@@ -62,6 +62,7 @@ test("review mutations and a replay receipt commit together, including across st
     epoch: 0,
     envelope: "",
     prefixHash: "",
+    memoryCursor: null,
   };
   await fixture.store.turnRuns.begin("org", run, now);
   const review = { ...run, through: "42" };

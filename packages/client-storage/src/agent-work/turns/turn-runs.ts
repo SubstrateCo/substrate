@@ -8,8 +8,15 @@ type TurnRunRow = typeof turnRuns.$inferSelect;
 
 export type NewTurnRun = Pick<
   TurnRunRow,
-  "turnId" | "attempt" | "sessionId" | "userAgentId" | "epoch" | "envelope" | "prefixHash"
-> & { memoryCursor?: number | null };
+  | "turnId"
+  | "attempt"
+  | "sessionId"
+  | "userAgentId"
+  | "epoch"
+  | "envelope"
+  | "prefixHash"
+  | "memoryCursor"
+>;
 
 export function turnRunView(row: TurnRunRow): AgentTurnRunView {
   return {
@@ -51,7 +58,7 @@ export function turnRunRepository(
               envelope: input.envelope,
               prefixHash: input.prefixHash,
               epoch: input.epoch,
-              memoryCursor: input.memoryCursor ?? null,
+              memoryCursor: input.memoryCursor,
             },
           })
           .returning({ eventCount: turnRuns.eventCount })

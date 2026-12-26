@@ -10,16 +10,16 @@ beforeEach(async () => {
 });
 afterEach(() => fixture.cleanup());
 
-test("turn attempts persist the cursor used to build their memory block", async () => {
-  const run = { ...turnRun(), memoryCursor: 42 };
+test.each([null, 0, 42])("turn attempts persist memory cursor %s", async (memoryCursor) => {
+  const run = turnRun({ memoryCursor });
   const { store } = fixture;
   await store.turnRuns.begin("org-1", run, 1);
   await store.turnRuns.begin("org-1", { ...run, envelope: "retried start" }, 2);
   await store.turnRuns.begin("org-1", { ...run, attempt: 2 }, 3);
   expect(
     (await store.turnRuns.forTurn("org-1", run.turnId)).map((row) => row.memoryCursor),
-  ).toEqual([42, 42]);
-  expect(await store.turnRuns.firstMemoryCursor("org-1", run.turnId)).toEqual({ memoryCursor: 42 });
+  ).toEqual([memoryCursor, memoryCursor]);
+  expect(await store.turnRuns.firstMemoryCursor("org-1", run.turnId)).toEqual({ memoryCursor });
   expect(await store.turnRuns.firstMemoryCursor("org-2", run.turnId)).toBeUndefined();
   expect(await store.turnRuns.forTurn("org-2", run.turnId)).toEqual([]);
 });

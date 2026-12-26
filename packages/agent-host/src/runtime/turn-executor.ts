@@ -203,6 +203,7 @@ export function createTurnExecutor(
               resume: null,
             }),
             prefixHash: sha256(""),
+            memoryCursor: null,
           },
           context.now(),
         ),

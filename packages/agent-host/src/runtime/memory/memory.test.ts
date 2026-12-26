@@ -1207,6 +1207,7 @@ test("reflection skips covered and unchanged cursors, throttles checks, and load
       epoch: 0,
       envelope: '<turn session="dm" kind="interactive"></turn>',
       prefixHash: "",
+      memoryCursor: null,
     };
     await f.store.turnRuns.begin(organizationId, old, f.now());
     await f.store.events.append(
