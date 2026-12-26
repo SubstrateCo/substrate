@@ -2,6 +2,7 @@ import {
   notificationPosition,
   type NotificationFilter,
 } from "@substrate/contracts/context/notification-groups";
+import { readResult } from "@substrate/contracts/http-result";
 
 import {
   infiniteQueryOptions,
@@ -13,17 +14,16 @@ import {
 } from "@tanstack/react-query";
 
 import { queryKeys } from "../../keys";
-import {
-  getNotificationGroups,
-  getNotificationGroupEvents,
-  getNotificationUnread,
-} from "@/api/context/notifications";
+import { api, type Api, type ApiData } from "@/api/client";
+
+const notifications = api.context.notifications;
 
 export const notificationUnreadOptions = (organizationId: string | null | undefined) =>
   queryOptions({
     queryKey: queryKeys.notificationUnread(organizationId ?? ""),
     queryFn: organizationId
-      ? ({ signal }) => getNotificationUnread({ data: { organizationId }, signal })
+      ? ({ signal }) =>
+          readResult(notifications.unread.$get({ query: { organizationId } }, { init: { signal } }))
       : skipToken,
     retry: false,
   });
@@ -38,10 +38,12 @@ export const notificationGroupsOptions = (
     // SAFETY: The first page has no cursor; later pages use the server's cursor.
     initialPageParam: undefined as string | undefined,
     queryFn: ({ signal, pageParam }) =>
-      getNotificationGroups({
-        data: { organizationId, filter, kinds, after: pageParam, limit: "20" },
-        signal,
-      }),
+      readResult(
+        notifications.groups.$get(
+          { query: { organizationId, filter, kinds, after: pageParam, limit: "20" } },
+          { init: { signal } },
+        ),
+      ),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     retry: false,
     meta: { refreshError: "Couldn’t refresh updates" },
@@ -57,20 +59,22 @@ export const notificationGroupEventsOptions = (
     // SAFETY: The first page has no cursor; later pages use the server's cursor.
     initialPageParam: undefined as string | undefined,
     queryFn: ({ signal, pageParam }) =>
-      getNotificationGroupEvents({
-        data: { organizationId, groupKey, kinds, after: pageParam, limit: "20" },
-        signal,
-      }),
+      readResult(
+        notifications.events.$get(
+          { query: { organizationId, groupKey, kinds, after: pageParam, limit: "20" } },
+          { init: { signal } },
+        ),
+      ),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     staleTime: 60_000,
     retry: false,
     meta: { refreshError: "Couldn’t refresh events" },
   });
 
-export type NotificationGroup = Awaited<ReturnType<typeof getNotificationGroups>>["items"][number];
-export type NotificationEvent = Awaited<
-  ReturnType<typeof getNotificationGroupEvents>
->["items"][number];
+type NotificationGroupPage = ApiData<Api["context"]["notifications"]["groups"]["$get"]>;
+type NotificationEventPage = ApiData<Api["context"]["notifications"]["events"]["$get"]>;
+export type NotificationGroup = NotificationGroupPage["items"][number];
+export type NotificationEvent = NotificationEventPage["items"][number];
 export type GroupRead = { groupKey: string; through: string } | null;
 
 export function markNotificationGroupsRead(
@@ -102,8 +106,7 @@ export function markNotificationGroupsRead(
         client.setQueryData(key, previous);
     });
   }
-  type GroupPage = Awaited<ReturnType<typeof getNotificationGroups>>;
-  type Groups = InfiniteData<GroupPage>;
+  type Groups = InfiniteData<NotificationGroupPage>;
   const lists = queryKeys.notificationGroupLists(organizationId);
   for (const [key, feed] of client.getQueriesData<Groups>({ queryKey: lists })) {
     if (!feed) continue;
@@ -125,7 +128,7 @@ export function markNotificationGroupsRead(
     });
     if (pages.some((page, i) => page !== feed.pages[i])) write(key, feed, { ...feed, pages });
   }
-  type Events = InfiniteData<Awaited<ReturnType<typeof getNotificationGroupEvents>>>;
+  type Events = InfiniteData<NotificationEventPage>;
   const events = queryKeys.notificationEvents(organizationId, target?.groupKey);
   for (const [key, feed] of client.getQueriesData<Events>({ queryKey: events })) {
     if (!feed) continue;

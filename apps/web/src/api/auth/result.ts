@@ -1,4 +1,4 @@
-import { authError } from "./error";
+import { authError } from "@substrate/contracts/auth/error";
 
 type AuthResultError = { message?: string; code?: string; status?: number } | null;
 

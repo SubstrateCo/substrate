@@ -1,15 +1,14 @@
-import { ApiError } from "@substrate/contracts/http-result";
+import { authError } from "@substrate/contracts/auth/error";
+import { ApiError, apiErrorMessage } from "@substrate/contracts/http-result";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useEffect, useState, type ReactNode } from "react";
 
 import { authClient } from "@/api/auth/client";
-import { authError } from "@/api/auth/error";
 import { OperatorContext } from "@/components/auth/operator-context";
 import { SecondFactor } from "@/components/auth/second-factor";
 import { SignIn } from "@/components/auth/sign-in";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { AdminShell } from "@/components/layout/admin-shell";
 import { Button } from "@/components/ui/button";
@@ -82,7 +81,7 @@ function OperatorAccess({
     content = (
       <ContentNotice
         title={permanent ? "Operator access required" : "Couldn't check operator access"}
-        description={actionErrorMessage(identity.error, "Check your connection and try again.")}
+        description={apiErrorMessage(identity.error, "Check your connection and try again.")}
         tone="error"
         action={
           !permanent ? (

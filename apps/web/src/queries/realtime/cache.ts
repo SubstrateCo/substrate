@@ -41,6 +41,7 @@ import {
   canPatchUnread,
   conversationReadKey,
   patchConversationUnread,
+  unreadCounts,
 } from "../messaging/unread/read-state";
 import { writtenAlongBy } from "../organizations/options";
 import { queryTargetFilter } from "../targets";
@@ -58,7 +59,6 @@ import {
   type RealtimeSyncState,
 } from "./sync/sync-machine";
 import { isAccessFailure } from "@/api/access-failure";
-import { unreadCounts } from "@/api/messaging/read-state";
 import { listConversations, listMessages, loadMessageSummary } from "@/api/messaging/requests";
 import { getProjectTasks } from "@/api/tasks/requests";
 import { Effect } from "effect";

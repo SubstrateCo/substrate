@@ -1,3 +1,4 @@
+import { AuthError } from "@substrate/contracts/auth/error";
 import { ApiError, NetworkError } from "@substrate/contracts/http-result";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
@@ -11,7 +12,6 @@ import {
 import { AppQueryClient, queryDefaults } from "./defaults";
 import { queryKeys } from "./keys";
 import { realtimeHealth } from "./realtime/health";
-import { AuthError } from "@/api/auth/error";
 import { describe, expect, test, vi } from "bun:test";
 
 async function readsUntilFailure(error: Error) {

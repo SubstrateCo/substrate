@@ -1,4 +1,4 @@
-import { ApiError } from "@substrate/contracts/http-result";
+import { ApiError, apiErrorMessage } from "@substrate/contracts/http-result";
 import type { OperatorBillingAction } from "@substrate/contracts/operator";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -8,7 +8,6 @@ import { useState } from "react";
 
 import { compOrganization, uncompOrganization } from "@/api/operator";
 import { useOperator } from "@/components/auth/operator-context";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageBody } from "@/components/layout/page-layout/page-body";
@@ -72,7 +71,7 @@ export function OrganizationDetails({ organizationId }: { organizationId: string
     return (
       <ContentNotice
         title="Couldn't open this organization"
-        description={actionErrorMessage(detail.error, "Couldn't open this organization.")}
+        description={apiErrorMessage(detail.error, "Couldn't open this organization.")}
         tone="error"
         action={
           permanent ? undefined : (

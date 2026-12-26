@@ -1,6 +1,5 @@
 import { hashKey, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
-import { unreadCounts } from "@/api/messaging/read-state";
 import {
   deleteMessage,
   editMessage,
@@ -10,7 +9,11 @@ import {
 } from "@/api/messaging/requests";
 import { queryKeys } from "@/queries/keys";
 import { messageHistoryCache } from "@/queries/messaging/options";
-import { canPatchUnread, patchConversationUnread } from "@/queries/messaging/unread/read-state";
+import {
+  canPatchUnread,
+  patchConversationUnread,
+  unreadCounts,
+} from "@/queries/messaging/unread/read-state";
 import { domainTargets, invalidateTargets } from "@/queries/targets";
 
 /** What an edit, deletion or settlement of a message changes, as its realtime hint names it. */

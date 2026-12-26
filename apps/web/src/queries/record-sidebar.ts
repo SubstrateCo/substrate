@@ -1,10 +1,11 @@
+import { readResult } from "@substrate/contracts/http-result";
 import type { RecordSidebarAction, RecordSidebarType } from "@substrate/contracts/record-sidebar";
 
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "./keys";
 import { recordSidebarGroups } from "./record-sidebar-order";
-import { changeRecordSidebar, loadRecordSidebar } from "@/api/record-sidebar";
+import { api } from "@/api/client";
 import { toast } from "sonner";
 
 export function useRecordSidebar(
@@ -17,7 +18,10 @@ export function useRecordSidebar(
   const queryKey = queryKeys.recordSidebar(organizationId, userId, entityType);
   const sidebar = useQuery({
     queryKey,
-    queryFn: ({ signal }) => loadRecordSidebar({ data: { organizationId, entityType }, signal }),
+    queryFn: ({ signal }) =>
+      readResult(
+        api["record-sidebar"].$get({ query: { organizationId, entityType } }, { init: { signal } }),
+      ),
     retry: false,
   });
   const changes = useMutationState({
@@ -29,7 +33,7 @@ export function useRecordSidebar(
     mutationKey: queryKey,
     scope: { id: `record-sidebar:${organizationId}:${userId}:${entityType}` },
     mutationFn: (action: RecordSidebarAction) =>
-      changeRecordSidebar({ data: { organizationId, entityType, ...action } }),
+      readResult(api["record-sidebar"].$post({ json: { organizationId, entityType, ...action } })),
     onSuccess: async (result) => {
       await client.cancelQueries({ queryKey });
       if (client.getQueryState(queryKey)) client.setQueryData(queryKey, result);

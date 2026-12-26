@@ -1,7 +1,8 @@
+import { apiErrorMessage } from "@substrate/contracts/http-result";
+
 import { MutationCache, QueryCache } from "@tanstack/react-query";
 
 import { isAccessFailure } from "@/api/access-failure";
-import { apiErrorMessage } from "@/api/error-message";
 import { toast } from "sonner";
 
 interface QueryMeta extends Record<string, string | undefined> {

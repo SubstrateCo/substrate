@@ -1,5 +1,6 @@
+import { authError } from "@substrate/contracts/auth/error";
+
 import { authClient } from "./client";
-import { authError } from "./error";
 
 export async function getSession(signal?: AbortSignal, disableCookieCache = false) {
   const { data, error } = await authClient.getSession({

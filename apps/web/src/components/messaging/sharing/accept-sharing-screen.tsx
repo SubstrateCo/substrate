@@ -9,7 +9,6 @@ import {
   type AcceptedWorkspace,
   type InvitationOutcome,
 } from "./invitation-outcome";
-import type { SharingInvitation } from "@/api/messaging/sharing";
 import { AuthFrame } from "@/components/auth/auth-frame";
 import { AuthLink, AuthNavLink } from "@/components/auth/auth-link";
 import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
@@ -27,7 +26,10 @@ import {
   useActivateSharingOrganization,
   useDeclineSharingInvitation,
 } from "@/queries/messaging/sharing/mutations";
-import { sharingInvitationOptions } from "@/queries/messaging/sharing/options";
+import {
+  sharingInvitationOptions,
+  type SharingInvitation,
+} from "@/queries/messaging/sharing/options";
 import { organizationsQueryOptions } from "@/queries/organizations/options";
 import { Globe, RefreshCw } from "lucide-react";
 

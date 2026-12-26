@@ -1,4 +1,6 @@
+import { isInvitationEmailFailure } from "@substrate/contracts/auth/error";
 import type { OrganizationRole } from "@substrate/contracts/auth/permissions";
+import { readResult } from "@substrate/contracts/http-result";
 import { invitationFormSchema } from "@substrate/contracts/organizations/forms";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
@@ -9,8 +11,7 @@ import { useId, useRef, useState } from "react";
 import { invitationDetailColumns } from "./invitation-columns";
 import { InvitationDetails, InvitationSkeleton } from "./invitation-details";
 import { useInvitationRows } from "./use-user-invitations";
-import { isInvitationEmailFailure } from "@/api/auth/error";
-import { getInvitationLink } from "@/api/organizations/requests";
+import { api } from "@/api/client";
 import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { CopyButton } from "@/components/feedback/actions/copy-button";
@@ -230,9 +231,12 @@ export function InvitationManager({
             successMessage="Invite link copied"
             errorMessage="Couldn’t copy the invite link"
             onCopy={async () => {
-              const { url } = await getInvitationLink({
-                data: { organizationId, invitationId: invitation.id },
-              });
+              const { url } = await readResult(
+                api.organizations.invitations[":invitationId"].link.$get({
+                  param: { invitationId: invitation.id },
+                  query: { organizationId },
+                }),
+              );
               await navigator.clipboard.writeText(url);
             }}
           />

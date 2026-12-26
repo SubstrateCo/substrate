@@ -1,6 +1,8 @@
+import { readResult } from "@substrate/contracts/http-result";
+
 import { queryOptions } from "@tanstack/react-query";
 
-import { getBilling } from "@/api/billing";
+import { api } from "@/api/client";
 import { queryKeys } from "@/queries/keys";
 
 /**
@@ -10,6 +12,7 @@ import { queryKeys } from "@/queries/keys";
 export const billingQueryOptions = (organizationId: string) =>
   queryOptions({
     queryKey: queryKeys.organizationBilling(organizationId),
-    queryFn: ({ signal }) => getBilling(organizationId, signal),
+    queryFn: ({ signal }) =>
+      readResult(api.billing.$get({ query: { organizationId } }, { init: { signal } })),
     retry: false,
   });

@@ -3,8 +3,10 @@ import { linkMetadataLimit } from "@substrate/contracts/urls/input";
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { getLinkTitles } from "@/api/links/metadata";
+import { api, jsonRequest } from "@/api/client";
 import { queryKeys } from "@/queries/keys";
+
+const getLinkTitles = jsonRequest(api.links.metadata.$post);
 
 type Waiter = { resolve: (metadata: LinkMetadata) => void; reject: (error: Error) => void };
 

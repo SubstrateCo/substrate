@@ -13,9 +13,9 @@ import {
   viewConversation,
   watchPaneUnread,
   type ConversationReader,
+  type UnreadRows,
 } from "./read-state";
 import { viewingClock } from "./test-support";
-import type { unreadCounts } from "@/api/messaging/read-state";
 import { expect, test, vi } from "bun:test";
 
 const unread = queryKeys.messageUnread("org");
@@ -26,7 +26,7 @@ const unrelated = [
   queryKeys.notificationUnread("other"),
 ];
 
-type UnreadRow = Awaited<ReturnType<typeof unreadCounts>>[number];
+type UnreadRow = UnreadRows[number];
 const unreadRow = (conversationId: string, unreadCount: number): UnreadRow => ({
   conversationId,
   unreadCount,

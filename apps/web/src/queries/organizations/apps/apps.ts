@@ -1,6 +1,8 @@
+import { readResult } from "@substrate/contracts/http-result";
+
 import { queryOptions, skipToken } from "@tanstack/react-query";
 
-import { getOrganizationApps, updateOrganizationApps } from "@/api/organizations/apps";
+import { api } from "@/api/client";
 import { useQueryDataMutation } from "@/queries/invalidation";
 import { queryKeys } from "@/queries/keys";
 
@@ -13,7 +15,10 @@ export const organizationAppsOptions = (
   queryOptions({
     queryKey: queryKeys.organizationApps(organizationId ?? "", userId),
     queryFn: organizationId
-      ? ({ signal }) => getOrganizationApps({ data: { organizationId }, signal })
+      ? ({ signal }) =>
+          readResult(
+            api.organizations.apps.$get({ query: { organizationId } }, { init: { signal } }),
+          )
       : skipToken,
     refetchInterval: live ? false : 5 * 60_000,
     retry: false,
@@ -27,8 +32,8 @@ export function useUpdateOrganizationApps(
 ) {
   return useQueryDataMutation(
     queryKeys.organizationApps(organizationId, userId),
-    (enabledApps: Parameters<typeof updateOrganizationApps>[0]["data"]["enabledApps"]) =>
-      updateOrganizationApps({ data: { organizationId, enabledApps } }),
+    (enabledApps: Parameters<typeof api.organizations.apps.$patch>[0]["json"]["enabledApps"]) =>
+      readResult(api.organizations.apps.$patch({ json: { organizationId, enabledApps } })),
     options,
   );
 }

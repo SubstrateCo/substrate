@@ -1,9 +1,16 @@
-import { pushSubscriptionInput } from "@substrate/contracts/notifications/push";
+import { readResult } from "@substrate/contracts/http-result";
+import {
+  pushSubscriptionInput,
+  type PushSubscriptionInput,
+} from "@substrate/contracts/notifications/push";
 
 import { applicationServerKey, pushState, type PushState } from "./support";
+import { api } from "@/api/client";
 import { compatibility } from "@/api/compatibility/client";
-import { deletePushSubscription, savePushSubscription } from "@/api/notifications/push";
 import { getClientEnvironment } from "@/lib/browser/client-environment";
+
+const savePushSubscription = (subscription: PushSubscriptionInput) =>
+  readResult(api.notifications.push.subscription.$put({ json: subscription }));
 
 const compatibilityBlocked = () => compatibility.getSnapshot().status === "incompatible";
 
@@ -67,7 +74,7 @@ export async function disablePush() {
   if (!subscription || compatibilityBlocked()) return;
   const { endpoint } = subscription;
   await subscription.unsubscribe();
-  await deletePushSubscription(endpoint);
+  await readResult(api.notifications.push.subscription.$delete({ json: { endpoint } }));
 }
 
 /**

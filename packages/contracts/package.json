@@ -103,6 +103,7 @@
     "./messaging/sharing": "./src/messaging/sharing/sharing.ts",
     "./messaging/sidebar": "./src/messaging/sidebar/sidebar.ts",
     "./messaging/permissions": "./src/messaging/conversations/permissions.ts",
+    "./auth/error": "./src/auth/error.ts",
     "./auth/permissions": "./src/auth/permissions.ts",
     "./auth/roles": "./src/auth/roles.ts",
     "./access/capabilities": "./src/access/capabilities.ts",

@@ -1,3 +1,4 @@
+import { apiErrorMessage } from "@substrate/contracts/http-result";
 import type { OperatorDirectoryUser } from "@substrate/contracts/operator";
 
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
@@ -6,7 +7,6 @@ import { useState } from "react";
 
 import { banUser, banUserInput } from "@/api/operator";
 import { useOperator } from "@/components/auth/operator-context";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { banImpactQuery, operatorKeys } from "@/queries/operator/queries";
@@ -55,7 +55,7 @@ export function BulkBanUsersDialog({
         return {
           id,
           error:
-            result.reason instanceof Error ? actionErrorMessage(result.reason, fallback) : fallback,
+            result.reason instanceof Error ? apiErrorMessage(result.reason, fallback) : fallback,
         };
       });
     },

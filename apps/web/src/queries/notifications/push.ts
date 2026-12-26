@@ -1,6 +1,8 @@
+import { readResult } from "@substrate/contracts/http-result";
+
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 
-import { getPushConfig } from "@/api/notifications/push";
+import { api } from "@/api/client";
 import { disablePush, enablePush, readPushState } from "@/lib/push/browser";
 import { useSettlingMutation } from "@/queries/invalidation";
 import { queryKeys } from "@/queries/keys";
@@ -10,7 +12,9 @@ export const pushStateOptions = (userId: string) =>
   queryOptions({
     queryKey: queryKeys.pushState(userId),
     queryFn: async ({ signal }) => {
-      const { publicKey } = await getPushConfig(signal);
+      const { publicKey } = await readResult(
+        api.notifications.push.config.$get({}, { init: { signal } }),
+      );
       return { publicKey, state: await readPushState(userId, publicKey) };
     },
   });

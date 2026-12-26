@@ -3,15 +3,19 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 import { MutationObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { conversationReadOptions, unreadCountsOptions } from "../messaging/unread/read-state";
+import {
+  conversationReadOptions,
+  unreadCountsOptions,
+  type unreadCounts,
+  type UnreadRows,
+} from "../messaging/unread/read-state";
 import { testRealtimeCache } from "./test-support";
-import type { unreadCounts } from "@/api/messaging/read-state";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-type Row = Awaited<ReturnType<typeof unreadCounts>>[number];
+type Row = UnreadRows[number];
 const row = (conversationId: string, unreadCount: number): Row => ({
   conversationId,
   unreadCount,

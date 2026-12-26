@@ -13,6 +13,9 @@ const client = createApi();
 export const api = client.api.v1;
 export const desktopApi = client.desktop;
 export type Api = typeof api;
+export type ApiData<T> = T extends (...args: never[]) => Promise<ApiResponse<infer Data>>
+  ? Data
+  : never;
 
 // Infer both sides of a pass-through request from the Hono endpoint.
 export function get<Data, Result>(

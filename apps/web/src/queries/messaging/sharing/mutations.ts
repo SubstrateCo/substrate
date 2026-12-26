@@ -1,3 +1,4 @@
+import { readResult } from "@substrate/contracts/http-result";
 import type { SharingAction } from "@substrate/contracts/messaging/sharing";
 
 import { mutationOptions, useMutation, type QueryClient } from "@tanstack/react-query";
@@ -7,15 +8,11 @@ import { useContext } from "react";
 import { useInvalidatingMutation } from "../../invalidation";
 import { queryKeys } from "../../keys";
 import { invalidateTargets } from "../../targets";
-import {
-  acceptSharingInvitation,
-  declineSharingInvitation,
-  disconnectSharing,
-  removeSharing,
-  shareOrganization,
-} from "@/api/messaging/sharing";
+import { api } from "@/api/client";
 import { MeetingOrganizationContext } from "@/lib/meetings/meeting-organization-context";
 import { organizationActivationOptions } from "@/queries/organizations/selection-mutations";
+
+const sharing = api.messaging.sharing;
 
 export function useSharingAction(organizationId: string, conversationId: string) {
   return useInvalidatingMutation(
@@ -23,13 +20,17 @@ export function useSharingAction(organizationId: string, conversationId: string)
       const base = { organizationId, conversationId };
       switch (input.kind) {
         case "share":
-          return shareOrganization({
-            data: { ...base, partnerOrganizationId: input.partnerOrganizationId },
-          });
+          return readResult(
+            sharing.organization.$post({
+              json: { ...base, partnerOrganizationId: input.partnerOrganizationId },
+            }),
+          );
         case "disconnect":
-          return disconnectSharing({ data: { ...base, partnerOrganizationId: input.id } });
+          return readResult(
+            sharing.disconnect.$post({ json: { ...base, partnerOrganizationId: input.id } }),
+          );
         case "remove":
-          return removeSharing({ data: { ...base, actorId: input.id } });
+          return readResult(sharing.remove.$post({ json: { ...base, actorId: input.id } }));
       }
     },
     (client) => invalidateSharing(client, organizationId),
@@ -54,7 +55,7 @@ function sharingDecisionOptions<TResult>(invitationId: string, mutationFn: () =>
 export function useAcceptSharingInvitation(invitationId: string, organizationId: string) {
   return useMutation(
     sharingDecisionOptions(invitationId, () =>
-      acceptSharingInvitation({ data: { invitationId, organizationId } }),
+      readResult(sharing.accept.$post({ json: { invitationId, organizationId } })),
     ),
   );
 }
@@ -62,7 +63,7 @@ export function useAcceptSharingInvitation(invitationId: string, organizationId:
 export function useDeclineSharingInvitation(invitationId: string) {
   return useMutation(
     sharingDecisionOptions(invitationId, () =>
-      declineSharingInvitation({ data: { invitationId } }),
+      readResult(sharing.decline.$post({ json: { invitationId } })),
     ),
   );
 }

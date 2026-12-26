@@ -1,30 +1,26 @@
+import { readResult } from "@substrate/contracts/http-result";
+import type { updateConversationNotificationPreferences } from "@substrate/contracts/notifications/preferences";
+
 import { queryOptions, skipToken } from "@tanstack/react-query";
 
-import {
-  getAccountNotificationPreferences,
-  getConversationNotificationPreferences,
-  getWorkspaceNotificationPreferences,
-  updateAccountNotificationPreferences,
-  updateConversationNotificationPreferences,
-  updateWorkspaceNotificationPreferences,
-} from "@/api/notifications/preferences";
+import { api } from "@/api/client";
 import { useQueryDataMutation } from "@/queries/invalidation";
 import { queryKeys } from "@/queries/keys";
+import type { z } from "zod";
 
-type AccountChange = Parameters<typeof updateAccountNotificationPreferences>[0]["data"];
+const preferences = api.notifications.preferences;
+
+type AccountChange = Parameters<typeof preferences.$patch>[0]["json"];
 type WorkspaceChange = Omit<
-  Parameters<typeof updateWorkspaceNotificationPreferences>[0]["data"],
+  Parameters<typeof preferences.workspace.$patch>[0]["json"],
   "organizationId"
 >;
-type ConversationChange = Omit<
-  Parameters<typeof updateConversationNotificationPreferences>[0]["data"],
-  "organizationId" | "conversationId"
->;
+type ConversationChange = Omit<z.input<typeof updateConversationNotificationPreferences>, "organizationId">;
 
 export const accountNotificationPreferencesOptions = (userId: string) =>
   queryOptions({
     queryKey: queryKeys.notificationPreferences(userId),
-    queryFn: ({ signal }) => getAccountNotificationPreferences(signal),
+    queryFn: ({ signal }) => readResult(preferences.$get({}, { init: { signal } })),
     meta: { refreshError: "Couldn’t refresh notification settings" },
   });
 
@@ -35,7 +31,10 @@ export const workspaceNotificationPreferencesOptions = (
   queryOptions({
     queryKey: queryKeys.workspaceNotificationPreferences(userId, organizationId ?? ""),
     queryFn: organizationId
-      ? ({ signal }) => getWorkspaceNotificationPreferences({ data: { organizationId }, signal })
+      ? ({ signal }) =>
+          readResult(
+            preferences.workspace.$get({ query: { organizationId } }, { init: { signal } }),
+          )
       : skipToken,
     meta: { refreshError: "Couldn’t refresh workspace notification settings" },
   });
@@ -48,7 +47,12 @@ export const conversationNotificationPreferencesOptions = (
   queryOptions({
     queryKey: queryKeys.conversationNotificationPreferences(userId, organizationId, conversationId),
     queryFn: ({ signal }) =>
-      getConversationNotificationPreferences({ data: { organizationId, conversationId }, signal }),
+      readResult(
+        preferences.conversations[":conversationId"].$get(
+          { param: { conversationId }, query: { organizationId } },
+          { init: { signal } },
+        ),
+      ),
   });
 
 export function useUpdateAccountNotificationPreferences(
@@ -57,7 +61,7 @@ export function useUpdateAccountNotificationPreferences(
 ) {
   return useQueryDataMutation(
     queryKeys.notificationPreferences(userId),
-    (change: AccountChange) => updateAccountNotificationPreferences({ data: change }),
+    (change: AccountChange) => readResult(preferences.$patch({ json: change })),
     options,
   );
 }
@@ -66,7 +70,7 @@ export function useUpdateWorkspaceNotificationPreferences(userId: string, organi
   return useQueryDataMutation(
     queryKeys.workspaceNotificationPreferences(userId, organizationId),
     (change: WorkspaceChange) =>
-      updateWorkspaceNotificationPreferences({ data: { organizationId, ...change } }),
+      readResult(preferences.workspace.$patch({ json: { organizationId, ...change } })),
     { errorMessage: "We couldn’t change this setting. Try again." },
   );
 }
@@ -79,9 +83,12 @@ export function useUpdateConversationNotificationPreferences(
   return useQueryDataMutation(
     queryKeys.conversationNotificationPreferences(userId, organizationId, conversationId),
     (change: ConversationChange) =>
-      updateConversationNotificationPreferences({
-        data: { organizationId, conversationId, ...change },
-      }),
+      readResult(
+        preferences.conversations[":conversationId"].$patch({
+          param: { conversationId },
+          json: { organizationId, ...change },
+        }),
+      ),
     { errorMessage: "We couldn’t change this setting. Try again." },
   );
 }

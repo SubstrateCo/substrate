@@ -1,9 +1,13 @@
 import {
   earliestRefresh,
   type AgentActivityView,
+  type AgentConversationWorkView,
   type AgentNeedsYou,
+  type AgentRoutineView,
   type AgentStatusView,
+  type AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
+import { readResult } from "@substrate/contracts/http-result";
 
 import {
   infiniteQueryOptions,
@@ -13,10 +17,17 @@ import {
 } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { getNeedsYou, listAgentStatus } from "@/api/agent-work/requests";
-import { listRoutines } from "@/api/agent-work/routines";
-import { listSubscriptions } from "@/api/agent-work/subscriptions";
-import { getAgentActivity, getConversationWork, getTurn } from "@/api/agent-work/work";
+import { api } from "@/api/client";
+
+const routes = api["agent-work"];
+
+/**
+ * Reads a route whose result holds deep recursive JSON (such as harness usage or stored tool
+ * proposals) that exceeds the type checker's comparison depth, so the caller names the result.
+ */
+export const readWorkResult = <T>(response: Promise<unknown>) =>
+  // SAFETY: each caller names the contract type its route returns.
+  readResult<T>(response as Promise<never>);
 
 const fallbackPollMs = 30_000;
 /** Timers wrap a delay above 2^31 - 1 ms to 0; a later read computes the rest of the wait. */
@@ -43,7 +54,8 @@ export const agentStatusOptions = (userId: string, organizationId: string, live 
     queryKey: queryKeys.agentWorkStatus(userId, organizationId),
     queryFn:
       userId && organizationId
-        ? ({ signal }) => listAgentStatus({ data: { organizationId }, signal })
+        ? ({ signal }) =>
+            readResult(routes.status.$get({ query: { organizationId } }, { init: { signal } }))
         : skipToken,
     retry: false,
     refetchInterval: agentWorkRefetch(live, (views: AgentStatusView[]) =>
@@ -64,7 +76,10 @@ export const needsYouOptions = (
     queryKey: queryKeys.agentWorkNeedsYou(userId, organizationId ?? ""),
     queryFn:
       userId && organizationId
-        ? ({ signal }) => getNeedsYou({ data: { organizationId }, signal })
+        ? ({ signal }) =>
+            readWorkResult<AgentNeedsYou>(
+              routes["needs-you"].$get({ query: { organizationId } }, { init: { signal } }),
+            )
         : skipToken,
     retry: false,
     meta: { refreshError: "Couldn't refresh Needs you" },
@@ -79,7 +94,13 @@ export const conversationWorkOptions = (
   queryOptions({
     queryKey: queryKeys.agentWorkConversation(userId, organizationId, conversationId),
     queryFn: userId
-      ? ({ signal }) => getConversationWork({ data: { organizationId, conversationId }, signal })
+      ? ({ signal }) =>
+          readWorkResult<AgentConversationWorkView>(
+            routes.conversations[":id"].work.$get(
+              { param: { id: conversationId }, query: { organizationId } },
+              { init: { signal } },
+            ),
+          )
       : skipToken,
     retry: false,
   });
@@ -98,7 +119,13 @@ export const turnOptions = (userId: string, organizationId: string, turnId: stri
   queryOptions({
     queryKey: queryKeys.agentWorkTurn(userId, organizationId, turnId),
     queryFn: userId
-      ? ({ signal }) => getTurn({ data: { organizationId, turnId }, signal })
+      ? ({ signal }) =>
+          readWorkResult<AgentWorkTurnView>(
+            routes.turns[":id"].$get(
+              { param: { id: turnId }, query: { organizationId } },
+              { init: { signal } },
+            ),
+          )
       : skipToken,
     retry: false,
   });
@@ -108,7 +135,12 @@ export const agentActivityOptions = (userId: string, organizationId: string, age
     queryKey: queryKeys.agentWorkActivity(userId, organizationId, agentId),
     queryFn: userId
       ? ({ pageParam, signal }: { pageParam: string | undefined; signal: AbortSignal }) =>
-          getAgentActivity({ data: { organizationId, agentId, cursor: pageParam }, signal })
+          readWorkResult<AgentActivityView>(
+            routes.agents[":id"].activity.$get(
+              { param: { id: agentId }, query: { organizationId, cursor: pageParam } },
+              { init: { signal } },
+            ),
+          )
       : skipToken,
     initialPageParam: undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
@@ -120,7 +152,13 @@ export const routinesOptions = (userId: string, organizationId: string, agentId:
   queryOptions({
     queryKey: queryKeys.agentWorkRoutines(userId, organizationId, agentId),
     queryFn: userId
-      ? ({ signal }) => listRoutines({ data: { organizationId, agentId }, signal })
+      ? ({ signal }): Promise<AgentRoutineView[]> =>
+          readResult(
+            routes.agents[":id"].routines.$get(
+              { param: { id: agentId }, query: { organizationId } },
+              { init: { signal } },
+            ),
+          )
       : skipToken,
     retry: false,
     meta: { refreshError: "Couldn’t refresh routines" },
@@ -131,7 +169,12 @@ export const subscriptionsOptions = (userId: string, organizationId: string, age
     queryKey: queryKeys.agentWorkSubscriptions(userId, organizationId, agentId),
     queryFn: userId
       ? ({ signal }) =>
-          listSubscriptions({ data: { organizationId, userAgentId: agentId }, signal })
+          readResult(
+            routes.subscriptions.$get(
+              { query: { organizationId, userAgentId: agentId } },
+              { init: { signal } },
+            ),
+          )
       : skipToken,
     retry: false,
     meta: { refreshError: "Couldn’t refresh subscriptions" },
@@ -157,10 +200,15 @@ export const routineOverviewOptions = (
         (pageParam ?? agentIds.map((agentId) => ({ agentId, cursor: undefined }))).map(
           async ({ agentId, cursor }) => ({
             agentId,
-            activity: await getAgentActivity({
-              data: { organizationId, agentId, cursor, since, sessionKind: "routine" },
-              signal,
-            }),
+            activity: await readWorkResult<AgentActivityView>(
+              routes.agents[":id"].activity.$get(
+                {
+                  param: { id: agentId },
+                  query: { organizationId, cursor, since, sessionKind: "routine" },
+                },
+                { init: { signal } },
+              ),
+            ),
           }),
         ),
       ),

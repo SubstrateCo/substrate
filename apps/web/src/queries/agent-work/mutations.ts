@@ -1,13 +1,19 @@
 import type {
+  AgentItemCommandResult,
   AgentRequestResponse,
+  AgentTurnCommandResult,
+  CollaborationDecision,
   CreateRoutineInput,
   ownerCreateSubscriptionInput,
+  ownerScopeInput,
   ownerUpdateSubscriptionInput,
   ProposalAction,
+  ProposalDecision,
+  respondRequestInput,
   UpdateRoutineInput,
-  CollaborationDecision,
 } from "@substrate/contracts/agent-work";
 import { createRoutineInput, updateRoutineInput } from "@substrate/contracts/agent-work";
+import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
 import {
   mutationOptions,
@@ -19,26 +25,53 @@ import {
 import { useSettlingMutation } from "../invalidation";
 import { invalidateTargets } from "../targets";
 import { agentWorkInvalidations } from "./invalidation";
-import { approveProposal, declineProposal, respondToRequest } from "@/api/agent-work/requests";
-import {
-  approveRoutine,
-  createRoutine,
-  deleteRoutine,
-  updateRoutine,
-} from "@/api/agent-work/routines";
-import {
-  createSubscription,
-  deleteSubscription,
-  requestSubscriptionReview,
-  updateSubscription,
-} from "@/api/agent-work/subscriptions";
-import {
-  decideCollaboration,
-  runItemCommand,
-  runTurnCommand,
-  type ItemCommand,
-} from "@/api/agent-work/work";
+import { readWorkResult } from "./server";
+import { api } from "@/api/client";
 import type { z } from "zod";
+
+const routes = api["agent-work"];
+
+type RequestActionInput<T> = ApiInput<T & { requestId: string }>;
+type TurnCommand = "stop" | "retry" | "dismiss" | "start-fresh";
+type ItemCommand = "send-now" | "continue" | "resend" | "discard" | "cancel-wake";
+
+const decideProposal =
+  (decision: ProposalDecision) =>
+  ({
+    data: { requestId, ...json },
+    signal,
+  }: RequestActionInput<z.input<typeof ownerScopeInput>>): Promise<void> =>
+    readResult(
+      routes.requests[":id"][decision].$post(
+        { param: { id: requestId }, json },
+        { init: { signal } },
+      ),
+    ).then(() => undefined);
+
+const defaultRequests = {
+  respondToRequest: ({
+    data: { requestId, ...json },
+    signal,
+  }: RequestActionInput<z.input<typeof respondRequestInput>>): Promise<void> =>
+    readResult(
+      routes.requests[":id"].respond.$post(
+        { param: { id: requestId }, json },
+        { init: { signal } },
+      ),
+    ).then(() => undefined),
+  approveProposal: decideProposal("approve"),
+  declineProposal: decideProposal("decline"),
+};
+
+const runTurnCommand = (organizationId: string, id: string, command: TurnCommand) =>
+  readWorkResult<AgentTurnCommandResult>(
+    routes.turns[":id"][command].$post({ param: { id }, json: { organizationId } }),
+  );
+
+const runItemCommand = (organizationId: string, id: string, command: ItemCommand) =>
+  readWorkResult<AgentItemCommandResult>(
+    routes.items[":id"][command].$post({ param: { id }, json: { organizationId } }),
+  );
 
 export type RequestAction =
   | { kind: "respond"; requestId: string; response: AgentRequestResponse }
@@ -49,7 +82,7 @@ export function requestActionMutationOptions(
   client: QueryClient,
   userId: string,
   organizationId: string,
-  requests = { respondToRequest, approveProposal, declineProposal },
+  requests = defaultRequests,
 ) {
   return mutationOptions({
     mutationFn: (input: RequestAction) => {
@@ -105,7 +138,7 @@ function useWorkAction<TInput, TResult>(
 }
 
 const itemCommand = (organizationId: string, command: ItemCommand) => (itemId: string) =>
-  runItemCommand({ data: { organizationId, itemId, command } });
+  runItemCommand(organizationId, itemId, command);
 
 export const useSendNow = (userId: string, organizationId: string) =>
   useWorkAction(userId, organizationId, itemCommand(organizationId, "send-now"), {
@@ -135,7 +168,7 @@ export const useStop = (userId: string, organizationId: string) =>
   useWorkAction(
     userId,
     organizationId,
-    (turnId: string) => runTurnCommand({ data: { organizationId, turnId, command: "stop" } }),
+    (turnId: string) => runTurnCommand(organizationId, turnId, "stop"),
     { errorMessage: "We couldn’t stop this work." },
   );
 
@@ -143,8 +176,21 @@ export const useCollaborationDecision = (userId: string, organizationId: string)
   useWorkAction(
     userId,
     organizationId,
-    (input: { rootId: string; revision: number; action: CollaborationDecision }) =>
-      decideCollaboration({ data: { organizationId, ...input } }),
+    ({
+      rootId,
+      revision,
+      action,
+    }: {
+      rootId: string;
+      revision: number;
+      action: CollaborationDecision;
+    }) =>
+      readResult(
+        routes.collaborations[":id"].decide.$post({
+          param: { id: rootId },
+          json: { organizationId, revision, action },
+        }),
+      ),
     { errorMessage: "Couldn’t update this collaboration." },
   );
 
@@ -158,9 +204,9 @@ export function useAttentionAction(userId: string, organizationId: string) {
       return Promise.all(
         ids.map((id) => {
           if (kind === "resend" || kind === "discard")
-            return runItemCommand({ data: { organizationId, itemId: id, command: kind } });
+            return runItemCommand(organizationId, id, kind);
           const command = kind === "startFresh" ? "start-fresh" : kind;
-          return runTurnCommand({ data: { organizationId, turnId: id, command } });
+          return runTurnCommand(organizationId, id, command);
         }),
       );
     },
@@ -176,24 +222,39 @@ export function useRoutineActions(
   return {
     create: useSettlingMutation(
       (input: CreateRoutineInput) =>
-        createRoutine({ data: { organizationId, ...createRoutineInput.parse(input) } }),
+        readResult(
+          routes.routines.$post({ json: { organizationId, ...createRoutineInput.parse(input) } }),
+        ),
       targets,
     ),
     update: useSettlingMutation(
       (input: UpdateRoutineInput) => {
         const { routineId, changes } = updateRoutineInput.parse(input);
-        return updateRoutine({ data: { organizationId, routineId, changes } });
+        return readResult(
+          routes.routines[":id"].$patch({
+            param: { id: routineId },
+            json: { organizationId, changes },
+          }),
+        );
       },
       targets,
       { errorMessage: errors?.update },
     ),
     remove: useSettlingMutation(
-      (routineId: string) => deleteRoutine({ data: { organizationId, routineId } }),
+      (routineId: string) =>
+        readResult(
+          routes.routines[":id"].$delete({ param: { id: routineId }, query: { organizationId } }),
+        ).then(() => undefined),
       targets,
     ),
     approve: useSettlingMutation(
       ({ routineId, revision }: { routineId: string; revision: number }) =>
-        approveRoutine({ data: { organizationId, routineId, revision } }),
+        readResult(
+          routes.routines[":id"].approve.$post({
+            param: { id: routineId },
+            json: { organizationId, revision },
+          }),
+        ),
       targets,
       { errorMessage: errors?.approve },
     ),
@@ -214,21 +275,36 @@ export function useSubscriptionActions(
   const targets = agentWorkInvalidations(userId, organizationId, { kind: "agent-work" });
   return {
     create: useSettlingMutation(
-      (input: CreateSubscription) => createSubscription({ data: { organizationId, ...input } }),
+      (input: CreateSubscription) =>
+        readResult(routes.subscriptions.$post({ json: { organizationId, ...input } })),
       targets,
     ),
     update: useSettlingMutation(
       ({ subscriptionId, changes }: UpdateSubscription) =>
-        updateSubscription({ data: { organizationId, subscriptionId, changes } }),
+        readResult(
+          routes.subscriptions[":id"].$patch({
+            param: { id: subscriptionId },
+            json: { organizationId, changes },
+          }),
+        ),
       targets,
       { errorMessage: errors?.update },
     ),
     remove: useSettlingMutation(
-      (subscriptionId: string) => deleteSubscription({ data: { organizationId, subscriptionId } }),
+      (subscriptionId: string) =>
+        readResult(
+          routes.subscriptions[":id"].$delete({
+            param: { id: subscriptionId },
+            query: { organizationId },
+          }),
+        ).then(() => undefined),
       targets,
     ),
     review: useSettlingMutation(
-      (userAgentId: string) => requestSubscriptionReview({ data: { organizationId, userAgentId } }),
+      (userAgentId: string) =>
+        readResult(
+          routes.subscriptions.review.$post({ json: { organizationId, userAgentId } }),
+        ).then(() => undefined),
       targets,
     ),
   };

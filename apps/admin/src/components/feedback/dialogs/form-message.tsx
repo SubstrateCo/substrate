@@ -1,4 +1,5 @@
-import { actionErrorMessage } from "../action-error-message";
+import { apiErrorMessage } from "@substrate/contracts/http-result";
+
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { CircleAlert } from "lucide-react";
 
@@ -10,7 +11,7 @@ export function FormMessage({
   errorDescription?: string;
 }) {
   if (!error) return null;
-  const content = error instanceof Error ? actionErrorMessage(error, errorDescription) : error;
+  const content = error instanceof Error ? apiErrorMessage(error, errorDescription) : error;
   return (
     <Alert role="alert">
       <CircleAlert className="text-destructive" />

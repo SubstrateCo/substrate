@@ -11,8 +11,11 @@ import { queryKeys } from "../../keys";
 import { realtimeHealth } from "../../realtime/health";
 import { domainTargets, invalidateTargets } from "../../targets";
 import { markNotificationGroupsRead, type GroupRead } from "./groups";
-import { markAllRead, markEntityRead, markGroupRead } from "@/api/context/notifications";
+import { api, jsonRequest } from "@/api/client";
 
+const markGroupRead = jsonRequest(api.context.notifications["read-group"].$post);
+const markAllRead = jsonRequest(api.context.notifications["read-all"].$post);
+const markEntityRead = jsonRequest(api.context.notifications["read-entity"].$post);
 const notificationApi = { markGroupRead, markAllRead };
 
 export function readNotificationsOptions(

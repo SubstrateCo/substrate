@@ -1,8 +1,9 @@
+import { readResult } from "@substrate/contracts/http-result";
 import type { PresencePreferences } from "@substrate/contracts/presence";
 
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
-import { getPresencePreferences, updatePresencePreferences } from "@/api/presence/preferences";
+import { api } from "@/api/client";
 import { isPresencePreferencesKey, queryKeys } from "@/queries/keys";
 import { invalidateTargets } from "@/queries/targets";
 
@@ -10,14 +11,19 @@ export const presencePreferencesOptions = (organizationId: string) =>
   queryOptions({
     queryKey: queryKeys.presencePreferences(organizationId),
     queryFn: async ({ signal }) =>
-      (await getPresencePreferences({ data: { organizationId }, signal })).preferences,
+      (
+        await readResult(
+          api.presence.preferences.$get({ query: { organizationId } }, { init: { signal } }),
+        )
+      ).preferences,
   });
 
 export function useUpdatePresencePreferences(organizationId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (change: Partial<PresencePreferences>) =>
-      (await updatePresencePreferences({ data: { organizationId, ...change } })).preferences,
+      (await readResult(api.presence.preferences.$patch({ json: { organizationId, ...change } })))
+        .preferences,
     onSuccess: (preferences, change) => {
       void updatedPresencePreferences(client, organizationId, preferences, change);
     },

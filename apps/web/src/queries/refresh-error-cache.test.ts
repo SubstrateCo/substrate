@@ -1,9 +1,9 @@
+import { AuthError } from "@substrate/contracts/auth/error";
 import { ApiError, NetworkError } from "@substrate/contracts/http-result";
 
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
 
 import { createMutationErrorCache, createRefreshErrorCache } from "./refresh-error-cache";
-import { AuthError } from "@/api/auth/error";
 import { expect, test } from "bun:test";
 
 type Notifier = NonNullable<Parameters<typeof createRefreshErrorCache>[0]>;

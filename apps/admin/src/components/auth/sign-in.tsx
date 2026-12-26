@@ -1,9 +1,10 @@
+import { authError } from "@substrate/contracts/auth/error";
+
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { useState } from "react";
 
 import { authClient } from "@/api/auth/client";
-import { authError } from "@/api/auth/error";
 import { AuthFrame } from "@/components/auth/auth-frame";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";

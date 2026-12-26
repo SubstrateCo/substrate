@@ -1,4 +1,4 @@
-type AuthFailure = { message?: string; code?: string; status?: number };
+export type AuthFailure = { message?: string; code?: string; status?: number };
 
 const accessFailureCodes = new Set([
   "FORBIDDEN",

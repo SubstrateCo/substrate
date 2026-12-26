@@ -12,7 +12,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { createReadQueue } from "./read-queue";
-import { markConversationRead, unreadCounts } from "@/api/messaging/read-state";
+import { api, get, jsonRequest } from "@/api/client";
 import { queryKeys } from "@/queries/keys";
 import { startRowPatch } from "@/queries/messaging/row-patch";
 import { unreadRepliesByThread } from "@/queries/messaging/unread/unread-replies";
@@ -20,6 +20,9 @@ import { realtimeHealth } from "@/queries/realtime/health";
 import { realtimeViewing } from "@/queries/realtime/viewing";
 import { domainTargets, invalidateTargets } from "@/queries/targets";
 import { Clock, Effect, Exit, Fiber, Schedule, Scope } from "effect";
+
+export const unreadCounts = get(api.messaging.unread.$get);
+const markConversationRead = jsonRequest(api.messaging.read.$post);
 
 export const unreadCountsOptions = (organizationId: string | null | undefined) =>
   queryOptions({
@@ -30,7 +33,7 @@ export const unreadCountsOptions = (organizationId: string | null | undefined) =
     retry: false,
   });
 
-type UnreadRows = Awaited<ReturnType<typeof unreadCounts>>;
+export type UnreadRows = Awaited<ReturnType<typeof unreadCounts>>;
 
 function unreadQuery(client: QueryClient, organizationId: string) {
   const { queryHash } = client.defaultQueryOptions(unreadCountsOptions(organizationId));

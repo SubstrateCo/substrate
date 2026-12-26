@@ -1,12 +1,11 @@
 import { QueryClient } from "@tanstack/react-query";
 
-import type { getLinkTitles } from "@/api/links/metadata";
 import { createLinkTitleBatcher, linkTitleOptions } from "@/queries/links/titles";
 import { expect, test } from "bun:test";
 
 function setup() {
   const requests: string[][] = [];
-  const load: typeof getLinkTitles = async ({ data }) => {
+  const load: NonNullable<Parameters<typeof createLinkTitleBatcher>[0]> = async ({ data }) => {
     requests.push(data.hrefs);
     return {
       titles: data.hrefs.map((href) =>

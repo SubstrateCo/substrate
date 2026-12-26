@@ -1,9 +1,10 @@
+import { readResult } from "@substrate/contracts/http-result";
 import type { MeetingRing } from "@substrate/contracts/meetings";
 
 import { queryOptions } from "@tanstack/react-query";
 
 import { isAccessFailure } from "@/api/access-failure";
-import { meetingRingInbox, listMeetingRings } from "@/api/meetings/rings";
+import { api } from "@/api/client";
 import { queryKeys } from "@/queries/keys";
 
 /** Pending rings that have not expired by `now`. */
@@ -59,7 +60,11 @@ export const meetingRingInboxOptions = (organizationId: string, live = false) =>
   queryOptions({
     queryKey: queryKeys.meetingRingInbox(organizationId),
     queryFn: async ({ signal }) =>
-      ringsOnClientClock(await meetingRingInbox({ data: { organizationId }, signal })),
+      ringsOnClientClock(
+        await readResult(
+          api.meetings.rings.inbox.$get({ query: { organizationId } }, { init: { signal } }),
+        ),
+      ),
     refetchInterval: (query) => (live || isAccessFailure(query.state.error) ? false : 30_000),
     refetchIntervalInBackground: true,
     retry: false,
@@ -75,7 +80,12 @@ export const meetingRingListOptions = (
     queryKey: queryKeys.meetingRingList(organizationId, conversationId, callId),
     queryFn: async ({ signal }) =>
       ringsOnClientClock(
-        await listMeetingRings({ data: { organizationId, conversationId, callId }, signal }),
+        await readResult(
+          api.meetings.rings.list.$get(
+            { query: { organizationId, conversationId, callId } },
+            { init: { signal } },
+          ),
+        ),
       ),
     enabled: !!callId,
     refetchInterval: (query) => {

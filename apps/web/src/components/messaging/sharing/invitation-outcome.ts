@@ -1,6 +1,6 @@
 import { ApiError } from "@substrate/contracts/http-result";
 
-import type { SharingAcceptance, SharingInvitation } from "@/api/messaging/sharing";
+import type { SharingAcceptance, SharingInvitation } from "@/queries/messaging/sharing/options";
 
 export function isPermanentFailure(error: Error | null) {
   return (

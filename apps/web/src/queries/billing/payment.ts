@@ -1,6 +1,8 @@
+import { readResult } from "@substrate/contracts/http-result";
+
 import { useMutation } from "@tanstack/react-query";
 
-import { openBillingSession } from "@/api/billing";
+import { api } from "@/api/client";
 
 /**
  * Opens the workspace's Stripe page. The desktop app opens it in the system browser (the window
@@ -9,7 +11,7 @@ import { openBillingSession } from "@/api/billing";
  */
 export function useBillingPayment(organizationId: string) {
   return useMutation({
-    mutationFn: () => openBillingSession(organizationId),
+    mutationFn: () => readResult(api.billing.session.$post({ json: { organizationId } })),
     onSuccess: ({ url }) => window.location.assign(url),
   });
 }

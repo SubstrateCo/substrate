@@ -1,7 +1,8 @@
+import { apiErrorMessage } from "@substrate/contracts/http-result";
+
 import type { ComponentProps, ReactNode } from "react";
 
 import { DirectoryPagination } from "@/components/directory/pagination";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -46,7 +47,7 @@ export function DirectoryTable({
     state = (
       <ContentNotice
         title={`Couldn't load ${name}`}
-        description={actionErrorMessage(error, "Try again.")}
+        description={apiErrorMessage(error, "Try again.")}
         tone="error"
         action={
           <Button variant="outline" onClick={onRetry}>

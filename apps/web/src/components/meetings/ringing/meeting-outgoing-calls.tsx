@@ -1,8 +1,10 @@
+import { readResult } from "@substrate/contracts/http-result";
+
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { createContext, useContext, useId, type ReactNode } from "react";
 
-import { cancelMeetingRing, createMeetingRing } from "@/api/meetings/rings";
+import { api } from "@/api/client";
 import { MeetingCallBanner } from "@/components/meetings/ringing/meeting-call-banner";
 import { useRingSound } from "@/components/meetings/ringing/use-ring-sound";
 import { useOptionalMeetingSession } from "@/components/meetings/session/meeting-session-context";
@@ -56,16 +58,18 @@ function useMeetingOutgoingCalls(props: MeetingOutgoingCallsProps) {
     mutationFn: async (actorIds: string[]) => {
       const results = await Promise.allSettled(
         actorIds.map((targetActorId) =>
-          createMeetingRing({
-            data: {
-              organizationId,
-              conversationId: conversation.id,
-              callId,
-              participantId,
-              targetActorId,
-              requestId: crypto.randomUUID(),
-            },
-          }),
+          readResult(
+            api.meetings.rings.create.$post({
+              json: {
+                organizationId,
+                conversationId: conversation.id,
+                callId,
+                participantId,
+                targetActorId,
+                requestId: crypto.randomUUID(),
+              },
+            }),
+          ),
         ),
       );
       if (results.length && results.every((r) => r.status === "rejected"))
@@ -77,7 +81,9 @@ function useMeetingOutgoingCalls(props: MeetingOutgoingCallsProps) {
     meta: { errorMessage: "Couldn’t stop calling." },
     mutationFn: () =>
       Promise.all(
-        pending.map((r) => cancelMeetingRing({ data: { organizationId, ringId: r.id } })),
+        pending.map((r) =>
+          readResult(api.meetings.rings.cancel.$post({ json: { organizationId, ringId: r.id } })),
+        ),
       ),
     onSettled: refetch,
   });

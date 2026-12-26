@@ -5,8 +5,7 @@ import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@ta
 import { queryKeys } from "../keys";
 import { realtimeHealth } from "../realtime/health";
 import { domainTargets, invalidateTargets } from "../targets";
-import { invalidateReadState } from "./unread/read-state";
-import type { unreadCounts } from "@/api/messaging/read-state";
+import { invalidateReadState, type UnreadRows } from "./unread/read-state";
 import {
   createSidebarSection,
   deleteSidebarSection,
@@ -28,7 +27,6 @@ export const sidebarSectionsOptions = (organizationId: string) =>
   });
 
 type Sections = Awaited<ReturnType<typeof listSidebarSections>>;
-type UnreadRows = Awaited<ReturnType<typeof unreadCounts>>;
 
 /** Shows a conversation in its new section at once; the refresh confirms it. */
 function placeConversation(

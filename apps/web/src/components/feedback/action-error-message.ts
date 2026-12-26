@@ -1,4 +1,4 @@
-import { apiErrorMessage } from "@/api/error-message";
+import { apiErrorMessage } from "@substrate/contracts/http-result";
 
 export function actionErrorMessage(
   error: Error,

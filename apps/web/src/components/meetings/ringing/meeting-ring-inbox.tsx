@@ -1,4 +1,5 @@
 import type { DesktopMeetingAlertAPI } from "@substrate/contracts/desktop/meeting-alert-ipc";
+import { readResult } from "@substrate/contracts/http-result";
 import type { MeetingRing } from "@substrate/contracts/meetings";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 
@@ -6,7 +7,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
-import { respondMeetingRing } from "@/api/meetings/rings";
+import { api } from "@/api/client";
 import { FloatingNotice } from "@/components/feedback/floating-notice";
 import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
 import { logMeeting } from "@/components/meetings/diagnostics";
@@ -107,7 +108,11 @@ function PendingMeetingRing({
   const respond = useMutation({
     meta: { errorMessage: "Couldn’t answer this call." },
     mutationFn: () =>
-      respondMeetingRing({ data: { organizationId, ringId: ring.id, response: "declined" } }),
+      readResult(
+        api.meetings.rings.respond.$post({
+          json: { organizationId, ringId: ring.id, response: "declined" },
+        }),
+      ),
     onSuccess: () => {
       workspace?.sounds.setRing(null);
       onResponded();

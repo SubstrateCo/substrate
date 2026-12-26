@@ -1,10 +1,11 @@
 import type { FlagSnapshot } from "@substrate/contracts/feature-flags";
+import { readResult } from "@substrate/contracts/http-result";
 
 import { skipToken, useQuery } from "@tanstack/react-query";
 
 import { createContext } from "react";
 
-import { getFeatureFlags } from "@/api/organizations/feature-flags";
+import { api } from "@/api/client";
 import { queryKeys } from "@/queries/keys";
 
 export const FlagsContext = createContext<FlagSnapshot>({});
@@ -17,7 +18,13 @@ export function useWorkspaceFlags(
   const result = useQuery({
     queryKey: queryKeys.featureFlags(organizationId ?? "", userId),
     queryFn: organizationId
-      ? ({ signal }) => getFeatureFlags({ data: { organizationId }, signal })
+      ? ({ signal }) =>
+          readResult(
+            api.organizations["feature-flags"].$get(
+              { query: { organizationId } },
+              { init: { signal } },
+            ),
+          )
       : skipToken,
     refetchInterval: live ? false : 300_000,
   });

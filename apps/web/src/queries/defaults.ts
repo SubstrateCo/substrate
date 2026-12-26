@@ -1,3 +1,4 @@
+import { AuthError } from "@substrate/contracts/auth/error";
 import { ApiError } from "@substrate/contracts/http-result";
 
 import {
@@ -9,7 +10,6 @@ import {
 } from "@tanstack/react-query";
 
 import { realtimeGcTime, realtimeStaleTime } from "./realtime/stale-time";
-import { AuthError } from "@/api/auth/error";
 
 /** Whether a failed read may succeed when sent again. */
 function retriable(error: Error) {

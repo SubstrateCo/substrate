@@ -1,7 +1,8 @@
 import "@/components/test-support";
+import { authError } from "@substrate/contracts/auth/error";
+
 import { QueryClient, QueryClientProvider, useMutation } from "@tanstack/react-query";
 
-import { authError } from "@/api/auth/error";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 

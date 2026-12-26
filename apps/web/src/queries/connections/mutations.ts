@@ -1,6 +1,8 @@
+import { readResult } from "@substrate/contracts/http-result";
+
 import type { QueryClient } from "@tanstack/react-query";
 
-import { disconnectConnection, inviteConnection, revokeConnection } from "@/api/connections";
+import { api } from "@/api/client";
 import { useInvalidatingMutation } from "@/queries/invalidation";
 import { queryKeys } from "@/queries/keys";
 import { invalidateTargets } from "@/queries/targets";
@@ -14,11 +16,17 @@ export function useConnectionAction(organizationId: string) {
     async (action: ConnectionAction) => {
       switch (action.kind) {
         case "invite":
-          return inviteConnection({ data: { organizationId, email: action.email } });
+          return readResult(
+            api.connections.invite.$post({ json: { organizationId, email: action.email } }),
+          );
         case "disconnect":
-          return disconnectConnection({ data: { organizationId, connectionId: action.id } });
+          return readResult(
+            api.connections.disconnect.$post({ json: { organizationId, connectionId: action.id } }),
+          );
         case "revoke":
-          return revokeConnection({ data: { organizationId, invitationId: action.id } });
+          return readResult(
+            api.connections.revoke.$post({ json: { organizationId, invitationId: action.id } }),
+          );
       }
     },
     (client, _result, action) =>

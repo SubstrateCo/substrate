@@ -7,7 +7,6 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState, type ReactNode } from "react";
 
-import type { SharingDetails } from "@/api/messaging/sharing";
 import { ConnectOrganizationDialog } from "@/components/connections/connection-dialogs";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -36,7 +35,7 @@ import { resourceState } from "@/lib/resource-state";
 import { useConnectionAction } from "@/queries/connections/mutations";
 import { connectionOptions } from "@/queries/connections/options";
 import { useSharingAction } from "@/queries/messaging/sharing/mutations";
-import { sharingOptions } from "@/queries/messaging/sharing/options";
+import { sharingOptions, type SharingDetails } from "@/queries/messaging/sharing/options";
 import { Building2 } from "lucide-react";
 import { toast } from "sonner";
 

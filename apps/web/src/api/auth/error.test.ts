@@ -1,4 +1,5 @@
-import { authError } from "./error";
+import { authError } from "@substrate/contracts/auth/error";
+
 import { unwrap } from "./result";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { expect, test } from "bun:test";

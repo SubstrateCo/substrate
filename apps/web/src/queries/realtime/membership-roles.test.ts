@@ -3,8 +3,8 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 import { QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
+import type { unreadCounts } from "../messaging/unread/read-state";
 import { testChange, testRealtimeCache } from "./test-support";
-import type { unreadCounts } from "@/api/messaging/read-state";
 import type { listConversations } from "@/api/messaging/requests";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 

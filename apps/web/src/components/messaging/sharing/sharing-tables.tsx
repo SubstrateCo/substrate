@@ -4,7 +4,6 @@ import { Link } from "@tanstack/react-router";
 
 import { useMemo } from "react";
 
-import type { SharedConversation } from "@/api/messaging/sharing";
 import { AppTable, createAppColumnHelper, dateTimeColumn } from "@/components/data-table";
 import { Tag } from "@/components/feedback/badges/tag";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
@@ -13,6 +12,7 @@ import {
   sharedConversationName,
   type CollaborationInvitation,
 } from "@/lib/messaging/collaboration";
+import type { SharedConversation } from "@/queries/messaging/sharing/options";
 import { Globe, Inbox, Settings } from "lucide-react";
 
 const hiddenName = "A channel you can’t open";

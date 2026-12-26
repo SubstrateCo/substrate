@@ -1,8 +1,10 @@
+import { readResult } from "@substrate/contracts/http-result";
+
 import { queryOptions, skipToken, type QueryKey } from "@tanstack/react-query";
 
 import { authClient } from "@/api/auth/client";
 import { unwrap } from "@/api/auth/result";
-import { getCurrentOrganization } from "@/api/organizations/requests";
+import { api } from "@/api/client";
 import { queryKeys } from "@/queries/keys";
 
 export const organizationsQueryOptions = () =>
@@ -43,7 +45,9 @@ export const currentOrganizationQueryOptions = (organizationId: string | null | 
     queryKey: queryKeys.organizationSummary(organizationId ?? ""),
     queryFn: organizationId
       ? async ({ signal, client }) => {
-          const current = await getCurrentOrganization({ data: { organizationId }, signal });
+          const current = await readResult(
+            api.organizations.current.$get({ query: { organizationId } }, { init: { signal } }),
+          );
           client.setQueriesData(
             { queryKey: queryKeys.organizationApps(organizationId) },
             current.apps,

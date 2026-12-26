@@ -1,5 +1,7 @@
-import type { Connections } from "@/api/connections";
-import type { SharedConversation } from "@/api/messaging/sharing";
+import type { Api, ApiData } from "@/api/client";
+
+type Connections = ApiData<Api["connections"]["$get"]>;
+type SharedConversation = ApiData<Api["messaging"]["sharing"]["conversations"]["$get"]>[number];
 
 export const collaborationTabs = ["connections", "conversations", "invitations"] as const;
 export type CollaborationTab = (typeof collaborationTabs)[number];

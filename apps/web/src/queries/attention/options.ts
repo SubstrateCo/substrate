@@ -1,9 +1,10 @@
 import type { AttentionSummary } from "@substrate/contracts/attention";
+import { readResult } from "@substrate/contracts/http-result";
 
 import { queryOptions } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { getAttention, getFocus } from "@/api/attention";
+import { api, type Api, type ApiData } from "@/api/client";
 
 const pollMs = 60_000;
 /** While live, other workspaces' Focus sources send attention hints; this repairs one that did not. */
@@ -37,7 +38,7 @@ function onlyConnected(summary: AttentionSummary | undefined, organizationId: st
 export const attentionOptions = (userId: string, organizationId: string | null, live = false) =>
   queryOptions({
     queryKey: queryKeys.attention(userId),
-    queryFn: ({ signal }) => getAttention(signal),
+    queryFn: ({ signal }) => readResult(api.attention.$get({}, { init: { signal } })),
     refetchInterval: (query) =>
       dayRolloverRefetch(
         live,
@@ -52,10 +53,11 @@ export const attentionOptions = (userId: string, organizationId: string | null, 
 export const focusOptions = (userId: string, organizationId: string, live = false) =>
   queryOptions({
     queryKey: queryKeys.attentionFocus(userId, organizationId),
-    queryFn: ({ signal }) => getFocus(organizationId, signal),
+    queryFn: ({ signal }) =>
+      readResult(api.attention.focus.$get({ query: { organizationId } }, { init: { signal } })),
     refetchInterval: () => dayRolloverRefetch(live),
     retry: false,
     meta: { refreshError: "Couldn’t refresh Focus" },
   });
 
-export type Focus = Awaited<ReturnType<typeof getFocus>>;
+export type Focus = ApiData<Api["attention"]["focus"]["$get"]>;

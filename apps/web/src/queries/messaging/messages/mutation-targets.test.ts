@@ -3,9 +3,8 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { queryKeys } from "../../keys";
 import { domainTargets, invalidateTargets } from "../../targets";
 import { messagesQueryOptions } from "../options";
-import { unreadCountsOptions } from "../unread/read-state";
+import { unreadCountsOptions, type unreadCounts } from "../unread/read-state";
 import { invalidateChangedMessage } from "./mutations";
-import type { unreadCounts } from "@/api/messaging/read-state";
 import type { Message } from "@/api/messaging/requests";
 import { expect, test, vi } from "bun:test";
 
