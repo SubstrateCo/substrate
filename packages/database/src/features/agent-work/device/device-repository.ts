@@ -1,4 +1,4 @@
-import { committedWrite } from "../../../core/effects";
+import { commit } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../core/session/device";
 import {
@@ -10,12 +10,12 @@ import {
 import { loadSourcesForDevice } from "./sources";
 
 export function createDeviceWorkRepository(db: DatabaseExecutor, identity: ResolvedDeviceIdentity) {
-  const write = <A extends unknown[], R>(
-    work: (tx: DatabaseExecutor, identity: ResolvedDeviceIdentity, ...args: A) => Promise<R>,
-  ) => {
-    const committed = committedWrite(work);
-    return (...args: A) => committed(db, identity, ...args);
-  };
+  const write =
+    <A extends unknown[], R>(
+      work: (tx: DatabaseExecutor, identity: ResolvedDeviceIdentity, ...args: A) => Promise<R>,
+    ) =>
+    (...args: A) =>
+      commit(db, (tx) => work(tx, identity, ...args));
   return {
     loadSources: write(loadSourcesForDevice),
     openRequest: write(openRequestForDevice),

@@ -553,13 +553,8 @@ export function createResolvedMeetingRepository(
   db: DatabaseExecutor,
   identity: SessionIdentity,
   resolved: ResolvedWorkspace,
-  inTransaction: boolean,
 ) {
-  return meetingRepository(
-    db,
-    identity,
-    resolvedMeetingSession(db, identity, resolved, inTransaction),
-  );
+  return meetingRepository(db, identity, resolvedMeetingSession(db, identity, resolved));
 }
 
 function meetingRepository(

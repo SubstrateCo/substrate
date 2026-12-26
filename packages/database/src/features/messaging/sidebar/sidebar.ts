@@ -8,7 +8,7 @@ import {
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { effectsFor } from "../../../core/effects";
-import type { DatabaseExecutor } from "../../../core/executor";
+import { inTransaction, type DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import type { MessagingSessionResolver } from "../../../core/session/messaging";
 import { AccessDeniedError, ValidationError } from "../../../errors";
@@ -25,8 +25,7 @@ import {
   renameSection,
   requireSection,
 } from "./sidebar-store";
-import { and, desc, eq, inArray, is, isNull, or } from "drizzle-orm";
-import { PgTransaction } from "drizzle-orm/pg-core";
+import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 
 const nameInvalid = `Enter a section name of 1 to ${sidebarSectionLimits.name} characters.`;
 const createInput = createSidebarSectionInput.omit({ organizationId: true });
@@ -66,7 +65,7 @@ export function sidebarOperations(
       sidebarChanged(tx, person.organizationId, person.actorEntityId);
       return result;
     };
-    return is(db, PgTransaction) ? run(db) : db.transaction(run);
+    return inTransaction(db, run);
   }
 
   /** Reads the timeline and every unread thread of a conversation through their newest message. */

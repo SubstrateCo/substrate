@@ -227,13 +227,8 @@ export function createResolvedMeetingRingRepository(
   db: DatabaseExecutor,
   identity: SessionIdentity,
   resolved: ResolvedWorkspace,
-  inTransaction: boolean,
 ) {
-  return meetingRingRepository(
-    db,
-    identity,
-    resolvedMeetingSession(db, identity, resolved, inTransaction),
-  );
+  return meetingRingRepository(db, identity, resolvedMeetingSession(db, identity, resolved));
 }
 
 function meetingRingRepository(

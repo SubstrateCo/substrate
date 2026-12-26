@@ -5,7 +5,7 @@ import { user } from "../../core/authentication/schema";
 import { connectedOrganizations } from "../../core/connections/access";
 import { organizationConnections } from "../../core/connections/schema";
 import { entities } from "../../core/entities/schema";
-import type { DatabaseExecutor } from "../../core/executor";
+import { inTransaction, type DatabaseExecutor } from "../../core/executor";
 import type { SessionIdentity } from "../../core/session/identity";
 import { workspaceContext, type ResolvedWorkspace } from "../../core/session/workspace";
 import { AccessDeniedError } from "../../errors";
@@ -36,10 +36,9 @@ export function resolvedMeetingSession(
   db: DatabaseExecutor,
   identity: SessionIdentity,
   resolved: ResolvedWorkspace,
-  inTransaction: boolean,
 ): MeetingSession {
   return {
-    run: inTransaction ? (work) => work(db) : (work) => db.transaction(work),
+    run: (work) => inTransaction(db, work),
     workspace: async () => {
       if (identity.actorEntityId) throw new AccessDeniedError();
       return resolved;

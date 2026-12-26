@@ -86,6 +86,123 @@ function activityRepository(context: RepositoryContext) {
   };
 }
 
+type Lazy<T extends Record<string, () => object>> = {
+  [K in keyof T]: ReturnType<T[K]>;
+};
+
+function lazy<T extends Record<string, () => object>>(factories: T): Lazy<T> {
+  const target = {};
+  for (const [key, create] of Object.entries(factories)) {
+    let value: object | undefined;
+    Object.defineProperty(target, key, {
+      enumerable: true,
+      get() {
+        value ??= create();
+        return value;
+      },
+    });
+  }
+  // SAFETY: every key of factories gets an own getter returning ReturnType<T[K]>.
+  return target as Lazy<T>;
+}
+
+async function runTransaction<T>(
+  db: DatabaseExecutor,
+  work: (tx: DatabaseExecutor, effects?: RepositoryEffects) => Promise<T>,
+): Promise<Committed<T>> {
+  if (!isInTransaction(db)) return commit(db, work);
+  const effects = new RepositoryEffects();
+  const result = await db.transaction((tx) => work(tx, effects));
+  collectedEffects(db)?.merge(effects);
+  return effects.committed(result);
+}
+
+function actorDomainFactories(context: RepositoryContext) {
+  return {
+    relations: () => relationsRepository(context),
+    contacts: () => contactApplicationRepository(context),
+    companies: () => companiesRepository(context),
+    entities: () => entityRepository(context),
+    links: () => linkRepository(context),
+    permissions: () => resourcePermissionRepository(context),
+    projects: () => projectRepository(context),
+    tasks: () => taskRepository(context),
+    contactRecords: () => contactRecordsRepository(context),
+    calendar: () => calendarRepository(context),
+    library: () => libraryRepository(context),
+    activity: () => activityRepository(context),
+    recordSidebar: () => recordSidebarRepository(context),
+  };
+}
+
+function workspaceDomainFactories(
+  context: RepositoryContext,
+  identity: SessionIdentity,
+  resolved: ResolvedWorkspace,
+) {
+  return {
+    ...actorDomainFactories(context),
+    messaging: () => createMessagingRepository(context.db, identity, resolved),
+    meetings: () => createResolvedMeetingRepository(context.db, identity, resolved),
+    meetingRings: () => createResolvedMeetingRingRepository(context.db, identity, resolved),
+    resources: () => resourceRepository(context),
+    fieldManagement: () => ({
+      get: (input: FieldAvailabilityInput) => readFieldManagement(context, input),
+      change: (input: ChangeObjectFieldAvailability) =>
+        changeObjectFieldAvailability(context, input),
+    }),
+    context: () => createContextRepository(context, identity),
+    sharing: () => createSharingRepository(context.db, identity, resolved),
+    feed: () => createFeedRepository(context, identity),
+    focus: () => createFocusRepository(context, identity, resolved.admin),
+    accessRequests: () => accessRequestRepository(context),
+    notificationPreferences: () => notificationPreferencesRepository(context, identity),
+    files: () => createAttachmentRepository(context),
+    agentWork: () => createAgentWorkReadRepository(context, identity),
+    organizations: () => organizationRepository(context, identity),
+    connections: () => {
+      const connections = connectionRepository(context.db, identity, resolved);
+      return {
+        ...connections,
+        disconnect: (id: string) =>
+          disconnectOrganizationMessaging(context.db, identity, id, () =>
+            connections.disconnect(id),
+          ),
+      };
+    },
+    contactFromMessage: () => ({
+      create: (input: ContactFromMessageInput) =>
+        createContactFromMessageInContext(context, identity, input),
+    }),
+  };
+}
+
+type WorkspaceRepositories = Lazy<ReturnType<typeof workspaceDomainFactories>> & {
+  transaction: <T>(
+    work: (repositories: WorkspaceRepositories) => Promise<T>,
+  ) => Promise<Committed<T>>;
+};
+
+function workspaceRepositories(
+  context: RepositoryContext,
+  identity: SessionIdentity,
+  resolved: ResolvedWorkspace,
+): WorkspaceRepositories {
+  return lazy({
+    ...workspaceDomainFactories(context, identity, resolved),
+    transaction:
+      () =>
+      <T>(work: (repositories: WorkspaceRepositories) => Promise<T>) =>
+        runTransaction(context.db, async (tx, effects) => {
+          const next = await workspaceContext(tx, identity);
+          const txContext = effects
+            ? new RepositoryContext(tx, next.context.scope, effects)
+            : next.context;
+          return work(workspaceRepositories(txContext, identity, next));
+        }),
+  });
+}
+
 /**
  * A desktop coming online changes its agents' status and the agents list: the owner's views read
  * them again. No host acts on it.
@@ -154,267 +271,106 @@ function ownerRepositories(db: DatabaseExecutor, owner: Readonly<OwnerSessionIde
 }
 
 export class ActorRepositories {
-  protected readonly repositoryContext;
-  private _relations?: ReturnType<typeof relationsRepository>;
-  private _contacts?: ReturnType<typeof contactApplicationRepository>;
-  private _companies?: ReturnType<typeof companiesRepository>;
-  private _entities?: ReturnType<typeof entityRepository>;
-  private _links?: ReturnType<typeof linkRepository>;
-  private _permissions?: ReturnType<typeof resourcePermissionRepository>;
-  private _projects?: ReturnType<typeof projectRepository>;
-  private _tasks?: ReturnType<typeof taskRepository>;
-  private _contactRecords?: ReturnType<typeof contactRecordsRepository>;
-  private _calendar?: ReturnType<typeof calendarRepository>;
-  private _library?: ReturnType<typeof libraryRepository>;
-  private _activity?: ReturnType<typeof activityRepository>;
-  private _recordSidebar?: ReturnType<typeof recordSidebarRepository>;
+  private readonly repositoryContext: RepositoryContext;
+  private readonly domains;
 
   constructor(
-    protected readonly db: DatabaseExecutor,
+    db: DatabaseExecutor,
     scope: ActorScope,
     effects: RepositoryEffects | null = collectedEffects(db) ?? null,
   ) {
     this.repositoryContext = new RepositoryContext(db, scope, effects);
+    this.domains = lazy(actorDomainFactories(this.repositoryContext));
   }
 
   get relations() {
-    return (this._relations ??= relationsRepository(this.repositoryContext));
+    return this.domains.relations;
   }
   get contacts() {
-    return (this._contacts ??= contactApplicationRepository(this.repositoryContext));
+    return this.domains.contacts;
   }
   get companies() {
-    return (this._companies ??= companiesRepository(this.repositoryContext));
+    return this.domains.companies;
   }
   get entities() {
-    return (this._entities ??= entityRepository(this.repositoryContext));
+    return this.domains.entities;
   }
   get links() {
-    return (this._links ??= linkRepository(this.repositoryContext));
+    return this.domains.links;
   }
   get permissions() {
-    return (this._permissions ??= resourcePermissionRepository(this.repositoryContext));
+    return this.domains.permissions;
   }
   get projects() {
-    return (this._projects ??= projectRepository(this.repositoryContext));
+    return this.domains.projects;
   }
   get tasks() {
-    return (this._tasks ??= taskRepository(this.repositoryContext));
+    return this.domains.tasks;
   }
   get contactRecords() {
-    return (this._contactRecords ??= contactRecordsRepository(this.repositoryContext));
+    return this.domains.contactRecords;
   }
   get calendar() {
-    return (this._calendar ??= calendarRepository(this.repositoryContext));
+    return this.domains.calendar;
   }
   get library() {
-    return (this._library ??= libraryRepository(this.repositoryContext));
+    return this.domains.library;
   }
   get activity() {
-    return (this._activity ??= activityRepository(this.repositoryContext));
+    return this.domains.activity;
   }
   get recordSidebar() {
-    return (this._recordSidebar ??= recordSidebarRepository(this.repositoryContext));
+    return this.domains.recordSidebar;
   }
 
   transaction<T>(work: (repositories: ActorRepositories) => Promise<T>): Promise<Committed<T>> {
-    return this.runTransaction((tx, effects) =>
+    return runTransaction(this.repositoryContext.db, (tx, effects) =>
       work(new ActorRepositories(tx, this.repositoryContext.scope, effects)),
     );
-  }
-
-  protected async runTransaction<T>(
-    work: (tx: DatabaseExecutor, effects?: RepositoryEffects) => Promise<T>,
-  ): Promise<Committed<T>> {
-    if (!isInTransaction(this.db)) return commit(this.db, work);
-    const effects = new RepositoryEffects();
-    const result = await this.db.transaction((tx) => work(tx, effects));
-    collectedEffects(this.repositoryContext.db)?.merge(effects);
-    return effects.committed(result);
-  }
-}
-
-class WorkspaceRepositories extends ActorRepositories {
-  private _meetings?: ReturnType<typeof createResolvedMeetingRepository>;
-  private _meetingRings?: ReturnType<typeof createResolvedMeetingRingRepository>;
-  private _resources?: ReturnType<typeof resourceRepository>;
-  private _fieldManagement?: {
-    get: (input: FieldAvailabilityInput) => ReturnType<typeof readFieldManagement>;
-    change: (
-      input: ChangeObjectFieldAvailability,
-    ) => ReturnType<typeof changeObjectFieldAvailability>;
-  };
-  private _messaging?: ReturnType<typeof createMessagingRepository>;
-  private _context?: ReturnType<typeof createContextRepository>;
-  private _sharing?: ReturnType<typeof createSharingRepository>;
-  private _feed?: ReturnType<typeof createFeedRepository>;
-  private _focus?: ReturnType<typeof createFocusRepository>;
-  private _accessRequests?: ReturnType<typeof accessRequestRepository>;
-  private _notificationPreferences?: ReturnType<typeof notificationPreferencesRepository>;
-  private _files?: ReturnType<typeof createAttachmentRepository>;
-  private _agentWork?: ReturnType<typeof createAgentWorkReadRepository>;
-  private _organizations?: ReturnType<typeof organizationRepository>;
-  private _connections?: ReturnType<typeof connectionRepository>;
-  private _contactFromMessage?: {
-    create: (
-      input: ContactFromMessageInput,
-    ) => ReturnType<typeof createContactFromMessageInContext>;
-  };
-
-  constructor(
-    private readonly workspaceContext: RepositoryContext,
-    private readonly identity: SessionIdentity,
-    private readonly resolved: ResolvedWorkspace,
-    private readonly inTransaction = false,
-  ) {
-    super(workspaceContext.db, workspaceContext.scope);
-  }
-
-  get messaging() {
-    return (this._messaging ??= createMessagingRepository(
-      this.workspaceContext.db,
-      this.identity,
-      this.resolved,
-    ));
-  }
-  get meetings() {
-    return (this._meetings ??= createResolvedMeetingRepository(
-      this.workspaceContext.db,
-      this.identity,
-      this.resolved,
-      this.inTransaction,
-    ));
-  }
-  get meetingRings() {
-    return (this._meetingRings ??= createResolvedMeetingRingRepository(
-      this.workspaceContext.db,
-      this.identity,
-      this.resolved,
-      this.inTransaction,
-    ));
-  }
-  get resources() {
-    return (this._resources ??= resourceRepository(this.workspaceContext));
-  }
-  get fieldManagement() {
-    return (this._fieldManagement ??= {
-      get: (input: FieldAvailabilityInput) => readFieldManagement(this.workspaceContext, input),
-      change: (input: ChangeObjectFieldAvailability) =>
-        changeObjectFieldAvailability(this.workspaceContext, input),
-    });
-  }
-  get context() {
-    return (this._context ??= createContextRepository(this.workspaceContext, this.identity));
-  }
-  get sharing() {
-    return (this._sharing ??= createSharingRepository(
-      this.workspaceContext.db,
-      this.identity,
-      this.resolved,
-    ));
-  }
-  get feed() {
-    return (this._feed ??= createFeedRepository(this.workspaceContext, this.identity));
-  }
-  get focus() {
-    return (this._focus ??= createFocusRepository(
-      this.workspaceContext,
-      this.identity,
-      this.resolved.admin,
-    ));
-  }
-  get accessRequests() {
-    return (this._accessRequests ??= accessRequestRepository(this.workspaceContext));
-  }
-  get notificationPreferences() {
-    return (this._notificationPreferences ??= notificationPreferencesRepository(
-      this.workspaceContext,
-      this.identity,
-    ));
-  }
-  get files() {
-    return (this._files ??= createAttachmentRepository(this.workspaceContext));
-  }
-  get agentWork() {
-    return (this._agentWork ??= createAgentWorkReadRepository(
-      this.workspaceContext,
-      this.identity,
-    ));
-  }
-  get organizations() {
-    return (this._organizations ??= organizationRepository(this.workspaceContext, this.identity));
-  }
-  get connections() {
-    if (!this._connections) {
-      const connections = connectionRepository(this.workspaceContext.db, this.identity);
-      this._connections = {
-        ...connections,
-        disconnect: (id: string) =>
-          disconnectOrganizationMessaging(this.workspaceContext.db, this.identity, id, () =>
-            connections.disconnect(id),
-          ),
-      };
-    }
-    return this._connections;
-  }
-  get contactFromMessage() {
-    return (this._contactFromMessage ??= {
-      create: (input: ContactFromMessageInput) =>
-        createContactFromMessageInContext(this.workspaceContext, this.identity, input),
-    });
-  }
-
-  override transaction<T>(
-    work: (repositories: WorkspaceRepositories) => Promise<T>,
-  ): Promise<Committed<T>> {
-    return this.runTransaction(async (tx, effects) => {
-      const resolved = await workspaceContext(tx, this.identity);
-      const context = effects
-        ? new RepositoryContext(tx, resolved.context.scope, effects)
-        : resolved.context;
-      return work(new WorkspaceRepositories(context, this.identity, resolved, true));
-    });
   }
 }
 
 function standalone(db: DatabaseExecutor, identity: SessionIdentity, resolved: ResolvedWorkspace) {
-  const repositories = new WorkspaceRepositories(resolved.context, identity, resolved);
+  const repositories = workspaceRepositories(resolved.context, identity, resolved);
   const transaction = <T>(work: (repositories: WorkspaceRepositories) => Promise<T>) =>
     commit(db, async (tx) => {
       const current = await workspaceContext(tx, identity);
-      return work(new WorkspaceRepositories(current.context, identity, current, true));
+      return work(workspaceRepositories(current.context, identity, current));
     });
   function domain<
     K extends Exclude<keyof WorkspaceRepositories, "transaction" | "contactFromMessage">,
     R extends keyof WorkspaceRepositories[K],
   >(key: K, reads: readonly R[]) {
-    return commitWrites(repositories[key], reads, (work) => transaction((tx) => work(tx[key])));
+    return () =>
+      commitWrites(repositories[key], reads, (work) => transaction((tx) => work(tx[key])));
   }
-  const meetingRings = domain("meetingRings", []);
-  return {
-    billing: {
+  return lazy({
+    billing: () => ({
       view: () => billingView(db, identity),
       /** From the facts the workspace resolution already read: no statement. */
       notice: () => billingNotice(resolved.billing, new Date()),
-    },
+    }),
     meetings: domain("meetings", ["verifyAccess", "snapshot", "summaries"]),
-    meetingRings: {
-      ...meetingRings,
-      inbox: async () => {
-        if (identity.actorEntityId) throw new AccessDeniedError();
-        if (
-          !(await hasPendingMeetingRings(
-            db,
-            identity.organizationId,
-            resolved.context.scope.actorEntityId,
-          ))
-        )
-          return { result: { rings: [] }, hints: [] };
-        return meetingRings.inbox();
-      },
+    meetingRings: () => {
+      const meetingRings = domain("meetingRings", [])();
+      return {
+        ...meetingRings,
+        inbox: async () => {
+          if (identity.actorEntityId) throw new AccessDeniedError();
+          if (
+            !(await hasPendingMeetingRings(
+              db,
+              identity.organizationId,
+              resolved.context.scope.actorEntityId,
+            ))
+          )
+            return { result: { rings: [] }, hints: [] };
+          return meetingRings.inbox();
+        },
+      };
     },
     resources: domain("resources", ["list"]),
-    fieldAvailability: (input: FieldAvailabilityInput) =>
+    fieldAvailability: () => (input: FieldAvailabilityInput) =>
       readFieldAvailability(resolved.context, input),
     fieldManagement: domain("fieldManagement", ["get"]),
     relations: domain("relations", ["get", "people"]),
@@ -506,8 +462,8 @@ function standalone(db: DatabaseExecutor, identity: SessionIdentity, resolved: R
       "listRoutines",
       "listSubscriptions",
     ]),
-    transaction,
-  };
+    transaction: () => transaction,
+  });
 }
 
 export function createRepositories(

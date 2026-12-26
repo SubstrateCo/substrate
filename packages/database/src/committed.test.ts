@@ -35,11 +35,21 @@ test("workspace reads reuse the scope already resolved by forSession", async () 
   expect(await repositories.sharing.listConversations()).toEqual([]);
   expect(await repositories.agentWork.listStatus()).toEqual([]);
   expect(await repositories.agentWork.listConversationRequests(channel.id)).toEqual([]);
+  expect(await repositories.connections.list()).toEqual({
+    connections: [],
+    invitations: [],
+    admin: true,
+  });
   expect(
     queries.filter(
       (query) => query.startsWith("select") && query.includes('from "user" inner join "member"'),
     ),
   ).toEqual([]);
+  // Standalone domains are built lazily and memoized on first property access.
+  expect(Object.getOwnPropertyDescriptor(repositories, "tasks")).toMatchObject({
+    get: expect.any(Function),
+  });
+  expect(repositories.tasks).toBe(repositories.tasks);
 });
 
 test("standalone writes expose the same effects as transaction writes", async () => {

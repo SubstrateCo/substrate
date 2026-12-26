@@ -6,17 +6,21 @@ import { effectsFor } from "../effects";
 import type { DatabaseExecutor } from "../executor";
 import { organization } from "../organizations/schema";
 import type { SessionIdentity } from "../session/identity";
-import { workspaceContext } from "../session/workspace";
+import { workspaceContext, type ResolvedWorkspace } from "../session/workspace";
 import { connectionMemberEmails, requireConnectionAdmin } from "./access";
 import { connectionInboxCondition, connectionInvitationHints } from "./invitations";
 import { connectionInvitations, organizationConnections } from "./schema";
 import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 
-export function connectionRepository(db: DatabaseExecutor, scope: SessionIdentity) {
+export function connectionRepository(
+  db: DatabaseExecutor,
+  scope: SessionIdentity,
+  resolved?: Pick<ResolvedWorkspace, "admin">,
+) {
   return {
     async list() {
       if (scope.actorEntityId) throw new AccessDeniedError();
-      const { admin } = await workspaceContext(db, scope);
+      const admin = resolved ? resolved.admin : (await workspaceContext(db, scope)).admin;
       const connections = await db
         .select({
           id: organizationConnections.id,
