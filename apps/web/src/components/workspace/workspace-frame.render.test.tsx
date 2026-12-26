@@ -146,6 +146,21 @@ function setup() {
   return { client, view };
 }
 
+test("Contacts stays in the desktop rail after Calendar without optional-app enablement", () => {
+  const { client, view } = setup();
+  try {
+    const apps = view.getByRole("navigation", { name: "Apps" });
+    const destinations = [...apps.querySelectorAll("a")].map((link) => link.getAttribute("href"));
+    const calendar = destinations.indexOf("/calendar");
+    expect(calendar).toBeGreaterThanOrEqual(0);
+    expect(destinations[calendar + 1]).toBe("/contacts");
+    expect(view.getByRole("link", { name: "Contacts" }).getAttribute("href")).toBe("/contacts");
+  } finally {
+    view.unmount();
+    client.clear();
+  }
+});
+
 test("the Calendar rail warning clears when the connection recovers", async () => {
   const { client, view } = setup();
   const update = (syncStatus: "reauth_required" | "active") => {

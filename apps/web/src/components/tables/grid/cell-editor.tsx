@@ -245,7 +245,7 @@ export function InlineCellEditor({
   );
 }
 
-function CellEditor({
+export function CellEditor({
   column,
   value,
   references,
@@ -258,7 +258,7 @@ function CellEditor({
   actors: TableActor[];
   onChange: (value: CellValue) => void;
 }) {
-  const actorFieldId = useId();
+  const fieldId = useId();
   const mobile = !useMinWidth("md");
   if (column.type === "record" && !column.types.includes("actor"))
     return (
@@ -298,9 +298,9 @@ function CellEditor({
     }));
     return (
       <Field>
-        <FieldLabel htmlFor={actorFieldId}>{column.name}</FieldLabel>
+        <FieldLabel htmlFor={fieldId}>{column.name}</FieldLabel>
         <PeoplePicker
-          id={actorFieldId}
+          id={fieldId}
           people={people}
           allowEmail={false}
           invalid={false}
@@ -356,7 +356,7 @@ function CellEditor({
       : "Use an ISO date and time with a time-zone offset.";
   return (
     <LabeledField
-      id="cell-value"
+      id={fieldId}
       label={column.name}
       description={datetimeHint}
       renderControl={({ id, describedBy }) => {

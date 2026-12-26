@@ -77,7 +77,7 @@ export function RelatedPanel({
 function RelatedGroup({
   entityId,
   group,
-  title,
+  title: groupTitle,
   canEdit = false,
   exclude,
   create,
@@ -101,6 +101,7 @@ function RelatedGroup({
     (record) => !exclude(record),
   );
   const mutation = useRecordLinkMutation(organizationId, entityId);
+  const title = records.some((record) => record.fieldId) ? "Related records" : groupTitle;
   const [dialog, setDialog] = useState<
     { kind: "add"; otherEntityId: string } | { kind: "remove"; record: RecordRelation } | null
   >(null);

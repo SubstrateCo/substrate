@@ -2,7 +2,7 @@ import { Link, useLocation, type LinkProps } from "@tanstack/react-router";
 
 import { useRef, useState } from "react";
 
-import { contactsApp, notificationsApp, workspaceApps } from "./apps/workspace-apps";
+import { notificationsApp, workspaceApps } from "./apps/workspace-apps";
 import type { AppBadge, WorkspaceNavigationProps } from "./workspace-navigation";
 import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-updates";
 import { ButtonContent } from "@/components/feedback/actions/button-content";
@@ -228,11 +228,6 @@ export function MobileWorkspaceNav({
                 {searchButton()}
 
                 {apps.map((app) => appDestination(app, () => setOpen(false)))}
-                <Destination
-                  app={contactsApp}
-                  search={searchFor(contactsApp.to)}
-                  onSelect={() => setOpen(false)}
-                />
                 <Destination
                   app={notificationsApp}
                   badge={inboxBadge}

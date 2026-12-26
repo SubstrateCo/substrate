@@ -14,10 +14,11 @@ export function relationLabel(relation: string, direction?: RelationDirection) {
  * caption that only names the kind, or a plain link, is dropped; a real relation stays.
  */
 export function relationCaption(
-  record: { relation: string; direction?: RelationDirection },
+  record: { relation: string; direction?: RelationDirection; label?: string },
   kindLabel: string,
   oneKind: boolean,
 ) {
+  if (record.label) return record.label;
   const label = relationLabel(record.relation, record.direction);
   if (oneKind && (record.relation === "related_to" || label === kindLabel)) return undefined;
   return label;

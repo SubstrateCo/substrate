@@ -1,17 +1,17 @@
-import { useMemo } from "react";
+import { useId, type KeyboardEvent } from "react";
 
 import { singularLabels, type ContactKind } from "../record-kinds";
 import { useRecordFields } from "../use-record-fields";
-import {
-  AppTable,
-  createAppColumnHelper,
-  tableLink,
-  type AppTablePagination,
-} from "@/components/data-table";
+import { Pager, type PagerProps } from "@/components/data-table/pagination/table-pagination";
+import { ContentNotice } from "@/components/feedback/content-notice";
+import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { IntentLink } from "@/components/links/intent-link";
+import { PersonAvatar } from "@/components/people/person-avatar";
 import { Button } from "@/components/ui/button";
+import { Heading } from "@/components/ui/heading";
+import { Item, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { directoryLink } from "@/lib/navigation/record-links";
+import { cn } from "cn";
 import { Building2, Plus, Users } from "lucide-react";
 
 export type ContactListRow = {
@@ -20,101 +20,170 @@ export type ContactListRow = {
   description?: string | null;
 };
 
-const column = createAppColumnHelper<ContactListRow>();
+function groupLetter(name: string) {
+  const first = name
+    .trim()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .charAt(0)
+    .toUpperCase();
+  return /^[A-Z]$/.test(first) ? first : "#";
+}
 
-function recordColumns(kind: ContactKind, organizationId: string, showDetail: boolean) {
-  return column.columns([
-    column.accessor("name", {
-      header: "Name",
-      cell: ({ row }) => (
-        <IntentLink
-          intent={{ organizationId, kind: singularLabels[kind], id: row.original.entityId }}
-          {...directoryLink(organizationId, kind, row.original.entityId)}
-          resetScroll={false}
-          className={tableLink}
-          title={row.original.name}
-        >
-          {row.original.name}
-        </IntentLink>
-      ),
-    }),
-    ...(showDetail
-      ? [
-          column.accessor((row) => row.description ?? "", {
-            id: "detail",
-            header: { companies: "Domain", contacts: "Notes" }[kind],
-            cell: ({ getValue }) => (
-              <span className="block max-w-80 truncate text-muted-foreground">{getValue()}</span>
-            ),
-          }),
-        ]
-      : []),
-  ]);
+function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
+  const command = event.ctrlKey || event.metaKey;
+  if (event.altKey || command || event.shiftKey) return;
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+  const links = [...event.currentTarget.querySelectorAll<HTMLAnchorElement>("[data-contact-row]")];
+  const index = links.findIndex((link) => link === event.target);
+  if (index === -1) return;
+  event.preventDefault();
+  let next = index;
+  if (event.key === "ArrowDown") next = Math.min(index + 1, links.length - 1);
+  if (event.key === "ArrowUp") next = Math.max(index - 1, 0);
+  if (event.key === "Home") next = 0;
+  if (event.key === "End") next = links.length - 1;
+  links[next]?.focus();
 }
 
 export function RecordList({
   kind,
   rows,
+  selectedId,
   loading = false,
   fetching = false,
   pagination,
   filtered = false,
+  archived = false,
   onCreate,
 }: {
   kind: ContactKind;
   rows: ContactListRow[];
+  selectedId?: string;
   loading?: boolean;
   fetching?: boolean;
-  pagination: AppTablePagination;
+  pagination?: PagerProps;
   filtered?: boolean;
+  archived?: boolean;
   onCreate?: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();
   const fields = useRecordFields(singularLabels[kind]);
-  const showDetail = fields.read(kind === "contacts" ? "notes" : "domain");
-  const columns = useMemo(
-    () => recordColumns(kind, organizationId, showDetail),
-    [kind, organizationId, showDetail],
-  );
-  return (
-    <AppTable
-      name={kind}
-      columns={columns}
-      data={rows}
-      getRowId={(row) => row.entityId}
-      loading={loading}
-      loadingMessage={`Loading ${kind}`}
-      fetching={fetching}
-      pagination={pagination}
-      empty={{
-        icon: { companies: Building2, contacts: Users }[kind],
-        title: filtered ? `No ${kind} found` : `No ${kind} yet`,
-        description: filtered ? "Try a different search or filter." : undefined,
-        action: !filtered && onCreate && (
-          <Button onClick={onCreate}>
-            <Plus aria-hidden />
-            New {singularLabels[kind]}
-          </Button>
-        ),
-      }}
-      renderMobileRow={(row) => {
-        const { description: detail } = row;
-        return (
-          <div className="min-w-0 space-y-1">
-            <IntentLink
-              intent={{ organizationId, kind: singularLabels[kind], id: row.entityId }}
-              {...directoryLink(organizationId, kind, row.entityId)}
-              resetScroll={false}
-              className="block font-medium wrap-anywhere underline-offset-4 hover:underline"
-            >
-              {row.name}
-            </IntentLink>
-            {showDetail && detail && (
-              <p className="text-sm wrap-anywhere text-muted-foreground">{detail}</p>
-            )}
+  const showDetail = kind === "contacts" || fields.read("domain");
+  const groupId = useId();
+  const groups = Map.groupBy(rows, (row) => groupLetter(row.name));
+  if (loading)
+    return (
+      <div role="status" aria-label={`Loading ${kind}`} className="space-y-6 px-2 py-4">
+        {[0, 1, 2, 3, 4, 5].map((key) => (
+          <div key={key} aria-hidden="true" className="flex items-center gap-2">
+            <PersonAvatar size="md" />
+            <SkeletonText width="10rem" />
           </div>
-        );
-      }}
-    />
+        ))}
+      </div>
+    );
+  if (!rows.length && pagination?.canPrevious)
+    return (
+      <>
+        <ContentNotice title={`No more ${kind}`} />
+        <Pager {...pagination} />
+      </>
+    );
+  if (!rows.length) {
+    const title = archived ? `No archived ${kind}` : `No ${kind} found`;
+    const description =
+      kind === "contacts"
+        ? "Keep the people you work with in one place."
+        : "Keep your companies and their people connected.";
+    return (
+      <ContentNotice
+        icon={kind === "companies" ? Building2 : Users}
+        title={filtered ? title : `No ${kind} yet`}
+        description={filtered ? "Try a different search or filter." : description}
+        action={
+          !filtered &&
+          onCreate && (
+            <Button onClick={onCreate}>
+              <Plus aria-hidden="true" />
+              New {singularLabels[kind]}
+            </Button>
+          )
+        }
+      />
+    );
+  }
+  return (
+    <>
+      <div
+        aria-label={kind === "contacts" ? "People" : "Companies"}
+        aria-busy={fetching}
+        onKeyDown={moveFocus}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      >
+        {[...groups].map(([letter, group]) => (
+          <section key={letter} aria-labelledby={`${groupId}-${letter}`}>
+            <div className="sticky top-0 z-10 border-b bg-surface px-3 py-2">
+              <Heading id={`${groupId}-${letter}`} level={2} variant="label">
+                {letter}
+              </Heading>
+            </div>
+            <ul className="space-y-0.5 py-1">
+              {group.map((row) => (
+                <li key={row.entityId}>
+                  <Item asChild size="xs" wrap="never" mediaAlignment="center">
+                    <IntentLink
+                      intent={{ organizationId, kind: singularLabels[kind], id: row.entityId }}
+                      to="/contacts"
+                      search={(previous) => ({
+                        ...previous,
+                        workspaceId: organizationId,
+                        section: kind === "contacts" ? "people" : "companies",
+                        recordId: row.entityId,
+                      })}
+                      resetScroll={false}
+                      aria-label={row.name}
+                      aria-current={selectedId === row.entityId ? "true" : undefined}
+                      data-contact-row={row.entityId}
+                      className={cn(
+                        selectedId === row.entityId &&
+                          "bg-row-selected text-row-selected-foreground",
+                      )}
+                    >
+                      <ItemMedia>
+                        {kind === "contacts" ? (
+                          <PersonAvatar name={row.name} size="md" />
+                        ) : (
+                          <span className="flex size-8 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                            <Building2 aria-hidden="true" className="size-4" />
+                          </span>
+                        )}
+                      </ItemMedia>
+                      <ItemContent>
+                        <ItemTitle>
+                          <span className="truncate">{row.name}</span>
+                        </ItemTitle>
+                        {showDetail && row.description && (
+                          <p className="truncate text-xs text-muted-foreground">
+                            {row.description}
+                          </p>
+                        )}
+                      </ItemContent>
+                    </IntentLink>
+                  </Item>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+      <div className="shrink-0 space-y-2 border-t px-2 py-3">
+        <p className="text-center text-xs text-muted-foreground">
+          {rows.length} {rows.length === 1 ? singularLabels[kind] : kind}
+          {pagination ? " on this page" : ""}
+        </p>
+        {pagination && <Pager {...pagination} />}
+      </div>
+    </>
   );
 }

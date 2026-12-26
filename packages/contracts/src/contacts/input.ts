@@ -2,7 +2,10 @@ import { recordListFields, workspaceInput } from "../workspace.ts";
 import { z } from "zod";
 
 export const contactsRecord = workspaceInput.extend({ entityId: z.uuid() });
-export const contactsList = workspaceInput.extend(recordListFields);
+export const contactsList = workspaceInput.extend({
+  ...recordListFields,
+  sort: z.enum(["name"]).optional(),
+});
 const contactReference = workspaceInput.extend({ contactEntityId: z.uuid() });
 export const contactIdentifierSearch = workspaceInput.extend({
   type: z.enum(["email", "phone"]),

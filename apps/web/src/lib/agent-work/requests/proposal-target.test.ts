@@ -61,6 +61,7 @@ const labels = new Map(
     label(ids.lee, "actor", "Lee"),
     label(ids.northwind, "company", "Northwind"),
     label(ids.ada, "contact", "Ada Park"),
+    label(id(50), "table", "Deals"),
   ].map((entry) => [entry.id, entry]),
 );
 
@@ -82,6 +83,32 @@ const lookups: ProposalLookups = {
 const hidden = { access: "hidden" } as const;
 const loading = { access: "loading" } as const;
 const call = (tool: string, input: ProposalAction["input"]): ProposalAction => ({ tool, input });
+
+test("table approval resolves field and rule IDs without requesting private record labels", () => {
+  const action = call("configure_custom_table", {
+    tableId: id(50),
+    expectedSchemaVersion: 1,
+    rules: [
+      { id: id(51), name: "Open", filters: [{ fieldId: id(52), operator: "eq", value: false }] },
+    ],
+    actions: [{ id: id(53), name: "Close", ruleId: id(51), set: { [id(52)]: true } }],
+  });
+  expect(proposalRecordIds(action)).toEqual([id(50)]);
+  const target = proposalTarget(action, {
+    ...lookups,
+    table: { columns: [{ id: id(52), name: "Closed", type: "checkbox" }] },
+  });
+  expect(proposalTargetHidden(target)).toBe(false);
+  expect(target).toMatchObject({
+    fields: expect.arrayContaining([
+      expect.objectContaining({ text: "Closed" }),
+      expect.objectContaining({ label: expect.stringContaining("Closed"), text: "Yes" }),
+    ]),
+  });
+  expect(proposalTargetHidden(proposalTarget(action, { ...lookups, label: () => null }))).toBe(
+    true,
+  );
+});
 
 test("an agent edit previews the exact change without treating its private ID as a record", () => {
   const action: ProposalAction = {

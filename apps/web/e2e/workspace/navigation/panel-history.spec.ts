@@ -231,13 +231,17 @@ test("contact history survives unscoped URLs, mouse navigation, direct loads, an
         const user = await client(account);
         const { page } = user;
         const sheet = page.getByRole("dialog", { name: "Contact", exact: true });
-        await visit(user, undefined, "/contacts");
+        await visit(user, undefined, "/contacts", { search: "Reloaded" });
         await page.getByRole("link", { name: "Reloaded contact", exact: true }).click();
         await page.reload();
         await expect(sheet).toBeVisible();
         const length = await page.evaluate(() => history.length);
         await sheet.getByRole("button", { name: "Close contact", exact: true }).click();
         await expect(sheet).toHaveCount(0);
+        expect(new URL(page.url()).searchParams.get("search")).toBe("Reloaded");
+        await expect(page.getByRole("link", { name: "Direct contact", exact: true })).toHaveCount(
+          0,
+        );
         expect(await page.evaluate(() => history.length)).toBe(length);
         await page.goBack();
         await expect(sheet).toHaveCount(0);

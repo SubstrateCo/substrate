@@ -1,9 +1,20 @@
 import type { McpInput } from "@substrate/contracts/agent-tools/tools";
+import type { TableAction, TableRule } from "@substrate/contracts/tables/automation";
 
 import { requireOpenAccess } from "../../../core/entities/archive";
 import type { RepositoryContext } from "../../../core/repository-context";
+import { requestFingerprint } from "../../../core/requests/once";
 import { AccessDeniedError, ConflictError } from "../../../errors";
 import { tablesRepository } from "../../tables/repository";
+
+function executableRules(rules: readonly TableRule[]) {
+  return rules.map(({ id, filters }) => ({ id, filters })).sort((a, b) => a.id.localeCompare(b.id));
+}
+function executableActions(actions: readonly TableAction[]) {
+  return actions
+    .map(({ id, ruleId, set }) => ({ id, ruleId, set }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
 
 /** Read-only risk check. The write repeats it inside the command's transaction. */
 export async function planTableConfiguration(
@@ -16,10 +27,17 @@ export async function planTableConfiguration(
   if (current.schemaVersion !== input.expectedSchemaVersion)
     throw new ConflictError("Table schema changed. Reload it and try again.");
   return {
-    destructive: current.columns.some(
-      (column) =>
-        !column.retired && input.columns?.some((next) => next.id === column.id && next.retired),
-    ),
+    destructive:
+      current.columns.some(
+        (column) =>
+          !column.retired && input.columns?.some((next) => next.id === column.id && next.retired),
+      ) ||
+      (input.rules !== undefined &&
+        requestFingerprint(executableRules(input.rules)) !==
+          requestFingerprint(executableRules(current.rules))) ||
+      (input.actions !== undefined &&
+        requestFingerprint(executableActions(input.actions)) !==
+          requestFingerprint(executableActions(current.actions))),
   };
 }
 

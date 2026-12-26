@@ -6,6 +6,7 @@ import {
   queryRows,
   referenceableTypes,
   updateTable,
+  type MutateRows,
 } from "@substrate/contracts/tables/input";
 
 import { organizationApps } from "../../core/apps/schema";
@@ -44,6 +45,40 @@ beforeEach(async () => {
     .insert(organizationApps)
     .values({ organizationId: f.orgA, appId: "tables", enabled: true })
     .onConflictDoNothing();
+});
+
+test("the map keeps parallel roles and hides both the role and destination after access loss", async () => {
+  const target = await repo().create(
+    createTable.parse({ requestId: requestId(), name: "Companies" }),
+  );
+  const columns = ["Buyer", "Reseller"].map((name) =>
+    columnDefinition.parse({
+      id: requestId(),
+      name,
+      type: "record",
+      types: ["table_row"],
+      targetTableId: target.entityId,
+    }),
+  );
+  const source = await repo().create(
+    createTable.parse({ requestId: requestId(), name: "Deals", columns }),
+  );
+  for (const tableId of [target.entityId, source.entityId]) {
+    await repo().share({ requestId: requestId(), tableId, actorEntityId: f.bob, level: "view" });
+  }
+  expect(
+    (await repo(f.bob).relationships()).find((table) => table.entityId === source.entityId)
+      ?.columns,
+  ).toEqual(columns);
+  await repo().share({
+    requestId: requestId(),
+    tableId: target.entityId,
+    actorEntityId: f.bob,
+    level: null,
+  });
+  expect(await repo(f.bob).relationships()).toEqual([
+    { entityId: source.entityId, name: "Deals", description: "", columns: [] },
+  ]);
 });
 
 async function tableWith(column = recordColumn(["project", "calendar_event"])) {
@@ -119,6 +154,120 @@ test("cells keep their order, replace on update and never write entity links", a
   });
   await write([{ action: "update", rowId: row.entityId, expectedVersion: 2, clear: [column.id] }]);
   expect((await repo().getRow(table.entityId, row.entityId)).values).toEqual({});
+});
+
+test("individual reference notes survive reorders and unrelated edits, but not unlinking", async () => {
+  const { table, column, write } = await tableWith(recordColumn(["project"]));
+  const first = await project("First");
+  const second = await project("Second");
+  const row = (
+    await write([{ action: "create", values: { [column.id]: [first.entityId, second.entityId] } }])
+  ).rows[0]!;
+  const note = { fieldId: column.id, entityId: first.entityId, note: "Only this reference" };
+  const patch = async (
+    expectedVersion: number,
+    changes: Partial<Extract<MutateRows["mutations"][number], { action: "update" }>>,
+  ) =>
+    (await write([{ action: "update", rowId: row.entityId, expectedVersion, ...changes }]))
+      .rows[0]!;
+  const noted = await patch(1, { referenceNotes: [note] });
+  expect(cellReferences(noted.values[column.id]).map((item) => item.note)).toEqual([
+    note.note,
+    undefined,
+  ]);
+  const reordered = await patch(2, { set: { [column.id]: [second.entityId, first.entityId] } });
+  expect(cellReferences(reordered.values[column.id]).map((item) => item.note)).toEqual([
+    undefined,
+    note.note,
+  ]);
+  await patch(3, {});
+  const queried = await repo().query(queryRows.parse({ tableId: table.entityId }));
+  expect(cellReferences(queried.rows[0]!.values[column.id])[1]!.note).toBe(note.note);
+  const cleared = await patch(4, { referenceNotes: [{ ...note, note: "" }] });
+  expect(cellReferences(cleared.values[column.id])[1]!.note).toBeUndefined();
+  await patch(5, { referenceNotes: [note] });
+  await patch(6, { set: { [column.id]: [second.entityId] } });
+  const relinked = await patch(7, { set: { [column.id]: [first.entityId, second.entityId] } });
+  expect(cellReferences(relinked.values[column.id]).every((item) => item.note === undefined)).toBe(
+    true,
+  );
+  const activities = await f.db
+    .select({ changes: entityActivity.changes })
+    .from(entityActivity)
+    .where(eq(entityActivity.entityId, table.entityId));
+  expect(JSON.stringify(activities)).not.toContain(note.note);
+});
+
+test("reference note edits require readable endpoints and never expose notes in locked cells", async () => {
+  const { table, column, write } = await tableWith(recordColumn(["project"]));
+  const target = await project("Private");
+  const row = (await write([{ action: "create", values: { [column.id]: [target.entityId] } }]))
+    .rows[0]!;
+  const referenceNotes = [{ fieldId: column.id, entityId: target.entityId, note: "Private note" }];
+  await write([{ action: "update", rowId: row.entityId, expectedVersion: 1, referenceNotes }]);
+  await f.forActor(f.alice).permissions.grant({
+    entityId: table.entityId,
+    actorEntityId: f.bob,
+    level: "edit",
+  });
+  expect((await repo(f.bob).getRow(table.entityId, row.entityId)).values[column.id]).toEqual([
+    { entityType: "project", entityId: target.entityId, title: null },
+  ]);
+  expect(
+    await rejection(
+      write([{ action: "update", rowId: row.entityId, expectedVersion: 2, referenceNotes }], f.bob),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  await projectRepository(context()).share(target.entityId, f.bob, "view");
+  expect(
+    cellReferences((await repo(f.bob).getRow(table.entityId, row.entityId)).values[column.id])[0]!
+      .note,
+  ).toBe("Private note");
+  await f.forActor(f.alice).permissions.revoke({ entityId: table.entityId, actorEntityId: f.bob });
+  expect(await rejection(repo(f.bob).getRow(table.entityId, row.entityId))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  expect(
+    await rejection(
+      write([{ action: "update", rowId: row.entityId, expectedVersion: 2, referenceNotes }], f.bob),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect((await repo().getRow(table.entityId, row.entityId)).version).toBe(2);
+});
+
+test("invalid reference note batches roll back versions and reference changes", async () => {
+  const { table, column, write } = await tableWith(recordColumn(["project"]));
+  const first = await project("First");
+  const second = await project("Second");
+  const row = (await write([{ action: "create", values: { [column.id]: [first.entityId] } }]))
+    .rows[0]!;
+  const note = { fieldId: column.id, entityId: first.entityId, note: "Saved" };
+  for (const changes of [
+    { referenceNotes: [{ ...note, entityId: second.entityId }] },
+    { referenceNotes: [{ ...note, fieldId: crypto.randomUUID() }] },
+    { referenceNotes: [note, note] },
+    { clear: [column.id], referenceNotes: [note] },
+  ])
+    expect(
+      await rejection(
+        write([{ action: "update", rowId: row.entityId, expectedVersion: 1, ...changes }]),
+      ),
+    ).toBeInstanceOf(ValidationError);
+  const unchanged = await repo().getRow(table.entityId, row.entityId);
+  expect(unchanged.version).toBe(1);
+  expect(unchanged.values[column.id]).toEqual([
+    { entityType: "project", entityId: first.entityId, title: "First" },
+  ]);
+  const added = await write([
+    {
+      action: "update",
+      rowId: row.entityId,
+      expectedVersion: 1,
+      set: { [column.id]: [first.entityId, second.entityId] },
+      referenceNotes: [{ ...note, entityId: second.entityId }],
+    },
+  ]);
+  expect(cellReferences(added.rows[0]!.values[column.id])[1]!.note).toBe("Saved");
 });
 
 test("a cell rejects records of other organizations, unknown IDs and types the column does not allow", async () => {

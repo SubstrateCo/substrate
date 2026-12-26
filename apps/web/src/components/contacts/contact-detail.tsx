@@ -31,6 +31,7 @@ import { PanelSection } from "@/components/records/panel/panel-section";
 import { RecordOverlayLink } from "@/components/records/record-overlay-link";
 import { RecordPicker } from "@/components/records/record-picker";
 import { RelatedPanel } from "@/components/records/related/related-panel";
+import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -54,6 +55,12 @@ export function ContactDetail({ entityId }: { entityId: string }) {
   const canEdit = capabilities.canEdit;
   const primary =
     affiliations.find(({ affiliation }) => affiliation.isPrimary) ?? affiliations.at(0);
+  const email =
+    data.identifiers.find((identifier) => identifier.type === "email" && identifier.isPrimary) ??
+    data.identifiers.find((identifier) => identifier.type === "email");
+  const phone =
+    data.identifiers.find((identifier) => identifier.type === "phone" && identifier.isPrimary) ??
+    data.identifiers.find((identifier) => identifier.type === "phone");
   const addresses = data.addresses
     .map((address) => ({
       id: address.id,
@@ -67,6 +74,31 @@ export function ContactDetail({ entityId }: { entityId: string }) {
         {...detail}
         editor={{ kind: "contacts", record: profile }}
         name={profile.displayName}
+        actions={
+          (email || phone) && (
+            <>
+              {email && (
+                <Button asChild size="sm">
+                  <a href={`mailto:${email.value}`} title={email.value}>
+                    <Mail aria-hidden="true" />
+                    Email
+                  </a>
+                </Button>
+              )}
+              {phone && (
+                <Button asChild variant="outline" size="sm">
+                  <a
+                    href={`tel:${phone.value}${phone.extension ? `;ext=${phone.extension}` : ""}`}
+                    title={phone.value}
+                  >
+                    <Phone aria-hidden="true" />
+                    Call
+                  </a>
+                </Button>
+              )}
+            </>
+          )
+        }
         subtitle={
           primary && (
             <>
@@ -265,12 +297,9 @@ function ContactMethods({
                 </ItemMedia>
                 <ItemContent>
                   <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                    <span className="contents md:hidden">
-                      <TextLink overflow="wrap" href={href}>
-                        {display}
-                      </TextLink>
-                    </span>
-                    <p className="hidden wrap-anywhere md:block">{display}</p>
+                    <TextLink variant="quiet" overflow="wrap" href={href}>
+                      {display}
+                    </TextLink>
                     <span className="text-xs text-muted-foreground">
                       {id.label || (isEmail ? "Email" : "Phone")}
                       {id.isPrimary ? " · Primary" : ""}

@@ -9,6 +9,7 @@
     "./objects/relations": "./src/objects/relations.ts",
     "./objects/variants": "./src/objects/variants.ts",
     "./tables/input": "./src/tables/input.ts",
+    "./tables/automation": "./src/tables/automation.ts",
     "./tables/forms": "./src/tables/forms.ts",
     "./tables/activity": "./src/tables/activity.ts",
     "./compatibility": "./src/compatibility.ts",

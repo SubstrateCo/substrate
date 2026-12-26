@@ -32,6 +32,7 @@ export type RecordKind =
 
 export interface ProposalLookups {
   organizationId: string;
+  table?: Pick<ToolInput<"configure_custom_table">, "columns" | "rules">;
   label: (id: string) => RecordLabel | null | undefined;
   project: (projectId: string) => ProposalProject | null | undefined;
   /** The records the proposal names that were deleted since, from the request view. */
@@ -287,15 +288,41 @@ function textOf(value: Json) {
   return text.success ? String(text.data) : JSON.stringify(value);
 }
 
-function genericFields(input: JsonObject, lookups: ProposalLookups) {
+function tableLabels(input: ToolInput<"configure_custom_table">, table: ProposalLookups["table"]) {
+  const names = new Map<string, string>();
+  for (const column of input.columns ?? table?.columns ?? []) {
+    names.set(column.id, column.name);
+    if ("options" in column) for (const option of column.options) names.set(option.id, option.name);
+  }
+  for (const item of [
+    ...(input.rules ?? table?.rules ?? []),
+    ...(input.actions ?? []),
+    ...(input.views ?? []),
+  ]) {
+    names.set(item.id, item.name);
+  }
+  return names;
+}
+
+export function proposalTable(action: ProposalAction) {
+  if (action.tool !== "configure_custom_table") return;
+  return mcpTools.configure_custom_table.input.omit({ requestId: true }).safeParse(action.input)
+    .data;
+}
+
+function genericFields(input: JsonObject, lookups: ProposalLookups, names?: Map<string, string>) {
   const fields: ProposalField[] = [];
   const visit = (key: string, value: Json, prefix: string, ownLabel?: string): void => {
-    const label = ownLabel ?? prefix + fieldLabel(key);
+    if (names && ["id", "expectedSchemaVersion"].includes(key)) return;
+    const label = ownLabel ?? prefix + (names?.get(key) ?? fieldLabel(key));
     const object = jsonObject.safeParse(value);
     const id = recordId.safeParse(value);
     const ref = typedRef.safeParse(value);
     const record = ref.data?.id ?? id.data;
-    if (record) {
+    const schemaValue = names && !["tableId", "targetTableId"].includes(key);
+    if (record && schemaValue) {
+      fields.push({ label, kind: "text", text: names.get(record) ?? record, markdown: false });
+    } else if (record) {
       fields.push({
         label,
         kind: "record",
@@ -316,16 +343,30 @@ function genericFields(input: JsonObject, lookups: ProposalLookups) {
         label,
         kind: "text",
         text,
-        markdown: text.includes("\n") || text.length > 120,
+        markdown: !names && (text.includes("\n") || text.length > 120),
       });
     }
   };
-  for (const [key, value] of Object.entries(input)) if (key !== "requestId") visit(key, value, "");
+  if (names && input.tableId) visit("tableId", input.tableId, "");
+  for (const [key, value] of Object.entries(input)) {
+    if (key === "requestId" || (names && key === "tableId")) continue;
+    visit(key, value, "");
+  }
   return fields;
 }
 
 export function proposalRecordIds(action: ProposalAction): string[] {
   if (action.agentReview) return [];
+  const table = proposalTable(action);
+  if (table)
+    return [
+      ...new Set([
+        table.tableId,
+        ...(table.columns ?? []).flatMap((column) =>
+          column.type === "record" && column.targetTableId ? [column.targetTableId] : [],
+        ),
+      ]),
+    ];
   const ids = new Set<string>();
   const visit = (value: Json) => {
     const id = recordId.safeParse(value);
@@ -417,9 +458,10 @@ export function proposalTarget(action: ProposalAction, lookups: ProposalLookups)
   }
   const typed = typedAction(action);
   if (typed) return typedTarget(typed, lookups);
+  const table = proposalTable(action);
   return {
     type: "generic" as const,
     title: toolTitle(action.tool),
-    fields: genericFields(action.input, lookups),
+    fields: genericFields(action.input, lookups, table && tableLabels(table, lookups.table)),
   };
 }

@@ -11,15 +11,18 @@ import {
   rowsSearchFromFilter,
   tableListFilterFields,
 } from "./list-filters";
+import { TableRelationships } from "./relationships-map";
 import { RowDetailsContent } from "./row-details";
 import { TablePane } from "./table-pane";
 import { mutateTables, type getTableRow, type listTables } from "@/api/tables/requests";
 import { AppTable, createAppColumnHelper, tableLink as linkClass } from "@/components/data-table";
 import { IconAction } from "@/components/feedback/actions/icon-action";
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { FilterBar } from "@/components/filters";
 import {
+  PageBody,
   PageContent,
   PageLayout,
   PageMobileBackButton,
@@ -48,7 +51,7 @@ import {
   tableRowQueryOptions,
   tablesQueryOptions,
 } from "@/queries/tables/options";
-import { List, Plus, Search, Table2 } from "lucide-react";
+import { ArrowLeft, GitBranch, List, Monitor, Plus, Search, Table2 } from "lucide-react";
 
 type Selection = { tableId?: string; rowId?: string; viewId?: string };
 
@@ -56,7 +59,13 @@ const column = createAppColumnHelper<Awaited<ReturnType<typeof listTables>>[numb
 const overviewLink = (organizationId: string, query: string, rows?: string) =>
   linkOptions({
     to: "/tables",
-    search: { workspaceId: organizationId, overview: true, search: query || undefined, rows },
+    search: {
+      workspaceId: organizationId,
+      overview: true,
+      relationships: undefined,
+      search: query || undefined,
+      rows,
+    },
   });
 const listColumns = (organizationId: string, query: string, rows?: string) =>
   column.columns([
@@ -87,8 +96,9 @@ export function TablesWorkspace({
   query,
   rows,
   overview,
+  relationships = false,
   ...selection
-}: Selection & { query: string; rows?: string; overview?: boolean }) {
+}: Selection & { query: string; rows?: string; overview?: boolean; relationships?: boolean }) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -124,13 +134,15 @@ export function TablesWorkspace({
       id="tables"
       aria-label="Tables application"
       mobileNavigation
-      mobileView={hasSelection || showOverview ? "content" : "sidebar"}
+      mobileView={relationships || hasSelection || showOverview ? "content" : "sidebar"}
       onMobileBack={() =>
-        void navigate({
-          ...allTables,
-          search: { ...allTables.search, overview: hasSelection && showOverview },
-          resetScroll: false,
-        })
+        relationships
+          ? void navigate(allTables)
+          : void navigate({
+              ...allTables,
+              search: { ...allTables.search, overview: hasSelection && showOverview },
+              resetScroll: false,
+            })
       }
     >
       <PageSidebar aria-label="Tables">
@@ -138,20 +150,19 @@ export function TablesWorkspace({
           title="Tables"
           actions={
             <>
-              {!desktop && (
-                <>
-                  <IconAction label="All tables" asChild>
-                    <Link
-                      {...allTables}
-                      aria-current={!hasSelection && showOverview ? "page" : undefined}
-                    >
-                      <List aria-hidden="true" />
-                      <span className="sr-only">All tables</span>
-                    </Link>
-                  </IconAction>
-                  {groupDialog.mobileAction}
-                </>
-              )}
+              {!desktop && groupDialog.mobileAction}
+              <IconAction
+                label="Relationship map"
+                aria-pressed={relationships}
+                onClick={() =>
+                  void navigate({
+                    to: "/tables",
+                    search: { ...allTables.search, overview: undefined, relationships: true },
+                  })
+                }
+              >
+                <GitBranch aria-hidden="true" />
+              </IconAction>
               <IconAction label="New table" onClick={openCreate}>
                 <Plus aria-hidden="true" />
               </IconAction>
@@ -159,25 +170,26 @@ export function TablesWorkspace({
           }
         />
         <PageSidebarContent>
-          {desktop && (
-            <PageSidebarNav
-              label="Tables navigation"
-              items={[
-                {
-                  key: "all",
-                  label: "All tables",
-                  icon: Table2,
-                  link: allTables,
-                  current: !hasSelection,
+          <PageSidebarNav
+            label="Tables navigation"
+            items={[
+              {
+                key: "all",
+                label: "All tables",
+                icon: Table2,
+                link: {
+                  ...allTables,
+                  activeOptions: { exact: true, explicitUndefined: true },
                 },
-              ]}
-            />
-          )}
+                current: !hasSelection && !relationships && (desktop || showOverview),
+              },
+            ]}
+          />
           <RecordSidebarGroups
             dialog={groupDialog}
             entityType="table"
-            selectedId={selectedId}
-            selectedChildId={selection.viewId}
+            selectedId={relationships ? undefined : selectedId}
+            selectedChildId={relationships ? undefined : selection.viewId}
             items={(state.data ?? [])
               .filter((table) => table.archived === archived || table.entityId === selectedId)
               .map((table) => ({
@@ -186,7 +198,7 @@ export function TablesWorkspace({
                 icon: <Table2 aria-hidden="true" />,
                 link: {
                   ...tableLink(organizationId, table.entityId),
-                  activeOptions: { exact: true },
+                  activeOptions: { exact: true, explicitUndefined: true },
                   search: { ...allTables.search, overview: false, tableId: table.entityId },
                 },
                 children: table.views.map((view) => ({
@@ -195,6 +207,7 @@ export function TablesWorkspace({
                   icon: <List aria-hidden="true" />,
                   link: {
                     ...tableLink(organizationId, table.entityId),
+                    activeOptions: { exact: true, explicitUndefined: true },
                     search: {
                       ...allTables.search,
                       overview: false,
@@ -208,7 +221,38 @@ export function TablesWorkspace({
         </PageSidebarContent>
       </PageSidebar>
       <PageContent>
-        {!hasSelection ? (
+        {relationships && desktop && (
+          <TableRelationships
+            key={organizationId}
+            organizationId={organizationId}
+            onClose={() => void navigate(allTables)}
+          />
+        )}
+        {relationships && !desktop && (
+          <PageBody
+            variant="pane"
+            header={
+              <PageHeader
+                title="Relationships"
+                actions={
+                  <Button variant="outline" size="sm" asChild>
+                    <Link {...allTables}>
+                      <ArrowLeft aria-hidden="true" />
+                      Back to tables
+                    </Link>
+                  </Button>
+                }
+              />
+            }
+          >
+            <ContentNotice
+              icon={Monitor}
+              title="View relationships on desktop"
+              description="Open Tables on a desktop-sized window to explore the relationship map."
+            />
+          </PageBody>
+        )}
+        {!relationships && !hasSelection && (
           <TableList
             query={query}
             rows={rows}
@@ -218,7 +262,8 @@ export function TablesWorkspace({
             onRetry={() => void tables.refetch()}
             onCreate={openCreate}
           />
-        ) : (
+        )}
+        {!relationships && hasSelection && (
           <SelectedTable
             {...selection}
             query={query}

@@ -6,7 +6,7 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError } from "../../../errors";
 import { tablesRepository } from "../../tables/repository";
 
-/** Stored cells can contain titles and lookups that were readable only when the write ran. */
+/** Stored cells can contain titles, notes and lookups readable only when the write ran. */
 export async function requireTableRowReplay(ctx: RepositoryContext, output: JsonValue) {
   const result = mcpTools.mutate_custom_rows.output.parse(output);
   const tables = tablesRepository(ctx);
@@ -16,7 +16,7 @@ export async function requireTableRowReplay(ctx: RepositoryContext, output: Json
   for (const row of result.rows) {
     for (const value of Object.values(row.values)) {
       for (const item of cellReferences(value))
-        if (item.title !== null) references.add(item.entityId);
+        if (item.title !== null || item.note !== undefined) references.add(item.entityId);
     }
     if (lookups.length) {
       const current = await tables.getRow(result.tableId, row.entityId);

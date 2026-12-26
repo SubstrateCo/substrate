@@ -34,6 +34,15 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
+import { z } from "zod";
+
+const columnDetailsFormSchema = z.intersection(
+  columnFormSchema,
+  z.object({
+    description: z.string().max(2000),
+    inverseName: z.string().max(100),
+  }),
+);
 
 const typeLabels: Record<TableColumn["type"], string> = {
   text: "Text",
@@ -81,8 +90,13 @@ export function ColumnForm({
   const [newId] = useState(() => crypto.randomUUID());
   const [lookupValid, setLookupValid] = useState(column?.type !== "lookup");
   const initialValues = columnFormValues(column, newId);
-  const defaultValues: ReturnType<typeof columnFormValues> = {
+  const defaultValues: ReturnType<typeof columnFormValues> & {
+    description: string;
+    inverseName: string;
+  } = {
     ...initialValues,
+    description: column?.description ?? "",
+    inverseName: column?.type === "record" ? (column.inverseName ?? "") : "",
     targetTableId: initialValues.targetTableId ?? "",
     referenceFieldId: initialValues.referenceFieldId ?? "",
     targetFieldId: initialValues.targetFieldId ?? "",
@@ -90,13 +104,16 @@ export function ColumnForm({
   const form = useForm({
     defaultValues,
     validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
-    validators: { onDynamic: columnFormSchema },
+    validators: { onDynamic: columnDetailsFormSchema },
     onSubmit: async ({ value }) => {
       if (!lookupValid) return;
       const savedOptions =
         column?.type === "select" || column?.type === "multi_select" ? column.options : [];
       try {
-        await onSave(columnDefinition.parse(toColumnInput(value, savedOptions)));
+        const input = toColumnInput(value, savedOptions);
+        if (value.description) input.description = value.description;
+        if (input.type === "record" && value.inverseName) input.inverseName = value.inverseName;
+        await onSave(columnDefinition.parse(input));
         onClose();
       } catch {}
     },
@@ -108,7 +125,6 @@ export function ColumnForm({
   return (
     <FormDialog
       title={column ? "Edit column" : "New column"}
-      description="All columns are optional. Rows do not require a name or title."
       saveLabel={column ? "Save" : "Create column"}
       pending={pending}
       disabled={!lookupValid}
@@ -120,6 +136,17 @@ export function ColumnForm({
         <form.Field name="name">
           {(field) => (
             <FormTextField field={field} id="column-name" label="Column name" maxLength={100} />
+          )}
+        </form.Field>
+        <form.Field name="description">
+          {(field) => (
+            <FormTextField
+              field={field}
+              id="column-description"
+              label="Description"
+              multiline
+              maxLength={2000}
+            />
           )}
         </form.Field>
         <form.Field name="type">
@@ -216,6 +243,18 @@ export function ColumnForm({
               {(type === "actor" || type === "record") && (
                 <>
                   {type === "record" && (
+                    <form.Field name="inverseName">
+                      {(field) => (
+                        <FormTextField
+                          field={field}
+                          id="column-inverse-name"
+                          label="Backlink name"
+                          maxLength={100}
+                        />
+                      )}
+                    </form.Field>
+                  )}
+                  {type === "record" && (
                     <form.Field name="types">
                       {(field) => (
                         <FieldSet>
@@ -288,12 +327,6 @@ export function ColumnForm({
                       </Field>
                     )}
                   </form.Field>
-                  {type === "record" && (
-                    <p className="text-sm text-muted-foreground">
-                      A cell shows only the records each reader can open. Referencing a record does
-                      not share it.
-                    </p>
-                  )}
                 </>
               )}
               {type === "lookup" && (

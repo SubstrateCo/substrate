@@ -94,6 +94,26 @@ test("company exports omit retired columns from the header and rows", async () =
   ]);
 });
 
+test("all matching export selects the directory's expanded search and name cursor mode", async () => {
+  const { scope, listCompanies } = fixture();
+  listCompanies.mockResolvedValue([account("customer")]);
+  const result = await exportContacts(scope, {
+    organizationId: "org",
+    kind: "companies",
+    archived: "active",
+    search: "customer.example",
+  });
+  if (!result.success) throw new Error("Expected an export stream");
+  expect(await Array.fromAsync(result.data.records)).toHaveLength(1);
+  expect(listCompanies).toHaveBeenCalledWith({
+    limit: 100,
+    afterEntityId: undefined,
+    archived: "active",
+    search: "customer.example",
+    sort: "name",
+  });
+});
+
 function fixture(admin = true, retired: string[] = []) {
   const scope = scopeFixture();
   const listCompanies = mock(

@@ -7,7 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 
 import { actorNames, cellText } from "./grid/cell-value";
-import { RecordTags } from "./grid/record-cell";
+import { ReferenceNotes } from "./reference-notes";
 import type { TableDetail } from "./types";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { RecordDiscussion } from "@/components/discussions/record-discussion";
@@ -25,6 +25,7 @@ import {
 import { RelatedPanel } from "@/components/records/related/related-panel";
 import { tableLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
+import { useTableWrites } from "@/queries/tables/mutations";
 import { tableRowQueryOptions } from "@/queries/tables/options";
 
 export function RowDetailsContent({
@@ -45,6 +46,7 @@ export function RowDetailsContent({
   });
   const names = useMemo(() => actorNames(detail.actors), [detail.actors]);
   const [expandedRow, setExpandedRow] = useState<string>();
+  const writes = useTableWrites(organizationId, detail.table.entityId, () => {});
   return (
     <>
       {state.status === "loading" && <RecordDetailLoading label="row" />}
@@ -79,7 +81,26 @@ export function RowDetailsContent({
                 .map((column) => (
                   <Property key={column.id} label={column.name}>
                     {column.type === "record" ? (
-                      <RecordTags references={cellReferences(data.values[column.id])} linked />
+                      <ReferenceNotes
+                        key={`${rowId}:${column.id}`}
+                        references={cellReferences(data.values[column.id])}
+                        row={data}
+                        schemaVersion={detail.table.schemaVersion}
+                        canEdit={canEdit}
+                        pending={writes.mutation.isPending}
+                        error={writes.mutation.error}
+                        onStartEdit={writes.mutation.reset}
+                        onSave={async (version, schemaVersion, entityId, note) => {
+                          await writes.saveReferenceNote(
+                            schemaVersion,
+                            rowId,
+                            version,
+                            column.id,
+                            entityId,
+                            note,
+                          );
+                        }}
+                      />
                     ) : (
                       <span>{cellText(column, data.values[column.id], names)}</span>
                     )}

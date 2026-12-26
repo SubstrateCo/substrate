@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/command";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
@@ -56,21 +57,30 @@ export function RecordTags({
   return (
     <span className={linked ? "flex min-w-0 flex-wrap gap-1" : "flex min-w-0 items-center gap-1"}>
       {(linked ? references : references.slice(0, 1)).map((reference) => (
-        <Tag key={reference.entityId} icon={<ReferenceIcon reference={reference} />}>
-          {linked && reference.title !== null && reference.entityType !== "actor" ? (
-            <Link
-              {...recordLink(organizationId, {
-                entityType: reference.entityType,
-                entityId: reference.entityId,
-              })}
-              className="truncate underline-offset-4 hover:underline"
-            >
-              {reference.title}
-            </Link>
-          ) : (
-            <span className="truncate">{referenceLabel(reference)}</span>
+        <Tooltip key={reference.entityId}>
+          <TooltipTrigger asChild>
+            <span className="inline-flex min-w-0">
+              <Tag icon={<ReferenceIcon reference={reference} />}>
+                {linked && reference.title !== null && reference.entityType !== "actor" ? (
+                  <Link
+                    {...recordLink(organizationId, {
+                      entityType: reference.entityType,
+                      entityId: reference.entityId,
+                    })}
+                    className="truncate underline-offset-4 hover:underline"
+                  >
+                    {reference.title}
+                  </Link>
+                ) : (
+                  <span className="truncate">{referenceLabel(reference)}</span>
+                )}
+              </Tag>
+            </span>
+          </TooltipTrigger>
+          {reference.title !== null && reference.note && (
+            <TooltipContent>{reference.note}</TooltipContent>
           )}
-        </Tag>
+        </Tooltip>
       ))}
       {!linked && references.length > 1 && (
         <span className="shrink-0 text-xs text-muted-foreground">+{references.length - 1}</span>

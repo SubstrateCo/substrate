@@ -53,6 +53,10 @@ const relatedRecord = z.object({
   location: id.nullable(),
   relation: z.string(),
   direction: z.enum(relationDirections),
+  fieldId: id.optional(),
+  label: z.string().optional(),
+  description: z.string().optional(),
+  note: z.string().optional(),
 });
 const linkInput = z.strictObject({
   requestId,
@@ -127,11 +131,12 @@ export const recordTools = {
   list_related: {
     title: "Read related context",
     description:
-      "Read the structure, contextual links and messages around a record. messages holds every message linked to the record (source, mention, association) and its discussion; a record read shows only the newest few. Each group has its own nextCursor: name that group and pass its cursor to continue.",
+      "Read the structure, contextual links and messages around a record. Structure preserves each field reference, with fieldId, a directional label when defined, direction, and any description or note. Set fieldId to read only that field's structure references in either direction. messages holds every linked message and discussion. Each group has its own nextCursor: name that group and pass its cursor to continue.",
     readOnly: true,
     input: z.strictObject({
       recordId: id,
       group: z.enum(["structure", "links", "messages"]).optional(),
+      fieldId: id.optional().describe("Filter structure by its stable field ID."),
       cursor: z.string().max(2000).optional(),
       limit: z.number().int().min(1).max(100).default(50),
     }),

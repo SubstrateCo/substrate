@@ -13,8 +13,10 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useRef, useState, type ReactNode } from "react";
 
 import { ColumnForm } from "./column-form";
-import { tableFilterFields, toTableFilters } from "./filters";
+import { fromTableFilters, tableFilterFields, toTableFilters } from "./filters";
 import { TableGrid } from "./grid/table-grid";
+import { NamedBehaviorMenu } from "./named-behavior-menu";
+import { TableDetailsForm } from "./table-details-form";
 import type { DataRow, TableDetail } from "./types";
 import { viewChanged, viewQuery, type ViewQuery } from "./view-query";
 import type { listTables } from "@/api/tables/requests";
@@ -72,6 +74,7 @@ type PaneDialog =
   | { kind: "delete"; row: DataRow }
   | { kind: "deleteTable" }
   | { kind: "archive" }
+  | { kind: "details" }
   | { kind: "share" };
 
 export function TablePane({
@@ -111,6 +114,7 @@ export function TablePane({
   const selectView = onViewChange ?? setOwnViewId;
   const view = table.views.find((item) => item.id === selectedViewId);
   const [query, setQuery] = useState(() => viewQuery(table.columns, view));
+  const [selectedRuleId, setSelectedRuleId] = useState("");
   const { filters, additional, sort, visible } = query;
   const dirty = viewChanged(table.columns, query, view);
   const viewBaseVersion = useRef(table.schemaVersion);
@@ -122,6 +126,7 @@ export function TablePane({
   const [pageSize, setPageSize] = useState(fixedPageSize);
   const [widths, setWidths] = useState<Record<string, AppColumnMeta["width"]>>({});
   const changeQuery = (change: Partial<ViewQuery>) => {
+    if ("filters" in change || "additional" in change) setSelectedRuleId("");
     setQuery({ ...query, ...change });
     pages.reset();
   };
@@ -143,13 +148,17 @@ export function TablePane({
   const { mutation } = writes;
   const updateSchema = async (
     expectedSchemaVersion: number,
-    change: Pick<UpdateTable, "columns" | "primaryColumnId" | "views">,
+    change: Pick<
+      UpdateTable,
+      "columns" | "primaryColumnId" | "views" | "name" | "description" | "aliases" | "terms"
+    >,
   ) => {
     const result = await writes.updateSchema(expectedSchemaVersion, change);
     if (viewBaseVersion.current === expectedSchemaVersion && "schemaVersion" in result)
       viewBaseVersion.current = result.schemaVersion;
   };
   const chooseView = (id: string) => {
+    setSelectedRuleId("");
     setQuery(
       viewQuery(
         table.columns,
@@ -180,7 +189,7 @@ export function TablePane({
   const renaming = dialog.value?.kind === "renameView" ? dialog.value.view : undefined;
   const cellWrite =
     mutation.variables?.action === "mutateRows" &&
-    mutation.variables.mutations.every((m) => m.action === "update");
+    mutation.variables.mutations.every((m) => m.action === "update" || m.action === "apply");
   const canDelete = deletable && Boolean(onDeleted);
   const renamable = canManageAccess ? view : undefined;
   const openDialog = (next: PaneDialog) => {
@@ -207,61 +216,63 @@ export function TablePane({
           leading={back}
           title={
             <>
-              {table.name}
+              <span title={table.description || undefined}>{table.name}</span>
               {table.archived && <Tag icon={<Archive aria-hidden="true" />}>Archived</Tag>}
             </>
           }
           actions={
             <>
-              {(phone || canDelete || renamable || canArchive) && (
-                <DropdownMenu>
-                  <MoreActionsTrigger />
-                  <DropdownMenuContent align="end">
-                    {phone && (
-                      <>
-                        <DropdownMenuItem onSelect={share}>
-                          <ShareIcon aria-hidden="true" />
-                          {shareLabel}
+              <DropdownMenu>
+                <MoreActionsTrigger />
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => openDialog({ kind: "details" })}>
+                    <Pencil aria-hidden="true" />
+                    Table details
+                  </DropdownMenuItem>
+                  {phone && (
+                    <>
+                      <DropdownMenuItem onSelect={share}>
+                        <ShareIcon aria-hidden="true" />
+                        {shareLabel}
+                      </DropdownMenuItem>
+                      {canManageAccess && (
+                        <DropdownMenuItem onSelect={addColumn}>
+                          <BetweenVerticalEnd aria-hidden="true" />
+                          Add column
                         </DropdownMenuItem>
-                        {canManageAccess && (
-                          <DropdownMenuItem onSelect={addColumn}>
-                            <BetweenVerticalEnd aria-hidden="true" />
-                            Add column
-                          </DropdownMenuItem>
-                        )}
-                      </>
-                    )}
-                    {renamable && (
-                      <DropdownMenuItem
-                        onSelect={() => openDialog({ kind: "renameView", view: renamable })}
-                      >
-                        <Pencil aria-hidden="true" />
-                        Rename view
-                      </DropdownMenuItem>
-                    )}
-                    {canArchive && (
-                      <DropdownMenuItem onSelect={() => openDialog({ kind: "archive" })}>
-                        {table.archived ? (
-                          <RotateCcw aria-hidden="true" />
-                        ) : (
-                          <Archive aria-hidden="true" />
-                        )}
-                        {table.archived ? "Restore table" : "Archive table"}
-                      </DropdownMenuItem>
-                    )}
-                    {(renamable || canArchive) && canDelete && <DropdownMenuSeparator />}
-                    {canDelete && (
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onSelect={() => openDialog({ kind: "deleteTable" })}
-                      >
-                        <Trash2 aria-hidden="true" />
-                        Delete table
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
+                      )}
+                    </>
+                  )}
+                  {renamable && (
+                    <DropdownMenuItem
+                      onSelect={() => openDialog({ kind: "renameView", view: renamable })}
+                    >
+                      <Pencil aria-hidden="true" />
+                      Rename view
+                    </DropdownMenuItem>
+                  )}
+                  {canArchive && (
+                    <DropdownMenuItem onSelect={() => openDialog({ kind: "archive" })}>
+                      {table.archived ? (
+                        <RotateCcw aria-hidden="true" />
+                      ) : (
+                        <Archive aria-hidden="true" />
+                      )}
+                      {table.archived ? "Restore table" : "Archive table"}
+                    </DropdownMenuItem>
+                  )}
+                  {(renamable || canArchive) && canDelete && <DropdownMenuSeparator />}
+                  {canDelete && (
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onSelect={() => openDialog({ kind: "deleteTable" })}
+                    >
+                      <Trash2 aria-hidden="true" />
+                      Delete table
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
               {!phone && (
                 <ResponsiveAction
                   label={shareLabel}
@@ -306,6 +317,23 @@ export function TablePane({
                   ]}
                 />
               )}
+              {table.rules.length > 0 && (
+                <ViewOptionControl
+                  label="Rule"
+                  icon={ListFilter}
+                  value={selectedRuleId}
+                  onValueChange={(id) => {
+                    const rule = table.rules.find((item) => item.id === id);
+                    const next = fromTableFilters(table.columns, rule?.filters ?? []);
+                    changeQuery({ filters: next.value, additional: next.additional });
+                    setSelectedRuleId(id);
+                  }}
+                  options={[
+                    { value: "", label: "No rule" },
+                    ...table.rules.map((rule) => ({ value: rule.id, label: rule.name })),
+                  ]}
+                />
+              )}
               <FilterBar
                 fields={tableFilterFields(table.columns, actors).filter(
                   (field) => !additional.some((filter) => filter.fieldId === field.id),
@@ -317,6 +345,9 @@ export function TablePane({
           }
           actions={
             <>
+              {canManageAccess && (
+                <NamedBehaviorMenu organizationId={organizationId} detail={detail} />
+              )}
               {dirty && (
                 <Button variant="ghost" size="sm" onClick={() => chooseView(view?.id ?? "")}>
                   Reset view
@@ -473,6 +504,10 @@ export function TablePane({
           schemaVersion={table.schemaVersion}
           editable={editable}
           onSave={writes.saveCell}
+          actions={table.actions}
+          onApply={(row, actionId) =>
+            writes.applyAction(table.schemaVersion, row.entityId, row.version, actionId)
+          }
           onOpen={onOpenRow}
           onDelete={(row) => openDialog({ kind: "delete", row })}
           loading={rows.isPending}
@@ -507,6 +542,14 @@ export function TablePane({
           })}
         />
       </PageSection>
+      {dialog.value?.kind === "details" && (
+        <TableDetailsForm
+          table={table}
+          canEdit={canManageAccess}
+          {...dialogProps}
+          onSave={updateSchema}
+        />
+      )}
       {editingColumn && canManageAccess && (
         <ColumnForm
           column={editingColumn.column}

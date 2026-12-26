@@ -21,6 +21,7 @@ import { RecordResourceBoundary } from "@/components/records/record-resource-sta
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { useTaskPreviewFields } from "@/components/tasks/task-preview-fields";
 import { DueDate } from "@/components/time/due-date";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldLabel } from "@/components/ui/field";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
@@ -34,50 +35,56 @@ import { useFieldAvailability } from "@/queries/objects/availability";
 import { taskDestinationsOptions } from "@/queries/tasks/options";
 import { ListTodo } from "lucide-react";
 
-export function FollowUps({
+export function NewFollowUp({
   entityId,
   name,
   kind,
-  canCreate,
 }: {
   entityId: string;
   name: string;
   kind: WorkspaceReference["kind"];
-  canCreate: boolean;
 }) {
-  const { organizationId } = useWorkspaceScope();
-  const query = useQuery(followUpsOptions(organizationId, entityId));
   const display = useTaskPreviewFields();
   const [creating, setCreating] = useState(false);
   const askAgent = useAgentAction();
+  if (!display.project) return null;
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() =>
+          askAgent(
+            recordPrompt(
+              kind,
+              entityId,
+              name,
+              (token) =>
+                `Create a follow-up task for ${token}, preserving it as the source record. ${display.assignee && display.dueDate ? "Task, project, assignee and due date" : "Task and project"}: `,
+              "tasks",
+            ),
+            () => setCreating(true),
+          )
+        }
+      >
+        <ListTodo aria-hidden="true" />
+        New follow-up
+      </Button>
+      {creating && <FollowUpEditor entityId={entityId} onClose={() => setCreating(false)} />}
+    </>
+  );
+}
+
+export function FollowUps({ entityId }: { entityId: string }) {
+  const { organizationId } = useWorkspaceScope();
+  const query = useQuery(followUpsOptions(organizationId, entityId));
+  const display = useTaskPreviewFields();
   const state = resourceState(query);
   const tasks = state.data?.tasks;
   return (
     <PanelSection
       id="followUps"
       empty={tasks?.length === 0}
-      create={
-        canCreate &&
-        display.project && {
-          label: "New follow-up",
-          icon: ListTodo,
-          onClick: () =>
-            askAgent(
-              recordPrompt(
-                kind,
-                entityId,
-                name,
-                (token) =>
-                  `Create a follow-up task for ${token}, preserving it as the source record. ${display.assignee && display.dueDate ? "Task, project, assignee and due date" : "Task and project"}: `,
-                "tasks",
-              ),
-              () => setCreating(true),
-            ),
-        }
-      }
-      overlay={
-        creating && <FollowUpEditor entityId={entityId} onClose={() => setCreating(false)} />
-      }
       aria-label="Follow-ups"
       title="Follow-ups"
       count={tasks?.length || undefined}

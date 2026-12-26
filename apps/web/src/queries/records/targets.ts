@@ -37,6 +37,9 @@ export function recordTargets(organizationId: string, record: RecordDetail): Que
   if (!detail && !aspects.includes("count")) return targets;
 
   if (detail) {
+    // A company rename can change both a person's subtitle and which search pages include them.
+    if (entityType === "company")
+      targets.push({ queryKey: recordListKey(organizationId, "contact") });
     if (entityType === "task") targets.push({ queryKey: queryKeys.task(organizationId, entityId) });
     if (entityType === "file")
       targets.push({ queryKey: queryKeys.fileLibraryPreview(organizationId, entityId) });

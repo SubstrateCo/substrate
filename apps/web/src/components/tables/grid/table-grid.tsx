@@ -2,16 +2,19 @@ import { cellReferences, type TableColumn } from "@substrate/contracts/tables/in
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 
+import type { NamedAction } from "../named-behavior";
 import type { DataRow, TableActor } from "../types";
 import { InlineCellEditor, type SaveCell } from "./cell-editor";
 import { actorNames, cellText, notSetText } from "./cell-value";
 import { RecordTags } from "./record-cell";
+import { RowActionMenu } from "./row-action-menu";
 import { AppTable, createAppColumnHelper, type AppTablePagination } from "@/components/data-table";
 import type { AppColumnMeta } from "@/components/data-table/table";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { RowAction } from "@/components/layout/actions/row-actions";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { cn } from "cn";
 import { Heading1, PanelRightOpen, Table2, Trash2 } from "lucide-react";
@@ -19,6 +22,7 @@ import { toast } from "sonner";
 
 type GridEditing = {
   columns: ReadonlyMap<string, TableColumn>;
+  primaryColumnId: string | null;
   names: ReadonlyMap<string, string>;
   editable: boolean;
   pendingCheckboxes: ReadonlySet<string>;
@@ -41,13 +45,32 @@ function TypedValueCell({ row, column }: { row: { original: DataRow }; column: {
   return definition ? <EditableCell column={definition} row={row.original} grid={grid} /> : null;
 }
 
-function PrimaryHeader({ name }: { name: string }) {
-  return (
+function ColumnHeader({ column: headerColumn }: { column: { id: string } }) {
+  const grid = useContext(GridContext);
+  if (!grid) throw new Error("Table headers require a table grid.");
+  const column = grid.columns.get(headerColumn.id);
+  if (!column) return null;
+  const primary = column.id === grid.primaryColumnId;
+  const label = (
     <span className="inline-flex min-w-0 items-center gap-1">
-      <span className="truncate">{name}</span>
-      <Heading1 aria-hidden="true" className="size-3.5 shrink-0" />
-      <span className="sr-only">(row title)</span>
+      <span className="truncate">{column.name}</span>
+      {primary && <Heading1 aria-hidden="true" className="size-3.5 shrink-0" />}
+      {primary && <span className="sr-only">(row title)</span>}
     </span>
+  );
+  if (!column.description && !(column.type === "record" && column.inverseName)) return label;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{label}</TooltipTrigger>
+      <TooltipContent>
+        <span className="grid gap-1">
+          {column.description && <span>{column.description}</span>}
+          {column.type === "record" && column.inverseName && (
+            <span>Inverse: {column.inverseName}</span>
+          )}
+        </span>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -62,6 +85,8 @@ export function TableGrid({
   onOpen,
   onDelete,
   widths,
+  actions = [],
+  onApply,
   ...table
 }: {
   actors: TableActor[];
@@ -79,6 +104,8 @@ export function TableGrid({
   onRetry: () => void;
   pagination: AppTablePagination;
   widths?: Readonly<Record<string, AppColumnMeta["width"]>>;
+  actions?: NamedAction[];
+  onApply?: (row: DataRow, actionId: string) => Promise<void>;
 }) {
   const pinActions = useMinWidth("sm");
   const definitions = useMemo(
@@ -87,10 +114,7 @@ export function TableGrid({
         columns.map((column) =>
           helper.accessor((row) => row.values[column.id], {
             id: column.id,
-            header:
-              column.id === primaryColumnId
-                ? () => <PrimaryHeader name={column.name} />
-                : column.name,
+            header: ColumnHeader,
             meta: {
               width: widths?.[column.id] ?? "w-44",
               align: column.type === "number" ? "end" : "start",
@@ -101,7 +125,7 @@ export function TableGrid({
           }),
         ),
       ),
-    [columns, primaryColumnId, widths],
+    [columns, widths],
   );
   const byId = useMemo(() => new Map(columns.map((column) => [column.id, column])), [columns]);
   const names = useMemo(() => actorNames(actors), [actors]);
@@ -168,6 +192,7 @@ export function TableGrid({
   const gridValue = useMemo<GridEditing>(
     () => ({
       columns: byId,
+      primaryColumnId,
       names,
       editable,
       pendingCheckboxes,
@@ -181,6 +206,7 @@ export function TableGrid({
     }),
     [
       byId,
+      primaryColumnId,
       names,
       editable,
       pendingCheckboxes,
@@ -193,6 +219,8 @@ export function TableGrid({
       onClose,
     ],
   );
+  let actionWidth: AppColumnMeta["width"] = editable ? "w-24" : "w-20";
+  if (editable && actions.length > 0 && onApply) actionWidth = "w-28";
   return (
     <GridContext value={gridValue}>
       <AppTable
@@ -210,12 +238,15 @@ export function TableGrid({
           pinned: pinActions,
           alwaysVisible: !pinActions,
           label: (row) => `Actions for row ${row.entityId}`,
-          width: editable ? "w-24" : "w-20",
+          width: actionWidth,
           render: (row) => (
             <>
               <RowAction label="Open row" onClick={() => onOpen(row)}>
                 <PanelRightOpen aria-hidden="true" />
               </RowAction>
+              {editable && actions.length > 0 && onApply && (
+                <RowActionMenu row={row} actions={actions} onApply={onApply} />
+              )}
               {editable && (
                 <RowAction label="Delete row" destructive onClick={() => onDelete(row)}>
                   <Trash2 aria-hidden="true" className="text-destructive" />

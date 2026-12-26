@@ -1,4 +1,5 @@
 import { recordTypesWith } from "@substrate/contracts/records";
+import { createTable, mutateRows } from "@substrate/contracts/tables/input";
 import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
 import { organizationApps } from "../../../core/apps/schema";
@@ -14,6 +15,8 @@ import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries, selectsFrom } from "../../../testing/queries";
 import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
+import { tablesRepository } from "../../tables/repository";
+import { tableRowReferences } from "../../tables/schema";
 import { mcpRecordTools } from "./records";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
@@ -467,7 +470,7 @@ test("generic verbs reject a record type they do not cover and name the types th
   const cases = [
     [
       () => tools.archive({ requestId, recordIds: [event.entityId], archived: true }),
-      "archive_records does not work for a calendar_event. It works for task, project, contact, company, channel.",
+      "archive_records does not work for a calendar_event. It works for task, project, contact, company, channel, table.",
     ],
     [
       () => tools.delete({ requestId, recordType: "task", recordIds: [contact.entityId] }),
@@ -475,7 +478,7 @@ test("generic verbs reject a record type they do not cover and name the types th
     ],
     [
       () => tools.share({ requestId, recordId: contact.entityId, actorId: f.bob, level: "view" }),
-      "share_record does not work for a contact. It works for project, file, file_folder.",
+      "share_record does not work for a contact. It works for project, file, file_folder, table.",
     ],
   ] as const;
   for (const [call, message] of cases) {
@@ -652,4 +655,92 @@ test("related cursors name their group and generic activity returns record chang
   expect(activity.items).toContainEqual(
     expect.objectContaining({ entityId: made.entityId, action: "created" }),
   );
+});
+
+test("list_related exposes field labels and notes without merging two references", async () => {
+  const fixture = await mcpFixture(f);
+  await f.db
+    .insert(organizationApps)
+    .values({ organizationId: f.orgA, appId: "tables", enabled: true })
+    .onConflictDoNothing();
+  const ctx = ownerContext();
+  const target = await recordFixtures.project(ctx);
+  const columns = ["Customer", "Supplier"].map((name) => ({
+    id: crypto.randomUUID(),
+    name,
+    type: "record",
+    types: ["project"],
+    multiple: true,
+    inverseName: `${name} orders`,
+  }));
+  const repo = tablesRepository(ctx);
+  const table = await repo.create(
+    createTable.parse({ requestId: crypto.randomUUID(), name: "Orders", columns }),
+  );
+  const row = (
+    await repo.mutate(
+      mutateRows.parse({
+        requestId: crypto.randomUUID(),
+        tableId: table.entityId,
+        expectedSchemaVersion: 1,
+        mutations: [
+          {
+            action: "create",
+            values: Object.fromEntries(columns.map((column) => [column.id, [target.entityId]])),
+          },
+        ],
+      }),
+    )
+  ).rows[0]!;
+  await f.db
+    .update(tableRowReferences)
+    .set({ note: "Priority customer" })
+    .where(
+      and(
+        eq(tableRowReferences.organizationId, f.orgA),
+        eq(tableRowReferences.rowEntityId, row.entityId),
+        eq(tableRowReferences.columnId, columns[0]!.id),
+      ),
+    );
+  const turn = dmTurn(fixture.dm.id);
+  const page = (
+    await fixture.call(
+      "list_related",
+      { recordId: target.entityId, group: "structure", limit: 1 },
+      turn,
+    )
+  ).structure!;
+  const next = (
+    await fixture.call(
+      "list_related",
+      {
+        recordId: target.entityId,
+        group: "structure",
+        limit: 1,
+        cursor: page.nextCursor!,
+      },
+      turn,
+    )
+  ).structure!;
+  expect(
+    [...page.items, ...next.items]
+      .map((item) => item.fieldId)
+      .toSorted((a, b) => (a ?? "").localeCompare(b ?? "")),
+  ).toEqual(columns.map((column) => column.id).toSorted((a, b) => a.localeCompare(b)));
+  expect(next.nextCursor).toBeNull();
+  const filtered = await fixture.call(
+    "list_related",
+    { recordId: target.entityId, fieldId: columns[0]!.id },
+    turn,
+  );
+  expect(filtered.structure?.items).toMatchObject([
+    {
+      entityId: row.entityId,
+      fieldId: columns[0]!.id,
+      label: "Customer orders",
+      note: "Priority customer",
+      direction: "incoming",
+    },
+  ]);
+  expect(filtered.links).toBeUndefined();
 });

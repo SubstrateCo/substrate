@@ -45,7 +45,12 @@ const fieldLimit = 50;
 const unique = (values: readonly string[]) => new Set(values).size === values.length;
 const ids = z.array(z.uuid()).max(100).refine(unique, "Use each ID once.");
 const name = z.string().trim().min(1).max(100);
-const base = { id: z.uuid(), name, retired: z.boolean().optional() };
+const base = {
+  id: z.uuid(),
+  name,
+  description: z.string().max(2000).optional(),
+  retired: z.boolean().optional(),
+};
 const option = z.strictObject({ id: base.id, name });
 const options = z
   .array(option)
@@ -120,6 +125,7 @@ export const columnDefinition = z.discriminatedUnion("type", [
       types: referenceTypes,
       multiple: z.boolean().default(false),
       targetTableId: z.uuid().optional(),
+      inverseName: z.string().max(100).optional(),
     })
     .superRefine((column, context) => {
       const rows = column.types.includes("table_row");

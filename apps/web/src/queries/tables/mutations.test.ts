@@ -73,6 +73,17 @@ test("confirmed cell edits refresh rows and changed names without refreshing tab
   await write(update, false, ["rows", "tableActivity", "rowActivity", "rowLabel"]);
 });
 
+test("applying a named action refreshes row results and names but does not change the table count", async () => {
+  await write(
+    {
+      ...update,
+      mutations: [{ action: "apply", rowId: "changed", expectedVersion: 2, actionId: "action" }],
+    },
+    false,
+    ["rows", "tableActivity", "rowActivity", "rowLabel"],
+  );
+});
+
 test("a lost cell-edit response also refreshes schema and counts without losing the changed row's name", async () => {
   await write(update, true, ["rows", "table", "list", "tableActivity", "rowActivity", "rowLabel"]);
 });
