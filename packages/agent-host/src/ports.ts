@@ -147,7 +147,7 @@ export interface AgentDirectory {
 }
 
 export interface HostCapabilities {
-  enabledApps?(): Promise<readonly AppId[]>;
+  enabledApps(): Promise<readonly AppId[]>;
 }
 
 export interface Clock {

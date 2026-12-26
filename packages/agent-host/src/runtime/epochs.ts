@@ -53,15 +53,11 @@ export function createEpochs(context: RuntimeContext) {
   return {
     refreshSettings: Effect.fn("agentHost.refreshSettings")(function* () {
       const org = context.organizationId;
-      const enabledApps = context.enabledApps
-        ? yield* runtimeCall(() => context.enabledApps!())
-        : undefined;
+      const enabledApps = yield* runtimeCall(() => context.enabledApps());
       for (const agent of yield* runtimeCall(() => context.agents.all())) {
         // Only the first sentence lists enabled apps. Changes to the disabled catalog are inert.
-        const availability = enabledApps && appAvailability(agentApps(enabledApps, agent));
-        const lineStart = availability
-          ? availability.slice(0, availability.indexOf(".") + 1)
-          : null;
+        const availability = appAvailability(agentApps(enabledApps, agent));
+        const lineStart = availability.slice(0, availability.indexOf(".") + 1);
         const sessions = yield* runtimeCall(() =>
           context.store.nativeSessions.openForAgent(org, agent.id, lineStart),
         );

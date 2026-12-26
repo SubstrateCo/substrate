@@ -325,14 +325,12 @@ export function createTurnExecutor(
       (handoff || (native.policyVersion ?? 0) >= POLICY_ROTATE_BELOW)
     )
       return { value: native.prefix, workspace: native.workspace };
-    const enabledApps = context.enabledApps
-      ? yield* runtimeCall(() => context.enabledApps!())
-      : undefined;
+    const enabledApps = yield* runtimeCall(() => context.enabledApps());
     const value = managedPrefix({
       agentName: agent.name,
       agentId: native.userAgentId,
       organizationId: org,
-      enabledApps: enabledApps && agentApps(enabledApps, agent),
+      enabledApps: agentApps(enabledApps, agent),
       profileEntries: (yield* profileAndNotes).filter((entry) => entry.scope.kind === "profile"),
     });
     const workspace = native.prefix
