@@ -115,19 +115,18 @@ export function sessionOperations<ConfigOption>(
   void connection.closed.then(() =>
     sessions.failAll(new HarnessError("disconnected", "The ACP connection closed.")),
   );
+  const endSession =
+    (method: "session/close" | "session/delete", message: string) =>
+    (sessionId: string, signal: AbortSignal) =>
+      call(async () => {
+        sessions.drop(sessionId, new HarnessError("disconnected", message));
+        await agent.request(method, { sessionId }, bounded(signal));
+      });
   return {
     closed: connection.closed,
     close: (error) => connection.close(error),
-    closeSession: (sessionId, signal) =>
-      call(async () => {
-        sessions.drop(sessionId, new HarnessError("disconnected", "The ACP session closed."));
-        await agent.request("session/close", { sessionId }, bounded(signal));
-      }),
-    deleteSession: (sessionId, signal) =>
-      call(async () => {
-        sessions.drop(sessionId, new HarnessError("disconnected", "The ACP session was deleted."));
-        await agent.request("session/delete", { sessionId }, bounded(signal));
-      }),
+    closeSession: endSession("session/close", "The ACP session closed."),
+    deleteSession: endSession("session/delete", "The ACP session was deleted."),
     setSessionTitle: (sessionId, title, signal) =>
       call(async () => {
         await agent.request("session/set_title", { sessionId, title }, bounded(signal));
