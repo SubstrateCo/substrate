@@ -48,6 +48,9 @@ test("task availability combines workspace fields with only the authorized proje
   expect(scoped.schemaVersion).toBe(3);
   for (const id of [shared, first])
     expect(scoped.fields).toContainEqual({ id, operations: ["read", "write", "filter", "sort"] });
+  expect(scoped.lookupFields).toContainEqual({ id: first, label: "Private label" });
+  expect(scoped.lookupFields?.map(({ id }) => id)).not.toContain(second);
+  expect(scoped.lookupFields?.map(({ id }) => id)).not.toContain("assigneeActorEntityId");
   expect(scoped.fields.map(({ id }) => id)).not.toContain(second);
   expect(await rejection(read(bob, b.entityId))).toBeInstanceOf(AccessDeniedError);
 
@@ -60,6 +63,7 @@ test("task availability combines workspace fields with only the authorized proje
   const retired = await read(bob, a.entityId);
   expect(retired.schemaVersion).toBe(4);
   expect(retired.fields).toEqual(global.fields);
+  expect(retired.lookupFields?.map(({ id }) => id)).not.toContain(first);
   await changeObjectFieldAvailability(context(f.alice), {
     ...target,
     action: "restore",
@@ -99,6 +103,8 @@ test("native field retirement is scoped to the active workspace for each support
     expect(local.schemaVersion).toBe(1);
     expect(local.fields.map(({ id }) => id)).not.toContain(fieldId);
     expect(other.fields.map(({ id }) => id)).toContain(fieldId);
+    expect(local.lookupFields?.map(({ id }) => id)).not.toContain(fieldId);
+    expect(other.lookupFields?.map(({ id }) => id)).toContain(fieldId);
   }
 });
 

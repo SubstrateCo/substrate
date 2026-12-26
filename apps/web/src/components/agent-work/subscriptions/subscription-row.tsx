@@ -131,6 +131,9 @@ export function SubscriptionRow({
       </Item>
     );
   const paused = subscription.status === "paused";
+  const rowEvents = subscription.actions
+    ?.map((action) => (action === "row_created" ? "Row added" : "Row updated"))
+    .join(" · ");
   const creators = { system: "Built in", owner: "You", agent: agentName };
   const stats: [string, ReactNode, string?][] = [
     ["Added by", creators[subscription.createdBy], "wrap-anywhere"],
@@ -194,7 +197,7 @@ export function SubscriptionRow({
               <p className="text-sm text-muted-foreground">
                 {subscription.scope === "conversation"
                   ? "New messages"
-                  : describeEventGroups(subscription.groups)}
+                  : rowEvents || describeEventGroups(subscription.groups)}
                 {subscription.expiresAt && " · Automatic thread follow"}
               </p>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">

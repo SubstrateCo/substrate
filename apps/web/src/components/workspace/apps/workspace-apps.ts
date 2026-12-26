@@ -10,6 +10,7 @@ import {
   Contact,
   ListTodo,
   MessageSquare,
+  Table2,
   Folder,
   type LucideIcon,
 } from "lucide-react";
@@ -29,6 +30,7 @@ export const workspaceApps = [
   railApp("messages", "Messages", MessageSquare),
   railApp("agents", "Agents", Bot),
   railApp("tasks", "Tasks", ListTodo),
+  railApp("tables", "Tables", Table2),
   railApp("files", "Files", Folder),
   railApp("calendar", "Calendar", CalendarDays),
 ] as const satisfies ReadonlyArray<WorkspaceApp & { id: string }>;

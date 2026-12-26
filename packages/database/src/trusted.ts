@@ -7,6 +7,7 @@ import { attachmentReferences } from "./features/files/repository";
 import { sharesConversation } from "./features/messaging/access";
 
 export { createDatabase } from "./client";
+export { initializeOrganizationApps } from "./core/apps/repository";
 export {
   assertWorkspaceRuntimeReady,
   verifyWorkspaceRuntime,

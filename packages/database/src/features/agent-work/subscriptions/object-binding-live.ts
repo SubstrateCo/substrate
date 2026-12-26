@@ -19,6 +19,7 @@ import type { ResolvedDeviceIdentity } from "../../../core/session/device";
 import { entityActivity } from "../../activity/schema";
 import { nativeObjectDefinitions } from "../../objects/native";
 import { objectVariantCatalogs } from "../../objects/variants/schema";
+import { tableColumns, tableRows } from "../../tables/schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentObjectBindings } from "./object-bindings.schema";
 import { variantWatchId } from "./object-conditions";
@@ -87,7 +88,8 @@ function objectBindingPredicate(
               cross join lateral jsonb_array_elements(vc.catalog->'variants') v
               where vc.organization_id=b.organization_id
                 and ${JSON.stringify(variantObjectKeys)}::jsonb ? vc.object_key::text
-                and vc.object_key::text=b.definition_id
+                and vc.object_key::text=case when b.definition_entity_id is null
+                  then b.definition_id else 'table_row' end
                 and vc.scope_id=${canonicalUuid(sql`vf->>'scopeId'`)}
                 and v->>'id'=vf->>'variantId'
                 and v->>'lifecycleId' is not distinct from vf->>'lifecycleId'
@@ -109,7 +111,16 @@ function objectBindingPredicate(
             )
           )
         )
-        or b.definition_entity_id is not null
+        or (b.definition_entity_id is not null and not (${readable(sql`b.definition_entity_id`)}))
+        or (b.definition_entity_id is not null and exists (
+          select 1 from jsonb_array_elements(b.fields) f
+          left join ${tableColumns} c on c.organization_id=b.organization_id
+            and c.table_entity_id=b.definition_entity_id and c.id=${canonicalUuid(sql`f->>'id'`)}
+          where f->>'type'<>'variant' and (c.id is null or c.definition->>'type' is distinct from f->>'type'
+            or coalesce(c.definition->>'retired','false')='true'
+            or c.definition->'multiple' is distinct from f->'multiple'
+            or b.organization_id is distinct from f->>'owner')
+        ))
         or (b.definition_entity_id is null and exists (
            select 1 from jsonb_array_elements(b.fields) f where f->>'type'<>'variant' and
              not exists (select 1 from native_fields
@@ -121,6 +132,14 @@ function objectBindingPredicate(
                 and e.field_id::text=f->>'id' and e.definition->>'type'=f->>'type'
                  and e.owner=f->>'owner'
                 and e.definition->'multiple' is not distinct from f->'multiple')
+        ))
+        or (b.definition_entity_id is not null and exists (
+          select 1 from jsonb_array_elements(b.conditions) cond
+          join ${tableColumns} c on c.organization_id=b.organization_id
+            and c.table_entity_id=b.definition_entity_id and c.id=${canonicalUuid(sql`cond->>'fieldId'`)}
+          where c.definition->>'type'='select' and cond->'value'<>'null'::jsonb
+            and not exists (select 1 from jsonb_array_elements(c.definition->'options') opt
+              where opt->>'id'=cond->>'value')
         ))
         or jsonb_array_length(coalesce(${sourceRef}->'activityIds','[]'::jsonb))=0
         or (b.definition_entity_id is null and exists (
@@ -161,6 +180,10 @@ function objectBindingPredicate(
             or not coalesce((
             (b.definition_entity_id is null and b.definition_id=a.entity_type::text
               and (bound_watch.scope='type' or ${readable(sql`a.entity_id`)}))
+            or (b.definition_entity_id=a.entity_id and a.action in ('row_created','row_updated')
+              and (bound_watch.scope='type' or ${readable(sql`a.related_entity_id`)} )
+              and exists (select 1 from ${tableRows} r where r.organization_id=b.organization_id
+                and r.table_entity_id=b.definition_entity_id and r.entity_id=a.related_entity_id))
           ), false)
         )
         ${

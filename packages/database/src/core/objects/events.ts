@@ -10,6 +10,7 @@ import type { EntityType, VariantObjectKey } from "@substrate/contracts/records"
 
 import { ValidationError } from "../../errors";
 import type { ObjectChange as FieldChange, ObjectDefinition, ObjectRecord } from "./api";
+import { sql, type SQLWrapper } from "drizzle-orm";
 import { z } from "zod";
 
 const objectScalar = z.union([z.string(), z.number(), z.boolean(), z.null()]);
@@ -32,6 +33,7 @@ export type VariantChange = {
 export function nativeScalarField(definition: ObjectDefinition, fieldId: string) {
   const field = definition.fields[fieldId];
   return !!(
+    definition.identity.kind === "builtin" &&
     field &&
     field.binding.events === "scalar" &&
     !field.reference &&
@@ -123,4 +125,18 @@ export function changedObjectEventFields(before: ObjectEventValues, after: Objec
   return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
     (id) => JSON.stringify(before[id] ?? null) !== JSON.stringify(after[id] ?? null),
   );
+}
+
+/** The table audit is the receipt; its related row is the changed record. */
+export function objectActivitySubjectSql(activity: {
+  entityType: SQLWrapper;
+  action: SQLWrapper;
+  relatedEntityId: SQLWrapper;
+  entityId: SQLWrapper;
+}) {
+  return sql<string>`case
+    when ${activity.entityType}='table' and ${activity.action} in ('row_created','row_updated')
+      then coalesce(${activity.relatedEntityId}, ${activity.entityId})
+    else ${activity.entityId}
+  end`;
 }

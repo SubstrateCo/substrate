@@ -2,7 +2,7 @@ import { recordTypes, type EntityType } from "../records/registry.ts";
 import { workspaceInput } from "../workspace.ts";
 import { z } from "zod";
 
-export const optionalAppIds = ["tasks", "calendar"] as const;
+export const optionalAppIds = ["tasks", "calendar", "tables"] as const;
 export type OptionalAppId = (typeof optionalAppIds)[number];
 export const isOptionalApp = (id: string): id is OptionalAppId =>
   optionalAppIds.some((app) => app === id);

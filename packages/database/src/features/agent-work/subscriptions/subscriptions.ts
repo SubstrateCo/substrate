@@ -11,6 +11,7 @@ import {
   subscriptionModeOf,
   subscriptionTargetIssues,
   type CreatedSubscriptionScope,
+  type SubscriptionAction,
   type InboxSourceRef,
   type RecordSubscriptionScope,
   type AgentWorkCaller,
@@ -72,6 +73,7 @@ export interface NewSubscription {
   rootMessagesOnly?: boolean;
   /** Left out: every group. A conversation scope takes none. */
   groups?: EventGroup[];
+  actions?: SubscriptionAction[];
   changedFields?: ActivityField[];
   instructions: string;
   /** Left out or null: the owner's direct conversation with the agent. */
@@ -85,6 +87,7 @@ export interface SubscriptionChanges {
   threadId?: string | null;
   rootMessagesOnly?: boolean;
   groups?: EventGroup[];
+  actions?: SubscriptionAction[];
   changedFields?: ActivityField[];
   entityTypes?: EntityType[];
   instructions?: string;
@@ -114,17 +117,22 @@ function checkFilter(input: { groups?: EventGroup[]; entityTypes?: EntityType[] 
     throw new ValidationError("Choose at least one record type.");
 }
 
-async function checkStatusTarget(
+async function checkConditionTarget(
   db: DatabaseExecutor,
   organizationId: string,
   scope: SubscriptionRow["scope"],
   entityId: string | null,
+  rowActions: boolean,
 ) {
   if (!entityId) return;
   const [target] = await db
     .select({ type: entities.entityType })
     .from(entities)
     .where(and(eq(entities.organizationId, organizationId), eq(entities.entityId, entityId)));
+  if (rowActions) {
+    if (target?.type !== "table") throw new ValidationError("Choose the table ID for row actions.");
+    return;
+  }
   if (target?.type !== (scope === "record" ? "task" : "project"))
     throw new ValidationError("Choose a task or a project for a task status condition.");
 }
@@ -266,8 +274,14 @@ export async function createSubscription(
   const inbox = agent.kind === "external";
   if (inbox && input.destination) throw new ValidationError(noDestination);
   const target = await targetOf(db, agent, input);
-  if (input.taskStatus || input.stopOnCompletion)
-    await checkStatusTarget(db, agent.organizationId, input.scope, target.scopeEntityId);
+  if (input.taskStatus || input.stopOnCompletion || input.actions?.length)
+    await checkConditionTarget(
+      db,
+      agent.organizationId,
+      input.scope,
+      target.scopeEntityId,
+      !!input.actions?.length,
+    );
   const existing = await existingSubscription(db, agent, input.scope, target);
   if (existing?.automaticSlot === null) return { subscription: existing, created: false };
   const [held] = await db
@@ -410,7 +424,9 @@ export async function updateSubscription(
     throw new ValidationError("Only a type subscription has record types.");
   if (
     row.scope === "conversation" &&
-    (changes.groups !== undefined || changes.changedFields !== undefined)
+    (changes.groups !== undefined ||
+      changes.changedFields !== undefined ||
+      changes.actions !== undefined)
   )
     throw new ValidationError(conversationFilterRefused);
   const { paused, destination, threadId, ...fields } = changes;
@@ -424,6 +440,7 @@ export async function updateSubscription(
       (rowPolicy.ownerControlled &&
         Object.values({
           instructions: fields.instructions,
+          actions: fields.actions,
           entityTypes: fields.entityTypes,
           taskStatus: fields.taskStatus,
           destination,
@@ -496,9 +513,16 @@ export async function updateSubscription(
   const error = subscriptionConditionError({ ...filter, scope: row.scope, standing, entityTypes });
   if (error) throw new ValidationError(error);
   if (standing && !instructions.trim()) throw new ValidationError("Supply a standing instruction.");
-  if (fields.taskStatus)
-    await checkStatusTarget(db, row.organizationId, row.scope, row.scopeEntityId);
+  if (fields.taskStatus || fields.actions?.length)
+    await checkConditionTarget(
+      db,
+      row.organizationId,
+      row.scope,
+      row.scopeEntityId,
+      !!fields.actions?.length,
+    );
   const filterChanged =
+    !sameStringSet(filter.actions ?? [], row.filter.actions ?? []) ||
     filter.rootMessagesOnly !== row.filter.rootMessagesOnly ||
     filter.taskStatus !== row.filter.taskStatus ||
     !sameStringSet(filter.groups, row.filter.groups) ||

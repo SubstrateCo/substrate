@@ -58,7 +58,9 @@ test("/api/v1 app settings are member-readable, admin-writable, and organization
   }
 });
 
-test("new organizations start with optional apps disabled", async ({ actors: { outsider } }) => {
+test("new organizations start with Tasks and Tables enabled and Calendar off", async ({
+  actors: { outsider },
+}) => {
   const previous = outsider.organizationId;
   const suffix = randomUUID();
   try {
@@ -66,7 +68,6 @@ test("new organizations start with optional apps disabled", async ({ actors: { o
       outsider.request,
       `Default apps ${suffix}`,
       `default-apps-${suffix}`,
-      { enableOptionalApps: false },
     );
     const response = await outsider.request.get("/api/v1/organizations/apps", {
       params: { organizationId: organization.id },
@@ -74,7 +75,7 @@ test("new organizations start with optional apps disabled", async ({ actors: { o
     expect(response.status()).toBe(200);
     expect((await response.json()).data).toEqual({
       organizationId: organization.id,
-      enabledApps: ["messages", "contacts", "agents", "files"],
+      enabledApps: ["messages", "contacts", "agents", "files", "tasks", "tables"],
     });
   } finally {
     const activated = await outsider.request.post("/api/auth/organization/set-active", {

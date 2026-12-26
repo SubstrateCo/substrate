@@ -1,6 +1,7 @@
 import type { ActivityField, EventGroup } from "@substrate/contracts/activity";
 import {
   type SubscriptionCreator,
+  type SubscriptionAction,
   type SubscriptionMode,
   type SubscriptionPauseReason,
   type SubscriptionScope,
@@ -31,6 +32,7 @@ import {
 export type SubscriptionFilter = {
   groups: EventGroup[];
   changedFields: ActivityField[];
+  actions?: SubscriptionAction[];
   taskStatus: TaskStatus | null;
   rootMessagesOnly: boolean;
 };

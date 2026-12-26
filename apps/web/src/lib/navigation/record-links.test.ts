@@ -9,6 +9,7 @@ import {
   messageLink,
   recordIntent,
   recordLink,
+  tableLink,
   taskLink,
   workLink,
 } from "./record-links";
@@ -28,7 +29,14 @@ test("agent usage opens the workspace-wide report filtered to the source agent",
 });
 
 test("temporary records open the exact record over the current app and preserve its state", () => {
-  const kinds: ContextEntityType[] = ["task", "company", "contact", "calendar_event", "file"];
+  const kinds: ContextEntityType[] = [
+    "task",
+    "company",
+    "contact",
+    "calendar_event",
+    "file",
+    "table_row",
+  ];
   for (const entityType of kinds) {
     const link = recordLink("team", { entityType, entityId: "record", location: "parent" });
     expect(link.to).toBe(".");
@@ -71,6 +79,10 @@ test("containers still open their own app", () => {
     filesLink("team", "folder"),
   );
   expect(recordIntent("team", { entityType: "file_folder", entityId: "folder" })).toBeUndefined();
+  expect(recordLink("team", { entityType: "table", entityId: "table" })).toEqual(
+    tableLink("team", "table"),
+  );
+  expect(recordIntent("team", { entityType: "table", entityId: "table" })).toBeUndefined();
 });
 
 test("app deep links preserve their original workspace and exact targets", () => {
@@ -79,6 +91,10 @@ test("app deep links preserve their original workspace and exact targets", () =>
     search: { workspaceId: "team", projectId: "project", taskId: "task" },
   });
   expect(taskLink("team", "task").search).toEqual({ workspaceId: "team", taskId: "task" });
+  expect(tableLink("team", "table", "row")).toEqual({
+    to: "/tables",
+    search: { workspaceId: "team", tableId: "table", rowId: "row" },
+  });
   expect(contactLink("team", "maya").search).toMatchObject({
     workspaceId: "team",
     recordId: "maya",

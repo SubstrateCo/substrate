@@ -25,15 +25,15 @@ export async function provisionWorkspaceSession(
     data: { organizationId: organization.id },
   });
   expect(activated.ok(), "The fixture workspace is active").toBe(true);
-  if (options.enableOptionalApps !== false) {
+  if (options.enableOptionalApps === false) {
     const apps = await request.patch("/api/v1/organizations/apps", {
       headers: { origin },
       data: {
         organizationId: organization.id,
-        enabledApps: ["messages", "contacts", "agents", "files", "tasks"],
+        enabledApps: ["messages", "contacts", "agents", "files"],
       },
     });
-    expect(apps.ok(), "The domain fixture enables optional apps").toBe(true);
+    expect(apps.ok(), "The fixture disables optional apps").toBe(true);
   }
   return organization;
 }

@@ -48,6 +48,7 @@ import { editableSubscription } from "../agent-work/agent-work";
 import type { FileContentReader } from "../files";
 import { serverToolHandlers } from "../handlers";
 import { hasExtensionInput, requireScalarFields } from "../record-extensions";
+import { planTableConfiguration } from "../tables/configuration";
 import { requireConfigurationReplay } from "./configuration-replay";
 import { proposeToolCallEffect } from "./proposals";
 import { requirePendingRecordAccess, requireReplayTargets } from "./targets";
@@ -196,17 +197,23 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
       const configuration = mcpTools.publish_object_configuration.input.parse(input);
       yield* step(() => readAgentObjectConfiguration(ctx, configuration));
     }
+    if (tool === "configure_custom_table") {
+      const configuration = mcpTools.configure_custom_table.input.parse(input);
+      yield* step(() => ctx.requireAccess(configuration.tableId, "owner", { type: "table" }));
+    }
     return { tool, pending: { requestId: stored.data.approvalPending } };
   }
-  const configurationPlan =
-    !existing && tool === "publish_object_configuration"
-      ? yield* step(() =>
-          planAgentObjectConfiguration(
-            ctx,
-            mcpTools.publish_object_configuration.input.parse(input),
-          ),
-        )
-      : undefined;
+  let configurationPlan: { destructive: boolean } | undefined;
+  if (!existing) {
+    if (tool === "publish_object_configuration")
+      configurationPlan = yield* step(() =>
+        planAgentObjectConfiguration(ctx, mcpTools.publish_object_configuration.input.parse(input)),
+      );
+    else if (tool === "configure_custom_table")
+      configurationPlan = yield* step(() =>
+        planTableConfiguration(ctx, mcpTools.configure_custom_table.input.parse(input)),
+      );
+  }
   const propose = decision.type === "propose" || configurationPlan?.destructive === true;
   const collaborationRootId =
     live.collaborationRootTurnId !== (live.goalTurnId ?? live.turnId)
@@ -287,7 +294,11 @@ const requireToolReplayEffect = Effect.fn("requireToolReplay")(function* (
     const saved = mcpTools.publish_object_configuration.output.parse(result);
     yield* step(async () => {
       const current = await readAgentObjectConfiguration(ctx, configuration);
-      requireConfigurationReplay(saved.configuration, current);
+      if (configuration.objectKey === "task") {
+        if (!("fields" in saved.configuration) || !("fields" in current))
+          throw new AccessDeniedError();
+        requireConfigurationReplay(saved.configuration, current);
+      }
     });
   }
   if (tool === "request_access") {

@@ -37,11 +37,13 @@ import { serverToolHandlers } from "../../mcp/handlers";
 import { fixedReplyTarget } from "../../mcp/messaging/publishing";
 import { requireScalarFields } from "../../mcp/record-extensions";
 import { requireDeletableRecords } from "../../mcp/records/records";
+import { planTableConfiguration } from "../../mcp/tables/configuration";
 import { requireMessage } from "../../messaging/access";
 import { checkAttachmentRemoval } from "../../messaging/messages/editing/attachment-removal";
 import { checkMessageMove } from "../../messaging/messages/editing/message-moves";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { planAgentObjectConfiguration } from "../../objects/variants/agent-configuration";
+import { tablesRepository } from "../../tables/repository";
 import { liveParent } from "../admission/activity";
 import { currentTaskScope } from "../admission/task-scope";
 import { requirePlace } from "../place";
@@ -184,6 +186,13 @@ const precheck = Effect.fn("precheck")(function* (
         mcpTools.publish_object_configuration.input.parse({ ...input, requestId }),
       ),
     );
+  if (tool === "configure_custom_table")
+    yield* step(() =>
+      planTableConfiguration(
+        ctx,
+        mcpTools.configure_custom_table.input.parse({ ...input, requestId }),
+      ),
+    );
   if (tool === "subscribe") {
     const watch = mcpTools.subscribe.input.parse({ ...input, requestId });
     yield* step(() => requireWatchTypes(ctx, watch.recordTypes));
@@ -238,6 +247,10 @@ const precheck = Effect.fn("precheck")(function* (
     yield* step(() =>
       checkMessageMove(ctx, identity, mcpTools.move_messages.input.parse({ ...input, requestId })),
     );
+  } else if (tool === "delete_custom_rows") {
+    const value = mcpTools.delete_custom_rows.input.parse({ ...input, requestId });
+    for (const mutation of value.mutations)
+      yield* step(() => tablesRepository(ctx).getRow(value.tableId, mutation.rowId));
   }
 });
 export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
@@ -620,7 +633,13 @@ export const runProposalAction = Effect.fn("runProposalAction")(function* (
     );
     if (!external) return yield* failWork(new ConflictError(staleProposalError));
   }
-  const current = yield* checkProposalAccess(ctx, identity, action, key, turnId);
+  const current = yield* checkProposalAccess(ctx, identity, action, key, turnId).pipe(
+    Effect.catch((error) =>
+      action.tool === "configure_custom_table" && error.cause instanceof ConflictError
+        ? failWork(new ConflictError(staleProposalError))
+        : Effect.fail(error),
+    ),
+  );
   if (revision !== null) current.sourceRevision = revision;
   if (canonicalJson(proposed.data) !== canonicalJson(current))
     return yield* failWork(new ConflictError(staleProposalError));

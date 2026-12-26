@@ -99,6 +99,7 @@ function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscript
       view.groups.includes(group) ? [] : [`${group}: ${eventGroupMeanings[group]}`],
     ),
     changedFields: view.changedFields,
+    actions: view.actions,
     paused: view.status === "paused",
     pauseReason: view.pauseReason,
     createdBy: view.createdBy,
@@ -274,7 +275,7 @@ export function subscriptionTools(
       const changes = { ...rest, groups: events };
       if (Object.values(changes).every((value) => value === undefined))
         throw new ValidationError(
-          "Supply at least one of instructions, events, changedFields, taskStatus, destination, threadId, rootMessagesOnly and paused.",
+          "Supply at least one of instructions, events, actions, changedFields, taskStatus, destination, threadId, rootMessagesOnly and paused.",
         );
       const row = await ownSubscription(subscriptionId);
       const authorized =

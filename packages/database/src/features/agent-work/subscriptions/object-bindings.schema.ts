@@ -1,3 +1,4 @@
+import { dataTables } from "../../tables/schema";
 import type { FieldWatch, ValueCondition } from "./object-conditions";
 import { agentSubscriptions } from "./subscriptions.schema";
 import { sql } from "drizzle-orm";
@@ -38,6 +39,10 @@ export const agentObjectBindings = pgTable(
       columns: [table.organizationId, table.subscriptionId],
       foreignColumns: [agentSubscriptions.organizationId, agentSubscriptions.id],
     }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.definitionOrganizationId, table.definitionEntityId],
+      foreignColumns: [dataTables.organizationId, dataTables.entityId],
+    }).onDelete("set null"),
     index("agent_object_bindings_definition_idx").on(
       table.definitionOrganizationId,
       table.definitionEntityId,

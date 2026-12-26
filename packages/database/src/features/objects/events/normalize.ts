@@ -40,6 +40,35 @@ function normalizeValues(event: ObjectActivity, values: ObjectEventValues) {
 /** Normalize committed audits only. Never read current values to invent an event's old state. */
 export function normalizeObjectEvent(event: ObjectActivity): ObjectEvent | null {
   const historical = objectActivityHistory(event);
+  if (event.entityType === "table") {
+    if (
+      (event.action !== "row_updated" && event.action !== "row_created") ||
+      !event.relatedEntityId ||
+      !event.schemaRevision
+    )
+      return null;
+    const audit = objectEventAudit.safeParse(event.changes).data;
+    if (!audit && !event.variantChange) return null;
+    const before = audit?.before ?? {};
+    const after = audit?.after ?? {};
+    const changedFieldIds = changedObjectEventFields(before, after);
+    if (!changedFieldIds.length && !event.variantChange) return null;
+    return {
+      activityId: event.id,
+      definitionId: event.entityId,
+      schemaRevision: event.schemaRevision,
+      entityId: event.relatedEntityId,
+      entityType: "table_row",
+      accessEntityId: event.entityId,
+      responsibleActorEntityId: null,
+      changedFieldIds,
+      before,
+      after,
+      historical,
+      variantChange: event.variantChange,
+    };
+  }
+  if (event.entityType === "table_row") return null;
   if (historical.group === null) return null;
   const audit = objectEventAudit.safeParse(event.changes).data;
   const before = normalizeValues(event, audit?.before ?? {});
@@ -76,6 +105,11 @@ export function normalizeObjectEvent(event: ObjectActivity): ObjectEvent | null 
 
 /** Existing object bindings authorize content only; normalization does not expand that coverage. */
 export function objectCandidate(event: ObjectActivity) {
-  if (!event.variantChange && activityEventGroup[event.action] !== "content") return null;
+  if (
+    !event.variantChange &&
+    event.entityType !== "table" &&
+    activityEventGroup[event.action] !== "content"
+  )
+    return null;
   return normalizeObjectEvent(event);
 }

@@ -11,6 +11,7 @@ import {
   parseExtensionFields,
   validateExtensionRefresh,
 } from "./definition";
+import { extensionReferenceKind } from "./types";
 import { gen, property } from "@anomaly/tear/pbt";
 import { propTest } from "@anomaly/tear/pbt/bun";
 import { expect, test } from "bun:test";
@@ -159,4 +160,46 @@ test("record extensions emit broad target and inverse metadata and reject mismat
       },
     ]),
   ).toThrow(ValidationError);
+});
+
+test("public exact extension targets normalize to the stored reference discriminator", () => {
+  const targetTableId = crypto.randomUUID();
+  const field = columnDefinition.parse({
+    id: crypto.randomUUID(),
+    name: "Invoices",
+    type: "record",
+    types: ["table_row"],
+    targetTableId,
+    multiple: true,
+  });
+  const [normalized] = parseExtensionFields([field]);
+  expect(normalized!.reference).toEqual({
+    target: { type: "table", tableId: targetTableId },
+    inverse: "referenced_by_extension",
+  });
+  expect(extensionReferenceKind(normalized!)).toBe(`record:${targetTableId}`);
+  expect(parseExtensionFields([normalized!])).toEqual([normalized!]);
+});
+
+test("extension references reject disagreement between public and explicit exact targets", () => {
+  const field = columnDefinition.parse({
+    id: crypto.randomUUID(),
+    name: "Invoices",
+    type: "record",
+    types: ["table_row"],
+    targetTableId: crypto.randomUUID(),
+  });
+  for (const target of [
+    { type: "table", tableId: crypto.randomUUID() } as const,
+    { type: "entities", types: ["table_row"] } as const,
+  ]) {
+    expect(() =>
+      parseExtensionFields([
+        {
+          ...field,
+          reference: { target, inverse: "referenced_by_extension" },
+        },
+      ]),
+    ).toThrow(ValidationError);
+  }
 });

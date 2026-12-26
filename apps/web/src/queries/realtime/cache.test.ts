@@ -467,6 +467,8 @@ test("organization hints retain role refresh because organization deletion has n
     { queryKey: queryKeys.userInvitations },
     { queryKey: queryKeys.organizationDetail("org") },
     { queryKey: queryKeys.organizationApps("org") },
+    { queryKey: [...queryKeys.tables("org"), "rows"], lookupTarget: {} },
+    { queryKey: [...queryKeys.tables("org"), "row"], lookupTarget: {} },
     { queryKey: queryKeys.invitations("org") },
     ...queryKeys.searches("org").map((queryKey) => ({ queryKey, refetchType: "none" as const })),
   ]);

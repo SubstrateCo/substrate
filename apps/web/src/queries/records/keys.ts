@@ -23,6 +23,14 @@ export function recordListKey(
       return [...queryKeys.contacts(organizationId), "list"];
     case "company":
       return [...queryKeys.contacts(organizationId), "companies"];
+    case "table":
+      return [...queryKeys.tables(organizationId), "list"];
+    case "table_row":
+      return [
+        ...queryKeys.tables(organizationId),
+        "rows",
+        ...(location ? [{ tableId: location }] : []),
+      ];
     case "file":
     case "file_folder":
       return queryKeys.fileLibraryList(organizationId);
@@ -56,6 +64,10 @@ function recordDetailKey(
       return [...queryKeys.contacts(organizationId), "company", entityId];
     case "calendar_event":
       return queryKeys.calendarEvent(organizationId, entityId);
+    case "table":
+      return [...queryKeys.tables(organizationId), "table", entityId];
+    case "table_row":
+      return [...queryKeys.tables(organizationId), "row", entityId];
     case "file":
     case "file_folder":
       return queryKeys.fileLibraryRecord(organizationId, entityId);
@@ -85,5 +97,7 @@ export function recordAspectKey(
       return queryKeys.recordDiscussion(organizationId, entityId);
     case "attachments":
       return queryKeys.recordAttachments(organizationId, entityId);
+    case "rows":
+      return [...queryKeys.tables(organizationId), "rows", { tableId: entityId }];
   }
 }

@@ -18,6 +18,7 @@ import { loadConversation, requireMessage } from "../../messaging/access";
 import { requireChannelRename } from "../../messaging/conversations/channel-names";
 import { requireWatchTypes } from "../agent-work/agent-work";
 import { requireScalarFields } from "../record-extensions";
+import { requireTableRowReplay } from "../tables/replay";
 import { Effect } from "effect";
 
 const requireRecords = Effect.fn("requireRecords")(function* (
@@ -137,6 +138,7 @@ export const requireReplayTargets = Effect.fn("requireReplayTargets")(function* 
   if (creates) yield* requireRecords(ctx, fieldValues(output, creates.field), "view", creates.type);
   for (const shown of definition.shows ?? [])
     yield* requireRecords(ctx, fieldValues(output, shown.field), "view", shown.type);
+  if (tool === "mutate_custom_rows") yield* step(() => requireTableRowReplay(ctx, output));
   if (tool === "subscribe" || tool === "update_subscription") {
     // Updates can omit the scope, and a container watch can show a different record than its input.
     const { record, recordTypes, conversation, threadId } = mcpTools[tool].output.parse(output);

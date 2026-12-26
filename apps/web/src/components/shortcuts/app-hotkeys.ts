@@ -10,6 +10,7 @@ const shortcut = <const Id extends ShortcutId>(id: Id, name: string) => ({
 export const appHotkeys = defineAppHotkeys({
   "app.messages": shortcut("app.messages", "Go to Messages"),
   "app.tasks": shortcut("app.tasks", "Go to Tasks"),
+  "app.tables": shortcut("app.tables", "Go to Tables"),
   "app.files": shortcut("app.files", "Go to Files"),
   "app.calendar": shortcut("app.calendar", "Go to Calendar"),
   "app.agents": shortcut("app.agents", "Go to Agents"),

@@ -55,14 +55,14 @@ test("task publication preserves the complete native fields and layouts contract
   ).toBe(false);
 });
 
-test("removed table configuration is rejected", () => {
+test("table configuration accepts a versioned catalog, not native task fields", () => {
   const input = {
     requestId,
     objectKey: "table_row" as const,
     scopeId,
     configuration: { expectedRevision: 0, catalog },
   };
-  expect(publishObjectConfiguration.safeParse(input).success).toBe(false);
+  expect(publishObjectConfiguration.parse(input)).toEqual(input);
   expect(
     publishObjectConfiguration.safeParse({ ...input, configuration: nativeConfiguration }).success,
   ).toBe(false);

@@ -10,6 +10,11 @@ import {
 } from "../contacts/activity.ts";
 import type { ActorType, EntityType } from "../records/registry.ts";
 import {
+  tableActivityActions,
+  tableActivityGroups,
+  tableActivityLabels,
+} from "../tables/activity.ts";
+import {
   taskActivityActionFields,
   taskActivityActions,
   taskActivityFieldLabels,
@@ -46,6 +51,7 @@ export const activityActions = [
   ...sharedActivityActions,
   ...taskActivityActions,
   ...contactActivityActions,
+  ...tableActivityActions,
 ] as const;
 export type ActivityAction = (typeof activityActions)[number];
 
@@ -83,12 +89,14 @@ export const activityEventGroup: Record<ActivityAction, ActivityEventGroup | nul
   ...sharedActivityGroups,
   ...taskActivityGroups,
   ...contactActivityGroups,
+  ...tableActivityGroups,
 };
 
 const activityLabels = {
   ...sharedActivityLabels,
   ...taskActivityLabels,
   ...contactActivityLabels,
+  ...tableActivityLabels,
 } as const satisfies Record<ActivityAction, string>;
 
 /** Field names an event stores instead of values, so history never copies record content. */

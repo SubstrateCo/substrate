@@ -36,6 +36,7 @@ import { requireScalarFields } from "./record-extensions";
 import { creationMetadata } from "./records/metadata";
 import { mcpRecordTools } from "./records/records";
 import { mcpSearchQueries } from "./records/search";
+import { mcpTableTools } from "./tables/tables";
 
 type Agent = Parameters<typeof agentActions>[2];
 
@@ -74,6 +75,7 @@ export function serverToolHandlers(
   const search = mcpSearchQueries(ctx, identity);
   const contacts = () => mcpContactTools(ctx, identity);
   const companies = () => mcpCompanyTools(ctx, identity);
+  const tables = mcpTableTools(ctx, identity);
   const calendar = mcpCalendarTools(ctx);
   const records = mcpRecordTools(ctx, identity);
   const own = () => {
@@ -158,6 +160,16 @@ export function serverToolHandlers(
     list_responsible_records: ({ cursor, ...value }) =>
       responsibleRecords(ctx, { ...value, after: cursor }),
     list_calendars: () => calendar.list(),
+    list_custom_tables: (value) => tables.list(value),
+    query_custom_rows: (value) => tables.query(value),
+    create_custom_table: (value) => tables.create(value),
+    configure_custom_table: (value) =>
+      tables.update(
+        value,
+        run.kind === "proposal" || (run.kind === "external" && !!run.approvedProposalId),
+      ),
+    mutate_custom_rows: (value) => tables.mutate(value),
+    delete_custom_rows: (value) => tables.mutate(value),
     list_calendar_events: (value) => calendar.events(value),
     list_activity: (value) => records.activity(value),
     list_contacts: async ({ includeMetadata, ...value }) => ({

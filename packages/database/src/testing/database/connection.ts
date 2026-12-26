@@ -20,12 +20,15 @@ const connection = createDatabase({ connectionString: testDatabaseURL().href, ma
 export const testDatabase = discardEffects(connection.db);
 export const closeTestDatabase = () => connection.db.$client.end({ timeout: 5 });
 
-// Some foreign keys form cycles: an entity's header names actors, and actors are entities.
-// Each such key ends in one nullable
-// column. Reset clears those columns first, so the delete order can ignore these keys.
-const cycleKeys = getTableConfig(schema.entities).foreignKeys.filter(
-  (key) => key.reference().foreignTable === schema.actors,
-);
+// Clear nullable actor and primary column references before deleting their owners.
+const cycleKeys = [
+  ...getTableConfig(schema.entities).foreignKeys.filter(
+    (key) => key.reference().foreignTable === schema.actors,
+  ),
+  ...getTableConfig(schema.dataTables).foreignKeys.filter(
+    (key) => key.reference().foreignTable === schema.tableColumns,
+  ),
+];
 const clearCycleKeys = cycleKeys.map(
   (key) =>
     `UPDATE "${getTableConfig(key.table).name}" SET "${key.reference().columns.at(-1)!.name}" = NULL;`,
@@ -72,6 +75,9 @@ const deletes = childrenFirst(tables).map((table) => {
 // large fixture slow. A superuser can skip those triggers, and with them the cycle keys: every
 // table is emptied anyway. Other roles keep the ordered, checked reset.
 const fastReset = [
+  // Keep the catalog drop trigger active so each physical table leaves its workspace.
+  "DELETE FROM public.table_row_references;",
+  "DELETE FROM public.data_tables;",
   "SET LOCAL session_replication_role = replica;",
   ...deletes,
   "SET LOCAL session_replication_role = origin;",

@@ -23,6 +23,11 @@ const coverage = {
   "stop-watching": "unsubscribe",
   "what-are-you-watching": "list_subscriptions",
   "calendar-tomorrow": "list_calendars list_calendar_events",
+  "table-watch-additions": "list_custom_tables subscribe",
+  "table-update-cells": "list_custom_tables query_custom_rows mutate_custom_rows",
+  "table-schema-change": "configure_custom_table",
+  "table-create-linked-tracker": "create_custom_table",
+  "table-delete-row": "delete_custom_rows",
   "lead-from-chat": "list_companies create_companies list_contacts create_contacts",
   "company-rebrand": "update_companies",
   "contact-moved-company":

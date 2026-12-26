@@ -207,6 +207,8 @@ export function subscriptionEarliestStart(scope: SubscriptionScope, burstFullAt:
 
 const groups = z.array(z.enum(eventGroups)).min(1).max(eventGroups.length);
 const changedFields = z.array(z.enum(activityFields)).max(activityFields.length);
+const actions = z.array(z.enum(["row_created", "row_updated"])).max(2);
+export type SubscriptionAction = z.output<typeof actions>[number];
 const recordTypes = z.array(z.enum(entityTypes)).min(1).max(entityTypes.length);
 const instructions = z.string().trim().min(1).max(subscriptionLimits.instructions);
 
@@ -214,6 +216,7 @@ const instructions = z.string().trim().min(1).max(subscriptionLimits.instruction
 export function subscriptionConditionError({
   scope,
   groups,
+  actions,
   changedFields,
   taskStatus,
   entityTypes,
@@ -221,11 +224,18 @@ export function subscriptionConditionError({
 }: {
   scope: SubscriptionScope;
   groups?: readonly EventGroup[];
+  actions?: readonly SubscriptionAction[];
   changedFields?: readonly ActivityField[];
   taskStatus?: TaskStatus | null;
   entityTypes?: readonly EntityType[];
   standing?: boolean;
 }) {
+  if (actions?.length) {
+    if (scope !== "record" && scope !== "container")
+      return "Choose a single record or container for an action filter.";
+    if (groups?.length !== 1 || groups[0] !== "content" || changedFields?.length)
+      return "Choose only content events and omit changedFields for an action filter.";
+  }
   if (taskStatus != null) {
     const unsupportedScope = scope === "conversation" || scope === "responsible";
     if (
@@ -248,6 +258,7 @@ export function subscriptionConditionError({
 /** Field schemas for the agent tools and the owner API. */
 export const subscriptionFields = {
   groups,
+  actions,
   changedFields,
   entityTypes: recordTypes,
   instructions,
@@ -314,6 +325,7 @@ export interface SubscriptionView {
   /** The record types of a type scope; empty otherwise. */
   entityTypes: EntityType[];
   groups: EventGroup[];
+  actions?: SubscriptionAction[];
   changedFields: ActivityField[];
   taskStatus?: TaskStatus | null;
   taskVariant?: TaskVariantCondition;
@@ -355,6 +367,7 @@ export interface SubscriptionTargetInput {
   threadId?: string;
   rootMessagesOnly?: boolean;
   groups?: readonly EventGroup[];
+  actions?: readonly SubscriptionAction[];
   changedFields?: readonly ActivityField[];
   taskStatus?: TaskStatus | null;
   stopOnCompletion?: boolean;
@@ -380,6 +393,7 @@ export function subscriptionTargetIssues(
   const condition = subscriptionConditionError({
     scope: value.scope,
     groups: value.groups,
+    actions: value.actions,
     changedFields: value.changedFields,
     taskStatus: value.taskStatus,
     entityTypes: value.recordTypes,
@@ -464,6 +478,7 @@ export const ownerCreateSubscriptionInput = z
     ...scopeTarget,
     rootMessagesOnly: z.boolean().optional(),
     events: groups.optional(),
+    actions: actions.min(1).optional(),
     changedFields: changedFields.optional(),
     taskStatus: z.enum(taskStatusValues).nullable().optional(),
     taskVariant: taskVariantCondition.optional(),
@@ -482,6 +497,7 @@ export const ownerUpdateSubscriptionInput = z.strictObject({
   changes: z
     .strictObject({
       events: groups,
+      actions,
       changedFields,
       taskStatus: z.enum(taskStatusValues).nullable(),
       taskVariant: taskVariantCondition.nullable(),

@@ -1,7 +1,10 @@
 import type { DataTag, Query, QueryKey } from "@tanstack/react-query";
 
+import type { LookupDependency } from "./tables/dependencies";
+
 /** What a cached query displays, so a change can find the queries that show it. */
 export interface CachedShows {
+  lookups?: readonly LookupDependency[];
   /** Linked records and their locations. */
   links?: readonly string[];
   /** Message excerpts, by conversation and thread root. */

@@ -1,0 +1,118 @@
+import { recordHint } from "@substrate/contracts/realtime";
+
+import { QueryClient } from "@tanstack/react-query";
+
+import { queryKeys } from "../keys";
+import { recordTargets } from "../records/targets";
+import { invalidateTargets } from "../targets";
+import { invalidateRowWrite } from "./invalidation";
+import { tableRowsQueryOptions } from "./options";
+import { expect, test } from "bun:test";
+
+test("row hints stale pages that can show a changed row and leave other tables and pages alone", async () => {
+  const client = new QueryClient();
+  const input = { tableId: "table", limit: 2, filters: [], sort: null };
+  const entries = [
+    { key: tableRowsQueryOptions("org", input).queryKey, ids: ["changed"], affected: true },
+    {
+      key: tableRowsQueryOptions("org", { ...input, cursor: "next" }).queryKey,
+      ids: ["other"],
+      affected: false,
+    },
+    {
+      key: tableRowsQueryOptions("org", {
+        ...input,
+        filters: [{ fieldId: "x", operator: "eq", value: 1 }],
+      }).queryKey,
+      ids: ["other"],
+      affected: true,
+    },
+    {
+      key: tableRowsQueryOptions("org", { ...input, tableId: "other" }).queryKey,
+      ids: ["changed"],
+      affected: false,
+    },
+    { key: tableRowsQueryOptions("other-org", input).queryKey, ids: ["changed"], affected: false },
+  ];
+  try {
+    for (const entry of entries)
+      client.setQueryData(entry.key, {
+        rows: entry.ids.map((entityId) => ({
+          entityId,
+          tableEntityId: "table",
+          title: entityId,
+          version: 1,
+          values: {},
+        })),
+        nextCursor: null,
+        schemaVersion: 1,
+      });
+    await invalidateTargets(
+      client,
+      recordTargets("org", {
+        entityType: "table",
+        entityId: "table",
+        location: null,
+        aspects: ["rows"],
+        rowIds: ["changed"],
+      }),
+    );
+    expect(entries.map(({ key }) => client.getQueryState(key)?.isInvalidated)).toEqual(
+      entries.map(({ affected }) => affected),
+    );
+  } finally {
+    client.clear();
+  }
+});
+
+test("a count-only hint stales the overview, not the table detail or rows", async () => {
+  const client = new QueryClient();
+  const keys = [
+    [...queryKeys.tables("org"), "list"],
+    [...queryKeys.tables("org"), "table", "table"],
+    tableRowsQueryOptions("org", { tableId: "table", filters: [], sort: null, limit: 20 }).queryKey,
+  ];
+  try {
+    for (const key of keys) client.setQueryData(key, { rows: [] });
+    const hint = recordHint(
+      "org",
+      { entityId: "table", entityType: "table", accessEntityId: "table" },
+      ["count"],
+    );
+    await invalidateTargets(client, recordTargets("org", hint));
+    expect(keys.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  } finally {
+    client.clear();
+  }
+});
+
+test("a live cell write updates cached rows without adding hidden cells to a projected page", async () => {
+  const client = new QueryClient();
+  const key = tableRowsQueryOptions("org", {
+    tableId: "table",
+    columnIds: ["name"],
+    filters: [],
+    sort: null,
+    limit: 20,
+  }).queryKey;
+  const before = { entityId: "row", tableEntityId: "table", title: "Old", version: 1, values: {} };
+  try {
+    client.setQueryData(key, { rows: [before], nextCursor: null, schemaVersion: 1 });
+    await invalidateRowWrite(client, "org", "table", {
+      rowIds: ["row"],
+      countChanged: false,
+      live: true,
+      written: [{ ...before, title: "New", version: 2, values: { name: "New", notes: "Hidden" } }],
+    });
+    expect(client.getQueryData(key)).toMatchObject({
+      rows: [{ title: "New", version: 2, values: { name: "New" } }],
+    });
+    expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+  } finally {
+    client.clear();
+  }
+});

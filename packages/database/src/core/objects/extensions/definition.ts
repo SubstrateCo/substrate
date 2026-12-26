@@ -56,18 +56,28 @@ export function parseExtensionFields(input: ExtensionColumn[]): ExtensionColumn[
   if (!parsed.success) throw new ValidationError("Invalid extension fields.");
   if (parsed.data.some((field) => field.type === "actor"))
     throw new ValidationError("Actor assignments must use native domain operations.");
-  return parsed.data.map((field, index) => {
+  return parsed.data.map((parsedField, index) => {
+    const field =
+      parsedField.type === "record" && parsedField.targetTableId
+        ? { ...parsedField, targetTableId: parsedField.targetTableId.toLowerCase() }
+        : parsedField;
     const supplied = input[index]!.reference;
-    if (supplied === undefined) return field;
+    if (supplied === undefined)
+      return field.type === "record" && field.targetTableId
+        ? { ...field, reference: extensionReference(field) }
+        : field;
     const result = extensionReferenceSchema.safeParse(supplied);
     if (!result.success || field.type !== "record")
       throw new ValidationError("Invalid extension reference metadata.");
     const reference = result.data;
     const { target } = reference;
     if (target.type === "table") {
-      throw new ValidationError("Table reference targets are not supported.");
-    }
-    if (
+      if (field.types.length !== 1 || field.types[0] !== "table_row")
+        throw new ValidationError("An exact table target requires a table-row record field.");
+      if (field.targetTableId !== target.tableId)
+        throw new ValidationError("Reference metadata must match the field's exact target table.");
+    } else if (
+      field.targetTableId !== undefined ||
       target.types.length !== field.types.length ||
       !field.types.every((type) => target.types.some((item) => item === type))
     )
@@ -229,7 +239,7 @@ export function mergeObjectExtensions(
   native: ObjectDefinition,
   schema: ExtensionSchema,
 ): ObjectDefinition {
-  if (native.identity.key !== schema.objectKey)
+  if (native.identity.kind !== "builtin" || native.identity.key !== schema.objectKey)
     throw new ValidationError("The extension schema belongs to a different object.");
   const extensions = extensionDefinition(native.organizationId, activeExtensionSchema(schema));
   const fields = schema.retiredFieldIds.length

@@ -30,7 +30,7 @@ await mock.module("@tanstack/react-router", () => ({
     children,
     to,
     params: _params,
-    search: _search,
+    search,
     preload: _preload,
     ...props
   }: ComponentProps<"a"> & {
@@ -40,7 +40,7 @@ await mock.module("@tanstack/react-router", () => ({
     preload?: unknown;
     children: ReactNode;
   }) => (
-    <a {...props} href={to}>
+    <a {...props} href={to} data-search={JSON.stringify(search)}>
       {children}
     </a>
   ),
@@ -165,4 +165,90 @@ test("moving to a new group passes the record identity and rename saves the exis
   expect(rename).toHaveBeenCalledWith("work", "Personal");
   expect(view.queryByRole("dialog")).toBeNull();
   view.unmount();
+});
+
+test("selected record views expand by default and only the active child is marked current", () => {
+  const nested = items.map((item) =>
+    item.id === "alpha"
+      ? {
+          ...item,
+          children: [
+            {
+              id: "open",
+              name: "Open work",
+              icon: null,
+              link: {
+                to: "/tables" as const,
+                search: { workspaceId: "org", tableId: "alpha", viewId: "open" },
+              },
+            },
+            {
+              id: "done",
+              name: "Done work",
+              icon: null,
+              link: {
+                to: "/tables" as const,
+                search: { workspaceId: "org", tableId: "alpha", viewId: "done" },
+              },
+            },
+          ],
+        }
+      : item,
+  );
+  const tree = (child?: string) => (
+    <Sidebar items={nested} selectedId="alpha" selectedChildId={child} />
+  );
+  const view = render(tree("open"));
+  try {
+    expect(view.getByRole("link", { name: "Open work" }).getAttribute("aria-current")).toBe("page");
+    expect(view.getByRole("link", { name: "Alpha" }).getAttribute("aria-current")).toBeNull();
+    expect(view.getByRole("link", { name: "Done work" }).getAttribute("aria-current")).toBeNull();
+    expect(
+      JSON.parse(view.getByRole("link", { name: "Open work" }).getAttribute("data-search")!),
+    ).toEqual({
+      workspaceId: "org",
+      tableId: "alpha",
+      viewId: "open",
+    });
+    fireEvent.click(view.getByRole("button", { name: "Collapse Alpha views" }));
+    expect(view.queryByRole("link", { name: "Open work" })).toBeNull();
+    expect(view.getByRole("link", { name: "Alpha" })).toBeDefined();
+    view.rerender(tree("done"));
+    expect(view.getByRole("link", { name: "Done work" }).getAttribute("aria-current")).toBe("page");
+    expect(
+      view.getByRole("button", { name: "Collapse Alpha views" }).getAttribute("aria-expanded"),
+    ).toBe("true");
+    view.rerender(tree());
+    expect(view.getByRole("link", { name: "Alpha" }).getAttribute("aria-current")).toBe("page");
+    expect(view.getByRole("link", { name: "Done work" }).getAttribute("aria-current")).toBeNull();
+    expect(place).not.toHaveBeenCalled();
+  } finally {
+    view.unmount();
+  }
+});
+
+test("unselected record views start collapsed and expanding them does not open the record", () => {
+  const onSelect = mock((_id: string) => {});
+  const nested = items.map((item) => ({
+    ...item,
+    children: [
+      {
+        id: `${item.id}-view`,
+        name: `${item.name} saved view`,
+        icon: null,
+        link: { to: "/" as const },
+      },
+    ],
+  }));
+  const view = render(<Sidebar items={nested} selectedId="beta" onSelect={onSelect} />);
+  try {
+    expect(view.queryByRole("link", { name: "Alpha saved view" })).toBeNull();
+    expect(view.getByRole("link", { name: "Beta saved view" })).toBeDefined();
+    fireEvent.click(view.getByRole("button", { name: "Expand Alpha views" }));
+    expect(view.getByRole("link", { name: "Alpha saved view" })).toBeDefined();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(place).not.toHaveBeenCalled();
+  } finally {
+    view.unmount();
+  }
 });

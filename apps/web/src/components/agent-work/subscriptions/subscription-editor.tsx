@@ -267,13 +267,43 @@ export function SubscriptionEditor({
       {hasEventChoice(draft.scope) && (
         <FieldSet data-invalid={!!errors.events}>
           <FieldLegend>Changes to hear about</FieldLegend>
+          {editing?.scopeRecord?.entityType === "table" && (
+            <SelectField
+              label="Row changes"
+              value={draft.actions?.length === 2 ? "both" : (draft.actions?.[0] ?? "")}
+              options={
+                [
+                  { value: "", label: "Use selected events" },
+                  { value: "row_created", label: "Row added" },
+                  { value: "row_updated", label: "Row updated" },
+                  { value: "both", label: "Row added or updated" },
+                ] as const
+              }
+              disabled={pending}
+              onChange={(action) => {
+                if (!action) return form.setFieldValue("actions", []);
+                form.setFieldValue("events", ["content"]);
+                form.setFieldValue("changedFields", []);
+                form.setFieldValue("taskStatus", null);
+                form.setFieldValue(
+                  "actions",
+                  action === "both" ? ["row_created", "row_updated"] : [action],
+                );
+              }}
+            />
+          )}
           <div className="grid min-w-0 gap-x-6 gap-y-3 sm:grid-cols-2">
             {eventGroups.map((group) => (
               <Field key={group} orientation="horizontal">
                 <Checkbox
                   id={fieldId(`event-${group}`)}
                   checked={draft.events.includes(group)}
-                  disabled={pending || draft.taskStatus !== null || !!draft.taskVariant}
+                  disabled={
+                    pending ||
+                    draft.taskStatus !== null ||
+                    !!draft.taskVariant ||
+                    !!draft.actions?.length
+                  }
                   onCheckedChange={(checked) => {
                     if (group === "content" && !checked) form.setFieldValue("changedFields", []);
                     form.setFieldValue(
@@ -307,7 +337,7 @@ export function SubscriptionEditor({
               }}
             />
           )}
-          {draft.events.includes("content") && !draft.taskVariant && (
+          {draft.events.includes("content") && !draft.taskVariant && !draft.actions?.length && (
             <SubscriptionFields
               value={draft.changedFields}
               onChange={(fields) => form.setFieldValue("changedFields", fields)}

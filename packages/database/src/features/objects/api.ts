@@ -2,7 +2,7 @@ import type { FieldDeletion } from "@substrate/contracts/objects/fields";
 
 import type { ObjectField, ObjectIdentity, ObjectReference } from "../../core/objects";
 
-interface DiscoveredField extends FieldDeletion {
+export interface DiscoveredField extends FieldDeletion {
   readonly id: string;
   readonly owner: string;
   readonly label: string;
@@ -31,4 +31,6 @@ export interface DiscoveredObject {
 
 export interface ObjectDiscoveryPage {
   readonly builtins: readonly DiscoveredObject[];
+  readonly tables: readonly DiscoveredObject[];
+  readonly afterTableId: string | null;
 }

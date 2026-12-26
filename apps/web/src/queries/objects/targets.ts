@@ -3,7 +3,7 @@ import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 
 import { queryKeys } from "../keys";
 import { recordListKey } from "../records/keys";
-import { searchTargets, type QueryTarget } from "../targets";
+import { searchTargets, tableLookupTargets, type QueryTarget } from "../targets";
 import { fieldAvailabilityPrefix } from "./keys";
 
 export function fieldAvailabilityTargets(
@@ -13,6 +13,7 @@ export function fieldAvailabilityTargets(
   const projectEntityId = scope.projectEntityId?.toLowerCase();
   const prefix = fieldAvailabilityPrefix(scope);
   const targets: QueryTarget[] = [
+    ...tableLookupTargets(organizationId, { entityType: objectKey }),
     { queryKey: projectEntityId ? [...prefix, projectEntityId] : prefix },
     // Extension references can also disappear from the opposite end of a link.
     { queryKey: queryKeys.related(organizationId) },

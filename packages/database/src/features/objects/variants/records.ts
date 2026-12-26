@@ -87,6 +87,8 @@ export async function prepareVariant(
   },
 ): Promise<PreparedVariant | undefined> {
   const { scope, entityId } = input;
+  if (scope.objectKey === "table_row" && input.extensions)
+    throw new ValidationError("Table rows use table values, not scalar extensions.");
   const configured = await loadActiveVariantCatalog(ctx, scope);
   if (!configured && input.write) throw new ValidationError("This scope has no variant catalog.");
   if (!configured && !input.extensions) return undefined;
@@ -129,7 +131,10 @@ export async function prepareVariant(
   // a record that may not have been inserted yet.
   // A supplied final snapshot is owned and guarded by its direct extension writer.
   // Do not load, claim, or persist that same extension state again.
-  const key = input.values && !input.extensions ? undefined : scope.objectKey;
+  const key =
+    scope.objectKey === "table_row" || (input.values && !input.extensions)
+      ? undefined
+      : scope.objectKey;
   const loadedSchema = key ? (await loadExtensionSchemas(ctx, [key])).get(key)! : undefined;
   const schema = loadedSchema ? scopedExtensionSchema(loadedSchema, scope.scopeId) : undefined;
   const stored =

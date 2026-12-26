@@ -35,6 +35,7 @@ import { Route as AuthenticatedFrameWorkspaceContactsRouteRouteImport } from './
 import { Route as AuthenticatedFrameWorkspaceFilesRouteRouteImport } from './routes/_authenticated/_frame/_workspace/files/route'
 import { Route as AuthenticatedFrameWorkspaceMessagesRouteImport } from './routes/_authenticated/_frame/_workspace/messages'
 import { Route as AuthenticatedFrameWorkspaceNotificationsRouteRouteImport } from './routes/_authenticated/_frame/_workspace/notifications/route'
+import { Route as AuthenticatedFrameWorkspaceTablesRouteRouteImport } from './routes/_authenticated/_frame/_workspace/tables/route'
 import { Route as AuthenticatedFrameWorkspaceTasksRouteRouteImport } from './routes/_authenticated/_frame/_workspace/tasks/route'
 import { Route as AuthenticatedFrameSettingsOrganizationRouteRouteImport } from './routes/_authenticated/_frame/settings/organization/route'
 import { Route as AuthenticatedFrameSettingsUserRouteRouteImport } from './routes/_authenticated/_frame/settings/user/route'
@@ -46,6 +47,7 @@ import { Route as AuthenticatedFrameWorkspaceCalendarIndexRouteImport } from './
 import { Route as AuthenticatedFrameWorkspaceContactsIndexRouteImport } from './routes/_authenticated/_frame/_workspace/contacts/index'
 import { Route as AuthenticatedFrameWorkspaceFilesIndexRouteImport } from './routes/_authenticated/_frame/_workspace/files/index'
 import { Route as AuthenticatedFrameWorkspaceNotificationsIndexRouteImport } from './routes/_authenticated/_frame/_workspace/notifications/index'
+import { Route as AuthenticatedFrameWorkspaceTablesIndexRouteImport } from './routes/_authenticated/_frame/_workspace/tables/index'
 import { Route as AuthenticatedFrameWorkspaceTasksIndexRouteImport } from './routes/_authenticated/_frame/_workspace/tasks/index'
 import { Route as AuthenticatedFrameSettingsOrganizationReadingRouteRouteImport } from './routes/_authenticated/_frame/settings/organization/_reading/route'
 import { Route as AuthenticatedFrameSettingsOrganizationConversationsRouteImport } from './routes/_authenticated/_frame/settings/organization/conversations'
@@ -198,6 +200,12 @@ const AuthenticatedFrameWorkspaceNotificationsRouteRoute =
     path: '/notifications',
     getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
   } as any)
+const AuthenticatedFrameWorkspaceTablesRouteRoute =
+  AuthenticatedFrameWorkspaceTablesRouteRouteImport.update({
+    id: '/tables',
+    path: '/tables',
+    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+  } as any)
 const AuthenticatedFrameWorkspaceTasksRouteRoute =
   AuthenticatedFrameWorkspaceTasksRouteRouteImport.update({
     id: '/tasks',
@@ -263,6 +271,12 @@ const AuthenticatedFrameWorkspaceNotificationsIndexRoute =
     id: '/',
     path: '/',
     getParentRoute: () => AuthenticatedFrameWorkspaceNotificationsRouteRoute,
+  } as any)
+const AuthenticatedFrameWorkspaceTablesIndexRoute =
+  AuthenticatedFrameWorkspaceTablesIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedFrameWorkspaceTablesRouteRoute,
   } as any)
 const AuthenticatedFrameWorkspaceTasksIndexRoute =
   AuthenticatedFrameWorkspaceTasksIndexRouteImport.update({
@@ -379,6 +393,7 @@ export interface FileRoutesByFullPath {
   '/contacts': typeof AuthenticatedFrameWorkspaceContactsRouteRouteWithChildren
   '/files': typeof AuthenticatedFrameWorkspaceFilesRouteRouteWithChildren
   '/notifications': typeof AuthenticatedFrameWorkspaceNotificationsRouteRouteWithChildren
+  '/tables': typeof AuthenticatedFrameWorkspaceTablesRouteRouteWithChildren
   '/tasks': typeof AuthenticatedFrameWorkspaceTasksRouteRouteWithChildren
   '/settings/organization': typeof AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren
   '/settings/user': typeof AuthenticatedFrameSettingsUserRouteRouteWithChildren
@@ -398,6 +413,7 @@ export interface FileRoutesByFullPath {
   '/contacts/': typeof AuthenticatedFrameWorkspaceContactsIndexRoute
   '/files/': typeof AuthenticatedFrameWorkspaceFilesIndexRoute
   '/notifications/': typeof AuthenticatedFrameWorkspaceNotificationsIndexRoute
+  '/tables/': typeof AuthenticatedFrameWorkspaceTablesIndexRoute
   '/tasks/': typeof AuthenticatedFrameWorkspaceTasksIndexRoute
   '/settings/user/': typeof AuthenticatedFrameSettingsUserIndexRoute
   '/settings/organization/apps': typeof AuthenticatedFrameSettingsOrganizationReadingAppsRoute
@@ -439,6 +455,7 @@ export interface FileRoutesByTo {
   '/contacts': typeof AuthenticatedFrameWorkspaceContactsIndexRoute
   '/files': typeof AuthenticatedFrameWorkspaceFilesIndexRoute
   '/notifications': typeof AuthenticatedFrameWorkspaceNotificationsIndexRoute
+  '/tables': typeof AuthenticatedFrameWorkspaceTablesIndexRoute
   '/tasks': typeof AuthenticatedFrameWorkspaceTasksIndexRoute
   '/settings/user': typeof AuthenticatedFrameSettingsUserIndexRoute
   '/settings/organization/apps': typeof AuthenticatedFrameSettingsOrganizationReadingAppsRoute
@@ -473,6 +490,7 @@ export interface FileRoutesById {
   '/_authenticated/_frame/_workspace/contacts': typeof AuthenticatedFrameWorkspaceContactsRouteRouteWithChildren
   '/_authenticated/_frame/_workspace/files': typeof AuthenticatedFrameWorkspaceFilesRouteRouteWithChildren
   '/_authenticated/_frame/_workspace/notifications': typeof AuthenticatedFrameWorkspaceNotificationsRouteRouteWithChildren
+  '/_authenticated/_frame/_workspace/tables': typeof AuthenticatedFrameWorkspaceTablesRouteRouteWithChildren
   '/_authenticated/_frame/_workspace/tasks': typeof AuthenticatedFrameWorkspaceTasksRouteRouteWithChildren
   '/_authenticated/_frame/settings/organization': typeof AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren
   '/_authenticated/_frame/settings/user': typeof AuthenticatedFrameSettingsUserRouteRouteWithChildren
@@ -493,6 +511,7 @@ export interface FileRoutesById {
   '/_authenticated/_frame/_workspace/contacts/': typeof AuthenticatedFrameWorkspaceContactsIndexRoute
   '/_authenticated/_frame/_workspace/files/': typeof AuthenticatedFrameWorkspaceFilesIndexRoute
   '/_authenticated/_frame/_workspace/notifications/': typeof AuthenticatedFrameWorkspaceNotificationsIndexRoute
+  '/_authenticated/_frame/_workspace/tables/': typeof AuthenticatedFrameWorkspaceTablesIndexRoute
   '/_authenticated/_frame/_workspace/tasks/': typeof AuthenticatedFrameWorkspaceTasksIndexRoute
   '/_authenticated/_frame/settings/user/': typeof AuthenticatedFrameSettingsUserIndexRoute
   '/_authenticated/_frame/settings/organization/_reading/apps': typeof AuthenticatedFrameSettingsOrganizationReadingAppsRoute
@@ -523,6 +542,7 @@ export interface FileRouteTypes {
     | '/contacts'
     | '/files'
     | '/notifications'
+    | '/tables'
     | '/tasks'
     | '/settings/organization'
     | '/settings/user'
@@ -542,6 +562,7 @@ export interface FileRouteTypes {
     | '/contacts/'
     | '/files/'
     | '/notifications/'
+    | '/tables/'
     | '/tasks/'
     | '/settings/user/'
     | '/settings/organization/apps'
@@ -583,6 +604,7 @@ export interface FileRouteTypes {
     | '/contacts'
     | '/files'
     | '/notifications'
+    | '/tables'
     | '/tasks'
     | '/settings/user'
     | '/settings/organization/apps'
@@ -616,6 +638,7 @@ export interface FileRouteTypes {
     | '/_authenticated/_frame/_workspace/contacts'
     | '/_authenticated/_frame/_workspace/files'
     | '/_authenticated/_frame/_workspace/notifications'
+    | '/_authenticated/_frame/_workspace/tables'
     | '/_authenticated/_frame/_workspace/tasks'
     | '/_authenticated/_frame/settings/organization'
     | '/_authenticated/_frame/settings/user'
@@ -636,6 +659,7 @@ export interface FileRouteTypes {
     | '/_authenticated/_frame/_workspace/contacts/'
     | '/_authenticated/_frame/_workspace/files/'
     | '/_authenticated/_frame/_workspace/notifications/'
+    | '/_authenticated/_frame/_workspace/tables/'
     | '/_authenticated/_frame/_workspace/tasks/'
     | '/_authenticated/_frame/settings/user/'
     | '/_authenticated/_frame/settings/organization/_reading/apps'
@@ -835,6 +859,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFrameWorkspaceNotificationsRouteRouteImport
       parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
     }
+    '/_authenticated/_frame/_workspace/tables': {
+      id: '/_authenticated/_frame/_workspace/tables'
+      path: '/tables'
+      fullPath: '/tables'
+      preLoaderRoute: typeof AuthenticatedFrameWorkspaceTablesRouteRouteImport
+      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+    }
     '/_authenticated/_frame/_workspace/tasks': {
       id: '/_authenticated/_frame/_workspace/tasks'
       path: '/tasks'
@@ -911,6 +942,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/notifications/'
       preLoaderRoute: typeof AuthenticatedFrameWorkspaceNotificationsIndexRouteImport
       parentRoute: typeof AuthenticatedFrameWorkspaceNotificationsRouteRoute
+    }
+    '/_authenticated/_frame/_workspace/tables/': {
+      id: '/_authenticated/_frame/_workspace/tables/'
+      path: '/'
+      fullPath: '/tables/'
+      preLoaderRoute: typeof AuthenticatedFrameWorkspaceTablesIndexRouteImport
+      parentRoute: typeof AuthenticatedFrameWorkspaceTablesRouteRoute
     }
     '/_authenticated/_frame/_workspace/tasks/': {
       id: '/_authenticated/_frame/_workspace/tasks/'
@@ -1080,6 +1118,21 @@ const AuthenticatedFrameWorkspaceNotificationsRouteRouteWithChildren =
     AuthenticatedFrameWorkspaceNotificationsRouteRouteChildren,
   )
 
+interface AuthenticatedFrameWorkspaceTablesRouteRouteChildren {
+  AuthenticatedFrameWorkspaceTablesIndexRoute: typeof AuthenticatedFrameWorkspaceTablesIndexRoute
+}
+
+const AuthenticatedFrameWorkspaceTablesRouteRouteChildren: AuthenticatedFrameWorkspaceTablesRouteRouteChildren =
+  {
+    AuthenticatedFrameWorkspaceTablesIndexRoute:
+      AuthenticatedFrameWorkspaceTablesIndexRoute,
+  }
+
+const AuthenticatedFrameWorkspaceTablesRouteRouteWithChildren =
+  AuthenticatedFrameWorkspaceTablesRouteRoute._addFileChildren(
+    AuthenticatedFrameWorkspaceTablesRouteRouteChildren,
+  )
+
 interface AuthenticatedFrameWorkspaceTasksRouteRouteChildren {
   AuthenticatedFrameWorkspaceTasksIndexRoute: typeof AuthenticatedFrameWorkspaceTasksIndexRoute
 }
@@ -1100,6 +1153,7 @@ interface AuthenticatedFrameWorkspaceRouteRouteChildren {
   AuthenticatedFrameWorkspaceContactsRouteRoute: typeof AuthenticatedFrameWorkspaceContactsRouteRouteWithChildren
   AuthenticatedFrameWorkspaceFilesRouteRoute: typeof AuthenticatedFrameWorkspaceFilesRouteRouteWithChildren
   AuthenticatedFrameWorkspaceNotificationsRouteRoute: typeof AuthenticatedFrameWorkspaceNotificationsRouteRouteWithChildren
+  AuthenticatedFrameWorkspaceTablesRouteRoute: typeof AuthenticatedFrameWorkspaceTablesRouteRouteWithChildren
   AuthenticatedFrameWorkspaceTasksRouteRoute: typeof AuthenticatedFrameWorkspaceTasksRouteRouteWithChildren
   AuthenticatedFrameWorkspaceAgentsRoute: typeof AuthenticatedFrameWorkspaceAgentsRoute
   AuthenticatedFrameWorkspaceMessagesRoute: typeof AuthenticatedFrameWorkspaceMessagesRoute
@@ -1115,6 +1169,8 @@ const AuthenticatedFrameWorkspaceRouteRouteChildren: AuthenticatedFrameWorkspace
       AuthenticatedFrameWorkspaceFilesRouteRouteWithChildren,
     AuthenticatedFrameWorkspaceNotificationsRouteRoute:
       AuthenticatedFrameWorkspaceNotificationsRouteRouteWithChildren,
+    AuthenticatedFrameWorkspaceTablesRouteRoute:
+      AuthenticatedFrameWorkspaceTablesRouteRouteWithChildren,
     AuthenticatedFrameWorkspaceTasksRouteRoute:
       AuthenticatedFrameWorkspaceTasksRouteRouteWithChildren,
     AuthenticatedFrameWorkspaceAgentsRoute:

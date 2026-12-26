@@ -11,7 +11,13 @@ import {
   readProjectTaskConfiguration,
   validateAgentProjectTaskConfiguration,
 } from "../../projects/task-configuration";
-import { authorizeVariantScope, type VariantScope } from "./catalog";
+import {
+  authorizeVariantScope,
+  readVariantCatalog,
+  validateVariantCatalogPublication,
+  publishAgentVariantCatalog,
+  type VariantScope,
+} from "./catalog";
 import { isDeepStrictEqual } from "node:util";
 
 export type AgentObjectConfigurationInput = VariantScope & {
@@ -91,10 +97,28 @@ function destructiveCatalog(before: VariantCatalog, after: VariantCatalog) {
 }
 
 /** Reads only through the existing workspace or container access boundary. */
+export function readAgentObjectConfiguration(
+  ctx: RepositoryContext,
+  scope: VariantScope & { objectKey: "task" },
+): ReturnType<typeof readProjectTaskConfiguration>;
+export function readAgentObjectConfiguration(
+  ctx: RepositoryContext,
+  scope: VariantScope,
+): Promise<
+  | Awaited<ReturnType<typeof readProjectTaskConfiguration>>
+  | { revision: number; catalog: VariantCatalog }
+>;
 export async function readAgentObjectConfiguration(ctx: RepositoryContext, scope: VariantScope) {
   const actor = await ctx.requireActiveActor();
   if (actor.type !== "agent") throw new AccessDeniedError();
   await authorizeVariantScope(ctx, scope);
+  if (scope.objectKey === "table_row")
+    return (
+      (await readVariantCatalog(ctx, scope)) ?? {
+        revision: 0,
+        catalog: { variants: [], lifecycles: [] },
+      }
+    );
   return readProjectTaskConfiguration(ctx, scope.scopeId);
 }
 
@@ -120,6 +144,10 @@ async function prepareAgentObjectConfiguration(
   if (revision !== current.revision)
     throw new ConflictError("Object configuration changed. Reload it and try again.");
   let destructive = destructiveCatalog(current.catalog, parsed.data);
+  if (input.objectKey === "table_row") {
+    await validateVariantCatalogPublication(ctx, input, revision, parsed.data);
+    return { plan: { destructive, revision: current.revision }, configuration: undefined };
+  }
   const task = publishProjectTaskConfiguration.safeParse(input.configuration);
   if (!task.success) throw new ValidationError("Invalid project task configuration.");
   await validateAgentProjectTaskConfiguration(ctx, input.scopeId, task.data);
@@ -148,6 +176,19 @@ async function prepareAgentObjectConfiguration(
 /** `approved` must come from verified server approval, never from agent input. */
 export function publishAgentObjectConfiguration(
   ctx: RepositoryContext,
+  input: AgentObjectConfigurationInput & { objectKey: "task" },
+  approved?: boolean,
+): ReturnType<typeof publishAgentProjectTaskConfiguration>;
+export function publishAgentObjectConfiguration(
+  ctx: RepositoryContext,
+  input: AgentObjectConfigurationInput,
+  approved?: boolean,
+): Promise<
+  | Awaited<ReturnType<typeof publishAgentProjectTaskConfiguration>>
+  | { revision: number; catalog: VariantCatalog }
+>;
+export function publishAgentObjectConfiguration(
+  ctx: RepositoryContext,
   input: AgentObjectConfigurationInput,
   approved = false,
 ) {
@@ -155,6 +196,14 @@ export function publishAgentObjectConfiguration(
     void tx.effects;
     const { plan, configuration } = await prepareAgentObjectConfiguration(tx, input);
     if (plan.destructive && approved !== true) throw new AccessDeniedError();
+    if (input.objectKey === "table_row")
+      return publishAgentVariantCatalog(
+        tx,
+        input,
+        input.configuration.expectedRevision,
+        input.configuration.catalog,
+      );
+    if (!configuration) throw new ValidationError("Invalid project task configuration.");
     return publishAgentProjectTaskConfiguration(tx, input.scopeId, configuration);
   });
 }

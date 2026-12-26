@@ -97,7 +97,7 @@ test("only keeper sessions can update memory", () => {
  * reason.
  */
 const externalTable = {
-  approval: ["delete_records"],
+  approval: ["delete_custom_rows", "delete_records"],
   derived: ["list_subscriptions", "reply", "subscribe", "unsubscribe", "update_subscription"],
   denied: [
     "cancel_wake",

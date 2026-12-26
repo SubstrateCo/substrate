@@ -11,6 +11,7 @@ import { channelRecordDetail } from "./messaging.ts";
 import { recordMetadata } from "./object-metadata.ts";
 import { recordBatch } from "./record-batch.ts";
 import { actorType, id, level, page, requestId, timestamp } from "./shared.ts";
+import { tableRecordDetail, tableRowDetail } from "./tables.ts";
 import { taskResult, projectResult } from "./tasks.ts";
 import { z } from "zod";
 
@@ -21,6 +22,8 @@ const recordDetails = {
   project: projectResult,
   contact: linkedRecordDetail.extend({ record: contactDetail }),
   company: linkedRecordDetail.extend({ record: companyDetail }),
+  table: tableRecordDetail,
+  table_row: tableRowDetail,
   calendar_event: calendarEventDetail,
   file: libraryRecord,
   file_folder: libraryRecord,
@@ -113,6 +116,8 @@ export const recordTools = {
       record("project", recordDetails.project),
       record("contact", recordDetails.contact),
       record("company", recordDetails.company),
+      record("table", recordDetails.table),
+      record("table_row", recordDetails.table_row),
       record("calendar_event", recordDetails.calendar_event),
       record("calendar", calendarTools.list_calendars.output.shape.items.element),
       record("file", libraryRecord),

@@ -76,6 +76,8 @@ import { relationsRepository } from "./features/objects/relations";
 import { projectRepository } from "./features/projects/repository";
 import { resourceRepository } from "./features/resources/repository";
 import { resourcePermissionRepository } from "./features/resources/sharing";
+import { archiveTable } from "./features/tables/lifecycle";
+import { tablesRepository } from "./features/tables/repository";
 import { taskRepository } from "./features/tasks/repository";
 
 /** Reads any record's activity. Message events show to the scope's person when it has one. */
@@ -129,6 +131,10 @@ function actorDomainFactories(context: RepositoryContext) {
     tasks: () => taskRepository(context),
     contactRecords: () => contactRecordsRepository(context),
     calendar: () => calendarRepository(context),
+    tables: () => ({
+      ...tablesRepository(context),
+      archive: (tableId: string, archived: boolean) => archiveTable(context, tableId, archived),
+    }),
     library: () => libraryRepository(context),
     activity: () => activityRepository(context),
     recordSidebar: () => recordSidebarRepository(context),
@@ -313,6 +319,9 @@ export class ActorRepositories {
   get calendar() {
     return this.domains.calendar;
   }
+  get tables() {
+    return this.domains.tables;
+  }
   get library() {
     return this.domains.library;
   }
@@ -375,6 +384,16 @@ function standalone(db: DatabaseExecutor, identity: SessionIdentity, resolved: R
     fieldManagement: domain("fieldManagement", ["get"]),
     relations: domain("relations", ["get", "people"]),
     recordSidebar: domain("recordSidebar", ["get"]),
+    tables: domain("tables", [
+      "list",
+      "columnsOfTables",
+      "get",
+      "query",
+      "getRow",
+      "row",
+      "availableActors",
+      "workspaceActors",
+    ]),
     library: domain("library", ["list", "get", "content", "access"]),
     contacts: domain("contacts", [
       "get",

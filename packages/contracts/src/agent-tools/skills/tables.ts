@@ -1,0 +1,47 @@
+import type { AppGuide } from "./guide.ts";
+
+export const tablesGuide: AppGuide = {
+  app: "tables",
+  title: "Tables",
+  purpose:
+    "Persistent custom trackers and spreadsheets with typed columns, views and assignments. Not a single to-do.",
+  rules: [
+    "Create only on request or for many rows to keep. 'Show as a table' means reply only.",
+    "Existing tables: read columns first. Use row IDs. Store 25% as 0.25; currency needs a code.",
+    "Populate a new table with its returned ID, submitted column IDs and expectedSchemaVersion 1.",
+    "No fixed table row cap. Patch only requested cells. For >100 changes, keep remaining row IDs and submit batches sequentially. Reread on conflict.",
+    "Reference readable record IDs. Assign humans only; clarify ambiguous names. Neither shares nor notifies.",
+  ],
+  inputs: [
+    "subscribe with scope 'record', recordId = table ID, events ['content'], actions ['row_created'] for additions, ['row_updated'] for edits, or both. Use update_subscription for an existing watch. Read the related row ID with get_record.",
+    "list_custom_tables { query? } → { items: [{ entityId, archived, schemaVersion, columns? }], nextCursor: null }; columns if ≤5 matches",
+    "get_record { recordId } → detail with schema, views, actors",
+    "query_custom_rows { tableId, filters?, sort?, columnIds?, cursor?, limit? } → { items: [{ entityId, version, values }], nextCursor, schemaVersion }",
+    "mutate_custom_rows takes { requestId, tableId, expectedSchemaVersion, mutations: [{ action: 'create', values: { [columnId]: value } } | { action: 'update', rowId, expectedVersion, set?, clear? }] }. Actor and record values are arrays of IDs.",
+  ],
+  skill: {
+    id: "substrate-custom-tables",
+    name: "substrate-custom-tables",
+    description:
+      "Use for user-defined trackers and tables: typed cells, number formats, saved views, assignments, filtering, pagination and safe versioned edits.",
+    content: `# Tables
+
+To watch a table, subscribe to the table record with events ["content"] and actions ["row_created"], ["row_updated"], or both. Omit changedFields. If the watch exists, use update_subscription. A new row may still be blank when the alert arrives. Use get_record with the related row ID to read current values.
+
+Find a table with list_custom_tables and part of its name. Read tables from items; nextCursor is null because this list is not paged. When at most 5 tables match, each carries the columns, so go straight to query_custom_rows or mutate_custom_rows. Call get_record only for saved views, members or the people you can assign; these are in detail.table and detail.actors. Only humans can be assigned. Use existing column and option IDs, not labels as keys. Blank rows and tables with no columns are valid.
+
+Text, number, actor, checkbox, date, datetime, select, multi_select, url, record and lookup are supported. Dates use YYYY-MM-DD. Date-times need an explicit offset. URL cells accept HTTP and HTTPS. Number formatting never rounds the stored value. Percentages use fractions; currency uses the column's currency code. Single actor cells still use an array, with at most one ID. Use only actors returned in get_record's detail.actors for the table. A record column's types list the record types it accepts; write an array of record IDs, at most one unless multiple is true. A table_row record column must have types ["table_row"] and targetTableId naming one exact table; every referenced row must belong to it. Other record types cannot set targetTableId. Rows return each reference as { entityType, entityId, title }; a null title is a record you cannot open, so keep its ID when you rewrite the cell. Lookup columns use the shared field definition and return read-only rendered strings; never write lookup cells. A column with retired true remains in the schema but cannot be written.
+
+Each row's title is its primary column cell (primaryColumnId: a text, number, url, select or date column; new tables use their first text column). Set primaryColumnId with create_custom_table or configure_custom_table when the owner names the column that identifies rows.
+
+Tables have no fixed row-count cap. Writes accept at most 100 mutations per batch; queries return at most 100 rows per page in items, with schemaVersion and nextCursor. Queries filter, sort and paginate on the server. Filters are ANDed, one per column. Use eq/neq for scalar values, gt/gte/lt/lte for numbers and dates, contains for text, any_of/none_of for option lists, actors and records, and is_empty/is_not_empty for unset cells. Record columns do not sort. Numeric zero and boolean false are not empty. Actor and single-select columns sort by visible names. Follow nextCursor without changing the query; null means the last page. Cursors do not provide a snapshot while other writers change rows.
+
+Prepare data before schema changes. Keep column and option UUIDs. Use mutate_custom_rows directly: new schema version 1, configure_custom_table increments by one. Keep row versions for updates. Send only changed cells in set; remove with clear. A stale version rejects the batch. Reread and reconcile before retrying.
+
+For shared row variants and lifecycle workflows, use read_object_configuration with objectKey "table_row" and scopeId set to the table's entity ID, not a row ID. Publish with publish_object_configuration and configuration { expectedRevision, catalog }, using the returned revision. Preserve unchanged catalog entries and IDs; use existing column IDs for fields. This does not change table columns or individual row values. Existing table configuration permissions apply. Safe changes run directly; destructive changes wait for server-managed owner approval.
+
+configure_custom_table patches metadata and requires table ownership. A supplied columns or views list replaces that list; preserve existing IDs. Types and existing options cannot be removed. Retire columns with retired true instead of removing them. Retiring a live column waits for server-managed owner approval; do not ask again or claim success while pending. Other valid changes run directly. Add a new typed column instead of a destructive conversion. Use archive_records with the table ID and archived true to archive, or false to restore; its rows follow the table's state. Lists include archived status, so do not write to an archived table. Use delete_custom_rows for rows. To delete the entire table and its rows permanently, use delete_records with recordType table and its ID. Sharing a table with share_record includes all rows and uses the owner's requested access. Deletion requires owner approval.
+
+Use list_activity with the table ID to inspect who changed values; each change names its row in relatedEntityId and the cell values it changed, before and after. get_record on a row returns linked messages and contextual records in detail.linked; use list_related to page through all context, and sourceMessageId when creating a row from a message. Assignment does not grant access, send a notification, or start an agent turn.`,
+  },
+};

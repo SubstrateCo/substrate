@@ -1,5 +1,5 @@
 import { ensureHumanActor } from "../core/actors/provisioning/provisioning";
-import { organizationApps } from "../core/apps/schema";
+import { initializeOrganizationApps } from "../core/apps/repository";
 import { organizationPair } from "../core/connections/access";
 import { organizationConnections } from "../core/connections/schema";
 import { commit } from "../core/effects";
@@ -59,9 +59,7 @@ export async function seedDevelopmentDatabase(db: DatabaseExecutor, passwordHash
       return value.toISOString().slice(0, 10);
     };
     for (const team of developmentTeams) {
-      await tx
-        .insert(organizationApps)
-        .values({ organizationId: team.id, appId: "tasks", enabled: true });
+      await initializeOrganizationApps(tx, team.id);
       const actors = [];
       for (const person of team.people) {
         await tx.insert(user).values({

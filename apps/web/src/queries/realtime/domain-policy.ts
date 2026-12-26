@@ -5,7 +5,8 @@ import type { QueryFilters } from "@tanstack/react-query";
 import { isPresencePreferencesKey, queryKeys } from "../keys";
 import { fieldAvailabilityTargets } from "../objects/targets";
 import { recordTargets } from "../records/targets";
-import { domainTargets, searchTargets, type QueryTarget } from "../targets";
+import { tablePeopleKey } from "../tables/options";
+import { domainTargets, searchTargets, tableLookupTargets, type QueryTarget } from "../targets";
 
 export type Change = Extract<RealtimeEvent, { type: "change" }>;
 
@@ -55,6 +56,8 @@ export function profileTargets(organizationId: string): RealtimeQueryTarget[] {
     { queryKey: queryKeys.context(organizationId) },
     { queryKey: queryKeys.tasks(organizationId) },
     { queryKey: queryKeys.organizationPeople(organizationId) },
+    { queryKey: tablePeopleKey(organizationId) },
+    { queryKey: [...queryKeys.tables(organizationId), "rows"] },
     { queryKey: queryKeys.fileLibraryAccess(organizationId) },
     { queryKey: queryKeys.meetings(organizationId) },
   ];
@@ -69,6 +72,7 @@ function organizationTargets(organizationId: string | null): RealtimeQueryTarget
       ? [
           { queryKey: queryKeys.organizationDetail(organizationId) },
           { queryKey: queryKeys.organizationApps(organizationId) },
+          ...tableLookupTargets(organizationId),
           { queryKey: queryKeys.invitations(organizationId) },
           ...searchTargets(organizationId),
         ]
@@ -227,7 +231,16 @@ const domainPolicy = {
   },
   records: {
     targets: (
-      { organizationId, availabilityObject, projectId, entityType, entityId, location, aspects },
+      {
+        organizationId,
+        availabilityObject,
+        projectId,
+        entityType,
+        entityId,
+        location,
+        aspects,
+        rowIds,
+      },
       userId,
     ) => {
       if (organizationId && availabilityObject)
@@ -243,6 +256,7 @@ const domainPolicy = {
             entityId,
             location: location ?? null,
             aspects,
+            rowIds,
           })
         : [];
     },

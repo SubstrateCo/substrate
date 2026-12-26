@@ -22,12 +22,14 @@ export type RecordTarget = {
 const recordDestinations = {
   project: "project",
   file_folder: "folder",
+  table: "table",
+  table_row: "record",
   task: "record",
   contact: "record",
   company: "record",
   calendar_event: "record",
   file: "record",
-} satisfies Record<ContextEntityType, "project" | "folder" | "record">;
+} as const satisfies Record<ContextEntityType, string>;
 
 /** The page that opens a record of any context type. */
 export function recordLink(organizationId: string, record: RecordTarget): RecordLink {
@@ -36,6 +38,8 @@ export function recordLink(organizationId: string, record: RecordTarget): Record
       return workLink(organizationId, record.entityId);
     case "folder":
       return filesLink(organizationId, record.entityId);
+    case "table":
+      return tableLink(organizationId, record.entityId);
     case "record":
       return recordOverlayLink(organizationId, record.entityId);
   }
@@ -44,7 +48,9 @@ export function recordLink(organizationId: string, record: RecordTarget): Record
 /** Match the actual destination: a project's app, or the resolver-backed record sheet. */
 export function recordIntent(organizationId: string, record: RecordTarget) {
   const kind = recordDestinations[record.entityType];
-  return kind === "folder" ? undefined : { organizationId, kind, id: record.entityId };
+  return kind === "folder" || kind === "table"
+    ? undefined
+    : { organizationId, kind, id: record.entityId };
 }
 
 /** Open a temporary record without losing the current app's location or filters. */
@@ -138,6 +144,7 @@ export function calendarLink(organizationId: string, eventId: string, date: stri
 
 export type RecordLink =
   | ReturnType<typeof recordOverlayLink>
+  | ReturnType<typeof tableLink>
   | ReturnType<typeof filesLink>
   | ReturnType<typeof taskLink>
   | ReturnType<typeof calendarLink>
@@ -147,6 +154,10 @@ export type RecordLink =
   | ReturnType<typeof messageLink>
   | ReturnType<typeof agentLink>
   | ReturnType<typeof assistantLink>;
+
+export function tableLink(organizationId: string, tableId?: string, rowId?: string) {
+  return linkOptions({ to: "/tables", search: { workspaceId: organizationId, tableId, rowId } });
+}
 
 export function filesLink(organizationId: string, folderId: string) {
   return linkOptions({ to: "/files", search: { workspaceId: organizationId, folderId } });

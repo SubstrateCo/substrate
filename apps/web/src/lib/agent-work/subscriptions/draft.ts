@@ -15,7 +15,7 @@ import { z } from "zod";
 export type CreatedScope = OwnerCreateSubscriptionInput["scope"];
 
 /** The owner's form for a new or changed subscription. */
-export type SubscriptionDraft = Pick<SubscriptionView, "instructions"> & {
+export type SubscriptionDraft = Pick<SubscriptionView, "instructions" | "actions"> & {
   standing?: boolean;
   scope: CreatedScope;
   recordId: string;
@@ -58,6 +58,7 @@ export const subscriptionDraft = (subscription: SubscriptionView): SubscriptionD
   threadId: subscription.scopeThreadId ?? "",
   recordTypes: subscription.entityTypes,
   events: subscription.groups,
+  actions: subscription.actions,
   changedFields: subscription.changedFields,
   taskStatus: subscription.taskStatus ?? null,
   taskVariant: subscription.taskVariant ?? null,
@@ -165,6 +166,8 @@ export function subscriptionChanges(
   )
     changes.events = events;
   if (subscription.scope !== "conversation") {
+    if ((subscription.actions ?? []).toSorted().join() !== (draft.actions ?? []).toSorted().join())
+      changes.actions = draft.actions ?? [];
     if (draft.taskStatus !== (subscription.taskStatus ?? null))
       changes.taskStatus = draft.taskStatus;
     if (subscription.changedFields.toSorted().join() !== draft.changedFields.toSorted().join())

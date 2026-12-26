@@ -133,6 +133,7 @@ export async function subscriptionViews(
       rootMessagesOnly: row.filter.rootMessagesOnly,
       entityTypes: row.entityTypes,
       groups: row.filter.groups,
+      actions: row.filter.actions,
       changedFields: row.filter.changedFields,
       taskStatus: row.filter.taskStatus,
       stopOnCompletion: row.mode === "completion_watch",
@@ -246,6 +247,7 @@ export async function ownerCreateSubscription(
         threadId: input.threadId,
         rootMessagesOnly: input.rootMessagesOnly,
         groups: input.events,
+        actions: input.actions,
         changedFields: input.changedFields,
         taskStatus: input.taskStatus ?? undefined,
         instructions: input.instructions,
@@ -286,6 +288,7 @@ export async function ownerUpdateSubscription(
       row,
       {
         groups: changes.events,
+        actions: changes.actions,
         changedFields: changes.changedFields,
         taskStatus: changes.taskStatus,
         instructions: changes.instructions,

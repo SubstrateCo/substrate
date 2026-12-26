@@ -109,6 +109,8 @@ export const recordAspects = [
   "related",
   "discussion",
   "attachments",
+  /** A table's row cells changed without changing the table itself. */
+  "rows",
   /** A table gained or lost rows, which changes its row count. */
   "count",
 ] as const;
@@ -118,6 +120,8 @@ export interface RecordDetail {
   entityId: string;
   location: string | null;
   aspects: RecordAspect[];
+  /** Only present when existing rows changed without additions or removals. */
+  rowIds?: string[];
 }
 
 export const realtimeDetail = {
@@ -132,6 +136,7 @@ export const realtimeDetail = {
   projectId: identifier.optional(),
   availabilityObject: fieldAvailabilityObject.optional(),
   taskIds: z.array(identifier).min(1).max(realtimeTaskLimit).optional(),
+  rowIds: z.array(identifier).min(1).max(realtimeTaskLimit).optional(),
   taskAspects: z.array(z.enum(taskChangeAspects)).min(1).max(taskChangeAspects.length).optional(),
   entityType: z.enum(entityTypes).optional(),
   entityId: identifier.optional(),

@@ -14,7 +14,6 @@ async function freshWorkspace(actor: Actor) {
     actor.request,
     `Billing ${suffix}`,
     `billing-${suffix}`,
-    { enableOptionalApps: false },
   );
   return id;
 }

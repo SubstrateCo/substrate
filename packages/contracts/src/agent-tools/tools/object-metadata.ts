@@ -13,7 +13,10 @@ import { id } from "./shared.ts";
 import { z } from "zod";
 
 const objectMetadata = z.object({
-  identity: z.object({ kind: z.literal("builtin"), key: z.string() }),
+  identity: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("builtin"), key: z.string() }),
+    z.object({ kind: z.literal("table"), tableId: id }),
+  ]),
   name: z.string(),
   revision: z.number().int().positive(),
   extensionRevision: z.number().int().nonnegative(),

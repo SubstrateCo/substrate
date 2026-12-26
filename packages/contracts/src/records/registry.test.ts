@@ -45,6 +45,17 @@ test("every linkable record type can be found by search, which the link dialog u
   expect(contextEntityTypes.filter((type) => !kinds.includes(type))).toEqual([]);
 });
 
-test("only tasks opt into variants", () => {
-  expect(variantObjectKeys).toEqual(["task"]);
+test("tasks and table rows opt into variants", () => {
+  expect(variantObjectKeys).toEqual(["task", "table_row"]);
+});
+
+test("tables and their rows join context, mentions, and inherited table access", () => {
+  for (const type of ["table", "table_row"] as const) {
+    expect(contextEntityTypes).toContain(type);
+    expect(referenceEntityKinds).toContain(type);
+    expect(containerSharing(type)).toBe("grants");
+  }
+  expect(discussionTypes).toContain("table_row");
+  expect(attachmentTypes).toContain("table_row");
+  expect(discussionTypes).not.toContain("table");
 });
