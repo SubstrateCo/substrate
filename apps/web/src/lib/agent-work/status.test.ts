@@ -57,18 +57,29 @@ describe("turn labels", () => {
 });
 
 describe("work mood", () => {
-  test("each live state has its own animation; an open request listens for the owner", () => {
-    expect(turnMood(turn({ status: "assigned" }))).toBe("thinking");
-    expect(turnMood(turn(started))).toBe("working");
-    expect(turnMood(turn({ ...started, status: "waiting" }))).toBe("listening");
-    expect(turnMood(turn(started), { kind: "question" })).toBe("listening");
-    expect(turnMood(turn({ status: "stopping" }))).toBe("waiting");
+  test.each([
+    ["assigned", "working", "thinking", "listening"],
+    ["running", "working", "working", "listening"],
+    ["waiting", "working", "listening", "listening"],
+    ["stopping", "working", "waiting", "waiting"],
+    ["completed", "done", null, null],
+    ["cancelled", "idle", null, null],
+    ["interrupted", "idle", null, null],
+    ["needs_attention", "attention", null, null],
+    ["failed", "failed", null, null],
+  ] as const)("%s keeps its tone and request-specific mood", (state, tone, mood, requestMood) => {
+    const value = turn({ status: state });
+    expect(turnTone(value)).toBe(tone);
+    expect(turnMood(value)).toBe(mood);
+    expect(turnTone(value, { kind: "question" })).toBe("attention");
+    expect(turnMood(value, { kind: "question" })).toBe(requestMood);
+    expect(turnLabel(value, now, { kind: "question" })).toBe("Needs your answer");
   });
 
-  test("ended work shows no work mood, even with a request still open", () => {
-    expect(turnMood(turn({ status: "completed", outcome: "replied" }))).toBeNull();
-    expect(turnMood(turn({ status: "needs_attention" }), { kind: "question" })).toBeNull();
-    expect(turnMood(turn({ status: "failed" }))).toBeNull();
+  test("silent memory work stays muted while retaining its memory-review label", () => {
+    const value = turn({ status: "completed", outcome: "silent", sessionKind: "memory" });
+    expect(turnStatus(value, now)).toEqual({ tone: "muted", label: "Reviewed its memory" });
+    expect(turnMood(value)).toBeNull();
   });
 });
 
@@ -134,6 +145,39 @@ describe("inbox item labels", () => {
 });
 
 describe("derived agent status", () => {
+  test.each([null, { id: "d", name: "MacBook", online: false }])(
+    "needs you takes priority over device availability %p in both displays",
+    (device) => {
+      const value = status({ state: "needs_you", device });
+      expect(agentStatus(value)).toEqual({ tone: "attention", label: "Needs you" });
+      expect(agentHeaderStatus(value, "dm")).toEqual({
+        tone: "attention",
+        label: "Needs you",
+        mood: null,
+        elsewhereConversationId: null,
+      });
+    },
+  );
+
+  test("offline is idle in the full status but attention in the compact header", () => {
+    const device = { id: "d", name: "MacBook", online: false };
+    expect(agentStatus(status({ device }))).toEqual({
+      tone: "idle",
+      label: "MacBook is offline",
+    });
+    const queued = status({ state: "queued", device });
+    expect(agentStatus(queued)).toEqual({
+      tone: "idle",
+      label: "Waiting for MacBook · offline",
+    });
+    expect(agentHeaderStatus(queued, "dm")).toEqual({
+      tone: "attention",
+      label: "Offline",
+      mood: null,
+      elsewhereConversationId: null,
+    });
+  });
+
   test("no device, offline device, and live work read as the server derived them", () => {
     expect(agentStatus(status({ device: null })).label).toBe("No desktop runs this agent");
     expect(

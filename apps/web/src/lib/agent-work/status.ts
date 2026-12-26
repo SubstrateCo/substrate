@@ -28,53 +28,35 @@ function requestLabel(request: Pick<AgentRequestView, "kind">) {
   return request.kind === "question" ? "Needs your answer" : "Needs your approval";
 }
 
+export type WorkMood = Extract<Mood, "thinking" | "working" | "listening" | "waiting">;
+
+const turnStates = {
+  needs_attention: { tone: "attention", mood: null },
+  assigned: { tone: "working", mood: "thinking" },
+  running: { tone: "working", mood: "working" },
+  waiting: { tone: "working", mood: "listening" },
+  stopping: { tone: "working", mood: "waiting" },
+  completed: { tone: "done", mood: null },
+  cancelled: { tone: "idle", mood: null },
+  interrupted: { tone: "idle", mood: null },
+  failed: { tone: "failed", mood: null },
+} satisfies Record<AgentWorkTurnView["status"], { tone: WorkTone; mood: WorkMood | null }>;
+
 export function turnTone(
   turn: AgentWorkTurnView,
   openRequest?: Pick<AgentRequestView, "kind">,
 ): WorkTone {
   if (openRequest) return "attention";
-  switch (turn.status) {
-    case "needs_attention":
-      return "attention";
-    case "assigned":
-    case "running":
-    case "waiting":
-    case "stopping":
-      return "working";
-    case "completed":
-      return turn.outcome === "silent" ? "muted" : "done";
-    case "cancelled":
-    case "interrupted":
-      return "idle";
-    case "failed":
-      return "failed";
-  }
+  if (turn.status === "completed" && turn.outcome === "silent") return "muted";
+  return turnStates[turn.status].tone;
 }
-
-export type WorkMood = Extract<Mood, "thinking" | "working" | "listening" | "waiting">;
-
-const queuedMood: WorkMood = "waiting";
 
 export function turnMood(
   turn: AgentWorkTurnView,
   openRequest?: Pick<AgentRequestView, "kind">,
 ): WorkMood | null {
-  switch (turn.status) {
-    case "assigned":
-      return openRequest ? "listening" : "thinking";
-    case "running":
-      return openRequest ? "listening" : "working";
-    case "waiting":
-      return "listening";
-    case "stopping":
-      return "waiting";
-    case "completed":
-    case "cancelled":
-    case "interrupted":
-    case "needs_attention":
-    case "failed":
-      return null;
-  }
+  if (openRequest && (turn.status === "assigned" || turn.status === "running")) return "listening";
+  return turnStates[turn.status].mood;
 }
 
 export function turnLabel(
@@ -228,7 +210,7 @@ export function agentHeaderStatus(
     return line(
       "idle",
       status.queuedCount > 1 ? `Queued · ${status.queuedCount}` : "Queued",
-      queuedMood,
+      "waiting",
     );
   return null;
 }
