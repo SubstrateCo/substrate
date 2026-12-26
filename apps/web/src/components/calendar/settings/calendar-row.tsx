@@ -165,7 +165,7 @@ export function CalendarRow({ calendar, now, pending, actions }: CalendarRowProp
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
-            {calendar.syncStatus !== "disconnected" && (
+            {allowed.backfill && (
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-muted-foreground">
                   {`Events since ${formatShortDate(calendar.syncWindowStart, now)}`}
