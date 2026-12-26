@@ -7,6 +7,34 @@ import {
 
 import { ValidationError } from "../../errors";
 
+/** The cells one row write sets or clears. */
+export interface CellWrite {
+  rowId: string;
+  set: RowValues;
+  clear: string[];
+  /** The row was created in this write, so its cells hold no references yet. */
+  fresh: boolean;
+}
+
+/** Plan only named cells, in row and column order; an omitted cell stays untouched. */
+export function planCellWrites<C extends TableColumn>(columns: C[], writes: CellWrite[]) {
+  return writes.flatMap((write) =>
+    columns.flatMap((column) => {
+      if (!Object.hasOwn(write.set, column.id) && !write.clear.includes(column.id)) return [];
+      const value = write.set[column.id];
+      return [
+        {
+          write,
+          column,
+          rowId: write.rowId,
+          columnId: column.id,
+          selected: Array.isArray(value) ? value : [],
+        },
+      ];
+    }),
+  );
+}
+
 /** Guard both setting and clearing: clearing a cell is still a write. */
 export function validateCellWrites(
   columns: TableColumn[],
