@@ -956,6 +956,42 @@ for (const code of ["native-auth-required", "process-exit", "invalid-protocol"] 
     }
   });
 
+test("a native ACP resume lock keeps its safe code even when resume is required", async () => {
+  const f = await host({
+    connect: (harness, context, prefix, resumeId) =>
+      createAcpAdapter(
+        {
+          launch: { harness, command: "fake", args: [], version: "1" },
+          context,
+          prefix,
+          prefixChannel: "instructions",
+          resumeId,
+        },
+        {
+          spawn: () =>
+            startFakeAgent({
+              protocolVersions: [2],
+              v2: { openError: { code: -32603, message: "SQLITE_LOCKED: private table" } },
+            }),
+          cache: new Map<string, AcpProtocolVersion>(),
+        },
+      ),
+  });
+  try {
+    for (const requireResume of [false, true])
+      await rejects(
+        f.host.execute({ ...open, nativeSessionId: "native-1", requireResume }),
+        {
+          code: "native-database-locked",
+          message: "The native runtime database is locked.",
+        },
+      );
+    expect(f.events.some((event) => event.type === "turn.started")).toBe(false);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
 test("runtime diagnostics correlate adapter work and preserve failures without content", async () => {
   const entries: { event: string; fields: AcpDiagnosticFields }[] = [];
   const native = fakeNative();

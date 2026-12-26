@@ -1,6 +1,7 @@
 import {
   harnessCodesWithClassification,
   isHarnessErrorCode,
+  isNativeDatabaseLock,
 } from "@substrate/contracts/harness-runtime";
 
 import { Predicate, Schema } from "effect";
@@ -82,6 +83,15 @@ export type FailureClassification =
 const codedError = z.object({ code: z.string() });
 const retryAfterError = z.object({ retryAfterSeconds: z.number().nonnegative() });
 
+// Only interpret native harness diagnostics, never arbitrary workspace failures.
+export function nativeStorageFailure(message: string) {
+  if (isNativeDatabaseLock(message)) return "The agent runtime reported a locked database.";
+  // OpenCode may send only the outer SQL error. Do not infer contention from it.
+  if (/^Failed to execute statement\.?$/i.test(message.trim()))
+    return "The agent runtime reported: Failed to execute statement.";
+  return undefined;
+}
+
 export function classifyFailure(cause: unknown): FailureClassification {
   if (cause instanceof AgentWorkOutageError)
     return {
@@ -116,6 +126,10 @@ export function startupFailureMessage(code: string | undefined): string {
     case "native-auth-required":
       message =
         "The agent needs you to sign in to its model provider on its home desktop. Sign in, then retry.";
+      break;
+    case "native-database-locked":
+      message =
+        "The agent runtime database stayed locked. Wait for other work to finish, then try again.";
       break;
     case "binary-not-found":
       message =

@@ -151,6 +151,8 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
     else {
       const error = unwrapNativeError(connection.failure);
       if (!command.nativeSessionId) return yield* Effect.fail(connection.failure);
+      if (error instanceof HarnessError && error.code === "native-database-locked")
+        return yield* Effect.fail(connection.failure);
       log("harness.session.resume-failed", {
         level: "warn",
         ...diagnosticError(error),

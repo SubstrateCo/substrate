@@ -1,6 +1,7 @@
 import { HarnessError } from "../../errors.ts";
+import { NativeLifecycleError } from "../../native.ts";
 import { acpAuthRequired } from "../api.ts";
-import { isMissingSession, native } from "./request-errors.ts";
+import { isMissingSession, native, openRequestError } from "./request-errors.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
@@ -53,4 +54,16 @@ test("a closed connection takes precedence over the original error", async () =>
       return true;
     },
   );
+});
+
+test("open lock classification preserves generic, disconnected and non-native errors", () => {
+  for (const error of [
+    new NativeLifecycleError({ cause: new Error("database is locked") }),
+    new NativeLifecycleError({
+      cause: new HarnessError("native-request", "Failed to execute statement"),
+    }),
+    new HarnessError("disconnected", "database is locked"),
+    new HarnessError("native-auth-required", "SQLITE_BUSY"),
+  ])
+    expect(openRequestError(error)).toBe(error);
 });

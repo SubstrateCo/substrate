@@ -94,6 +94,7 @@ export function deferred<T = unknown>() {
 }
 
 interface FixtureHooks {
+  connect?: () => Promise<void>;
   synchronize?: () => Promise<void>;
   /**
    * Replaces the controller's result of a command. Return undefined to keep the default. next
@@ -715,6 +716,7 @@ export async function runtimeFixture(
   const open = new Map<string, FakeNative>();
   let nativeCount = 0;
   const connect: ConnectNative = async (_harness, context, _prefix, resumeId) => {
+    await hooks.connect?.();
     if (options.failOpen) throw new Error("The native session is gone.");
     const native: FakeNative = { context };
     const adapter: NativeAdapter = {

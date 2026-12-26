@@ -35,6 +35,8 @@ const harnessErrors = {
   "invalid-turn-context": ["definitive"],
   "invalid-workspace": ["definitive"],
   "native-auth-required": ["definitive"],
+  /** Only session-open requests may use bounded startup backoff for this code. */
+  "native-database-locked": ["definitive"],
   "native-request": ["definitive"],
   "no-live-turn": ["definitive", "undelivered"],
   "no-turn": ["definitive"],
@@ -71,6 +73,12 @@ const harnessErrorCodeSchema = z.enum(harnessErrorCodes);
 
 export function isHarnessErrorCode(code: unknown): code is HarnessErrorCode {
   return harnessErrorCodeSchema.safeParse(code).success;
+}
+
+export function isNativeDatabaseLock(message: string) {
+  return /\b(?:SQLITE_(?:BUSY|LOCKED)(?:_\w+)?|database (?:table |schema )?is locked)\b/i.test(
+    message,
+  );
 }
 
 export function harnessCodesWithClassification(classification: HarnessErrorClassification) {

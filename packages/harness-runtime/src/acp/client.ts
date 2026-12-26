@@ -22,6 +22,7 @@ import type {
 import { normalizePromptUsage } from "./events.ts";
 import { acpProfiles, type AcpProfile } from "./profiles.ts";
 import { quotaFallback } from "./quota-fallback.ts";
+import { openRequestError } from "./requests/request-errors.ts";
 import { Effect } from "effect";
 import { z } from "zod";
 
@@ -225,6 +226,7 @@ export class AcpClient {
             ? connection.loadSession(resumeId, setup, signal)
             : connection.resumeSession(resumeId, setup, signal, options.replayFrom),
         ).pipe(
+          Effect.mapError(openRequestError),
           Effect.ensuring(
             Effect.sync(() => {
               this.replaying = false;
@@ -240,7 +242,9 @@ export class AcpClient {
           if (option.currentValue !== model)
             setup.configOptions = [{ id: option.id, value: { type: "select", value: model } }];
         }
-        opened = yield* setupCall((signal) => connection.newSession(setup, signal));
+        opened = yield* setupCall((signal) => connection.newSession(setup, signal)).pipe(
+          Effect.mapError(openRequestError),
+        );
       }
       this.id = opened.sessionId;
       this.opening = undefined;

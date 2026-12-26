@@ -562,6 +562,75 @@ test("a failure without a known code stops retrying after 6 backoffs and needs t
   });
 });
 
+test("a typed native open lock survives error conversion and backs off before one submission", async () => {
+  const f = await started();
+  let locked = true;
+  f.hooks.connect = async () => {
+    if (locked)
+      throw Object.assign(new Error("private native diagnostic"), {
+        code: "native-database-locked",
+      });
+  };
+  const sent = await f.message();
+  expect(f.hostCalls("retryLater").map((call) => call.body)).toEqual([
+    { attempt: 1, delayMs: 5_000 },
+  ]);
+  expect(f.turns()).toHaveLength(0);
+  locked = false;
+  await f.advance(4_999);
+  expect(f.turns()).toHaveLength(0);
+  await f.advance(1);
+  expect(f.turns().map((turn) => turn.turnId)).toEqual([sent.turnId]);
+});
+
+test("persistent typed native open locks exhaust the startup budget without submitting", async () => {
+  const f = await started();
+  f.hooks.connect = async () => {
+    throw Object.assign(new Error("private native diagnostic"), {
+      code: "native-database-locked",
+    });
+  };
+  const sent = await f.message();
+  for (let index = 0; index < 6; index++) await f.advance(5 * 60_000);
+  expect(f.hostCalls("retryLater")).toHaveLength(6);
+  expect(f.turns()).toHaveLength(0);
+  expect(f.finished(sent.turnId)).toMatchObject({
+    status: "needs_attention",
+    error: expect.stringContaining("database stayed locked"),
+  });
+  expect(f.finished(sent.turnId)?.error).not.toContain("private native diagnostic");
+});
+
+test("generic native SQL open errors are definitive after error conversion", async () => {
+  const f = await started();
+  f.hooks.connect = async () => {
+    throw Object.assign(new Error("Failed to execute statement"), { code: "native-request" });
+  };
+  const sent = await f.message();
+  expect(f.finished(sent.turnId)).toMatchObject({
+    status: "needs_attention",
+    error: expect.stringContaining("Error code: native-request."),
+  });
+  expect(f.hostCalls("retryLater")).toHaveLength(0);
+  expect(f.turns()).toHaveLength(0);
+});
+
+test("a typed lock returned after submission never replays the prompt", async () => {
+  const f = await started();
+  f.hooks.command = (command, next) =>
+    command.type === "turn"
+      ? next().then(() => {
+          throw new CodeError("native-database-locked");
+        })
+      : undefined;
+  const sent = await f.message();
+  expect(f.finished(sent.turnId)).toMatchObject({ status: "needs_attention" });
+  await f.advance(5 * 60_000);
+  expect(f.hostCalls("retryLater")).toHaveLength(0);
+  expect(f.hostCalls("recover")).toHaveLength(0);
+  expect(f.turns()).toHaveLength(1);
+});
+
 test("a missing native session restores visible thread history once in the recorded and submitted turn", async () => {
   const f = await started();
   const first = await f.message({ body: "Original question" });

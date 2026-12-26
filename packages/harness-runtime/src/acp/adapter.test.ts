@@ -21,6 +21,29 @@ const lease: McpLease = {
 
 const httpMcp = { mcpCapabilities: { http: true } };
 
+test("native ACP open locks become a safe code, but generic SQL failures do not", async () => {
+  for (const resumeId of [undefined, "native-1"]) {
+    for (const [message, code] of [
+      ["SQLITE_BUSY: private database path", "native-database-locked"],
+      ["database table is locked: private table", "native-database-locked"],
+      ["Failed to execute statement", "native-request"],
+    ] as const) {
+      await rejects(
+        open(
+          { protocolVersions: [2], v2: { openError: { code: -32603, message } } },
+          { resumeId },
+        ),
+        (error: Error & { code?: string }) => {
+          expect(error.code).toBe(code);
+          if (code === "native-database-locked")
+            expect(error.message).toBe("The native runtime database is locked.");
+          return true;
+        },
+      );
+    }
+  }
+});
+
 test("ACP titles are set only for new sessions on peers that advertise title support", async () => {
   for (const version of [1, 2] as const) {
     for (const supported of [true, false]) {

@@ -37,6 +37,7 @@ import {
 } from "@agentclientprotocol/sdk/experimental/v2/unstable";
 
 export interface FakeV2Options {
+  openError?: { code: number; message: string };
   replay?: SessionUpdate[];
   newSessionUpdates?: { sessionId?: string; update: SessionUpdate }[];
   rejectResume?: boolean;
@@ -350,6 +351,8 @@ export function fakeAgentAppV2(
     })
     .onRequest("session/new", async ({ params, client }) => {
       const sessionId = newSession(params);
+      if (options.openError)
+        throw new RequestError(options.openError.code, options.openError.message);
       acpServers.declare(sessionId, params.mcpServers);
       for (const entry of options.newSessionUpdates ?? [])
         await send(client, entry.sessionId ?? sessionId, entry.update);
@@ -366,6 +369,8 @@ export function fakeAgentAppV2(
     .onRequest("session/resume", async ({ params, client }) => {
       log("session/resume", params);
       auth.require();
+      if (options.openError)
+        throw new RequestError(options.openError.code, options.openError.message);
       acpServers.declare(params.sessionId, params.mcpServers);
       if (params.replayFrom) {
         for (const update of options.replay ?? []) await send(client, params.sessionId, update);

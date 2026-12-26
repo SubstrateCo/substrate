@@ -736,7 +736,14 @@ test("proxy work cannot reply after the worker exits", async () => {
   expect(child.sent.map((entry) => entry.method)).toEqual(["initialize"]);
 });
 
-for (const code of ["resume-failed", "not-initialized", "ENOENT", "toString", undefined])
+for (const code of [
+  "resume-failed",
+  "not-initialized",
+  "native-database-locked",
+  "ENOENT",
+  "toString",
+  undefined,
+])
   test(`worker failures forward only registered codes: ${code ?? "missing"}`, async () => {
     const f = await started();
     const sent = f.child.posted("inspect");
@@ -744,7 +751,12 @@ for (const code of ["resume-failed", "not-initialized", "ENOENT", "toString", un
     const request = await sent;
     f.child.emit("message", { id: request.id, error: "Native details", code });
     await rejects(pending, {
-      code: code === "resume-failed" || code === "not-initialized" ? code : "harness-error",
+      code:
+        code === "resume-failed" ||
+        code === "not-initialized" ||
+        code === "native-database-locked"
+          ? code
+          : "harness-error",
       message: "Harness operation failed.",
     });
     f.worker.dispose();

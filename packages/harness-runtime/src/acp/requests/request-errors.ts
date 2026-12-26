@@ -1,5 +1,7 @@
+import { isNativeDatabaseLock } from "@substrate/contracts/harness-runtime";
+
 import { HarnessError } from "../../errors.ts";
-import type { NativeLifecycleError } from "../../native.ts";
+import { unwrapNativeError, type NativeLifecycleError } from "../../native.ts";
 import { acpAuthRequired } from "../api.ts";
 import { z } from "zod";
 
@@ -44,6 +46,20 @@ export function requestError(error: unknown, message?: string, closed?: AbortSig
 
 export function promptError({ cause }: NativeLifecycleError): HarnessError {
   return requestError(cause, cause instanceof Error ? cause.message : "ACP prompt failed.");
+}
+
+/** Only classify lock evidence while opening a native session, before any prompt. */
+export function openRequestError(error: NativeLifecycleError | HarnessError) {
+  const native = unwrapNativeError(error);
+  if (
+    native instanceof HarnessError &&
+    native.code === "native-request" &&
+    isNativeDatabaseLock(native.message)
+  )
+    return new HarnessError("native-database-locked", "The native runtime database is locked.", {
+      cause: native,
+    });
+  return error;
 }
 
 export async function native<T>(run: () => Promise<T>, closed?: AbortSignal): Promise<T> {

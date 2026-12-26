@@ -34,7 +34,12 @@ import {
 } from "../turns/envelope.ts";
 import { turnOutcome } from "../turns/outcome.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
-import { classifyFailure, retryDelayMs, startupFailureMessage } from "./failures.ts";
+import {
+  classifyFailure,
+  nativeStorageFailure,
+  retryDelayMs,
+  startupFailureMessage,
+} from "./failures.ts";
 import { harnessSession } from "./harness.ts";
 import { MemoryBudget, MemoryBudgetError } from "./memory/budget.ts";
 import { excludePrivateMemory, prepareMemoryChanges, scopedSnapshot } from "./memory/memory.ts";
@@ -694,6 +699,8 @@ export function createTurnExecutor(
     if (Result.isFailure(connection)) {
       const error = connection.failure;
       const failure = classifyFailure(error);
+      if (failure.code === "native-database-locked")
+        return yield* retryLater(ref, error);
       if (failure.code === "resume-failed")
         return yield* needsAttention(ref, "resume_failed", startupFailureMessage(failure.code));
       if (failure.kind === "outage" || failure.kind === "transient")
@@ -858,6 +865,10 @@ export function createTurnExecutor(
       yield* Effect.result(runtimeCall(() => commitEmptyReview(context, state)));
     }
     const status = finishedStatus(state, result);
+    const storageFailure =
+      status === "needs_attention" && result.status === "failed" && result.error
+        ? nativeStorageFailure(result.error)
+        : undefined;
     const capacity =
       status === "failed" && !state.reflection?.committed ? state.reflection?.capacity : undefined;
     const usage = result.usage ?? state.usage;
@@ -887,6 +898,9 @@ export function createTurnExecutor(
       usage,
     };
     if (capacity) input.attentionReason = "memory_capacity";
+    if (storageFailure) {
+      input.error = `${storageFailure} Check saved changes before retrying. Turn ${state.turnId}, attempt ${state.attempt}.`;
+    }
     if (resume !== null && status === "interrupted") input.resume = resume;
     const received = [...state.approvals].flatMap(([id, status]) =>
       status === "received" ? [id] : [],
@@ -912,7 +926,11 @@ export function createTurnExecutor(
           free: (free.get(key) ?? memoryLimits.scopedChars) + amount,
         }));
       }
-      yield* append(state, [{ kind: "turn_finished", data: ended }]).pipe(Effect.ignore);
+      const events: NewTurnEvent[] = [];
+      if (storageFailure && input.error)
+        events.push({ kind: "error", data: { code: "native-storage", message: input.error } });
+      events.push({ kind: "turn_finished", data: ended });
+      yield* append(state, events).pipe(Effect.ignore);
       if (state.session.kind === "memory" || state.handoff) {
         yield* runtimeCall(() =>
           context.store.nativeSessions.rotate(org, state.sessionId, context.now()),
