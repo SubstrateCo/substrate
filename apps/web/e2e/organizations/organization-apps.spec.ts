@@ -13,7 +13,6 @@ test("owner enables independent apps, confirms disable, and restores preserved p
     account.request,
     "Apps workspace",
     `apps-${crypto.randomUUID()}`,
-    { enableOptionalApps: false },
   );
   account.organizationId = organization.id;
   account.state = await account.request.storageState();
@@ -23,7 +22,29 @@ test("owner enables independent apps, confirms disable, and restores preserved p
   const apps = page.getByRole("region", { name: "Workspace apps", exact: true });
   const tasksSwitch = apps.getByRole("switch", { name: "Tasks", exact: true });
   const calendarSwitch = page.getByRole("switch", { name: "Calendar", exact: true });
+  const tablesSwitch = apps.getByRole("switch", { name: "Tables", exact: true });
+  const tablesLink = page
+    .getByRole("navigation", { name: "Apps", exact: true })
+    .getByRole("link", { name: /^Tables/ });
+  await expect(tasksSwitch).toBeChecked();
+  await expect(tablesSwitch).toBeChecked();
+  await expect(tablesLink).toHaveAttribute("href", /^\/tables(?:\?|$)/);
+  await tablesSwitch.click();
+  await page
+    .getByRole("dialog", { name: "Disable Tables?" })
+    .getByRole("button", { name: "Disable Tables" })
+    .click();
+  await expect(tablesLink).toHaveCount(0);
+  await expect(tasksSwitch).toBeChecked();
+  await tablesSwitch.click();
+  await expect(tablesLink).toBeVisible();
+  await tasksSwitch.click();
+  await page
+    .getByRole("dialog", { name: "Disable Tasks?" })
+    .getByRole("button", { name: "Disable Tasks" })
+    .click();
   await expect(tasksSwitch).not.toBeChecked();
+  await expect(tablesSwitch).toBeChecked();
   await expect(calendarSwitch).not.toBeChecked();
   await expect(page.getByRole("region", { name: "Personal apps", exact: true })).toHaveCount(0);
   // The retired local mail app is gone; the only Inbox link is the notifications Inbox.

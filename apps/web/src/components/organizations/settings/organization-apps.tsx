@@ -39,8 +39,8 @@ const catalogEntries: readonly [id: AppId, description: string, skill?: string][
   ["agents", "Work with your agents, review requests, and manage their home desktops."],
   [
     "tables",
-    "Create typed tables and shared trackers with safe user and agent edits.",
-    "substrate-tables",
+    "Track records in shared tables with custom columns, linked rows, and saved views.",
+    "substrate-custom-tables",
   ],
   [
     "tasks",

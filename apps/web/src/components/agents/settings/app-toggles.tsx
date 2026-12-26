@@ -8,6 +8,7 @@ import { useOrganizationApps } from "@/components/workspace/apps/organization-ap
 
 const appCopy: Record<AgentOptionalAppId, { label: string; description: string }> = {
   tasks: { label: "Tasks", description: "Create, update and assign tasks and projects." },
+  tables: { label: "Tables", description: "Read and edit tables, columns, and rows." },
 };
 
 /**

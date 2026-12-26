@@ -18,6 +18,7 @@ import {
   ensureHumanActor,
   ensureOrganizationBilling,
   initializeNotificationPreviews,
+  initializeOrganizationApps,
 } from "@substrate/database/trusted";
 import { createStorageRepository } from "@substrate/database/trusted";
 import { clearOperatorMfa, verifyOperatorMfa } from "@substrate/database/trusted";
@@ -389,6 +390,7 @@ export function createAuth(deps: {
           // billing in Stripe Checkout. If this hook fails, access still derives the same trial
           // from the organization's creation; the billing read repairs its missing row.
           afterCreateOrganization: async ({ organization, user }) => {
+            await initializeOrganizationApps(db, organization.id);
             deps.analytics.identifyOrganization(organization, user.id);
             try {
               await ensureOrganizationBilling(db, organization.id);

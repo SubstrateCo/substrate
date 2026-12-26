@@ -101,6 +101,15 @@ test("a disabled app removes its skill and tools, and the core tools stay", () =
     expect(agent.tools?.main).toContain(core);
 });
 
+test("an agent can disable Tables without losing Tasks", () => {
+  const agent = runtimeAgent({ disabledApps: ["tables"] }, ["tasks", "tables"]);
+  expect(agent.tools?.main).not.toContain("query_custom_rows");
+  expect(agent.tools?.main).toContain("create_tasks");
+  expect(
+    agent.managedSkills.filter((skill) => skill.installed).map((skill) => skill.id),
+  ).not.toContain("substrate-custom-tables");
+});
+
 test("disabling an app the organization has not enabled changes nothing", () => {
   const disabled = runtimeAgent({ disabledApps: ["tasks"] }, []);
   expect(disabled).toEqual(runtimeAgent({}, []));

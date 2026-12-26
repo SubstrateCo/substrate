@@ -5,6 +5,7 @@ import { AccessDeniedError, ValidationError } from "../../errors";
 import { activeActorCondition } from "../actors/access";
 import { actors } from "../actors/schema";
 import { entities } from "../entities/schema";
+import type { DatabaseExecutor } from "../executor";
 import { adminRoleCondition } from "../organizations/roles";
 import { member } from "../organizations/schema";
 import type { RepositoryContext } from "../repository-context";
@@ -12,6 +13,16 @@ import type { SessionIdentity } from "../session/identity";
 import { enabledApps } from "./access";
 import { organizationApps } from "./schema";
 import { and, eq, sql } from "drizzle-orm";
+
+export async function initializeOrganizationApps(db: DatabaseExecutor, organizationId: string) {
+  await db
+    .insert(organizationApps)
+    .values([
+      { organizationId, appId: "tasks", enabled: true },
+      { organizationId, appId: "tables", enabled: true },
+    ])
+    .onConflictDoNothing();
+}
 
 export function appRepository(context: RepositoryContext, identity: SessionIdentity) {
   async function membership() {

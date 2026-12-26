@@ -121,31 +121,37 @@ test("mobile app return destinations stay within their workspace and reselecting
   }
 });
 
-test("Apps restores the same saved view as a tab without reopening a temporary record sheet", () => {
-  location = {
-    pathname: "/calendar",
-    search: { workspaceId: "first", date: "2026-12-12", record: "temporary-record" },
-  };
-  const view = render(<Navigation />);
-  try {
-    act(() => {
-      location = { pathname: "/messages", search: { workspaceId: "first" } };
-      view.rerender(<Navigation />);
-    });
-    fireEvent.click(view.getByRole("button", { name: "All apps" }));
-    const apps = within(view.getByRole("navigation", { name: "All workspace apps" }));
-    const calendarDestination = () =>
-      JSON.parse(apps.getByRole("link", { name: "Calendar" }).getAttribute("data-destination")!);
-    expect(calendarDestination()).toEqual({ workspaceId: "first", date: "2026-12-12" });
-    act(() => {
-      location = { pathname: "/messages", search: { workspaceId: "second" } };
-      view.rerender(<Navigation />);
-    });
-    expect(calendarDestination()).toEqual({ workspaceId: "second" });
-  } finally {
-    view.unmount();
-  }
-});
+test.each([
+  { name: "Calendar", pathname: "/calendar", search: { date: "2026-12-12" } },
+  { name: "Tables", pathname: "/tables", search: { tableId: "leads", viewId: "qualified" } },
+])(
+  "Apps restores the saved $name view without reopening a temporary record sheet",
+  ({ name, pathname, search }) => {
+    location = {
+      pathname,
+      search: { workspaceId: "first", ...search, record: "temporary-record" },
+    };
+    const view = render(<Navigation />);
+    try {
+      act(() => {
+        location = { pathname: "/messages", search: { workspaceId: "first" } };
+        view.rerender(<Navigation />);
+      });
+      fireEvent.click(view.getByRole("button", { name: "All apps" }));
+      const apps = within(view.getByRole("navigation", { name: "All workspace apps" }));
+      const destination = () =>
+        JSON.parse(apps.getByRole("link", { name }).getAttribute("data-destination")!);
+      expect(destination()).toEqual({ workspaceId: "first", ...search });
+      act(() => {
+        location = { pathname: "/messages", search: { workspaceId: "second" } };
+        view.rerender(<Navigation />);
+      });
+      expect(destination()).toEqual({ workspaceId: "second" });
+    } finally {
+      view.unmount();
+    }
+  },
+);
 
 test("phone search opens workspace-wide search from app actions and Apps, not the activity bar", () => {
   location = { pathname: "/messages", search: { workspaceId: "first" } };
