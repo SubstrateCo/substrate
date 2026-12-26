@@ -20,11 +20,11 @@ export function AgentHeaderStatus({
 }: {
   status: HeaderStatus;
   conversations: readonly Conversation[];
-  agentId?: string;
+  agentId: string;
   quota?: AgentQuotaView | null;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const usage = agentId && !!quota?.pools.length && (
+  const usage = !!quota?.pools.length && (
     <QuotaUsage agentId={agentId} warning={quotaWarning(quota)} />
   );
   if (status.tone === "attention")

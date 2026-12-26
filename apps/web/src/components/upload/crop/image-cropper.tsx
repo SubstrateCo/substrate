@@ -15,7 +15,7 @@ export interface ImageCropperProps {
   onCropChange: (crop: { x: number; y: number }) => void;
   onZoomChange: (zoom: number) => void;
   onCropComplete: (area: CropArea) => void;
-  onError?: () => void;
+  onError: () => void;
 }
 
 export function ImageCropper({

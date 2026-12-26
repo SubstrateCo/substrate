@@ -87,8 +87,8 @@ export function generateAvatar(seed: string | number, options: GenerateOptions =
 
 /** Choices a person can make for an agent's look. Unset choices keep the generated look. */
 export interface AgentLookChoices {
-  body?: AvatarBody | null;
-  color?: BodyColorName | null;
+  body?: AvatarBody;
+  color?: BodyColorName;
 }
 
 /**

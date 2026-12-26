@@ -12,12 +12,14 @@ function evidenceByFlag(comment: string) {
   for (const bullet of bullets) {
     const match = /^- ([\w ,]+):([\s\S]*)$/.exec(bullet.trim());
     if (!match) continue;
-    for (const flag of match[1].split(",")) evidence.set(flag.trim(), match[2]);
+    const [, flags, citation] = match;
+    if (flags === undefined || citation === undefined) continue;
+    for (const flag of flags.split(",")) evidence.set(flag.trim(), citation);
   }
   return evidence;
 }
 
-function typeName(node: AstNode | null | undefined) {
+function typeName(node: AstNode | undefined) {
   if (node?.type !== "TSTypeReference") return undefined;
   return node.typeName.type === "Identifier" ? node.typeName.name : undefined;
 }

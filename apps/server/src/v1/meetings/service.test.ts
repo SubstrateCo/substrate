@@ -209,7 +209,7 @@ test("camera subscriptions select layers and quality failures do not retire the 
     .where(eq(meetingConnections.id, receiver.connectionId));
   expect(connection).toMatchObject({ retiredAt: null, operationId: null, needsAnswer: false });
   const [playing] = await f.db.select().from(meetingTracks).where(eq(meetingTracks.id, camera.id));
-  expect(playing.state).toBe("active");
+  expect(playing).toMatchObject({ state: "active" });
   await f.db.update(meetingTracks).set({ state: "closing" }).where(eq(meetingTracks.id, camera.id));
   expect((await state.service.quality(state.bob, input)).success).toBe(false);
 });
@@ -285,8 +285,8 @@ test("failed publication cleanup waits for the operation lease, then clears the 
     .select()
     .from(meetingConnections)
     .where(eq(meetingConnections.id, state.sender.connectionId));
-  expect(pending.providerSessionId).toBeTruthy();
-  expect(pending.operationId).toBeTruthy();
+  expect(pending?.providerSessionId).toBeTruthy();
+  expect(pending?.operationId).toBeTruthy();
   await f.db
     .update(meetingConnections)
     .set({ operationUntil: new Date(0), cleanupAt: new Date(0) })
@@ -296,6 +296,5 @@ test("failed publication cleanup waits for the operation lease, then clears the 
     .select()
     .from(meetingConnections)
     .where(eq(meetingConnections.id, state.sender.connectionId));
-  expect(finished.providerSessionId).toBeNull();
-  expect(finished.operationId).toBeNull();
+  expect(finished).toMatchObject({ providerSessionId: null, operationId: null });
 });

@@ -22,24 +22,24 @@ export function asAudioSink(target: AudioContext | HTMLAudioElement): AudioSink 
 export async function applyAudioSink(
   sink: AudioSink | null,
   deviceId: string,
-  isCurrent?: () => boolean,
+  isCurrent: () => boolean,
 ): Promise<MeetingOutputStatus | null> {
   if (!sink) return deviceId ? "unsupported" : "default";
   try {
     await sink.setSinkId(deviceId);
-    if (isCurrent && !isCurrent()) return null;
+    if (!isCurrent()) return null;
     return deviceId ? "ready" : "default";
   } catch (error) {
-    if (isCurrent && !isCurrent()) return null;
+    if (!isCurrent()) return null;
     try {
       await sink.setSinkId("");
-      if (isCurrent && !isCurrent()) return null;
+      if (!isCurrent()) return null;
       const denied =
         error instanceof Error &&
         (error.name === "NotAllowedError" || error.name === "SecurityError");
       return denied ? "denied" : "failed";
     } catch {
-      return isCurrent && !isCurrent() ? null : "unavailable";
+      return isCurrent() ? "unavailable" : null;
     }
   }
 }

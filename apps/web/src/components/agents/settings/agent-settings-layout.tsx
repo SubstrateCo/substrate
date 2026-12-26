@@ -14,7 +14,7 @@ export function AgentSettingsLayout({
   groups: readonly PageSidebarNavGroup[];
   title: string;
   actions?: ReactNode;
-  width?: "reading" | "full";
+  width: "reading" | "full";
   children: ReactNode;
 }) {
   return (

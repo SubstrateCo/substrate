@@ -12,7 +12,7 @@ export function FileDropZone({
 }: {
   /** Names the drop zone as a region. Leave it out where the zone wraps a whole view. */
   label?: string;
-  disabled?: boolean;
+  disabled: boolean;
   onFiles: (files: File[]) => void;
   children: ReactNode;
   className?: string;

@@ -116,7 +116,7 @@ function useProposalTarget(
       const index = projectIds.indexOf(id);
       if (index === -1) return null;
       const detail = details[index];
-      if (detail.isPending) return undefined;
+      if (!detail || detail.isPending) return undefined;
       return detail.error ? null : detail.data;
     },
   };

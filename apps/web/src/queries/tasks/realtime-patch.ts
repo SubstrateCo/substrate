@@ -4,7 +4,7 @@ import type { Query, QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { patchProjectTasks, type ProjectData } from "./project-patch";
-import { getProjectTasks } from "@/api/tasks/requests";
+import type { getProjectTasks } from "@/api/tasks/requests";
 
 interface Waiter {
   at: number;
@@ -49,14 +49,14 @@ export function createProjectPatcher({
   organizationId,
   delayMs,
   readStartedAfter,
-  load = getProjectTasks,
+  load,
 }: {
   client: QueryClient;
   organizationId: string;
   delayMs: number;
   /** Whether a read of the query started after the hint at this clock tick. */
   readStartedAfter: (query: Query, at: number) => boolean;
-  load?: typeof getProjectTasks;
+  load: typeof getProjectTasks;
 }) {
   const pending = new Map<string, Pending>();
 

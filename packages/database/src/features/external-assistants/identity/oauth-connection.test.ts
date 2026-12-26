@@ -201,7 +201,7 @@ test("disconnect refuses tokens and ends this assistant's grants, but not anothe
   const receiving = externalReceivingTools(identity!, { signalBaseUrl: new URL(base).origin });
   const { signalUrl } = await receiving.configure(f.db, { signalUrl: true });
   const token = signalUrl!.split("/").at(-1)!;
-  expect((await readSignal(f.db, token, null)).status).toBe(200);
+  expect((await readSignal(f.db, token, undefined)).status).toBe(200);
   const committed = await disconnectExternalOAuth(f.db, {
     userId: "alice",
     organizationId: f.orgA,
@@ -209,7 +209,7 @@ test("disconnect refuses tokens and ends this assistant's grants, but not anothe
   });
   expect(committed.hints).toEqual([{ audience: ["user", "alice"], domain: "agents" }]);
   expect(await connectedAt(assistant.id)).toBeNull();
-  expect(await readSignal(f.db, token, null)).toMatchObject({
+  expect(await readSignal(f.db, token, undefined)).toMatchObject({
     status: 410,
     reason: "credential_replaced",
   });

@@ -99,7 +99,7 @@ export function ManagedMcpConnections({
   mobileActions,
 }: {
   tier: "workspace" | "personal";
-  mobileActions?: HTMLDivElement | null;
+  mobileActions: HTMLDivElement | null;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const desktop = useMinWidth("md");

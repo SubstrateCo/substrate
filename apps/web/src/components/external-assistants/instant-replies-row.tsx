@@ -272,7 +272,7 @@ export function InstantRepliesRow({
   /** Set while the assistant is off: the webhook cannot be changed then. */
   offReason: string | undefined;
   /** The id of the row's first button, so the setup checklist can lead to it. */
-  buttonId?: string;
+  buttonId: string;
 }) {
   const setup = useWebhookSetup(assistant);
   const dialog = useStateDialog<Dialog>();

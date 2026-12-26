@@ -4,7 +4,6 @@ import {
 } from "@substrate/contracts/tasks/activity";
 
 import type { ObjectChange } from "../../../core/objects/api";
-import { prepareObjectPatch } from "../../../core/objects/changes";
 import {
   objectChanges,
   type ObjectChange as ObjectEventChange,
@@ -31,18 +30,14 @@ export function taskDescriptiveFields(input: Partial<TaskFields>) {
 /** Sparse scalar patches for the existing per-field task activities. */
 export function taskObjectChanges(
   task: TaskRow,
-  input: Partial<TaskFields>,
-  descriptiveChanges?: readonly ObjectChange[],
+  descriptiveChanges: readonly ObjectChange[],
 ): ObjectEventChange[] {
   const definition = taskObject(task.organizationId);
   const before = taskDescriptiveFields(task);
-  const changes =
-    descriptiveChanges ??
-    prepareObjectPatch(definition, before, taskDescriptiveFields(input)).changes;
   return objectChanges(
     definition,
     before,
-    Object.fromEntries(changes.map(({ fieldId, after }) => [fieldId, after])),
+    Object.fromEntries(descriptiveChanges.map(({ fieldId, after }) => [fieldId, after])),
   );
 }
 
@@ -53,11 +48,10 @@ export function taskObjectChanges(
 export function taskChanges(
   task: TaskRow,
   input: Partial<TaskFields>,
-  descriptiveChanges?: readonly ObjectChange[],
+  descriptiveChanges: readonly ObjectChange[],
 ) {
   const changes: (keyof typeof taskUpdateFields)[] = [];
-  const descriptive = descriptiveChanges ?? taskObjectChanges(task, input);
-  const changed = new Set(descriptive.map((change) => change.fieldId));
+  const changed = new Set(descriptiveChanges.map((change) => change.fieldId));
   if (input.status !== undefined && input.status !== task.status) changes.push("status_changed");
   if (
     input.assigneeActorEntityId !== undefined &&

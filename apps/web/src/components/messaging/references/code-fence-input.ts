@@ -11,6 +11,7 @@ export function codeFenceInput(
   text: string,
 ): Transaction | null {
   const codeBlock = state.schema.nodes.codeBlock;
+  if (!codeBlock) return null;
   const $from = state.doc.resolve(from);
   const block = $from.parent;
   const offset = $from.parentOffset;

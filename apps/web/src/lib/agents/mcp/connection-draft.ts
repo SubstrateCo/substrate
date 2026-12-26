@@ -205,11 +205,18 @@ function applyIssue(
     }
     case "secretEnvironment":
     case "secretHeaders": {
-      const index = rows.secret[Number(at)] ?? 0;
+      const limit = code === "too_big" && at === undefined ? Number(issue.maximum) : undefined;
+      const index = rows.secret[limit ?? Number(at)];
+      if (index === undefined) break;
+      if (limit !== undefined) {
+        const label = field === "secretHeaders" ? "headers" : "environment variables";
+        rowErrors[index] ??= `Use ${limit} secret ${label} or fewer.`;
+        return;
+      }
+      const row = draftRows[index];
+      if (!row) break;
       rowErrors[index] ??=
-        code === "custom"
-          ? duplicateNameMessage
-          : nameMessage(draft.transport, draftRows[index].key);
+        code === "custom" ? duplicateNameMessage : nameMessage(draft.transport, row.key);
       return;
     }
     case "id":
@@ -249,9 +256,11 @@ function applyIssue(
             : "Use scopes without quotes or backslashes. Separate them with spaces.";
       else errors.name ??= "Check the sign-in settings.";
       return;
+    case undefined:
     default:
-      errors.name ??= "Check this connection's settings.";
+      break;
   }
+  errors.name ??= "Check this connection's settings.";
 }
 
 function valueRows(draft: McpConnectionDraft, errors: Record<number, string>) {

@@ -58,12 +58,12 @@ export async function cropImage(
   area: CropArea | null,
   rotation: number,
   mode: CropMode,
-  signal?: AbortSignal,
+  signal: AbortSignal,
   decode?: DecodePicture,
 ): Promise<Blob> {
   const image = await openPicture(file, signal, decode);
   try {
-    signal?.throwIfAborted();
+    signal.throwIfAborted();
     const quarterTurn = ((rotation % 360) + 360) % 360;
     if (![0, 90, 180, 270].includes(quarterTurn)) throw new Error("Invalid rotation.");
     const width = quarterTurn % 180 === 0 ? image.width : image.height;
@@ -87,14 +87,14 @@ export async function cropImage(
     context.scale(scale, scale);
     context.rotate((quarterTurn * Math.PI) / 180);
     context.drawImage(image, -image.width / 2, -image.height / 2);
-    signal?.throwIfAborted();
+    signal.throwIfAborted();
     const blob = await new Promise<Blob>((resolve, reject) =>
       canvas.toBlob(
         (blob) => (blob ? resolve(blob) : reject(new Error("Image could not be saved."))),
         "image/png",
       ),
     );
-    signal?.throwIfAborted();
+    signal.throwIfAborted();
     return blob;
   } finally {
     image.close();

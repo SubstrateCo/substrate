@@ -54,10 +54,10 @@ export function TaskLabel({ label }: { label: Pick<ProjectLabel, "name" | "color
 
 function TaskLabels({
   labels,
-  labelIds = [],
+  labelIds,
 }: {
   labels: readonly ProjectLabel[];
-  labelIds?: readonly string[];
+  labelIds: readonly string[];
 }) {
   const selected = labels.filter((label) => labelIds.includes(label.id));
   if (!selected.length) return null;

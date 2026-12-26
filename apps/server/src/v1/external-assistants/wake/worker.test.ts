@@ -26,10 +26,10 @@ const box = serverSecretBox("test-secret-with-at-least-32-characters");
 const apiURL = "https://api.example.test";
 
 /** A Grok assistant whose webhook answers `statuses` in turn (a thrown sender for "down"). */
-async function hooked(statuses: (number | "down")[]) {
+async function hooked(statuses: (number | "down")[], secretCiphertext?: string) {
   const assistant = await grokAssistant(f);
   const channel = await webhookChannel(f, assistant.id, {
-    secretCiphertext: await box.seal("grok-sender-key"),
+    secretCiphertext: secretCiphertext ?? (await box.seal("grok-sender-key")),
   });
   const dm = await assistantDm(f, assistant);
   const sent: WakeRequest[] = [];
@@ -91,6 +91,15 @@ test("429, 5xx and an unreachable receiver are retried later; nothing is logged 
   for (const wake of waiting) expect(wake.dueAt.getTime()).toBeGreaterThan(Date.now() + 50_000);
   expect(new Set(x.failures)).toEqual(new Set(["An assistant wake failed; it will be retried."]));
   expect(x.failures.join(" ")).not.toContain("hooks.example.com");
+});
+
+test("a wake that cannot open its sending key stays queued for retry", async () => {
+  const x = await hooked([], "invalid-ciphertext");
+  await x.message("One");
+  await x.run();
+  expect(x.sent).toEqual([]);
+  expect(x.outcomes).toEqual(["retry"]);
+  expect((await wakesOf(f)).map((wake) => wake.attempts)).toEqual([1]);
 });
 
 test("410 ends the channel; its other waiting wakes are skipped without a request", async () => {

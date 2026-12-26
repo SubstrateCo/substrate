@@ -542,7 +542,7 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
   );
 });
 
-type ConversationItemProps = { conversation: Conversation; viewerId: string; mobile?: boolean };
+type ConversationItemProps = { conversation: Conversation; viewerId: string; mobile: boolean };
 
 function conversationListDescription(c: Conversation) {
   if (c.kind === "channel") {

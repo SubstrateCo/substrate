@@ -133,13 +133,13 @@ export function SearchResult({
   query,
   joining,
   onJoin,
-  selected = false,
+  selected,
 }: {
   item: SearchResultItem;
   query: string;
   joining: boolean;
   onJoin: () => void;
-  selected?: boolean;
+  selected: boolean;
 }) {
   const link = useRef<HTMLAnchorElement>(null);
   const { icon, title, kind, detail } = describe(taskPreview(item, useTaskPreviewFields()));
@@ -190,7 +190,7 @@ function SearchResultContent({
   icon: ReactNode;
   children: ReactNode;
   detail: ReactNode;
-  action?: ReactNode;
+  action: ReactNode;
 }) {
   if (action) {
     return (

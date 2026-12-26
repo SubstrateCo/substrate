@@ -90,7 +90,7 @@ type FocusProps = {
   messages: Notification[];
   work: FocusWork[];
   invitations: FocusInvitation[];
-  accessRequests?: FocusAccessRequest[];
+  accessRequests: FocusAccessRequest[];
   today: string;
   selectedId?: string;
   onSelect: (item: FocusItem) => void;
@@ -108,7 +108,7 @@ export function InboxFocus({
   messages,
   work,
   invitations,
-  accessRequests = [],
+  accessRequests,
   today,
   selectedId,
   onSelect,
@@ -273,8 +273,8 @@ type FocusDetailProps = {
   item: FocusItem;
   onCompleted?: () => void;
   onBack: () => void;
-  decidingAccess?: boolean;
-  onAccessDecision?: (id: string, decision: AccessDecision) => void;
+  decidingAccess: boolean;
+  onAccessDecision: (id: string, decision: AccessDecision) => void;
 };
 
 type DetailSpec = { title?: string; label: string; context?: ReactNode; body: ReactNode };
@@ -305,8 +305,8 @@ export function FocusDetail({
           <div className="flex flex-wrap gap-2">
             <PendingButton
               size="sm"
-              pending={decidingAccess ?? false}
-              onClick={() => onAccessDecision?.(request.id, "approve")}
+              pending={decidingAccess}
+              onClick={() => onAccessDecision(request.id, "approve")}
             >
               Approve access
             </PendingButton>
@@ -314,7 +314,7 @@ export function FocusDetail({
               variant="outline"
               size="sm"
               disabled={decidingAccess}
-              onClick={() => onAccessDecision?.(request.id, "deny")}
+              onClick={() => onAccessDecision(request.id, "deny")}
             >
               Deny access
             </Button>

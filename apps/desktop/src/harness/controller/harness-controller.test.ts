@@ -42,9 +42,9 @@ describe("desktop harness authority", () => {
     expect(f.disposed()).toBe(0);
     expect(f.directories).toHaveLength(1);
     expect(f.calls.slice(-2)).toEqual([
-      { method: "configure", value: { organizationId: "org-2", agents: [] } },
       // The previous workspace has no agents here, so it stops serving.
       { method: "configure", value: { organizationId: "org-1", agents: [] } },
+      { method: "configure", value: { organizationId: "org-2", agents: [] } },
     ]);
   });
   test("configures each agent in its own organization, whichever one is active", async () => {
@@ -86,12 +86,143 @@ describe("desktop harness authority", () => {
       code: "organization-unavailable",
     });
   });
+  test("a failed name lookup only blocks workspaces missing a catalog name", async () => {
+    const f = fixture(undefined, [], {
+      agents: [catalogAgent, { ...otherOrganizationAgent, organizationId: "org-3" }],
+      organizationListStatus: 503,
+    });
+    await f.controller.run("synchronize");
+    await f.controller.execute(open);
+    await rejects(f.controller.execute({ ...open, organizationId: "org-3" }), {
+      code: "organization-unavailable",
+    });
+    f.controller.disconnect();
+  });
+  test("access denial during name lookup still disconnects the worker", async () => {
+    const f = fixture(undefined, [], { agents: [catalogAgent], organizationListStatus: 403 });
+    await f.controller.run("synchronize");
+    f.setAgents([catalogAgent, { ...otherOrganizationAgent, organizationId: "org-3" }]);
+    await rejects(f.controller.run("synchronize"), { code: "harness-unavailable" });
+    expect(f.disposed()).toBe(1);
+  });
+  test("billing-locked workspaces do not block healthy agents, even when active", async () => {
+    for (const locked of ["org-1", "org-2"]) {
+      const healthy = locked === "org-1" ? "org-2" : "org-1";
+      const f = fixture(undefined, [], { agents: [catalogAgent, otherOrganizationAgent] });
+      f.setAppSettingsStatus(locked, 402);
+      expect(await f.controller.run("synchronize")).toEqual({
+        connected: true,
+        organizationId: "org-1",
+      });
+      expect(
+        f.calls.map((call) => harnessConfigurationSchema.parse(call.value).organizationId),
+      ).toEqual([healthy]);
+      await f.controller.execute({ ...open, organizationId: healthy });
+      await rejects(f.controller.execute({ ...open, organizationId: locked }), {
+        code: "organization-unavailable",
+      });
+      f.controller.disconnect();
+    }
+  });
+  test("workspace failures revoke warm configurations and recover without restarting healthy agents", async () => {
+    for (const status of [402, 503]) {
+      const f = fixture(undefined, [], { agents: [catalogAgent, otherOrganizationAgent] });
+      await f.controller.run("synchronize");
+      await f.controller.execute({ ...open, organizationId: "org-2" });
+      f.setAppSettingsStatus("org-2", status);
+      const before = f.calls.length;
+      await f.controller.run("synchronize");
+      expect(f.calls.slice(before)).toContainEqual({
+        method: "configure",
+        value: { organizationId: "org-2", agents: [] },
+      });
+      await rejects(f.controller.execute({ ...open, organizationId: "org-2" }), {
+        code: "organization-unavailable",
+      });
+      await f.controller.execute(open);
+      f.setAppSettingsStatus("org-2");
+      await f.controller.run("synchronize");
+      expect(
+        harnessConfigurationSchema.parse(f.calls.at(-1)!.value).agents.map((a) => a.id),
+      ).toEqual(["agent-2"]);
+      await f.controller.execute({ ...open, organizationId: "org-2" });
+      expect(f.disposed()).toBe(0);
+      expect(f.directories).toHaveLength(1);
+      f.controller.disconnect();
+    }
+  });
+  test("all billing-locked workspaces stop serving until access returns", async () => {
+    const f = fixture(undefined, [], { agents: [catalogAgent, otherOrganizationAgent] });
+    await f.controller.run("synchronize");
+    for (const organizationId of ["org-1", "org-2"]) f.setAppSettingsStatus(organizationId, 402);
+    await f.controller.run("synchronize");
+    for (const organizationId of ["org-1", "org-2"]) {
+      expect(f.calls).toContainEqual({
+        method: "configure",
+        value: { organizationId, agents: [] },
+      });
+      await rejects(f.controller.execute({ ...open, organizationId }), {
+        code: "organization-unavailable",
+      });
+    }
+    f.setAppSettingsStatus("org-1");
+    await f.controller.run("synchronize");
+    await f.controller.execute(open);
+    await rejects(f.controller.execute({ ...open, organizationId: "org-2" }), {
+      code: "organization-unavailable",
+    });
+    f.controller.disconnect();
+  });
+  test("workspace isolation does not suppress authorization failures", async () => {
+    const f = fixture(undefined, [], { agents: [catalogAgent, otherOrganizationAgent] });
+    await f.controller.run("synchronize");
+    f.setAppSettingsStatus("org-2", 403);
+    await rejects(f.controller.run("synchronize"), { code: "harness-unavailable" });
+    expect(f.disposed()).toBe(1);
+    await rejects(f.controller.execute(open), { code: "not-connected" });
+  });
+  test("a failed workspace revocation disposes the worker rather than serving stale access", async () => {
+    const f = fixture(undefined, [], { agents: [catalogAgent, otherOrganizationAgent] });
+    await f.controller.run("synchronize");
+    f.setAppSettingsStatus("org-2", 402);
+    f.setConfigureFailure("invalid-config");
+    await rejects(f.controller.run("synchronize"), { code: "invalid-config" });
+    expect(f.disposed()).toBe(1);
+    await rejects(f.controller.execute(open), { code: "not-connected" });
+    f.setConfigureFailure();
+    await f.controller.run("synchronize");
+    await f.controller.execute(open);
+    await rejects(f.controller.execute({ ...open, organizationId: "org-2" }), {
+      code: "organization-unavailable",
+    });
+    f.controller.disconnect();
+  });
+  test("workspace configuration errors do not block healthy agents and revoke stale sessions", async () => {
+    for (const warm of [false, true]) {
+      const f = fixture(undefined, [], { agents: [catalogAgent, otherOrganizationAgent] });
+      if (warm) await f.controller.run("synchronize");
+      f.setConfigureFailure("invalid-config", "org-1");
+      await f.controller.run("synchronize");
+      expect(f.calls).toContainEqual({
+        method: "configure",
+        value: { organizationId: "org-1", agents: [] },
+      });
+      await rejects(f.controller.execute(open), { code: "invalid-config" });
+      await f.controller.execute({ ...open, organizationId: "org-2" });
+      f.setConfigureFailure();
+      await f.controller.run("synchronize");
+      await f.controller.execute(open);
+      expect(f.disposed()).toBe(0);
+      expect(f.directories).toHaveLength(1);
+      f.controller.disconnect();
+    }
+  });
   test("an organization whose agents moved away closes its sessions and stops serving", async () => {
     const f = fixture(undefined, [], { agents: [catalogAgent, otherOrganizationAgent] });
     await f.controller.run("synchronize");
     f.setAgents([catalogAgent]);
     await f.controller.run("synchronize");
-    expect(f.calls.at(-1)).toEqual({
+    expect(f.calls).toContainEqual({
       method: "configure",
       value: { organizationId: "org-2", agents: [] },
     });

@@ -36,13 +36,13 @@ export function ArchivedNotice({
   kind,
   archivedAt,
   archivedBy,
-  restorePending = false,
+  restorePending,
   onRestore,
 }: {
   kind: keyof typeof archiveEffects;
   archivedAt: string;
   archivedBy?: string;
-  restorePending?: boolean;
+  restorePending: boolean;
   onRestore?: () => void;
 }) {
   const copy = archiveEffects[kind];

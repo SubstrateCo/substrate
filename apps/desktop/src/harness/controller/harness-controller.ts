@@ -130,6 +130,7 @@ export function createHarnessController(options: {
   let syncing: Promise<HarnessResult<"synchronize">> | undefined;
   /** Organizations the worker is configured for: each has agents homed here. */
   const configured = new Set<string>();
+  const configurationErrors = new Map<string, HarnessErrorCode>();
   let updateTimer: ReturnType<typeof setInterval> | undefined;
   let updatesRunning = false;
   /** When each home agent's skill packages are next read for a scheduled update. */
@@ -149,6 +150,7 @@ export function createHarnessController(options: {
     worker = undefined;
     identity = undefined;
     configured.clear();
+    configurationErrors.clear();
     nextSkillScan.clear();
     nextSkillSweep = 0;
   }
@@ -363,27 +365,38 @@ export function createHarnessController(options: {
         const homed = homedAgentsByOrganization(catalog);
         if (!homed.has(auth.organizationId)) homed.set(auth.organizationId, []);
         const organizationNames = new Map(catalog.organizations.map(({ id, name }) => [id, name]));
-        if ([...homed].some(([id, agents]) => agents.length && !organizationNames.get(id))) {
-          for (const { id, name } of await authority.organizationNames())
-            organizationNames.set(id, name);
-        }
-        const configurations = await Promise.all(
+        let fallbackNames: ReturnType<DesktopSessionAuthority["organizationNames"]> | undefined;
+        const resolved = await Promise.all(
           [...homed].map(async ([organizationId, agents]) => {
-            const organizationName = organizationNames.get(organizationId);
-            if (agents.length && !organizationName)
-              throw new Error("Agent workspace name unavailable.");
-            return harnessConfiguration({
-              agents,
-              enabledApps: (await authority.appSettings(organizationId)).enabledApps,
-              organizationId,
-              organizationName,
-            });
+            try {
+              const settings = await authority.appSettings(organizationId);
+              let organizationName = organizationNames.get(organizationId);
+              if (agents.length && !organizationName) {
+                fallbackNames ??= authority.organizationNames();
+                const names = await fallbackNames;
+                organizationName = names.find(({ id }) => id === organizationId)?.name;
+                if (!organizationName) throw new Error("Agent workspace name unavailable.");
+              }
+              return harnessConfiguration({
+                agents,
+                enabledApps: settings.enabledApps,
+                organizationId,
+                organizationName,
+              });
+            } catch (error) {
+              if (error instanceof HarnessAccessDenied) throw error;
+              console.warn("Harness workspace configuration unavailable.", {
+                organizationId,
+                error,
+              });
+              return undefined;
+            }
           }),
         );
-        // An organization without agents here any more closes its sessions and stops serving.
-        const retired = [...configured].filter((organizationId) => !homed.has(organizationId));
-        for (const organizationId of retired)
-          configurations.push(harnessConfiguration({ agents: [], organizationId }));
+        const configurations = resolved.filter((configuration) => configuration !== undefined);
+        const available = new Set(configurations.map(({ organizationId }) => organizationId));
+        // Removed or inaccessible organizations close their sessions before healthy ones refresh.
+        const retired = [...configured].filter((organizationId) => !available.has(organizationId));
         await authority.confirm(auth);
         sync.assertCurrent();
         worker ??= options.createWorker(
@@ -409,13 +422,45 @@ export function createHarnessController(options: {
             : undefined,
         );
         identity = auth.identity;
-        for (const configuration of configurations) {
-          await worker.request("configure", configuration);
+        configurationErrors.clear();
+        const target = worker;
+        const retire = async (organizationId: string) => {
+          configured.delete(organizationId);
+          try {
+            await target.request("configure", harnessConfiguration({ agents: [], organizationId }));
+          } catch (error) {
+            // A failed revocation must not leave the worker serving stale workspace access.
+            disconnect();
+            throw error;
+          }
           sync.assertCurrent(auth.identity);
-          if (retired.includes(configuration.organizationId))
-            configured.delete(configuration.organizationId);
-          else configured.add(configuration.organizationId);
+        };
+        for (const organizationId of retired) await retire(organizationId);
+        let configurationFailure: unknown;
+        for (const configuration of configurations) {
+          try {
+            await target.request("configure", configuration);
+          } catch (error) {
+            if (
+              error instanceof HarnessAccessDenied ||
+              (error instanceof HarnessWorkerError && error.code === "worker-stopped")
+            )
+              throw error;
+            sync.assertCurrent(auth.identity);
+            console.warn("Harness workspace configuration failed.", {
+              organizationId: configuration.organizationId,
+              error,
+            });
+            configurationFailure = error;
+            if (error instanceof HarnessWorkerError)
+              configurationErrors.set(configuration.organizationId, error.code);
+            await retire(configuration.organizationId);
+            continue;
+          }
+          sync.assertCurrent(auth.identity);
+          configured.add(configuration.organizationId);
         }
+        if (!configured.size && configurationFailure) throw configurationFailure;
         if (!updateTimer) {
           updateTimer = setInterval(() => void scheduledUpdates(), skillUpdateCheckIntervalMs);
           updateTimer.unref();
@@ -545,7 +590,9 @@ export function createHarnessController(options: {
     }
     if (!worker || identity !== auth.identity) throw new HarnessCommandError("not-connected");
     if (organizationId !== undefined && !configured.has(organizationId))
-      throw new HarnessCommandError("organization-unavailable");
+      throw new HarnessCommandError(
+        configurationErrors.get(organizationId) ?? "organization-unavailable",
+      );
     return { auth, worker, current: generation };
   }
 

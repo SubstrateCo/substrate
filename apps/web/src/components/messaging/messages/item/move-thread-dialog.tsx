@@ -22,7 +22,7 @@ export function MoveThreadDialog({
 }: {
   message: Message;
   onClose: () => void;
-  onRestoreFocus?: () => void;
+  onRestoreFocus: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();

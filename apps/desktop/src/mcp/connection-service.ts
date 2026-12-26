@@ -176,8 +176,10 @@ export function createMcpConnectionService(options: {
   ): Promise<McpCredentials> {
     const secrets = await store.secrets(organizationId, connection.id);
     owner.signal.throwIfAborted();
-    const open = (name: string) =>
-      Object.hasOwn(secrets, name) ? options.cipher.decrypt(secrets[name]) : undefined;
+    const open = (name: string) => {
+      const value = Object.hasOwn(secrets, name) ? secrets[name] : undefined;
+      return value === undefined ? undefined : options.cipher.decrypt(value);
+    };
     const pick = (names: string[]) =>
       Object.fromEntries(
         names.flatMap((name) => {

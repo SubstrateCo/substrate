@@ -119,8 +119,8 @@ export function SubscriptionRow({
   onDelete: (subscription: SubscriptionView) => void;
   onPausedChange: (subscription: SubscriptionView, paused: boolean) => void;
   togglingId?: string;
-  selected?: boolean;
-  memory?: ReactNode;
+  selected: boolean;
+  memory: ReactNode;
 }) {
   const target = subscriptionTarget(subscription);
   const name = subscriptionTargetText(target);

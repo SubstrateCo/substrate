@@ -26,7 +26,7 @@ export function supportsApiProtocol(policy: CompatibilityPolicy, protocol: numbe
   return policy.supportedProtocols.includes(protocol);
 }
 
-export function isSupportedApiProtocol(value: string | undefined | null): boolean {
+export function isSupportedApiProtocol(value: string | undefined): boolean {
   return compatibilityPolicy.supportedProtocols.some((protocol) => value === String(protocol));
 }
 

@@ -34,7 +34,6 @@ test("Antigravity includes cache reads in input while preserving output and tota
     ...usage,
     inputTokens: 14_300,
   });
-  expect(normalizePromptUsage(undefined, acpProfiles.antigravity.usage)).toBeUndefined();
 });
 
 test.each(["claude", "codex", "opencode"] as const)(

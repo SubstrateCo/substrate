@@ -63,14 +63,14 @@ function DeviceVerification(props: {
   verification: NonNullable<SignInDialogState["verification"]>;
   onOpen: () => Promise<void>;
 }) {
-  const code = props.verification.message.match(/\b([A-Z0-9]{4})-([A-Z0-9]{4})\b/);
+  const code = props.verification.message.match(/\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/);
   return (
     <div className="grid gap-3">
       <p className="text-sm">{props.verification.message}</p>
       {code && (
         <InputOTP
           readOnly
-          value={code[1] + code[2]}
+          value={code[0].replace("-", "")}
           maxLength={8}
           aria-label="Device verification code"
           inputMode="text"
@@ -98,7 +98,7 @@ function DeviceVerification(props: {
 export function SignInDialog(props: {
   label: string;
   state: SignInDialogState;
-  error?: Error | null;
+  error: Error | null;
   sending: boolean;
   onSend: (text: string) => Promise<void>;
   onCancel: () => void;

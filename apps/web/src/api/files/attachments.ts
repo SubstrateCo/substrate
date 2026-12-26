@@ -11,7 +11,7 @@ import type { z } from "zod";
 const recordAttachments = api.files.attachments.records[":entityId"];
 export const listRecordAttachments = (
   { organizationId, entityId }: RecordAttachmentTarget,
-  signal?: AbortSignal,
+  signal: AbortSignal,
 ) =>
   readResult(
     recordAttachments.$get(
@@ -51,7 +51,7 @@ export const recordAttachmentPlaybackUrl = (
   });
 
 export type TaskAttachmentTarget = z.input<typeof taskAttachmentTarget>;
-export const listTaskSourceAttachments = (data: TaskAttachmentTarget, signal?: AbortSignal) =>
+export const listTaskSourceAttachments = (data: TaskAttachmentTarget, signal: AbortSignal) =>
   readResult(api.files.attachments.tasks.source.$get({ query: data }, { init: { signal } }));
 export const messageAttachmentUrl = (data: z.input<typeof messageAttachmentRequest>) =>
   api.files.attachments.messages.content.$path({ query: data });
@@ -61,7 +61,7 @@ export const messageAttachmentPreviewUrl = (data: z.input<typeof messageAttachme
   api.files.attachments.messages.preview.$path({ query: data });
 export const getMessageAttachmentTextPreview = (
   data: z.input<typeof messageAttachmentRequest>,
-  signal?: AbortSignal,
+  signal: AbortSignal,
 ) =>
   readResult(
     api.files.attachments.messages["text-preview"].$get({ query: data }, { init: { signal } }),
@@ -69,7 +69,7 @@ export const getMessageAttachmentTextPreview = (
 export const getRecordAttachmentTextPreview = (
   { organizationId, entityId }: RecordAttachmentTarget,
   attachmentId: string,
-  signal?: AbortSignal,
+  signal: AbortSignal,
 ) =>
   readResult(
     recordAttachments["text-preview"].$get(
@@ -78,7 +78,7 @@ export const getRecordAttachmentTextPreview = (
     ),
   );
 
-export const getStorageUsage = (organizationId: string, signal?: AbortSignal) =>
+export const getStorageUsage = (organizationId: string, signal: AbortSignal) =>
   readResult(api.files.storage.$get({ query: { organizationId } }, { init: { signal } }));
 
 class TransferError extends Error {

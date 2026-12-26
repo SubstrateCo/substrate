@@ -44,7 +44,7 @@ export function organizationActivationOptions(
 }
 
 export function useActivateOrganization(
-  destination?: string | null,
+  destination: string | null,
   options?: { errorMessage?: string },
 ) {
   const meetingOrganizationId = useContext(MeetingOrganizationContext);

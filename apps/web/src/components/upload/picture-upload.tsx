@@ -28,17 +28,17 @@ export interface PictureUploadProps {
   onRemove: () => void;
   disabled?: boolean;
   name?: string;
-  framed?: boolean;
+  framed: boolean;
 }
 
 export function PictureUploadLoading({
   kind,
   label,
-  framed = true,
+  framed,
 }: {
   kind: PictureKind;
   label: string;
-  framed?: boolean;
+  framed: boolean;
 }) {
   return (
     <div role="status" aria-label={label}>
@@ -76,7 +76,7 @@ export function PictureUpload({
   onRemove,
   disabled = false,
   name: owner,
-  framed = true,
+  framed,
 }: PictureUploadProps) {
   const [source, setSource] = useState<{ file: File; src: string } | null>(null);
   const [selection, setSelection] = useState<
@@ -160,7 +160,9 @@ export function PictureUpload({
             </IconAction>
           )
         }
-        onFiles={([file]) => void open(file)}
+        onFiles={([file]) => {
+          if (file) void open(file);
+        }}
       />
       {source && (
         <ImageCropDialog

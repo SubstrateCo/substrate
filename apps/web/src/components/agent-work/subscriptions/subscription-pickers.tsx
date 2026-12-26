@@ -91,7 +91,7 @@ export function SubscriptionConversationPicker({
   onChange,
 }: {
   value: string;
-  disabled?: boolean;
+  disabled: boolean;
   onChange: (conversationId: string) => void;
 }) {
   const { organizationId } = useWorkspaceScope();

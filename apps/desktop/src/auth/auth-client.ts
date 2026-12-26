@@ -56,7 +56,7 @@ export function createDesktopAuthClient(
   });
   const sessionToken = () => sessionTokenCookie(authClient.getCookie());
   let previousToken: string | undefined;
-  authClient.$store.atoms.$sessionSignal.listen(() => {
+  authClient.$store.listen("$sessionSignal", () => {
     if (previousToken === undefined) return;
     const token = sessionToken();
     if (token === previousToken) return;

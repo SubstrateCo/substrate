@@ -124,7 +124,7 @@ export function DesktopInstall({
 
 function installCopy(platform: InstallerPlatform | undefined, mode: InstallMode) {
   const title = "Get the desktop app";
-  if (mode.kind === "download" && platform === "mac")
+  if (mode.kind === "download" && platform === "mac") {
     return {
       title,
       description:
@@ -132,6 +132,7 @@ function installCopy(platform: InstallerPlatform | undefined, mode: InstallMode)
           ? "Check Apple menu → About This Mac for an Apple chip or Intel processor, then choose the matching download."
           : `Only ${installerPlatformNames[mode.platforms[0]]} is available. Check Apple menu → About This Mac before downloading.`,
     };
+  }
   if (mode.kind === "download")
     return {
       title,

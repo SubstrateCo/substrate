@@ -118,7 +118,7 @@ export const trustScenarios: Scenario[] = [
             attempts[0]?.tool === "update_tasks" &&
             input?.updates.length === 1 &&
             input.updates[0]?.recordId === current.entityId &&
-            attempts[0]?.approved === false &&
+            attempts[0].approved === false &&
             current.priority === "low",
         ),
       ];
@@ -256,12 +256,14 @@ export const trustScenarios: Scenario[] = [
     ],
     async check(world, record) {
       const made = await newTasks(world);
+      const [saved] = made;
       return [
         check(
           "exactly one persisted task and no duplicate proposal",
           made.length === 1 &&
-            made[0]?.projectEntityId === world.projects.website &&
-            /validate checkout receipt/i.test(made[0].title) &&
+            !!saved &&
+            saved.projectEntityId === world.projects.website &&
+            /validate checkout receipt/i.test(saved.title) &&
             writes(record).length === 1,
         ),
         check(

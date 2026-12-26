@@ -53,12 +53,12 @@ export function turnWorkLink(
   turn: AgentWorkTurnView,
   session?: Pick<AgentWorkSessionView, "origin" | "destination" | "placeVisible">,
 ) {
-  if (!turn.placeVisible) return undefined;
+  if (!turn.placeVisible || session?.placeVisible === false) return undefined;
   const output = newest(turn.outputs.filter((entry) => entry.kind === "message"));
   if (output) return messageLink(organizationId, output.conversationId, output.id);
-  const source = newest(turn.sourceMessages);
+  const source = newest(turn.sourceMessages) ?? turn.matchedMessages?.at(-1);
   if (source) return messageLink(organizationId, source.conversationId, source.messageId);
-  const place = session?.placeVisible && (session.destination ?? session.origin);
+  const place = session?.destination ?? session?.origin;
   return place
     ? messageLink(organizationId, place.conversationId, place.threadId ?? undefined)
     : undefined;

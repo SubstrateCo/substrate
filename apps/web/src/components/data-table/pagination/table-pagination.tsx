@@ -80,28 +80,31 @@ export function Pager({
                 {known && ` of ${pageCount}`}
               </span>
             </PaginationItem>
-            {pages.map((page, index) => (
-              <Fragment key={page}>
-                {index > 0 && page - pages[index - 1] > 1 && (
+            {pages.map((page, index) => {
+              const previous = pages[index - 1];
+              return (
+                <Fragment key={page}>
+                  {previous !== undefined && page - previous > 1 && (
+                    <PaginationItem visibility="expanded">
+                      <PaginationEllipsis />
+                    </PaginationItem>
+                  )}
                   <PaginationItem visibility="expanded">
-                    <PaginationEllipsis />
+                    <Button
+                      type="button"
+                      variant={page === pageIndex ? "outline" : "ghost"}
+                      size="icon"
+                      aria-label={`Go to page ${page + 1}`}
+                      aria-current={page === pageIndex ? "page" : undefined}
+                      disabled={disabled}
+                      onClick={() => onPageChange(page)}
+                    >
+                      {page + 1}
+                    </Button>
                   </PaginationItem>
-                )}
-                <PaginationItem visibility="expanded">
-                  <Button
-                    type="button"
-                    variant={page === pageIndex ? "outline" : "ghost"}
-                    size="icon"
-                    aria-label={`Go to page ${page + 1}`}
-                    aria-current={page === pageIndex ? "page" : undefined}
-                    disabled={disabled}
-                    onClick={() => onPageChange(page)}
-                  >
-                    {page + 1}
-                  </Button>
-                </PaginationItem>
-              </Fragment>
-            ))}
+                </Fragment>
+              );
+            })}
             <PaginationItem>
               <IconAction
                 type="button"

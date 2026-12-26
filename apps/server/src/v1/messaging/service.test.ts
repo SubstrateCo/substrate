@@ -39,6 +39,8 @@ function linkSourceScope(bodies: string[]) {
 const publish = createCommittedPublisher({
   publish: async () => {},
   sharingMail: { trigger: () => {} },
+  wakes: { trigger: () => {} },
+  threadDecisions: { wake: () => {} },
   push: { trigger: () => {}, queueAgentWork: () => {} },
   routines: { wake: () => {} },
   analytics: { track: () => {} },

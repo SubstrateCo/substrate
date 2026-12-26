@@ -17,12 +17,13 @@ function sectionsOf(sdp: string) {
   const [session = "", ...media] = sdp.split(/(?:^|\r?\n)m=/);
   const inherited = directionOf(session, "sendrecv");
   return media.map((section) => {
-    const [media, port] = section.split(/\s+/, 2);
+    const header = /^(\S+)[ \t]+(\d+)(?:\/\d+)?(?=\s|$)/.exec(section);
+    if (!header) throw new ValidationError("The SDP media section requires a numeric port.");
     const mid = /(?:^|\r?\n)a=mid:([^\r\n]+)/.exec(section)?.[1];
     const direction = directionOf(section, inherited);
     return {
-      media,
-      rejected: port.split("/")[0] === "0",
+      media: header[1],
+      rejected: header[2] === "0",
       mid,
       sends: direction === "sendonly" || direction === "sendrecv",
     };

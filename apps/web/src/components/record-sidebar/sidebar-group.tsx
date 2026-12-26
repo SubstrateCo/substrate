@@ -27,7 +27,7 @@ export function SidebarGroup({
   onOpenChange: (open: boolean) => void;
   mobile?: boolean;
   actions?: ReactNode;
-  custom?: boolean;
+  custom: boolean;
   pinned?: ReactNode;
   children: ReactNode;
 }) {

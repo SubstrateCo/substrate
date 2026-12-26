@@ -704,7 +704,7 @@ export class MeetingMediaController {
     });
     return connection;
   }
-  private handlePeerSession(connection: Connection, pc: RTCPeerConnection, sessionId?: string) {
+  private handlePeerSession(connection: Connection, pc: RTCPeerConnection, sessionId: string) {
     if (this.left || this.connection !== connection) return;
     if (!sessionId)
       return void Promise.resolve().then(() => this.recover(connection, "session-id-missing"));

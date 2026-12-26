@@ -36,7 +36,7 @@ export function ConnectionTable({
   connections: Connection[];
   loading: boolean;
   error: Error | null;
-  onRetry?: () => void;
+  onRetry: () => void;
   canDisconnect: boolean;
   pending: boolean;
   onDisconnect: (connection: Connection) => void;

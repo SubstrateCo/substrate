@@ -67,7 +67,7 @@ const usageSchema = z.object({
 });
 export type Usage = z.infer<typeof usageSchema>;
 
-const toolProgressSchema = z.enum([
+export const toolProgressSchema = z.enum([
   "pending",
   "in_progress",
   "paused",

@@ -11,7 +11,7 @@ export class SkillSearchPaused extends Error {
 }
 
 let availableAt = 0;
-export async function searchSkills(query: string, signal?: AbortSignal): Promise<SkillSearch> {
+export async function searchSkills(query: string, signal: AbortSignal): Promise<SkillSearch> {
   if (Date.now() < availableAt) throw new SkillSearchPaused(availableAt);
   const response = await api.agents.skills.search.$post({ json: { query } }, { init: { signal } });
   const remaining =

@@ -10,7 +10,7 @@ import {
 import { startHistoryPatch } from "./history-patches";
 import {
   listReactions,
-  loadMessageSummary,
+  type loadMessageSummary,
   toggleReaction,
   type Message,
 } from "@/api/messaging/requests";
@@ -111,9 +111,9 @@ export async function patchMessageReactions(
   }: Record<"organizationId" | "conversationId" | "messageId", string>,
   pages: QueryTarget[],
   {
-    load = loadMessageSummary,
+    load,
     shouldApply = () => true,
-  }: { load?: typeof loadMessageSummary; shouldApply?: () => boolean } = {},
+  }: { load: typeof loadMessageSummary; shouldApply?: () => boolean },
 ): Promise<boolean> {
   const matched = reactionPages(client, pages);
   if (!matched.some((query) => query.isActive())) return false;

@@ -11,14 +11,14 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 export function AccessSheet({
   title,
   description,
-  pending = false,
+  pending,
   onClose,
   onRestoreFocus,
   children,
 }: {
   title: string;
   description: ReactNode;
-  pending?: boolean;
+  pending: boolean;
   onClose: () => void;
   onRestoreFocus?: () => void;
   children: ReactNode;

@@ -51,6 +51,7 @@ export async function resetDatabase(connectionString: string) {
     `);
     // All API workers share one designation for the lifetime of this disposable database.
     const [current] = await db.execute(sql`SELECT public.workspace_runtime_role() AS role`);
+    if (!current) throw new Error("Missing workspace runtime role query result.");
     if (!current.role)
       await createPurgeRole(db, `purge_${crypto.randomUUID().replaceAll("-", "")}`);
   } finally {

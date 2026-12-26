@@ -29,7 +29,7 @@ export const optionField = <Id extends string>(
   label,
   icon,
   kind: "option" as const,
-  operators: ["is" as const],
+  operators: ["is"] as const,
   options: [...options],
 });
 

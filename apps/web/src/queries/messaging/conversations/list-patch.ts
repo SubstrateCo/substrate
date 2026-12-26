@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import { listConversations } from "@/api/messaging/requests";
+import type { listConversations } from "@/api/messaging/requests";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { queryKeys } from "@/queries/keys";
 import { startRowPatch } from "@/queries/messaging/row-patch";
@@ -38,9 +38,9 @@ export async function patchListedConversation(
   client: QueryClient,
   { organizationId, conversationId }: { organizationId: string; conversationId: string },
   {
-    load = listConversations,
+    load,
     shouldApply = () => true,
-  }: { load?: typeof listConversations; shouldApply?: () => boolean } = {},
+  }: { load: typeof listConversations; shouldApply?: () => boolean },
 ): Promise<boolean> {
   const query = listQuery(client, organizationId);
   if (!query || !canPatchConversationList(client, organizationId)) return false;

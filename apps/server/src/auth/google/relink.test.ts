@@ -59,7 +59,7 @@ test("linking a Google account again resumes its stopped calendars and starts a 
     .select()
     .from(calendars)
     .where(eq(calendars.entityId, calendar.entityId));
-  expect(row.syncStatus).toBe("pending");
+  expect(row).toMatchObject({ syncStatus: "pending" });
   expect(syncs).toBe(1);
   expect(hints).toContainEqual(expect.objectContaining({ entityId: calendar.entityId }));
 

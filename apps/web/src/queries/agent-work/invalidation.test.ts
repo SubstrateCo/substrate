@@ -4,6 +4,7 @@ import { MutationObserver, QueryClient, QueryObserver, type QueryKey } from "@ta
 
 import { queryKeys } from "../keys";
 import { queryTargetFilter, type QueryTarget } from "../targets";
+import { countRead } from "../test-support";
 import { bridgeChangeTargets } from "./bridge/sync";
 import { agentWorkInvalidations } from "./invalidation";
 import { requestActionMutationOptions, workMutationOptions } from "./mutations";
@@ -89,7 +90,7 @@ describe("agent-work mutation invalidation", () => {
         initialData: [{ links: ["task"] }],
         staleTime: Infinity,
         queryFn: ({ signal }) => {
-          reads[index]++;
+          countRead(reads, index);
           signal.addEventListener("abort", () => canceled++);
           return response.promise;
         },

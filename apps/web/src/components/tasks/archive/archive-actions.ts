@@ -4,10 +4,10 @@ import { useTasksMutation } from "@/queries/tasks/mutations";
 import { toast } from "sonner";
 
 export function archivedByName(
-  detail: (Pick<ProjectDetail, "actors"> & Partial<Pick<ProjectDetail, "members">>) | undefined,
+  detail: Pick<ProjectDetail, "actors"> & Partial<Pick<ProjectDetail, "members">>,
   actorEntityId?: string | null,
 ) {
-  if (!detail || !actorEntityId) return undefined;
+  if (!actorEntityId) return undefined;
   return (
     detail.actors.find((actor) => actor.entityId === actorEntityId)?.name ??
     detail.members?.find((member) => member.actorEntityId === actorEntityId)?.name

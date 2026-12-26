@@ -26,7 +26,7 @@ function extractText(node: Node): string {
   return text;
 }
 
-export function plainTextDescription(value: string | null | undefined) {
+export function plainTextDescription(value: string | null) {
   if (!value) return "";
   const doc = new DOMParser().parseFromString(value.replace(/\r\n?/g, "\n"), "text/html");
   return extractText(doc.body)

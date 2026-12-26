@@ -58,10 +58,7 @@ export function canPatchUnread(client: QueryClient, organizationId: string) {
 export async function patchConversationUnread(
   client: QueryClient,
   conversation: { organizationId: string; conversationId: string },
-  {
-    load = unreadCounts,
-    shouldApply = () => true,
-  }: { load?: typeof unreadCounts; shouldApply?: () => boolean } = {},
+  { load, shouldApply = () => true }: { load: typeof unreadCounts; shouldApply?: () => boolean },
 ): Promise<boolean> {
   const patch = unreadPatch(client, conversation);
   if (!patch) return false;
@@ -257,7 +254,7 @@ export function viewConversation(
   {
     isForeground = foreground,
     listen = listenForeground,
-    watchUnread = () => () => {},
+    watchUnread,
     clock = Effect.runSync(Clock.Clock),
     connection = {
       isLive: () => false,
@@ -269,7 +266,7 @@ export function viewConversation(
     isForeground?: () => boolean;
     listen?: (sync: () => void) => () => void;
     /** Calls `unread` when the unread row shows this pane's timeline or thread unread. */
-    watchUnread?: (unread: () => void) => () => void;
+    watchUnread: (unread: () => void) => () => void;
     clock?: Clock.Clock;
     /** The realtime connection, which holds the lease while it is live. */
     connection?: {
@@ -281,7 +278,7 @@ export function viewConversation(
       /** Tells the connection that this pane holds, or no longer holds, its lease. */
       hold: (held: boolean) => void;
     };
-  } = {},
+  },
 ) {
   const scope = Scope.makeUnsafe();
   const fork = Effect.forkIn(scope, { startImmediately: true });

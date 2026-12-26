@@ -371,14 +371,14 @@ export function ConfiguredTaskList({
 
 function ConfiguredGroup({
   group,
-  board = false,
+  board,
   statusProjectId,
   disabled,
   onCreate,
   children,
 }: {
   group: { id: string; name: string; tasks: Task[] };
-  board?: boolean;
+  board: boolean;
   statusProjectId?: string;
   disabled: boolean;
   onCreate?: () => void;

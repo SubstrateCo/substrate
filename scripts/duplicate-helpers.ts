@@ -13,8 +13,9 @@ for (const path of files.split("\0")) {
   const lines = (await file.text()).split(/\r?\n/);
   for (const [index, line] of lines.entries()) {
     const match = declaration.exec(line);
-    if (!match) continue;
-    const [, kind, name, signature] = match;
+    if (!match?.[3]) continue;
+    const [, kind, name] = match;
+    const signature = match[3];
     if (kind === "const" && !signature.includes(" => ")) continue;
     let code = signature;
     if (code.endsWith("{")) {

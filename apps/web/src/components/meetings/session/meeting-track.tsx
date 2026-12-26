@@ -7,12 +7,12 @@ import { cn } from "cn";
 
 export function MeetingVideo({
   track,
-  local = false,
+  local,
   contain = false,
   mirrored = false,
 }: {
   track: MediaStreamTrack;
-  local?: boolean;
+  local: boolean;
   contain?: boolean;
   mirrored?: boolean;
 }) {
@@ -98,10 +98,10 @@ function withMember<T>(set: Set<T>, item: T, member: boolean) {
 
 export function MeetingAudio({
   tracks,
-  speakerId = "",
+  speakerId,
 }: {
   tracks: MediaStreamTrack[];
-  speakerId?: string;
+  speakerId: string;
 }) {
   const elements = useRef(new Set<HTMLAudioElement>());
   const [blocked, setBlocked] = useState(new Set<HTMLAudioElement>());

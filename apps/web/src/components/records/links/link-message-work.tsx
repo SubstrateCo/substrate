@@ -44,7 +44,7 @@ export function LinkMessageWork({
   messageId: string;
   linkedIds: string[];
   onClose: () => void;
-  onRestoreFocus?: () => void;
+  onRestoreFocus: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();
   const apps = useOrganizationApps();

@@ -71,7 +71,7 @@ const toggle = <T,>(values: readonly T[], value: T, on: boolean) =>
 export function SubscriptionEditor({
   agentName,
   editing,
-  supportsTaskVariants = false,
+  supportsTaskVariants,
   initial,
   pending,
   error,
@@ -84,10 +84,10 @@ export function SubscriptionEditor({
     SubscriptionView,
     "instructions" | "scopeRecord" | "createdBy" | "status" | "destination"
   > & { name: string };
-  supportsTaskVariants?: boolean;
+  supportsTaskVariants: boolean;
   initial: SubscriptionDraft;
   pending: boolean;
-  error?: Error | string | null;
+  error: Error | string | null;
   onSave: (draft: SubscriptionDraft) => void;
   onCancel: () => void;
   onRestoreFocus: () => void;

@@ -13,7 +13,7 @@ export function CopyButton({
   label,
   successMessage = "Copied",
   errorMessage = "Couldn’t copy",
-  size = "xs",
+  size,
   touchTarget,
   grouped = false,
   labelled = false,
@@ -22,7 +22,7 @@ export function CopyButton({
   label: string;
   successMessage?: string;
   errorMessage?: string;
-  size?: ComponentProps<typeof Button>["size"];
+  size: NonNullable<ComponentProps<typeof Button>["size"]>;
   touchTarget?: ComponentProps<typeof Button>["touchTarget"];
   grouped?: boolean;
   labelled?: boolean;

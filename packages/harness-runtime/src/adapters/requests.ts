@@ -17,13 +17,13 @@ export class PendingRequests<Answer> {
   request<R>(
     emit: (id: string) => void,
     parse: (value: Answer) => R,
-    signal?: AbortSignal,
+    signal: AbortSignal,
   ): Promise<R> {
     const id = randomUUID();
     const cancelled = () => new HarnessError("request-cancelled", "Native request was cancelled.");
     const wait = Effect.callback<R, Error>((resume) => {
       const finish = () => {
-        signal?.removeEventListener("abort", abort);
+        signal.removeEventListener("abort", abort);
         this.requests.delete(id);
       };
       const reject = (error: Error) => {
@@ -39,8 +39,8 @@ export class PendingRequests<Answer> {
         },
         reject,
       });
-      signal?.addEventListener("abort", abort, { once: true });
-      if (signal?.aborted) abort();
+      signal.addEventListener("abort", abort, { once: true });
+      if (signal.aborted) abort();
       else {
         try {
           emit(id);

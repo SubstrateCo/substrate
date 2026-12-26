@@ -27,34 +27,34 @@ type Choice =
   | { kind: "agent"; agent: OwnAgentTarget };
 
 export function DirectMessageCreateMenu({
-  people = [],
-  agents = [],
+  people,
+  agents,
   onCreate,
   onNewChannel,
   onMessagePerson,
   onMessageAgent,
   onOpenChange,
-  loading = false,
+  loading,
 }: {
-  loading?: boolean;
-  people?: PickerPerson[];
-  agents?: OwnAgentTarget[];
+  loading: boolean;
+  people: PickerPerson[];
+  agents: OwnAgentTarget[];
   onCreate: (kind: StartableConversationKind) => void;
   onNewChannel?: () => void;
-  onMessagePerson?: (person: PickerPerson) => void;
-  onMessageAgent?: (agent: OwnAgentTarget) => void;
+  onMessagePerson: (person: PickerPerson) => void;
+  onMessageAgent: (agent: OwnAgentTarget) => void;
   /** Lets the owner load `people` and `agents` only while the menu is open. */
-  onOpenChange?: (open: boolean) => void;
+  onOpenChange: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const chosen = useRef<Choice | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const search = query.trim().toLowerCase();
-  const matches = onMessagePerson ? matchPeople(people, search, []) : [];
-  const agentMatches = onMessageAgent
-    ? agents.filter((agent) => !search || agent.name.toLowerCase().includes(search))
-    : [];
+  const matches = matchPeople(people, search, []);
+  const agentMatches = agents.filter(
+    (agent) => !search || agent.name.toLowerCase().includes(search),
+  );
   const groups = Object.groupBy(agentMatches, (agent) => agent.kind);
   const names = new Map<string, number>();
   for (const person of people) {
@@ -75,7 +75,7 @@ export function DirectMessageCreateMenu({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        onOpenChange?.(next);
+        onOpenChange(next);
         if (next) setQuery("");
       }}
     >
@@ -108,8 +108,8 @@ export function DirectMessageCreateMenu({
             event.preventDefault();
             trigger.current?.focus();
             onCreate(choice.conversation);
-          } else if (choice?.kind === "person") onMessagePerson?.(choice.person);
-          else if (choice?.kind === "agent") onMessageAgent?.(choice.agent);
+          } else if (choice?.kind === "person") onMessagePerson(choice.person);
+          else if (choice?.kind === "agent") onMessageAgent(choice.agent);
         }}
       >
         <div

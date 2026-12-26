@@ -14,7 +14,7 @@ const hostSuffixes = [".zoom.us", ".webex.com"];
  * known meeting hosts pass, without credentials or a custom port. The URL parser lowercases
  * hosts and converts IDNs to punycode, so look-alikes cannot match by Unicode tricks.
  */
-export function joinableConferenceURL(value: string | null | undefined) {
+export function joinableConferenceURL(value: string | null) {
   if (!value || value.length > 2048) return null;
   const url = URL.parse(value);
   if (url?.protocol !== "https:") return null;

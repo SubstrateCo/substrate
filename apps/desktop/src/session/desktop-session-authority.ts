@@ -181,7 +181,7 @@ export class DesktopSessionAuthority {
     signal.throwIfAborted();
     if (deniedStatuses.has(response.status))
       throw new HarnessAccessDenied("App settings access ended.");
-    if (!response.ok) throw new Error("App settings unavailable.");
+    if (!response.ok) throw new Error(`App settings unavailable (HTTP ${response.status}).`);
     const { data } = appSettingsSchema.parse(await response.json());
     signal.throwIfAborted();
     if (data.organizationId !== organizationId) throw new Error("Invalid app settings.");

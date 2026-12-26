@@ -3,7 +3,7 @@ import { useEffect, useRef, type PointerEvent } from "react";
 import { usePhone } from "@/hooks/media/use-media-query";
 import { dismissPhoneOverlay, watchBack } from "@/lib/navigation/phone-overlay";
 
-export function PhoneOverlay({ draggable = false }: { draggable?: boolean }) {
+export function PhoneOverlay({ draggable }: { draggable: boolean }) {
   const phone = usePhone();
   const drag = useRef<{ start: number; time: number; panel: HTMLElement } | null>(null);
   const settling = useRef<Animation | null>(null);

@@ -30,6 +30,7 @@ export function TaskTypes({
     const defaultType =
       value.catalog.variants.find((variant) => variant.id === value.catalog.defaultVariantId) ??
       value.catalog.variants[0];
+    if (!defaultType) return;
     const defaultLayout =
       value.layouts.find((layout) => layout.id === value.layoutByVariant[defaultType.id]) ??
       value.layouts.at(0);

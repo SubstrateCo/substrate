@@ -139,7 +139,11 @@ test("bulk reads clear all type-filtered pages without changing another workspac
     pageParams: [undefined, "older"],
   };
   for (const key of [all, unread, other]) client.setQueryData(key, data);
+  const otherDot = notificationUnreadOptions("other").queryKey;
+  client.setQueryData(otherDot, { unread: true });
   markNotificationGroupsRead(client, "org", null);
+  expect(client.getQueryData(otherDot)).toEqual({ unread: true });
+  expect(client.getQueryData(notificationUnreadOptions("org").queryKey)).toEqual({ unread: false });
   expect(client.getQueryData(all)!.pages.map((page) => page.items[0]!.unreadCount)).toEqual([0, 0]);
   expect(client.getQueryData(unread)!.pages.flatMap((page) => page.items)).toEqual([]);
   expect(client.getQueryData(other)).toEqual(data);

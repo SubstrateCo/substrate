@@ -64,11 +64,11 @@ export function remarkWorkspaceReferences() {
         return nodes;
       },
       (children) => {
-        for (let i = 1; i < children.length; i++) {
-          const previous = children[i - 1];
-          const current = children[i];
-          if (previous.type === "workspaceReference" && current.type === "text" && current.value)
+        let previous = children[0];
+        for (const current of children.slice(1)) {
+          if (previous?.type === "workspaceReference" && current.type === "text" && current.value)
             current.value = current.value.replace(/^[ \t]+(?=[,.;:!?])/, "");
+          previous = current;
         }
       },
     );

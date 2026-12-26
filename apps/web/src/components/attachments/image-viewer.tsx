@@ -121,9 +121,9 @@ export function ImageViewer({
   // The portal mounts after this component's first effect, so observe the actual ref attachment.
   const observeStage = useCallback((element: HTMLDivElement | null) => {
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) =>
-      setViewport({ width: entry.contentRect.width, height: entry.contentRect.height }),
-    );
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setViewport({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);

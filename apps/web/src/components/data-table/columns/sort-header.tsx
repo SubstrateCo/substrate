@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 
 const sortIcons = { asc: ArrowUp, desc: ArrowDown };
 
-export function SortHeader({ disabled = false }: { disabled?: boolean }) {
+export function SortHeader({ disabled }: { disabled: boolean }) {
   const header = useHeaderContext();
   const sorting = header.column.getIsSorted();
   const Icon = sorting ? sortIcons[sorting] : ArrowUpDown;

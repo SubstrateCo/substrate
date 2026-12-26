@@ -31,11 +31,11 @@ export function TaskProperties({
   pending: boolean;
   onChange: (patch: Partial<TaskDraft>) => void;
   currentActor?: ProjectDetail["actors"][number];
-  items?: readonly string[];
+  items: readonly string[];
   status?: ReactNode;
 }) {
   const [labelsOpen, setLabelsOpen] = useState(false);
-  const includes = (id: string) => !items || items.includes(id);
+  const includes = (id: string) => items.includes(id);
   return (
     <div className="grid min-w-0 gap-4">
       <PropertyList>

@@ -211,7 +211,8 @@ export function createHarnessHost<Binding = unknown>(
                 signIns.dispose(),
                 installs.dispose(),
               ]);
-              if (failures.length) return yield* failures[0];
+              const [failure] = failures;
+              if (failure) return yield* failure;
             }).pipe(Effect.ensuring(Effect.sync(() => events.clear()))),
           );
           return disposal;

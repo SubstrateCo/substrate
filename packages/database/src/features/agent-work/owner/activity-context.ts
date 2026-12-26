@@ -122,6 +122,7 @@ export async function sourceFacts(
               isNull(messagingMessages.deletedAt),
             ),
           )
+          .orderBy(messagingMessages.createdAt, messagingMessages.id)
       : Promise.resolve([]),
   ]);
   const titles = new Map(records.map((row) => [row.id, row.title]));
@@ -141,7 +142,10 @@ export async function sourceFacts(
   const readableMessages = new Map(
     messages
       .filter((row) => conversations.has(row.conversation))
-      .map((row) => [row.id, row.conversation]),
+      .map((row, order) => [
+        row.id,
+        { messageId: row.id, conversationId: row.conversation, order },
+      ]),
   );
   const readableEvents = new Map(
     events.filter((row) => titles.has(row.record)).map((row) => [row.id, row]),
@@ -208,14 +212,14 @@ export async function sourceFacts(
     return [...reasons];
   }
   function matchedMessages(rows: SourceItem[]) {
-    return rows.flatMap(({ sourceRef: ref }) =>
-      ref.source === "subscription_event"
-        ? ref.messageIds.flatMap((messageId) => {
-            const conversationId = readableMessages.get(messageId);
-            return conversationId ? [{ messageId, conversationId }] : [];
-          })
-        : [],
-    );
+    return rows
+      .flatMap(({ sourceRef: ref }) =>
+        ref.source === "subscription_event"
+          ? ref.messageIds.flatMap((id) => readableMessages.get(id) ?? [])
+          : [],
+      )
+      .sort((a, b) => a.order - b.order)
+      .map(({ messageId, conversationId }) => ({ messageId, conversationId }));
   }
   return Object.assign(visible, {
     conversations,

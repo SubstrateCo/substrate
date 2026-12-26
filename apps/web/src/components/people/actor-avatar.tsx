@@ -39,7 +39,7 @@ export function ActorKindTag({
   size,
   className,
 }: {
-  actor: ActorIdentity | null | undefined;
+  actor: ActorIdentity | undefined;
   size?: "default" | "sm";
   className?: string;
 }) {

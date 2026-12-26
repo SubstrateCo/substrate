@@ -19,6 +19,7 @@ describe("table list filters", () => {
     expect(rowsFilterFromSearch("unknown:10")).toEqual({});
     expect(rowsFilterFromSearch("gt:")).toEqual({});
     expect(matchesRowsFilter(7, rowsFilterFromSearch(""))).toBe(true);
+    expect(matchesRowsFilter(7, rowsFilterFromSearch("between:1"))).toBe(true);
   });
 
   test("each operator compares the row count", () => {

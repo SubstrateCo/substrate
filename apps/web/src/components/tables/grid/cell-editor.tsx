@@ -270,7 +270,9 @@ function CellEditor({
       />
     );
   if (column.type === "date")
-    return <DateField label={column.name} value={String(value ?? "")} onChange={onChange} />;
+    return (
+      <DateField label={column.name} value={String(value ?? "")} onChange={onChange} errors={[]} />
+    );
   if (column.type === "actor" || (column.type === "record" && column.types.includes("actor"))) {
     const selected = Array.isArray(value) ? value.map(String) : [];
     if (!column.multiple) {
@@ -301,6 +303,8 @@ function CellEditor({
           id={actorFieldId}
           people={people}
           allowEmail={false}
+          invalid={false}
+          onPendingTextChange={() => {}}
           placeholder="Search people"
           value={people
             .filter((p) => selected.includes(p.id))

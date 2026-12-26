@@ -156,6 +156,8 @@ test("sharing checks the project type without a project read, publishes hints, a
     createCommittedPublisher({
       publish,
       sharingMail: { trigger: () => {} },
+      wakes: { trigger: () => {} },
+      threadDecisions: { wake: () => {} },
       push: { trigger: () => {}, queueAgentWork: () => {} },
       routines: { wake: () => {} },
       analytics: { track: () => {} },

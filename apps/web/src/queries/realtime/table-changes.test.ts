@@ -46,7 +46,7 @@ test("table hints refresh visible rows once and stale inactive rows without read
       ? { rows: [] }
       : { tableEntityId: affected ? "table" : "other", values: {} };
     const read = async () => {
-      reads[i]++;
+      reads[i]!++;
       return { ...data, version: 2 };
     };
     return new QueryObserver(client, {

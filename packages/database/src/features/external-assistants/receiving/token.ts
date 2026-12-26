@@ -35,7 +35,7 @@ export const signalEtag = (value: string) => `"${value}"`;
  * The entity tags of an If-None-Match header, unquoted. A weak tag counts as its value (weak
  * comparison, as RFC 9110 requires for If-None-Match). `*` is kept as is.
  */
-export function ifNoneMatchTags(header: string | null | undefined): string[] {
+export function ifNoneMatchTags(header: string | undefined): string[] {
   if (!header) return [];
   return header
     .split(",")

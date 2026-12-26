@@ -7,7 +7,7 @@ export function DateTimeCell() {
   return <DateTimeDisplay value={cell.getValue()} />;
 }
 
-export function DateTimeDisplay({ value }: { value: DateInput | null | undefined }) {
+export function DateTimeDisplay({ value }: { value: DateInput | undefined }) {
   const timestamp = toDate(value)?.getTime();
   if (timestamp === undefined)
     return (

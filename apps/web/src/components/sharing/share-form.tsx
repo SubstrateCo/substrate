@@ -59,7 +59,7 @@ export function ShareForm({
   onCancel: () => void;
   onRetryConversations: () => void;
   onReload: () => void;
-  recentChannels?: ReactNode;
+  recentChannels: ReactNode;
   switchDestination?: string;
 }) {
   return (

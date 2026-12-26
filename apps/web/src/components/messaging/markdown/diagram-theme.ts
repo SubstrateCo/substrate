@@ -24,8 +24,8 @@ export function readDiagramTheme(dark: boolean): DiagramTheme {
     context.fillRect(0, 0, 1, 1);
     context.fillStyle = style.getPropertyValue(token).trim();
     context.fillRect(0, 0, 1, 1);
-    const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
-    return `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+    const rgb = Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3));
+    return `#${rgb.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
   };
   return {
     dark,

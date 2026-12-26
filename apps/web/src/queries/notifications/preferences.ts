@@ -1,7 +1,7 @@
 import { readResult } from "@substrate/contracts/http-result";
 import type { updateConversationNotificationPreferences } from "@substrate/contracts/notifications/preferences";
 
-import { queryOptions, skipToken } from "@tanstack/react-query";
+import { queryOptions } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
 import { useQueryDataMutation } from "@/queries/invalidation";
@@ -24,18 +24,11 @@ export const accountNotificationPreferencesOptions = (userId: string) =>
     meta: { refreshError: "Couldn’t refresh notification settings" },
   });
 
-export const workspaceNotificationPreferencesOptions = (
-  userId: string,
-  organizationId: string | null | undefined,
-) =>
+export const workspaceNotificationPreferencesOptions = (userId: string, organizationId: string) =>
   queryOptions({
-    queryKey: queryKeys.workspaceNotificationPreferences(userId, organizationId ?? ""),
-    queryFn: organizationId
-      ? ({ signal }) =>
-          readResult(
-            preferences.workspace.$get({ query: { organizationId } }, { init: { signal } }),
-          )
-      : skipToken,
+    queryKey: queryKeys.workspaceNotificationPreferences(userId, organizationId),
+    queryFn: ({ signal }) =>
+      readResult(preferences.workspace.$get({ query: { organizationId } }, { init: { signal } })),
     meta: { refreshError: "Couldn’t refresh workspace notification settings" },
   });
 

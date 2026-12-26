@@ -13,7 +13,7 @@ export function storedRoles(role: string | null | undefined): OrganizationRole[]
 }
 
 /** The most powerful stored role. A person without a known role is a member. */
-export function primaryRole(role: string | null | undefined): OrganizationRole {
+export function primaryRole(role: string | undefined): OrganizationRole {
   const stored = storedRoles(role);
   return roleOrder.find((candidate) => stored.includes(candidate)) ?? "member";
 }
@@ -30,7 +30,7 @@ export function organizationSettingsAccess(role?: string) {
 }
 
 /** A human label for the most powerful stored role, such as "Admin". */
-export function roleLabel(role: string | null | undefined) {
+export function roleLabel(role: string) {
   return roleLabels[primaryRole(role)];
 }
 
@@ -38,7 +38,7 @@ export function roleLabel(role: string | null | undefined) {
  * The roles the viewer may invite people with, most powerful first. Empty when the viewer may not
  * invite. Better Auth lets only owners invite owners, and enforces it.
  */
-export function invitableRoles(viewerRole: string | null | undefined): OrganizationRole[] {
+export function invitableRoles(viewerRole: string): OrganizationRole[] {
   const viewer = primaryRole(viewerRole);
   if (!roles[viewer].authorize({ invitation: ["create"] }).success) return [];
   return roleOrder.filter((role) => viewer === "owner" || role !== "owner");

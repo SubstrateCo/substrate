@@ -122,8 +122,8 @@ test("layout grid drag leaves content tracks unchanged while the destination mov
     expect(description.style.getPropertyValue("--task-grid-row")).toBe("4 / span 1");
     expect(change).not.toHaveBeenCalled();
     fireEvent.pointerUp(block, { pointerId: 1 });
-    expect(change.mock.calls[0]?.[0].placements?.status.y).toBe(4);
-    expect(change.mock.calls[0]?.[0].placements?.status.h).toBe(3);
+    expect(change.mock.calls[0]?.[0].placements?.status?.y).toBe(4);
+    expect(change.mock.calls[0]?.[0].placements?.status?.h).toBe(3);
   } finally {
     ui.unmount();
   }
@@ -148,7 +148,7 @@ test("layout grid direct horizontal drag snaps in a 672px sheet without shrinkin
     fireEvent.pointerMove(block, { pointerId: 1, clientX: 77, clientY: 10 });
     fireEvent.pointerUp(block, { pointerId: 1 });
     expect(change.mock.calls[0]?.[0].placements?.status).toEqual({ x: 1, y: 0, w: 6, h: 3 });
-    expect(change.mock.calls[0]?.[0].placements?.description.y).toBe(3);
+    expect(change.mock.calls[0]?.[0].placements?.description?.y).toBe(3);
   } finally {
     ui.unmount();
   }

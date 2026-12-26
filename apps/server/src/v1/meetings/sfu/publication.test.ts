@@ -3,6 +3,13 @@ import { expect, test } from "bun:test";
 
 const sdp =
   "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:1\r\n";
+test("a media section cannot use the next SDP line as its port", () => {
+  for (const section of ["m=audio", "m=audio\r\na=recvonly", "m=audio bad\r\na=recvonly"]) {
+    expect(() => validateMediaDescription(`v=0\r\n${section}`, [])).toThrow(
+      "The SDP media section requires a numeric port.",
+    );
+  }
+});
 test("a two-layer simulcast camera offer remains one authorized video publication", () => {
   const simulcast = [
     "v=0",

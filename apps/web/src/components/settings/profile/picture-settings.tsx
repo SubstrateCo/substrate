@@ -14,7 +14,7 @@ export function PictureSettings({
   onRetry,
   layout = "card",
   ...upload
-}: PictureUploadProps & {
+}: Omit<PictureUploadProps, "framed"> & {
   title: string;
   state: ResourceStatus;
   description: string;

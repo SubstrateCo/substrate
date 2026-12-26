@@ -338,7 +338,7 @@ export async function updateTaskFields(
         : input.assigneeActorEntityId,
   };
   await prepared?.save();
-  const objectPatches = taskObjectChanges(task, input, plan.changes);
+  const objectPatches = taskObjectChanges(task, plan.changes);
   const selectionChange = prepared?.change ?? prepared?.selectionChange;
   const variantChange = selectionChange && {
     ...selectionChange,

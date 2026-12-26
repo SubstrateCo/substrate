@@ -77,6 +77,7 @@ test("a temporary refresh failure stays retryable and token reads recover withou
   expect(`${error} ${JSON.stringify(error)} ${error.stack}`).not.toContain("secret-body");
   expect(await googleAccessToken(f.request)).toBe("fresh-token");
   const [stored] = await f.context.internalAdapter.findAccounts(f.request.userId);
+  if (!stored) throw new Error("Expected a stored Google account.");
   expect(stored.accessToken).not.toBe("fresh-token");
   expect(
     await symmetricDecrypt({ key: f.context.secretConfig, data: stored.accessToken ?? "" }),

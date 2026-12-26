@@ -21,7 +21,7 @@ export function ConnectionBadge({
 }: {
   entry?: McpCatalogEntry;
   transport: McpTransport;
-  icon?: string | null;
+  icon?: string;
   className?: string;
 }) {
   const icon = serverIcon ?? (entry && bundledLogos.get(entry.id));

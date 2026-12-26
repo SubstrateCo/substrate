@@ -58,6 +58,7 @@ export interface AgentWorkTurnView {
   /** The leased desktop, when still recorded. Never inferred from the current home. */
   deviceName?: string;
   subscriptionIds?: string[];
+  /** Readable subscription matches, oldest first by message time. */
   matchedMessages?: Pick<TurnSourceMessage, "messageId" | "conversationId">[];
   /** What the turn published: messages, requests and tasks the owner can still see. */
   outputs: TurnOutputView[];

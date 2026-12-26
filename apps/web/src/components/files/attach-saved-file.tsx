@@ -17,7 +17,7 @@ export function AttachSavedFile({
   compact = false,
 }: {
   recordId: string;
-  disabled?: boolean;
+  disabled: boolean;
   compact?: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();

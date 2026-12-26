@@ -35,7 +35,7 @@ export function PersonCardTarget({
   name,
   children,
 }: {
-  actorId?: string | null;
+  actorId: string | null;
   name: string;
   children: ReactElement;
 }) {
@@ -321,7 +321,7 @@ function PersonCard({
   state: "pending" | "error" | "success";
   name: string;
   profile?: PersonCardProfile;
-  action?: ReactNode;
+  action: ReactNode;
 }) {
   if (state === "pending")
     return (

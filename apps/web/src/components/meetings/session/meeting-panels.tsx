@@ -135,7 +135,7 @@ export function MeetingEndAction({
   onEnd,
 }: {
   pending: boolean;
-  error?: string | null;
+  error: string | null;
   onEnd: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);

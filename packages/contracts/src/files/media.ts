@@ -7,14 +7,14 @@ const videoExtensions = new Map([
   ["mkv", "video/x-matroska"],
 ]);
 
-export function videoContentType(contentType: string | null | undefined, filename?: string) {
+export function videoContentType(contentType: string | null, filename?: string) {
   if (contentType && contentType !== "application/octet-stream")
     return fileMediaKind(contentType) === "video" ? contentType : null;
   const extension = filename?.match(/\.([a-z0-9]+)$/i)?.[1];
   return extension ? (videoExtensions.get(extension.toLowerCase()) ?? null) : null;
 }
 
-export function imagePreviewType(contentType: string | null | undefined, filename?: string) {
+export function imagePreviewType(contentType: string | null, filename?: string) {
   if (
     (!contentType || contentType === "application/octet-stream") &&
     filename?.toLowerCase().endsWith(".gif")
@@ -26,8 +26,8 @@ export function imagePreviewType(contentType: string | null | undefined, filenam
 }
 
 /** A media kind is a playback candidate, not a guarantee that its codec is supported. */
-export function fileMediaKind(contentType: string | null | undefined): "audio" | "video" | null {
-  const match = contentType?.match(/^(audio|video)\/[a-z0-9!#$&^_.+-]+$/i);
+export function fileMediaKind(contentType: string): "audio" | "video" | null {
+  const match = contentType.match(/^(audio|video)\/[a-z0-9!#$&^_.+-]+$/i);
   if (!match) return null;
   return match[1]!.toLowerCase() === "audio" ? "audio" : "video";
 }

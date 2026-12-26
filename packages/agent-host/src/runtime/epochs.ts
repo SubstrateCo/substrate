@@ -15,10 +15,10 @@ export function createEpochs(context: RuntimeContext) {
   const rotate = Effect.fn("agentHost.rotate")(function* (
     sessionId: string,
     reason: EpochRotationReason,
-    updatedAt?: number,
+    updatedAt: number,
   ) {
     const now = context.now();
-    if (updatedAt !== undefined && now - updatedAt >= handoffDormantMs) {
+    if (now - updatedAt >= handoffDormantMs) {
       yield* runtimeCall(() =>
         context.store.nativeSessions.rotate(context.organizationId, sessionId, now),
       );

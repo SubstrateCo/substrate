@@ -56,8 +56,10 @@ test("customer write tools accept versioned scalar patches without changing nati
   for (const [tool, native] of cases) {
     const plain = mcpTools[tool].input.parse({ requestId, records: [native] });
     const parsed = mcpTools[tool].input.parse({ requestId, records: [{ ...native, extensions }] });
-    expect(parsed.records[0]).toEqual({ ...plain.records[0], extensions });
-    expect(plain.records[0]).not.toHaveProperty("extensions");
+    const [record] = plain.records;
+    if (!record) throw new Error(`${tool} dropped the input record`);
+    expect(parsed.records[0]).toEqual({ ...record, extensions });
+    expect(record).not.toHaveProperty("extensions");
     expect(
       mcpTools[tool].input.safeParse({
         requestId,

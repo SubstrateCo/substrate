@@ -25,11 +25,11 @@ export function CalendarEventChip({
 }: {
   event: CalendarEventSummary;
   now: number;
-  selected?: boolean;
+  selected: boolean;
   link: CalendarEventLink;
   timeLabel?: string;
   insetRing?: boolean;
-  className?: string;
+  className: string;
   children: ReactNode;
 }) {
   const title = eventTitle(event.title);

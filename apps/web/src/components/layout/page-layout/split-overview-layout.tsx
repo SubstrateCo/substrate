@@ -63,9 +63,9 @@ export function SplitOverviewLayout({
   header: ReactNode;
   mainLabel?: string;
   resultsLabel: string;
-  toolbar?: ReactNode;
+  toolbar: ReactNode;
   footer?: ReactNode;
-  aside?: ReactNode;
+  aside: ReactNode;
   asideFirstOnMobile?: boolean;
   children: ReactNode;
 }) {

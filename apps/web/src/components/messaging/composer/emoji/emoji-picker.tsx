@@ -26,12 +26,12 @@ export function QuickReactionProvider({ children }: { children: ReactNode }) {
 
 export function EmojiPicker({
   onSelect,
-  disabled = false,
+  disabled,
   label = "Add emoji",
   size = "icon-sm",
 }: {
   onSelect: (emoji: string) => void;
-  disabled?: boolean;
+  disabled: boolean;
   label?: string;
   size?: "icon-xs" | "icon-sm" | "icon";
 }) {

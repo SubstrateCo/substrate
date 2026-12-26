@@ -138,7 +138,7 @@ describe("task layout placement", () => {
     const placement = { x: 0, y: 0, w: 6, h: 3 };
     const next = changeLayoutPlacement(section, "description", placement);
     expect(next.placements?.description).toEqual(placement);
-    expect(next.placements?.status.y).toBe(3);
+    expect(next.placements?.status?.y).toBe(3);
   });
 
   propTest(
@@ -156,8 +156,8 @@ describe("task layout placement", () => {
   test("an oversized drag snaps to full width and pushes both neighbors below it", () => {
     const { placements } = changeLayoutPlacement(section, "status", { x: -2, y: 0, w: 12.2, h: 2 });
     expect(placements?.status).toEqual({ x: 0, y: 0, w: 12, h: 2 });
-    expect(placements?.assignee.y).toBe(2);
-    expect(placements?.description.y).toBe(2);
+    expect(placements?.assignee?.y).toBe(2);
+    expect(placements?.description?.y).toBe(2);
   });
 
   propTest(

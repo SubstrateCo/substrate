@@ -36,8 +36,8 @@ export function googleLinkStartURL(ticket: string, apiURL: string) {
 }
 
 /** Whether a URL is Google's OAuth consent screen. Links go nowhere else. */
-export function isGoogleConsentURL(value: string | undefined) {
-  const url = URL.parse(value ?? "");
+export function isGoogleConsentURL(value: string) {
+  const url = URL.parse(value);
   return (
     url?.protocol === "https:" &&
     url.host === "accounts.google.com" &&

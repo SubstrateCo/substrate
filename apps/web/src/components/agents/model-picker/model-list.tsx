@@ -40,7 +40,7 @@ const selectionMark = (checked: boolean) => (
 // T3 Code's model rows, adapted to our native bridge and UI primitives.
 // Source: pingdotgg/t3code/apps/web/src/components/chat (MIT, icons/LICENSE).
 export function ModelList(props: {
-  local?: boolean;
+  local: boolean;
   agentId?: string;
   harness: HarnessKind;
   model: string | undefined;
@@ -53,7 +53,7 @@ export function ModelList(props: {
   const { userId, organizationId } = useWorkspaceScope();
   const [search, setSearch] = useState("");
   const query = search.trim();
-  const desktop = (props.local ?? true) && !!harnessBridge();
+  const desktop = props.local && !!harnessBridge();
   const status = useQuery({
     ...harnessStatusQueryOptions(userId, organizationId),
     enabled: desktop,

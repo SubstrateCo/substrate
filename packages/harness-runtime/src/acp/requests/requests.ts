@@ -410,7 +410,7 @@ export function acpRequestResponse(
   if (questionId) {
     if (response.type !== "questions" || !Object.hasOwn(response.answers, questionId)) return null;
     const answers = response.answers[questionId];
-    if (answers.length !== 1) return null;
+    if (!answers || answers.length !== 1) return null;
     return nativeQuestionChoices(data).find((choice) => choice.label === answers[0])?.value ?? null;
   }
   if (response.type === "approval")

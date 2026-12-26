@@ -22,7 +22,7 @@ export function ExternalKeyDialog({
   replace: boolean;
   onIssue: (assistantId: string) => Promise<IssuedExternalKey>;
   onClose: () => void;
-  onRestoreFocus?: () => void;
+  onRestoreFocus: () => void;
 }) {
   const [key, setKey] = useState<string>();
   const [pending, setPending] = useState(false);

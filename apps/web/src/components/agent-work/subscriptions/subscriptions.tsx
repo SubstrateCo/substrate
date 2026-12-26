@@ -8,7 +8,6 @@ import { useAutomationCrud } from "../work-hooks";
 import { AutomationShell, GroupedSettingsList } from "../work-ui";
 import { SubscriptionEditor } from "./subscription-editor";
 import { SubscriptionRow } from "./subscription-row";
-import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { AgentMemory } from "@/components/agents/settings/memory/agent-memory";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { SettingsSection } from "@/components/layout/settings";
@@ -59,7 +58,6 @@ export function Subscriptions({
   const toggles = useSubscriptionActions(userId, organizationId, {
     update: "We couldn’t change this subscription. Try again.",
   });
-  const askAgent = useAgentAction();
   const crud = useAutomationCrud<SubscriptionView>(actions, "Subscription");
   const items = (subscriptions.data ?? []).filter((row) => !selectedId || row.id === selectedId);
   const editing = items.find(
@@ -76,19 +74,6 @@ export function Subscriptions({
     actions.update.mutate(
       { subscriptionId: editing.id, changes },
       { onSuccess: crud.onSaved("saved") },
-    );
-  };
-  const openEditor = (id: string) => {
-    if (kind === "external") return crud.editor.open(id);
-    const subscription = subscriptions.data?.find((row) => row.id === id);
-    askAgent(
-      {
-        ownAgentId: agentId,
-        body: subscription
-          ? `Update your subscription to ${JSON.stringify(nameOf(subscription))} (subscription ID: ${subscription.id}). Keep other settings unchanged. Changes: `
-          : "Watch these records or conversations for me: \nTell me only when: \nReport here: ",
-      },
-      () => crud.editor.open(id),
     );
   };
   return (
@@ -115,7 +100,7 @@ export function Subscriptions({
               </Link>
             </Button>
           ) : (
-            <Button type="button" size="sm" onClick={() => openEditor("new")}>
+            <Button type="button" size="sm" onClick={() => crud.editor.open("new")}>
               <Plus aria-hidden="true" />
               New subscription
             </Button>
@@ -153,7 +138,7 @@ export function Subscriptions({
               selected={!!selectedId}
               agentName={name}
               organizationId={organizationId}
-              onEdit={openEditor}
+              onEdit={crud.editor.open}
               memory={
                 kind === "harness" && (
                   <AgentMemory

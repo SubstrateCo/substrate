@@ -27,11 +27,12 @@ export function chooseInstallers(
 export type InstallMode =
   | { kind: "loading" }
   | { kind: "error" }
-  | { kind: "download"; platforms: InstallerPlatform[] }
+  | { kind: "download"; platforms: [InstallerPlatform, ...InstallerPlatform[]] }
   | { kind: "browser" };
 
 export function installMode(release: ResourceStatus, primary: InstallerPlatform[]): InstallMode {
   if (release === "loading") return { kind: "loading" };
   if (release === "error" || release === "unavailable") return { kind: "error" };
-  return primary.length ? { kind: "download", platforms: primary } : { kind: "browser" };
+  const [first, ...rest] = primary;
+  return first ? { kind: "download", platforms: [first, ...rest] } : { kind: "browser" };
 }

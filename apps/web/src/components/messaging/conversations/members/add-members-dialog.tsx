@@ -33,7 +33,7 @@ export function AddMembersDialog({
 }: {
   conversation: Conversation;
   onClose: () => void;
-  onRestoreFocus?: () => void;
+  onRestoreFocus: () => void;
 }) {
   const { organizationId, userId } = useWorkspaceScope();
   const canAddPeople = conversation.canManage;

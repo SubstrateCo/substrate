@@ -65,7 +65,7 @@ export function RecordList({
   rows: ContactListRow[];
   loading?: boolean;
   fetching?: boolean;
-  pagination?: AppTablePagination;
+  pagination: AppTablePagination;
   filtered?: boolean;
   onCreate?: () => void;
 }) {

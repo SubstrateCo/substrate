@@ -33,6 +33,6 @@ export function actorKindLabel(actor: ActorIdentity) {
   return actor.provider ? providerKindLabel(actor.provider) : "Agent";
 }
 
-export function actorLabel(actor: ActorIdentity | null | undefined, name = actor?.name ?? "") {
+export function actorLabel(actor: ActorIdentity | undefined, name = actor?.name ?? "") {
   return actor?.kind === "agent" ? `${name}, ${actorKindLabel(actor)}` : name;
 }

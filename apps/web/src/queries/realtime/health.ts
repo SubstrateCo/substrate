@@ -39,7 +39,7 @@ export function createRealtimeHealth() {
      * Whether this workspace still has a connection whose session may read: none after the
      * workspace closed (sign-out, workspace switch), and not once the server refused the socket.
      */
-    isOpen: (organizationId: string | null) =>
+    isOpen: (organizationId: string) =>
       current?.organizationId === organizationId && current.socket !== "forbidden",
     /** Starts tracking a connection. Updates from an earlier connection are ignored. */
     open(organizationId: string | null) {

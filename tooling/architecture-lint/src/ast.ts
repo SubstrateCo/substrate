@@ -49,8 +49,8 @@ export function elementImport(context: Context, node: OpeningElement) {
 }
 
 /** The value of a string literal, or undefined for any other node. */
-export function literalString(node: AstNode | null | undefined): string | undefined {
-  if (node?.type !== "Literal") return undefined;
+export function literalString(node: AstNode): string | undefined {
+  if (node.type !== "Literal") return undefined;
   // oxlint-disable-next-line deslop/no-runtime-typeof -- ESTree Literal values include strings, numbers, booleans, and null.
   return typeof node.value === "string" ? node.value : undefined;
 }
@@ -66,7 +66,7 @@ export function memberPath(node: AstNode): string {
 export function pathPattern(pattern: string) {
   let source = "";
   for (let i = 0; i < pattern.length; i++) {
-    const ch = pattern[i];
+    const ch = pattern.charAt(i);
     if (ch === "*" && pattern[i + 1] === "*") {
       source += ".*";
       i++;

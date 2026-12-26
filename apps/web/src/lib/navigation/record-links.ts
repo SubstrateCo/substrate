@@ -135,7 +135,7 @@ export function assistantLink(
   });
 }
 
-export function calendarLink(organizationId: string, eventId?: string, date?: string) {
+export function calendarLink(organizationId: string, eventId: string, date: string) {
   return linkOptions({
     to: "/calendar",
     search: { workspaceId: organizationId, eventId, date },
@@ -159,7 +159,7 @@ export function tableLink(organizationId: string, tableId?: string, rowId?: stri
   return linkOptions({ to: "/tables", search: { workspaceId: organizationId, tableId, rowId } });
 }
 
-export function filesLink(organizationId: string, folderId?: string) {
+export function filesLink(organizationId: string, folderId: string) {
   return linkOptions({ to: "/files", search: { workspaceId: organizationId, folderId } });
 }
 
@@ -168,25 +168,25 @@ export function taskLink(organizationId: string, taskId: string) {
   return linkOptions({ to: "/tasks", search: { workspaceId: organizationId, taskId } });
 }
 
-export function contactLink(organizationId: string, recordId?: string) {
+export function contactLink(organizationId: string, recordId: string) {
   return linkOptions({
     to: "/contacts",
     search: { workspaceId: organizationId, section: "people", recordId },
   });
 }
 
-export function companyLink(organizationId: string, recordId?: string) {
+export function companyLink(organizationId: string, recordId: string) {
   return linkOptions({
     to: "/contacts",
     search: { workspaceId: organizationId, section: "companies", recordId },
   });
 }
 
-/** A contact or company list, or one record in it. */
+/** A contact or company record. */
 export function directoryLink(
   organizationId: string,
   kind: ContactsExport["kind"],
-  recordId?: string,
+  recordId: string,
 ) {
   if (kind === "contacts") return contactLink(organizationId, recordId);
   return companyLink(organizationId, recordId);

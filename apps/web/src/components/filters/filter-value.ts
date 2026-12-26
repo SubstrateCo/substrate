@@ -4,17 +4,18 @@ import type {
   FilterClause,
   FilterField,
   FilterOperator,
+  FilterOperators,
   FilterOption,
   FilterValue,
   OptionFilterField,
 } from "./types";
 import { formatShortDate, parseDateOnly } from "@/lib/format/date";
 
-export function fieldOperators(field: FilterField): readonly FilterOperator[] {
+export function fieldOperators(field: FilterField): FilterOperators {
   if (field.kind === "text") return field.operators ?? ["contains", "is", "is not"];
   if (field.kind === "number")
     return field.operators ?? ["equal to", "less than", "greater than", "between"];
-  return field.operators?.length ? field.operators : ["is"];
+  return field.operators ?? ["is"];
 }
 
 export function operatorLabel(operator: FilterOperator, count: number) {

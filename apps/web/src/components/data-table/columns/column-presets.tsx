@@ -4,7 +4,7 @@ import { createAppColumnHelper } from "../table";
 import { toDate, type DateInput } from "@/lib/format/date";
 
 export function dateTimeColumn<TData extends RowData>(
-  accessor: (row: TData) => DateInput | null | undefined,
+  accessor: (row: TData) => DateInput,
   { id, header }: { id: string; header: string },
 ) {
   return createAppColumnHelper<TData>().accessor((row) => toDate(accessor(row))?.getTime(), {

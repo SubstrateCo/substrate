@@ -14,17 +14,17 @@ export function MessageCard({
   title,
   tag,
   meta,
-  tone = "default",
-  arriving = false,
+  tone,
+  arriving,
   children,
 }: {
   icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
   title: ReactNode;
   /** Sits beside the title on its line, such as who wrote the card. The title truncates first. */
-  tag?: ReactNode;
+  tag: ReactNode;
   meta?: ReactNode;
-  tone?: Tone;
-  arriving?: boolean;
+  tone: Tone;
+  arriving: boolean;
   children?: ReactNode;
 }) {
   const titleId = useId();

@@ -22,7 +22,9 @@ test("an intervening commit does not postpone retries with different deadlines",
         async load() {
           throw new Error("unavailable");
         },
-        build: async () => null,
+        build: async () => {
+          throw new Error("unavailable");
+        },
         send: async () => 200,
         retryDelayMs: (attempt) => attempt * 60_000,
         finish: async () => {},

@@ -260,6 +260,8 @@ test("a fresh task injects only relevant optional notes even when all notes fit"
   expect(text).toContain("Mark's demo is pending.");
   expect(text).not.toContain(createdIds[2]!);
   expect(text.match(/\(notes, expires/g)).toHaveLength(1);
+  const releaseNoteId = createdIds[2];
+  if (releaseNoteId === undefined) throw new Error("Expected the saved release note.");
   expect(
     await f.runtime.handleLocalTool({
       organizationId,
@@ -267,7 +269,7 @@ test("a fresh task injects only relevant optional notes even when all notes fit"
       sessionId: first.sessionId,
       turn: { turnId: first.turnId, attempt: 1 },
       tool: "search_memory",
-      input: { id: createdIds[2] },
+      input: { id: releaseNoteId },
     }),
   ).toMatchObject({
     success: true,
@@ -465,6 +467,8 @@ test("unattended work searches non-private memory and saves only its own scoped 
     { ...origin, private: true },
     f.now(),
   );
+  const [privateEntryId] = privateEntry.createdIds;
+  if (privateEntryId === undefined) throw new Error("Expected the saved private note.");
   await f.runtime.start();
   const session = f.control.session("subscription", crypto.randomUUID());
   const subscriptionId = crypto.randomUUID();
@@ -512,7 +516,7 @@ test("unattended work searches non-private memory and saves only its own scoped 
     await f.runtime.handleLocalTool({
       ...request,
       tool: "search_memory",
-      input: { id: privateEntry.createdIds[0] },
+      input: { id: privateEntryId },
     }),
   ).toMatchObject({ success: true, data: { entries: [], nextCursor: null } });
   const handoff = await f.runtime.handleLocalTool({
@@ -699,6 +703,8 @@ test.each(["routine", "subscription"] as const)(
       origin,
       f.now(),
     );
+    const [noteId] = saved.createdIds;
+    if (noteId === undefined) throw new Error("Expected the saved scoped note.");
     await f.runtime.start();
     const session = f.control.session(kind, id);
     const turn = f.control.queueTurn({
@@ -716,7 +722,7 @@ test.each(["routine", "subscription"] as const)(
         sessionId: session.id,
         turn: { turnId: turn.turn.id, attempt: 1 },
         tool: "forget",
-        input: { id: saved.createdIds[0] },
+        input: { id: noteId },
       }),
     ).toMatchObject({ success: true, data: { forgotten: true } });
     expect(await f.runtime.memoryList(agentId)).toEqual([]);

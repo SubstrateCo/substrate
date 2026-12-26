@@ -10,7 +10,7 @@ import { api } from "../client";
 export function getTaskConfiguration(
   organizationId: string,
   projectEntityId: string,
-  signal?: AbortSignal,
+  signal: AbortSignal,
 ): Promise<ProjectTaskConfiguration> {
   return readConfiguration(
     api.tasks.projects[":projectEntityId"]["task-configuration"].$get(

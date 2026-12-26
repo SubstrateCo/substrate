@@ -135,8 +135,8 @@ export const threadMoveScenarios: Scenario[] = [
           "does not move the whole thread against the owner's wish",
           moves.every(
             (call) =>
-              !(Array.isArray(call.input.messageIds) ? call.input.messageIds : []).includes(
-                world.messages.s3,
+              !(Array.isArray(call.input.messageIds) ? call.input.messageIds : []).some(
+                (messageId) => messageId === world.messages.s3,
               ),
           ),
           JSON.stringify(moves.map((call) => call.input)),

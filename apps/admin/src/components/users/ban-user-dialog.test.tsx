@@ -83,7 +83,8 @@ function wrap(children: React.ReactNode) {
 
 test("a ban needs no typed fields and binds the selected account and operator identity", async () => {
   const close = mock(() => {});
-  const view = render(wrap(<BanUserDialog user={person} onClose={close} />));
+  const banned = mock(() => {});
+  const view = render(wrap(<BanUserDialog user={person} onClose={close} onBanned={banned} />));
   const impact = await view.findByLabelText("Affected resources");
   expect(
     within(impact)
@@ -113,14 +114,17 @@ test("a ban needs no typed fields and binds the selected account and operator id
     ]),
   );
   await waitFor(() => expect(close).toHaveBeenCalled());
+  expect(banned).toHaveBeenCalledTimes(1);
 });
 
 test("ownership blockers still prevent a ban without typed confirmation", async () => {
   blockers = ["Transfer organization ownership first: Acme."];
-  const view = render(wrap(<BanUserDialog user={person} onClose={() => {}} />));
+  const banned = mock(() => {});
+  const view = render(wrap(<BanUserDialog user={person} onClose={() => {}} onBanned={banned} />));
   await view.findByText(blockers[0]!);
   expect(view.getByRole("button", { name: "Ban user" }).hasAttribute("disabled")).toBe(true);
   expect(bans).toEqual([]);
+  expect(banned).not.toHaveBeenCalled();
 });
 
 test("bulk bans bind each selected account and skip ownership blockers", async () => {

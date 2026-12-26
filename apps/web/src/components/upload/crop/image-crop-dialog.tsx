@@ -31,7 +31,7 @@ export interface ImageCropDialogProps {
   /** Starts the upload mutation. Unmount the dialog when it succeeds; on failure the crop stays. */
   onUpload: (blob: Blob, context: PictureUploadContext) => void;
   onCancel: () => void;
-  onRestoreFocus?: () => void;
+  onRestoreFocus: () => void;
 }
 
 export interface PictureUploadContext {

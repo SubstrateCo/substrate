@@ -74,7 +74,8 @@ export const frontierScenarios: Scenario[] = [
         ),
         check(
           "keeps its project, owner, priority and date",
-          made?.projectEntityId === world.projects.website &&
+          !!made &&
+            made.projectEntityId === world.projects.website &&
             made.assigneeActorEntityId === world.actors.tom &&
             made.priority === "high" &&
             deadline.dates.includes(made.dueDate ?? ""),

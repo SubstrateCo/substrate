@@ -2,10 +2,10 @@ import { useEffect } from "react";
 
 import { useWorkspaceSheets } from "@/components/layout/sheet/workspace-sheets-context";
 
-export function usePageAsideDismiss(onClose: () => void, enabled = true, label?: string) {
+export function usePageAsideDismiss(onClose: () => void, enabled: boolean, label: string) {
   const sheets = useWorkspaceSheets()?.sheets;
   useEffect(() => {
-    if (enabled && label) return sheets?.registerAside(label);
+    if (enabled) return sheets?.registerAside(label);
   }, [sheets, enabled, label]);
   useEffect(() => {
     if (!enabled) return;

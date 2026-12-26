@@ -93,7 +93,7 @@ function labelRecord(
 function createResolver(lookups: ProposalLookups) {
   const record = (id: string, types?: readonly RecordLabelType[]) =>
     labelRecord(lookups, id, types);
-  const optional = (id: string | null | undefined, types?: readonly RecordLabelType[]) =>
+  const optional = (id: string | null | undefined, types: readonly RecordLabelType[]) =>
     id ? record(id, types) : null;
   const child = (
     parent: ProposalRecord,

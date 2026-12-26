@@ -184,13 +184,14 @@ export function MeetingStage(props: {
 
   useEffect(() => {
     if (!viewport) return;
-    const observer = new ResizeObserver(([e]) =>
+    const observer = new ResizeObserver(([e]) => {
+      if (!e) return;
       setBounds({
         width: e.contentRect.width,
         height: e.contentRect.height,
         gap: Number.parseFloat(getComputedStyle(viewport).gap) || 0,
-      }),
-    );
+      });
+    });
     observer.observe(viewport);
     return () => observer.disconnect();
   }, [viewport]);

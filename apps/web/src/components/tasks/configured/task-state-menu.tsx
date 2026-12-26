@@ -14,11 +14,11 @@ import {
 export function TaskStateMenu({
   task,
   onChange,
-  disabled = false,
+  disabled,
 }: {
   task: Task;
   onChange?: (id: string, stateId: string) => void;
-  disabled?: boolean;
+  disabled: boolean;
 }) {
   const state = taskState(task);
   const states = taskLifecycle(task)?.states ?? [];

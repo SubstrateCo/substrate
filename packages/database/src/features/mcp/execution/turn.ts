@@ -80,8 +80,8 @@ interface TurnRow {
  * Checks the turn a call names: it must be live, in the called attempt, and leased to the calling
  * device, which is the agent's home.
  */
-function liveTurnOf(row: TurnRow | undefined, context: TurnContext): ServerTurn {
-  if (!row?.callerDeviceId || !row.turn || !row.session) throw new AccessDeniedError();
+function liveTurnOf(row: TurnRow, context: TurnContext): ServerTurn {
+  if (!row.callerDeviceId || !row.turn || !row.session) throw new AccessDeniedError();
   const { turn, session } = row;
   if (
     (turn.status !== "running" && turn.status !== "waiting") ||

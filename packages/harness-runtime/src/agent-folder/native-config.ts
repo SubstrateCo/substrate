@@ -29,11 +29,13 @@ export const scanNativeSkills = Effect.fnUntraced(function* (
     const text = yield* nativeCall(() => readOptional(path));
     if (!text) continue;
     const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(text);
-    if (!match)
+    const yaml = match?.[1];
+    const content = match?.[2];
+    if (yaml === undefined || content === undefined)
       return yield* Effect.fail(
         new HarnessError("invalid-skill", `Skill lacks YAML frontmatter: ${entry.name}`),
       );
-    const frontmatter = parseDocument(match[1]);
+    const frontmatter = parseDocument(yaml);
     if (frontmatter.errors.length)
       return yield* Effect.fail(
         new HarnessError("invalid-skill", `Invalid YAML frontmatter: ${entry.name}`),
@@ -43,7 +45,7 @@ export const scanNativeSkills = Effect.fnUntraced(function* (
       id: entry.name,
       name: field("name") || entry.name,
       description: field("description"),
-      content: match[2].replace(/^\r?\n/, ""),
+      content: content.replace(/^\r?\n/, ""),
     });
   }
   return skills;
@@ -74,8 +76,8 @@ export const saveNativeSkill = Effect.fnUntraced(function* (
     true,
   );
   const existing = yield* nativeCall(() => readOptional(path));
-  const match = existing && /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(existing);
-  const frontmatter = parseDocument(match ? match[1] : "{}");
+  const match = existing?.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
+  const frontmatter = parseDocument(match?.[1] ?? "{}");
   if (frontmatter.errors.length)
     return yield* Effect.fail(
       new HarnessError("invalid-skill", "Cannot edit invalid YAML frontmatter."),

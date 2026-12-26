@@ -8,6 +8,7 @@ import type {
   HarnessKind,
   SkillPackages,
 } from "@substrate/contracts/harness-runtime";
+import { harnessConfigurationSchema } from "@substrate/contracts/harness-runtime";
 import type { HarnessChange, HarnessSkillsChange } from "@substrate/contracts/harness/ipc";
 
 import { DesktopSessionAuthority } from "../../session/desktop-session-authority.ts";
@@ -56,6 +57,7 @@ export function fixture(
   storedMcpServers: HarnessMcpServer[] = [],
   options: {
     agents?: AgentConfiguration[];
+    organizationListStatus?: number;
     homedElsewhere?: string[];
     failExecute?: HarnessErrorCode;
     failConfigure?: HarnessErrorCode;
@@ -82,6 +84,9 @@ export function fixture(
   let membership = true;
   let outage: "network" | "server" | undefined;
   let catalogFails = false;
+  let failConfigure = options.failConfigure;
+  let failConfigureOrganization: string | undefined;
+  const appSettingsStatuses = new Map<string, number>();
   let localTools: LocalToolProxy | undefined;
   let authChanged: ((harness: HarnessKind) => void) | undefined;
   let statusChanged: ((harness: HarnessKind) => void) | undefined;
@@ -101,7 +106,18 @@ export function fixture(
         requests.push("membership");
         return membership ? Response.json({ role: "member" }) : new Response(null, { status: 403 });
       }
-      if (new URL(url).pathname === "/api/v1/organizations/host/apps")
+      if (new URL(url).pathname === "/api/auth/organization/list")
+        return new Response(null, { status: options.organizationListStatus ?? 503 });
+      if (new URL(url).pathname === "/api/v1/organizations/host/apps") {
+        const status = appSettingsStatuses.get(new URL(url).searchParams.get("organizationId")!);
+        if (status)
+          return Response.json(
+            {
+              success: false,
+              error: { code: status === 402 ? "BILLING_REQUIRED" : "UNAVAILABLE" },
+            },
+            { status },
+          );
         return Response.json({
           success: true,
           data: {
@@ -109,6 +125,7 @@ export function fixture(
             enabledApps: ["messages", "agents"],
           },
         });
+      }
       requests.push("catalog");
       catalogRequests++;
       if (catalogFails) return new Response("Bad gateway", { status: 502 });
@@ -171,8 +188,15 @@ export function fixture(
       return {
         request: async (method, ...[value]) => {
           calls.push({ method, value });
-          if (method === "configure" && options.failConfigure)
-            throw new HarnessWorkerError(options.failConfigure);
+          if (method === "configure" && failConfigure) {
+            const configuration = harnessConfigurationSchema.parse(value);
+            if (
+              !failConfigureOrganization ||
+              (configuration.organizationId === failConfigureOrganization &&
+                configuration.agents.length)
+            )
+              throw new HarnessWorkerError(failConfigure);
+          }
           if (method === "execute") {
             // SAFETY: execute values are parsed harness commands.
             const command = value as { type: string };
@@ -260,6 +284,15 @@ export function fixture(
     setAgents: (value: AgentConfiguration[]) => {
       agents = value;
       authority.invalidateCatalog();
+    },
+    setAppSettingsStatus: (organizationId: string, status?: number) => {
+      if (status === undefined) appSettingsStatuses.delete(organizationId);
+      else appSettingsStatuses.set(organizationId, status);
+      authority.invalidateCatalog();
+    },
+    setConfigureFailure: (code?: HarnessErrorCode, organizationId?: string) => {
+      failConfigure = code;
+      failConfigureOrganization = organizationId;
     },
     catalogRequests: () => catalogRequests,
     requests: () => [...requests],

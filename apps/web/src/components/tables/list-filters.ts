@@ -55,9 +55,11 @@ export function matchesRowsFilter(
   const numbers = clause.values.map(Number);
   if (numbers.some((number) => Number.isNaN(number))) return true;
   const [first, second] = numbers;
+  if (first === undefined) return true;
   if (clause.operator === "less than") return rowCount < first;
   if (clause.operator === "equal to") return rowCount === first;
   if (clause.operator === "greater than") return rowCount > first;
-  if (clause.operator === "between") return rowCount >= first && rowCount <= second;
+  if (clause.operator === "between" && second !== undefined)
+    return rowCount >= first && rowCount <= second;
   return true;
 }

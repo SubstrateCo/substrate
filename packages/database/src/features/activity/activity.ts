@@ -162,7 +162,7 @@ export async function recordActivities(
       // Read the entity header once per inserted row instead of three separate entity lookups.
       header: sql<{
         responsibleActorEntityId: string | null;
-        accessEntityId: string | null;
+        accessEntityId: string;
         responsibleUserId: string | null;
       } | null>`(
         SELECT json_build_object(

@@ -19,7 +19,7 @@ describe("column form", () => {
       type: "select",
       options: [{ id: kept, name: "Won" }, { name: "Lost" }],
     });
-    expect(input.type === "select" && input.options[1].id).not.toBe(kept);
+    expect(input.type === "select" && input.options[1]!.id).not.toBe(kept);
   });
 
   test("only currency format sends a currency code", () => {

@@ -150,7 +150,7 @@ await ensureBuiltBundle();
 const cacheDir = defaultCacheDir(webDir);
 const runtimeHasher = createRuntimeFileHasher(join(cacheDir, "transpile-v2.json"));
 const frontend = buildFrontendHashIndex(e2eDistDir);
-const backend = buildBackendHashIndex(repoRoot, cacheDir, runtimeHasher);
+const backend = buildBackendHashIndex(repoRoot, runtimeHasher);
 
 const specClosures = new Map<string, string>();
 const pending: string[] = [];

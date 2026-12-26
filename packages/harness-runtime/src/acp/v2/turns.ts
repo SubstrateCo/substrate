@@ -219,7 +219,8 @@ export class SessionTurns {
       const insertedAfterIdle = matches.some((entry) => !entry.idleAfterAck);
       const awaitingReceipt = !matches.length && turn.submissions.some((entry) => !entry.acked);
       const primaryMatch = matches.some((entry) => !entry.steer);
-      const primaryPending = !matches.length && !turn.submissions[0].acked;
+      const primaryPending =
+        !matches.length && turn.submissions.some((entry) => !entry.steer && !entry.acked);
       // A primary prompt sent from idle owns the run we observed, even when its
       // user-message update and receipt arrive after that run ended.
       const completedPrimary = turn.startedIdle && (primaryMatch || primaryPending);
@@ -407,8 +408,8 @@ export class SessionTurns {
 
   private boundRetainedReceipt(turn: Turn) {
     if (!this.resumed || !turn.keyed || turn.active) return;
-    const submission = turn.submissions[0];
-    if (!submission.acked || submission.settled || submission.timer) return;
+    const submission = turn.submissions.find((entry) => !entry.steer);
+    if (!submission?.acked || submission.settled || submission.timer) return;
     submission.timer = turn.deadline(insertionGraceMs, () => {
       submission.timer = undefined;
       if (this.turn !== turn || turn.active) return;

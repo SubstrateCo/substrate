@@ -32,7 +32,7 @@ export const agentWorkspace = {
     disabledApps: userAgents.disabledApps,
   },
   member: eq(member.userId, user.id),
-  actors: (actor: SQL | undefined) =>
+  actors: (actor: SQL) =>
     and(actor, eq(actors.organizationId, member.organizationId), eq(actors.type, "agent")),
   userAgents: and(eq(userAgents.id, actors.userAgentId), eq(userAgents.userId, user.id)),
   entities: and(

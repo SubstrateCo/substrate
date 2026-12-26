@@ -32,8 +32,9 @@ export function parseRecordDate(input: string, now = new Date()): string | undef
   }
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
   const named = /^([a-z]+)\s+(\d{1,2})(?:,?\s+(\d{4}))?$/.exec(text);
-  const month = named
-    ? months.findIndex((name) => named[1].length >= 3 && name.startsWith(named[1]))
+  const monthName = named?.[1];
+  const month = monthName
+    ? months.findIndex((name) => monthName.length >= 3 && name.startsWith(monthName))
     : -1;
   if (!iso && month < 0) return undefined;
   let year = today.getFullYear();

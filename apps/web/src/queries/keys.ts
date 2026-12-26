@@ -203,12 +203,8 @@ export const queryKeys = {
     (["status", "conversation", "activity", "turn"] as const).map(
       (view) => [...queryKeys.agentWork(userId, organizationId), view] as const,
     ),
-  agentWorkLocal: (userId: string, organizationId?: string) =>
-    [
-      ...queryKeys.user(userId),
-      "agent-work-local",
-      ...(organizationId ? [organizationId] : []),
-    ] as const,
+  agentWorkLocal: (userId: string, organizationId: string) =>
+    [...queryKeys.user(userId), "agent-work-local", organizationId] as const,
   agentWorkHomed: (userId: string, organizationId: string) =>
     [...queryKeys.agentWorkLocal(userId, organizationId), "homed"] as const,
   agentWorkUsage: (userId: string, organizationId: string, days: 1 | 7 | 30 | 90) =>

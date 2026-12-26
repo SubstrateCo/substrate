@@ -77,10 +77,10 @@ export async function desktopBlueprintCandidate(
 }
 
 export async function listBlueprintConnections(
-  managed?: BlueprintManagedConnectionsPort,
+  managed: BlueprintManagedConnectionsPort,
   mcp?: Pick<McpConnectionsController, "list" | "test">,
 ): Promise<MarketplaceConnectionCandidate[]> {
-  const [remote, desktop] = await Promise.all([managed?.list() ?? [], mcp?.list() ?? []]);
+  const [remote, desktop] = await Promise.all([managed.list(), mcp?.list() ?? []]);
   const local = await Promise.all(
     desktop.map(async (view) => {
       try {

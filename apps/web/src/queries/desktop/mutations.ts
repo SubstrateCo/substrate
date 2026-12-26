@@ -40,13 +40,10 @@ export function useDesktopSettingsUpdate(bridge: DesktopSettingsAPI) {
   );
 }
 
-export function useShortcutsUpdate(bridge: DesktopSettingsAPI | undefined) {
+export function useShortcutsUpdate(bridge: DesktopSettingsAPI) {
   return useQueryDataMutation(
     queryKeys.desktopShortcuts,
-    (shortcuts: ShortcutSettings) => {
-      if (!bridge) throw new Error("Shortcuts are saved only in the desktop app.");
-      return bridge.setShortcuts(shortcuts);
-    },
+    (shortcuts: ShortcutSettings) => bridge.setShortcuts(shortcuts),
     { errorMessage: "We couldn’t save your shortcut. It works until Substrate restarts." },
   );
 }

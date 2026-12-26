@@ -11,7 +11,7 @@ test("a banned account cannot use a verified session snapshot", () => {
 
 test("workspace scope rejects stale or absent active workspaces", () => {
   expect(requireWorkspace("one", "one")).toBe("one");
-  for (const active of [undefined, null, "two"]) {
+  for (const active of [null, "", "two"]) {
     expect(() => requireWorkspace("one", active)).toThrow(
       expect.objectContaining({ code: "WORKSPACE_CHANGED" }),
     );

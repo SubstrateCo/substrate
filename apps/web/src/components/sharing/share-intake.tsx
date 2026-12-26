@@ -18,7 +18,7 @@ export function ShareIntake(props: {
   userId: string;
   email: string;
   activeOrganizationId?: string | null;
-  initialSelection?: ShareSelection;
+  initialSelection: ShareSelection;
 }) {
   if (!canStageShares())
     return (
@@ -26,7 +26,7 @@ export function ShareIntake(props: {
     );
   return (
     <IncomingShare
-      key={`${props.userId}:${props.draftId}:${props.initialSelection?.organizationId ?? ""}:${props.initialSelection?.conversationId ?? ""}`}
+      key={`${props.userId}:${props.draftId}:${props.initialSelection.organizationId ?? ""}:${props.initialSelection.conversationId ?? ""}`}
       {...props}
     />
   );
@@ -43,7 +43,7 @@ function IncomingShare({
   userId: string;
   email: string;
   activeOrganizationId?: string | null;
-  initialSelection?: ShareSelection;
+  initialSelection: ShareSelection;
 }) {
   const draft = useQuery(incomingShareQueryOptions(userId, draftId));
   if (draft.isPending) return <PageLoading />;

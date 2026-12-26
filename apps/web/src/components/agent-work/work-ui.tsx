@@ -303,7 +303,7 @@ export function AutomationShell({
   agentId: string;
   region: ComponentProps<"div">["ref"];
   before?: ReactNode;
-  deleteDialog?: ComponentProps<typeof ConfirmDialog> | null;
+  deleteDialog?: ComponentProps<typeof ConfirmDialog>;
   children: ReactNode;
 }) {
   return (

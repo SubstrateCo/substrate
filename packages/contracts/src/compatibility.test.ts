@@ -15,7 +15,7 @@ test("admission accepts only an explicitly supported protocol, not missing or co
   expect(isSupportedApiProtocol(String(apiProtocol))).toBe(true);
   for (const value of [
     undefined,
-    null,
+    "null",
     "",
     "0",
     "1",

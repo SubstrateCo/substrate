@@ -660,7 +660,7 @@ describe("calls without a typed preview", () => {
     });
     if (target.type !== "generic") throw new Error("Expected generic fields");
     const taskField = target.fields[0];
-    if (taskField.kind !== "record" || taskField.record.access !== "visible")
+    if (taskField?.kind !== "record" || taskField.record.access !== "visible")
       throw new Error("Expected a readable task");
     const search = taskField.record.link?.search;
     // oxlint-disable-next-line deslop/no-runtime-typeof -- The router union needs narrowing before the test can resolve the overlay target.

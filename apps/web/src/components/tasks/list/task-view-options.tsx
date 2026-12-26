@@ -22,7 +22,7 @@ export type TaskGrouping = (typeof groupingOptions)[number]["value"];
 
 export function taskViewOptions(
   tasks: readonly Partial<Task>[],
-  labels: ProjectDetail["project"]["taskLabels"] | undefined,
+  labels: ProjectDetail["project"]["taskLabels"],
   filters: TaskFilters,
   grouping: TaskGrouping,
   lane: TaskSwimlane,
@@ -40,7 +40,7 @@ export function taskViewOptions(
     priority:
       display.priority &&
       tasks.every((task) => task.priority && taskPriorityOrder.includes(task.priority)),
-    label: !!labels?.length,
+    label: !!labels.length,
     none: true,
     dueDate: display.dueDate,
     title: tasks.every((task) => !!task.title),
@@ -58,7 +58,7 @@ export function taskViewOptions(
         tasks.some((task) => task.assigneeActorEntityId === filters.assignee))
         ? filters.assignee
         : "any",
-    labelIds: filters.labelIds.filter((id) => labels?.some((label) => label.id === id)),
+    labelIds: filters.labelIds.filter((id) => labels.some((label) => label.id === id)),
     scope: status ? filters.scope : "all",
     sort: available[filters.sort] ? filters.sort : "default",
   };
@@ -68,7 +68,7 @@ export function taskViewOptions(
     swimlane: lanes.find((option) => option.value === lane)?.value ?? "none",
     lanes,
     filters: resolved,
-    fields: { ...available, scope: status, labels: !!labels },
+    fields: { ...available, scope: status, labels: true },
   };
 }
 

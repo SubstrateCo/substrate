@@ -76,7 +76,7 @@ export function ConversationActions({
 }: {
   conversation: Conversation;
   onRemoved: () => Promise<void> | void;
-  leading?: ReactNode;
+  leading: ReactNode;
 }) {
   const { organizationId, userId } = useWorkspaceScope();
   const {

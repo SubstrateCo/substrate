@@ -25,7 +25,7 @@ function OnboardingHeader() {
   );
 }
 
-function BackButton({ disabled, onBack }: { disabled?: boolean; onBack: () => void }) {
+function BackButton({ disabled, onBack }: { disabled: boolean; onBack: () => void }) {
   return (
     <Button
       type="button"
