@@ -5,6 +5,7 @@ import {
   configuredTaskGroups,
   missingTaskFields,
   quickCompletion,
+  requiredTaskFieldIds,
   taskForView,
   taskStateWrite,
   taskTypeGroups,
@@ -107,6 +108,36 @@ test("configured task defaults satisfy required scalar fields and selected state
       notes: "Done",
     }),
   ).toEqual([]);
+});
+
+test("creation and transitions combine type and state requirements, but only transitions require edge fields", () => {
+  const { task, variant, lifecycle, initial, completed } = fixture();
+  variant.fields = [{ fieldId: "summary", required: true }, { fieldId: "optional" }];
+  completed.requiredFieldIds = ["summary", "resolution"];
+  lifecycle.transitions = [
+    { from: initial.id, to: completed.id, requiredFieldIds: ["resolution", "approved"] },
+    { from: completed.id, to: initial.id, requiredFieldIds: ["reverseOnly"] },
+  ];
+
+  expect(requiredTaskFieldIds(variant, lifecycle, completed.id, initial.id)).toEqual([
+    "summary",
+    "resolution",
+    "approved",
+  ]);
+  expect(missingTaskFields(variant, lifecycle, completed.id, {})).toEqual([
+    "summary",
+    "resolution",
+  ]);
+  const values = { summary: "Ready", resolution: "Fixed" };
+  expect(missingTaskFields(variant, lifecycle, completed.id, values)).toEqual([]);
+  task.extensions!.values = values;
+  expect(taskStateWrite(task, completed.id)).toBeUndefined();
+  task.extensions!.values.approved = false;
+  expect(taskStateWrite(task, completed.id)).toEqual({
+    stateId: completed.id,
+    expectedRevision: 3,
+    expectedVersion: 8,
+  });
 });
 
 test("configured task groups use state identity rather than native category and keep retired occupied states", () => {

@@ -47,18 +47,12 @@ export function taskStateWrite(task: Task, stateId: string): VariantWrite | unde
   const metadata = task.variants;
   if (!configuredTask(metadata) || !metadata || !metadata.availableStateIds.includes(stateId))
     return;
-  const state = taskLifecycle(task)?.states.find((candidate) => candidate.id === stateId);
-  if (!state || state.retired || state.id === taskState(task)?.id) return;
+  const variant = taskVariant(task);
   const lifecycle = taskLifecycle(task);
-  const required = [
-    ...(taskVariant(task)
-      ?.fields.filter((field) => field.required)
-      .map((field) => field.fieldId) ?? []),
-    ...(state.requiredFieldIds ?? []),
-    ...(lifecycle?.transitions?.find(
-      (transition) => transition.from === taskState(task)?.id && transition.to === stateId,
-    )?.requiredFieldIds ?? []),
-  ];
+  const state = lifecycle?.states.find((candidate) => candidate.id === stateId);
+  const currentId = taskState(task)?.id;
+  if (!state || state.retired || state.id === currentId) return;
+  const required = requiredTaskFieldIds(variant, lifecycle, stateId, currentId);
   const values = new Map(Object.entries({ ...task, ...task.extensions?.values }));
   if (
     required.some((id) => {
@@ -99,11 +93,7 @@ export function missingTaskFields(
   stateId: string | undefined,
   values: ScalarValues,
 ) {
-  const required = new Set([
-    ...(variant?.fields.filter((field) => field.required).map((field) => field.fieldId) ?? []),
-    ...(lifecycle?.states.find((state) => state.id === stateId)?.requiredFieldIds ?? []),
-  ]);
-  return [...required].filter(
+  return requiredTaskFieldIds(variant, lifecycle, stateId).filter(
     (id) =>
       values[id] === undefined ||
       // oxlint-disable-next-line deslop/no-runtime-typeof -- Validated scalar fields need a type-specific empty-text check.
@@ -111,6 +101,23 @@ export function missingTaskFields(
       // oxlint-disable-next-line deslop/no-runtime-typeof -- Numeric inputs can be temporarily incomplete while editing.
       (typeof values[id] === "number" && !Number.isFinite(values[id])),
   );
+}
+
+export function requiredTaskFieldIds(
+  variant: RecordVariant | undefined,
+  lifecycle: Lifecycle | undefined,
+  stateId: string | undefined,
+  fromStateId?: string,
+) {
+  return [
+    ...new Set([
+      ...(variant?.fields.filter((field) => field.required).map((field) => field.fieldId) ?? []),
+      ...(lifecycle?.states.find((state) => state.id === stateId)?.requiredFieldIds ?? []),
+      ...(lifecycle?.transitions?.find(
+        (transition) => transition.from === fromStateId && transition.to === stateId,
+      )?.requiredFieldIds ?? []),
+    ]),
+  ];
 }
 
 export function configuredTaskGroups(configuration: ProjectTaskConfiguration, tasks: Task[]) {
