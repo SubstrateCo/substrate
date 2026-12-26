@@ -47,7 +47,6 @@ test("a follow-up refreshes the source and project while keeping contact lists c
     recordAspectKey("org", "contact", contact, "detail"),
     queryKeys.calendar("org"),
     [...queryKeys.contacts("org"), "list"],
-    queryKeys.contactInteractions("org"),
   ];
   const reads = await readsAfter(
     {

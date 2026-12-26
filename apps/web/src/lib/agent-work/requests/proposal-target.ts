@@ -28,8 +28,7 @@ export type RecordKind =
   | "task"
   | "message"
   | "person"
-  | "record"
-  | "interaction";
+  | "record";
 
 export interface ProposalLookups {
   organizationId: string;
@@ -44,7 +43,7 @@ type ProposalField =
   | { label: string; kind: "record"; record: ProposalRecord; recordKind: RecordKind };
 
 /** What a generic record verb acts on, once its record's label is known. */
-export type RecordVerbKind = "task" | "project" | "interaction" | "record";
+export type RecordVerbKind = "task" | "project" | "record";
 
 export type ProposalTarget = ReturnType<typeof proposalTarget>;
 
@@ -127,7 +126,7 @@ function verbKind(lookups: ProposalLookups, id: string): RecordVerbKind | null |
   const label = lookups.label(id);
   if (!label) return label;
   if (label.type === "task" || label.type === "project") return label.type;
-  return label.type === "contact_interaction" ? "interaction" : "record";
+  return "record";
 }
 
 const toolTargetTypes = (tool: "archive_records" | "share_record"): readonly RecordLabelType[] =>

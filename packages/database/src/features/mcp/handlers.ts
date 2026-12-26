@@ -173,9 +173,6 @@ export function serverToolHandlers(
       return contacts().update(value);
     },
     change_contact_detail: async (value) => contacts().changeDetail(value),
-    list_interactions: async (value) => contacts().listInteractions(value),
-    create_interactions: (value) => contacts().createInteraction(value),
-    update_interactions: (value) => contacts().updateInteraction(value),
     list_notifications: (value) => mcpNotificationTools(ctx, identity).list(value),
     list_companies: async ({ includeMetadata, ...value }) => ({
       ...(await companies().list(value)),

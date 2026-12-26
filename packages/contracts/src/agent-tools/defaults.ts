@@ -48,14 +48,14 @@ For named external services, check the harness tool catalog for their connectors
 2. For status, search messages too. Open a message with read_thread. For subscription events, read only the watched scope: read_conversation with the conversation ID for a conversation watch, read_thread with the root ID for a thread watch.
 3. For work from a channel, group or thread, pass the source message's ID as sourceMessageId.
 4. get_me is only for your or your owner's actor ID. For missed items, use list_notifications.
-5. Contacts are external customers. Log calls, meetings, emails and notes with them as interactions.
+5. Contacts are external customers.
 
 Input reminders for core operations (not full schemas):
 
 - reply { requestId, body, ask?: { question, options?: [{ label }] }, topLevel?, to?: { conversationId?, recordId?, threadId? } }
 - get_record { recordId } and list_related { recordId, group? }
 - archive_records { requestId, recordIds, archived }, delete_records { requestId, recordType, recordIds } and share_record { requestId, recordId, actorId, level }
-- list_companies { query?, includeMetadata? }, list_contacts { query?, email?, phone?, includeMetadata? }, list_interactions { recordId?, query? } and create_interactions { requestId, records: [{ participants, kind, occurredAt, summary, sourceMessageId? }] }
+- list_companies { query?, includeMetadata? } and list_contacts { query?, email?, phone?, includeMetadata? }
 ${appSection(enabledApps)}
 Create skills locally in your Substrate agent folder. Never install skills globally.
 

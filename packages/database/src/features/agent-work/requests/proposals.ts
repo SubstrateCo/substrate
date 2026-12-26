@@ -24,7 +24,6 @@ import type { EntityType } from "@substrate/contracts/records";
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { requireAppsEnabled } from "../../../core/apps/access";
-import { deletableAuthors, requireInteraction } from "../../../core/contacts/access";
 import { entities } from "../../../core/entities/schema";
 import { entityGrants } from "../../../core/permissions/schema";
 import { entityReaders } from "../../../core/permissions/visibility";
@@ -184,11 +183,6 @@ const requireDeletable = Effect.fn("requireDeletable")(function* (
     yield* step(() => ctx.requireAccess(recordId, "owner", { type: "project" }));
     if (!project.archivedAt)
       return yield* failWork(new ValidationError("Archive the project first."));
-  } else if (entity.entityType === "contact_interaction") {
-    const { interaction } = yield* step(() => requireInteraction(ctx, recordId));
-    const author = interaction.createdByActorEntityId;
-    if (!(yield* step(() => deletableAuthors(ctx, [author]))).has(author))
-      return yield* failWork(new AccessDeniedError());
   } else if (entity.entityType === "file" || entity.entityType === "file_folder") {
     yield* step(() => ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType }));
     if (

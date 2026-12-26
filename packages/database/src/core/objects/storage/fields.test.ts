@@ -49,7 +49,8 @@ beforeAll(async () => {
     await applyWorkspaceFields(tx.db, f.orgA, "task", definitions);
     await tx.db.execute(sql`INSERT INTO ${schema}.projects (organization_id, entity_id)
       VALUES (${f.orgA}, ${project.entityId})`);
-    await tx.db.execute(sql`INSERT INTO ${schema}.tasks (organization_id, entity_id, project_entity_id)
+    await tx.db
+      .execute(sql`INSERT INTO ${schema}.tasks (organization_id, entity_id, project_entity_id)
       VALUES (${f.orgA}, ${task.entityId}, ${project.entityId})`);
   });
 });

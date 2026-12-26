@@ -8,7 +8,6 @@ const panelKeys = [
   "record",
   "recordId",
   "contactId",
-  "interactionId",
   "taskId",
   "eventId",
   "rowId",

@@ -23,13 +23,11 @@ export function presentCalendar(row: CalendarRow): CalendarView {
     color: row.color,
     timeZone: row.timeZone,
     isPrimary: row.isPrimary,
-    recordsInteractions: row.recordsInteractions,
     syncStatus: effectiveSyncStatus(row),
     syncErrorCode: row.syncErrorCode,
     lastSyncedAt: row.lastSyncedAt?.toISOString() ?? null,
     nextSyncAt: row.nextSyncAt?.toISOString() ?? null,
     syncing: !!row.syncLeaseExpiresAt && row.syncLeaseExpiresAt > now,
-    interactionsFrom: row.interactionsFrom.toISOString(),
     syncWindowStart: row.syncWindowStart.toISOString(),
   };
 }

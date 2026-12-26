@@ -22,7 +22,6 @@ import { appEnabledCondition } from "../../core/permissions/app-visibility";
 import { RepositoryContext } from "../../core/repository-context";
 import { ValidationError } from "../../errors";
 import { recordActivities } from "../activity/activity";
-import { completionGates } from "./completion/queries";
 import { calendarEventObject } from "./objects";
 import { eventHeader, eventHeaderOn } from "./record";
 import { calendarEventAttendees, calendarEvents, calendars } from "./schema";
@@ -201,41 +200,20 @@ function syncableCalendar() {
 }
 
 /**
- * When calendar work is next due, in one read: the earliest sync that claimCalendarSync could take
- * (after any lease ends), or the next end of a meeting that claimEndedMeetings could return. Null
- * when neither is scheduled.
+ * When calendar work is next due: the earliest sync that claimCalendarSync could take (after any
+ * lease ends). Null when none is scheduled.
  */
-export async function nextCalendarWorkAt(db: DatabaseExecutor, now = new Date()) {
-  const nextSync = withCalendarOwner(
+export async function nextCalendarWorkAt(db: DatabaseExecutor, _now = new Date()) {
+  const [row] = await withCalendarOwner(
     db
-      .select({ at: sql`min(GREATEST(${calendars.nextSyncAt}, ${calendars.syncLeaseExpiresAt}))` })
+      .select({
+        at: sql<
+          string | Date | null
+        >`min(GREATEST(${calendars.nextSyncAt}, ${calendars.syncLeaseExpiresAt}))`,
+      })
       .from(calendars)
       .$dynamic(),
   ).where(and(syncableCalendar(), isNotNull(calendars.nextSyncAt)));
-  const nextEnd = db
-    .select({ endsAt: calendarEvents.endsAt })
-    .from(calendarEvents)
-    .where(
-      and(
-        eq(calendarEvents.organizationId, calendars.organizationId),
-        eq(calendarEvents.calendarEntityId, calendars.entityId),
-        // The predicate of calendar_events_completion_idx, as in endedMeetingsQuery.
-        sql`${calendarEvents.interactionsRecordedAt} IS NULL AND ${calendarEvents.kind} = 'default' AND ${calendarEvents.status} <> 'cancelled'`,
-        gt(calendarEvents.endsAt, now),
-        completionGates(),
-      ),
-    )
-    .orderBy(asc(calendarEvents.endsAt))
-    .limit(1)
-    .as("next_end");
-  const nextMeeting = db
-    .select({ at: sql`min(${nextEnd.endsAt})` })
-    .from(calendars)
-    .innerJoinLateral(nextEnd, sql`true`)
-    .where(eq(calendars.recordsInteractions, true));
-  const [row] = await db.execute<{ at: string | Date | null }>(
-    sql`SELECT LEAST((${nextSync}), (${nextMeeting})) AS at`,
-  );
   return row?.at ? new Date(row.at) : null;
 }
 

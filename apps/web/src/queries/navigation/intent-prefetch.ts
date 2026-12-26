@@ -4,7 +4,6 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { calendarEventOptions } from "../calendar/options";
 import { contactOptions, companyOptions } from "../contacts/options";
-import { interactionRecordOptions } from "../context/interactions";
 import { messagesQueryOptions } from "../messaging/options";
 import { recordSheetPrefetch } from "../records/intent-prefetch";
 import { projectQueryOptions, taskQueryOptions } from "../tasks/options";
@@ -30,8 +29,6 @@ const handlers = {
   record: (client, organizationId, id) => recordSheetPrefetch(client, organizationId, id),
   calendar_event: (client, organizationId, id) =>
     navigationPrefetch(client)(calendarEventOptions(organizationId, id)),
-  contact_interaction: (client, organizationId, id) =>
-    navigationPrefetch(client)(interactionRecordOptions(organizationId, id)),
 } satisfies Partial<Record<EntityType | "conversation" | "record", Handler>>;
 
 export type NavigationIntent = {

@@ -220,7 +220,7 @@ const taskCreate = z.strictObject({
   sourceRecordId: id
     .optional()
     .describe(
-      "The contact, company or interaction this task follows up on. Needs edit access to it. Not with sourceMessageId or parentTaskId.",
+      "The contact or company this task follows up on. Needs edit access to it. Not with sourceMessageId or parentTaskId.",
     ),
 });
 export type TaskCreateInput = z.infer<typeof taskCreate>;

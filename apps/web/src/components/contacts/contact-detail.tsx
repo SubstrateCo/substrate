@@ -24,16 +24,11 @@ import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { NativeField } from "@/components/forms/native-form";
 import { SelectField } from "@/components/forms/select-field";
-import { NewInteraction } from "@/components/interactions/editor/interaction-dialogs";
-import { newInteractionPrompt } from "@/components/interactions/editor/interaction-prompt";
-import { PublishInteraction } from "@/components/interactions/editor/publish-interaction";
-import { RecordOverlayLink } from "@/components/interactions/interaction-link";
-import { InteractionHistory } from "@/components/interactions/timeline/interaction-history";
-import { useInteractionFields } from "@/components/interactions/use-interaction-fields";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { Property, recordRows } from "@/components/layout/record-section";
 import { DomainLink } from "@/components/links/domain-link";
 import { PanelSection } from "@/components/records/panel/panel-section";
+import { RecordOverlayLink } from "@/components/records/record-overlay-link";
 import { RecordPicker } from "@/components/records/record-picker";
 import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
@@ -42,7 +37,6 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { recordPrompt } from "@/lib/agents/action-prompt";
 import { useContactMutation } from "@/queries/contacts/mutations";
 import { contactOptions } from "@/queries/contacts/options";
-import { interactionsOptions } from "@/queries/context/interactions";
 import { AtSign, Building2, Mail, Pencil, Phone, Trash2 } from "lucide-react";
 
 type Identifier = Awaited<ReturnType<typeof getContact>>["identifiers"][number];
@@ -51,26 +45,13 @@ export function ContactDetail({ entityId }: { entityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(contactOptions(organizationId, entityId));
   const { read } = useRecordFields("contact");
-  const interactions = useInteractionFields();
-  const askAgent = useAgentAction();
-  const history = useQuery({
-    ...interactionsOptions(organizationId, entityId),
-    retryOnMount: false,
-  });
-  const { data, fallback, detail } = useRecordDetail(
-    "contacts",
-    organizationId,
-    entityId,
-    query,
-    history.isFetched,
-  );
+  const { data, fallback, detail } = useRecordDetail("contacts", organizationId, entityId, query);
   if (!data) return fallback;
   const { dialog, open, close } = detail;
   const { profile, affiliations, level } = data;
   const archived = !!data.archivedAt;
   const capabilities = contactRecordCapabilities({ level, archived });
   const canEdit = capabilities.canEdit;
-  const contact = { contactEntityId: entityId, name: profile.displayName };
   const primary =
     affiliations.find(({ affiliation }) => affiliation.isPrimary) ?? affiliations.at(0);
   const addresses = data.addresses
@@ -85,9 +66,6 @@ export function ContactDetail({ entityId }: { entityId: string }) {
       <RecordDetail
         {...detail}
         editor={{ kind: "contacts", record: profile }}
-        discussionActions={
-          canEdit && <PublishInteraction contact={contact} available={interactions.create} />
-        }
         name={profile.displayName}
         subtitle={
           primary && (
@@ -134,7 +112,6 @@ export function ContactDetail({ entityId }: { entityId: string }) {
           entityId={entityId}
           show="structure"
           structureTitle="Companies"
-          excludeStructureTypes={["contact_interaction"]}
           structureCreate={
             canEdit && {
               label: "Link company",
@@ -152,18 +129,8 @@ export function ContactDetail({ entityId }: { entityId: string }) {
             );
           }}
         />
-        <InteractionHistory
-          contactEntityId={entityId}
-          canEdit={canEdit}
-          onCreate={
-            canEdit && interactions.create
-              ? () => askAgent(newInteractionPrompt(contact), () => open("interaction"))
-              : undefined
-          }
-        />
         <ContactMeetings contactEntityId={entityId} />
       </RecordDetail>
-      {dialog === "interaction" && <NewInteraction contact={contact} onClose={close} />}
       {dialog === "affiliation" && <AffiliationEditor contactEntityId={entityId} onClose={close} />}
     </>
   );
@@ -182,7 +149,7 @@ function AffiliationEditor({
   return (
     <FormDialog
       title="Link company"
-      description="Linking does not change access or move interaction history."
+      description="Linking does not change access."
       saveLabel="Link company"
       nativeValidation
       disabled={!companyId}

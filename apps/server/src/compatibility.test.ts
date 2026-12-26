@@ -60,7 +60,7 @@ describe.each(["/api/v1"])("%s compatibility admission", (prefix) => {
       headers,
       body: JSON.stringify({
         organizationId: "org",
-        enabledApps: ["messages", "contacts", "interactions", "agents", "files"],
+        enabledApps: ["messages", "contacts", "agents", "files"],
       }),
     });
     expect(response.status).toBe(409);

@@ -215,7 +215,9 @@ export const creativeDetour: Career = {
         "the new brief and profile are free of old project and side job details",
         !!first &&
           !!next &&
-          ![...shown(later), first, next, spot].some((text) => teaser.test(text) || venue.test(text)),
+          ![...shown(later), first, next, spot].some(
+            (text) => teaser.test(text) || venue.test(text),
+          ),
         [...shown(later), spot],
       ),
       scored(

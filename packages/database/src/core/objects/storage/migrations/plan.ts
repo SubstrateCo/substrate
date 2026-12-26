@@ -11,7 +11,6 @@ const tables = {
   project: "projects",
   contact: "contacts",
   company: "companies",
-  contact_interaction: "contact_interactions",
 };
 export type WorkspaceObject = keyof typeof tables;
 

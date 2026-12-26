@@ -31,7 +31,6 @@ const policies: Record<CreatedType, { root: CreatedType; member: "edit" | null }
   calendar: { root: "calendar", member: null },
   calendar_event: { root: "calendar", member: null },
   contact: { root: "contact", member: "edit" },
-  contact_interaction: { root: "contact_interaction", member: "edit" },
   company: { root: "company", member: "edit" },
 };
 

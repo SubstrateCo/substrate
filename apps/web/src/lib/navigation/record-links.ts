@@ -24,7 +24,6 @@ const recordDestinations = {
   file_folder: "folder",
   task: "record",
   contact: "record",
-  contact_interaction: "record",
   company: "record",
   calendar_event: "record",
   file: "record",
@@ -57,7 +56,6 @@ function recordOverlayLink(organizationId: string, entityId: string) {
       workspaceId: organizationId,
       record: entityId,
       contactId: undefined,
-      interactionId: undefined,
     }),
     resetScroll: false,
   });
@@ -154,12 +152,7 @@ export type RecordLink =
   | ReturnType<typeof workLink>
   | ReturnType<typeof messageLink>
   | ReturnType<typeof agentLink>
-  | ReturnType<typeof assistantLink>
-  | ReturnType<typeof interactionLink>;
-
-export function interactionLink(organizationId: string, recordId: string) {
-  return linkOptions({ to: "/interactions", search: { workspaceId: organizationId, recordId } });
-}
+  | ReturnType<typeof assistantLink>;
 
 export function filesLink(organizationId: string, folderId?: string) {
   return linkOptions({ to: "/files", search: { workspaceId: organizationId, folderId } });

@@ -6,7 +6,7 @@ import { provisionWorkspaceSession } from "../test-support/organizations";
 import { expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
-test("a new organization uses contacts and interactions with no optional app enabled", async ({
+test("a new organization uses contacts with no optional app enabled", async ({
   actors: { owner: sharedOwner },
 }) => {
   const suffix = randomUUID();
@@ -27,7 +27,7 @@ test("a new organization uses contacts and interactions with no optional app ena
       ),
     ).toEqual({
       organizationId,
-      enabledApps: ["messages", "contacts", "interactions", "agents", "files"],
+      enabledApps: ["messages", "contacts", "agents", "files"],
     });
 
     const contact = await createContactRecord(owner, {
@@ -44,13 +44,6 @@ test("a new organization uses contacts and interactions with no optional app ena
       action: "updateContact",
       entityId: contact.entityId,
       notes: "Prefers email",
-    });
-    const interaction = await createContactRecord(owner, {
-      action: "createInteraction",
-      participants: [contact.entityId],
-      kind: "call",
-      occurredAt: "2026-11-12T12:00:00.000Z",
-      summary: "Intro call",
     });
 
     await concurrently(
@@ -70,20 +63,6 @@ test("a new organization uses contacts and interactions with no optional app ena
         );
         expect(activity.items.map((item) => item.action)).toContain("created");
       },
-      async () =>
-        expect(
-          await result(
-            await readContactRecord(owner, "interactions", { contactEntityId: contact.entityId }),
-          ),
-        ).toMatchObject([{ entityId: interaction.entityId, summary: "Intro call" }]),
-      async () =>
-        expect(
-          (
-            await owner.request.get("/api/v1/context/interactions/record", {
-              params: { organizationId, entityId: interaction.entityId },
-            })
-          ).ok(),
-        ).toBe(true),
     );
 
     const channel = await result<{ id: string }>(

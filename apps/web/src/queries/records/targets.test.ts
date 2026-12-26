@@ -5,11 +5,9 @@ import {
   calendarEventsOptions,
   calendarSettingsOptions,
   contactMeetingsOptions,
-  interactionSourcesOptions,
   providerCalendarsOptions,
 } from "../calendar/options";
 import { companyOptions } from "../contacts/options";
-import { interactionsOptions, interactionProfileOptions } from "../context/interactions";
 import { filePreviewOptions } from "../files/library";
 import { queryKeys } from "../keys";
 import { changePolicy, type Change } from "../realtime/domain-policy";
@@ -87,23 +85,6 @@ test("a file detail hint replaces an already viewed preview without refreshing o
   }
 });
 
-test("interaction changes refresh participant histories and rollups in the same workspace", async () => {
-  const client = new QueryClient();
-  const changed = [
-    interactionsOptions("org", "contact").queryKey,
-    interactionProfileOptions("org", "company", "company").queryKey,
-  ];
-  const other = interactionsOptions("other", "contact").queryKey;
-  for (const key of [...changed, other]) client.setQueryData(key, []);
-  try {
-    await invalidateRecord(client, "org", "contact_interaction", "interaction", ["detail"]);
-    for (const key of changed) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
-    expect(client.getQueryState(other)?.isInvalidated).toBe(false);
-  } finally {
-    client.clear();
-  }
-});
-
 test("record hints map only the named aspects of one record", () => {
   const event: Change = {
     version: 1,
@@ -123,7 +104,6 @@ test("record hints map only the named aspects of one record", () => {
     { queryKey: queryKeys.recordAttachments("org", "company") },
     { queryKey: queryKeys.recordDiscussion("org", "company") },
     { queryKey: [...queryKeys.contactRecords("org"), "follow-ups", "company"] },
-    { queryKey: [...queryKeys.contactRecords("org"), "timeline", "company"] },
   ]);
 });
 
@@ -214,28 +194,12 @@ test("related hints refresh both paged record groups and the message context", a
   }
 });
 
-test("a related interaction refreshes its company's rollup without refreshing another company", async () => {
-  const client = new QueryClient();
-  const changed = [...queryKeys.contactRecords("org"), "timeline", "company"];
-  const other = [...queryKeys.contactRecords("org"), "timeline", "other"];
-  client.setQueryData(changed, []);
-  client.setQueryData(other, []);
-  try {
-    await invalidateRecord(client, "org", "company", "company", ["related"]);
-    expect(client.getQueryState(changed)?.isInvalidated).toBe(true);
-    expect(client.getQueryState(other)?.isInvalidated).toBe(false);
-  } finally {
-    client.clear();
-  }
-});
-
 test("calendar record hints never read the provider's calendar list", async () => {
   const client = new QueryClient();
   const range = { from: "2026-12-01", until: "2026-12-08" };
   const events = [
     calendarEventsOptions("org", range).queryKey,
     contactMeetingsOptions("org", "contact").queryKey,
-    interactionSourcesOptions("org", ["interaction"]).queryKey,
   ];
   const event = calendarEventOptions("org", "event").queryKey;
   const settings = calendarSettingsOptions("org").queryKey;
@@ -244,16 +208,16 @@ test("calendar record hints never read the provider's calendar list", async () =
     [...events, event, settings, provider].map((key) => !!client.getQueryState(key)?.isInvalidated);
   const reset = () => {
     for (const key of [...events, settings, provider]) client.setQueryData(key, []);
-    client.setQueryData([...event], { interactions: [], attendees: [] });
+    client.setQueryData([...event], { attendees: [] });
   };
   try {
     reset();
     await invalidateRecord(client, "org", "calendar_event", "event", ["detail"]);
-    expect(invalidated()).toEqual([true, true, true, true, false, false]);
+    expect(invalidated()).toEqual([true, true, true, false, false]);
     client.clear();
     reset();
     await invalidateRecord(client, "org", "calendar", "calendar", ["detail"]);
-    expect(invalidated()).toEqual([true, true, true, false, true, false]);
+    expect(invalidated()).toEqual([true, true, false, true, false]);
   } finally {
     client.clear();
   }

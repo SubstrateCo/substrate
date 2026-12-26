@@ -1,6 +1,5 @@
 import type { companyWrite, contactWrite } from "@substrate/contracts/contacts/input";
 import type { contactRecordWrite } from "@substrate/contracts/contacts/records";
-import type { interactionWrite } from "@substrate/contracts/context/interactions";
 
 import { result, type WorkspaceClient } from "./api";
 import { appOrigin } from "./environment";
@@ -10,8 +9,7 @@ import type { z } from "zod";
 type Input =
   | z.input<typeof contactRecordWrite>
   | z.input<typeof companyWrite>
-  | z.input<typeof contactWrite>
-  | z.input<typeof interactionWrite>;
+  | z.input<typeof contactWrite>;
 export type ContactRecordMutation<T = Input> = T extends Input ? Omit<T, "organizationId"> : never;
 
 export function writeContactRecord(
@@ -45,11 +43,6 @@ function recordMutationPath(action: Input["action"]) {
     case "createCompany":
     case "updateCompany":
       return "/api/v1/contacts/companies/mutations";
-    case "createInteraction":
-    case "updateInteraction":
-    case "deleteInteraction":
-    case "publishInteraction":
-      return "/api/v1/context/interactions/mutations";
     case "createFollowUp":
       return "/api/v1/contacts/follow-ups";
   }
@@ -63,20 +56,12 @@ export async function createContactRecord(actor: WorkspaceClient, data: ContactR
 
 export function readContactRecord(
   actor: WorkspaceClient,
-  path:
-    | "companies"
-    | "contacts"
-    | "timeline"
-    | "company"
-    | "contact"
-    | "follow-ups"
-    | "interactions",
+  path: "companies" | "contacts" | "company" | "contact" | "follow-ups",
   params: Record<string, string> = {},
 ) {
   let endpoint = `/api/v1/contacts/${path}`;
   if (path === "contacts") endpoint = "/api/v1/contacts";
   else if (path === "contact") endpoint = "/api/v1/contacts/record";
-  else if (path === "interactions") endpoint = "/api/v1/context/interactions";
   return actor.request.get(endpoint, {
     params: { ...params, organizationId: actor.organizationId },
   });

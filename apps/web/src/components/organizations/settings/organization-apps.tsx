@@ -36,21 +36,13 @@ const catalogEntries: readonly [id: AppId, description: string, skill?: string][
     "Keep the people you work with outside the workspace, with their details.",
     "substrate-contacts",
   ],
-  [
-    "interactions",
-    "Record calls, meetings, emails and notes with contacts, and review them over time.",
-    "substrate-contacts",
-  ],
   ["agents", "Work with your agents, review requests, and manage their home desktops."],
   [
     "tasks",
     "Plan projects, assign tasks, and track work. Includes Projects and follow-up tasks.",
     "substrate-tasks",
   ],
-  [
-    "calendar",
-    "Members sync their calendars read-only. Meetings with outside attendees can create contacts and interactions.",
-  ],
+  ["calendar", "Members sync their calendars read-only and link meetings to workspace records."],
 ];
 
 const catalog = catalogEntries.map(([id, description, skill]) => {
@@ -62,7 +54,7 @@ const disableCopy: Record<OptionalAppId, string> = {
   tasks:
     "Tasks, Projects, and follow-up tasks will be unavailable to everyone in this organization. Existing projects and tasks are preserved. Enable Tasks again to restore access.",
   calendar:
-    "Calendar and calendar settings will be unavailable to everyone in this organization. Contacts and interactions from past meetings are preserved. Enable Calendar again to restore access.",
+    "Calendar and calendar settings will be unavailable to everyone in this organization. Synced meetings and existing contacts are preserved. Enable Calendar again to restore access.",
 };
 
 export function OrganizationApps({

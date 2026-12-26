@@ -34,7 +34,7 @@ test("public compatibility policy and strict admission cover the product API", a
           headers,
           data: {
             organizationId: "not-authorized",
-            enabledApps: ["messages", "contacts", "interactions", "agents", "files"],
+            enabledApps: ["messages", "contacts", "agents", "files"],
           },
         });
         expect(response.status()).toBe(409);

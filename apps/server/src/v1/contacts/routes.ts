@@ -5,7 +5,7 @@ import {
   contactsRecord,
   contactWrite,
 } from "@substrate/contracts/contacts/input";
-import { contactRecordWrite, contactTimeline } from "@substrate/contracts/contacts/records";
+import { contactRecordWrite } from "@substrate/contracts/contacts/records";
 
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
@@ -19,9 +19,6 @@ export function createContactsRoutes(service: ContactsService, scopes: Scopes) {
     )
     .get("/record", v("query", contactsRecord), scopes.workspace("query"), async (c) =>
       respond(c, await service.get(c.var.scope, c.req.valid("query").entityId)),
-    )
-    .get("/timeline", v("query", contactTimeline), scopes.workspace("query"), async (c) =>
-      respond(c, await service.timeline(c.var.scope, c.req.valid("query"))),
     )
     .get("/follow-ups", v("query", contactsRecord), scopes.workspace("query"), async (c) =>
       respond(c, await service.followUps(c.var.scope, c.req.valid("query").entityId)),

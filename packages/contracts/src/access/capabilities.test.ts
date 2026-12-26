@@ -6,11 +6,9 @@ import {
 } from "./capabilities";
 import { expect, test } from "bun:test";
 
-test("an absent grant exposes no record actions, even with an author flag", () => {
-  for (const type of ["task", "project", "file", "contact_interaction", "calendar_event"] as const)
-    expect(
-      recordCapabilities(type, { level: null, archived: false, canDeleteInteraction: true }),
-    ).toEqual({
+test("an absent grant exposes no record actions", () => {
+  for (const type of ["task", "project", "file", "calendar_event"] as const)
+    expect(recordCapabilities(type, { level: null, archived: false })).toEqual({
       canView: false,
       canComment: false,
       canEdit: false,
@@ -52,13 +50,7 @@ test("project ownership permits deletion only after archive", () => {
 });
 
 test("commenting follows the record and container; sharing stays on shareable roots", () => {
-  for (const type of [
-    "task",
-    "contact",
-    "company",
-    "calendar_event",
-    "contact_interaction",
-  ] as const) {
+  for (const type of ["task", "contact", "company", "calendar_event"] as const) {
     const access = { level: "comment", archived: false } as const;
     expect(recordCapabilities(type, access)).toMatchObject({ canComment: true, canEdit: false });
     expect(recordCapabilities(type, { ...access, containerArchived: true }).canComment).toBe(false);
@@ -66,14 +58,6 @@ test("commenting follows the record and container; sharing stays on shareable ro
       false,
     );
   }
-});
-
-test("interaction deletion also requires the server's author or admin decision", () => {
-  const editor = { level: "edit", archived: false } as const;
-  expect(recordCapabilities("contact_interaction", editor).canDelete).toBe(false);
-  expect(
-    recordCapabilities("contact_interaction", { ...editor, canDeleteInteraction: true }).canDelete,
-  ).toBe(true);
 });
 
 test.each([

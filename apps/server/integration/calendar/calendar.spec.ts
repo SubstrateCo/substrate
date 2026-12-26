@@ -25,7 +25,7 @@ test("calendar routes are member-scoped, origin-checked, and gated by the calend
 }) => {
   const [owner, member] = await workspace(sharedOwner, sharedMember);
   const organizationId = owner.organizationId;
-  await enableApps(owner, ["messages", "contacts", "interactions", "agents", "files", "calendar"]);
+  await enableApps(owner, ["messages", "contacts", "agents", "files", "calendar"]);
 
   const missing = randomUUID();
   const foreignAccount = randomUUID();
@@ -76,27 +76,6 @@ test("calendar routes are member-scoped, origin-checked, and gated by the calend
     },
     async () =>
       expect(
-        await result(
-          await member.request.post("/api/v1/calendar/interaction-sources", {
-            headers: { origin },
-            data: { organizationId, interactionEntityIds: [randomUUID()] },
-          }),
-        ),
-      ).toEqual({}),
-    async () =>
-      expect(
-        (
-          await member.request.post("/api/v1/calendar/interaction-sources", {
-            headers: { origin },
-            data: {
-              organizationId,
-              interactionEntityIds: Array.from({ length: 101 }, () => randomUUID()),
-            },
-          })
-        ).status(),
-      ).toBe(400),
-    async () =>
-      expect(
         (
           await member.request.get("/api/v1/calendar/events", {
             params: {
@@ -122,15 +101,19 @@ test("calendar routes are member-scoped, origin-checked, and gated by the calend
     async () =>
       expect(
         (
-          await owner.request.post("/api/v1/calendar/interaction-sources", {
+          await owner.request.post("/api/v1/calendar/connect", {
             headers: { origin: "https://untrusted.example.test" },
-            data: { organizationId, interactionEntityIds: [randomUUID()] },
+            data: {
+              organizationId,
+              credentialAccountId: foreignAccount,
+              providerCalendarIds: ["primary"],
+            },
           })
         ).status(),
       ).toBe(403),
   );
 
-  await enableApps(owner, ["messages", "contacts", "interactions", "agents", "files"]);
+  await enableApps(owner, ["messages", "contacts", "agents", "files"]);
   const disabled = await settings(owner);
   expect(disabled.status()).toBe(403);
   expect(await disabled.json()).toMatchObject({ success: false, error: { code: "APP_DISABLED" } });

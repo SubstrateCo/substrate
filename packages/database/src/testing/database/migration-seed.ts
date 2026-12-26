@@ -136,8 +136,8 @@ export async function seedMigrationUpgrade(sql: postgres.Sql) {
       { kind: "record", entityType: "contact", entityId: ada },
     ],
     [
-      { kind: "deleted", entityType: "contact_interaction", id: task },
-      { kind: "record", entityType: "contact_interaction", entityId: task, deleted: true },
+      { kind: "deleted", entityType: "contact", id: ada },
+      { kind: "record", entityType: "contact", entityId: ada, deleted: true },
     ],
     [
       { kind: "message", id: message, conversationId: discussion, threadId: null },

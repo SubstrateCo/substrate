@@ -27,11 +27,6 @@ const commands = {
     affiliate: "set_contact_affiliation",
     disaffiliate: "remove_contact_affiliation",
   },
-  contact_interaction: {
-    list: "list_interactions",
-    create: "create_interactions",
-    update: "update_interactions",
-  },
   file: { list: "list_file_records", create: "save_file", update: "update_file_record" },
   file_folder: { list: "list_file_records", create: "create_folder", update: "update_file_record" },
   calendar: { list: "list_calendars" },

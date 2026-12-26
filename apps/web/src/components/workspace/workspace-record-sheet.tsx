@@ -18,20 +18,17 @@ import { recordLabelsOptions } from "@/queries/context/links";
 
 export type SheetRecord = { kind: ContextEntityType; id: string; location?: string | null };
 
-function sheetRecord(contactId?: string, interactionId?: string): SheetRecord | null {
-  if (interactionId) return { kind: "contact_interaction", id: interactionId };
+function sheetRecord(contactId?: string): SheetRecord | null {
   if (contactId) return { kind: "contact", id: contactId };
   return null;
 }
 
 export function WorkspaceRecordSheet({
   contactId,
-  interactionId,
   recordId,
   children,
 }: {
   contactId?: string;
-  interactionId?: string;
   recordId?: string;
   children: ReactNode;
 }) {
@@ -41,7 +38,7 @@ export function WorkspaceRecordSheet({
   const state = resourceState(query);
   const label = state.data?.find((item) => item.id === recordId);
   const kind = contextEntityTypes.find((type) => type === label?.type);
-  let record: SheetRecord | null = sheetRecord(contactId, interactionId);
+  let record: SheetRecord | null = sheetRecord(contactId);
   if (recordId) record = kind && label ? { kind, id: recordId, location: label.location } : null;
   const open = !!(recordId || record);
   let content;
@@ -67,7 +64,7 @@ export function WorkspaceRecordSheet({
         open={open}
         label={record ? recordTypes[record.kind].label : "Record"}
         onOpenChange={(next) => {
-          if (!next) dismiss({ record: undefined, contactId: undefined, interactionId: undefined });
+          if (!next) dismiss({ record: undefined, contactId: undefined });
         }}
       >
         {content}

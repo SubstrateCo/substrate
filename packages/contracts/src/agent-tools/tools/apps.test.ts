@@ -7,13 +7,11 @@ test("main leases omit disabled optional apps", () => {
   expect(tools).toContain("read_thread");
   expect(tools).toContain("search");
   expect(tools).not.toContain("list_tasks");
-  // Contacts, interactions and the generic record verbs are core, so they need no optional app.
+  // Contacts and the generic record verbs are core, so they need no optional app.
   for (const name of [
     "list_contacts",
     "get_record",
     "list_related",
-    "create_interactions",
-    "update_interactions",
     "create_contacts",
     "list_activity",
     "archive_records",
@@ -25,6 +23,9 @@ test("main leases omit disabled optional apps", () => {
     "update_file_record",
   ] as const)
     expect(tools).toContain(name);
+  expect(tools).not.toContain("list_interactions");
+  expect(tools).not.toContain("create_interactions");
+  expect(tools).not.toContain("update_interactions");
 });
 
 test("core tools need no app; app tools need only their own", () => {

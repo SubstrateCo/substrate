@@ -4,7 +4,7 @@ import {
   type ProviderCalendarEvent,
 } from "@substrate/contracts/calendar";
 import { createRepositories } from "@substrate/database";
-import { commitCalendarSync, recordMeetingInteractions } from "@substrate/database/calendar";
+import { commitCalendarSync } from "@substrate/database/calendar";
 import { account, calendarEvents, calendars, member, user } from "@substrate/database/schema";
 import { createDatabase } from "@substrate/database/trusted";
 
@@ -77,7 +77,6 @@ try {
     const updated = await tx
       .update(calendars)
       .set({
-        interactionsFrom: windowStart,
         syncWindowStart: windowStart,
         syncLeaseToken: leaseToken,
         syncLeaseExpiresAt: new Date(Date.now() + 60_000),
@@ -170,14 +169,17 @@ try {
     const meeting = events.find((event) => event.providerEventId === "pricing-review");
     const privateMeeting = events.find((event) => event.providerEventId === "private-review");
     if (!meeting || !privateMeeting) throw new Error("The fixture meetings were not synced.");
-    const { result: recorded } = await recordMeetingInteractions(tx, {
-      organizationId,
-      eventEntityId: meeting.entityId,
+    const { result: contact } = await repositories.contacts.createContact({
+      displayName: "Jordan Lee",
     });
-    await recordMeetingInteractions(tx, { organizationId, eventEntityId: privateMeeting.entityId });
-    const contactEntityId = recorded.createdContactEntityIds[0];
-    if (!contactEntityId || recorded.interactionEntityIds.length !== 1)
-      throw new Error("The fixture meeting must record one contact interaction.");
+    await repositories.contacts.mutateContactDetail({
+      organizationId,
+      action: "addIdentifier",
+      contactEntityId: contact.entityId,
+      type: "email",
+      value: "jordan@example.test",
+    });
+    const contactEntityId = contact.entityId;
     await tx
       .update(calendars)
       .set({ nextSyncAt: null })

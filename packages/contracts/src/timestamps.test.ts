@@ -1,31 +1,17 @@
 import { calendarEventRange } from "./calendar/input.ts";
-import { interactionFields } from "./context/interactions.ts";
 import { notificationPosition } from "./context/notification-groups.ts";
+import { utcTimestamp } from "./timestamps.ts";
 import { expect, test } from "bun:test";
 
 const organizationId = "00000000-0000-4000-8000-000000000001";
-const interaction = {
-  participants: [organizationId],
-  kind: "call",
-  summary: "Review",
-};
 
-test("interaction inputs normalize explicit offsets to UTC", () => {
-  expect(
-    interactionFields.parse({
-      ...interaction,
-      occurredAt: "2026-11-22T16:00:00-05:00",
-      endedAt: "2026-11-22T16:30:00-05:00",
-    }),
-  ).toMatchObject({
-    occurredAt: "2026-11-22T21:00:00.000Z",
-    endedAt: "2026-11-22T21:30:00.000Z",
-  });
+test("timestamp inputs normalize explicit offsets to UTC", () => {
+  expect(utcTimestamp.parse("2026-11-22T16:00:00-05:00")).toBe("2026-11-22T21:00:00.000Z");
 });
 
 test("timestamp inputs reject wall clocks without a zone and date-only values", () => {
-  for (const occurredAt of ["2026-11-22T16:00:00", "2026-11-22", "not-a-date"])
-    expect(interactionFields.safeParse({ ...interaction, occurredAt }).success).toBe(false);
+  for (const value of ["2026-11-22T16:00:00", "2026-11-22", "not-a-date"])
+    expect(utcTimestamp.safeParse(value).success).toBe(false);
 });
 
 test("notification cursor normalization retains PostgreSQL microsecond precision", () => {

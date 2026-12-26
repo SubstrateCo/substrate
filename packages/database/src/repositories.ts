@@ -44,7 +44,6 @@ import { companiesRepository } from "./features/contacts/companies";
 import { createContactFromMessageInContext } from "./features/contacts/from-message";
 import { contactRecordsRepository } from "./features/contacts/records";
 import { contactApplicationRepository } from "./features/contacts/repository";
-import { contextContactInteractionRepository } from "./features/context/interactions/contact-interactions";
 import { createContextRepository } from "./features/context/service";
 import { libraryRepository } from "./features/files/library/library";
 import { createAttachmentRepository } from "./features/files/repository";
@@ -159,7 +158,6 @@ export class ActorRepositories {
   private _relations?: ReturnType<typeof relationsRepository>;
   private _contacts?: ReturnType<typeof contactApplicationRepository>;
   private _companies?: ReturnType<typeof companiesRepository>;
-  private _contactInteractions?: ReturnType<typeof contextContactInteractionRepository>;
   private _entities?: ReturnType<typeof entityRepository>;
   private _links?: ReturnType<typeof linkRepository>;
   private _permissions?: ReturnType<typeof resourcePermissionRepository>;
@@ -187,11 +185,6 @@ export class ActorRepositories {
   }
   get companies() {
     return (this._companies ??= companiesRepository(this.repositoryContext));
-  }
-  get contactInteractions() {
-    return (this._contactInteractions ??= contextContactInteractionRepository(
-      this.repositoryContext,
-    ));
   }
   get entities() {
     return (this._entities ??= entityRepository(this.repositoryContext));
@@ -437,24 +430,8 @@ function standalone(db: DatabaseExecutor, identity: SessionIdentity, resolved: R
       "getContact",
     ]),
     companies: domain("companies", ["listCompanies", "companyListPage", "getCompany"]),
-    contactRecords: domain("contactRecords", ["followUps", "timeline", "requireExportAccess"]),
-    calendar: domain("calendar", [
-      "settings",
-      "events",
-      "event",
-      "contactMeetings",
-      "interactionSourceEvents",
-    ]),
-    contactInteractions: domain("contactInteractions", [
-      "get",
-      "listForContact",
-      "listInteractions",
-      "workspaceActivity",
-      "workspaceTimeline",
-      "workspaceDirectory",
-      "workspaceRecord",
-      "workspaceProfile",
-    ]),
+    contactRecords: domain("contactRecords", ["followUps", "requireExportAccess"]),
+    calendar: domain("calendar", ["settings", "events", "event", "contactMeetings"]),
     entities: domain("entities", ["get"]),
     links: domain("links", ["list"]),
     permissions: domain("permissions", []),

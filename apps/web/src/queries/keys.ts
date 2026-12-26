@@ -288,7 +288,6 @@ export const queryKeys = {
   calendarEvents: workspaceKey("calendar", "events"),
   calendarEvent: (organizationId: string, entityId: string) =>
     [...queryKeys.calendar(organizationId), "event", entityId] as const,
-  contactInteractions: workspaceKey("context", "contact-interactions"),
   contactRecord: (organizationId: string, kind: string, entityId: string) =>
     [...queryKeys.contactRecords(organizationId), kind, entityId] as const,
   projects: workspaceKey("tasks", "projects"),

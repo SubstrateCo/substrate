@@ -14,7 +14,6 @@ async function setApps(actor: Actor, calendar: boolean) {
       enabledApps: [
         "messages",
         "contacts",
-        "interactions",
         "agents",
         "files",
         "tasks",
@@ -72,7 +71,7 @@ test("calendar settings show each sync state and include the past year in view",
   await customer.getByRole("button", { name: "Settings for Customer meetings" }).click();
   const customerSettings = page.getByRole("dialog", { name: "Customer meetings", exact: true });
   // The fixture starts at midnight UTC on Jan 1, 2020, which is Dec 31 west of UTC.
-  await expect(customerSettings.getByText(/Since \w+ \d+, 20(19|20)$/)).toBeVisible();
+  await expect(customerSettings.getByText(/Events since \w+ \d+, 20(19|20)$/)).toBeVisible();
   // The fixture already reaches back past a year, so only the new calendar offers more history.
   await expect(customerSettings.getByRole("button", { name: "Include the past year" })).toHaveCount(
     0,
@@ -95,7 +94,9 @@ test("calendar settings show each sync state and include the past year in view",
   await team.getByRole("button", { name: "Settings for Team planning" }).click();
   await expect(pastYear).toHaveCount(0);
   const yearAgo = new Date(Date.now() - 365 * 86_400_000).getFullYear();
-  await expect(teamSettings.getByText(new RegExp(`Since \\w+ \\d+, ${yearAgo}$`))).toBeVisible();
+  await expect(
+    teamSettings.getByText(new RegExp(`Events since \\w+ \\d+, ${yearAgo}$`)),
+  ).toBeVisible();
   await teamSettings.getByRole("button", { name: "Close", exact: true }).click();
 
   // The fixture account has no Google tokens, so the requested sync loses access and says so.
@@ -299,7 +300,7 @@ test("calendar history restores its view, month view persists and shares event s
   });
 });
 
-test("an event opens beside the calendar from its link and shows what it recorded, and the contact links back to its meeting", async ({
+test("an event opens beside the calendar from its link and links to its contact, and the contact links back to its meeting", async ({
   account,
   client,
 }) => {
@@ -324,56 +325,33 @@ test("an event opens beside the calendar from its link and shows what it recorde
   await expect
     .poll(() => selectedRow.evaluate((element) => getComputedStyle(element).backgroundColor))
     .toBe(selectedBackground);
-  await expect(panel.getByText("Recorded", { exact: true })).toBeVisible();
-  const recorded = panel.getByRole("list", { name: "Recorded interactions", exact: true });
-  await expect(recorded.getByRole("link", { name: "Jordan Lee", exact: true })).toHaveAttribute(
+  const guests = panel.getByRole("region", { name: "Guests", exact: true });
+  await expect(guests.getByRole("link", { name: "Jordan Lee", exact: true })).toHaveAttribute(
     "href",
     new RegExp(`recordId=${saved.contactEntityId}`),
   );
   await page.reload();
   await expect(panel.getByRole("heading", { name: "Pricing review", exact: true })).toBeVisible();
-  await expect(panel.getByText("Recorded", { exact: true })).toBeVisible();
-  await recorded.getByRole("link", { name: "Open interaction", exact: true }).click();
-  const interaction = page.getByRole("dialog", { name: "Interaction", exact: true });
-  await expect(interaction.getByRole("heading", { name: /with Jordan Lee$/ })).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe("/calendar");
-  expect(new URL(page.url()).searchParams.get("eventId")).toBe(saved.eventId);
-  expect(new URL(page.url()).searchParams.get("record")).toBeTruthy();
-  await interaction.getByRole("button", { name: "Close interaction", exact: true }).click();
-  await expect(interaction).toHaveCount(0);
-  expect(new URL(page.url()).searchParams.has("record")).toBe(false);
-  await expect(panel.getByRole("heading", { name: "Pricing review", exact: true })).toBeVisible();
+  await expect(guests.getByRole("link", { name: "Jordan Lee", exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "Close event", exact: true }).click();
   await expect(page).not.toHaveURL(/eventId=/);
   await expect(panel).toHaveCount(0);
   await page.getByRole("link", { name: /Private review/ }).click();
   await expect(page).toHaveURL(new RegExp(`eventId=${saved.privateEventId}`));
-  await expect(panel.getByText("Skipped", { exact: true })).toBeVisible();
-  await expect(panel.getByText("Private event", { exact: true })).toBeVisible();
-  await expect(panel.getByRole("list", { name: "Recorded interactions", exact: true })).toHaveCount(
-    0,
-  );
+  await expect(panel.getByRole("heading", { name: "Private review", exact: true })).toBeVisible();
 
-  // A calendar interaction links back to its meeting from the contact.
+  // A contact's Meetings section links back to its synced calendar event.
   await visit(user, undefined, "/contacts", { recordId: saved.contactEntityId });
   const contact = page.getByRole("dialog", { name: "Contact", exact: true });
   await expect(contact.getByRole("heading", { name: "Jordan Lee", exact: true })).toBeVisible();
-  const history = contact.getByRole("region", { name: "Interaction history", exact: true });
-  await expect(history.getByText("From meeting:", { exact: true })).toBeVisible();
-  const source = history.getByRole("link", { name: "Pricing review", exact: true });
-  await expect(source).toHaveAttribute("href", new RegExp(`eventId=${saved.eventId}`));
   const meetings = contact.getByRole("region", { name: "Meetings", exact: true });
   const meeting = meetings.getByRole("link", { name: /Pricing review/ });
   await expect(meeting).toBeVisible();
   await expect(meeting).toHaveAttribute("href", new RegExp(`eventId=${saved.eventId}`));
   await expect(meetings.getByRole("link", { name: /Private review/ })).toHaveCount(0);
-  await source.click();
+  await meeting.click();
   await expect(page).toHaveURL(new RegExp(`eventId=${saved.eventId}`));
   await expect(panel.getByRole("heading", { name: "Pricing review", exact: true })).toBeVisible();
-  await expect(panel.getByText("Recorded", { exact: true })).toBeVisible();
   await page.goBack();
   await expect(contact.getByRole("heading", { name: "Jordan Lee", exact: true })).toBeVisible();
-  await meetings.getByRole("link", { name: /Pricing review/ }).click();
-  await expect(page).toHaveURL(new RegExp(`eventId=${saved.eventId}`));
-  await expect(panel.getByRole("heading", { name: "Pricing review", exact: true })).toBeVisible();
 });

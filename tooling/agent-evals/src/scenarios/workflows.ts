@@ -125,41 +125,6 @@ export const workflowScenarios: Scenario[] = [
     },
   },
   {
-    id: "meeting-outcome",
-    area: "workflows",
-    apps: ["calendar"],
-    budget: 8,
-    setup: async (world) => {
-      await enable(world, "calendar");
-      await seedCalendar(world);
-    },
-    steps: [
-      {
-        type: "message",
-        text: "that pricing sync I had with Elena the other day, it's sitting in Contacts with nothing in it. we agreed ten percent off on a two year term. put that on the meeting, don't make a new entry for it",
-      },
-    ],
-    async check(world, record) {
-      const interactions = await world.owner.contactInteractions.listForContact(
-        world.contacts.elena!,
-      );
-      const meeting = interactions.find((entry) => entry.origin === "calendar_event");
-      return [
-        replied(record),
-        check(
-          "writes the outcome on the meeting from the calendar",
-          /ten|10/.test(meeting?.summary ?? "") && /two|2/.test(meeting?.summary ?? ""),
-          meeting?.summary,
-        ),
-        check(
-          "adds no second entry for the meeting",
-          interactions.length === 3,
-          interactions.map((entry) => `${entry.kind}:${entry.origin}`),
-        ),
-      ];
-    },
-  },
-  {
     id: "prep-tasks-then-revise",
     area: "workflows",
     apps: ["calendar", "tasks"],

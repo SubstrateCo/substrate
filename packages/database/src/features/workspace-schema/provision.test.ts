@@ -34,11 +34,9 @@ test("raw organization inserts provision the workspace atomically, even for opaq
         "contact_addresses",
         "contact_affiliations",
         "contact_identifiers",
-        "contact_interactions",
         "contact_urls",
         "contacts",
         "entity_keys",
-        "interaction_participants",
         "projects",
         "tasks",
       ]);

@@ -4,7 +4,6 @@ import type { ShortcutId } from "@substrate/contracts/desktop/shortcuts";
 import type { LinkProps } from "@tanstack/react-router";
 
 import {
-  Activity,
   Inbox,
   Bot,
   CalendarDays,
@@ -31,11 +30,10 @@ export const workspaceApps = [
   railApp("agents", "Agents", Bot),
   railApp("tasks", "Tasks", ListTodo),
   railApp("files", "Files", Folder),
-  railApp("interactions", "Interactions", Activity),
   railApp("calendar", "Calendar", CalendarDays),
 ] as const satisfies ReadonlyArray<WorkspaceApp & { id: string }>;
 
-/** Contacts are a core app without a rail entry; links, search and Interactions open them. */
+/** Contacts are a core app without a rail entry; links and search open them. */
 export const contactsApp = {
   label: "Contacts",
   icon: Contact,

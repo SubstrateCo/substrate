@@ -3,7 +3,7 @@
  * their database never touch this machine. Usage:
  *
  *   bun run evals:docker evolution --label my-change --models sonnet,opus,sol,terra
- *   bun run evals:docker tools --label probe --scenarios call-notes --models sonnet
+ *   bun run evals:docker tools --label probe --scenarios task-from-chat --models sonnet
  *
  * The container gets a read-only copy of this checkout and of this machine's harness sign-ins:
  * the Claude Code credentials file, and the active OpenAI account of OpenCode. Reports arrive in

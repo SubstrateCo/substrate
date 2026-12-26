@@ -34,7 +34,6 @@ function matched(event: Change, entries: [QueryKey, unknown][]) {
 test("a person's new name or picture refreshes every read that shows it, and no other", () => {
   const showsNames: QueryKey[] = [
     queryKeys.organizationPeople("org"),
-    [...queryKeys.contactRecords("org"), "timeline", "company", "participants", ""],
     [...queryKeys.fileLibrary("org"), "access", "file"],
     queryKeys.meeting("org", "conversation"),
   ];
@@ -46,8 +45,7 @@ test("a person's new name or picture refreshes every read that shows it, and no 
 test("a renamed contact refreshes the calendar events that name it", () => {
   const contact = crypto.randomUUID();
   const event = (contactEntityId: string) => ({
-    interactions: [{ entityId: crypto.randomUUID(), contactEntityId, contactName: "Old" }],
-    attendees: [],
+    attendees: [{ contact: { entityId: contactEntityId } }],
   });
   const naming: QueryKey = [...queryKeys.calendar("org"), "event", "naming"];
   const other: QueryKey = [...queryKeys.calendar("org"), "event", "other"];

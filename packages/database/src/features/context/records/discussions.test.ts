@@ -6,7 +6,6 @@ import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { messagingParticipants } from "../../messaging/schema";
-import { messageEntityReferences } from "../schema";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -61,41 +60,6 @@ test("record discussions require both endpoints and hide restricted backlink met
     expect(await rejection(f.context("outsider", f.orgB).attach(reply.id, target))).toBeInstanceOf(
       AccessDeniedError,
     );
-});
-
-test("interaction associations use real inherited entities and unlink preserves source provenance", async () => {
-  const { repos, conversation, reply } = await contextConversation(f);
-  const contact = await repos.contacts.create({ displayName: "Customer" });
-  const interaction = await repos.contactInteractions.createInteraction({
-    participants: [contact.entityId],
-    kind: "call",
-    occurredAt: new Date(),
-    summary: "Approved call summary",
-  });
-  await f.context().attach(reply.id, interaction.entityId);
-  await f.db.insert(messageEntityReferences).values({
-    organizationId: f.orgA,
-    conversationId: conversation.id,
-    messageId: reply.id,
-    entityId: interaction.entityId,
-    entityType: "contact_interaction",
-    purpose: "source",
-    createdByActorEntityId: f.alice,
-  });
-  await f.context().detach(reply.id, interaction.entityId);
-  expect((await f.context().messagePage([reply.id]))[0]!.links).toMatchObject([
-    {
-      entityType: "contact_interaction",
-      title: "Approved call summary",
-      purpose: "source",
-      canRemove: false,
-    },
-  ]);
-  await repos.entities.softDelete(interaction.entityId);
-  expect((await f.context().messagePage([reply.id]))[0]!.links).toEqual([]);
-  expect(await rejection(f.context().related(interaction.entityId))).toBeInstanceOf(
-    AccessDeniedError,
-  );
 });
 
 test("company and contact discussions stay explicit and hints never cross the endpoint boundary", async () => {

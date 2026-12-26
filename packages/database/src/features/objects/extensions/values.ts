@@ -27,8 +27,6 @@ function workspaceTable(organizationId: string, key: WorkspaceObject) {
       return workspaceContacts(organizationId).contacts;
     case "company":
       return workspaceContacts(organizationId).companies;
-    case "contact_interaction":
-      return workspaceContacts(organizationId).contactInteractions;
   }
 }
 

@@ -262,12 +262,6 @@ test("work and directory search share one statement and keep each type's filters
   const account = await alice.companies.createCompany({ name: "Pipeline account" });
   const archived = await alice.companies.createCompany({ name: "Pipeline archived" });
   await alice.companies.archiveCompany(archived.entityId, true);
-  const interaction = await alice.contactInteractions.createInteraction({
-    participants: [contact.entityId],
-    kind: "call",
-    occurredAt: new Date(),
-    summary: "Pipeline call",
-  });
   const { db, queries } = recordQueries();
   const search = (
     userId: string,
@@ -293,11 +287,6 @@ test("work and directory search share one statement and keep each type's filters
     { id: project.entityId, title: project.name, kind: "project" as const },
     { id: contact.entityId, title: contact.displayName, kind: "contact" as const },
     accountRow,
-    {
-      id: interaction.entityId,
-      title: "Pipeline call",
-      kind: "contact_interaction" as const,
-    },
   ].sort((a, b) => a.id.localeCompare(b.id));
   // Archived records are found, marked archived, but not offered where a record must take edits.
   const withArchived = [...expected, archivedRow].sort((a, b) => a.id.localeCompare(b.id));
@@ -314,10 +303,8 @@ test("work and directory search share one statement and keep each type's filters
     ]);
     expect(entityStatements()).toHaveLength(1);
   }
-  // Contacts, companies and interactions are shared with every member.
-  const shared = expected.filter(
-    (row) => row.kind === "contact" || row.kind === "company" || row.kind === "contact_interaction",
-  );
+  // Contacts and companies are shared with every member.
+  const shared = expected.filter((row) => row.kind === "contact" || row.kind === "company");
   expect(await search("bob", { query: "Pipeline" })).toEqual(
     [...shared, archivedRow].sort((a, b) => a.id.localeCompare(b.id)),
   );
@@ -411,24 +398,6 @@ test("short fields match substrings, and words match by prefix", async () => {
   expect(await ids("dash, ship!", "message")).toEqual([message.id]);
   expect(await ids("board", "message")).toEqual([]);
   expect(await ids("?!", "message")).toEqual([]);
-});
-
-test("interaction search finds summary substrings beyond the title line while results keep the short title", async () => {
-  await f.verifyEmails();
-  const alice = f.forActor(f.alice);
-  const contact = await alice.contacts.createContact({ displayName: "Buyer" });
-  const interaction = await alice.contactInteractions.createInteraction({
-    participants: [contact.entityId],
-    kind: "call",
-    occurredAt: new Date(),
-    summary: "Follow-up call\nPricing deadline confirmed",
-  });
-  const context = createContextService(f.db, { userId: "alice", organizationId: f.orgA });
-  for (const query of ["Pricing deadline", "ricing dead"])
-    expect(await context.search({ query, kind: "contact_interaction" })).toEqual([
-      { id: interaction.entityId, kind: "contact_interaction", title: "Follow-up call" },
-    ]);
-  expect(await context.search({ query: "pric dead", kind: "contact_interaction" })).toEqual([]);
 });
 
 test("identifiers, versions and addresses are found by the same text or by any of their parts", async () => {

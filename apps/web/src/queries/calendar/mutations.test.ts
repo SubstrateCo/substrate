@@ -13,7 +13,6 @@ test("calendar changes and account unlinks refresh that organization's calendars
     ],
     [
       queryKeys.contacts("org"),
-      queryKeys.contactInteractions("org"),
       queryKeys.calendarSettings("other"),
       queryKeys.calendarEvent("other", "event"),
     ],

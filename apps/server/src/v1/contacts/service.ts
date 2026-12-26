@@ -1,19 +1,16 @@
 import type { ContactFromMessage } from "@substrate/contracts/contacts/from-message";
 import type { CompanyWrite, ContactWrite } from "@substrate/contracts/contacts/input";
-import type { ContactRecordWrite, contactTimeline } from "@substrate/contracts/contacts/records";
+import type { ContactRecordWrite } from "@substrate/contracts/contacts/records";
 
 import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import { exportContacts } from "./export";
-import type { z } from "zod";
 
 export function createContactsService(deps: { publish: CommittedPublisher }) {
   const mutate = committedMutation(deps.publish);
   return {
     export: exportContacts,
-    timeline: (scope: WorkspaceScope, input: z.output<typeof contactTimeline>) =>
-      serviceResult(() => scope.repositories.contactRecords.timeline(input.entityId, input)),
     followUps: (scope: WorkspaceScope, id: string) =>
       serviceResult(() => scope.repositories.contactRecords.followUps(id)),
     createFollowUp: (scope: WorkspaceScope, input: ContactRecordWrite) =>

@@ -403,11 +403,13 @@ for (const lost of ["grant", "app", "task", "container"] as const)
     });
     const contact = await alice.contacts.create({ displayName: "Workspace contact" });
     await f.db.delete(notifications);
-    await f.db.insert(notifications).values(
-      [task, contact].map(({ entityId }) =>
-        recordNotice(entityId, `visibility-${entityId}`, { kind: "mention" }),
-      ),
-    );
+    await f.db
+      .insert(notifications)
+      .values(
+        [task, contact].map(({ entityId }) =>
+          recordNotice(entityId, `visibility-${entityId}`, { kind: "mention" }),
+        ),
+      );
     const service = feed("bob");
     expect(new Set((await service.list()).map((item) => item.entityId))).toEqual(
       new Set([task.entityId, contact.entityId]),

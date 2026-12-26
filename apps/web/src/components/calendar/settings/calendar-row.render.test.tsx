@@ -23,9 +23,7 @@ function setup() {
   const calendar = calendarView({
     name: "Team",
     syncStatus: "pending",
-    interactionsFrom: "2026-12-20T00:00:00.000Z",
     syncWindowStart: "2026-11-20T00:00:00.000Z",
-    recordsInteractions: true,
   });
   const ui = render(
     <TooltipProvider>
@@ -42,23 +40,11 @@ function setup() {
   return { ui, calendar, onUpdate, onBackfill };
 }
 
-test("contact recording can be changed from calendar details without switches in the list", async () => {
-  const { ui, calendar, onUpdate } = setup();
+test("importing older events closes details and requests confirmation without inline switches", async () => {
+  const { ui, calendar, onBackfill } = setup();
   try {
     expect(ui.queryByRole("switch")).toBeNull();
     expect(ui.queryByRole("checkbox")).toBeNull();
-    fireEvent.click(ui.getByRole("button", { name: "Settings for Team" }));
-    const checkbox = await ui.findByRole("checkbox", { name: "Create contacts and interactions" });
-    fireEvent.click(checkbox);
-    expect(onUpdate).toHaveBeenCalledWith(calendar, { recordsInteractions: false });
-  } finally {
-    ui.unmount();
-  }
-});
-
-test("importing older events closes details and requests confirmation", async () => {
-  const { ui, calendar, onBackfill } = setup();
-  try {
     fireEvent.click(ui.getByRole("button", { name: "Settings for Team" }));
     fireEvent.click(await ui.findByRole("button", { name: "Include the past year" }));
     expect(onBackfill).toHaveBeenCalledWith(calendar);

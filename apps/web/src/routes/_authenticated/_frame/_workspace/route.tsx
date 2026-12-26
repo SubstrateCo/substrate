@@ -19,18 +19,14 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace")({
 
 function WorkspaceLayout() {
   const { organizationId } = Route.useRouteContext();
-  const { workspaceId, contactId, interactionId, record } = Route.useSearch({
-    select: (s) => pick(s, ["workspaceId", "contactId", "interactionId", "record"]),
+  const { workspaceId, contactId, record } = Route.useSearch({
+    select: (s) => pick(s, ["workspaceId", "contactId", "record"]),
   });
   return (
     <WorkspaceLinkBoundary organizationId={organizationId} workspaceId={workspaceId}>
       <FirstAgentGate>
         <ConversationLinksProvider key={organizationId}>
-          <WorkspaceRecordSheet
-            contactId={contactId}
-            interactionId={interactionId}
-            recordId={record}
-          >
+          <WorkspaceRecordSheet contactId={contactId} recordId={record}>
             <Outlet />
           </WorkspaceRecordSheet>
         </ConversationLinksProvider>

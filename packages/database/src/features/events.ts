@@ -3,11 +3,6 @@ import { createEventBus } from "@substrate/events";
 import { registerActivityListeners, type ActivityEvents } from "./activity/event-handlers";
 import { registerAdmissionListeners } from "./agent-work/admission/event-listeners";
 import { registerAgentListeners, type AgentEvents } from "./agents/events/lifecycle";
-import { registerCalendarListeners, type CalendarEvents } from "./calendar/completion/events";
-import {
-  registerInteractionListeners,
-  type InteractionEvents,
-} from "./context/interactions/interaction-activity";
 import { registerMessageListeners, type MessageEvents } from "./messaging/messages/event-handlers";
 import {
   registerMembershipListeners,
@@ -17,8 +12,6 @@ import { registerTaskListeners, type TaskEvents } from "./tasks/event-handlers";
 
 export type ApplicationEvents = ActivityEvents &
   AgentEvents &
-  CalendarEvents &
-  InteractionEvents &
   MessageEvents &
   MembershipEvents &
   TaskEvents;
@@ -32,7 +25,5 @@ registerMessageListeners(applicationEvents);
 registerAdmissionListeners(applicationEvents);
 registerActivityListeners(applicationEvents);
 registerAgentListeners(applicationEvents);
-registerCalendarListeners(applicationEvents);
-registerInteractionListeners(applicationEvents);
 registerMembershipListeners(applicationEvents);
 registerTaskListeners(applicationEvents);

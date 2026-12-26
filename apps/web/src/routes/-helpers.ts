@@ -8,7 +8,6 @@ import { z } from "zod";
 export const workspaceSearch = z.object({
   workspaceId: z.string().min(1).max(200).optional(),
   contactId: z.uuid().optional(),
-  interactionId: z.uuid().optional(),
   record: z.uuid().optional(),
 });
 

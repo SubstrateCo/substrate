@@ -1,12 +1,11 @@
 import type { CalendarSyncStatus, CalendarView } from "@substrate/contracts/calendar";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import { CalendarColorDot } from "../calendar-color";
 import type { CalendarAccountActions } from "./calendar-account-card";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogBody,
@@ -22,7 +21,6 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Item, ItemActions, ItemContent } from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -69,7 +67,6 @@ const neutralIcons: Partial<Record<CalendarSyncStatus, LucideIcon>> = {
 };
 
 export function CalendarRow({ calendar, now, pending, actions }: CalendarRowProps) {
-  const id = useId();
   const [open, setOpen] = useState(false);
   const allowed = calendarActions(calendar);
   const summary = syncSummary(calendar, now);
@@ -169,40 +166,23 @@ export function CalendarRow({ calendar, now, pending, actions }: CalendarRowProp
           </DialogHeader>
           <DialogBody>
             {calendar.syncStatus !== "disconnected" && (
-              <Field orientation="horizontal" touchTarget="medium">
-                <Checkbox
-                  id={id}
-                  checked={calendar.recordsInteractions}
-                  disabled={pending}
-                  aria-describedby={`${id}-description`}
-                  onCheckedChange={(checked) =>
-                    actions.onUpdate(calendar, { recordsInteractions: checked === true })
-                  }
-                />
-                <FieldContent>
-                  <FieldLabel htmlFor={id}>Create contacts and interactions</FieldLabel>
-                  <FieldDescription id={`${id}-description`}>
-                    {calendar.recordsInteractions
-                      ? `Since ${formatShortDate(calendar.interactionsFrom, now)}`
-                      : "Record meetings with external attendees in your workspace."}
-                  </FieldDescription>
-                </FieldContent>
-              </Field>
-            )}
-            {pastYearAvailable(calendar, now) && (
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-                <p className="text-xs text-muted-foreground">Import older events</p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pending}
-                  onClick={() => {
-                    setOpen(false);
-                    actions.onBackfill(calendar);
-                  }}
-                >
-                  Include the past year
-                </Button>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-muted-foreground">
+                  {`Events since ${formatShortDate(calendar.syncWindowStart, now)}`}
+                </p>
+                {pastYearAvailable(calendar, now) && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => {
+                      setOpen(false);
+                      actions.onBackfill(calendar);
+                    }}
+                  >
+                    Include the past year
+                  </Button>
+                )}
               </div>
             )}
             {allowed.reconnect && (

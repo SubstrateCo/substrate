@@ -168,7 +168,7 @@ fn kit_sheet_body<'a>(ctx: &FFramesContext<'a, '_>) -> Svgr<'a> {
 /// The left half of the kit reference (main pane): chips on text lines, status icons,
 /// avatars, logo.
 fn kit_main<'a>(ctx: &FFramesContext<'a, '_>, x: f32, y: f32) -> Svgr<'a> {
-    let kinds: [(ChipKind, &str); 14] = [
+    let kinds: [(ChipKind, &str); 13] = [
         (ChipKind::Task(TaskStatus::NotStarted), "Not started task"),
         (ChipKind::Task(TaskStatus::InProgress), "Checkout retry bug"),
         (ChipKind::Task(TaskStatus::InReview), "In review task"),
@@ -177,7 +177,6 @@ fn kit_main<'a>(ctx: &FFramesContext<'a, '_>, x: f32, y: f32) -> Svgr<'a> {
         (ChipKind::Company, cast::CLIENT_TALK),
         (ChipKind::Contact, cast::SUCCESS.name),
         (ChipKind::Person, cast::ENGINEER.first()),
-        (ChipKind::Interaction, "Call with Northwind"),
         (ChipKind::Event, "Forecast call"),
         (ChipKind::File, "pricing.pdf"),
         (ChipKind::Email, "Re: renewal terms"),

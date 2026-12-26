@@ -5,5 +5,4 @@ export const fieldObjects = {
   project: "Projects",
   contact: "Contacts",
   company: "Companies",
-  contact_interaction: "Interactions",
 } satisfies Record<FieldAvailabilityInput["objectKey"], string>;

@@ -7,7 +7,6 @@ import { ownerAgentWork } from "../../testing/agent-work/agent-work";
 import { executionFixture } from "../../testing/agent-work/execution";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
-import { interactionProfileDetail } from "../context/interactions/interaction-records";
 import { externalAssistant } from "../external-assistants/inbox/test-support";
 import { proposeExternalCall } from "../external-assistants/requests/requests";
 import { changeObjectFieldAvailability } from "../objects/field-availability";
@@ -45,7 +44,6 @@ test("retired notes stay out of profiles, company contacts and search until rest
   expect((await contacts.contactListPage())[0]!.contact.notes).toBeNull();
   expect((await contacts.listContacts())[0]!.contact.notes).toBeNull();
   expect((await companies.getCompany(company.entityId)).contacts[0]!.contact.notes).toBeNull();
-  expect((await interactionProfileDetail(ctx(), entityId, "person")).summary).toBeNull();
   expect(await rejection(contacts.updateContact(entityId, { notes: null }))).toBeInstanceOf(
     ConflictError,
   );
@@ -105,7 +103,6 @@ test("company retirement hides each field independently and preserves values thr
   expect(await companies.listCompanies()).toEqual([masked]);
   expect((await companies.companyListPage())[0]!.domain).toBeNull();
   expect((await contacts.getContact(entityId)).affiliations[0]!.company).toEqual(masked);
-  expect((await interactionProfileDetail(ctx(), company.entityId, "company")).summary).toBe("");
   expect(await companies.updateCompany(company.entityId, { name: "New" })).toEqual({
     ...masked,
     name: "New",

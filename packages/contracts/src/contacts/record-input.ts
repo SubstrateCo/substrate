@@ -1,24 +1,10 @@
 import type { ActorType } from "../records/registry.ts";
 import { createTaskFields } from "../tasks/input.ts";
-import { utcTimestamp } from "../timestamps.ts";
 import { exportFormat, recordListFields, workspaceInput } from "../workspace.ts";
 import { contactsRecord } from "./input.ts";
 import { z } from "zod";
 
 export { contactRecordTypes } from "./records.ts";
-
-export const contactTimeline = contactsRecord
-  .extend({
-    limit: recordListFields.limit,
-    beforeOccurredAt: utcTimestamp.optional(),
-    beforeEntityId: z.uuid().optional(),
-    mode: z.enum(["participants", "linked"]).default("participants"),
-  })
-  .refine(
-    (value) => Boolean(value.beforeOccurredAt) === Boolean(value.beforeEntityId),
-    "Supply both timeline cursor fields.",
-  );
-export type ContactTimelineMode = z.output<typeof contactTimeline>["mode"];
 
 export const contactRecordWrite = contactsRecord.extend({
   action: z.literal("createFollowUp"),

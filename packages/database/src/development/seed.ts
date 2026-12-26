@@ -13,7 +13,7 @@ import { createSharingService } from "../features/messaging/sharing/service";
 import { projectRepository } from "../features/projects/repository";
 import { taskRepository } from "../features/tasks/repository";
 import { account, member, organization, user } from "../schema";
-import { seedDevelopmentContact, seedDevelopmentContactPublication } from "./contacts";
+import { seedDevelopmentContact } from "./contacts";
 import {
   developmentConversations,
   developmentPartner,
@@ -94,8 +94,8 @@ export async function seedDevelopmentDatabase(db: DatabaseExecutor, passwordHash
       const messaging = (index: number) =>
         createMessagingService(tx, { userId: team.people[index]!.id, organizationId: team.id });
       const contacts = [];
-      for (const [index, input] of team.contacts.entries()) {
-        contacts.push(await seedDevelopmentContact(context, input, team.projects[index]!.name));
+      for (const input of team.contacts) {
+        contacts.push(await seedDevelopmentContact(context, input));
       }
       const seededTasks: { entityId: string; title: string; projectEntityId: string }[] = [];
       const tasks = taskRepository(context);
@@ -193,13 +193,6 @@ export async function seedDevelopmentDatabase(db: DatabaseExecutor, passwordHash
         const summary = `${contact.givenName} confirmed the ${project.name} review notes. The team will send one consolidated update after the walkthrough.`;
         const message = await messaging(0).sendMessage(channel.id, summary);
         await workContext.attach(message.id, contact.entityId);
-        await seedDevelopmentContactPublication(
-          context,
-          contact.entityId,
-          seededTasks[index * developmentWork.stages.length]!.entityId,
-          message.id,
-          summary,
-        );
       }
       const feedbackTask = await workContext.createTaskFromMessage({
         ...developmentWork.feedbackTask,

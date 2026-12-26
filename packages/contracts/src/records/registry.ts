@@ -10,7 +10,6 @@ import { taskRecordTypes } from "../tasks/records.ts";
 export const entityTypes = [
   "actor",
   "contact",
-  "contact_interaction",
   "project",
   "task",
   "company",
@@ -110,7 +109,6 @@ export const recordTypes = {
   project: taskRecordTypes.project,
   contact: contactRecordTypes.contact,
   company: contactRecordTypes.company,
-  contact_interaction: contactRecordTypes.contact_interaction,
   calendar_event: calendarRecordTypes.calendar_event,
   calendar: calendarRecordTypes.calendar,
   file: fileRecordTypes.file,

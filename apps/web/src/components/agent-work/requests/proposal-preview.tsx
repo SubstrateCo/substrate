@@ -24,7 +24,6 @@ const hiddenText: Record<RecordKind, string> = {
   message: "A message you can't open",
   person: "Someone you can't see",
   record: "A record you can't open",
-  interaction: "An interaction you can't open",
 };
 
 const deletedText: Record<RecordKind, string> = {
@@ -35,7 +34,6 @@ const deletedText: Record<RecordKind, string> = {
   message: "A deleted message",
   person: "A removed person",
   record: "A deleted record",
-  interaction: "A deleted interaction",
 };
 
 const moveActionLabels = {
@@ -48,14 +46,12 @@ const moveActionLabels = {
 const recordLabels: Record<RecordVerbKind, string> = {
   task: "Task",
   project: "Project",
-  interaction: "Interaction",
   record: "Record",
 };
 
 const deleteEffects = {
   task: "Permanently deletes these tasks and their subtasks.",
   project: "Permanently deletes these projects and all their tasks.",
-  contact_interaction: "Permanently deletes these interactions.",
   file: "Permanently deletes these saved files. Copies attached elsewhere remain.",
   file_folder: "Permanently deletes these empty folders.",
 };

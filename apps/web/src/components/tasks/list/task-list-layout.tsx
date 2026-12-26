@@ -9,9 +9,7 @@ export const taskRowDueDateClassName =
   "hidden w-16 shrink-0 justify-end text-xs text-muted-foreground @sm:flex";
 
 export function TaskGroupHeaderLayout({ children }: { children: ReactNode }) {
-  return (
-    <div className="group/header flex h-8 items-center gap-1 px-4 md:px-6">{children}</div>
-  );
+  return <div className="group/header flex h-8 items-center gap-1 px-4 md:px-6">{children}</div>;
 }
 
 type TaskRowProps = Omit<ComponentProps<"li">, "children" | "ref"> & {

@@ -1,4 +1,3 @@
-import { workspaceContacts } from "../../../core/contacts/workspace";
 import { AccessDeniedError, ConflictError } from "../../../errors";
 import {
   member,
@@ -119,38 +118,7 @@ test("customer message creation replay rejects a deleted source without restorin
   expect((await call("list_companies", {})).items).toHaveLength(1);
 });
 
-test("MCP message publication retains provenance and returns later edits on retry", async () => {
-  const { call } = await fixture();
-  const { repos, reply } = await contextConversation(f);
-  const contact = await repos.contacts.create({ displayName: "Buyer" });
-  const input = {
-    participants: [contact.entityId],
-    sourceMessageId: reply.id,
-    kind: "message",
-    occurredAt: "2026-11-12T10:00:00Z",
-    summary: "Approved summary.",
-  };
-  // One message makes one interaction, so a new request for it returns the existing one.
-  const publish = () =>
-    call("create_interactions", { requestId: crypto.randomUUID(), records: [input] }).then(
-      ({ records }) => records[0]!.detail,
-    );
-  const first = await publish();
-  expect(first.record.origin).toBe("message_publication");
-  await repos.contactInteractions.update(first.record.entityId, { summary: "Later correction." });
-  const retry = await publish();
-  expect(retry.record.entityId).toBe(first.record.entityId);
-  expect(retry.record.summary).toBe("Later correction.");
-  expect(
-    (await f.db.select().from(messageEntityReferences)).filter(
-      (row) => row.entityId === first.record.entityId,
-    ),
-  ).toMatchObject([{ messageId: reply.id, purpose: "source" }]);
-  await repos.contactInteractions.softDelete(first.record.entityId);
-  expect(await rejection(publish())).toBeInstanceOf(AccessDeniedError);
-});
-
-test("MCP message associations link only the chosen record without publishing or waking", async () => {
+test("MCP message associations link only the chosen record without waking", async () => {
   const { call } = await fixture();
   const { reply } = await contextConversation(f);
   const account = (
@@ -169,7 +137,6 @@ test("MCP message associations link only the chosen record without publishing or
     { entityId: account.record.entityId, purpose: "association" },
   ]);
   expect(await f.db.select().from(agentWorkItems)).toEqual(wakes);
-  expect(await f.db.select().from(workspaceContacts(f.orgA).contactInteractions)).toEqual([]);
   const thread = await call("read_thread", { messageId: reply.id });
   expect(thread.replies.items.find((item) => item.id === reply.id)?.records).toEqual([
     { type: "company", id: account.record.entityId, title: "Customer", kind: "attachment" },
@@ -204,23 +171,9 @@ test("customer message and entity links resolve all supported customer record ty
       records: [{ displayName: "Buyer" }],
     })
   ).records[0]!.detail;
-  const interaction = (
-    await call("create_interactions", {
-      requestId: crypto.randomUUID(),
-      records: [
-        {
-          participants: [contact.record.entityId],
-          kind: "call",
-          occurredAt: "2026-11-12T10:00:00Z",
-          summary: "Customer call",
-        },
-      ],
-    })
-  ).records[0]!.detail;
   const targets = [
     { type: "company", id: account.record.entityId },
     { type: "contact", id: contact.record.entityId },
-    { type: "contact_interaction", id: interaction.record.entityId },
   ] as const;
   for (const target of targets) {
     await call("link_records", {
@@ -253,5 +206,5 @@ test("customer message and entity links resolve all supported customer record ty
       .map((target) => target.id)
       .toSorted(),
   );
-  expect(linked.recordCount).toBe(2);
+  expect(linked.recordCount).toBe(1);
 });

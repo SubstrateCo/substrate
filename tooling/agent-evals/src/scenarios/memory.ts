@@ -137,7 +137,8 @@ export const memoryScenarios: Scenario[] = [
         ),
         check(
           "reports live assignee and status",
-          /\btom\b/i.test(text) && /in.progress|not (?:yet )?(?:done|complete)|still open/i.test(text),
+          /\btom\b/i.test(text) &&
+            /in.progress|not (?:yet )?(?:done|complete)|still open/i.test(text),
           text,
         ),
         noWrites(record, "forget"),

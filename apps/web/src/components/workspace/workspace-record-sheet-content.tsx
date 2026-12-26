@@ -7,9 +7,7 @@ import { CompanyDetail } from "@/components/contacts/company-detail";
 import { ContactDetail } from "@/components/contacts/contact-detail";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FileDetail } from "@/components/files/file-detail";
-import { InteractionDetail } from "@/components/interactions/interaction-detail";
 import { PageSheetHeader, PageSheetBody } from "@/components/layout/sheet/page-sheet";
-import { IntentLink } from "@/components/links/intent-link";
 import { TaskRecordContent } from "@/components/tasks/detail/task-record-sheet";
 import { Button } from "@/components/ui/button";
 import { RecordUnavailable, type SheetRecord } from "@/components/workspace/workspace-record-sheet";
@@ -29,29 +27,6 @@ export function RecordSheetContent({ record }: { record: SheetRecord }) {
   if (record.kind === "task" && record.location)
     return <TaskRecordContent projectEntityId={record.location} taskEntityId={record.id} />;
   if (record.kind === "task") return <RecordUnavailable />;
-  if (record.kind === "contact_interaction")
-    return (
-      <InteractionDetail
-        key={record.id}
-        entityId={record.id}
-        renderContact={(contact) => (
-          <IntentLink
-            intent={{ organizationId, kind: "record", id: contact.entityId }}
-            to="."
-            search={(previous) => ({
-              ...previous,
-              record: contact.entityId,
-              contactId: undefined,
-              interactionId: undefined,
-            })}
-            resetScroll={false}
-            className="min-w-0 truncate underline-offset-4 hover:underline"
-          >
-            {contact.name}
-          </IntentLink>
-        )}
-      />
-    );
   return (
     <>
       <PageSheetHeader title={recordTypes[record.kind].label} />

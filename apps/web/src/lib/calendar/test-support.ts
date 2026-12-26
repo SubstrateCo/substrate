@@ -15,13 +15,11 @@ export function calendarView(
     color: null,
     timeZone: null,
     isPrimary: false,
-    recordsInteractions: false,
     syncStatus: "active",
     syncErrorCode: null,
     lastSyncedAt: null,
     nextSyncAt: null,
     syncing: false,
-    interactionsFrom: "2026-01-01T00:00:00.000Z",
     syncWindowStart: "2026-01-01T00:00:00.000Z",
     ...overrides,
   };

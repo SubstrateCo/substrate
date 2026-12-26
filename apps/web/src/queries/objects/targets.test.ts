@@ -82,15 +82,13 @@ test("field availability refreshes mounted project fields and layout, then works
   }
 });
 
-test.each(["contact", "company", "contact_interaction", "project"] as const)(
+test.each(["contact", "company", "project"] as const)(
   "field availability refreshes only the affected %s catalog",
   async (objectKey) => {
     const client = new QueryClient();
     const cache = testRealtimeCache(client, { batchMs: 5 });
-    const objects = ["contact", "company", "contact_interaction", "task", "project"] as const;
+    const objects = ["contact", "company", "task", "project"] as const;
     const other = key({ ...scope, objectKey, userId: "other" });
-    const history = [...queryKeys.contactInteractions("org"), "contact-id"];
-    client.setQueryData(history, []);
     queryAt(client, other, { objectKey, schemaVersion: 1, fields: [] });
     for (const object of objects)
       queryAt(client, key({ ...scope, objectKey: object }), {
@@ -102,9 +100,6 @@ test.each(["contact", "company", "contact_interaction", "project"] as const)(
       await cache.receive(testChange({ domain: "records", availabilityObject: objectKey }));
       await advanceTimersAsync(25);
       expect(client.getQueryState(other)?.isInvalidated).toBe(false);
-      expect(client.getQueryState(history)?.isInvalidated).toBe(
-        objectKey === "contact_interaction",
-      );
       for (const object of objects)
         expect(client.getQueryState(key({ ...scope, objectKey: object }))?.isInvalidated).toBe(
           object === objectKey,

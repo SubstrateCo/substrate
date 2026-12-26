@@ -7,20 +7,10 @@ const recordId = crypto.randomUUID();
 const creates = [
   [companyTools.create_companies, { name: "Northwind" }],
   [contactTools.create_contacts, { displayName: "Ada" }],
-  [
-    contactTools.create_interactions,
-    {
-      participants: [recordId],
-      kind: "call",
-      occurredAt: "2026-11-02T10:00:00Z",
-      summary: "Renewal",
-    },
-  ],
 ] as const;
 const updates = [
   [companyTools.update_companies, { summary: "Renewal" }],
   [contactTools.update_contacts, { notes: "Renewal" }],
-  [contactTools.update_interactions, { summary: "Renewal" }],
 ] as const;
 
 test("customer creates require one batch request and refuse per-record request IDs", () => {
@@ -81,52 +71,10 @@ test("customer batches name nested records for authorization and replay", () => 
     { field: "records[].companyEntityId", access: "edit", type: "company", replay: false },
     { field: "records[].sourceMessageId", access: "message" },
   ]);
-  expect(contactTools.create_interactions.targets).toEqual([
-    { field: "records[].participants[]", access: "edit", type: "contact" },
-    { field: "records[].sourceMessageId", access: "message" },
-  ]);
   expect(companyTools.update_companies.targets).toEqual([
     { field: "updates[].recordId", access: "edit", type: "company" },
-    {
-      field: "updates[].changes.knowledge.sources[].interactionId",
-      access: "view",
-      type: "contact_interaction",
-    },
-    {
-      field: "updates[].changes.knowledge.findings[].sourceInteractionIds[]",
-      access: "view",
-      type: "contact_interaction",
-    },
   ]);
   for (const [tool] of creates) expect(tool.creates.field).toBe("records[].recordId");
-});
-
-test("interaction batches refuse repeated source messages but allow multiple manual records", () => {
-  const record = {
-    participants: [recordId],
-    kind: "call",
-    occurredAt: "2026-11-02T10:00:00Z",
-    summary: "Renewal",
-  };
-  expect(
-    contactTools.create_interactions.input.safeParse({ requestId, records: [record, record] })
-      .success,
-  ).toBe(true);
-  expect(
-    contactTools.create_interactions.input.safeParse({
-      requestId,
-      records: [
-        { ...record, sourceMessageId: recordId },
-        { ...record, sourceMessageId: recordId },
-      ],
-    }).success,
-  ).toBe(false);
-  expect(
-    contactTools.create_interactions.input.safeParse({
-      requestId,
-      records: [record, { ...record, sourceMessageId: recordId }],
-    }).success,
-  ).toBe(true);
 });
 
 test("customer singular create and update tools are retired without aliases", () => {
@@ -136,6 +84,9 @@ test("customer singular create and update tools are retired without aliases", ()
   for (const name of [
     "create_contact",
     "update_contact",
+    "list_interactions",
+    "create_interactions",
+    "update_interactions",
     "create_interaction",
     "update_interaction",
   ]) {

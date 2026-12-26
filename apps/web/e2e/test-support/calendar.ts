@@ -10,7 +10,7 @@ const fixture = z.object({
   contactEntityId: z.uuid(),
 });
 
-/** Connects "Customer meetings" with recorded meetings, plus empty extra calendars. */
+/** Connects "Customer meetings" with synced meetings, plus empty extra calendars. */
 export async function seedCalendar(
   actor: Actor,
   extraCalendarNames: string[] = [],

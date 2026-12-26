@@ -21,8 +21,6 @@ export function recordListKey(
       return queryKeys.projects(organizationId);
     case "contact":
       return [...queryKeys.contacts(organizationId), "list"];
-    case "contact_interaction":
-      return queryKeys.contactInteractions(organizationId);
     case "company":
       return [...queryKeys.contacts(organizationId), "companies"];
     case "file":
@@ -54,8 +52,6 @@ function recordDetailKey(
       return queryKeys.project(organizationId, entityId);
     case "contact":
       return [...queryKeys.contacts(organizationId), "record", entityId];
-    case "contact_interaction":
-      return [...queryKeys.contactInteractions(organizationId), "record", entityId];
     case "company":
       return [...queryKeys.contacts(organizationId), "company", entityId];
     case "calendar_event":

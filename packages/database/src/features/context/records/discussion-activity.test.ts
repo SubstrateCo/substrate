@@ -83,20 +83,11 @@ test("an association creator can still unlink after their target access is reduc
   expect(events.every((event) => event.actorEntityId === f.bob)).toBe(true);
 });
 
-test("task and interaction associations record activity on themselves, not on their parents", async () => {
+test("task associations record activity on themselves, not on their parents", async () => {
   const { repos, project, reply, chat, conversation } = await contextConversation(f);
-  const contact = await repos.contacts.create({ displayName: "Customer" });
-  const interaction = await repos.contactInteractions.createInteraction({
-    participants: [contact.entityId],
-    kind: "call",
-    occurredAt: new Date(),
-    summary: "Call summary",
-  });
   const task = await repos.tasks.create({ projectEntityId: project.entityId, title: "Follow up" });
-  for (const id of [task.entityId, interaction.entityId]) {
-    await f.context().attach(reply.id, id);
-    await f.context().detach(reply.id, id);
-  }
+  await f.context().attach(reply.id, task.entityId);
+  await f.context().detach(reply.id, task.entityId);
   await f.context().createTaskFromMessage({
     requestId: crypto.randomUUID(),
     messageId: reply.id,
@@ -113,7 +104,6 @@ test("task and interaction associations record activity on themselves, not on th
     )
       .map((event) => event.entityId)
       .sort(),
-  ).toEqual([task.entityId, task.entityId, interaction.entityId, interaction.entityId].sort());
-  expect(await discussionEvents(contact.entityId)).toEqual([]);
+  ).toEqual([task.entityId, task.entityId].sort());
   expect(await discussionEvents(project.entityId)).toEqual([]);
 });

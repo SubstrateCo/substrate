@@ -4,8 +4,8 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { discussionConversationName } from "@/components/discussions/conversation-name";
-import { RecordOverlayLink } from "@/components/interactions/interaction-link";
 import { entityKinds } from "@/components/records/entity-kinds";
+import { RecordOverlayLink } from "@/components/records/record-overlay-link";
 import { TaskRecordSheet } from "@/components/tasks/detail/task-record-sheet";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { Conversation } from "@/lib/messaging/conversations";

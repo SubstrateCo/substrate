@@ -9,7 +9,7 @@ import * as schema from "../schema";
 import { setupDatabase } from "../testing/database/database";
 import { seedDevelopmentDatabase } from "./seed";
 import { beforeAll, describe, expect, test } from "bun:test";
-import { and, eq, isNotNull, or } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 
 // The seed is large, so one seed serves every test that reads it. The test that edits it runs last.
 describe("development seed", () => {
@@ -135,7 +135,7 @@ describe("development seed", () => {
     expect(await fixture.db.select().from(schema.agentWorkItems)).toHaveLength(0);
   });
 
-  test("seeds contact history every member reads without grants, and structured discussion and task context", async () => {
+  test("seeds contacts every member reads without grants, and structured discussion and task context", async () => {
     for (const organizationId of ["dev-northstar", "dev-orbit"]) {
       const { contacts } = workspaceContacts(organizationId);
       const contactGrants = await fixture.db
@@ -158,50 +158,12 @@ describe("development seed", () => {
             new Set(["email", "phone"]),
           );
           expect(detail.urls).toHaveLength(1);
-          const history = await repos.contactInteractions.listInteractions(contact.entityId);
-          expect(new Set(history.map((interaction) => interaction.kind))).toEqual(
-            new Set(["email", "meeting", "call", "note", "message"]),
-          );
-          expect(history).toHaveLength(5);
-          for (const interaction of history) {
-            const entity = await repos.entities.get(interaction.entityId);
-            expect(entity.accessEntityId).toBe(interaction.entityId);
-          }
-          const publication = history.find(
-            (interaction) => interaction.origin === "message_publication",
-          )!;
-          const [source] = await fixture.db
-            .select()
-            .from(schema.messageEntityReferences)
-            .where(
-              and(
-                eq(schema.messageEntityReferences.entityId, publication.entityId),
-                eq(schema.messageEntityReferences.purpose, "source"),
-              ),
-            );
-          expect(source?.organizationId).toBe(organizationId);
-          const [taskLink] = await fixture.db
-            .select()
-            .from(schema.entityLinks)
-            .where(
-              or(
-                eq(schema.entityLinks.targetEntityId, publication.entityId),
-                eq(schema.entityLinks.sourceEntityId, publication.entityId),
-              ),
-            );
-          expect(taskLink).toBeDefined();
-          const taskId =
-            taskLink!.sourceEntityId === publication.entityId
-              ? taskLink!.targetEntityId
-              : taskLink!.sourceEntityId;
-          expect((await repos.entities.get(taskId)).entityType).toBe("task");
-          expect(taskLink?.organizationId).toBe(organizationId);
         }
       }
     }
-    const [foreignInteraction] = await fixture.db
+    const [foreignContact] = await fixture.db
       .select()
-      .from(workspaceContacts("dev-orbit").contactInteractions);
+      .from(workspaceContacts("dev-orbit").contacts);
     const [alice] = await fixture.db
       .select()
       .from(schema.actors)
@@ -209,7 +171,7 @@ describe("development seed", () => {
     expect(
       await fixture
         .forActor(alice!.entityId, "dev-northstar")
-        .contactInteractions.get(foreignInteraction!.entityId)
+        .contacts.getContact(foreignContact!.entityId)
         .catch((error: Error) => error),
     ).toBeInstanceOf(AccessDeniedError);
   });
@@ -305,18 +267,6 @@ describe("development seed", () => {
       .where(eq(schema.entities.entityId, task!.entityId));
     const before = await fixture.db.select().from(schema.messagingMessages);
     const workBefore = await fixture.db.select().from(schema.entityLinks);
-    const { contactInteractions } = workspaceContacts("dev-northstar");
-    const [interaction] = await fixture.db.select().from(contactInteractions);
-    await fixture.db
-      .update(contactInteractions)
-      .set({ summary: "My edited call summary" })
-      .where(eq(contactInteractions.entityId, interaction!.entityId));
-    const readInteractions = () =>
-      fixture.db
-        .select()
-        .from(contactInteractions)
-        .unionAll(fixture.db.select().from(workspaceContacts("dev-orbit").contactInteractions));
-    const interactionsBefore = await readInteractions();
     await fixture.db
       .update(schema.organizationApps)
       .set({ enabled: false })
@@ -326,7 +276,6 @@ describe("development seed", () => {
     expect(await fixture.db.select().from(schema.organizationApps)).toEqual(appsBefore);
     expect(await fixture.db.select().from(schema.messagingMessages)).toEqual(before);
     expect(await fixture.db.select().from(schema.entityLinks)).toEqual(workBefore);
-    expect(await readInteractions()).toEqual(interactionsBefore);
     expect(
       (
         await fixture.db

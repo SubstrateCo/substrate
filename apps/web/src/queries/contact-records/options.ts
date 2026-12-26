@@ -1,10 +1,8 @@
-import type { ContactTimelineMode } from "@substrate/contracts/contacts/records";
-
 import { queryOptions } from "@tanstack/react-query";
 
 import { cachedQuery, startsInAnyOrganization } from "../cached-data";
 import { queryKeys } from "../keys";
-import { getFollowUps, getContactTimeline } from "@/api/contacts/requests";
+import { getFollowUps } from "@/api/contacts/requests";
 
 export const followUpsOptions = (organizationId: string, entityId: string) =>
   queryOptions({
@@ -16,19 +14,3 @@ export const followUpsOptions = (organizationId: string, entityId: string) =>
 export const followUpsCache = cachedQuery<typeof followUpsOptions>({
   owns: (queryKey) => startsInAnyOrganization(queryKey, queryKeys.contactFollowUps("")),
 });
-export const contactTimelineOptions = (
-  organizationId: string,
-  entityId: string,
-  mode: ContactTimelineMode,
-  before: { beforeOccurredAt: string; beforeEntityId: string } | null,
-) =>
-  queryOptions({
-    queryKey: [...queryKeys.contactRecords(organizationId), "timeline", entityId, mode, before],
-    meta: { refreshError: "Couldn’t refresh the timeline" },
-    queryFn: ({ signal }) =>
-      getContactTimeline({
-        data: { organizationId, entityId, mode, ...before, limit: "50" },
-        signal,
-      }),
-    retry: false,
-  });

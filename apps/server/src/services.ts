@@ -33,7 +33,6 @@ import type { StripeBillingWorkService } from "./v1/billing/stripe-billing";
 import { createCalendarService, type CalendarServiceDependencies } from "./v1/calendar/service";
 import { createConnectionService } from "./v1/connections/service";
 import { createContactsService } from "./v1/contacts/service";
-import { createContactInteractionsService } from "./v1/context/interactions-service";
 import { createContextService } from "./v1/context/service";
 import type { ExternalKeyIssuer } from "./v1/external-assistants/keys";
 import { createExternalAssistantOAuthService } from "./v1/external-assistants/oauth-service";
@@ -135,7 +134,6 @@ export function createServices(deps: {
     }),
     contacts: createContactsService(deps),
     connections: createConnectionService(deps),
-    contactInteractions: createContactInteractionsService(deps),
     files: createFileService({ repository, storage: deps.storage, images: deps.images }),
     library: createLibraryService(deps),
     pictures: createPictureService({

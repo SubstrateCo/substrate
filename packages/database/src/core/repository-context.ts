@@ -15,7 +15,6 @@ import { AccessDeniedError, AppDisabledError, ConflictError, ValidationError } f
 import { activeActorCondition, permissionActorEntityId } from "./actors/access";
 import { actors } from "./actors/schema";
 import { requireAppsEnabled } from "./apps/access";
-import { canDeleteInteraction } from "./contacts/access";
 import { collectedEffects, effectExecutor, effectsFor, type RepositoryEffects } from "./effects";
 import { requireOpenAccess } from "./entities/archive";
 import { accessContainerOn } from "./entities/header";
@@ -303,10 +302,6 @@ export class RepositoryContext {
       archived: !!entity.archivedAt,
       containerArchived: inherited && !!container.archivedAt,
       inherited,
-      canDeleteInteraction:
-        action === "delete" &&
-        entity.entityType === "contact_interaction" &&
-        (await canDeleteInteraction(this, entityId)),
     });
     if (reason === "denied") throw new AccessDeniedError();
     if (!appsEnabled) throw new AppDisabledError();

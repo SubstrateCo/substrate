@@ -379,15 +379,13 @@ test("an approval result says what the owner decided and what happened, as the s
         status: "executed",
         receipt: {
           kind: "record",
-          entityType: "contact_interaction",
-          entityId: "i9",
+          entityType: "contact",
+          entityId: "c9",
           deleted: true,
         },
       },
     })?.body,
-  ).toEndWith(
-    `Outcome: approved and done. Deleted ${recordTypes.contact_interaction.label.toLowerCase()} i9.`,
-  );
+  ).toEndWith(`Outcome: approved and done. Deleted ${recordTypes.contact.label.toLowerCase()} c9.`);
 });
 
 test("an answer without the request detail still says which request it answers", () => {

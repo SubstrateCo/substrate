@@ -10,7 +10,6 @@ test("Contact writes refresh customer details, tasks, and related context only i
   const affected = [
     [...queryKeys.contacts("workspace"), "companies"],
     [...queryKeys.contacts("workspace"), "record", "person"],
-    [...queryKeys.contactInteractions("workspace"), "person"],
     queryKeys.contactRecord("workspace", "follow-ups", "company"),
     queryKeys.activity("workspace", "company"),
     queryKeys.related("workspace", "person"),
@@ -19,7 +18,6 @@ test("Contact writes refresh customer details, tasks, and related context only i
   const foreign = [
     queryKeys.contactRecord("other", "follow-ups", "company"),
     queryKeys.contacts("other"),
-    queryKeys.contactInteractions("other"),
   ];
   for (const key of [...affected, ...foreign]) client.setQueryData(key, []);
   try {

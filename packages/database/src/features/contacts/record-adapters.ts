@@ -17,16 +17,6 @@ export const contactRecordAdapters = {
             AND ${contactAffiliations.contactEntityId} = ${entityId}`;
         },
       },
-      {
-        relation: "interaction",
-        ids: ({ organizationId, entityId }) => {
-          const { interactionParticipants } = workspaceContacts(organizationId);
-          return sql`SELECT ${interactionParticipants.interactionEntityId} AS id
-          FROM ${interactionParticipants}
-          WHERE ${interactionParticipants.organizationId} = ${organizationId}
-            AND ${interactionParticipants.contactEntityId} = ${entityId}`;
-        },
-      },
     ],
     contentSearch: ({ organizationId, entityId }, { text, words }) => {
       const { contacts, contactIdentifiers } = workspaceContacts(organizationId);
@@ -65,28 +55,6 @@ export const contactRecordAdapters = {
               AND ${containsText(sql`coalesce(${companies.website}, '')`, text)})
             OR (${fieldActive(organizationId, "company", "summary")}
               AND ${matchesWords(searchDocument(companies.summary), words)})))`;
-    },
-  },
-  contact_interaction: {
-    structure: [
-      {
-        relation: "participant",
-        ids: ({ organizationId, entityId }) => {
-          const { interactionParticipants } = workspaceContacts(organizationId);
-          return sql`SELECT ${interactionParticipants.contactEntityId} AS id
-          FROM ${interactionParticipants}
-          WHERE ${interactionParticipants.organizationId} = ${organizationId}
-            AND ${interactionParticipants.interactionEntityId} = ${entityId}`;
-        },
-      },
-    ],
-    // An interaction's title is the first line of its summary; search reads the whole summary.
-    contentSearch: ({ organizationId, entityId }, { text }) => {
-      const { contactInteractions } = workspaceContacts(organizationId);
-      return sql`EXISTS (SELECT 1 FROM ${contactInteractions}
-        WHERE ${contactInteractions.organizationId} = ${organizationId}
-          AND ${contactInteractions.entityId} = ${entityId}
-          AND ${containsText(contactInteractions.summary, text)})`;
     },
   },
 } as const satisfies Partial<RecordAdapters>;

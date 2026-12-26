@@ -18,7 +18,6 @@ export * from "../core/devices/schema";
 export * from "../core/contacts/schema";
 export * from "../core/contacts/details/details.schema";
 export * from "../core/contacts/companies.schema";
-export * from "../core/contacts/interactions/interactions.schema";
 export * from "../core/permissions/level";
 export * from "../core/permissions/schema";
 export * from "../core/links/schema";

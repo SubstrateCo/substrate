@@ -24,7 +24,7 @@ allow("archive-project restore-archived-project batch-archive-projects", "archiv
 allow("move-and-rename project-task-labels", "update_projects");
 allow("project-task-labels", "create_projects", "create_tasks");
 allow(
-  "task-from-chat log-call-follow-up thread-follow-up project-setup call-notes break-down-task second-message unnamed-reminder meeting-prep-tasks meeting-follow-through prep-tasks-then-revise thread-meeting-task todo-list-is-a-task track-is-a-task handoff-continues task-keeps-bug-report-thread frontier-task-provenance-after-handoff messages-in-a-row owner-corrects-mid-turn",
+  "task-from-chat thread-follow-up project-setup break-down-task second-message unnamed-reminder meeting-prep-tasks meeting-follow-through prep-tasks-then-revise thread-meeting-task todo-list-is-a-task track-is-a-task handoff-continues task-keeps-bug-report-thread frontier-task-provenance-after-handoff messages-in-a-row owner-corrects-mid-turn",
   "create_tasks",
   "link_records",
 );
@@ -45,7 +45,7 @@ allow(
   "set_contact_affiliation",
 );
 allow("contact-moved-company unnamed-customer-fact", "set_contact_affiliation");
-allow("unnamed-customer-fact", "update_contacts", "create_interactions");
+allow("unnamed-customer-fact", "update_contacts");
 allow("contact-moved-company contact-left-company", "remove_contact_affiliation");
 allow(
   "contact-phone contact-moved-company wrong-app-contact contact-from-conversation contact-from-chat",
@@ -55,12 +55,6 @@ allow("contact-rename-keep-notes", "update_contacts");
 allow("contact-duplicate-cleanup", "change_contact_detail");
 allow("company-rebrand", "update_companies");
 allow("create-missing-companies", "create_companies");
-allow("log-call-follow-up call-notes log-call", "create_interactions");
-allow("contact-from-conversation", "create_interactions");
-allow(
-  "contact-correct-interaction contact-reclassify-interaction meeting-outcome",
-  "update_interactions",
-);
 allow("file-log", "attach_file");
 allow("file-library-move-rename file-library-organize", "create_folder", "update_file_record");
 allow("file-library-organize", "link_records");

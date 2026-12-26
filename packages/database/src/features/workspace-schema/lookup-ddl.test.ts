@@ -191,7 +191,7 @@ test("0108 keeps lookup and record fields virtual under the designated 0107 role
       expect(await rejection(insert("contact", [lookup]))).toMatchObject({
         cause: { code: "42501" },
       });
-    }, "0108_workspace_lookup_fields");
+    });
   } finally {
     await testDatabase.execute(sql`DROP ROLE IF EXISTS ${role}`);
   }

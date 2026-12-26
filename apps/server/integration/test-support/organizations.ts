@@ -30,7 +30,7 @@ export async function provisionWorkspaceSession(
       headers: { origin },
       data: {
         organizationId: organization.id,
-        enabledApps: ["messages", "contacts", "interactions", "agents", "files", "tasks"],
+        enabledApps: ["messages", "contacts", "agents", "files", "tasks"],
       },
     });
     expect(apps.ok(), "The domain fixture enables optional apps").toBe(true);

@@ -37,7 +37,7 @@ test("company contracts and member edits survive disabling Tables", async ({
       headers: { origin: appOrigin },
       data: {
         organizationId: owner.organizationId,
-        enabledApps: ["messages", "contacts", "interactions", "agents", "files"],
+        enabledApps: ["messages", "contacts", "agents", "files"],
       },
     }),
   );

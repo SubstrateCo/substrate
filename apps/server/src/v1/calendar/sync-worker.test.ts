@@ -31,16 +31,13 @@ const persistenceFailure = (operation: CalendarSyncPersistenceError["operation"]
 interface Log {
   committed: string[];
   failed: ({ claim: string } & SyncFailure)[];
-  recorded: string[];
   failures: string[];
 }
 
-function fixture(
-  overrides: Partial<CalendarSyncDependencies<string, string>> & { queue?: string[] } = {},
-) {
+function fixture(overrides: Partial<CalendarSyncDependencies<string>> & { queue?: string[] } = {}) {
   const queue = [...(overrides.queue ?? [])];
-  const log: Log = { committed: [], failed: [], recorded: [], failures: [] };
-  const worker = createCalendarSyncWorker<string, string>({
+  const log: Log = { committed: [], failed: [], failures: [] };
+  const worker = createCalendarSyncWorker<string>({
     claim: () => Effect.sync(() => queue.shift() ?? null),
     fetch: () => Effect.succeed(synced),
     commit: (claim) =>
@@ -50,11 +47,6 @@ function fixture(
     fail: (claim, failure) =>
       Effect.sync(() => {
         log.failed.push({ claim, ...failure });
-      }),
-    claimEndedMeetings: () => Effect.succeed([]),
-    recordMeeting: (meeting) =>
-      Effect.sync(() => {
-        log.recorded.push(meeting);
       }),
     reportFailure: (message) => {
       log.failures.push(message);
@@ -127,43 +119,14 @@ test("a failed commit does not record a provider failure or stop the batch", asy
   expect(log.failures).toHaveLength(1);
 });
 
-test("ended meetings are recorded after syncing, and one failure does not stop the others", async () => {
-  const order: string[] = [];
-  const { run, log } = fixture({
-    queue: ["calendar"],
-    commit: () =>
-      Effect.sync(() => {
-        order.push("commit");
-      }),
-    claimEndedMeetings: () =>
-      Effect.sync(() => {
-        order.push("meetings");
-        return ["broken", "ended"];
-      }),
-    recordMeeting: (meeting) => {
-      if (meeting === "broken") return Effect.fail(persistenceFailure("recordMeeting"));
-      return Effect.sync(() => {
-        log.recorded.push(meeting);
-      });
-    },
-  });
-  await run();
-  expect(order).toEqual(["commit", "meetings"]);
-  expect(log.recorded).toEqual(["ended"]);
-  expect(log.failures).toHaveLength(1);
-});
-
-test("a failed claim still runs the meeting step and does not block later runs", async () => {
+test("a failed claim does not block later runs", async () => {
   let fail = true;
   const { run, log } = fixture({
     claim: () => (fail ? Effect.fail(persistenceFailure("claim")) : Effect.succeed(null)),
-    claimEndedMeetings: () => Effect.succeed(["ended"]),
   });
   await run();
-  expect(log.recorded).toEqual(["ended"]);
   fail = false;
   await run();
-  expect(log.recorded).toEqual(["ended", "ended"]);
   expect(log.failures).toHaveLength(1);
 });
 
@@ -178,17 +141,15 @@ test("one run syncs at most 10 calendars and leaves the rest for another run", a
   expect(queue).toEqual([]);
 });
 
-test("a failure to save a provider failure ends the sync batch but still records meetings", async () => {
+test("a failure to save a provider failure ends the sync batch", async () => {
   const { run, log, queue } = fixture({
     queue: ["broken", "next"],
     fetch: () => Effect.fail(new CalendarAccessRequired("reauth_required", "Revoked.")),
     fail: () => Effect.fail(persistenceFailure("fail")),
-    claimEndedMeetings: () => Effect.succeed(["ended"]),
   });
   await run();
   expect(queue).toEqual(["next"]);
   expect(log.committed).toEqual([]);
-  expect(log.recorded).toEqual(["ended"]);
   expect(log.failures).toEqual([
     "Calendar sync failed: reauth_required.",
     "Calendar sync is unavailable; it will be retried.",
@@ -201,7 +162,6 @@ test("interrupting a provider read neither commits nor records a provider failur
   const { run, log, queue } = fixture({
     queue: ["pending", "next"],
     fetch: () => Effect.sync(() => entered.resolve()).pipe(Effect.andThen(Effect.never)),
-    claimEndedMeetings: () => Effect.succeed(["ended"]),
   });
   const pending = run(controller.signal);
   await entered.promise;
@@ -213,7 +173,6 @@ test("interrupting a provider read neither commits nor records a provider failur
   expect(completed).toBe(false);
   expect(log.committed).toEqual([]);
   expect(log.failed).toEqual([]);
-  expect(log.recorded).toEqual([]);
   expect(queue).toEqual(["next"]);
 });
 

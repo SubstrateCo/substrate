@@ -5,7 +5,6 @@ import {
   calendarLink,
   contactLink,
   filesLink,
-  interactionLink,
   messageLink,
   recordIntent,
   recordLink,
@@ -15,14 +14,7 @@ import {
 import { expect, test } from "bun:test";
 
 test("temporary records open the exact record over the current app and preserve its state", () => {
-  const kinds: ContextEntityType[] = [
-    "task",
-    "company",
-    "contact",
-    "contact_interaction",
-    "calendar_event",
-    "file",
-  ];
+  const kinds: ContextEntityType[] = ["task", "company", "contact", "calendar_event", "file"];
   for (const entityType of kinds) {
     const link = recordLink("team", { entityType, entityId: "record", location: "parent" });
     expect(link.to).toBe(".");
@@ -41,7 +33,6 @@ test("temporary records open the exact record over the current app and preserve 
         projectId: "project",
         taskId: "underlying-task",
         contactId: "old-contact",
-        interactionId: "old-interaction",
       }),
     ).toMatchObject({
       workspaceId: "team",
@@ -49,7 +40,6 @@ test("temporary records open the exact record over the current app and preserve 
       taskId: "underlying-task",
       record: "record",
       contactId: undefined,
-      interactionId: undefined,
     });
   }
 });
@@ -79,7 +69,6 @@ test("app deep links preserve their original workspace and exact targets", () =>
     workspaceId: "team",
     recordId: "maya",
   });
-  expect(interactionLink("team", "call").search).toEqual({ workspaceId: "team", recordId: "call" });
   expect(calendarLink("team", "meeting", "2026-09-28").search).toEqual({
     workspaceId: "team",
     eventId: "meeting",

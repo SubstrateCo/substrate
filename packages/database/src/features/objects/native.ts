@@ -1,7 +1,6 @@
 import type { AppId } from "@substrate/contracts/apps";
 import { requiredAppsForEntityType } from "@substrate/contracts/apps";
 
-import { interactionObject } from "../../core/contacts/interactions/objects";
 import { companyObject, contactObject } from "../../core/contacts/objects";
 import type { ObjectDefinition } from "../../core/objects";
 import { calendarEventObject, calendarObject } from "../calendar/objects";
@@ -15,8 +14,6 @@ const nativeDefinitions = {
   contact: contactObject,
   project: projectObject,
   task: taskObject,
-  // Discovery has no record origin. Conservatively describe provider-owned event fields.
-  contact_interaction: (organizationId: string) => interactionObject(organizationId, "provider"),
   calendar: calendarObject,
   calendar_event: calendarEventObject,
   file: (organizationId: string) => fileObject(organizationId, "file"),

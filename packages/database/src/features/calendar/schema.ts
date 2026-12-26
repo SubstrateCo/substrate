@@ -43,8 +43,6 @@ export const calendars = pgTable(
     color: text("color"),
     timeZone: text("time_zone"),
     isPrimary: boolean("is_primary").default(false).notNull(),
-    recordsInteractions: boolean("records_interactions").default(false).notNull(),
-    interactionsFrom: timestamp("interactions_from", { withTimezone: true }).notNull(),
     syncWindowStart: timestamp("sync_window_start", { withTimezone: true }).notNull(),
     syncStatus: text("sync_status").$type<CalendarSyncStatus>().default("pending").notNull(),
     syncCursor: text("sync_cursor"),
@@ -105,7 +103,6 @@ export const calendarEvents = pgTable(
     timeZone: text("time_zone"),
     providerUpdatedAt: timestamp("provider_updated_at", { withTimezone: true }),
     syncGeneration: integer("sync_generation").notNull(),
-    interactionsRecordedAt: timestamp("interactions_recorded_at", { withTimezone: true }),
   },
   (table) => [
     foreignKey({
@@ -133,12 +130,6 @@ export const calendarEvents = pgTable(
       table.calendarEntityId,
       table.startsAt,
     ),
-    // The ended-meeting poll reads each consenting calendar's unprocessed meetings by end time.
-    index("calendar_events_completion_idx")
-      .on(table.organizationId, table.calendarEntityId, table.endsAt)
-      .where(
-        sql`${table.interactionsRecordedAt} IS NULL AND ${table.kind} = 'default' AND ${table.status} <> 'cancelled'`,
-      ),
   ],
 );
 

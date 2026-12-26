@@ -52,12 +52,15 @@ async function tools(transport: (typeof transports)[number] = "agent") {
 }
 
 async function leave(conversationId: string) {
-  await f.db.update(messagingParticipants).set({ leftAt: new Date() }).where(
-    and(
-      eq(messagingParticipants.conversationId, conversationId),
-      eq(messagingParticipants.actorEntityId, f.alice),
-    ),
-  );
+  await f.db
+    .update(messagingParticipants)
+    .set({ leftAt: new Date() })
+    .where(
+      and(
+        eq(messagingParticipants.conversationId, conversationId),
+        eq(messagingParticipants.actorEntityId, f.alice),
+      ),
+    );
 }
 
 for (const transport of transports) {
@@ -425,7 +428,9 @@ for (const transport of transports) {
       await bob.permissions.revoke(grant);
       if (scope === "container")
         expect((await f.forActor(f.alice).tasks.get(task.entityId)).title).toBe("Original task");
-      expect(await rejection(call("update_subscription", update))).toBeInstanceOf(AccessDeniedError);
+      expect(await rejection(call("update_subscription", update))).toBeInstanceOf(
+        AccessDeniedError,
+      );
       expect(await rejection(call("subscribe", input))).toBeInstanceOf(AccessDeniedError);
     });
   }
@@ -479,11 +484,15 @@ for (const transport of transports) {
         const call = await tools(transport);
         const { repos, project, conversation, reply } = await contextConversation(f);
         const second = await repos.projects.create({ name: "Second" });
-        const ids = kind === "project"
-          ? [project.entityId, second.entityId]
-          : await Promise.all([project.entityId, second.entityId].map(async (projectEntityId) =>
-              (await repos.tasks.create({ projectEntityId, title: "Task" })).entityId,
-            ));
+        const ids =
+          kind === "project"
+            ? [project.entityId, second.entityId]
+            : await Promise.all(
+                [project.entityId, second.entityId].map(
+                  async (projectEntityId) =>
+                    (await repos.tasks.create({ projectEntityId, title: "Task" })).entityId,
+                ),
+              );
         const hidden = await f.forActor(f.bob).projects.create({ name: "Private project" });
         await f.forActor(f.bob).permissions.grant({
           entityId: hidden.entityId,
@@ -515,10 +524,11 @@ for (const transport of transports) {
           .where(inArray(entityActivity.entityId, ids));
         expect(await call(tool, input)).toEqual(saved);
         if (target === "message") await leave(conversation.id);
-        else await f.forActor(f.bob).permissions.revoke({
-          entityId: hidden.entityId,
-          actorEntityId: f.alice,
-        });
+        else
+          await f.forActor(f.bob).permissions.revoke({
+            entityId: hidden.entityId,
+            actorEntityId: f.alice,
+          });
         expect(await rejection(call(tool, input))).toBeInstanceOf(AccessDeniedError);
         expect(
           await f.db.select().from(entityActivity).where(inArray(entityActivity.entityId, ids)),
@@ -534,12 +544,14 @@ for (const fixed of [false, true]) {
     const { project, conversation, root, reply, chat } = await contextConversation(f);
     const created = await call("create_tasks", {
       requestId: crypto.randomUUID(),
-      records: [{
-        projectId: project.entityId,
-        title: "Sourced",
-        sourceMessageId: reply.id,
-        useSourceThreadAsDiscussion: fixed,
-      }],
+      records: [
+        {
+          projectId: project.entityId,
+          title: "Sourced",
+          sourceMessageId: reply.id,
+          useSourceThreadAsDiscussion: fixed,
+        },
+      ],
     });
     const taskId = created.records[0]!.recordId;
     const visible = await chat.createConversation({
@@ -562,9 +574,11 @@ for (const fixed of [false, true]) {
     const saved = await call("update_tasks", input);
     expect(saved.records[0]!.detail.source?.id).toBe(reply.id);
     expect(saved.records[0]!.detail.linked.messages).toHaveLength(5);
-    expect(saved.records[0]!.detail.linked.messages.every((message) =>
-      message.conversationId === visible.id,
-    )).toBe(true);
+    expect(
+      saved.records[0]!.detail.linked.messages.every(
+        (message) => message.conversationId === visible.id,
+      ),
+    ).toBe(true);
     if (fixed) expect(saved.records[0]!.detail.discussion?.threadId).toBe(root.id);
     expect(await call("update_tasks", input)).toEqual(saved);
     if (fixed)
@@ -639,109 +653,4 @@ test("contact creation replay checks full affiliated companies in the second bat
     .set({ deletedAt: new Date() })
     .where(eq(entities.entityId, company.entityId));
   expect(await rejection(call("create_contacts", input))).toBeInstanceOf(AccessDeniedError);
-});
-
-for (const update of [false, true]) {
-  test(`interaction ${update ? "update" : "creation"} replay checks named participants in every batch result`, async () => {
-    const call = await tools();
-    const contacts = await call("create_contacts", {
-      requestId: crypto.randomUUID(),
-      records: [{ displayName: "First" }, { displayName: "Second" }],
-    });
-    const first = contacts.records[0]!.recordId;
-    const second = contacts.records[1]!.recordId;
-    const create = {
-      requestId: crypto.randomUUID(),
-      records: [first, second].map((id) => ({
-        participants: [id],
-        kind: "call",
-        occurredAt: "2026-11-02T10:00:00Z",
-        summary: "Discussed",
-      })),
-    };
-    const created = await call("create_interactions", create);
-    const tool = update ? "update_interactions" : "create_interactions";
-    const input = update ? {
-      requestId: crypto.randomUUID(),
-      updates: created.records.map(({ recordId }) => ({
-        recordId,
-        changes: { summary: "Corrected" },
-      })),
-    } : create;
-    const saved = await call(tool, input);
-    expect(saved.records[1]!.detail.record.participants).toEqual([
-      expect.objectContaining({ contactEntityId: second, name: "Second" }),
-    ]);
-    expect(await call(tool, input)).toEqual(saved);
-    await f.db.update(entities).set({ deletedAt: new Date() }).where(eq(entities.entityId, second));
-    expect(await rejection(call(tool, input))).toBeInstanceOf(AccessDeniedError);
-  });
-}
-
-test("published interaction updates retain their summary audience after source access is lost", async () => {
-  const call = await tools();
-  const { conversation, reply } = await contextConversation(f);
-  const contact = await f.forActor(f.alice).contacts.create({ displayName: "Customer" });
-  const created = await call("create_interactions", {
-    requestId: crypto.randomUUID(),
-    records: [{
-      participants: [contact.entityId],
-      kind: "message",
-      occurredAt: "2026-11-02T10:00:00Z",
-      summary: "Published",
-      sourceMessageId: reply.id,
-    }],
-  });
-  const input = {
-    requestId: crypto.randomUUID(),
-    updates: [{ recordId: created.records[0]!.recordId, changes: { summary: "Corrected" } }],
-  };
-  const saved = await call("update_interactions", input);
-  await leave(conversation.id);
-  expect(await call("update_interactions", input)).toEqual(saved);
-});
-
-test("company replay keeps plain published content and still checks nested knowledge input sources", async () => {
-  const call = await tools();
-  const repos = f.forActor(f.alice);
-  const contact = await repos.contacts.create({ displayName: "Customer" });
-  const source = await repos.contactInteractions.createInteraction({
-    participants: [contact.entityId],
-    kind: "call",
-    occurredAt: new Date(),
-    summary: "Evidence",
-  });
-  const create = {
-    requestId: crypto.randomUUID(),
-    records: [{ name: "First" }, { name: "Second" }],
-  };
-  const created = await call("create_companies", create);
-  const companyId = created.records[1]!.recordId;
-  await repos.links.create({ entityId: companyId, otherEntityId: source.entityId });
-  const input = {
-    requestId: crypto.randomUUID(),
-    updates: [{
-      recordId: companyId,
-      changes: {
-        knowledge: {
-          expectedSummary: created.records[1]!.detail.record.summary,
-          sources: [{ interactionId: source.entityId, expectedSummary: source.summary }],
-          findings: [{
-            text: "Sourced fact",
-            status: "current",
-            sourceInteractionIds: [source.entityId],
-          }],
-        },
-      },
-    }],
-  };
-  const saved = await call("update_companies", input);
-  expect(saved.records[0]!.detail.record.summary).toContain("Sourced fact");
-  expect(await call("update_companies", input)).toEqual(saved);
-  await f.db
-    .update(entities)
-    .set({ deletedAt: new Date() })
-    .where(eq(entities.entityId, source.entityId));
-  expect(await rejection(call("update_companies", input))).toBeInstanceOf(AccessDeniedError);
-  expect(await call("create_companies", create)).toEqual(created);
 });

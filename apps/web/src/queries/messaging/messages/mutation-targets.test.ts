@@ -48,7 +48,6 @@ test("local message changes refresh their conversation and references, not other
     queryKeys.messagingProfile("org", "conversation", "actor"),
     queryKeys.messages("other-org", "conversation"),
     queryKeys.notifications("org"),
-    queryKeys.contactInteractions("org"),
     queryKeys.responsible("org"),
     queryKeys.activity("org", "task"),
   ];

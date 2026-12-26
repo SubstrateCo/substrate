@@ -6,19 +6,14 @@ import {
   type ContactWrite,
 } from "@substrate/contracts/contacts/input";
 import type { JsonValue } from "@substrate/contracts/harness-runtime";
-import { utcTimestamp } from "@substrate/contracts/timestamps";
 
-import { contactInteractionRepository } from "../../../core/contacts/interactions/interactions.repository";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { ValidationError } from "../../../errors";
 import { createContactFromMessageInContext } from "../../contacts/from-message";
-import { contactRecordsRepository } from "../../contacts/records";
 import { contactApplicationRepository } from "../../contacts/repository";
-import { contextContactInteractionRepository } from "../../context/interactions/contact-interactions";
-import { presentInteractions } from "../../context/interactions/present";
 import { supplied } from "../formatting";
-import { afterEntityCursor, jsonCursor, pageAfterEntity } from "../pagination";
+import { afterEntityCursor, pageAfterEntity } from "../pagination";
 import { runRecordBatch } from "../record-batch";
 import { withRecordExtensions } from "../record-extensions";
 import { linkSummary } from "../records/links";
@@ -64,45 +59,8 @@ function isDetailChange(change: ContactWrite): change is ContactWrite & DetailCh
   return contactDetailActions.some((action) => action === change.action);
 }
 
-const interactionCursor = z.strictObject({ occurredAt: utcTimestamp, entityId: z.uuid() });
-type InteractionPosition = ReturnType<
-  typeof jsonCursor<z.output<typeof interactionCursor>, { cursor?: string }>
->;
-
 export function mcpContactTools(context: RepositoryContext, identity: SessionIdentity) {
   const contacts = contactApplicationRepository(context);
-  const interactions = contextContactInteractionRepository(context);
-  /** Interactions across the workspace, newest first. */
-  async function searchInteractions(
-    input: Omit<McpInput<"list_interactions">, "cursor">,
-    position: InteractionPosition,
-  ) {
-    const until = input.until ?? new Date().toISOString();
-    const from = input.from ?? new Date(Date.parse(until) - 86_400_000).toISOString();
-    const page = await interactions.workspaceTimeline({
-      organizationId: context.scope.organizationId,
-      from,
-      until,
-      timeZone: "UTC",
-      allTime: input.from ? undefined : "true",
-      contactEntityId: input.contactEntityId,
-      companyEntityId: input.companyEntityId,
-      kind: input.kind,
-      origin: input.origin,
-      search: input.query,
-      beforeOccurredAt: position.value?.occurredAt,
-      beforeEntityId: position.value?.entityId,
-    });
-    return {
-      items: page.items,
-      nextCursor: position.next(
-        page.nextCursor && {
-          occurredAt: page.nextCursor.beforeOccurredAt,
-          entityId: page.nextCursor.beforeEntityId,
-        },
-      ),
-    };
-  }
   const addContactDetails = async (
     contactEntityId: string,
     { email, phone, phoneCountryCode, companyEntityId, title }: z.output<typeof contactExtras>,
@@ -242,87 +200,8 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
       await contacts.mutateContactDetail(change);
       return { record: await contacts.getContact(input.contactEntityId) };
     },
-    async listInteractions({ cursor, ...input }: McpInput<"list_interactions">) {
-      const position = jsonCursor(
-        context.scope,
-        "list_interactions",
-        { ...input, cursor },
-        interactionCursor,
-      );
-      const { recordId } = input;
-      if (!recordId) return searchInteractions(input, position);
-      const access = await context.requireAccess(recordId, "view");
-      const { entity } = access;
-      if (input.linkedOnly && entity.entityType !== "company")
-        throw new ValidationError("linkedOnly requires a company recordId.");
-      const page = async (limit: number, before?: { occurredAt: string; entityId: string }) =>
-        entity.entityType === "contact"
-          ? presentInteractions(
-              context,
-              await contactInteractionRepository(context).listForContact(
-                recordId,
-                {
-                  limit,
-                  before: before && {
-                    occurredAt: new Date(before.occurredAt),
-                    entityId: before.entityId,
-                  },
-                },
-                access,
-              ),
-            )
-          : contactRecordsRepository(context).timeline(recordId, {
-              limit,
-              beforeOccurredAt: before?.occurredAt,
-              beforeEntityId: before?.entityId,
-              mode: input.linkedOnly ? "linked" : "participants",
-            });
-      const items = await page(input.limit, position.value);
-      const last = items.at(-1);
-      const next = last && {
-        occurredAt: new Date(last.occurredAt).toISOString(),
-        entityId: last.entityId,
-      };
-      const more = items.length === input.limit && next && (await page(1, next)).length > 0;
-      return { items, nextCursor: position.next(more ? next : null) };
-    },
-    getInteraction: (entityId: string) => interactions.workspaceRecord(entityId),
-    createInteraction: ({ records }: McpInput<"create_interactions">) =>
-      runRecordBatch(
-        records,
-        async ({ sourceMessageId, ...input }) => {
-          if (sourceMessageId)
-            return {
-              // Asking to record this message is the owner's approval of the summary's audience.
-              record: await interactions.publishInteraction({
-                ...input,
-                messageId: sourceMessageId,
-                consentToContactAudience: true,
-              }),
-            };
-          return {
-            record: await interactions.createInteraction({
-              ...input,
-              occurredAt: new Date(input.occurredAt),
-              endedAt: input.endedAt == null ? input.endedAt : new Date(input.endedAt),
-            }),
-          };
-        },
-        (detail) => detail.record.entityId,
-      ),
-    updateInteraction: ({ updates }: McpInput<"update_interactions">) =>
-      runRecordBatch(
-        updates,
-        async ({ recordId, changes }) => ({
-          record: await interactions.updateInteraction(recordId, changes),
-        }),
-        (detail) => detail.record.entityId,
-      ),
     async requireContact(entityId: string) {
       await contacts.getContact(entityId);
-    },
-    async requireInteraction(entityId: string) {
-      await interactions.get(entityId);
     },
   };
 }

@@ -76,11 +76,8 @@ const fastReset = [
   ...deletes,
   "SET LOCAL session_replication_role = origin;",
 ].join("\n");
-// Interaction creators reference projected actor keys without cascading. Remove these
-// interactions before deleting shared actors; other local rows cascade from entity keys.
-const clearInteractions = `
+const restoreUnboundKeys = `
 DO $reset$
-DECLARE w record;
 BEGIN
   -- Some lifecycle tests deliberately unbind an organization that still has actors.
   -- Rebuild their keys before checked deletes run the shared identity triggers.
@@ -88,13 +85,8 @@ BEGIN
   FROM public.organization o
   WHERE NOT EXISTS (SELECT FROM public.workspace_schemas s WHERE s.organization_id = o.id)
     AND EXISTS (SELECT FROM public.entities e WHERE e.organization_id = o.id);
-  FOR w IN SELECT organization_id, schema_name FROM public.workspace_schemas LOOP
-    IF public.workspace_contacts_present(w.organization_id, w.schema_name) THEN
-      EXECUTE format('DELETE FROM %I.contact_interactions', w.schema_name);
-    END IF;
-  END LOOP;
 END $reset$;`;
-const checkedReset = [clearInteractions, ...clearCycleKeys, ...deletes].join("\n");
+const checkedReset = [restoreUnboundKeys, ...clearCycleKeys, ...deletes].join("\n");
 let resetStatements: Promise<string> | undefined;
 
 // Rebuild customized fixtures. Checked resets delete shared rows with their bindings intact;

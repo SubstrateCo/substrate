@@ -15,11 +15,7 @@ const f = setupDatabase();
 
 type Assistant = Awaited<ReturnType<typeof externalAssistant>>;
 
-async function call<T>(
-  assistant: Assistant,
-  name: string,
-  input: ExternalToolArguments,
-) {
+async function call<T>(assistant: Assistant, name: string, input: ExternalToolArguments) {
   const { result } = await executeExternalTool(
     f.db,
     assistant.identity,

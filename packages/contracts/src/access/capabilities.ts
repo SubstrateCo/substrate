@@ -24,10 +24,7 @@ const deleteLevels = {
   task: "edit",
   file: "owner",
   file_folder: "owner",
-} as const satisfies Record<
-  Exclude<RecordTypesWith<"delete", true>, "contact_interaction">,
-  PermissionLevel
->;
+} as const satisfies Record<RecordTypesWith<"delete", true>, PermissionLevel>;
 
 /** Lower bounds for the access proof. Lifecycle actions also check the specific record type. */
 export const recordActionLevels = {
@@ -41,7 +38,6 @@ export type RecordAction = keyof typeof recordActionLevels;
 type RecordFacts = RecordAccess & {
   containerArchived?: boolean;
   inherited?: boolean;
-  canDeleteInteraction?: boolean;
 };
 
 /** The same decision drives repository authorization and visible record actions. */
@@ -59,10 +55,6 @@ export function recordDenial(type: EntityType, action: RecordAction, facts: Reco
       return containerArchived ? "containerArchived" : null;
     }
     case "delete": {
-      if (type === "contact_interaction") {
-        if (!facts.canDeleteInteraction) return "denied";
-        break;
-      }
       const minimum = minimumFor(deleteLevels, type);
       if (!minimum || !atLeast(level, minimum)) return "denied";
       if (type === "project" && !archived) return "archiveFirst";

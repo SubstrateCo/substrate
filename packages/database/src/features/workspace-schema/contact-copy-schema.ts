@@ -1,9 +1,5 @@
 import { companies, contactAffiliations } from "../../core/contacts/companies.schema";
 import { contactAddresses, contactUrls } from "../../core/contacts/details/details.schema";
-import {
-  contactInteractions,
-  interactionParticipants,
-} from "../../core/contacts/interactions/interactions.schema";
 import { contactIdentifiers, contacts } from "../../core/contacts/schema";
 import type { Transaction } from "../../core/executor";
 import type { ExtensionColumn } from "../../core/objects/extensions/types";
@@ -19,12 +15,10 @@ export type ContactTable = (typeof runtimeContactTables)[number];
 export const contactTables = {
   contacts: { key: "contact", template: contacts },
   companies: { key: "company", template: companies },
-  contact_interactions: { key: "contact_interaction", template: contactInteractions },
   contact_identifiers: { key: null, template: contactIdentifiers },
   contact_addresses: { key: null, template: contactAddresses },
   contact_urls: { key: null, template: contactUrls },
   contact_affiliations: { key: null, template: contactAffiliations },
-  interaction_participants: { key: null, template: interactionParticipants },
 } as const satisfies Record<ContactTable, { key: string | null; template: object }>;
 export type ContactKey = NonNullable<(typeof contactTables)[ContactTable]["key"]>;
 
@@ -45,9 +39,7 @@ export async function checkContactDependencies(tx: Transaction, schema: string) 
         ('contact_addresses', 'contact_entity_id', 'contacts'),
         ('contact_urls', 'contact_entity_id', 'contacts'),
         ('contact_affiliations', 'contact_entity_id', 'contacts'),
-        ('contact_affiliations', 'company_entity_id', 'companies'),
-        ('interaction_participants', 'contact_entity_id', 'contacts'),
-        ('interaction_participants', 'interaction_entity_id', 'contact_interactions')
+        ('contact_affiliations', 'company_entity_id', 'companies')
       ) edge(child, column_name, parent)
       JOIN tables child ON child.relname = edge.child
       JOIN tables parent ON parent.relname = edge.parent AND parent.namespace = child.namespace
@@ -56,13 +48,7 @@ export async function checkContactDependencies(tx: Transaction, schema: string) 
         ELSE ${`${schema}.entity_keys`}::regclass END,
         ARRAY['organization_id', 'entity_id', 'entity_type'],
         ARRAY['organization_id', 'entity_id', 'entity_type'], 'c'
-      FROM tables WHERE relname IN ('contacts', 'companies', 'contact_interactions')
-      UNION ALL
-      SELECT oid, CASE WHEN namespace = 'public' THEN 'public.actors'::regclass
-        ELSE ${`${schema}.entity_keys`}::regclass END,
-        ARRAY['organization_id', 'created_by_actor_entity_id'],
-        ARRAY['organization_id', CASE WHEN namespace = 'public' THEN 'entity_id' ELSE 'actor_entity_id' END], 'a'
-      FROM tables WHERE relname = 'contact_interactions'
+      FROM tables WHERE relname IN ('contacts', 'companies')
     ), actual AS (
       SELECT f.conrelid, f.confrelid,
         ARRAY(SELECT a.attname::text FROM unnest(f.conkey) WITH ORDINALITY k(num, pos)
@@ -117,7 +103,6 @@ export async function contactColumns(
     ["created_at", "now()"],
     ["updated_at", "now()"],
     ["is_primary", "false"],
-    ["role", "'participant'::interaction_participant_role"],
     ["title", "''::text"],
     ["summary", "''::text"],
     ["entity_type", "'contact'::entity_type"],

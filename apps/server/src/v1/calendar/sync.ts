@@ -7,10 +7,9 @@ import { CalendarSyncPublicationError } from "./errors";
 import type { CalendarProviders } from "./providers";
 import { startCalendarSyncLoop } from "./sync-loop";
 import { createCalendarSyncWorker } from "./sync-worker";
-import { Clock, DateTime, Effect } from "effect";
+import { DateTime, Effect } from "effect";
 
 const leaseMs = 5 * 60_000;
-const endedMeetingBatch = 50;
 
 export const createCalendarSync = Effect.fn("createCalendarSync")(function* (deps: {
   db: Database;
@@ -24,17 +23,7 @@ export const createCalendarSync = Effect.fn("createCalendarSync")(function* (dep
       try: () => publish(committed),
       catch: (cause) => new CalendarSyncPublicationError({ cause }),
     });
-  let endedBatch = "";
-  let backlog = false;
-  const takeBacklog = () => {
-    const left = backlog;
-    backlog = false;
-    return left;
-  };
-  const worker = createCalendarSyncWorker<
-    CalendarSyncClaim,
-    Effect.Success<ReturnType<typeof repository.claimEndedMeetings>>[number]
-  >({
+  const worker = createCalendarSyncWorker<CalendarSyncClaim>({
     claim: () => repository.claim({ leaseMs }).pipe(Effect.flatMap(publishCommitted)),
     fetch: Effect.fn("CalendarSync.fetch")(function* (claim: CalendarSyncClaim) {
       const adapter = yield* providers.adapter(claim.provider);
@@ -55,15 +44,6 @@ export const createCalendarSync = Effect.fn("createCalendarSync")(function* (dep
       repository
         .fail({ claim, outcome, errorCode })
         .pipe(Effect.flatMap(publishCommitted), Effect.asVoid),
-    claimEndedMeetings: Effect.fn("CalendarSync.claimEndedMeetings")(function* () {
-      const meetings = yield* repository.claimEndedMeetings({ limit: endedMeetingBatch });
-      const batch = meetings.map((meeting) => meeting.eventEntityId).join();
-      backlog = meetings.length >= endedMeetingBatch && batch !== endedBatch;
-      endedBatch = batch;
-      return meetings;
-    }),
-    recordMeeting: (meeting) =>
-      repository.recordMeeting(meeting).pipe(Effect.flatMap(publishCommitted), Effect.asVoid),
     reportFailure: (message) => console.warn(message),
   });
 
@@ -71,7 +51,7 @@ export const createCalendarSync = Effect.fn("createCalendarSync")(function* (dep
     Effect.gen(function* () {
       yield* worker;
       const next = yield* repository.nextWorkAt();
-      return takeBacklog() ? yield* Clock.currentTimeMillis : next?.getTime();
+      return next?.getTime();
     }),
   );
 });

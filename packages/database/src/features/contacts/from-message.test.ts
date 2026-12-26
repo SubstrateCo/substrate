@@ -23,7 +23,7 @@ const contactActivity = () =>
   f.db
     .select()
     .from(entityActivity)
-    .where(inArray(entityActivity.entityType, ["contact", "company", "contact_interaction"]))
+    .where(inArray(entityActivity.entityType, ["contact", "company"]))
     .$dynamic();
 const identity = () => ({ userId: "alice", organizationId: f.orgA });
 function input(messageId: string) {

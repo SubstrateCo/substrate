@@ -3,7 +3,6 @@ pub mod agents;
 pub mod calendar;
 pub mod docs;
 pub mod files;
-pub mod interactions;
 pub mod mail;
 pub mod messages;
 pub mod shell;

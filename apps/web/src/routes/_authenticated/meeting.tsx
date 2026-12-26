@@ -42,7 +42,6 @@ function MeetingRoute() {
   const {
     workspaceId,
     contactId,
-    interactionId,
     record,
     conversationId,
     threadId,
@@ -64,11 +63,7 @@ function MeetingRoute() {
           <WorkspaceScopeContext value={{ organizationId, userId }}>
             <WorkspaceLinkBoundary organizationId={organizationId} workspaceId={workspaceId}>
               <ConversationLinksProvider key={organizationId}>
-                <WorkspaceRecordSheet
-                  contactId={contactId}
-                  interactionId={interactionId}
-                  recordId={record}
-                >
+                <WorkspaceRecordSheet contactId={contactId} recordId={record}>
                   <MeetingWindow
                     key={`${organizationId}:${conversationId}:${threadId ?? ""}`}
                     userId={userId}

@@ -64,7 +64,7 @@ Messages are not entities, so they cannot use `entity_links`.
 
 - `related_to` has no direction. Store it once, in ID order, with `relatedPair()`. Write it through `linkRepository`, or in the transaction of the domain workflow that creates it.
 - `blocks` and `duplicates` are task relations. Only the task domain writes them.
-- `created_from` points from a new record (source) to the record a workflow created it from (target), such as a follow-up task from its contact or an interaction from its calendar event. Write it only with `recordCreatedFrom` in the creating transaction. Read it with `createdFromLink`. A person's own links stay `related_to`.
+- `created_from` points from a new record (source) to the record a workflow created it from (target), such as a follow-up task from its contact. Write it only with `recordCreatedFrom` in the creating transaction. Read it with `createdFromLink`. A person's own links stay `related_to`.
 - Add a relation type only for a real feature. Add it to `relationTypes` in `core/links/schema.ts`, and give one domain its write path and type checks.
 
 **`message_entity_references`**

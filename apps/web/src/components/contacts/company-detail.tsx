@@ -4,10 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useRecordFields } from "./records/use-record-fields";
 import { RecordDetail } from "@/components/contacts/records/detail/record-detail";
-import {
-  useRecordDetail,
-  useRollupReady,
-} from "@/components/contacts/records/detail/use-record-detail";
+import { useRecordDetail } from "@/components/contacts/records/detail/use-record-detail";
 import { NotSet, Property } from "@/components/layout/record-section";
 import { DomainLink } from "@/components/links/domain-link";
 import { RelatedPanel } from "@/components/records/related/related-panel";
@@ -19,14 +16,7 @@ export function CompanyDetail({ entityId }: { entityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(companyOptions(organizationId, entityId));
   const { read } = useRecordFields("company");
-  const ready = useRollupReady(organizationId, entityId);
-  const { data, fallback, detail } = useRecordDetail(
-    "companies",
-    organizationId,
-    entityId,
-    query,
-    ready,
-  );
+  const { data, fallback, detail } = useRecordDetail("companies", organizationId, entityId, query);
   if (!data) return fallback;
   const { company, contacts, level } = data;
   const archived = !!company.archivedAt;

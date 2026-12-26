@@ -6,7 +6,6 @@ import {
   calendarEventVisibilities,
   calendarProviders,
   calendarSyncStatuses,
-  meetingSkipReasons,
 } from "../../calendar/calendar.ts";
 import { id, page, pageInput, timestamp } from "./shared.ts";
 import { z } from "zod";
@@ -66,11 +65,6 @@ const listedEvent = eventSummary.extend({
     ),
 });
 
-const outcome = z.union([
-  z.object({ state: z.enum(["upcoming", "pending", "recorded"]) }),
-  z.object({ state: z.literal("skipped"), reason: z.enum(meetingSkipReasons) }),
-]);
-
 const eventDetail = eventSummary.extend({
   description: z.string().nullable(),
   htmlLink: z.string().nullable(),
@@ -91,8 +85,6 @@ const eventDetail = eventSummary.extend({
         .describe("The contact matched by email, when you can read one."),
     }),
   ),
-  outcome: outcome.describe("Whether the meeting was recorded as contact interactions."),
-  interactions: z.array(z.object({ entityId: id, contactEntityId: id, contactName: z.string() })),
 });
 
 export const calendarTools = {

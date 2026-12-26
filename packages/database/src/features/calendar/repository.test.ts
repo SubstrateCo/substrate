@@ -1,8 +1,7 @@
 import type { AttendeeResponseStatus } from "@substrate/contracts/calendar";
 
 import { workspaceContacts } from "../../core/contacts/workspace";
-import { RepositoryContext } from "../../core/repository-context";
-import { calendarEvents, calendars, entities, entityLinks, organizationApps } from "../../schema";
+import { calendarEvents, calendars, organizationApps } from "../../schema";
 import {
   connectCalendar,
   enableCalendarApp,
@@ -13,7 +12,6 @@ import {
 } from "../../testing/calendar";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
-import { contextContactInteractionRepository } from "../context/interactions/contact-interactions";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -87,20 +85,18 @@ test("connect needs the calendar app", async () => {
   expect(error).toMatchObject({ name: "AppDisabledError" });
 });
 
-test("a new calendar starts pending, recording interactions, from now", async () => {
+test("a new calendar starts pending with a 30-day initial sync window", async () => {
   const before = Date.now();
   const { calendar } = await connectAlice();
   expect(calendar).toMatchObject({
     provider: "google",
     providerCalendarId: "primary@example.com",
-    recordsInteractions: true,
     syncStatus: "pending",
   });
-  const interactionsFrom = Date.parse(calendar.interactionsFrom);
-  expect(interactionsFrom).toBeGreaterThanOrEqual(before);
-  expect(Date.parse(calendar.syncWindowStart)).toBe(interactionsFrom - 30 * dayMs);
   const [row] = await f.db.select().from(calendars);
-  expect(row!.nextSyncAt!.getTime()).toBe(interactionsFrom);
+  const nextSyncAt = row!.nextSyncAt!.getTime();
+  expect(nextSyncAt).toBeGreaterThanOrEqual(before);
+  expect(Date.parse(calendar.syncWindowStart)).toBe(nextSyncAt - 30 * dayMs);
   expect(await f.accessLevel(f.alice, calendar.entityId)).toBe("owner");
 });
 
@@ -108,7 +104,6 @@ test("connecting again updates the calendar; reconnecting a disconnected one res
   const { calendar, credentialAccountId } = await connectAlice();
   await syncCalendarEvents(f.db, calendar.entityId, [providerEvent({ providerEventId: "a" })]);
   const alice = await session("alice");
-  await alice.calendar.update({ calendarEntityId: calendar.entityId, recordsInteractions: false });
   await alice.calendar.disconnect({ calendarEntityId: calendar.entityId });
   const otherAccount = await linkCalendarAccount(f.db, "alice");
   const {
@@ -132,7 +127,6 @@ test("connecting again updates the calendar; reconnecting a disconnected one res
     timeZone: "Europe/London",
     isPrimary: false,
     credentialAccountId: otherAccount,
-    recordsInteractions: false,
     syncStatus: "pending",
   });
   expect(otherAccount).not.toBe(credentialAccountId);
@@ -159,7 +153,7 @@ test("removing a calendar stops sync and hides it from settings, lists and the c
   expect(await f.db.select().from(calendarEvents)).toHaveLength(1);
 });
 
-test("pause and resume change the sync schedule; interactions toggle separately", async () => {
+test("pause and resume change the sync schedule", async () => {
   const { calendar } = await connectAlice();
   const alice = await session("alice");
   const calendarEntityId = calendar.entityId;
@@ -172,27 +166,21 @@ test("pause and resume change the sync schedule; interactions toggle separately"
   const resumed = await alice.calendar.update({ calendarEntityId, paused: false });
   expect(resumed.result.syncStatus).toBe("pending");
   expect((await f.db.select().from(calendars))[0]!.nextSyncAt).not.toBeNull();
-  const recording = await alice.calendar.update({ calendarEntityId, recordsInteractions: false });
-  expect(recording.result).toMatchObject({ recordsInteractions: false, syncStatus: "pending" });
   await alice.calendar.disconnect({ calendarEntityId });
   expect(await rejection(alice.calendar.backfill({ calendarEntityId }))).toMatchObject({
     name: "ValidationError",
   });
 });
 
-test("backfill moves both start times back a year, but never forward", async () => {
+test("backfill moves the sync window back a year, but never forward", async () => {
   const { calendar } = await connectAlice();
   const old = new Date("2020-01-01T00:00:00.000Z");
   await f.db
     .update(calendars)
     .set({ syncWindowStart: old, syncCursor: "cursor", syncStatus: "active" });
-  const before = Date.now();
   const alice = await session("alice");
   const { result } = await alice.calendar.backfill({ calendarEntityId: calendar.entityId });
   expect(result.syncWindowStart).toBe(old.toISOString());
-  const interactionsFrom = Date.parse(result.interactionsFrom);
-  expect(interactionsFrom).toBeGreaterThanOrEqual(before - 365 * dayMs);
-  expect(interactionsFrom).toBeLessThanOrEqual(Date.now() - 365 * dayMs);
   expect(result.syncStatus).toBe("pending");
   const [row] = await f.db.select().from(calendars);
   expect(row!.syncCursor).toBeNull();
@@ -247,7 +235,7 @@ test("only the owner reads or manages a calendar, even against an organization a
   });
   const calendarEntityId = bobCalendar.entityId;
   for (const attempt of [
-    () => alice.calendar.update({ calendarEntityId, recordsInteractions: true }),
+    () => alice.calendar.update({ calendarEntityId, paused: true }),
     () => alice.calendar.disconnect({ calendarEntityId }),
     () => alice.calendar.backfill({ calendarEntityId }),
     () => alice.calendar.syncNow({ calendarEntityId }),
@@ -486,90 +474,14 @@ test("event detail orders organizers first by email, derives roles and matches t
     detail.attendees.map((attendee) => [attendee.email, attendee.role, attendee.contact]),
   ).toEqual([
     ["alice@example.com", "self", null],
-    ["z-organizer@else.com", "new_contact", null],
+    ["z-organizer@else.com", "external", null],
     ["BOB@example.com", "member", null],
     ["declined@else.com", "declined", null],
     ["JANE@customer.com", "contact", { entityId: older.entityId, displayName: "Jane Older" }],
-    ["outside@example.com", "new_contact", null],
+    ["outside@example.com", "external", null],
     ["room@example.com", "resource", null],
   ]);
   expect(detail).toMatchObject({ provider: "google", attendeeCount: 6 });
-});
-
-test("event outcome follows qualification, then the recorded interactions", async () => {
-  const { calendar } = await connectAlice();
-  await f.verifyEmails();
-  const alice = await session("alice");
-  const attendees = [
-    providerAttendee("alice@example.com", { isSelf: true }),
-    providerAttendee("jane@customer.com"),
-  ];
-  await syncCalendarEvents(f.db, calendar.entityId, [
-    providerEvent({ providerEventId: "past", attendees }),
-    providerEvent({
-      providerEventId: "future",
-      startsAt: "2027-01-01T10:00:00.000Z",
-      endsAt: "2027-01-01T11:00:00.000Z",
-      attendees,
-    }),
-    providerEvent({ providerEventId: "focus", kind: "focus_time", attendees }),
-  ]);
-  const outcome = async (id: string) => (await alice.calendar.event(await eventId(id))).outcome;
-  expect(await outcome("past")).toEqual({ state: "skipped", reason: "before_interactions_from" });
-  await alice.calendar.update({ calendarEntityId: calendar.entityId, recordsInteractions: false });
-  expect(await outcome("past")).toEqual({ state: "skipped", reason: "interactions_off" });
-  await alice.calendar.update({ calendarEntityId: calendar.entityId, recordsInteractions: true });
-  await alice.calendar.backfill({ calendarEntityId: calendar.entityId });
-  expect(await outcome("past")).toEqual({ state: "pending" });
-  expect(await outcome("future")).toEqual({ state: "upcoming" });
-  expect(await outcome("focus")).toEqual({ state: "skipped", reason: "not_a_meeting" });
-
-  const past = await eventId("past");
-  await f.db
-    .update(calendarEvents)
-    .set({ interactionsRecordedAt: new Date() })
-    .where(eq(calendarEvents.entityId, past));
-  expect(await outcome("past")).toEqual({ state: "skipped", reason: "no_external_attendees" });
-
-  const contact = await contactWithEmail("Jane", "jane@customer.com");
-  const otherContact = await contactWithEmail("Zoe", "zoe@customer.com");
-  const interaction = await contextContactInteractionRepository(
-    new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice }),
-  ).createInteraction({
-    participants: [otherContact.entityId, contact.entityId],
-    kind: "meeting",
-    occurredAt: new Date("2026-01-01T10:00:00.000Z"),
-    summary: "Meeting",
-  });
-  await f.db.insert(entityLinks).values({
-    organizationId: f.orgA,
-    sourceEntityId: interaction.entityId,
-    targetEntityId: past,
-    relationType: "created_from",
-    createdByActorEntityId: f.alice,
-  });
-  const detail = await alice.calendar.event(past);
-  expect(detail.outcome).toEqual({ state: "recorded" });
-  expect(detail.interactions).toEqual([
-    { entityId: interaction.entityId, contactEntityId: contact.entityId, contactName: "Jane" },
-    { entityId: interaction.entityId, contactEntityId: otherContact.entityId, contactName: "Zoe" },
-  ]);
-  expect(await alice.calendar.interactionSourceEvents([interaction.entityId])).toEqual({
-    [interaction.entityId]: {
-      entityId: past,
-      title: "Meeting",
-      startsAt: "2026-01-01T10:00:00.000Z",
-    },
-  });
-  expect(
-    await (await session("bob")).calendar.interactionSourceEvents([interaction.entityId]),
-  ).toEqual({});
-  await f.db
-    .update(entities)
-    .set({ deletedAt: new Date() })
-    .where(eq(entities.entityId, interaction.entityId));
-  expect((await alice.calendar.event(past)).entityId).toBe(past);
-  expect(await alice.calendar.interactionSourceEvents([interaction.entityId])).toEqual({});
 });
 
 test("contact meetings match the contact's emails in readable calendars, newest first", async () => {

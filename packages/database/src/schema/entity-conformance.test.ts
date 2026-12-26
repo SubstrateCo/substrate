@@ -63,8 +63,6 @@ const otherOrganizationColumns = {
 const headerColumnExceptions = {
   "calendars.owner_actor_entity_id":
     "The credential owner who syncs the calendar is structure, not a responsibility.",
-  "contact_interactions.created_by_actor_entity_id":
-    "Backs the per-member unique index (organization_id, created_by_actor_entity_id, source_key).",
 } satisfies Record<string, string>;
 
 const headerColumns = [
@@ -113,7 +111,6 @@ const nonEntityOrgTables = {
   contact_identifiers: "join_or_child_attribute",
   contact_urls: "join_or_child_attribute",
   discussion_agent_defaults: "join_or_child_attribute",
-  interaction_participants: "join_or_child_attribute",
   object_extension_schemas: "integration_or_setting",
   object_extension_fields: "join_or_child_attribute",
   object_extension_values: "join_or_child_attribute",

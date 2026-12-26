@@ -23,11 +23,7 @@ const dialect = new PgDialect();
 propTest(
   "contact filters and sorts target the workspace column even when the field is hidden",
   property(
-    gen.constantFrom(
-      ["contact", "contacts"],
-      ["company", "companies"],
-      ["contact_interaction", "contact_interactions"],
-    ),
+    gen.constantFrom(["contact", "contacts"], ["company", "companies"]),
     gen.constantFrom("org-a", "org-b", 'org."quoted"'),
     gen.int(-100, 100),
     ([objectKey, table], organizationId, value) => {

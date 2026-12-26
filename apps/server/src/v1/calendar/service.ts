@@ -124,11 +124,6 @@ export function createCalendarService(
 
     contactMeetings: (scope: WorkspaceScope, input: Omit<ContactMeetingsInput, "organizationId">) =>
       serviceResult(() => scope.repositories.calendar.contactMeetings(input)),
-
-    interactionSources: (scope: WorkspaceScope, interactionEntityIds: string[]) =>
-      serviceResult(() =>
-        scope.repositories.calendar.interactionSourceEvents(interactionEntityIds),
-      ),
   };
 }
 export type CalendarService = ReturnType<typeof createCalendarService>;

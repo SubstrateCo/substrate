@@ -121,7 +121,7 @@ Some harnesses run code that calls our tools (code mode), and interface scripts 
 
 - One verb for every record type: `archive_records` takes `{ requestId, recordIds, archived }`; `delete_record` and `share_record` take a `recordId`. These tools dispatch on record type. The handler refuses an unsupported type with a `ValidationError` that names the supported ones. Do not add `archive_<type>`.
 - A variant is a field, not a tool: a source message is `records[].sourceMessageId` on the create tool, a follow-up is `records[].sourceRecordId` on `create_tasks`, and a move is `updates[].changes.projectId` in `update_tasks`.
-- A filter, not a second list tool: `list_contacts` takes `email` and `phone`; `list_interactions` without `recordId` searches the workspace.
+- A filter, not a second list tool: `list_contacts` takes `email` and `phone`.
 - One paging shape: input `cursor`, output `nextCursor` (an opaque string, `null` on the last page). Use `jsonCursor` or `afterEntityCursor` in `pagination.ts`.
 - A typed object output: the runtime publishes `output` as the MCP output schema when it is a `z.object`, so code can read fields without guessing. A top-level union (as in `get_record`) is not published; avoid one for a new tool. Prefer a typed schema to `z.record(z.string(), z.json())`.
 - A removed tool goes in `retired.ts` with its replacement, so stored interface scripts fail with a hint, and its pending proposals expire in a migration.

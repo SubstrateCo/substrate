@@ -105,7 +105,7 @@ async function isolatedDatabase(configured = true) {
 const first = { id: "first", name: "First", slug: "first" };
 const second = { id: "second", name: "Second", slug: "second" };
 
-test("0106 inventory and guarded apply still work without ACL helpers", async () => {
+test("0106 inventory identifies pre-0107 without ACL helpers and refuses pre-0112 apply", async () => {
   await withMigrationUpgrade(
     async (client, upgrade) => {
       await upgrade();
@@ -117,17 +117,15 @@ test("0106 inventory and guarded apply still work without ACL helpers", async ()
       const result = await runMaintenance(connection, []);
       expect(result.runtime.status).toBe("pre-0107");
       expect(result.organizations[0]?.status).toBe("absent");
-      const applied = await runMaintenance(connection, [
-        "--apply",
-        "--writers-stopped",
-        "--backup-verified",
-        `--confirm-target=${result.target}`,
-      ]);
-      expect(applied.organizations[0]).toMatchObject({
-        status: "bound",
-        contactStatus: "bound",
-        runtimeAcl: "pre-0107",
-      });
+      const refused = await rejection(
+        runMaintenance(connection, [
+          "--apply",
+          "--writers-stopped",
+          "--backup-verified",
+          `--confirm-target=${result.target}`,
+        ]),
+      );
+      expect(refused.message).toContain('Stopped at organization "first"');
     },
   );
 }, 180_000);
@@ -342,9 +340,8 @@ test("rotation, column leaks, delegation and unsafe role grants stop apply witho
   expect((await fixture.inspect()).runtime.status).toBe("unsafe");
   await fixture.connect((db) =>
     db.execute(sql`REVOKE SELECT (organization_id) ON public.projects,
-    public.tasks, public.contacts, public.companies, public.contact_interactions, public.contact_identifiers,
-    public.contact_urls, public.contact_addresses, public.contact_affiliations,
-    public.interaction_participants FROM ${role}`),
+    public.tasks, public.contacts, public.companies, public.contact_identifiers,
+    public.contact_urls, public.contact_addresses, public.contact_affiliations FROM ${role}`),
   );
   const rotated = await fixture.inspect();
   expect(rotated.runtime.status).toBe("configured");
@@ -437,8 +434,6 @@ test("inventory works with another connected session but apply refuses even an i
           contact_identifiers: 0,
           contact_addresses: 0,
           contact_urls: 0,
-          contact_interactions: 0,
-          interaction_participants: 0,
           payloads: 0,
         },
       },
@@ -634,8 +629,6 @@ test("final inventory rejects residual rows, payloads, missing tables and organi
       contact_identifiers: 0,
       contact_addresses: 0,
       contact_urls: 0,
-      contact_interactions: 0,
-      interaction_participants: 0,
       payloads: 0,
     },
   };
@@ -693,8 +686,8 @@ test("maintenance rejects a lost contact group and an unregistered set of existi
   await fixture.connect(async (db) => {
     await db.insert(organization).values([first, second]);
     await db.execute(sql`DROP TABLE ${schema}.contacts, ${schema}.companies,
-      ${schema}.contact_interactions, ${schema}.contact_affiliations, ${schema}.contact_urls,
-      ${schema}.contact_addresses, ${schema}.contact_identifiers, ${schema}.interaction_participants`);
+      ${schema}.contact_affiliations, ${schema}.contact_urls,
+      ${schema}.contact_addresses, ${schema}.contact_identifiers`);
     await db.execute(sql`UPDATE public.workspace_schemas SET contacts_provisioned = false
       WHERE organization_id = ${second.id}`);
   });
@@ -731,7 +724,7 @@ test("contact cutover can follow task migration and recheck both groups without 
     contactStatus: "bound",
     contactLegacy: { contacts: 0, companies: 0, contact_affiliations: 0 },
   });
-  expect(result.organizations[0]?.contactDestination).toHaveLength(8);
+  expect(result.organizations[0]?.contactDestination).toHaveLength(6);
   const schema = sql.identifier(workspaceSchemaName({ organizationId: first.id }));
   await fixture.connect((db) =>
     db.execute(
@@ -745,7 +738,7 @@ test("contact cutover can follow task migration and recheck both groups without 
     );
     expect(contact?.given_name).toBe("Edited");
     await db.execute(
-      sql`ALTER TABLE ${schema}.interaction_participants RENAME TO interrupted_participants`,
+      sql`ALTER TABLE ${schema}.contact_affiliations RENAME TO interrupted_affiliations`,
     );
   });
   expect((await fixture.inspect()).organizations[0]).toMatchObject({

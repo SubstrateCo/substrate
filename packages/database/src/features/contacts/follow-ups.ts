@@ -9,7 +9,7 @@ import { entityLinks } from "../../core/links/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { ValidationError } from "../../errors";
-import { applicationEvents } from "../events";
+import { recordActivity } from "../activity/activity";
 import { taskScalars } from "../tasks/object";
 import { taskHeader, taskHeaderOn } from "../tasks/record";
 import { taskRepository } from "../tasks/repository";
@@ -45,17 +45,17 @@ export async function createFollowUp(
     const { entity } = await ctx.requireAccess(input.entityId, "edit");
     if (!Object.hasOwn(contactRecordTypes, entity.entityType))
       throw new ValidationError(
-        "A follow-up's source must be a contact, company or interaction. Use sourceMessageId for a message, or link_records for any other record.",
+        "A follow-up's source must be a contact or company. Use sourceMessageId for a message, or link_records for any other record.",
       );
     if (previous) return taskRepository(ctx).get(previous);
     requireUnarchived(entity, "Restore the record first.");
     const task = await taskRepository(ctx).create(input);
     await recordRequest(ctx, "contact_follow_up", input.requestId, task.entityId);
     await recordCreatedFrom(ctx, task.entityId, input.entityId);
-    await applicationEvents.emit("follow_up.created", {
-      context: ctx,
-      sourceId: input.entityId,
-      taskId: task.entityId,
+    await recordActivity(ctx, {
+      entityId: input.entityId,
+      action: "follow_up_created",
+      relatedEntityId: task.entityId,
     });
     return task;
   });

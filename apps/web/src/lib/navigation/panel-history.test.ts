@@ -39,8 +39,8 @@ test("dismissal returns across sibling records but keeps nested parents", async 
   await push(history, `${list}&recordId=second`);
   expect(panelReturnDelta(history, list, ["recordId"])).toBe(-2);
   const contact = history.location.href;
-  await push(history, `${contact}&interactionId=call`);
-  expect(panelReturnDelta(history, contact, ["interactionId"])).toBe(-1);
+  await push(history, `${contact}&record=company`);
+  expect(panelReturnDelta(history, contact, ["record"])).toBe(-1);
 });
 
 test("direct entry and reload cannot infer an opener from browser history length", () => {

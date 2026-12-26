@@ -44,7 +44,6 @@ propTest(
       ["task", "tasks"],
       ["contact", "contacts"],
       ["company", "companies"],
-      ["contact_interaction", "contact_interactions"],
     ),
     (kinds, name, [key, table]) => {
       const fields = kinds.map((type, index) => {

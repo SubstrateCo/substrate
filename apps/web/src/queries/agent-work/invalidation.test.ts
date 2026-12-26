@@ -226,18 +226,6 @@ describe("agent-work mutation invalidation", () => {
     ]);
     expect(matched(shown, unknown)).toEqual(shown);
   });
-
-  test("an approved interaction deletion refreshes contact records, not messages", () => {
-    const records = [queryKeys.contactRecord("org", "timeline", target), queryKeys.contacts("org")];
-    const keys = agentWorkInvalidations("user", "org", {
-      kind: "approved",
-      action: {
-        tool: "delete_records",
-        input: { recordType: "contact_interaction", recordIds: [target] },
-      },
-    });
-    expect(matched([...records, queryKeys.messages("org", target)], keys)).toEqual(records);
-  });
 });
 
 describe("bridge change hints", () => {

@@ -34,7 +34,7 @@ function destination(link: RecordLink) {
 }
 const overlay = (record: string): ReturnType<typeof destination> => ({
   to: ".",
-  search: { workspaceId: "team", record, contactId: undefined, interactionId: undefined },
+  search: { workspaceId: "team", record, contactId: undefined },
 });
 
 test("work records open in the overlay while containers and messages open in their app", () => {
@@ -46,18 +46,5 @@ test("work records open in the overlay while containers and messages open in the
     overlay("maya"),
     messageLink("team", "launch", "reply"),
     overlay("review"),
-  ]);
-});
-
-test("a person and their interactions open the exact record", () => {
-  const people = [
-    { id: "maya", kind: "contact" },
-    { id: "call", kind: "contact_interaction", location: "maya" },
-    { id: "note", kind: "contact_interaction" },
-  ] satisfies { id: string; kind: ContextSearchKind; location?: string }[];
-  expect(searchResultItems(people, "team", enabled()).map((i) => destination(i.link))).toEqual([
-    overlay("maya"),
-    overlay("call"),
-    overlay("note"),
   ]);
 });

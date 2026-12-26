@@ -8,7 +8,6 @@ const families = {
   project: queryKeys.tasks,
   contact: queryKeys.contacts,
   company: queryKeys.contacts,
-  contact_interaction: queryKeys.contactInteractions,
 };
 
 export function fieldAvailabilityPrefix({

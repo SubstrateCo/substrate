@@ -18,7 +18,7 @@ for (const prefix of ["/api/v1"]) {
         headers: { origin: appOrigin },
         data: {
           ...params,
-          enabledApps: ["messages", "contacts", "interactions", "agents", "files"],
+          enabledApps: ["messages", "contacts", "agents", "files"],
         },
       });
       expect(denied.ok()).toBe(false);
@@ -26,20 +26,19 @@ for (const prefix of ["/api/v1"]) {
         headers: { origin: appOrigin },
         data: {
           ...params,
-          enabledApps: ["messages", "contacts", "interactions", "agents", "files", "calendar"],
+          enabledApps: ["messages", "contacts", "agents", "files", "calendar"],
         },
       });
       expect(updated.status()).toBe(200);
       expect((await updated.json()).data).toEqual({
         ...params,
-        enabledApps: ["messages", "contacts", "interactions", "agents", "files", "calendar"],
+        enabledApps: ["messages", "contacts", "agents", "files", "calendar"],
       });
       const read = await member.request.get(path, { params });
       expect(read.status()).toBe(200);
       expect((await read.json()).data.enabledApps).toEqual([
         "messages",
         "contacts",
-        "interactions",
         "agents",
         "files",
         "calendar",
@@ -77,7 +76,7 @@ test("new organizations start with optional apps disabled", async ({ actors: { o
     expect(response.status()).toBe(200);
     expect((await response.json()).data).toEqual({
       organizationId: organization.id,
-      enabledApps: ["messages", "contacts", "interactions", "agents", "files"],
+      enabledApps: ["messages", "contacts", "agents", "files"],
     });
   } finally {
     const activated = await outsider.request.post("/api/auth/organization/set-active", {

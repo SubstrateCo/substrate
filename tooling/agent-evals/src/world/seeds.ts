@@ -3,11 +3,7 @@ import {
   type ProviderCalendarAttendee,
   type ProviderCalendarEvent,
 } from "@substrate/contracts/calendar";
-import {
-  calendarSyncClaim,
-  commitCalendarSync,
-  recordMeetingInteractions,
-} from "@substrate/database/calendar";
+import { calendarSyncClaim, commitCalendarSync } from "@substrate/database/calendar";
 import { account, calendars } from "@substrate/database/schema";
 
 import { day, type World } from "./world.ts";
@@ -20,7 +16,6 @@ export const enable = (world: World, ...apps: OptionalApp[]) =>
   world.owner.organizations.updateApps([
     "messages",
     "contacts",
-    "interactions",
     "agents",
     "files",
     "tasks",
@@ -88,7 +83,7 @@ async function sync(world: World, calendarEntityId: string, events: ProviderCale
 /**
  * Connects the owner's Work calendar and syncs a schedule around today.
  *
- * - 2 days ago: Brightline pricing sync with Elena, recorded as a meeting interaction.
+ * - 2 days ago: Brightline pricing sync with Elena.
  * - today and tomorrow: Team standup with the team.
  * - tomorrow 14:00: Brightline contract review with Elena, Raj and Priti Exampleguest, who is no contact.
  * - in 2 days 11:00: Calloway reference call with Sam; the owner answered "maybe".
@@ -302,16 +297,6 @@ export async function seedCalendar(
         ]
       : []),
   ]);
-  await db
-    .update(calendars)
-    .set({ interactionsFrom: new Date(Date.now() - 30 * 86_400_000) })
-    .where(eq(calendars.entityId, work.entityId));
-  const past = await world.owner.calendar.events({ from: at(-3, 0), until: at(-1, 0) });
-  for (const entry of past)
-    await recordMeetingInteractions(db, {
-      organizationId: world.organizationId,
-      eventEntityId: entry.entityId,
-    });
   if (personal) {
     await sync(world, personal.entityId, [
       event({

@@ -88,10 +88,10 @@ test("configured list keeps only the selected status collapsed across remounts",
       },
     };
   };
-  const list = tree(taskDisplayFields(() => true), [
-    task("Plan release", "not_started"),
-    task("Prepare demo", "in_progress"),
-  ]);
+  const list = tree(
+    taskDisplayFields(() => true),
+    [task("Plan release", "not_started"), task("Prepare demo", "in_progress")],
+  );
   const view = render(list);
   expect(view.getByText("Plan release")).toBeDefined();
   fireEvent.click(view.getByRole("button", { name: /Queued/, expanded: true }));

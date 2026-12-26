@@ -23,10 +23,7 @@ import { accountAccess, type AccountAccess } from "@/lib/calendar/reconnect";
 import { ArrowUpRight, Plus, RefreshCw, RotateCcw, TriangleAlert, Unlink } from "lucide-react";
 
 export interface CalendarAccountActions {
-  onUpdate: (
-    calendar: CalendarView,
-    change: { recordsInteractions: boolean } | { paused: boolean },
-  ) => void;
+  onUpdate: (calendar: CalendarView, change: { paused: boolean }) => void;
   onSync: (calendars: CalendarView[], accountId: string | null) => void;
   onBackfill: (calendar: CalendarView) => void;
   onDisconnect: (calendar: CalendarView) => void;

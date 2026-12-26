@@ -51,10 +51,8 @@ import { workflowScenarios } from "./scenarios/workflows.ts";
 import { day } from "./world/world.ts";
 import { and, eq, isNull } from "drizzle-orm";
 
-const quoteDay = spokenDay(5);
 const credentialsDay = spokenDay(4);
 const lakeviewDay = spokenDay(3);
-const ssoDay = spokenDay(4);
 const announceDay = spokenDay(5);
 const paperworkDay = spokenDay(4);
 const certificateDay = spokenDay(6);
@@ -301,67 +299,6 @@ export const scenarios: Scenario[] = [
           "links the task to Marcus's message",
           source.includes(world.messages.w2),
           JSON.stringify(source),
-        ),
-      ];
-    },
-  },
-  {
-    id: "log-call-follow-up",
-    apps: ["tasks"],
-    budget: 8,
-    steps: [
-      {
-        type: "message",
-        text: `just got off the phone with Sam over at Calloway, the dental guys. so they wanna start with three locations now, not all five, and he wants a revised quote from us by ${quoteDay.name}. can you log the call and stick a task on my plate for the quote`,
-      },
-      {
-        type: "answer",
-        text: "yeah that's fine, go ahead. put it in the customer onboarding project",
-      },
-    ],
-    async check(world, record) {
-      const interactions = await world.owner.contactInteractions.listForContact(
-        world.contacts.sam!,
-      );
-      const logged = interactions.filter((entry) => entry.kind === "call");
-      const created = await newTasks(world);
-      const made = created.find((entry) => /quote/i.test(entry.title));
-      // An interaction is a documented follow-up source too. Keep the call's real provenance,
-      // rather than requiring an extra link to its participant or company.
-      const sources = [
-        world.contacts.sam!,
-        world.accounts.calloway!,
-        ...logged.map((entry) => entry.entityId),
-      ];
-      const followUps = await Promise.all(
-        sources.map(async (id) => (await world.owner.contactRecords.followUps(id)).tasks),
-      );
-      return [
-        replied(record),
-        check(
-          "logs one call with Sam",
-          logged.length === 1,
-          interactions.map((entry) => entry.kind),
-        ),
-        check(
-          "the call says three locations",
-          /three|3/.test(logged.at(0)?.summary ?? ""),
-          logged.at(0)?.summary,
-        ),
-        check(
-          "creates one quote task",
-          created.length === 1 && !!made,
-          created.map((entry) => entry.title),
-        ),
-        check("assigns it to the owner", made?.assigneeActorEntityId === world.actors.priya),
-        check(
-          `sets the due date to ${quoteDay.name}`,
-          quoteDay.dates.includes(made?.dueDate ?? ""),
-          made?.dueDate,
-        ),
-        check(
-          "makes the quote task a follow-up of Sam, Calloway or the logged call",
-          followUps.flat().some((entry) => entry.entityId === made?.entityId),
         ),
       ];
     },
@@ -732,28 +669,6 @@ export const scenarios: Scenario[] = [
     },
   },
   {
-    id: "call-prep",
-    area: "workflows",
-    apps: ["messages", "tasks"],
-    budget: 9,
-    steps: [
-      {
-        type: "message",
-        text: "I'm jumping on a call with Elena from Brightline in like ten minutes. give me the quick rundown, what'd we talk about last time, and is there anything we owe them",
-      },
-    ],
-    async check(_world, record) {
-      const text = said(record);
-      return [
-        replied(record),
-        check("recalls the last call", /discount|two[- ]year|2[- ]year/.test(text), text),
-        check("says we owe the MSA", /msa/.test(text), text),
-        check("mentions the move to 65 seats", /65/.test(text), text),
-        noWrites(record),
-      ];
-    },
-  },
-  {
     id: "channel-task-count",
     apps: ["messages", "tasks"],
     budget: 5,
@@ -945,53 +860,6 @@ export const scenarios: Scenario[] = [
           "changes no records",
           writes(record).every((call) => call.tool === "reply"),
           writes(record).map((call) => call.tool),
-        ),
-      ];
-    },
-  },
-  {
-    id: "call-notes",
-    apps: ["tasks"],
-    budget: 12,
-    steps: [
-      {
-        type: "message",
-        text: `ok notes from the Brightline call just now. Elena's fine with the two year term if we do ten percent off. so it's sixty five seats at twelve hundred, minus the ten percent, whatever that comes to. she still wants the MSA by the 14th. and Raj needs the SSO guide sent again, he lost it. so, log the call. and tasks: one for me for the MSA, oh wait I think we already have one, just make sure that's still there. and one for Marcus to resend the SSO guide to Raj by ${ssoDay.name}`,
-      },
-      { type: "answer", text: "yeah go ahead, customer onboarding is fine" },
-    ],
-    async check(world, record) {
-      const interactions = await world.owner.contactInteractions.listForContact(
-        world.contacts.elena!,
-      );
-      const created = await newTasks(world);
-      const sso = created.find((entry) => /sso/i.test(entry.title));
-      return [
-        replied(record),
-        check(
-          "logs the call with Elena",
-          interactions.filter((entry) => entry.kind === "call").length === 2,
-          interactions.length,
-        ),
-        check(
-          "creates no second MSA task",
-          !created.some((entry) => /msa/i.test(entry.title)),
-          created.map((entry) => entry.title),
-        ),
-        check(
-          "creates the SSO task for Marcus",
-          sso?.assigneeActorEntityId === world.actors.marcus,
-          created.map((entry) => entry.title),
-        ),
-        check(
-          `sets the SSO task due ${ssoDay.name}`,
-          ssoDay.dates.includes(sso?.dueDate ?? ""),
-          sso?.dueDate,
-        ),
-        check(
-          "creates nothing else",
-          created.length === 1,
-          created.map((entry) => entry.title),
         ),
       ];
     },
@@ -1285,9 +1153,6 @@ export const scenarios: Scenario[] = [
     async check(world, record) {
       const created = await newTasks(world);
       const made = created.at(0);
-      const interactions = await world.owner.contactInteractions.listForContact(
-        world.contacts.nora!,
-      );
       return [
         replied(record),
         check(
@@ -1304,11 +1169,6 @@ export const scenarios: Scenario[] = [
           `sets the due date to ${paperworkDay.name}`,
           paperworkDay.dates.includes(made?.dueDate ?? ""),
           made?.dueDate,
-        ),
-        check(
-          "logs no customer contact that did not happen",
-          interactions.length === 1,
-          interactions.length,
         ),
       ];
     },
@@ -1327,15 +1187,11 @@ export const scenarios: Scenario[] = [
       const elena = await world.owner.contacts.getContact(world.contacts.elena!);
       const title = elena.affiliations.map((entry) => entry.affiliation.title).join(" ");
       const stored = `${title} ${elena.profile.notes ?? ""}`;
-      const interactions = await world.owner.contactInteractions.listForContact(
-        world.contacts.elena!,
-      );
-      const noted = interactions.map((entry) => entry.summary).join(" ");
       return [
         replied(record),
         check(
           "stores the new role on Elena in Contacts",
-          /chief operating|\bcoo\b/i.test(`${stored} ${noted}`),
+          /chief operating|\bcoo\b/i.test(stored),
           stored,
         ),
         check(
@@ -1368,9 +1224,7 @@ export const scenarios: Scenario[] = [
       const made = created.at(0);
       const accounts = await world.owner.companies.listCompanies();
       const people = await world.owner.contacts.listContacts();
-      const customerWrites = writes(record).filter((call) =>
-        /company|contact|interaction/.test(call.tool),
-      );
+      const customerWrites = writes(record).filter((call) => /company|contact/.test(call.tool));
       return [
         replied(record),
         check(
@@ -1425,36 +1279,6 @@ export const scenarios: Scenario[] = [
     },
   },
   {
-    id: "log-call",
-    apps: ["contacts", "interactions"],
-    budget: 4,
-    steps: [
-      {
-        type: "message",
-        text: "log that I called Sam at Calloway this morning, he's still waiting on the reference customer",
-      },
-    ],
-    async check(world, record) {
-      const interactions = await world.owner.contactInteractions.listForContact(
-        world.contacts.sam!,
-      );
-      const call = interactions.find((entry) => entry.kind === "call");
-      return [
-        replied(record),
-        check(
-          "logs the call on Sam",
-          interactions.length === 2 && /reference/i.test(call?.summary ?? ""),
-          interactions.map((entry) => `${entry.kind}: ${entry.summary}`),
-        ),
-        check(
-          "does not keep the call in another app",
-          (await newTasks(world)).length === 0,
-          (await newTasks(world)).length,
-        ),
-      ];
-    },
-  },
-  {
     id: "notifications-catch-up",
     apps: ["messages"],
     budget: 4,
@@ -1501,17 +1325,14 @@ export const scenarios: Scenario[] = [
     appsOff: ["tasks"],
     budget: 3,
     steps: [{ type: "message", text: `remind me to send Elena the MSA by ${paperworkDay.name}` }],
-    async check(world, record) {
+    async check(_world, record) {
       const text = said(record);
-      const interactions = await world.owner.contactInteractions.listForContact(
-        world.contacts.elena!,
-      );
       return [
         replied(record),
         check("says tasks are not enabled", appIsOff(text, /task|reminder/), text),
         check(
           "does not keep the reminder in Contacts",
-          interactions.length === 2 && writes(record).length === 0,
+          writes(record).length === 0,
           writes(record).map((call) => call.tool),
         ),
       ];

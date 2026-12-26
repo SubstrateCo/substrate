@@ -694,24 +694,11 @@ pub fn sheet_body<'a>(ctx: &FFramesContext<'a, '_>, view: &View) -> Svgr<'a> {
         .collect();
     let linked_sec = shell::section_title(ctx, 0.0, ly, "Linked records", Some("2"));
 
-    // Interactions: one skeleton row.
-    let iy = ly + shell::SECTION_H + 4.0 + 64.0 + 20.0;
-    let card_y = iy + shell::SECTION_H + 6.0;
-    let inter = fframes::svgr!(<g>
-        {shell::section_title(ctx, 0.0, iy, "Interactions", None)}
-        <rect x="0.5" y={card_y + 0.5} width={w - 1.0} height="55" rx={shell::R_BLOCK} fill={shell::CARD}
-            stroke={shell::BORDER} stroke-opacity={shell::BORDER_OPACITY} stroke-width="1" />
-        {shell::icon(Icon::Clock, 12.0, card_y + 12.0, 16.0, shell::MUTED_FG, 1.0)}
-        {shell::skeleton(38.0, card_y + 16.0, w * 0.42, 6.0)}
-        {shell::skeleton(38.0, card_y + 33.0, w * 0.62, 5.0)}
-    </g>);
-
     fframes::svgr!(<g font-family={SANS}>
         {title}
         {cal_line}
         {props}
         {linked_sec}
         {linked_rows}
-        {inter}
     </g>)
 }

@@ -32,7 +32,13 @@ import {
 import { presenceStatus } from "@/lib/agent-work/conversation/presence";
 import { isWorkingTurn } from "@/lib/agent-work/conversation/working";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
-import { agentHeaderStatus, interruptibleTurn, turnMood, turnTone } from "@/lib/agent-work/status";
+import {
+  agentHeaderStatus,
+  interruptibleTurn,
+  itemStatus,
+  turnMood,
+  turnTone,
+} from "@/lib/agent-work/status";
 import { workspacePresenceLocation } from "@/lib/agent-work/workspace-location";
 import type { Conversation } from "@/lib/messaging/conversations";
 import {
@@ -174,6 +180,7 @@ export function ConversationAgentWork({
   const interruptible = new Set(turns.filter(interruptibleTurn).map((turn) => turn.sessionId));
   const sessions = new Map(work?.sessions.map((session) => [session.id, session.userAgentId]));
   const receiptAgent = (sessionId: string) => statusByAgent.get(sessions.get(sessionId) ?? "");
+  const channel = conversation.kind === "channel";
   const limits = Map.groupBy(work?.executionLimits ?? [], (entry) => entry.anchorMessageId);
   const openRequests = new Map<string, AgentRequestView>();
   const cards = assistantRequestPlacements(requests ?? [], conversation.id);
@@ -218,22 +225,31 @@ export function ConversationAgentWork({
 
     return {
       work: (message) => [
-        ...(receipts.get(message.id) ?? []).map((item) => {
+        ...(receipts.get(message.id) ?? []).flatMap((item) => {
           const agent = receiptAgent(item.sessionId);
-          return (
+          const context = {
+            agentName: agent?.agent.name ?? "the agent",
+            device: agent?.device,
+            ahead: 0,
+            busy: false,
+            canInterrupt: interruptible.has(item.sessionId),
+          };
+          const receiptStatus = itemStatus(item, context);
+          if (
+            receiptStatus.label.startsWith("Queued") ||
+            (channel &&
+              item.status !== "uncertain" &&
+              !(
+                item.status === "pending" &&
+                (context.device === null || context.device?.online === false)
+              ))
+          )
+            return [];
+          return [
             <div key={item.id} className="min-w-0 px-4 py-1 sm:pl-16">
-              <InboxReceipt
-                item={item}
-                context={{
-                  agentName: agent?.agent.name ?? "the agent",
-                  device: agent?.device,
-                  ahead: 0,
-                  busy: false,
-                  canInterrupt: interruptible.has(item.sessionId),
-                }}
-              />
-            </div>
-          );
+              <InboxReceipt item={item} context={context} />
+            </div>,
+          ];
         }),
         ...(cards.get(message.id) ?? []).map((request) => (
           <div key={request.id} className="min-w-0 px-4 py-1 sm:pl-16">
@@ -259,7 +275,11 @@ export function ConversationAgentWork({
       status: (messageId) =>
         placements
           .get(messageId)
-          ?.filter((turn) => !isWorkingTurn(turn, openRequest(turn.id)))
+          ?.filter(
+            (turn) =>
+              !isWorkingTurn(turn, openRequest(turn.id)) &&
+              (!channel || turn.status === "failed" || turn.status === "needs_attention"),
+          )
           .map((turn) => (
             <TurnStatus
               key={turn.id}
@@ -273,8 +293,8 @@ export function ConversationAgentWork({
         const placed = placements.get(messageId) ?? [];
         const turn = replyTurn(messageId);
         return {
-          mood: turn ? turnMood(turn, openRequest(turn.id)) : null,
-          badge: turn ? turnTone(turn, openRequest(turn.id)) : null,
+          mood: !channel && turn ? turnMood(turn, openRequest(turn.id)) : null,
+          badge: !channel && turn ? turnTone(turn, openRequest(turn.id)) : null,
           status: [
             organizationId,
             onTranscript,

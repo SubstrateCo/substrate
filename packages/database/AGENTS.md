@@ -20,7 +20,7 @@ flowchart BT
     Foundation["Shared foundations<br/>Identity · Organizations · Entities<br/>Permissions · Links"]
 
     Messaging["Messaging"]
-    Contacts["Contacts · Companies & interactions"]
+    Contacts["Contacts · Companies"]
     Files["Files & storage"]
     Tasks["Projects & tasks"]
 

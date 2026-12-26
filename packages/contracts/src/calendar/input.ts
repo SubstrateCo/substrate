@@ -8,15 +8,9 @@ const providerCalendarList = workspaceInput.extend({
 export const calendarConnect = providerCalendarList.extend({
   providerCalendarIds: z.array(z.string().min(1).max(1024)).min(1).max(50),
 });
-export const calendarUpdate = workspaceInput
-  .extend({
-    recordsInteractions: z.boolean().optional(),
-    paused: z.boolean().optional(),
-  })
-  .refine(
-    (input) => input.recordsInteractions !== undefined || input.paused !== undefined,
-    "Change at least one setting.",
-  );
+export const calendarUpdate = workspaceInput.extend({
+  paused: z.boolean(),
+});
 
 export const calendarEventRange = workspaceInput
   .extend({
@@ -33,9 +27,6 @@ export const calendarEventRange = workspaceInput
   }, "Choose a period of at most 42 days.");
 export const contactMeetings = workspaceInput.extend({
   limit: z.coerce.number().int().min(1).max(50).optional(),
-});
-export const interactionSourceEvents = workspaceInput.extend({
-  interactionEntityIds: z.array(z.uuid()).min(1).max(100),
 });
 
 export const providerAccountParams = providerCalendarList.pick({ credentialAccountId: true });

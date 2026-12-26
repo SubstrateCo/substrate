@@ -85,7 +85,9 @@ test("hiding the PWA releases the screen lock and keeps captured audio unsent", 
     document.dispatchEvent(new Event("visibilitychange"));
   });
   await expect(page.locator("html")).not.toHaveAttribute("data-lock");
-  await expect(page.getByText("Recording stopped early. Check the audio before sending.")).toBeVisible();
+  await expect(
+    page.getByText("Recording stopped early. Check the audio before sending."),
+  ).toBeVisible();
   await expect(zone.getByText("Ready to attach", { exact: true })).toBeVisible();
   await expect(page.getByRole("article")).toHaveCount(0);
 });

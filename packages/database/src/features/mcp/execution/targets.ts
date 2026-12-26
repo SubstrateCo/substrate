@@ -75,9 +75,6 @@ const taskReplayTargets: readonly ToolTarget[] = [
   { field: "discussion.conversationId", access: "conversation" },
   { field: "discussion.threadId", access: "message" },
 ];
-const participantReplayTargets: readonly ToolTarget[] = [
-  { field: "record.participants[].contactEntityId", access: "view", type: "contact" },
-];
 
 /** These write results contain references filtered by the original reader's access. */
 const batchReplayTargets: Partial<Record<ServerToolName, readonly ToolTarget[]>> = {
@@ -88,8 +85,6 @@ const batchReplayTargets: Partial<Record<ServerToolName, readonly ToolTarget[]>>
   create_contacts: [
     { field: "record.affiliations[].company.entityId", access: "view", type: "company" },
   ],
-  create_interactions: participantReplayTargets,
-  update_interactions: participantReplayTargets,
 };
 
 /**

@@ -103,7 +103,10 @@ export function contactDetailsRepository(
 
   function remove(table: DetailTable, contactId: string, id: string) {
     return edit(contactId, async (ctx) => {
-      const rows = await ctx.db.delete(table).where(target(table, contactId, id)).returning();
+      const rows = await ctx.db
+        .delete(table)
+        .where(target(table, contactId, id))
+        .returning();
       if (!rows.length) throw new AccessDeniedError();
     });
   }

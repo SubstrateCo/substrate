@@ -55,28 +55,23 @@ export function copyWorkspaceContacts(db: DatabaseExecutor, organizationId: stri
       const counts = {
         contacts: 0,
         companies: 0,
-        contact_interactions: 0,
         contact_identifiers: 0,
         contact_addresses: 0,
         contact_urls: 0,
         contact_affiliations: 0,
-        interaction_participants: 0,
       };
       // No public rows and an existing group is verification, even if every local table is empty.
       const initial = state.source || !prior?.contacts_provisioned;
       for (const table of tables)
         counts[table] = await copyTable(tx, organizationId, table, state.source, initial);
 
-      // No cleanup until all eight tables have passed both directions of comparison.
+      // No cleanup until all six tables have passed both directions of comparison.
       if (state.source) {
         for (const table of tables.toReversed()) {
           const { key } = contactTables[table];
           const target = sql`${schema}.${sql.identifier(table)}`;
           if (key) await clearCopiedCells(tx, organizationId, key);
-          let identity = sql`src.id = dest.id`;
-          if (key) identity = sql`src.entity_id = dest.entity_id`;
-          if (table === "interaction_participants")
-            identity = sql`src.interaction_entity_id = dest.interaction_entity_id AND src.contact_entity_id = dest.contact_entity_id`;
+          const identity = key ? sql`src.entity_id = dest.entity_id` : sql`src.id = dest.id`;
           const deleted = await tx.execute(sql`
             DELETE FROM public.${sql.identifier(table)} src USING ${target} dest
             WHERE src.organization_id = ${organizationId}

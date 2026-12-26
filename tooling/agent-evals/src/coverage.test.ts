@@ -28,9 +28,6 @@ const coverage = {
   "contact-moved-company":
     "set_contact_affiliation remove_contact_affiliation change_contact_detail",
   "contact-rename-keep-notes": "update_contacts",
-  "contact-history": "list_interactions",
-  "log-call-follow-up": "create_interactions",
-  "contact-correct-interaction": "update_interactions",
   "my-assigned-records": "list_responsible_records",
   "notifications-catch-up": "list_notifications",
   "who-changed-it": "list_activity",

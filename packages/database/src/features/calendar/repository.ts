@@ -11,34 +11,27 @@ import {
   type CalendarEventSummary,
   type CalendarSettingsView,
   type CalendarView,
-  type InteractionSourceEvent,
-  type MeetingOutcome,
   type ProviderCalendar,
 } from "@substrate/contracts/calendar";
 import type {
   CalendarEventRangeInput,
   CalendarUpdateInput,
 } from "@substrate/contracts/calendar/input";
-import { qualifyMeeting } from "@substrate/contracts/calendar/qualification";
 import { recordHint } from "@substrate/contracts/realtime";
 
 import { requireAppEnabled } from "../../core/apps/access";
 import { account } from "../../core/authentication/schema";
 import { matchPeopleByEmail, normalizeEmail } from "../../core/contacts/email";
-import { contactHeader } from "../../core/contacts/record";
 import { workspaceContacts } from "../../core/contacts/workspace";
-import { headerOn } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import { isUuid } from "../../core/ids";
-import { createdFromLink } from "../../core/links/repository";
-import { entityLinks } from "../../core/links/schema";
 import { objectProjection } from "../../core/objects";
 import type { RepositoryContext } from "../../core/repository-context";
 import { containsText } from "../../core/search/matching";
 import { AccessDeniedError, ConflictError, mapPostgresError, ValidationError } from "../../errors";
 import { recordActivity } from "../activity/activity";
 import { calendarEventObject, calendarObject, eventSummaryProjection } from "./objects";
-import { belongsToAnotherMember, eventAttendees, isOwnerAttendee } from "./ownership";
+import { eventAttendees, isOwnerAttendee } from "./ownership";
 import {
   calendarHeader,
   calendarHeaderOn,
@@ -121,15 +114,13 @@ function selfResponseStatus() {
 export function calendarRepository(context: RepositoryContext) {
   const { db, scope } = context;
   const org = scope.organizationId;
-  const { contactIdentifiers, contactInteractions, interactionParticipants } =
-    workspaceContacts(org);
+  const { contactIdentifiers } = workspaceContacts(org);
   const calendarSelection = {
     ...calendarRecord,
     ...objectProjection(calendarObject(org), [
       "name",
       "color",
       "timeZone",
-      "recordsInteractions",
       "syncStatus",
       "ownerActorEntityId",
     ]),
@@ -394,8 +385,6 @@ export function calendarRepository(context: RepositoryContext) {
               provider,
               providerCalendarId: offer.providerCalendarId,
               ...fields,
-              recordsInteractions: true,
-              interactionsFrom: now,
               syncWindowStart: new Date(now.getTime() - initialSyncPastDays * dayMs),
               syncStatus: "pending",
               nextSyncAt: now,
@@ -419,13 +408,11 @@ export function calendarRepository(context: RepositoryContext) {
       return context.transaction(async (ctx) => {
         const calendar = await requireCalendar(ctx, input.calendarEntityId);
         const change: CalendarChange = {};
-        if (input.recordsInteractions !== undefined)
-          change.recordsInteractions = input.recordsInteractions;
-        if (input.paused !== undefined && effectiveSyncStatus(calendar) === "disconnected")
+        if (effectiveSyncStatus(calendar) === "disconnected")
           throw new ValidationError("Reconnect the calendar first.");
-        if (input.paused === true)
+        if (input.paused)
           Object.assign(change, { ...clearedLease, syncStatus: "paused", nextSyncAt: null });
-        if (input.paused === false && calendar.syncStatus === "paused")
+        if (!input.paused && calendar.syncStatus === "paused")
           Object.assign(change, { syncStatus: "pending", nextSyncAt: new Date() });
         return changeCalendar(ctx, calendar, change);
       });
@@ -451,7 +438,6 @@ export function calendarRepository(context: RepositoryContext) {
         const earlier = (value: Date) => (value < floor ? value : floor);
         return changeCalendar(ctx, calendar, {
           ...clearedLease,
-          interactionsFrom: earlier(calendar.interactionsFrom),
           syncWindowStart: earlier(calendar.syncWindowStart),
           syncCursor: null,
           syncStatus: "pending",
@@ -548,7 +534,6 @@ export function calendarRepository(context: RepositoryContext) {
         .select({
           event: eventSelection,
           calendar: calendarSelection,
-          belongsToAnotherMember: belongsToAnotherMember(),
           attendeeCount: attendeeCount(),
         })
         .from(calendarEvents)
@@ -576,61 +561,10 @@ export function calendarRepository(context: RepositoryContext) {
         if (members.has(attendee.normalizedEmail)) return "member";
         if (attendee.responseStatus === "declined") return "declined";
         if (matches.has(attendee.normalizedEmail)) return "contact";
-        return "new_contact";
+        return "external";
       };
 
-      const interactions = await db
-        .select({
-          entityId: contactInteractions.entityId,
-          contactEntityId: interactionParticipants.contactEntityId,
-          contactName: contactHeader.title,
-        })
-        .from(contactInteractions)
-        .innerJoin(
-          entityLinks,
-          and(
-            eq(entityLinks.organizationId, contactInteractions.organizationId),
-            createdFromLink(contactInteractions.entityId, entityId),
-          ),
-        )
-        .innerJoin(
-          interactionParticipants,
-          and(
-            eq(interactionParticipants.organizationId, contactInteractions.organizationId),
-            eq(interactionParticipants.interactionEntityId, contactInteractions.entityId),
-          ),
-        )
-        .innerJoin(
-          contactHeader,
-          headerOn(contactHeader, {
-            organizationId: interactionParticipants.organizationId,
-            entityId: interactionParticipants.contactEntityId,
-          }),
-        )
-        .where(
-          and(
-            eq(contactInteractions.organizationId, org),
-            context.readable(contactInteractions.entityId, "view", "contact_interaction"),
-          ),
-        )
-        .orderBy(asc(contactHeader.title), asc(contactInteractions.entityId));
-
       const { event, calendar } = row;
-      const qualification = qualifyMeeting({
-        calendar: { ...calendar, belongsToAnotherMember: row.belongsToAnotherMember },
-        event,
-        attendees,
-        now: new Date(),
-      });
-      let outcome: MeetingOutcome;
-      if (qualification.state === "skipped") outcome = qualification;
-      else if (event.interactionsRecordedAt)
-        outcome = interactions.length
-          ? { state: "recorded" }
-          : { state: "skipped", reason: "no_external_attendees" };
-      else
-        outcome = qualification.state === "eligible" ? { state: "pending" } : { state: "upcoming" };
-
       return {
         ...presentEventSummary(
           event,
@@ -652,8 +586,6 @@ export function calendarRepository(context: RepositoryContext) {
           role: role(attendee),
           contact: matches.get(attendee.normalizedEmail) ?? null,
         })),
-        outcome,
-        interactions,
         canEdit: recordCapabilities("calendar_event", { level, archived: false }).canEdit,
       };
     },
@@ -700,52 +632,6 @@ export function calendarRepository(context: RepositoryContext) {
         [desc(calendarEvents.startsAt), desc(calendarEvents.entityId)],
         limit,
       );
-    },
-
-    async interactionSourceEvents(
-      interactionEntityIds: string[],
-    ): Promise<Record<string, InteractionSourceEvent>> {
-      const ids = [...new Set(interactionEntityIds)];
-      if (!ids.length) return {};
-      if (ids.some((id) => !isUuid(id))) throw new ValidationError("Invalid interaction ID.");
-      const rows = await db
-        .select({
-          interactionId: entityLinks.sourceEntityId,
-          entityId: calendarEvents.entityId,
-          title: eventHeader.title,
-          startsAt: calendarEvents.startsAt,
-        })
-        .from(entityLinks)
-        .innerJoin(
-          calendarEvents,
-          and(
-            eq(calendarEvents.organizationId, entityLinks.organizationId),
-            eq(calendarEvents.entityId, entityLinks.targetEntityId),
-          ),
-        )
-        .innerJoin(eventHeader, eventHeaderOn)
-        .where(
-          and(
-            eq(entityLinks.organizationId, org),
-            // An interaction recorded from a meeting is created from each copy of its event.
-            eq(entityLinks.relationType, "created_from"),
-            inArray(entityLinks.sourceEntityId, ids),
-            context.readable(entityLinks.sourceEntityId, "view", "contact_interaction"),
-            context.readable(calendarEvents.entityId),
-          ),
-        )
-        .orderBy(asc(calendarEvents.startsAt), asc(calendarEvents.entityId));
-      const result: Record<string, InteractionSourceEvent> = {};
-      for (const row of rows) {
-        const { interactionId } = row;
-        if (result[interactionId]) continue;
-        result[interactionId] = {
-          entityId: row.entityId,
-          title: row.title,
-          startsAt: row.startsAt.toISOString(),
-        };
-      }
-      return result;
     },
   };
 }

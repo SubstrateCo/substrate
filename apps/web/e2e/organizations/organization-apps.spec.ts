@@ -32,7 +32,7 @@ test("owner enables independent apps, confirms disable, and restores preserved p
       .getByRole("navigation", { name: "Apps", exact: true })
       .getByRole("link", { name: /^Inbox/ }),
   ).toHaveAttribute("href", /^\/notifications(?:\?|$)/);
-  for (const core of ["Messages", "Contacts", "Interactions", "Agents", "Files"])
+  for (const core of ["Messages", "Contacts", "Agents", "Files"])
     await expect(
       apps
         .getByRole("listitem")

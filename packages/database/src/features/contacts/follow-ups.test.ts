@@ -129,7 +129,6 @@ test("follow-up reuses the task, preserves provenance and derives date-only next
   expect((await f.forActor(f.bob).contactRecords.followUps(contact.entityId)).tasks).toEqual([]);
   await a.tasks.update(first.entityId, { status: "completed" }, project.entityId);
   expect((await a.contactRecords.followUps(contact.entityId)).nextAction).toBeNull();
-  expect(await a.contactInteractions.listForContact(contact.entityId)).toEqual([]);
   expect(
     await rejection(a.contactRecords.createFollowUp({ ...input, title: "Changed retry" })),
   ).toMatchObject({ name: "ConflictError" });

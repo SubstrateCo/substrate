@@ -300,7 +300,7 @@ function calendarConfirmation(dialog: Exclude<Dialog, { kind: "choose" }>) {
       destructive: true,
       title: `Remove ${calendarAccountName(dialog.account)}?`,
       description:
-        "This removes account access in every organization. Calendars stop syncing. Existing contacts and interactions are kept.",
+        "This removes account access in every organization. Calendars stop syncing. Existing contacts are kept.",
       confirmLabel: "Remove account",
       errorDescription: "Couldn’t remove this account. Try again.",
     };
@@ -315,9 +315,7 @@ function calendarConfirmation(dialog: Exclude<Dialog, { kind: "choose" }>) {
     };
   return {
     title: `Include the past year of ${dialog.calendar.name}?`,
-    description: dialog.calendar.recordsInteractions
-      ? `Substrate imports meetings from the last ${backfillPastDays} days. Ended meetings create contacts and interactions for their outside attendees, which every member of this organization can see. This can take a few minutes.`
-      : `Substrate imports meetings from the last ${backfillPastDays} days into your calendar. “Create contacts and interactions” is off for this calendar, so they don’t create any.`,
+    description: `Substrate imports meetings from the last ${backfillPastDays} days into your calendar. This can take a few minutes.`,
     confirmLabel: "Include the past year",
     errorDescription: "Couldn’t start the backfill. Try again.",
   };

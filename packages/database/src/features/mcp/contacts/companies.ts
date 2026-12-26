@@ -3,9 +3,7 @@ import { contactFromMessage } from "@substrate/contracts/contacts/from-message";
 
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
-import { ValidationError } from "../../../errors";
 import { companiesRepository } from "../../contacts/companies";
-import { maintainCompanyKnowledge } from "../../contacts/company-knowledge";
 import { createContactFromMessageInContext } from "../../contacts/from-message";
 import { contactApplicationRepository } from "../../contacts/repository";
 import { supplied } from "../formatting";
@@ -86,16 +84,10 @@ export function mcpCompanyTools(context: RepositoryContext, identity: SessionIde
     update: ({ updates }: McpInput<"update_companies">) =>
       runRecordBatch(
         updates,
-        async ({ recordId, changes: { knowledge, ...changes } }) => {
-          if (knowledge) {
-            if (Object.keys(changes).length)
-              throw new ValidationError("Send knowledge alone, without other company changes.");
-            return { record: await maintainCompanyKnowledge(context, recordId, knowledge) };
-          }
-          return withRecordExtensions(context, "company", async (fields: typeof changes) => ({
+        async ({ recordId, changes }) =>
+          withRecordExtensions(context, "company", async (fields: typeof changes) => ({
             record: await companies.updateCompany(recordId, supplied(fields)),
-          }))(changes);
-        },
+          }))(changes),
         (detail) => detail.record.entityId,
       ),
     async setAffiliation(input: McpInput<"set_contact_affiliation">) {

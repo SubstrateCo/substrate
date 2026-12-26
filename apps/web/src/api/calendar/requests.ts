@@ -23,9 +23,7 @@ export const connectCalendars = jsonRequest(calendar.connect.$post);
 export const updateCalendar = ({
   data: { calendarEntityId, ...json },
   signal,
-}: ApiInput<
-  Workspace & { calendarEntityId: string; recordsInteractions?: boolean; paused?: boolean }
->) =>
+}: ApiInput<Workspace & { calendarEntityId: string; paused: boolean }>) =>
   readResult(
     calendar.calendars[":calendarEntityId"].$patch(
       { param: { calendarEntityId }, json },
@@ -70,5 +68,3 @@ export const listContactMeetings = ({
       { init: { signal } },
     ),
   );
-
-export const getInteractionSources = jsonRequest(calendar["interaction-sources"].$post);

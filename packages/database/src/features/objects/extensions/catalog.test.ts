@@ -34,7 +34,6 @@ test("restricted catalog creates and refreshes typed columns for all workspace r
         ["task", "tasks"],
         ["contact", "contacts"],
         ["company", "companies"],
-        ["contact_interaction", "contact_interactions"],
       ] as const) {
         const field = columnDefinition.parse({
           id: crypto.randomUUID(),

@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { renderCounter } from "@/components/test-support";
-import { item, turn } from "@/lib/agent-work/test-support";
+import { item, source, turn } from "@/lib/agent-work/test-support";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { queryKeys } from "@/queries/keys";
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
 await mock.module("@/components/workspace/workspace-scope-context", () => ({
@@ -13,6 +13,7 @@ await mock.module("@/components/workspace/workspace-scope-context", () => ({
 const { ConversationAgentWork } = await import("./conversation-agent-work");
 const { useAgentWorkRenderer } = await import("./agent-work-context");
 const { AgentWorkSlot } = await import("./agent-work-slot");
+const { AgentWorkStatus, AgentWorkBadge } = await import("./agent-work-slot");
 const { WorkspaceActivityContext } = await import("../workspace-activity-context");
 
 const conversation: Conversation = {
@@ -73,7 +74,7 @@ test("unrelated pane renders do not notify agent-work readers, but changed callb
   client.clear();
 });
 
-test("a queued reply loses its interrupt control when sent to the live run", async () => {
+test("channel messages do not show queued or sending activity", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
   const key = queryKeys.agentWorkConversation("viewer", "org", conversation.id);
   const reply = item({
@@ -94,15 +95,50 @@ test("a queued reply loses its interrupt control when sent to the live run", asy
       </ConversationAgentWork>
     </QueryClientProvider>,
   );
-  expect(view.getByRole("status").textContent).toContain("Queued");
-  expect(view.getByRole("button", { name: "Send now" })).toBeTruthy();
-  client.setQueryData(key, {
-    ...work,
-    turns: [turn({ itemIds: [reply.id] })],
-    items: [{ ...reply, held: false, steered: true, status: "submitted" }],
-  });
-  expect(await view.findByText("Sending to current run")).toBeTruthy();
+  expect(view.queryByRole("status")).toBeNull();
   expect(view.queryByRole("button", { name: "Send now" })).toBeNull();
+  await act(async () => {
+    client.setQueryData(key, {
+      ...work,
+      turns: [turn({ itemIds: [reply.id] })],
+      items: [{ ...reply, held: false, steered: true, status: "submitted" }],
+    });
+  });
+  expect(view.queryByRole("status")).toBeNull();
+  view.unmount();
+  client.clear();
+});
+
+test("channel messages hide completed activity but retain failure reports", () => {
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  const key = queryKeys.agentWorkConversation("viewer", "org", conversation.id);
+  const completed = turn({
+    status: "completed",
+    sourceMessages: [source("completed", "2026-11-08T10:00:00Z")],
+  });
+  const failed = turn({
+    id: "failed",
+    status: "failed",
+    sourceMessages: [source("failed", "2026-11-08T10:00:00Z")],
+  });
+  client.setQueryData(key, {
+    sessions: [],
+    turns: [completed, failed],
+    items: [],
+    requests: [],
+    presence: [],
+  });
+  const view = render(
+    <QueryClientProvider client={client}>
+      <ConversationAgentWork conversation={conversation} onTranscript={() => {}}>
+        <AgentWorkStatus messageId="completed" />
+        <AgentWorkBadge messageId="completed" />
+        <AgentWorkStatus messageId="failed" />
+      </ConversationAgentWork>
+    </QueryClientProvider>,
+  );
+  expect(view.queryByText(/Worked for/)).toBeNull();
+  expect(view.getByText("Failed")).toBeTruthy();
   view.unmount();
   client.clear();
 });

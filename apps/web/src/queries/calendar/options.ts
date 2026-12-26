@@ -5,7 +5,6 @@ import { queryKeys } from "../keys";
 import {
   getCalendarEvent,
   getCalendarSettings,
-  getInteractionSources,
   listCalendarEvents,
   listContactMeetings,
   listProviderCalendars,
@@ -46,16 +45,13 @@ export const calendarEventOptions = (organizationId: string, entityId: string) =
     meta: { refreshError: "Couldn’t refresh this event" },
   });
 
-/** An event names contacts: its interactions' participants and the attendees that match one. */
+/** An event names contacts through attendees that match one. */
 export const calendarEventCache = cachedQuery<typeof calendarEventOptions>({
   owns: (queryKey) => startsInAnyOrganization(queryKey, [...queryKeys.calendar(""), "event"]),
   shows: (event) => ({
-    links: [
-      ...event.interactions.map((interaction) => interaction.contactEntityId),
-      ...event.attendees.flatMap((attendee) =>
-        attendee.contact ? [attendee.contact.entityId] : [],
-      ),
-    ],
+    links: event.attendees.flatMap((attendee) =>
+      attendee.contact ? [attendee.contact.entityId] : [],
+    ),
   }),
 });
 
@@ -72,17 +68,3 @@ export const contactMeetingsOptions = (organizationId: string, contactEntityId: 
     retry: false,
     meta: { refreshError: "Couldn’t refresh meetings" },
   });
-
-export const interactionSourcesOptions = (
-  organizationId: string,
-  interactionEntityIds: string[],
-) => {
-  const ids = [...interactionEntityIds].sort();
-  return queryOptions({
-    queryKey: [...queryKeys.calendar(organizationId), "interaction-sources", ids],
-    queryFn: ({ signal }) =>
-      getInteractionSources({ data: { organizationId, interactionEntityIds: ids }, signal }),
-    enabled: ids.length > 0,
-    retry: false,
-  });
-};

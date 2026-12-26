@@ -104,9 +104,11 @@ test("native field retirement is scoped to the active workspace for each support
 
 test("availability honors app and actor status and keeps protected operations read-only", async () => {
   const ctx = context(f.bob);
-  const interaction = await readFieldAvailability(ctx, { objectKey: "contact_interaction" });
-  expect(interaction.fields).toContainEqual({ id: "kind", operations: ["read"] });
-  expect(interaction.fields).toContainEqual({ id: "summary", operations: ["read", "write"] });
+  const contact = await readFieldAvailability(ctx, { objectKey: "contact" });
+  expect(contact.fields).toContainEqual({
+    id: "displayName",
+    operations: ["read", "write", "filter", "sort"],
+  });
   await f.db.update(organizationApps).set({ enabled: false });
   expect(await rejection(readFieldAvailability(ctx, { objectKey: "project" }))).toBeInstanceOf(
     AccessDeniedError,

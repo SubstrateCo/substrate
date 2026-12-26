@@ -15,8 +15,6 @@ export const contactTables = [
   "contact_urls",
   "companies",
   "contact_affiliations",
-  "contact_interactions",
-  "interaction_participants",
 ] as const;
 const tables = ["projects", "tasks", ...contactTables];
 
@@ -203,7 +201,7 @@ const pendingCopy = sql.join(
       (table) => sql`EXISTS (SELECT organization_id FROM public.${sql.identifier(table)})`,
     ),
     sql`EXISTS (SELECT FROM public.object_extension_values WHERE values <> '{}'::jsonb
-    AND object_key IN ('task','project','company','contact','contact_interaction'))`,
+    AND object_key IN ('task','project','company','contact'))`,
   ],
   sql` OR `,
 );
@@ -219,7 +217,7 @@ const incompatibleFields = sql`EXISTS (
   JOIN pg_catalog.pg_namespace n ON n.nspname = w.schema_name
   JOIN pg_catalog.pg_class c ON c.relnamespace = n.oid AND c.relname = CASE f.object_key
     WHEN 'task' THEN 'tasks' WHEN 'project' THEN 'projects' WHEN 'contact' THEN 'contacts'
-    WHEN 'company' THEN 'companies' WHEN 'contact_interaction' THEN 'contact_interactions' END
+    WHEN 'company' THEN 'companies' END
   LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
     AND a.attname = 'f_' || replace(f.field_id::text, '-', '') AND NOT a.attisdropped
   WHERE f.definition->>'type' IS DISTINCT FROM 'record'
@@ -233,12 +231,12 @@ const incompatibleFields = sql`EXISTS (
   )
 )`;
 
-// 0108 replaces both bodies in place. Their names, signatures and ACLs are unchanged.
+// 0108 and 0112 replace the trigger bodies in place. Their names, signatures and ACLs are unchanged.
 // Pin the installed PL/pgSQL source, ignoring CRLF differences between checkouts.
 const lookupTriggersReady = sql`NOT EXISTS (
   SELECT FROM (VALUES
     ('public.guard_workspace_field()', '1d64620e8f90dfe466949fad01144fddc540940ebddc38dc8f034cabf87799d4'),
-    ('public.add_workspace_fields()', '7632003349832f8b517bc2b949529e1988269876c30c082208d6605f1a478be3')
+    ('public.add_workspace_fields()', '23bc37d63fff77c361d37db59264b5c5b60813fbdcbacf3f9ab2058e029a06b4')
   ) expected(signature, fingerprint)
   LEFT JOIN pg_catalog.pg_proc p ON p.oid = to_regprocedure(expected.signature)
   WHERE encode(sha256(convert_to(replace(p.prosrc, chr(13), ''), 'UTF8')), 'hex')

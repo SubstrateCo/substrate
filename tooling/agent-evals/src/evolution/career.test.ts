@@ -1,7 +1,6 @@
-import { expect, test } from "bun:test";
-
 import type { RunRecord } from "../runner.ts";
 import { quietReviews, quietTurns } from "./career.ts";
+import { expect, test } from "bun:test";
 
 const turn = (overrides: Partial<RunRecord["turns"][number]>): RunRecord["turns"][number] => ({
   status: "completed",

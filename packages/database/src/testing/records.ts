@@ -10,7 +10,6 @@ import { calendarRepository } from "../features/calendar/repository";
 import { calendarEvents } from "../features/calendar/schema";
 import { companiesRepository } from "../features/contacts/companies";
 import { contactApplicationRepository } from "../features/contacts/repository";
-import { contextContactInteractionRepository } from "../features/context/interactions/contact-interactions";
 import { libraryRepository } from "../features/files/library/library";
 import { createMessagingService } from "../features/messaging/service";
 import { projectRepository } from "../features/projects/repository";
@@ -140,17 +139,6 @@ export const recordFixtures: Record<CreatedType, (ctx: RepositoryContext) => Pro
       return { entityId: row.entityId, title: "Ship", contentQuery: "telemetry" };
     },
     contact,
-    // A root record with several participants: one call with two contacts.
-    contact_interaction: async (ctx) => {
-      const [first, second] = [await contact(ctx), await contact(ctx)];
-      const row = await contextContactInteractionRepository(ctx).createInteraction({
-        participants: [first.entityId, second.entityId],
-        kind: "call",
-        occurredAt: new Date("2026-11-12T10:00:00Z"),
-        summary: "Intro call\nWe talked about pricing.",
-      });
-      return { entityId: row.entityId, title: "Intro call", contentQuery: "pricing" };
-    },
     company,
     calendar,
     calendar_event: async (ctx) => {

@@ -197,7 +197,8 @@ test("pre-0089 saved filters, pauses, pending delivery and receipts retain their
       });
 
       // Before the one-time copy, the public task must not authorize work or appear in Focus.
-      const [pendingTask] = await sql`SELECT public.workspace_task_status(${org}, ${task}) AS status`;
+      const [pendingTask] =
+        await sql`SELECT public.workspace_task_status(${org}, ${task}) AS status`;
       expect(pendingTask!.status).toBeNull();
       expect(
         await sql`SELECT * FROM public.workspace_due_tasks(${org}, ${actor}, current_date)`,

@@ -44,8 +44,6 @@ pub const BODY: [&str; 2] = [
     "Thanks for the call today. Could you send the SSO pricing for 120 seats?",
     "We would like to start the rollout next month.",
 ];
-/// The interaction the mail links to.
-pub const CALL: &str = "Call with Dale Whitfield";
 
 /// Index of the story mail in the unfiltered list.
 pub const STORY_INDEX: usize = 5;
@@ -106,7 +104,7 @@ pub fn ask_agent_button_center(ctx: &FFramesContext<'_, '_>) -> (f32, f32) {
     (MSG_X + 10.0 + w / 2.0, REPLY_Y + REPLY_H - 10.0 - shell::BUTTON_H / 2.0)
 }
 
-/// Centre of linked record row `i` (0 company, 1 contact, 2 interaction) in the page.
+/// Centre of linked record row `i` (0 company, 1 contact) in the page.
 pub fn linked_row_center(i: usize) -> (f32, f32) {
     let y = LINKED_TOP + shell::SECTION_H + 4.0 + i as f32 * shell::PROP_ROW_H;
     (BODY_X + 160.0, y + shell::PROP_ROW_H / 2.0)
@@ -497,8 +495,8 @@ fn body_lines<'a>(ctx: &FFramesContext<'a, '_>, x: f32, top: f32, max_w: f32, re
 }
 
 /// The linked record rows: (label, chip kind, chip label).
-fn linked_items() -> [(&'static str, ChipKind, &'static str); 3] {
-    [("Company", ChipKind::Company, cast::CLIENT_TALK), ("Contact", ChipKind::Contact, DALE), ("Interaction", ChipKind::Interaction, CALL)]
+fn linked_items() -> [(&'static str, ChipKind, &'static str); 2] {
+    [("Company", ChipKind::Company, cast::CLIENT_TALK), ("Contact", ChipKind::Contact, DALE)]
 }
 
 /// "Linked records" section at (x, y), `w` wide. Rows reveal with `linked`.

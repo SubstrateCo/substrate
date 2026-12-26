@@ -40,8 +40,6 @@ test("contact records, details and relationship tables all resolve in the select
       contactAddresses: `${schema}.contact_addresses`,
       contactUrls: `${schema}.contact_urls`,
       contactAffiliations: `${schema}.contact_affiliations`,
-      contactInteractions: `${schema}.contact_interactions`,
-      interactionParticipants: `${schema}.interaction_participants`,
     });
   }
 });

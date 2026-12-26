@@ -2,7 +2,6 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { calendarEventOptions } from "../calendar/options";
 import { contactOptions, companyOptions } from "../contacts/options";
-import { interactionRecordOptions } from "../context/interactions";
 import { recordLabelsOptions } from "../context/links";
 import { fileRecordOptions } from "../files/library";
 import { taskQueryOptions } from "../tasks/options";
@@ -40,9 +39,6 @@ export function recordSheetPrefetch(client: QueryClient, organizationId: string,
         break;
       case "company":
         details = [prefetch(companyOptions(organizationId, id))];
-        break;
-      case "contact_interaction":
-        details = [prefetch(interactionRecordOptions(organizationId, id))];
         break;
       case "calendar_event":
         details = [prefetch(calendarEventOptions(organizationId, id))];

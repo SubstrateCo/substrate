@@ -1,6 +1,5 @@
 import type { DatabaseExecutor } from "../../core/executor";
 import { ValidationError } from "../../errors";
-import { claimEndedMeetings, recordMeetingInteractions } from "./completion/completion";
 import {
   claimCalendarSync,
   commitCalendarSync,
@@ -13,14 +12,7 @@ export class CalendarSyncPersistenceError extends Schema.TaggedError<
   CalendarSyncPersistenceError,
   { readonly brand: unique symbol }
 >()("CalendarSyncPersistenceError", {
-  operation: Schema.Literals([
-    "claim",
-    "commit",
-    "fail",
-    "claimEndedMeetings",
-    "recordMeeting",
-    "nextWorkAt",
-  ]),
+  operation: Schema.Literals(["claim", "commit", "fail", "nextWorkAt"]),
   cause: Schema.Defect(),
 }) {}
 
@@ -53,12 +45,6 @@ export function createCalendarSyncRepository(db: DatabaseExecutor) {
       ),
     fail: (input: Omit<Parameters<typeof failCalendarSync>[1], "now">) =>
       execute("fail", (now) => failCalendarSync(db, { ...input, now })).pipe(
-        Effect.uninterruptible,
-      ),
-    claimEndedMeetings: (input: { limit: number }) =>
-      execute("claimEndedMeetings", (now) => claimEndedMeetings(db, { ...input, now })),
-    recordMeeting: (input: Omit<Parameters<typeof recordMeetingInteractions>[1], "now">) =>
-      execute("recordMeeting", (now) => recordMeetingInteractions(db, { ...input, now })).pipe(
         Effect.uninterruptible,
       ),
     nextWorkAt: () => execute("nextWorkAt", (now) => nextCalendarWorkAt(db, now)),

@@ -67,7 +67,6 @@ test("workspace settings remove admin controls on a role downgrade", async () =>
       "Projects",
       "Contacts",
       "Companies",
-      "Interactions",
     ]);
     fireEvent.keyDown(menu.getByRole("option", { name: "Tasks" }), { key: "Enter" });
     fireEvent.click(await view.findByRole("button", { name: "Restore Estimate" }));

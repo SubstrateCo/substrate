@@ -9,9 +9,7 @@ export interface BatchedChanges {
 
 function targetKey(target: RealtimeQueryTarget) {
   return JSON.stringify(
-    target.recordIds
-      ? { ...target, recordIds: [...target.recordIds].map(String).sort() }
-      : target,
+    target.recordIds ? { ...target, recordIds: [...target.recordIds].map(String).sort() } : target,
   );
 }
 

@@ -3,7 +3,6 @@ export type PanelSectionId =
   | "taskLinks"
   | "contactMethods"
   | "related"
-  | "interactions"
   | "meetings"
   | "followUps"
   | "guests"
@@ -40,7 +39,6 @@ export const panelSections = {
   contact: [
     { id: "contactMethods", label: "Contact methods" },
     { id: "related", label: "Companies" },
-    { id: "interactions", label: "Interaction history" },
     { id: "meetings", label: "Meetings" },
     { id: "followUps", label: "Follow-ups" },
     { id: "attachments", label: "Attachments" },
@@ -52,18 +50,9 @@ export const panelSections = {
   company: [
     { id: "related", label: "People" },
     { id: "followUps", label: "Follow-ups" },
-    { id: "interactions", label: "Customer interactions" },
     { id: "attachments", label: "Attachments" },
     { id: "discussion", label: "Discussion" },
     { id: "relatedDiscussions", label: "Related discussions" },
-    { id: "links", label: "Linked records" },
-    { id: "activity", label: "Activity" },
-  ],
-  interaction: [
-    { id: "followUps", label: "Follow-ups" },
-    { id: "attachments", label: "Attachments" },
-    { id: "discussion", label: "Discussion" },
-    { id: "relatedDiscussions", label: "Source messages" },
     { id: "links", label: "Linked records" },
     { id: "activity", label: "Activity" },
   ],
@@ -83,13 +72,12 @@ export const panelNouns: Record<RecordPanelType, string> = {
   task: "task",
   contact: "contact",
   company: "company",
-  interaction: "interaction",
   calendar_event: "event",
 };
 
 /**
- * Activity repeats what the panel already shows (the current properties, the listed
- * interactions), so it starts folded. Every other section starts open.
+ * Activity repeats what the panel already shows, so it starts folded. Every other section starts
+ * open.
  */
 export function defaultSectionState(id: PanelSectionId): SectionState {
   return id === "activity" ? "collapsed" : "open";

@@ -1,10 +1,5 @@
 import { contactIdentifierSearch, contactsList, contactWrite } from "../../contacts/input.ts";
 import {
-  interactionFields,
-  interactionOrigins,
-  interactionWrite,
-} from "../../context/interactions.ts";
-import {
   contactDetail,
   contactListItem,
   contactProfile,
@@ -13,17 +8,7 @@ import {
 import { scalarExtensionResult, scalarExtensionWrite } from "./extensions.ts";
 import { creationMetadata, creationMetadataInput } from "./object-metadata.ts";
 import { batchTargets, recordBatch, recordBatchResult, recordUpdates } from "./record-batch.ts";
-import {
-  byAction,
-  id,
-  jsonRecord,
-  page,
-  pageInput,
-  queryInput,
-  recordResult,
-  requestId,
-  timestamp,
-} from "./shared.ts";
+import { byAction, id, page, pageInput, queryInput, requestId } from "./shared.ts";
 import { z } from "zod";
 
 export const contactDetailActions = [
@@ -40,8 +25,7 @@ export const contactDetailActions = [
 const contactResult = z.object({
   record: contactDetail.describe("The full contact record; its ID is profile.entityId."),
 });
-const interactionItems = page(jsonRecord);
-const mutations = byAction([...contactWrite.options, ...interactionWrite.options]);
+const mutations = byAction([...contactWrite.options]);
 const identifier = mutations.addIdentifier.shape;
 const address = mutations.addAddress.shape;
 
@@ -58,7 +42,7 @@ const contactCreateExtras = {
   title: z.string().max(300).optional().describe("Job title at that company."),
 };
 
-/** Contacts and their interaction history. They are core: every workspace has them. */
+/** Contacts. They are core: every workspace has them. */
 export const contactTools = {
   list_contacts: {
     title: "List and search contacts",
@@ -176,103 +160,5 @@ export const contactTools = {
       })
       .strict(),
     output: contactResult,
-  },
-  list_interactions: {
-    title: "List interactions",
-    description:
-      "Read customer interactions, newest occurrence first. Set recordId for the history of a contact or of a company, which covers its contacts and the interactions linked to it (linkedOnly keeps only the linked ones); no other filter applies then. To filter by period, kind, origin or words in a participant's name or the summary, leave recordId out and set contactEntityId or companyEntityId, or neither for the whole workspace. A period is from (inclusive) to until (exclusive), at most 32 days; omit both for all time. A manual note is not proof of customer contact.",
-    readOnly: true,
-    input: z
-      .object({
-        recordId: id
-          .optional()
-          .describe("A contact or a company. Omit to search the whole workspace."),
-        linkedOnly: z
-          .boolean()
-          .default(false)
-          .describe("With a company recordId: only interactions linked to the record."),
-        from: timestamp.optional().describe("Workspace search only: start of the period."),
-        until: timestamp.optional().describe("Workspace search only: end of the period."),
-        contactEntityId: id
-          .optional()
-          .describe("Workspace search only: interactions this contact took part in."),
-        companyEntityId: id
-          .optional()
-          .describe(
-            "Workspace search only: interactions with the company's affiliated contacts and linked to it.",
-          ),
-        kind: interactionFields.shape.kind.optional(),
-        origin: z.enum(interactionOrigins).optional().describe(interactionOrigins.join(" | ")),
-        query: queryInput.query.unwrap().min(1).optional(),
-        limit: z.number().int().min(1).max(100).default(50),
-        cursor: pageInput.cursor,
-      })
-      .strict()
-      .refine(
-        ({ recordId, linkedOnly, query, origin, kind, contactEntityId, companyEntityId, from }) =>
-          recordId
-            ? !(query || origin || kind || contactEntityId || companyEntityId || from)
-            : !linkedOnly,
-        "Use recordId alone or with linkedOnly for company history. Omit both for workspace filters.",
-      )
-      .refine((value) => !value.from === !value.until, "Supply both from and until, or neither.")
-      .refine(
-        (value) =>
-          !value.from ||
-          !value.until ||
-          (Date.parse(value.until) > Date.parse(value.from) &&
-            Date.parse(value.until) - Date.parse(value.from) <= 32 * 86_400_000),
-        "A period must end after it starts and last at most 32 days.",
-      ),
-    output: interactionItems,
-  },
-  create_interactions: {
-    targets: batchTargets("records", [
-      { field: "participants[]", access: "edit", type: "contact" },
-      { field: "sourceMessageId", access: "message" },
-    ]),
-    creates: { field: "records[].recordId", type: "contact_interaction" },
-    title: "Record interactions",
-    description:
-      "Record 1–100 customer interactions in one atomic call, with when each occurred. Use it when your owner tells you about calls, meetings, emails or notes; their request is the approval, so record them without asking again. Put every contact who took part in participants: one meeting with three people is one interaction, not three. To record a workspace message as an interaction, set sourceMessageId: the summary keeps the message as provenance, everyone in the workspace can read it even after source access changes, and one message makes one interaction, so a repeat returns the existing one. Name each sourceMessageId at most once per batch. Do not copy a private message into a summary without sourceMessageId. Results follow input order.",
-    readOnly: false,
-    idempotent: true,
-    input: z
-      .object({
-        requestId,
-        records: recordBatch(
-          mutations.createInteraction
-            .omit({ organizationId: true, action: true })
-            .extend({
-              sourceMessageId: id.optional().describe("The message this interaction records."),
-            })
-            .strict(),
-        ).refine((records) => {
-          const sources = records.flatMap((record) =>
-            record.sourceMessageId ? [record.sourceMessageId] : [],
-          );
-          return new Set(sources).size === sources.length;
-        }, "Supply each sourceMessageId only once; one message makes one interaction."),
-      })
-      .strict(),
-    output: recordBatchResult(recordResult),
-  },
-  update_interactions: {
-    targets: batchTargets("updates", [
-      { field: "recordId", access: "edit", type: "contact_interaction" },
-      { field: "changes.participants[]", access: "edit", type: "contact" },
-    ]),
-    title: "Update interactions",
-    description:
-      "Update 1–100 distinct interactions in one atomic call. Each update takes recordId and changes; only supplied fields change. participants replaces the whole list. Participants, kind and times change only on a manual interaction; a meeting or a published message keeps them, and only its summary can change. Results follow input order.",
-    readOnly: false,
-    idempotent: true,
-    destructive: true,
-    input: recordUpdates(
-      mutations.updateInteraction
-        .omit({ organizationId: true, action: true, entityId: true })
-        .strict(),
-    ),
-    output: recordBatchResult(recordResult),
   },
 } as const;

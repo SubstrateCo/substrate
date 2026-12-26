@@ -1,4 +1,4 @@
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 import { useState } from "react";
 
@@ -8,25 +8,13 @@ import { RecordDetailLoading } from "@/components/records/detail/record-detail-l
 import { RecordResourceFallback } from "@/components/records/record-resource-state";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { resourceState } from "@/lib/resource-state";
-import { contactTimelineOptions } from "@/queries/contact-records/options";
 import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
-
-// Include participants' interactions by default; the scope filter can narrow to explicit links.
-export const interactionScope = "participants";
-
-export function useRollupReady(organizationId: string, entityId: string) {
-  return useQuery({
-    ...contactTimelineOptions(organizationId, entityId, interactionScope, null),
-    retryOnMount: false,
-  }).isFetched;
-}
 
 export function useRecordDetail<T>(
   kind: ContactKind,
   organizationId: string,
   entityId: string,
   query: UseQueryResult<T>,
-  historyReady: boolean,
 ) {
   const apps = useOrganizationApps();
   const followUps = useFollowUps(organizationId, entityId);
@@ -38,15 +26,13 @@ export function useRecordDetail<T>(
   });
   const loading = <RecordDetailLoading label={kind} />;
   const { data } = resourceState(query);
-  const [dialog, setDialog] = useState<"edit" | "archive" | "interaction" | "affiliation" | null>(
-    null,
-  );
+  const [dialog, setDialog] = useState<"edit" | "archive" | "affiliation" | null>(null);
   const open = (next: NonNullable<typeof dialog>) => {
     setDialog(next);
   };
   const close = () => setDialog(null);
   return {
-    data: pending || !historyReady ? undefined : data,
+    data: pending ? undefined : data,
     fallback: data ? (
       loading
     ) : (

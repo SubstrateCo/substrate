@@ -9,13 +9,7 @@ import { RecordDiscussion } from "@/components/discussions/record-discussion";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
-import { RecordOverlayLink } from "@/components/interactions/interaction-link";
-import {
-  Property,
-  PropertyList,
-  RecordSection,
-  recordRows,
-} from "@/components/layout/record-section";
+import { Property, PropertyList, recordRows } from "@/components/layout/record-section";
 import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { DomainLink } from "@/components/links/domain-link";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
@@ -39,26 +33,14 @@ import {
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { plainTextDescription } from "@/lib/calendar/description";
 import { eventSpan, eventTitle, eventWhenLabel } from "@/lib/calendar/events/days";
-import {
-  attendeeRoleLabel,
-  meetingOutcomeSummary,
-  providerLabels,
-  sortAttendees,
-} from "@/lib/calendar/labels";
+import { attendeeRoleLabel, providerLabels, sortAttendees } from "@/lib/calendar/labels";
 import { formatDayLabel, formatTime, formatTimeZone, localTimeZone } from "@/lib/format/date";
-import { calendarSettingsLink, contactLink } from "@/lib/navigation/record-links";
+import { contactLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { calendarEventOptions } from "@/queries/calendar/options";
 import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { cn } from "cn";
-import { ArrowUpRight, CircleCheck, CircleSlash, Clock, Hourglass, MapPin } from "lucide-react";
-
-const outcomeIcons = {
-  upcoming: Clock,
-  pending: Hourglass,
-  recorded: CircleCheck,
-  skipped: CircleSlash,
-};
+import { ArrowUpRight, MapPin } from "lucide-react";
 
 export function CalendarEventPanel({
   eventId,
@@ -82,7 +64,6 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
   const sectionsPending = useRecordSectionsPending(organizationId, eventId, true, true, {
     discussion: true,
   });
-  const outcomeId = useId();
   const guestsId = useId();
   const state = resourceState(query);
   if (state.status === "loading" || (state.data && sectionsPending))
@@ -99,8 +80,6 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
         const { start, end } = eventSpan(event);
         const description = plainTextDescription(event.description);
         const cancelled = event.status === "cancelled";
-        const outcomeSummary = meetingOutcomeSummary(event.outcome, event.kind);
-        const OutcomeIcon = outcomeIcons[event.outcome.state];
         const openLabel = `Open in ${providerLabels[event.provider]} Calendar`;
         return (
           <RecordDetailLayout
@@ -192,57 +171,6 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
               </PropertyList>
             }
           >
-            <RecordSection aria-labelledby={`${outcomeId}-title`} title="Interactions">
-              <div className="space-y-3 rounded-lg border bg-card p-3">
-                <div className="flex items-start gap-2.5">
-                  <OutcomeIcon
-                    aria-hidden
-                    className={cn(
-                      "mt-0.5 size-4 shrink-0 text-muted-foreground",
-                      event.outcome.state === "recorded" && "text-success",
-                    )}
-                  />
-                  <div className="min-w-0 space-y-0.5">
-                    <p id={`${outcomeId}-title`} className="text-sm font-medium">
-                      {outcomeSummary.title}
-                    </p>
-                    <p className="text-sm text-muted-foreground">{outcomeSummary.description}</p>
-                    {event.outcome.state === "skipped" &&
-                      event.outcome.reason === "before_interactions_from" && (
-                        <Link
-                          {...calendarSettingsLink(organizationId)}
-                          className="text-sm underline underline-offset-4"
-                        >
-                          Include the past year in Calendar settings
-                        </Link>
-                      )}
-                  </div>
-                </div>
-                {event.interactions.length > 0 && (
-                  <ul aria-label="Recorded interactions" className="divide-y border-t">
-                    {event.interactions.map((interaction) => (
-                      <li
-                        key={interaction.entityId}
-                        className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-sm last:pb-0"
-                      >
-                        <Link
-                          {...contactLink(organizationId, interaction.contactEntityId)}
-                          className="min-w-0 truncate font-medium underline-offset-4 hover:underline"
-                        >
-                          {interaction.contactName}
-                        </Link>
-                        <RecordOverlayLink
-                          entityId={interaction.entityId}
-                          className="shrink-0 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-                        >
-                          Open interaction
-                        </RecordOverlayLink>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </RecordSection>
             {event.attendees.length > 0 && (
               <PanelSection
                 id="guests"
@@ -300,7 +228,7 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
                               <div className="flex flex-wrap items-center justify-end gap-2 @max-[24rem]:justify-start">
                                 {attendee.isOrganizer && <Tag>Organizer</Tag>}
                                 {attendee.isOptional && !declined && <Tag>Optional</Tag>}
-                                <Tag>{attendeeRoleLabel(attendee.role, event.outcome.state)}</Tag>
+                                <Tag>{attendeeRoleLabel(attendee.role)}</Tag>
                               </div>
                             </ItemActions>
                           </div>

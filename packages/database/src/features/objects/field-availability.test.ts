@@ -116,8 +116,6 @@ test("only primary fields define identity; workflow, structural and unsupported 
     ["task", "projectEntityId"],
     ["task", "parentTaskEntityId"],
     ["project", "archivedByActorEntityId"],
-    ["contact_interaction", "occurredAt"],
-    ["contact_interaction", "summary"],
   ] as const) {
     const definition = await objectsRepository(ctx()).get({ kind: "builtin", key: objectKey });
     expect(definition.fields.find((field) => field.id === fieldId)?.requiredForIdentity).toBe(
@@ -303,7 +301,7 @@ test("retirement keeps extension IDs, scalar values and references through owner
   expect(await relations(project.entityId)).toContain("referenced_by_extension");
 });
 
-test.each(["task", "project", "contact", "company", "contact_interaction"] as const)(
+test.each(["task", "project", "contact", "company"] as const)(
   "%s retired cells cannot be queried or edited and survive unrelated updates",
   async (objectKey) => {
     const { entityId } = await recordFixtures[objectKey](ctx());

@@ -67,9 +67,7 @@ function Mark({ provider, size }: { provider: ExternalProvider; size: ProviderMa
   if (!asset) return monogram;
   return (
     <span className={cn(markVariants({ size }), "overflow-hidden")}>
-      <span
-        className={imageVariants({ invert: !!asset.invertInDark, scale: asset.scale ?? 100 })}
-      >
+      <span className={imageVariants({ invert: !!asset.invertInDark, scale: asset.scale ?? 100 })}>
         <Image
           src={asset.light}
           darkSrc={asset.dark}

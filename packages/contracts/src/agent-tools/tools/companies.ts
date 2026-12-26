@@ -1,10 +1,4 @@
-import {
-  companyChanges,
-  companyKnowledge,
-  companyWrite,
-  contactsList,
-  contactWrite,
-} from "../../contacts/input.ts";
+import { companyChanges, companyWrite, contactsList, contactWrite } from "../../contacts/input.ts";
 import { companyRecord, contactDetail } from "./customer-results.ts";
 import { scalarExtensionResult, scalarExtensionWrite } from "./extensions.ts";
 import { creationMetadata, creationMetadataInput } from "./object-metadata.ts";
@@ -67,29 +61,16 @@ export const companyTools = {
     ),
   },
   update_companies: {
-    targets: batchTargets("updates", [
-      { field: "recordId", access: "edit", type: "company" },
-      {
-        field: "changes.knowledge.sources[].interactionId",
-        access: "view",
-        type: "contact_interaction",
-      },
-      {
-        field: "changes.knowledge.findings[].sourceInteractionIds[]",
-        access: "view",
-        type: "contact_interaction",
-      },
-    ]),
+    targets: batchTargets("updates", [{ field: "recordId", access: "edit", type: "company" }]),
     title: "Update companies",
     description:
-      "Update 1–100 distinct companies in one atomic call. Each update takes recordId and changes; only supplied fields change. For owner-requested knowledge maintenance, send knowledge instead of other changes for that company: at most 8 sourced current facts, open follow-ups or resolved/superseded conclusions from at most 20 interactions already linked to the company. Read the company and sources first; expectedSummary must match each current summary. This replaces only the Agent knowledge section, preserves other summary text, and refuses stale evidence. Everyone in the workspace can read it; never add private-message text. Preserve meaning and distinguish observations from completed work. Results follow input order.",
+      "Update 1–100 distinct companies in one atomic call. Each update takes recordId and changes; only supplied fields change. Results follow input order.",
     readOnly: false,
     idempotent: true,
     destructive: true,
     input: recordUpdates(
       z.strictObject({
         ...companyChanges.shape,
-        knowledge: companyKnowledge.optional(),
         extensions: scalarExtensionWrite.optional(),
       }),
     ),

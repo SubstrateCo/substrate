@@ -58,8 +58,8 @@ test("restoring a project reference after a move keeps it hidden until the task 
     set: { [local.id]: [privateTarget.entityId], [shared.id]: [sharedTarget.entityId] },
   });
   const edges = async (user: string, id: string, relation: string) =>
-    (await f.context(user).related(id)).structure!.items
-      .filter((item) => item.relation === relation)
+    (await f.context(user).related(id))
+      .structure!.items.filter((item) => item.relation === relation)
       .map((item) => item.entityId);
   await changeObjectFieldAvailability(ctx, {
     ...scope,
@@ -74,9 +74,7 @@ test("restoring a project reference after a move keeps it hidden until the task 
   });
 
   expect(Object.keys((await readObjectExtensions(bob, record)).values)).toEqual([shared.id]);
-  expect(await edges("bob", task.entityId, "extension_reference")).toEqual([
-    sharedTarget.entityId,
-  ]);
+  expect(await edges("bob", task.entityId, "extension_reference")).toEqual([sharedTarget.entityId]);
   expect(await edges("bob", privateTarget.entityId, "referenced_by_extension")).toEqual([]);
   expect(await extensionBacklinks(bob, privateTarget.entityId)).toEqual([]);
   expect(await extensionBacklinks(ctx, privateTarget.entityId)).toEqual([]);

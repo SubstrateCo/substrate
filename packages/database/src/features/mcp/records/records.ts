@@ -17,7 +17,6 @@ import { listActivity } from "../../activity/activity";
 import { calendarRepository } from "../../calendar/repository";
 import { companiesRepository } from "../../contacts/companies";
 import { contactApplicationRepository } from "../../contacts/repository";
-import { contextContactInteractionRepository } from "../../context/interactions/contact-interactions";
 import { related } from "../../context/records/related";
 import { attachReference, detachReference } from "../../context/service";
 import { libraryRepository } from "../../files/library/library";
@@ -95,7 +94,6 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         project: () => mcpTaskQueries(ctx, identity).getProject({ projectId: recordId }),
         contact: () => mcpContactTools(ctx, identity).get({ entityId: recordId }),
         company: () => mcpCompanyTools(ctx, identity).get({ entityId: recordId }),
-        contact_interaction: () => mcpContactTools(ctx, identity).getInteraction(recordId),
         file: () => libraryRepository(ctx).get(recordId),
         file_folder: () => libraryRepository(ctx).get(recordId),
         calendar_event: () => mcpCalendarTools(ctx).event({ eventId: recordId }),
@@ -221,8 +219,6 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
           if (recordType === "project") await projectRepository(tx).delete(recordId);
           if (recordType === "file" || recordType === "file_folder")
             await libraryRepository(tx).delete(recordId);
-          if (recordType === "contact_interaction")
-            await contextContactInteractionRepository(tx).deleteInteraction(recordId);
         }
         return { deleted: true as const, recordType, recordIds };
       });

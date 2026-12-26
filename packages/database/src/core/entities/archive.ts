@@ -49,7 +49,7 @@ export async function requireUnarchivedId(
 
 /**
  * Neither the entity nor its access container is archived, so it takes edits. A child, such as
- * an interaction, is archived with its container.
+ * a task, is archived with its container.
  */
 export function unarchivedCondition(organizationId: SQLWrapper | string, entityId: SQLWrapper) {
   return sql`NOT EXISTS (SELECT 1 FROM ${entities} AS "archived_record"

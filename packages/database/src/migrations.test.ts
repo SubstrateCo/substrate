@@ -29,24 +29,19 @@ test("renamed contact and interaction tools keep their receipts and proposals", 
 
   const fixture = await agentWorkFixture(f);
   const alice = f.forActor(f.alice);
-  const ada = await alice.contacts.create({ displayName: "Ada Park" });
-  const interaction = await alice.contactInteractions.createInteraction({
-    participants: [ada.entityId],
-    kind: "call",
-    occurredAt: new Date("2026-11-12T10:00:00Z"),
-    summary: "Intro call",
-  });
+  const project = await alice.projects.create({ name: "Work" });
+  const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Follow up" });
   // The proposal row is made with a current tool, then given the name it had before 0009.
   const proposalId = await fixture.propose(
     "delete_records",
     {
       requestId: crypto.randomUUID(),
-      recordType: "contact_interaction",
-      recordIds: [interaction.entityId],
+      recordType: "task",
+      recordIds: [task.entityId],
     },
     dmTurn(fixture.dm.id),
   );
-  const oldAction = { tool: "delete_crm_interaction", input: { entityId: interaction.entityId } };
+  const oldAction = { tool: "delete_crm_interaction", input: { entityId: task.entityId } };
   await f.db
     .update(agentRequests)
     .set({ proposedAction: oldAction, actionHash: await proposalActionHash(oldAction) })
@@ -83,7 +78,7 @@ test("renamed contact and interaction tools keep their receipts and proposals", 
 
   expect(receipts).toEqual([{ tool: "create_interaction" }]);
   // delete_interaction later merged into delete_record; 0015 expires such pending proposals.
-  const renamed = { tool: "delete_interaction", input: { entityId: interaction.entityId } };
+  const renamed = { tool: "delete_interaction", input: { entityId: task.entityId } };
   expect(proposal).toEqual([
     { proposedAction: renamed, actionHash: await proposalActionHash(renamed) },
   ]);

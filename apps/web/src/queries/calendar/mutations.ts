@@ -24,7 +24,7 @@ export function useConnectCalendars(organizationId: string) {
 
 export function useUpdateCalendar(organizationId: string) {
   return useInvalidatingMutation(
-    (data: { calendarEntityId: string; recordsInteractions?: boolean; paused?: boolean }) =>
+    (data: { calendarEntityId: string; paused: boolean }) =>
       updateCalendar({ data: { organizationId, ...data } }),
     (client) => invalidateCalendars(client, organizationId),
   );

@@ -40,7 +40,7 @@ test("generic calendar edits cannot bypass provider, recurrence, ownership or co
   });
   for (const key of ["title", "startsAt", "endsAt", "recurringEventId", "calendarEntityId"])
     expect(() => normalizeObjectPatch(event, { [key]: "changed" })).toThrow();
-  for (const key of ["syncStatus", "ownerActorEntityId", "recordsInteractions"])
+  for (const key of ["syncStatus", "ownerActorEntityId"])
     expect(() => normalizeObjectPatch(calendarObject("org"), { [key]: "changed" })).toThrow();
   expect(() => normalizeObjectPatch(event, { providerEventId: "changed" })).toThrow();
 });

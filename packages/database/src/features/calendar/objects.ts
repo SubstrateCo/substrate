@@ -39,7 +39,6 @@ export function calendarObject(organizationId: string) {
       name: nativeField("name", calendarHeader.title),
       color: nativeField("color", calendars.color),
       timeZone: nativeField("timeZone", calendars.timeZone),
-      recordsInteractions: nativeField("recordsInteractions", calendars.recordsInteractions),
       syncStatus: nativeField("syncStatus", calendars.syncStatus),
       ownerActorEntityId: {
         ...nativeField("ownerActorEntityId", calendars.ownerActorEntityId),

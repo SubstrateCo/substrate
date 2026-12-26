@@ -8,43 +8,6 @@ import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
 
-test("a contact timeline pages through interactions with equal timestamps", async ({
-  actors: { owner: sharedOwner },
-  workspace,
-}) => {
-  const [owner] = await workspace(sharedOwner);
-  const { entityId } = await createContactRecord(owner, {
-    action: "createContact",
-    displayName: "Customer",
-  });
-  const occurredAt = "2026-11-12T12:00:00.000Z";
-  const ids = [];
-  for (const summary of ["Introduction", "Questions"]) {
-    const interaction = await createContactRecord(owner, {
-      action: "createInteraction",
-      participants: [entityId],
-      kind: "call",
-      occurredAt,
-      summary,
-    });
-    ids.push(interaction.entityId);
-  }
-  const [first, second] = ids.sort().reverse();
-  const query = { entityId, limit: "1" };
-  expect(await result(await readContactRecord(owner, "timeline", query))).toMatchObject([
-    { entityId: first },
-  ]);
-  expect(
-    await result(
-      await readContactRecord(owner, "timeline", {
-        ...query,
-        beforeOccurredAt: occurredAt,
-        beforeEntityId: first!,
-      }),
-    ),
-  ).toMatchObject([{ entityId: second }]);
-});
-
 test("a company follow-up is visible only to readers of its project", async ({
   actors: { owner: sharedOwner, member: sharedMember },
   workspace,
@@ -74,7 +37,7 @@ test("a company follow-up is visible only to readers of its project", async ({
   });
 });
 
-test("Contacts owns profiles and Context owns interactions, shared with members and isolated from other organizations", async ({
+test("Contacts profiles are shared with members and isolated from other organizations", async ({
   actors: { owner: sharedOwner, member: sharedMember, outsider },
   workspace,
   request: anonymous,
@@ -84,13 +47,6 @@ test("Contacts owns profiles and Context owns interactions, shared with members 
     action: "createContact",
     displayName: "Private contact",
   });
-  const interaction = await createContactRecord(owner, {
-    action: "createInteraction",
-    participants: [contact.entityId],
-    kind: "call",
-    occurredAt: "2026-11-12T12:00:00.000Z",
-    summary: "Private call summary",
-  });
   await concurrently(
     async () =>
       expect(
@@ -98,38 +54,25 @@ test("Contacts owns profiles and Context owns interactions, shared with members 
       ).toMatchObject({ profile: { entityId: contact.entityId, displayName: "Private contact" } }),
     async () =>
       expect(
-        await result(
-          await readContactRecord(owner, "interactions", { contactEntityId: contact.entityId }),
-        ),
-      ).toMatchObject([{ entityId: interaction.entityId, summary: "Private call summary" }]),
-    async () =>
-      expect(
         await result(await readContactRecord(member, "contact", { entityId: contact.entityId })),
       ).toMatchObject({ profile: { displayName: "Private contact" }, level: "edit" }),
   );
   await result(
     await writeContactRecord(member, {
-      action: "updateInteraction",
-      entityId: interaction.entityId,
-      summary: "Corrected call summary",
+      action: "updateContact",
+      entityId: contact.entityId,
+      notes: "Shared member note",
     }),
   );
   await concurrently(
     async () =>
       expect(
-        await result(
-          await readContactRecord(owner, "interactions", { contactEntityId: contact.entityId }),
-        ),
-      ).toMatchObject([{ entityId: interaction.entityId, summary: "Corrected call summary" }]),
+        await result(await readContactRecord(owner, "contact", { entityId: contact.entityId })),
+      ).toMatchObject({ profile: { notes: "Shared member note" } }),
     async () =>
       rejected(await readContactRecord(outsider, "contact", { entityId: contact.entityId }), [
         "Private contact",
       ]),
-    async () =>
-      rejected(
-        await readContactRecord(outsider, "interactions", { contactEntityId: contact.entityId }),
-        ["Corrected call summary"],
-      ),
     async () =>
       expect(
         (
@@ -148,9 +91,9 @@ test("Contacts owns profiles and Context owns interactions, shared with members 
     async () =>
       rejected(
         await writeContactRecord(outsider, {
-          action: "updateInteraction",
-          entityId: interaction.entityId,
-          summary: "Changed",
+          action: "updateContact",
+          entityId: contact.entityId,
+          notes: "Changed",
         }),
       ),
   );

@@ -5,12 +5,11 @@ import { useRef, type ReactNode } from "react";
 import { RecordEditor, type EditorRecord } from "../changes/record-editor";
 import { singularLabels } from "../record-kinds";
 import { FollowUps } from "./follow-ups";
-import { interactionScope, type useRecordDetail } from "./use-record-detail";
+import type { useRecordDetail } from "./use-record-detail";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { RecordDiscussion } from "@/components/discussions/record-discussion";
 import { WorkDiscussions } from "@/components/discussions/work-discussions";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
-import { InteractionRollup } from "@/components/interactions/timeline/interaction-history";
 import { RecordFieldValues } from "@/components/objects/record-field-values";
 import { RecordActivity } from "@/components/records/activity/record-activity";
 import { RecordDescription } from "@/components/records/detail/record-description";
@@ -97,9 +96,6 @@ export function RecordDetail({
         {children}
         {followUps.enabled && (
           <FollowUps entityId={entityId} name={name} kind={entityType} canCreate={canEdit} />
-        )}
-        {kind !== "contacts" && (
-          <InteractionRollup entityId={entityId} initialMode={interactionScope} />
         )}
         <RecordAttachments entityType={entityType} entityId={entityId} canEdit={canEdit} />
         <RecordDiscussion entityId={entityId} archived={archived} />

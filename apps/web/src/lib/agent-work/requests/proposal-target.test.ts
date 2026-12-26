@@ -33,7 +33,6 @@ const ids = {
   stranger: id(32),
   northwind: id(40),
   ada: id(42),
-  intro: id(43),
 };
 
 const label = (
@@ -62,7 +61,6 @@ const labels = new Map(
     label(ids.lee, "actor", "Lee"),
     label(ids.northwind, "company", "Northwind"),
     label(ids.ada, "contact", "Ada Park"),
-    label(ids.intro, "contact_interaction", "Ada Park: Intro call"),
   ].map((entry) => [entry.id, entry]),
 );
 
@@ -493,7 +491,7 @@ describe("delete-records calls", () => {
     expect(proposalTargetHidden(project)).toBe(true);
   });
 
-  test("projects and interactions use their declared types", () => {
+  test("projects use their declared type", () => {
     const project = proposalTarget(
       call("delete_records", { recordType: "project", recordIds: [ids.launch] }),
       lookups,
@@ -501,14 +499,6 @@ describe("delete-records calls", () => {
     expect(project).toMatchObject({
       input: { recordType: "project" },
       records: [{ access: "visible", label: "Launch" }],
-    });
-    const interaction = proposalTarget(
-      call("delete_records", { recordType: "contact_interaction", recordIds: [ids.intro] }),
-      lookups,
-    );
-    expect(interaction).toMatchObject({
-      input: { recordType: "contact_interaction" },
-      records: [{ access: "visible", label: "Ada Park: Intro call", link: { to: "." } }],
     });
   });
 
@@ -571,12 +561,12 @@ describe("archive-record calls", () => {
 
   test("a record of a type the tool cannot archive is hidden", () => {
     const target = proposalTarget(
-      call("archive_records", { recordIds: [ids.launch, ids.intro], archived: true }),
+      call("archive_records", { recordIds: [ids.launch, ids.question], archived: true }),
       lookups,
     );
     expect(target).toMatchObject({
       type: "archive_records",
-      entries: [{ kind: "project" }, { kind: "interaction", record: hidden }],
+      entries: [{ kind: "project" }, { kind: "record", record: hidden }],
     });
     expect(proposalTargetHidden(target)).toBe(true);
   });

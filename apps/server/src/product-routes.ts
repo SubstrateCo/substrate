@@ -8,7 +8,6 @@ import { createCalendarRoutes } from "./v1/calendar/routes";
 import { createConnectionRoutes } from "./v1/connections/routes";
 import { createContactsExportRoutes } from "./v1/contacts/export-routes";
 import { createContactsRoutes } from "./v1/contacts/routes";
-import { createContactInteractionsRoutes } from "./v1/context/interactions-routes";
 import { createContextRoutes } from "./v1/context/routes";
 import { createExternalAssistantOAuthRoutes } from "./v1/external-assistants/oauth-routes";
 import { createExternalAssistantRoutes } from "./v1/external-assistants/routes";
@@ -57,10 +56,6 @@ export function createProductRoutes(services: Services, scopes: Scopes) {
     .route("/links", createLinkMetadataRoutes(services.linkMetadata, scopes))
     .route("/contacts", createContactsExportRoutes(services.contacts, scopes))
     .route("/contacts", createContactsRoutes(services.contacts, scopes))
-    .route(
-      "/context/interactions",
-      createContactInteractionsRoutes(services.contactInteractions, scopes),
-    )
     .route("/calendar", createCalendarRoutes(services.calendar, scopes))
     .route("/integrations", createIntegrationRoutes(services.integrations, scopes))
     .route("/messaging", createMessagingRoutes(services.messaging, scopes))

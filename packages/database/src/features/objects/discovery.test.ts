@@ -63,7 +63,6 @@ for (const [key, primary] of [
   ["project", "name"],
   ["contact", "displayName"],
   ["company", "name"],
-  ["contact_interaction", undefined],
   ["calendar", undefined],
   ["calendar_event", undefined],
   ["file", undefined],
@@ -75,11 +74,6 @@ for (const [key, primary] of [
     expect(object.primaryFieldId).toBe(primary);
     const required = object.fields.filter((field) => field.requiredForIdentity);
     expect(required.map((field) => field.id)).toEqual(primary ? [primary] : []);
-    if (key === "contact_interaction")
-      expect(object.fields.find((field) => field.id === "summary")).toMatchObject({
-        requiredForIdentity: false,
-        canDelete: false,
-      });
   });
 }
 

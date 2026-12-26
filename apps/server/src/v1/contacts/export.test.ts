@@ -240,6 +240,6 @@ test("export requires a verified session and validates kind before reading recor
     );
   }
   const app = createContactsExportRoutes(service, createTestScopes());
-  expect((await app.request("/export?organizationId=org&kind=interactions")).status).toBe(400);
+  expect((await app.request("/export?organizationId=org&kind=unknown")).status).toBe(400);
   expect(listCompanies).not.toHaveBeenCalled();
 });

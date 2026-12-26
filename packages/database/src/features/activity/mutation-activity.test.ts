@@ -44,7 +44,7 @@ test("a caller rollback removes company activity with the record", async () => {
   expect(await f.forActor(f.alice).companies.listCompanies()).toEqual([]);
 });
 
-test("contact detail and interaction wrappers record changes without duplicate no-ops", async () => {
+test("contact detail wrappers record changes without duplicate no-ops", async () => {
   const a = f.forActor(f.alice);
   const contact = await a.contacts.createContact({ displayName: "Customer" });
   const input = {
@@ -57,47 +57,18 @@ test("contact detail and interaction wrappers record changes without duplicate n
   const identifier = await a.contacts.mutateContactDetail(input);
   if (!("id" in identifier)) throw new Error("Expected an identifier result.");
   await a.contacts.mutateContactDetail({ ...input, action: "updateIdentifier", id: identifier.id });
-  const interaction = await a.contactInteractions.createInteraction({
-    participants: [contact.entityId],
-    kind: "call",
-    summary: "Called customer",
-    occurredAt: new Date(),
-  });
-  await a.contactInteractions.updateInteraction(interaction.entityId, {
-    summary: "Corrected summary",
-  });
-  await a.contactInteractions.updateInteraction(interaction.entityId, {
-    summary: "Corrected summary",
-  });
   const rows = (await activity(contact.entityId)).items;
   expect(
     rows.filter((row) => row.action === "updated" && row.changedFields.includes("identifier")),
-  ).toHaveLength(1);
-  expect(rows.filter((row) => row.action === "interaction_created")).toHaveLength(1);
-  expect(rows.filter((row) => row.action === "interaction_updated")).toHaveLength(1);
-  await a.contactInteractions.deleteInteraction(interaction.entityId);
-  expect(
-    (await activity(contact.entityId)).items.filter((row) => row.action === "interaction_deleted"),
   ).toHaveLength(1);
   expect(JSON.stringify(await f.db.select().from(entityActivity))).not.toContain(
     "buyer@example.com",
   );
 });
 
-test("publication and follow-up request retries append only one event, with independently hidden task context", async () => {
-  const { repos, reply, project } = await contextConversation(f);
+test("follow-up request retries append only one event, with independently hidden task context", async () => {
+  const { repos, project } = await contextConversation(f);
   const contact = await repos.contacts.createContact({ displayName: "Customer" });
-  const alice = await f.forSession("alice");
-  const input = {
-    participants: [contact.entityId],
-    kind: "message" as const,
-    summary: "Approved summary",
-    occurredAt: new Date().toISOString(),
-    messageId: reply.id,
-    consentToContactAudience: true as const,
-  };
-  await alice.contactInteractions.publishInteraction(input);
-  await alice.contactInteractions.publishInteraction(input);
   const followup = {
     entityId: contact.entityId,
     projectEntityId: project.entityId,
@@ -108,7 +79,6 @@ test("publication and follow-up request retries append only one event, with inde
   await repos.contactRecords.createFollowUp(followup);
   await repos.contactRecords.createFollowUp(followup);
   const rows = (await activity(contact.entityId)).items;
-  expect(rows.filter((row) => row.action === "interaction_created")).toHaveLength(1);
   expect(rows.filter((row) => row.action === "follow_up_created")).toHaveLength(1);
   const bob = await listActivity(
     new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.bob }),
@@ -116,7 +86,6 @@ test("publication and follow-up request retries append only one event, with inde
   );
   expect(bob.items.filter((row) => row.action === "follow_up_created")).toEqual([]);
   expect(JSON.stringify(bob)).not.toContain("Private task label");
-  expect(JSON.stringify(rows)).not.toContain(reply.id);
 });
 
 test("a non-admin can revoke their own grant without losing the committed activity", async () => {
@@ -131,7 +100,7 @@ test("a non-admin can revoke their own grant without losing the committed activi
   expect(event?.actor).toEqual({ type: "human", displayName: "Bob", image: null });
 });
 
-test("contact profile, detail and interaction mutations publish data-less committed contact hints", async () => {
+test("contact profile and detail mutations publish data-less committed contact hints", async () => {
   const a = f.forActor(f.alice);
   const created = await a.transaction((repos) =>
     repos.contacts.createContact({ displayName: "Customer" }),
@@ -159,37 +128,7 @@ test("contact profile, detail and interaction mutations publish data-less commit
     }),
   );
   expect(detail.hints).toContainEqual(expected);
-  const interaction = await a.transaction((repos) =>
-    repos.contactInteractions.createInteraction({
-      participants: [contact.entityId],
-      summary: "Private call summary",
-      kind: "call",
-      occurredAt: new Date(),
-    }),
-  );
-  expect(interaction.hints).toContainEqual(expected);
-  const updated = await a.transaction((repos) =>
-    repos.contactInteractions.updateInteraction(interaction.result.entityId, {
-      summary: "Updated private call summary",
-    }),
-  );
-  expect(updated.hints).toContainEqual(expected);
-  const deleted = await a.transaction((repos) =>
-    repos.contactInteractions.deleteInteraction(interaction.result.entityId),
-  );
-  expect(deleted.hints).toContainEqual(expected);
-  const hints = JSON.stringify([
-    created.hints,
-    profile.hints,
-    detail.hints,
-    interaction.hints,
-    updated.hints,
-    deleted.hints,
-  ]);
-  for (const secret of [
-    "Private contact note",
-    "private-customer.example.test",
-    "Private call summary",
-  ])
+  const hints = JSON.stringify([created.hints, profile.hints, detail.hints]);
+  for (const secret of ["Private contact note", "private-customer.example.test"])
     expect(hints).not.toContain(secret);
 });

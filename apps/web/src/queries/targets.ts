@@ -572,7 +572,6 @@ export function domainTargets(
       return [
         { queryKey: queryKeys.calendar(organizationId) },
         { queryKey: queryKeys.contacts(organizationId) },
-        { queryKey: queryKeys.contactInteractions(organizationId) },
         { queryKey: queryKeys.contactRecords(organizationId) },
         { queryKey: queryKeys.activity(organizationId) },
         { queryKey: queryKeys.related(organizationId) },

@@ -55,13 +55,6 @@ export function fieldAvailabilityTargets(
         },
       );
       break;
-    case "contact_interaction":
-      // Contact histories are keyed directly by contact ID. Catalogs are scoped above.
-      targets.push({
-        queryKey: queryKeys.contactInteractions(organizationId),
-        exceptChild: "field-availability",
-      });
-      break;
   }
   return targets;
 }

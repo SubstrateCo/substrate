@@ -9,4 +9,3 @@ export const getCompany = get(api.contacts.company.$get);
 export const mutateCompany = jsonRequest(api.contacts.companies.mutations.$post);
 export const getFollowUps = get(api.contacts["follow-ups"].$get);
 export const createFollowUp = jsonRequest(api.contacts["follow-ups"].$post);
-export const getContactTimeline = get(api.contacts.timeline.$get);

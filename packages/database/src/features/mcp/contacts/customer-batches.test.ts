@@ -5,7 +5,7 @@ import { RepositoryContext } from "../../../core/repository-context";
 import { idempotentRequests } from "../../../core/requests/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { entities, messageEntityReferences, messagingMessages } from "../../../schema";
-import { detail, mcpFixture } from "../../../testing/agent-work/mcp";
+import { mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn } from "../../../testing/agent-work/turns";
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
@@ -245,81 +245,4 @@ test("contact batches roll back earlier detail writes when a later phone lacks i
     displayName: "Second",
     identifiers: [{ normalizedValue: "+14155550199" }],
   });
-});
-
-test("interaction batches keep all participants and source publication replay, and roll back invalid later updates", async () => {
-  const { call } = await tools();
-  const { reply } = await contextConversation(f);
-  const contacts = await call("create_contacts", {
-    requestId: crypto.randomUUID(),
-    records: [{ displayName: "Ada" }, { displayName: "Ben" }],
-  });
-  const participants = contacts.records.map((record) => record.recordId);
-  const records: WorkspaceApiRequest["input"][] = [
-    {
-      participants,
-      kind: "call",
-      occurredAt: "2026-11-02T10:00:00Z",
-      endedAt: "2026-11-02T10:30:00Z",
-      summary: "Manual",
-    },
-    {
-      participants,
-      kind: "message",
-      occurredAt: "2026-11-02T11:00:00Z",
-      sourceMessageId: reply.id,
-      summary: "Published",
-    },
-  ];
-  const input = {
-    requestId: crypto.randomUUID(),
-    records,
-  };
-  const created = await call("create_interactions", input);
-  const [manual, published] = created.records;
-  expect(created.records.map((record) => record.detail.record.summary)).toEqual([
-    "Manual",
-    "Published",
-  ]);
-  expect(await call("create_interactions", input)).toEqual(created);
-  for (const recordId of participants) {
-    expect((await call("list_interactions", { recordId })).items).toHaveLength(2);
-  }
-  const republished = await call("create_interactions", {
-    requestId: crypto.randomUUID(),
-    records: [input.records[1]!],
-  });
-  expect(republished.records[0]!.recordId).toBe(published!.recordId);
-  const updates: { recordId: string; changes: WorkspaceApiRequest["input"] }[] = [
-    { recordId: manual!.recordId, changes: { summary: "Must roll back" } },
-    { recordId: published!.recordId, changes: { kind: "call" } },
-  ];
-  const invalid = {
-    requestId: crypto.randomUUID(),
-    updates,
-  };
-  expect(await rejection(call("update_interactions", invalid))).toBeInstanceOf(ValidationError);
-  expect(
-    detail("contact_interaction", await call("get_record", { recordId: manual!.recordId })),
-  ).toMatchObject({ interaction: { summary: "Manual" } });
-  const valid = {
-    ...invalid,
-    updates: [
-      { recordId: manual!.recordId, changes: { summary: "Corrected manual" } },
-      { recordId: published!.recordId, changes: { summary: "Corrected published" } },
-    ],
-  };
-  const updated = await call("update_interactions", valid);
-  expect(updated.records.map((record) => record.detail.record.summary)).toEqual([
-    "Corrected manual",
-    "Corrected published",
-  ]);
-  expect(await call("update_interactions", valid)).toEqual(updated);
-  expect(await call("create_interactions", input)).toEqual(created);
-  await f.db
-    .update(entities)
-    .set({ deletedAt: new Date() })
-    .where(eq(entities.entityId, published!.recordId));
-  expect(await rejection(call("create_interactions", input))).toBeInstanceOf(AccessDeniedError);
-  expect(await rejection(call("update_interactions", valid))).toBeInstanceOf(AccessDeniedError);
 });

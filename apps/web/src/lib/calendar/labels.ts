@@ -1,16 +1,12 @@
 import {
   backfillPastDays,
   calendarSyncIntervalMs,
-  maxMeetingPeople,
   type AttendeeRole,
   type CalendarAttendeeView,
-  type CalendarEventKind,
   type CalendarProvider,
   type CalendarSyncStatus,
   type CalendarView,
   type CalendarConnectionState,
-  type MeetingOutcome,
-  type MeetingSkipReason,
 } from "@substrate/contracts/calendar";
 
 import { formatRelativeTime, formatShortDate, type DateInput } from "@/lib/format/date";
@@ -116,45 +112,16 @@ export const syncingLabel = { label: "Syncing", tone: "working" } as const satis
   tone: StatusTone;
 };
 
-const meetingSkipReasonLabels: Record<MeetingSkipReason, string> = {
-  interactions_off: "Interactions are off for this calendar",
-  before_interactions_from: "Ended before this calendar started creating interactions",
-  not_a_meeting: "Not a meeting",
-  cancelled: "Cancelled",
-  all_day: "All-day event",
-  private: "Private event",
-  owner_declined: "You declined",
-  owner_not_attending: "You weren’t invited. It’s on a calendar someone shared with you",
-  no_other_people: "No other people",
-  too_many_people: `More than ${maxMeetingPeople} people`,
-  no_external_attendees: "No outside attendees",
-};
-
-const nonMeetingKindLabels: Record<Exclude<CalendarEventKind, "default">, string> = {
-  from_gmail: "Added by Gmail from a confirmation email",
-  focus_time: "Focus time",
-  out_of_office: "Out of office",
-  working_location: "Working location",
-  birthday: "Birthday",
-  other: "Not a meeting",
-};
-
-function skipReasonLabel(reason: MeetingSkipReason, kind: CalendarEventKind) {
-  if (reason === "not_a_meeting" && kind !== "default") return nonMeetingKindLabels[kind];
-  return meetingSkipReasonLabels[reason];
-}
-
 const attendeeRoles: Record<AttendeeRole, { label: string; order: number }> = {
   self: { label: "You", order: 1 },
   contact: { label: "Contact", order: 2 },
-  new_contact: { label: "Will be added as contact", order: 2 },
+  external: { label: "Not a contact", order: 2 },
   member: { label: "Org member", order: 3 },
   resource: { label: "Room", order: 4 },
   declined: { label: "Declined", order: 5 },
 };
 
-export function attendeeRoleLabel(role: AttendeeRole, outcome: MeetingOutcome["state"]) {
-  if (role === "new_contact" && outcome === "skipped") return "Not a contact";
+export function attendeeRoleLabel(role: AttendeeRole) {
   return attendeeRoles[role].label;
 }
 
@@ -169,30 +136,6 @@ export function sortAttendees<
       attendeeRoles[a.role].order - attendeeRoles[b.role].order ||
       guestNames.compare(a.displayName ?? a.email, b.displayName ?? b.email),
   );
-}
-
-const outcomeSummaries: Record<
-  Exclude<MeetingOutcome["state"], "skipped">,
-  { title: string; description: string }
-> = {
-  upcoming: {
-    title: "Upcoming",
-    description: "Interactions are recorded for outside attendees after the meeting ends.",
-  },
-  pending: {
-    title: "Interactions pending",
-    description: "This meeting has ended. Interactions are recorded on the next sync.",
-  },
-  recorded: {
-    title: "Recorded",
-    description: "Each outside attendee has an interaction for this meeting.",
-  },
-};
-
-export function meetingOutcomeSummary(outcome: MeetingOutcome, kind: CalendarEventKind) {
-  if (outcome.state === "skipped")
-    return { title: "Skipped", description: skipReasonLabel(outcome.reason, kind) };
-  return outcomeSummaries[outcome.state];
 }
 
 export function lastSyncedLabel(lastSyncedAt: string | null, now: DateInput = Date.now()) {
@@ -276,12 +219,10 @@ export function calendarSyncHint(
 
 /** True while a backfill would still bring in older meetings. */
 export function pastYearAvailable(
-  calendar: Pick<CalendarView, "syncStatus" | "interactionsFrom" | "syncWindowStart">,
+  calendar: Pick<CalendarView, "syncStatus" | "syncWindowStart">,
   now: DateInput = Date.now(),
 ) {
   if (!canSyncNow(calendar)) return false;
   const floor = new Date(now).getTime() - backfillPastDays * 86_400_000;
-  return (
-    Date.parse(calendar.interactionsFrom) > floor || Date.parse(calendar.syncWindowStart) > floor
-  );
+  return Date.parse(calendar.syncWindowStart) > floor;
 }

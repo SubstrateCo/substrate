@@ -119,7 +119,7 @@ async function inventory(db: DatabaseExecutor, runtime: Runtime, organizationId?
       ${identityValid} AS identity_valid,
       ${contactCounts()} AS contact_counts,
       (SELECT count(*) FROM public.object_extension_values
-       WHERE organization_id = o.id AND object_key IN ('contact', 'company', 'contact_interaction')
+       WHERE organization_id = o.id AND object_key IN ('contact', 'company')
          AND values <> '{}'::jsonb) AS contact_payloads,
       (SELECT count(*) FROM public.projects WHERE organization_id = o.id) AS projects,
       (SELECT count(*) FROM public.tasks WHERE organization_id = o.id) AS tasks,

@@ -95,7 +95,6 @@ test("management lists only reversible native bindings for each object", async (
     ["project", ["description"]],
     ["contact", ["notes"]],
     ["company", ["domain", "summary", "website"]],
-    ["contact_interaction", []],
   ] as const) {
     const { fields } = await readFieldManagement(context(), { objectKey });
     expect(fields.map(({ id }) => id).sort()).toEqual([...ids]);

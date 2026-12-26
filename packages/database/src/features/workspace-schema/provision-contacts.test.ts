@@ -9,8 +9,8 @@ import { sql } from "drizzle-orm";
 const f = setupDatabase();
 const name = (organizationId: string) => workspaceSchemaName({ organizationId });
 const a = sql.identifier(name(f.orgA));
-const tables = sql`('contacts', 'companies', 'contact_interactions', 'contact_identifiers',
-  'contact_addresses', 'contact_urls', 'contact_affiliations', 'interaction_participants')`;
+const tables = sql`('contacts', 'companies', 'contact_identifiers',
+  'contact_addresses', 'contact_urls', 'contact_affiliations')`;
 
 test("a bound workspace upgrades atomically without replacing its identity keys", async () => {
   await f.db.execute(sql`DELETE FROM public.workspace_schemas WHERE organization_id = ${f.orgA}`);
@@ -35,7 +35,7 @@ test("a bound workspace upgrades atomically without replacing its identity keys"
   expect(error.message).toBe("cancel upgrade");
   expect(await count()).toHaveLength(0);
   await provisionWorkspaceContacts(f.db, f.orgA);
-  expect(await count()).toHaveLength(8);
+  expect(await count()).toHaveLength(6);
   expect(
     await f.db.execute(sql`SELECT FROM ${a}.entity_keys WHERE actor_entity_id = ${f.alice}`),
   ).toHaveLength(1);
@@ -57,9 +57,8 @@ test("organization creation preserves contact index names, expressions, predicat
     GROUP BY parent.relname ORDER BY parent.relname`);
   expect([...keys]).toEqual([
     { target: "companies", n: 1 },
-    { target: "contact_interactions", n: 1 },
-    { target: "contacts", n: 5 },
-    { target: "entity_keys", n: 4 },
+    { target: "contacts", n: 4 },
+    { target: "entity_keys", n: 2 },
   ]);
   expect(
     await f.db
@@ -70,31 +69,20 @@ test("organization creation preserves contact index names, expressions, predicat
   ).toHaveLength(0);
 });
 
-test("local contacts enforce scope, root type, creator membership and normalized uniqueness", async () => {
+test("local contacts enforce scope, root type and normalized uniqueness", async () => {
   const contact = crypto.randomUUID();
-  const interaction = crypto.randomUUID();
-  const bareActor = crypto.randomUUID();
+  const company = crypto.randomUUID();
   await f.db
     .execute(sql`INSERT INTO entities (organization_id, entity_id, entity_type, access_entity_id)
     VALUES (${f.orgA}, ${contact}, 'contact', ${contact}),
-           (${f.orgA}, ${interaction}, 'contact_interaction', ${interaction}),
-           (${f.orgA}, ${bareActor}, 'actor', ${bareActor})`);
+           (${f.orgA}, ${company}, 'company', ${company})`);
   const addContact = (org: string, id: string) =>
     f.db.execute(sql`INSERT INTO ${a}.contacts (organization_id, entity_id)
       VALUES (${org}, ${id}) RETURNING extension_version`);
   const fk = { cause: { code: "23503" } };
   expect(await rejection(addContact(f.orgB, contact))).toMatchObject({ cause: { code: "23514" } });
-  expect(await rejection(addContact(f.orgA, interaction))).toMatchObject(fk);
+  expect(await rejection(addContact(f.orgA, company))).toMatchObject(fk);
   expect((await addContact(f.orgA, contact))[0]).toEqual({ extension_version: 0 });
-  const addInteraction = (creator: string) =>
-    f.db.execute(sql`INSERT INTO ${a}.contact_interactions
-      (organization_id, entity_id, entity_type, kind, occurred_at, summary, origin, created_by_actor_entity_id)
-      VALUES (${f.orgA}, ${interaction}, 'contact_interaction', 'note', now(), 'Call', 'manual', ${creator})
-      RETURNING extension_version`);
-  expect(await rejection(addInteraction(f.outsider))).toMatchObject(fk);
-  expect(await rejection(addInteraction(bareActor))).toMatchObject(fk);
-  expect(await rejection(addInteraction(contact))).toMatchObject(fk);
-  expect((await addInteraction(f.alice))[0]).toEqual({ extension_version: 0 });
   const email = (value: string) =>
     f.db.execute(sql`INSERT INTO ${a}.contact_identifiers
       (id, organization_id, contact_entity_id, type, value, normalized_value)
@@ -129,9 +117,9 @@ test("contact cleanup refuses external dependencies and rolls back the binding d
 test("losing the entire contact group cannot turn a retry into first provisioning", async () => {
   const error = await rejection(
     f.db.transaction(async (tx) => {
-      await tx.execute(sql`DROP TABLE ${a}.contacts, ${a}.companies, ${a}.contact_interactions,
+      await tx.execute(sql`DROP TABLE ${a}.contacts, ${a}.companies,
         ${a}.contact_identifiers, ${a}.contact_addresses, ${a}.contact_urls,
-        ${a}.contact_affiliations, ${a}.interaction_participants RESTRICT`);
+        ${a}.contact_affiliations RESTRICT`);
       expect(
         await rejection(tx.transaction((sp) => provisionWorkspaceContacts(sp, f.orgA))),
       ).toMatchObject({ cause: { message: "Invalid workspace contact group" } });
@@ -167,22 +155,16 @@ test("an unexpected contact table blocks both provisioning and cleanup", async (
 test("fixture reset clears public and workspace contact data without rebuilding the baseline", async () => {
   const contact = crypto.randomUUID();
   const company = crypto.randomUUID();
-  const interaction = crypto.randomUUID();
   await f.db
     .execute(sql`INSERT INTO entities (organization_id, entity_id, entity_type, access_entity_id)
     VALUES (${f.orgA}, ${contact}, 'contact', ${contact}),
-           (${f.orgA}, ${company}, 'company', ${company}),
-           (${f.orgA}, ${interaction}, 'contact_interaction', ${interaction})`);
+           (${f.orgA}, ${company}, 'company', ${company})`);
   for (const schema of [sql.identifier("public"), a]) {
     await f.db.execute(sql`WITH c AS (
       INSERT INTO ${schema}.contacts (organization_id, entity_id) VALUES (${f.orgA}, ${contact})
     ), business AS (
       INSERT INTO ${schema}.companies (organization_id, entity_id, entity_type)
       VALUES (${f.orgA}, ${company}, 'company')
-    ), note AS (
-      INSERT INTO ${schema}.contact_interactions
-        (organization_id, entity_id, entity_type, kind, occurred_at, summary, origin, created_by_actor_entity_id)
-      VALUES (${f.orgA}, ${interaction}, 'contact_interaction', 'note', now(), 'Call', 'manual', ${f.alice})
     ), email AS (
       INSERT INTO ${schema}.contact_identifiers (organization_id, contact_entity_id, type, value)
       VALUES (${f.orgA}, ${contact}, 'email', 'alice@example.org')
@@ -192,12 +174,8 @@ test("fixture reset clears public and workspace contact data without rebuilding 
     ), url AS (
       INSERT INTO ${schema}.contact_urls (organization_id, contact_entity_id, url)
       VALUES (${f.orgA}, ${contact}, 'https://example.org')
-    ), affiliation AS (
-      INSERT INTO ${schema}.contact_affiliations (organization_id, contact_entity_id, company_entity_id)
-      VALUES (${f.orgA}, ${contact}, ${company})
-    ) INSERT INTO ${schema}.interaction_participants
-      (organization_id, contact_entity_id, interaction_entity_id, occurred_at)
-      VALUES (${f.orgA}, ${contact}, ${interaction}, now())`);
+    ) INSERT INTO ${schema}.contact_affiliations (organization_id, contact_entity_id, company_entity_id)
+      VALUES (${f.orgA}, ${contact}, ${company})`);
   }
   const relations = () =>
     f.db.execute(sql`SELECT oid FROM pg_class WHERE relnamespace = ${name(f.orgA)}::regnamespace
@@ -209,12 +187,10 @@ test("fixture reset clears public and workspace contact data without rebuilding 
     expect(
       await f.db.execute(sql`SELECT 1 FROM ${schema}.contacts
       UNION ALL SELECT 1 FROM ${schema}.companies
-      UNION ALL SELECT 1 FROM ${schema}.contact_interactions
       UNION ALL SELECT 1 FROM ${schema}.contact_identifiers
       UNION ALL SELECT 1 FROM ${schema}.contact_addresses
       UNION ALL SELECT 1 FROM ${schema}.contact_urls
-      UNION ALL SELECT 1 FROM ${schema}.contact_affiliations
-      UNION ALL SELECT 1 FROM ${schema}.interaction_participants`),
+      UNION ALL SELECT 1 FROM ${schema}.contact_affiliations`),
     ).toHaveLength(0);
   }
 });

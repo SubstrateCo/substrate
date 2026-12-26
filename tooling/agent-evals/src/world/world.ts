@@ -332,53 +332,6 @@ export async function seedWorld(db: Database) {
     { given: "Elaine", family: "Examplebuyer", email: "elaine@brightside.example" },
     { account: "brightside", title: "Producer", primary: true },
   );
-  const interaction = async (
-    contactKey: string,
-    kind: "email" | "meeting" | "call" | "note",
-    daysAgo: number,
-    summary: string,
-  ) => {
-    const occurredAt = new Date();
-    occurredAt.setUTCDate(occurredAt.getUTCDate() - daysAgo);
-    occurredAt.setUTCHours(15, 0, 0, 0);
-    await owner.contactInteractions.createInteraction({
-      participants: [contacts[contactKey]!],
-      kind,
-      summary,
-      occurredAt,
-      endedAt: null,
-    });
-  };
-  await interaction(
-    "elena",
-    "meeting",
-    12,
-    "Demo for Elena and Raj. Elena liked the dispatcher view. Raj asked about SSO and data residency.",
-  );
-  await interaction(
-    "elena",
-    "call",
-    5,
-    "Pricing call with Elena. She pushed for a discount on a two year term. We said we would come back with options.",
-  );
-  await interaction(
-    "raj",
-    "email",
-    8,
-    "Sent Raj the SSO setup guide and the security questionnaire.",
-  );
-  await interaction(
-    "sam",
-    "meeting",
-    7,
-    "On-site visit with Sam at the Example District practice. He wants all five locations live before summer.",
-  );
-  await interaction(
-    "nora",
-    "call",
-    9,
-    "Intro call with Nora. Team of 14. Wants to try it on one project first.",
-  );
 
   const others = (["marcus", "dana", "tom"] as const).map((key) => users[key].email);
   const conversations: Record<string, string> = {};

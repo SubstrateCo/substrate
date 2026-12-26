@@ -42,9 +42,8 @@ export async function grantRepository(
   role: ReturnType<typeof sql.identifier>,
 ) {
   await db.execute(sql`GRANT SELECT (organization_id) ON public.projects, public.tasks,
-    public.contacts, public.companies, public.contact_interactions, public.contact_identifiers,
-    public.contact_urls, public.contact_addresses, public.contact_affiliations,
-    public.interaction_participants TO ${role}`);
+    public.contacts, public.companies, public.contact_identifiers,
+    public.contact_urls, public.contact_addresses, public.contact_affiliations TO ${role}`);
   await db.execute(
     sql`GRANT SELECT (parent_task_entity_id, project_entity_id) ON public.tasks TO ${role}`,
   );

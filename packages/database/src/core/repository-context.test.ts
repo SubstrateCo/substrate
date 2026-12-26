@@ -55,7 +55,7 @@ test("a child needs the parent type its rule names", async () => {
   const before = await created();
   for (const [type, parentId] of [
     ["task", task.entityId],
-    ["contact_interaction", root.entityId],
+    ["contact", root.entityId],
     ["project", root.entityId],
   ] as const)
     expect(

@@ -1,5 +1,5 @@
 //! Substrate shell: tokens, icons, the window frame and the page building blocks shared by
-//! every Substrate page wireframe (Messages, Tasks, Interactions, Agents, Calendar,
+//! every Substrate page wireframe (Messages, Tasks, Agents, Calendar,
 //! Files). Pages import it as `super::shell`.
 //!
 //! Coordinates are logical px in the Substrate window (`kit::SUB_W` x `kit::SUB_H`,
@@ -846,7 +846,6 @@ pub enum ChipKind {
     Project,
     Contact,
     Company,
-    Interaction,
     Event,
     File,
     /// An email (Mail app).
@@ -866,7 +865,6 @@ impl ChipKind {
             ChipKind::Project => Icon::FolderKanban,
             ChipKind::Contact => Icon::Contact,
             ChipKind::Company => Icon::Building2,
-            ChipKind::Interaction => Icon::MessageSquare,
             ChipKind::Event => Icon::CalendarDays,
             ChipKind::File => Icon::File,
             ChipKind::Email => Icon::Mail,
@@ -920,13 +918,12 @@ pub enum App {
     Tables,
     Files,
     Interfaces,
-    Interactions,
     Calendar,
 }
 
 impl App {
     /// Every app in rail order.
-    pub const ALL: [App; 10] = [
+    pub const ALL: [App; 9] = [
         App::Messages,
         App::Mail,
         App::Agents,
@@ -935,7 +932,6 @@ impl App {
         App::Tables,
         App::Files,
         App::Interfaces,
-        App::Interactions,
         App::Calendar,
     ];
 
@@ -950,7 +946,6 @@ impl App {
             App::Tables => Icon::Table2,
             App::Files => Icon::Folder,
             App::Interfaces => Icon::LayoutDashboard,
-            App::Interactions => Icon::Activity,
             App::Calendar => Icon::CalendarDays,
         }
     }
@@ -966,7 +961,6 @@ impl App {
             App::Tables => "Tables",
             App::Files => "Files",
             App::Interfaces => "Interfaces",
-            App::Interactions => "Interactions",
             App::Calendar => "Calendar",
         }
     }

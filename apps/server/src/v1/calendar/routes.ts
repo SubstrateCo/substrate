@@ -6,7 +6,6 @@ import {
   calendarUpdate,
   contactMeetings,
   contactParams,
-  interactionSourceEvents,
   providerAccountParams,
 } from "@substrate/contracts/calendar/input";
 import { workspaceInput } from "@substrate/contracts/workspace";
@@ -95,16 +94,6 @@ export function createCalendarRoutes(service: CalendarService, scopes: Scopes) {
             ...c.req.valid("param"),
             limit: c.req.valid("query").limit,
           }),
-        ),
-    )
-    .post(
-      "/interaction-sources",
-      v("json", interactionSourceEvents),
-      scopes.workspace("json"),
-      async (c) =>
-        respond(
-          c,
-          await service.interactionSources(c.var.scope, c.req.valid("json").interactionEntityIds),
         ),
     );
 }

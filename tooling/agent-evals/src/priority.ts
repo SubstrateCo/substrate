@@ -48,14 +48,8 @@ export const priorityToolsets = [
     ],
   },
   {
-    name: "Contacts & interactions",
-    scenarios: [
-      "contact-from-conversation",
-      "contact-history",
-      "contact-correct-interaction",
-      "contact-moved-company",
-      "log-call-follow-up",
-    ],
+    name: "Contacts",
+    scenarios: ["contact-from-conversation", "contact-from-chat", "contact-moved-company"],
   },
   {
     name: "Calendar",

@@ -1,7 +1,6 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { member } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { detail, mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn } from "../../../testing/agent-work/turns";
@@ -35,16 +34,7 @@ async function tools() {
       (await call("create_companies", { requestId: crypto.randomUUID(), records: [{ name }] }))
         .records[0]!.recordId,
     );
-  const interaction = async (contactEntityId: string, summary: string, occurredAt: string) =>
-    String(
-      (
-        await call("create_interactions", {
-          requestId: crypto.randomUUID(),
-          records: [{ participants: [contactEntityId], kind: "call", occurredAt, summary }],
-        })
-      ).records[0]!.recordId,
-    );
-  return { ...fixture, call, contact, account, interaction, turn };
+  return { ...fixture, call, contact, account, turn };
 }
 
 const contactDetails = z.object({
@@ -140,69 +130,16 @@ test("affiliations link a contact to a company and show on both records", async 
   ).toBeInstanceOf(AccessDeniedError);
 });
 
-test("interactions are read by company, searched by period and words, read and corrected", async () => {
-  const { call, contact, account, interaction } = await tools();
+test("companies and contacts are searched by query", async () => {
+  const { call, contact, account } = await tools();
   const ada = await contact("Ada Park");
-  const ben = await contact("Ben Ode");
+  await contact("Ben Ode");
   const northwind = await account("Northwind");
-  await call("set_contact_affiliation", {
-    requestId: crypto.randomUUID(),
-    contactEntityId: ada,
-    companyEntityId: northwind,
-  });
-  const intro = await interaction(ada, "Intro call about renewal", "2026-11-02T10:00:00Z");
-  const other = await interaction(ben, "Pricing question", "2026-11-03T10:00:00Z");
-  await interaction(ada, "Kickoff", "2026-09-01T10:00:00Z");
-
   await account("Unrelated");
   const companies = await call("list_companies", { query: "north" });
   expect(companies.items.map((row) => row.entityId)).toEqual([northwind]);
   const contacts = await call("list_contacts", { query: "ada" });
   expect(contacts.items.map((row) => row.contact.entityId)).toEqual([ada]);
-
-  const accountHistory = await call("list_interactions", { recordId: northwind });
-  expect(accountHistory.items.map((row) => row.summary)).toEqual([
-    "Intro call about renewal",
-    "Kickoff",
-  ]);
-  expect(
-    (await call("list_interactions", { recordId: northwind, linkedOnly: true })).items,
-  ).toEqual([]);
-
-  const ids = async (input: WorkspaceApiRequest["input"]) =>
-    (await call("list_interactions", input)).items.map((row) => row.entityId);
-  const november = { from: "2026-11-01T00:00:00Z", until: "2026-12-01T00:00:00Z" };
-  expect(await ids(november)).toEqual([other, intro]);
-  expect(await ids({ ...november, query: "renewal" })).toEqual([intro]);
-  expect(await ids({ ...november, companyEntityId: northwind })).toEqual([intro]);
-  expect((await ids({ query: "Kickoff" })).length).toBe(1);
-  expect(await rejection(call("list_interactions", { from: november.from }))).toBeInstanceOf(
-    ZodError,
-  );
-  expect(
-    await rejection(
-      call("list_interactions", { from: "2026-09-01T00:00:00Z", until: november.until }),
-    ),
-  ).toBeInstanceOf(ZodError);
-
-  expect(
-    detail("contact_interaction", await call("get_record", { recordId: intro })),
-  ).toMatchObject({
-    interaction: {
-      entityId: intro,
-      participants: [{ name: "Ada Park", role: "participant" }],
-      summary: "Intro call about renewal",
-    },
-  });
-  const corrected = await call("update_interactions", {
-    requestId: crypto.randomUUID(),
-    updates: [{ recordId: intro, changes: { summary: "Intro call about the renewal date" } }],
-  });
-  expect(corrected.records[0]!.detail.record).toMatchObject({
-    entityId: intro,
-    summary: "Intro call about the renewal date",
-    kind: "call",
-  });
 });
 
 test("a record's open follow-ups are listed by their source record", async () => {
@@ -256,7 +193,7 @@ test("archived records refuse new affiliations", async () => {
 });
 
 test("archive_records archives and restores companies and contacts, and refuses other types", async () => {
-  const { call, contact, account, interaction } = await tools();
+  const { call, contact, account } = await tools();
   const northwind = await account("Northwind");
   const ada = await contact("Ada Park");
   const archive = (recordId: string, archived: boolean) =>
@@ -274,42 +211,13 @@ test("archive_records archives and restores companies and contacts, and refuses 
   expect(await archived(northwind)).toBe(false);
   expect(await archive(ada, true)).toEqual({ recordIds: [ada], archived: true });
   expect(await archived(ada)).toBe(true);
-  const note = await interaction(await contact("Ben Ode"), "Note", "2026-11-12T10:00:00Z");
-  const refused = await rejection(archive(note, true));
+  const folder = await call("create_folder", {
+    requestId: crypto.randomUUID(),
+    name: "Archive check",
+  });
+  const refused = await rejection(archive(String(folder.entityId), true));
   expect(refused).toBeInstanceOf(ValidationError);
-  expect(refused.message).toStartWith("archive_records does not work for a contact_interaction.");
-});
-
-test("an interaction is deleted on approval, only when the owner could delete it", async () => {
-  const { call, contact, interaction, turn, owner, pending } = await tools();
-  const ada = await contact("Ada Park");
-  const own = await interaction(ada, "Mine", "2026-11-12T10:00:00Z");
-  const bobs = await f.forActor(f.bob).contactInteractions.createInteraction({
-    participants: [ada],
-    kind: "call",
-    occurredAt: new Date("2026-11-12T11:00:00Z"),
-    summary: "Bob's",
-  });
-  const remove = (entityId: string) =>
-    pending(
-      "delete_records",
-      { requestId: crypto.randomUUID(), recordType: "contact_interaction", recordIds: [entityId] },
-      turn,
-    );
-  const proposalId = await remove(own);
-  expect(detail("contact_interaction", await call("get_record", { recordId: own }))).toMatchObject({
-    interaction: { entityId: own },
-  });
-  const { outcome } = (await (await ownerAgentWork(f.db, owner)).approveProposal(proposalId))
-    .result;
-  expect(outcome).toEqual({
-    status: "executed",
-    receipt: { kind: "done", tool: "delete_records" },
-    result: { deleted: true, recordType: "contact_interaction", recordIds: [own] },
-  });
-  expect(await rejection(call("get_record", { recordId: own }))).toBeInstanceOf(AccessDeniedError);
-  await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
-  expect(await rejection(remove(bobs.entityId))).toBeInstanceOf(AccessDeniedError);
+  expect(refused.message).toStartWith("archive_records does not work for a file_folder.");
 });
 
 test("an approved stored company write runs as the agent", async () => {

@@ -75,13 +75,7 @@ export function ConsentScreen({
         >
           Allow
         </PendingButton>
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          disabled={pending}
-          onClick={onCancel}
-        >
+        <Button type="button" variant="outline" size="lg" disabled={pending} onClick={onCancel}>
           Cancel
         </Button>
       </div>

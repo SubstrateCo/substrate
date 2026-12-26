@@ -453,10 +453,9 @@ async function fillPartnerState(
 
 /** Distinct records that still await the contact copy. The local records use the application writers. */
 async function fillPreCutoverContacts(ctx: RepositoryContext) {
-  const { organizationId, actorEntityId } = ctx.scope;
+  const { organizationId } = ctx.scope;
   const contact = await ctx.createEntity("contact", { title: "Pre-cutover contact" });
   const company = await ctx.createEntity("company", { title: "Pre-cutover company" });
-  const interaction = await ctx.createEntity("contact_interaction", { title: "Intro call" });
   await ctx.db.execute(sql`
     WITH person AS (
       INSERT INTO public.contacts (organization_id, entity_id)
@@ -473,19 +472,9 @@ async function fillPreCutoverContacts(ctx: RepositoryContext) {
     ), identifier AS (
       INSERT INTO public.contact_identifiers (organization_id, contact_entity_id, type, value)
       VALUES (${organizationId}, ${contact.entityId}, 'email', 'legacy@example.com')
-    ), affiliation AS (
-      INSERT INTO public.contact_affiliations (organization_id, contact_entity_id, company_entity_id)
-      VALUES (${organizationId}, ${contact.entityId}, ${company.entityId})
-    ), recorded AS (
-      INSERT INTO public.contact_interactions
-        (organization_id, entity_id, entity_type, kind, occurred_at, summary, origin, created_by_actor_entity_id)
-      VALUES (${organizationId}, ${interaction.entityId}, 'contact_interaction', 'call', now(),
-        'Intro call', 'manual', ${actorEntityId})
-      RETURNING organization_id, entity_id, occurred_at
     )
-    INSERT INTO public.interaction_participants
-      (organization_id, interaction_entity_id, contact_entity_id, occurred_at)
-    SELECT organization_id, entity_id, ${contact.entityId}, occurred_at FROM recorded
+    INSERT INTO public.contact_affiliations (organization_id, contact_entity_id, company_entity_id)
+    VALUES (${organizationId}, ${contact.entityId}, ${company.entityId})
   `);
 }
 

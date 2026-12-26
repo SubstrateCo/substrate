@@ -68,7 +68,6 @@ export function noticeURL(target: NoticeTarget, rendererURL: string) {
       task: ["/tasks", "taskId"],
       project: ["/tasks", "projectId"],
       contact: ["/contacts", "recordId"],
-      contact_interaction: ["/interactions", "recordId"],
       company: ["/contacts", "recordId"],
       calendar_event: ["/calendar", "eventId"],
       file: ["/files", "record"],

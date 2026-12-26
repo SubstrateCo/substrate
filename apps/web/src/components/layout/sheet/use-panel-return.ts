@@ -8,7 +8,6 @@ type PanelSearch = {
   record?: string;
   recordId?: string;
   contactId?: string;
-  interactionId?: string;
   taskId?: string;
   eventId?: string;
   sheet?: boolean;

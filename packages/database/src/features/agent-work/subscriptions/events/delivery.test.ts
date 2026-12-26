@@ -182,7 +182,12 @@ test("soft-deleted messages are omitted from delivered subscription event batche
     private: false,
   });
   await x.subscribeTo(channel.id);
-  const message = await x.post({ userId: "bob" }, "Delete me before delivery", undefined, channel.id);
+  const message = await x.post(
+    { userId: "bob" },
+    "Delete me before delivery",
+    undefined,
+    channel.id,
+  );
   expect(await x.items()).toHaveLength(1);
 
   await f.messaging("bob").deleteMessage(message.id);

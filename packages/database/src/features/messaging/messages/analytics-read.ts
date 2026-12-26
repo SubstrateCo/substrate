@@ -17,7 +17,6 @@ import { and, eq, sql } from "drizzle-orm";
 const coreMessageApps: Partial<Record<EntityType, AppId>> = {
   contact: "contacts",
   company: "contacts",
-  contact_interaction: "interactions",
   file: "files",
   file_folder: "files",
   actor: "agents",

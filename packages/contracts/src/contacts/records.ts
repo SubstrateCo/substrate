@@ -28,12 +28,4 @@ export const contactRecordTypes = {
     archive: true,
     delete: false,
   },
-  /** A call, meeting or message with one or more contacts. Workspace-wide like contacts. */
-  contact_interaction: {
-    ...common,
-    label: "Interaction",
-    plural: "Interactions",
-    archive: false,
-    delete: true,
-  },
-} as const satisfies RecordTypes<"contact" | "company" | "contact_interaction">;
+} as const satisfies RecordTypes<"contact" | "company">;

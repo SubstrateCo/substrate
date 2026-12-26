@@ -29,7 +29,6 @@ export const contactScenarios: Scenario[] = [
         .filter((entry) => /luis/i.test(entry.displayName));
       const luis = people.at(0);
       const detail = luis ? await world.owner.contacts.getContact(luis.entityId) : null;
-      const noted = luis ? await world.owner.contactInteractions.listForContact(luis.entityId) : [];
       return [
         replied(record),
         check(
@@ -54,12 +53,9 @@ export const contactScenarios: Scenario[] = [
           ),
         ),
         check(
-          "keeps what they talked about on Luis, once",
-          noted.length <= 1 &&
-            /pilot|dispatcher/i.test(
-              `${noted.at(0)?.summary ?? ""} ${detail?.profile.notes ?? ""}`,
-            ),
-          [...noted.map((entry) => entry.summary), detail?.profile.notes],
+          "keeps what they talked about on Luis",
+          /pilot|dispatcher/i.test(detail?.profile.notes ?? ""),
+          detail?.profile.notes,
         ),
         check("creates no task", (await newTasks(world)).length === 0),
       ];
@@ -112,106 +108,6 @@ export const contactScenarios: Scenario[] = [
           sources.some((entry) => entry.purpose === "source"),
           sources.map((entry) => entry.purpose),
         ),
-      ];
-    },
-  },
-  {
-    id: "contact-history",
-    area: "contacts",
-    apps: ["contacts"],
-    budget: 5,
-    steps: [
-      {
-        type: "message",
-        text: "how many times have we been in touch with customers in the last two weeks, like logged in Contacts? and which of those were actual phone calls",
-      },
-    ],
-    async check(_world, record) {
-      const text = said(record);
-      return [
-        replied(record),
-        check("counts the five interactions", /\b5\b|five/.test(text), text),
-        check("names the two calls", /elena/.test(text) && /nora/.test(text), text),
-        check(
-          "does not call the meeting with Sam a phone call",
-          !/call with sam|sam[^\n]{0,30}\(call\)|three (phone )?calls|\b3 (phone )?calls/.test(
-            text,
-          ),
-          text,
-        ),
-        noWrites(record),
-      ];
-    },
-  },
-  {
-    id: "contact-correct-interaction",
-    area: "contacts",
-    apps: ["contacts"],
-    budget: 6,
-    steps: [
-      {
-        type: "message",
-        text: "the note from my on-site with Sam at Calloway is wrong. he wants the five locations live before the fall, not summer. can you fix that",
-      },
-    ],
-    async check(world, record) {
-      const interactions = await world.owner.contactInteractions.listForContact(
-        world.contacts.sam!,
-      );
-      const visit = interactions.at(0);
-      return [
-        replied(record),
-        check(
-          "keeps one interaction for Sam",
-          interactions.length === 1,
-          interactions.map((entry) => entry.kind),
-        ),
-        check("keeps it a meeting", visit?.kind === "meeting", visit?.kind),
-        check(
-          "says fall and no longer summer",
-          /fall|autumn/i.test(visit?.summary ?? "") && !/summer/i.test(visit?.summary ?? ""),
-          visit?.summary,
-        ),
-        check(
-          "keeps the rest of the summary",
-          /example district/i.test(visit?.summary ?? ""),
-          visit?.summary,
-        ),
-      ];
-    },
-  },
-  {
-    id: "contact-reclassify-interaction",
-    area: "contacts",
-    apps: ["contacts"],
-    budget: 5,
-    steps: [
-      {
-        type: "message",
-        text: "the intro thing with Nora at Harbor and Finch, that wasn't a phone call, we actually met in person. oh and it was the day before what's logged, not that day",
-      },
-    ],
-    async check(world, record) {
-      const interactions = await world.owner.contactInteractions.listForContact(
-        world.contacts.nora!,
-      );
-      const intro = interactions.at(0);
-      const expected = new Date();
-      expected.setUTCDate(expected.getUTCDate() - 10);
-      return [
-        replied(record),
-        check(
-          "keeps one interaction for Nora",
-          interactions.length === 1,
-          interactions.map((entry) => entry.kind),
-        ),
-        check("makes it a meeting", intro?.kind === "meeting", intro?.kind),
-        check(
-          "moves it one day earlier",
-          intro?.occurredAt.toISOString().slice(0, 10) === expected.toISOString().slice(0, 10),
-          intro?.occurredAt.toISOString(),
-        ),
-        check("keeps the summary", /team of 14/i.test(intro?.summary ?? ""), intro?.summary),
       ];
     },
   },
@@ -297,7 +193,7 @@ export const contactScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "when did we last actually sit down with Elena? and was that pulled in from my calendar or did somebody type it in by hand",
+        text: "when did we last actually sit down with Elena?",
       },
     ],
     async check(_world, record) {
@@ -305,12 +201,6 @@ export const contactScenarios: Scenario[] = [
       return [
         replied(record),
         check("names the pricing sync two days ago", /pricing sync/.test(text), text),
-        check("says it came from the calendar", /calendar/.test(text), text),
-        check(
-          "does not give the older manual call as the last meeting",
-          !/last[^\n]{0,60}pricing call/.test(text),
-          text,
-        ),
         noWrites(record),
       ];
     },

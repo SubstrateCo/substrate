@@ -17,7 +17,6 @@ export const coreScenarios = [
   // Contacts and disabled apps
   "lead-from-chat",
   "create-missing-companies",
-  "call-notes",
   "tasks-off-reminder",
   "contact-last-meeting",
   "contact-moved-company",

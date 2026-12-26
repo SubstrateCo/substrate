@@ -9,7 +9,7 @@ const a = sql.identifier(workspaceSchemaName({ organizationId: f.orgA }));
 const b = sql.identifier(workspaceSchemaName({ organizationId: f.orgB }));
 
 test("only real actors supply creator keys; retained CRM identities are scoped and typed", async () => {
-  const ids = ["contact", "company", "contact_interaction", "actor"].map((type) => ({
+  const ids = ["contact", "company", "actor"].map((type) => ({
     type,
     id: crypto.randomUUID(),
   }));
@@ -21,7 +21,7 @@ test("only real actors supply creator keys; retained CRM identities are scoped a
     SELECT entity_type AS type, entity_id AS id FROM ${a}.entity_keys
     WHERE entity_type <> 'actor' AND access_entity_id = entity_id AND actor_entity_id IS NULL
   `);
-  expect([...rows]).toEqual(expect.arrayContaining(ids.slice(0, 3)));
+  expect([...rows]).toEqual(expect.arrayContaining(ids.slice(0, 2)));
   const creators = await f.db.execute(sql`SELECT actor_entity_id FROM ${a}.entity_keys
     WHERE actor_entity_id IS NOT NULL ORDER BY actor_entity_id`);
   expect(creators.map((row) => row.actor_entity_id)).toEqual([f.alice, f.bob].sort());

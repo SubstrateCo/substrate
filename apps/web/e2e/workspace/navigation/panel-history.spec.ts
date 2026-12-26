@@ -1,4 +1,8 @@
-import { createContactRecord } from "../../../../server/integration/test-support/contacts";
+import { result } from "../../../../server/integration/test-support/api";
+import {
+  createContactRecord,
+  writeContactRecord,
+} from "../../../../server/integration/test-support/contacts";
 import { conversation, post, visit } from "../../test-support/fixtures";
 import { project, selectProjectView } from "../../test-support/tasks";
 import { test } from "../../test-support/workspace-fixtures";
@@ -253,13 +257,18 @@ test("nested records, tasks, and threads close without creating history entries"
     action: "createContact",
     displayName: "Nested contact",
   });
-  await createContactRecord(account, {
-    action: "createInteraction",
-    participants: [contact.entityId],
-    kind: "call",
-    occurredAt: new Date().toISOString(),
-    summary: "History call",
+  const company = await createContactRecord(account, {
+    action: "createCompany",
+    name: "Nested company",
   });
+  await result(
+    await writeContactRecord(account, {
+      action: "setAffiliation",
+      contactEntityId: contact.entityId,
+      companyEntityId: company.entityId,
+      isPrimary: true,
+    }),
+  );
   const created = await project(account);
   const task = await post<{ id: string }>(account, "tasks/mutations", {
     action: "createTask",
@@ -280,7 +289,7 @@ test("nested records, tasks, and threads close without creating history entries"
   // Each step has its own page, so the steps run side by side.
   await parallelSteps([
     [
-      "nested interactions return to their contact and remain reachable with Forward",
+      "nested companies return to their contact and remain reachable with Forward",
       async () => {
         const user = await client(account);
         const { page } = user;
@@ -288,15 +297,17 @@ test("nested records, tasks, and threads close without creating history entries"
         await page.getByRole("link", { name: "Nested contact", exact: true }).click();
         const parent = page.url();
         await page
-          .getByRole("link", { name: "Open interaction: History call", exact: true })
+          .getByRole("dialog", { name: "Contact", exact: true })
+          .getByRole("region", { name: "Companies", exact: true })
+          .getByRole("link", { name: "Nested company", exact: true })
           .click();
-        const interaction = page.getByRole("dialog", { name: "Interaction", exact: true });
-        await expect(interaction).toBeVisible();
-        await interaction.getByRole("button", { name: "Close interaction", exact: true }).click();
+        const companySheet = page.getByRole("dialog", { name: "Company", exact: true });
+        await expect(companySheet).toBeVisible();
+        await companySheet.getByRole("button", { name: "Close company", exact: true }).click();
         await expect(page).toHaveURL(parent);
         await expect(page.getByRole("dialog", { name: "Contact", exact: true })).toBeVisible();
         await page.goForward();
-        await expect(interaction).toBeVisible();
+        await expect(companySheet).toBeVisible();
         await page.goBack();
         await page.goBack();
         await expect(page.getByRole("dialog")).toHaveCount(0);

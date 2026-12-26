@@ -19,7 +19,6 @@ const retirableFields: Record<FieldAvailabilityInput["objectKey"], readonly stri
   project: ["description"],
   contact: ["notes"],
   company: ["summary", "website", "domain"],
-  contact_interaction: [],
 };
 
 /** Use the same authorized catalog for display and resolving untrusted mutation targets. */

@@ -180,27 +180,17 @@ test("contacts keep their archive state and companies while Tasks is off", async
   ]);
 });
 
-test("contact activity, timeline and creation from a message work while Tasks is off", async () => {
+test("contact activity and creation from a message work while Tasks is off", async () => {
   const { reply } = await contextConversation(f);
   const a = f.forActor(f.alice);
   const contact = await a.contacts.createContact({ displayName: "Buyer" });
   await a.contacts.updateContact(contact.entityId, { notes: "Prefers email" });
-  await a.contactInteractions.createInteraction({
-    participants: [contact.entityId],
-    kind: "call",
-    summary: "Intro call",
-    occurredAt: new Date("2026-01-02T10:00:00.000Z"),
-  });
   await setApp("tasks", false);
   const identity = { userId: "alice", organizationId: f.orgA };
 
   expect((await a.activity.list(contact.entityId)).items.map((item) => item.action)).toEqual([
-    "interaction_created",
     "updated",
     "created",
-  ]);
-  expect(await a.contactRecords.timeline(contact.entityId)).toMatchObject([
-    { summary: "Intro call" },
   ]);
   const source = {
     organizationId: f.orgA,

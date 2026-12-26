@@ -8,12 +8,10 @@ import {
   contactAddresses,
   contactAffiliations,
   contactIdentifiers,
-  contactInteractions,
   contacts,
   contactUrls,
   entities,
   entityActivity,
-  interactionParticipants,
   messageEntityReferences,
   objectExtensionFields,
   objectExtensionReferences,
@@ -48,26 +46,21 @@ const customer: ExtensionColumn = {
   multiple: false,
 };
 const verified: ExtensionColumn = { id: crypto.randomUUID(), type: "checkbox", name: "Verified" };
-const when: ExtensionColumn = { id: crypto.randomUUID(), type: "datetime", name: "When" };
 type RowValues = (typeof objectExtensionValues.$inferSelect)["values"];
 const counts = {
   contacts: 1,
   companies: 1,
-  contact_interactions: 1,
   contact_identifiers: 1,
   contact_addresses: 1,
   contact_urls: 1,
   contact_affiliations: 1,
-  interaction_participants: 1,
 };
 
 async function seed() {
   const ctx = new RepositoryContext(f.db, { organizationId: org, actorEntityId: f.alice });
   const contact = await ctx.createEntity("contact", { title: "Sam" });
   const company = await ctx.createEntity("company", { title: "Example" });
-  const interaction = await ctx.createEntity("contact_interaction", { title: "Meet" });
   const detail = { organizationId: org, contactEntityId: contact.entityId };
-  const occurredAt = new Date("2026-03-05T10:00:00Z");
   await f.db
     .insert(contacts)
     .values({ organizationId: org, entityId: contact.entityId, notes: "Full notes" });
@@ -76,17 +69,6 @@ async function seed() {
     entityId: company.entityId,
     entityType: "company",
     summary: "Customer",
-  });
-  await f.db.insert(contactInteractions).values({
-    organizationId: org,
-    entityId: interaction.entityId,
-    entityType: "contact_interaction",
-    summary: "Details",
-    kind: "meeting",
-    occurredAt,
-    origin: "calendar_event",
-    sourceKey: "event:123",
-    createdByActorEntityId: f.alice,
   });
   await f.db.insert(contactIdentifiers).values({
     ...detail,
@@ -103,21 +85,9 @@ async function seed() {
     title: "Manager",
     isPrimary: true,
   });
-  await f.db.insert(interactionParticipants).values({
-    ...detail,
-    interactionEntityId: interaction.entityId,
-    role: "organizer",
-    occurredAt,
-  });
   for (const [objectKey, entityId, fields, values] of [
     ["contact", contact.entityId, [tags, customer], { [tags.id]: [option.id] }],
     ["company", company.entityId, [verified], { [verified.id]: false }],
-    [
-      "contact_interaction",
-      interaction.entityId,
-      [when],
-      { [when.id]: "2026-01-01T02:00:00+02:00" },
-    ],
   ] satisfies [ContactKey, string, ExtensionColumn[], RowValues][]) {
     const scope = { organizationId: org, objectKey };
     await f.db.insert(objectExtensionSchemas).values({
@@ -146,7 +116,7 @@ async function seed() {
   const { root } = await contextConversation(f);
   await f.context().attach(root.id, contact.entityId);
   await setArchived(ctx, { entity: contact }, true);
-  return { contact, company, interaction };
+  return { contact, company };
 }
 
 async function shared() {
@@ -170,7 +140,7 @@ async function native(namespace: string) {
   const result: Record<string, string[]> = {};
   for (const table of Object.keys(counts)) {
     const rows = await f.db.execute<{ value: string }>(sql`
-      SELECT (to_jsonb(t) - ${sql.param(["extension_version", ...[tags, verified, when].map((item) => fieldColumnName(item.id))])}::text[])::text AS value
+      SELECT (to_jsonb(t) - ${sql.param(["extension_version", ...[tags, verified].map((item) => fieldColumnName(item.id))])}::text[])::text AS value
       FROM ${sql.identifier(namespace)}.${sql.identifier(table)} t WHERE organization_id = ${org}
     `);
     result[table] = rows.map((row) => row.value);
@@ -178,7 +148,7 @@ async function native(namespace: string) {
   return result;
 }
 
-test("one copy preserves all eight native rows, retired fields, references and archived identities", async () => {
+test("one copy preserves all six native rows, retired fields, references and archived identities", async () => {
   const { contact } = await seed();
   const other = await new RepositoryContext(f.db, {
     organizationId: f.orgB,
@@ -201,12 +171,11 @@ test("one copy preserves all eight native rows, retired fields, references and a
     { id: other.entityId },
   ]);
   const anchors = await f.db.select().from(objectExtensionValues);
-  expect(anchors).toHaveLength(3);
+  expect(anchors).toHaveLength(2);
   for (const anchor of anchors) expect(anchor).toMatchObject({ values: {}, version: 4 });
   for (const [key, table, definition, expected] of [
     ["contact", "contacts", tags, [option.id]],
     ["company", "companies", verified, false],
-    ["contact_interaction", "contact_interactions", when, "2026-01-01T00:00:00.000Z"],
   ] as const) {
     const [row] = await f.db.execute(sql`SELECT extension_version,
       ${workspaceValues(org, key, [definition])} AS cells FROM ${local}.${sql.identifier(table)}`);
@@ -214,9 +183,9 @@ test("one copy preserves all eight native rows, retired fields, references and a
   }
 });
 
-test("bad interaction cells roll back the whole group and preserve provenance for repair", async () => {
-  const { interaction } = await seed();
-  const source = eq(objectExtensionValues.entityId, interaction.entityId);
+test("bad company cells roll back the whole group and preserve provenance for repair", async () => {
+  const { company } = await seed();
+  const source = eq(objectExtensionValues.entityId, company.entityId);
   await f.db
     .update(objectExtensionValues)
     .set({ values: { [crypto.randomUUID()]: 0 } })
@@ -224,13 +193,13 @@ test("bad interaction cells roll back the whole group and preserve provenance fo
   const before = await native("public");
   const history = await shared();
   const error = await rejection(copyWorkspaceContacts(f.db, org));
-  expect(error.message).toContain(interaction.entityId);
+  expect(error.message).toContain(company.entityId);
   expect(await native("public")).toEqual(before);
   expect(await shared()).toEqual(history);
   expect(Object.values(await native(schema)).flat()).toHaveLength(0);
   await f.db
     .update(objectExtensionValues)
-    .set({ values: { [when.id]: "2026-01-01T00:00:00Z" } })
+    .set({ values: { [verified.id]: true } })
     .where(source);
   expect(await copyWorkspaceContacts(f.db, org)).toEqual(counts);
 });

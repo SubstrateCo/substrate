@@ -13,18 +13,12 @@ export function recordTargets(organizationId: string, record: RecordDetail): Que
       ? { queryKey, exact: true }
       : { queryKey };
   });
-  if (entityType === "company") {
-    if (aspects.includes("related"))
-      targets.push({ queryKey: queryKeys.contactFollowUps(organizationId, entityId) });
-    if (aspects.includes("activity") || aspects.includes("related"))
-      targets.push({ queryKey: queryKeys.contactRecord(organizationId, "timeline", entityId) });
-  }
+  if (entityType === "company" && aspects.includes("related"))
+    targets.push({ queryKey: queryKeys.contactFollowUps(organizationId, entityId) });
   const detail = aspects.includes("detail");
   if (!detail && !aspects.includes("count")) return targets;
 
   if (detail) {
-    if (entityType === "calendar" || entityType === "calendar_event")
-      targets.push({ queryKey: [...queryKeys.calendar(organizationId), "interaction-sources"] });
     if (entityType === "task") targets.push({ queryKey: queryKeys.task(organizationId, entityId) });
     if (entityType === "file")
       targets.push({ queryKey: queryKeys.fileLibraryPreview(organizationId, entityId) });

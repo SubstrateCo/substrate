@@ -223,17 +223,12 @@ test("a commit stores events and the cursor, clears the lease, and hints only th
   );
 });
 
-test("a sync updates events in place, replaces attendees, and keeps a recorded meeting recorded", async () => {
+test("a sync updates events in place and replaces attendees", async () => {
   const { calendar } = await connectAlice();
   await syncCalendarEvents(f.db, calendar.entityId, [
     providerEvent({ providerEventId: "a", attendees: [providerAttendee("old@example.com")] }),
   ]);
   const [before] = await eventRows(calendar.entityId);
-  const recordedAt = new Date("2026-02-01T00:00:00.000Z");
-  await f.db
-    .update(calendarEvents)
-    .set({ interactionsRecordedAt: recordedAt })
-    .where(eq(calendarEvents.entityId, before!.entityId));
   await syncCalendarEvents(f.db, calendar.entityId, [
     providerEvent({
       providerEventId: "a",
@@ -245,7 +240,6 @@ test("a sync updates events in place, replaces attendees, and keeps a recorded m
   expect(after).toMatchObject({
     entityId: before!.entityId,
     title: "Renamed",
-    interactionsRecordedAt: recordedAt,
   });
   const attendees = await f.db
     .select({ email: calendarEventAttendees.normalizedEmail })

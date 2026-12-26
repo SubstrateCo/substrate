@@ -86,11 +86,9 @@ export const calendarSyncStatuses = [
 ] as const;
 export type CalendarSyncStatus = (typeof calendarSyncStatuses)[number];
 
-/** A meeting with more people than this, counting the owner and not rooms, is skipped. */
-export const maxMeetingPeople = 15;
-/** The first sync fetches this many days of past events, for display only. */
+/** The first sync fetches this many days of past events. */
 export const initialSyncPastDays = 30;
-/** A backfill moves the sync window and the interaction start back this far. */
+/** A backfill moves the sync window back this far. */
 export const backfillPastDays = 365;
 /** A full sync fetches events up to this many days ahead. */
 export const syncFutureDays = 180;
@@ -120,33 +118,10 @@ export interface ProviderSyncResult {
   nextCursor: string | null;
 }
 
-/** Why a meeting did not create interactions. */
-export const meetingSkipReasons = [
-  "interactions_off",
-  "before_interactions_from",
-  "not_a_meeting",
-  "cancelled",
-  "all_day",
-  "private",
-  "owner_declined",
-  "owner_not_attending",
-  "no_other_people",
-  "too_many_people",
-  "no_external_attendees",
-] as const;
-export type MeetingSkipReason = (typeof meetingSkipReasons)[number];
-
-export type MeetingOutcome =
-  | { state: "upcoming" }
-  | { state: "pending" }
-  | { state: "recorded" }
-  | { state: "skipped"; reason: MeetingSkipReason };
-
 export interface CalendarView extends ProviderCalendar {
   entityId: string;
   provider: CalendarProvider;
   credentialAccountId: string | null;
-  recordsInteractions: boolean;
   syncStatus: CalendarSyncStatus;
   syncErrorCode: string | null;
   lastSyncedAt: string | null;
@@ -154,7 +129,6 @@ export interface CalendarView extends ProviderCalendar {
   nextSyncAt: string | null;
   /** True while a sync run holds an unexpired lease. */
   syncing: boolean;
-  interactionsFrom: string;
   syncWindowStart: string;
 }
 
@@ -208,7 +182,7 @@ export interface CalendarEventSummary {
 export const attendeeRoles = [
   "self",
   "contact",
-  "new_contact",
+  "external",
   "member",
   "resource",
   "declined",
@@ -231,12 +205,8 @@ export interface CalendarEventDetail extends CalendarEventSummary {
   timeZone: string | null;
   provider: CalendarProvider;
   attendees: CalendarAttendeeView[];
-  outcome: MeetingOutcome;
-  interactions: { entityId: string; contactEntityId: string; contactName: string }[];
   /** The reader may edit the event's own record parts, such as its attachments. */
   canEdit: boolean;
 }
 
-/** The meeting an interaction came from, shown only to readers of the event. */
-export type InteractionSourceEvent = Pick<CalendarEventSummary, "entityId" | "title" | "startsAt">;
 export { calendarEventActivityFields } from "./activity.ts";

@@ -56,22 +56,20 @@ test("the sync summary says what the sync is doing and what happens next", () =>
   });
 });
 
-test("the past year is offered until both start dates reach back a year", () => {
+test("the past year is offered until the sync window reaches back a year", () => {
   const yearAgo = new Date(now.getTime() - 365 * 86_400_000).toISOString();
   const recent = new Date(2026, 10, 1).toISOString();
   const offered = (overrides: Partial<Parameters<typeof calendarView>[0]>) =>
     pastYearAvailable(
       calendarView({
         name: "Work",
-        interactionsFrom: recent,
         syncWindowStart: recent,
         ...overrides,
       }),
       now,
     );
   expect(offered({})).toBe(true);
-  expect(offered({ interactionsFrom: yearAgo })).toBe(true);
-  expect(offered({ interactionsFrom: yearAgo, syncWindowStart: yearAgo })).toBe(false);
+  expect(offered({ syncWindowStart: yearAgo })).toBe(false);
   expect(offered({ syncStatus: "paused" })).toBe(false);
   expect(offered({ syncStatus: "reauth_required" })).toBe(false);
 });
@@ -87,7 +85,7 @@ test("guests list the organizer first and declined guests last", () => {
     guest("Declined", "declined"),
     guest("Room", "resource"),
     guest("Member", "member"),
-    guest("Outside", "new_contact"),
+    guest("Outside", "external"),
     guest("You", "self"),
     guest("Organizer", "member", true),
   ]);
@@ -106,7 +104,7 @@ test("guests in one group sort by name with numbers in natural order", () => {
     ["Guest 11", "guest 2", "Guest 1"].map((displayName) => ({
       displayName,
       email: "guest@example.test",
-      role: "new_contact" as const,
+      role: "external" as const,
       isOrganizer: false,
     })),
   );

@@ -12,8 +12,6 @@ import { test } from "node:test";
  * lists types; the test fails on stale entries, so this list can only shrink.
  */
 const allowed = {
-  "packages/database/src/features/calendar/completion/contact-name.ts":
-    "Role mailbox names, not entity types.",
   "apps/web/src/components/search/workspace-search.tsx":
     "Workspace search tabs mix tasks and projects with messages.",
   "apps/web/src/lib/agent-work/requests/proposal-target.ts":

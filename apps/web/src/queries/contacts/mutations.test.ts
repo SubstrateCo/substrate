@@ -43,7 +43,6 @@ async function readsAfter(
 
 const unrelated = [
   [...queryKeys.contacts("org"), "record", "someone"],
-  queryKeys.contactInteractions("org"),
   queryKeys.tasks("org"),
   queryKeys.calendar("org"),
   queryKeys.messagePages("org"),

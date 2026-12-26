@@ -162,11 +162,6 @@ const items: readonly ExternalSubstitution[] = [
     replace: "",
   })),
   {
-    source: "substrate-tasks",
-    find: "create the task next turn from the receipt",
-    replace: "create the task from the receipt in the approval_result item",
-  },
-  {
     source: "substrate-records",
     find: "a full extra turn",
     replace: "another round of messages",

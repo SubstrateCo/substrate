@@ -159,12 +159,16 @@ export function DirectMessageCreateMenu({
                       <ActorAvatar actor={actorIdentity(person)} />
                       <span className="truncate font-medium">{person.name}</span>
                       {showEmail(person) && (
-                        <span className="min-w-0 truncate text-muted-foreground">{person.email}</span>
+                        <span className="min-w-0 truncate text-muted-foreground">
+                          {person.email}
+                        </span>
                       )}
                     </CommandItem>
                   ))}
                   {!matches.length && (
-                    <p className="px-2 py-2 text-center text-sm text-muted-foreground">{emptyText}</p>
+                    <p className="px-2 py-2 text-center text-sm text-muted-foreground">
+                      {emptyText}
+                    </p>
                   )}
                 </CommandGroup>
               )}

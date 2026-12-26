@@ -10,7 +10,7 @@ import { expect, test } from "bun:test";
 const f = setupDatabase();
 const ctx = () => new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
 
-test.each(["contact", "company", "contact_interaction", "task", "project"] as const)(
+test.each(["contact", "company", "task", "project"] as const)(
   "%s scalar sorts use numeric values, hidden projections, stable ties and null-last keyset pages",
   async (objectKey) => {
     const score = columnDefinition.parse({
