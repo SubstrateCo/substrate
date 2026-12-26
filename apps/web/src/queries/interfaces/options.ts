@@ -3,6 +3,7 @@ import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
+import { recordKeys } from "../records/keys";
 import {
   getInterfaceSnapshot,
   listInterfaces,
@@ -13,7 +14,7 @@ import { searchRelationPeople } from "@/api/relation-values";
 
 export const interfacesQueryOptions = (organizationId: string) =>
   queryOptions({
-    queryKey: [...queryKeys.interfaces(organizationId), "list"] as const,
+    queryKey: recordKeys.interface.list(organizationId),
     meta: { refreshError: "Couldn’t refresh interfaces" },
     queryFn: async ({ signal }) =>
       (await listInterfaces({ data: { organizationId }, signal })).interfaces,
@@ -22,7 +23,7 @@ export const interfacesQueryOptions = (organizationId: string) =>
 
 export const interfaceSnapshotQueryOptions = (organizationId: string, interfaceId: string) =>
   queryOptions({
-    queryKey: [...queryKeys.interfaces(organizationId), "interface", interfaceId] as const,
+    queryKey: recordKeys.interface.detail(organizationId, interfaceId),
     meta: { refreshError: "Couldn’t refresh interface" },
     queryFn: ({ signal }) =>
       getInterfaceSnapshot({ data: { organizationId, interfaceId }, signal }),

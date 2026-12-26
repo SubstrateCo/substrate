@@ -5,81 +5,64 @@ import type { QueryKey } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 
+type RecordKeys = {
+  list: (organizationId: string, location?: string | null) => QueryKey;
+  detail: (organizationId: string, entityId: string, location?: string | null) => QueryKey;
+};
+
+const fileKeys = {
+  list: (org: string) => queryKeys.fileLibraryList(org),
+  detail: queryKeys.fileLibraryRecord,
+};
+
+/** Reads and realtime hints share the same list prefixes and detail keys. */
+export const recordKeys = {
+  channel: {
+    list: queryKeys.conversations,
+    detail: (org, id) => queryKeys.conversationList(org, id),
+  },
+  task: {
+    list: (org, project) => (project ? queryKeys.project(org, project) : queryKeys.tasks(org)),
+    detail: (org, id, project) =>
+      project ? queryKeys.project(org, project) : queryKeys.taskLocation(org, id),
+  },
+  project: { list: queryKeys.projects, detail: queryKeys.project },
+  contact: {
+    list: (org) => [...queryKeys.contacts(org), "list"],
+    detail: (org, id) => [...queryKeys.contacts(org), "record", id],
+  },
+  company: {
+    list: (org) => [...queryKeys.contacts(org), "companies"],
+    detail: (org, id) => [...queryKeys.contacts(org), "company", id],
+  },
+  table: {
+    list: (org) => [...queryKeys.tables(org), "list"],
+    detail: (org, id?: string) => [...queryKeys.tables(org), "table", id],
+  },
+  table_row: {
+    list: (org, tableId) => [...queryKeys.tables(org), "rows", ...(tableId ? [{ tableId }] : [])],
+    detail: (org, id?: string) => [...queryKeys.tables(org), "row", id],
+  },
+  interface: {
+    list: (org) => [...queryKeys.interfaces(org), "list"] as const,
+    detail: (org, id) => [...queryKeys.interfaces(org), "interface", id] as const,
+  },
+  file: fileKeys,
+  file_folder: fileKeys,
+  calendar: { list: queryKeys.calendarEvents, detail: queryKeys.calendarSettings },
+  calendar_event: { list: queryKeys.calendarEvents, detail: queryKeys.calendarEvent },
+  actor: {
+    list: (org) => [...queryKeys.organization(org), "actors"],
+    detail: (org, id) => [...queryKeys.organization(org), "actor", id],
+  },
+} satisfies Record<EntityType, RecordKeys>;
+
 export function recordListKey(
   organizationId: string,
   entityType: EntityType,
   location?: string | null,
 ): QueryKey {
-  switch (entityType) {
-    case "channel":
-      return queryKeys.conversations(organizationId);
-    case "task":
-      return location
-        ? queryKeys.project(organizationId, location)
-        : queryKeys.tasks(organizationId);
-    case "project":
-      return queryKeys.projects(organizationId);
-    case "contact":
-      return [...queryKeys.contacts(organizationId), "list"];
-    case "company":
-      return [...queryKeys.contacts(organizationId), "companies"];
-    case "table":
-      return [...queryKeys.tables(organizationId), "list"];
-    case "table_row":
-      return [
-        ...queryKeys.tables(organizationId),
-        "rows",
-        ...(location ? [{ tableId: location }] : []),
-      ];
-    case "interface":
-      return [...queryKeys.interfaces(organizationId), "list"];
-    case "file":
-    case "file_folder":
-      return queryKeys.fileLibraryList(organizationId);
-    case "calendar":
-    case "calendar_event":
-      return queryKeys.calendarEvents(organizationId);
-    case "actor":
-      return [...queryKeys.organization(organizationId), "actors"];
-  }
-}
-
-/** Existing detail keys, gathered here so record hints use the same keys as their reads. */
-function recordDetailKey(
-  organizationId: string,
-  entityType: EntityType,
-  entityId: string,
-  location?: string | null,
-): QueryKey {
-  switch (entityType) {
-    case "channel":
-      return queryKeys.conversationList(organizationId, entityId);
-    case "task":
-      return location
-        ? queryKeys.project(organizationId, location)
-        : queryKeys.taskLocation(organizationId, entityId);
-    case "project":
-      return queryKeys.project(organizationId, entityId);
-    case "contact":
-      return [...queryKeys.contacts(organizationId), "record", entityId];
-    case "company":
-      return [...queryKeys.contacts(organizationId), "company", entityId];
-    case "calendar_event":
-      return queryKeys.calendarEvent(organizationId, entityId);
-    case "table":
-      return [...queryKeys.tables(organizationId), "table", entityId];
-    case "table_row":
-      return [...queryKeys.tables(organizationId), "row", entityId];
-    case "interface":
-      return [...queryKeys.interfaces(organizationId), "interface", entityId];
-    case "file":
-    case "file_folder":
-      return queryKeys.fileLibraryRecord(organizationId, entityId);
-    case "calendar":
-      return queryKeys.calendarSettings(organizationId);
-    case "actor":
-      return [...queryKeys.organization(organizationId), "actor", entityId];
-  }
+  return recordKeys[entityType].list(organizationId, location);
 }
 
 export function recordAspectKey(
@@ -92,7 +75,7 @@ export function recordAspectKey(
   switch (aspect) {
     case "detail":
     case "count":
-      return recordDetailKey(organizationId, entityType, entityId, location);
+      return recordKeys[entityType].detail(organizationId, entityId, location);
     case "related":
       return queryKeys.related(organizationId, entityId);
     case "activity":

@@ -1,4 +1,6 @@
 import "@/components/test-support";
+import type { CalendarSyncStatus } from "@substrate/contracts/calendar";
+
 import type { CalendarAccountActions } from "./calendar-account-card";
 import { CalendarRow } from "./calendar-row";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -6,7 +8,7 @@ import { calendarView } from "@/lib/calendar/test-support";
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
-function setup() {
+function setup(syncStatus: CalendarSyncStatus = "pending") {
   const onUpdate = mock(() => {});
   const onBackfill = mock(() => {});
   const actions: CalendarAccountActions = {
@@ -22,7 +24,7 @@ function setup() {
   };
   const calendar = calendarView({
     name: "Team",
-    syncStatus: "pending",
+    syncStatus,
     syncWindowStart: "2026-11-20T00:00:00.000Z",
   });
   const ui = render(
@@ -53,3 +55,27 @@ test("importing older events closes details and requests confirmation without in
     ui.unmount();
   }
 });
+
+test.each([
+  ["pending", true, true],
+  ["active", true, true],
+  ["error", true, true],
+  ["paused", true, false],
+  ["reauth_required", true, false],
+  ["disconnected", false, false],
+] as const)(
+  "calendar details show the sync window and backfill action permitted for %s",
+  async (status, showsWindow, offersBackfill) => {
+    const { ui } = setup(status);
+    try {
+      fireEvent.click(ui.getByRole("button", { name: "Settings for Team" }));
+      await ui.findByRole("dialog");
+      expect(ui.queryByText(/^Events since /) !== null).toBe(showsWindow);
+      expect(ui.queryByRole("button", { name: "Include the past year" }) !== null).toBe(
+        offersBackfill,
+      );
+    } finally {
+      ui.unmount();
+    }
+  },
+);

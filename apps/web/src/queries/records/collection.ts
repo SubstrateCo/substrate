@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 
-import { queryKeys } from "../keys";
 import { keepPageWhileTurning } from "../pagination/page-turn";
+import { recordKeys } from "./keys";
 import { listCompanies, listContacts } from "@/api/contacts/requests";
 
 const lists = { companies: listCompanies, contacts: listContacts };
@@ -16,8 +16,9 @@ export function collectionOptions(
   afterEntityId?: string,
 ) {
   const queryKey = [
-    ...queryKeys.contacts(organizationId),
-    view === "contacts" ? "list" : "companies",
+    ...(view === "contacts"
+      ? recordKeys.contact.list(organizationId)
+      : recordKeys.company.list(organizationId)),
     search,
     archived,
     afterEntityId ?? "",

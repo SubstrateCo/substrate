@@ -69,6 +69,36 @@ export function AgentsWorkspaceSidebar({
   const buttonSize = desktop ? "default" : "selection";
   const mobileEmpty =
     !desktop && catalog.status === "ready" && agents.length === 0 && assistants.length === 0;
+  const sections = (mobile: boolean) =>
+    sectionLinks.map(([section, label, Icon]) => (
+      <Button
+        key={section}
+        asChild
+        variant={mobile ? "ghost" : "sidebar"}
+        size={mobile ? "selection" : buttonSize}
+        aria-current={selectedSection === section ? "page" : undefined}
+      >
+        <Link
+          {...agentLink(organizationId, undefined, { section })}
+          activeOptions={section === "marketplace" ? undefined : { explicitUndefined: true }}
+        >
+          {!mobile && <Icon aria-hidden="true" className="size-4" />}
+          <span className={mobile ? "text-xs" : "min-w-0 flex-1 truncate text-left"}>{label}</span>
+          {section === "needs-you" && pendingCount > 0 && (
+            <span
+              className={cn(
+                "shrink-0 rounded-full px-1.5 text-xs font-medium text-warning-text tabular-nums",
+                !mobile && "ml-auto",
+                toneFill.warning,
+              )}
+            >
+              <span className="sr-only">, </span>
+              {pendingCount}
+            </span>
+          )}
+        </Link>
+      </Button>
+    ));
   return (
     <PageSidebar aria-label="Agents">
       <PageSidebarHeader
@@ -82,33 +112,7 @@ export function AgentsWorkspaceSidebar({
       />
       {!desktop && (
         <nav aria-label="Agent views" className="flex gap-1 overflow-x-auto px-3 py-1">
-          {sectionLinks.map(([section, label]) => (
-            <Button
-              key={section}
-              asChild
-              variant="ghost"
-              size="selection"
-              aria-current={selectedSection === section ? "page" : undefined}
-            >
-              <Link
-                {...agentLink(organizationId, undefined, { section })}
-                activeOptions={section === "marketplace" ? undefined : { explicitUndefined: true }}
-              >
-                <span className="text-xs">{label}</span>
-                {section === "needs-you" && pendingCount > 0 && (
-                  <span
-                    className={cn(
-                      "shrink-0 rounded-full px-1.5 text-xs font-medium text-warning-text tabular-nums",
-                      toneFill.warning,
-                    )}
-                  >
-                    <span className="sr-only">, </span>
-                    {pendingCount}
-                  </span>
-                )}
-              </Link>
-            </Button>
-          ))}
+          {sections(true)}
         </nav>
       )}
       <PageSidebarContent variant={mobileEmpty ? "empty" : "list"}>
@@ -126,34 +130,7 @@ export function AgentsWorkspaceSidebar({
           />
         )}
         <nav aria-label="Agent views" className="hidden min-w-0 grid-cols-1 gap-0.5 md:grid">
-          {sectionLinks.map(([section, label, Icon]) => (
-            <Button
-              key={section}
-              asChild
-              variant="sidebar"
-              size={buttonSize}
-              aria-current={selectedSection === section ? "page" : undefined}
-            >
-              <Link
-                {...agentLink(organizationId, undefined, { section })}
-                activeOptions={section === "marketplace" ? undefined : { explicitUndefined: true }}
-              >
-                <Icon aria-hidden="true" className="size-4" />
-                <span className="min-w-0 flex-1 truncate text-left">{label}</span>
-                {section === "needs-you" && pendingCount > 0 && (
-                  <span
-                    className={cn(
-                      "ml-auto shrink-0 rounded-full px-1.5 text-xs font-medium text-warning-text tabular-nums",
-                      toneFill.warning,
-                    )}
-                  >
-                    <span className="sr-only">, </span>
-                    {pendingCount}
-                  </span>
-                )}
-              </Link>
-            </Button>
-          ))}
+          {sections(false)}
         </nav>
         {(agents.length > 0 || catalog.status !== "ready") && (
           <section

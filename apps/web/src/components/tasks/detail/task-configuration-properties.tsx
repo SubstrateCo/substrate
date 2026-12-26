@@ -2,6 +2,7 @@ import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/config
 
 import { useState } from "react";
 
+import { requiredTaskFieldIds } from "../configured/task-runtime";
 import type { Task, TaskDraft } from "../types";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { OptionSelect } from "@/components/forms/option-select";
@@ -86,23 +87,12 @@ export function TaskWorkflowProperty({ task, configuration, canEdit, pending, on
   const currentId = selection?.stateId;
   if (!metadata || !lifecycle || !currentId) return null;
   if (!lifecycle.states.some((state) => state.id === currentId)) return null;
-  const missing = (stateId: string) => {
-    const state = lifecycle.states.find((candidate) => candidate.id === stateId);
-    const transition = lifecycle.transitions?.find(
-      (candidate) => candidate.from === currentId && candidate.to === stateId,
-    );
-    return [
-      ...new Set([
-        ...(variant?.fields.filter((field) => field.required).map((field) => field.fieldId) ?? []),
-        ...(state?.requiredFieldIds ?? []),
-        ...(transition?.requiredFieldIds ?? []),
-      ]),
-    ].filter((id) => {
+  const missing = (stateId: string) =>
+    requiredTaskFieldIds(variant, lifecycle, stateId, currentId).filter((id) => {
       const value =
         task.extensions?.values[id] ?? Object.entries(task).find(([key]) => key === id)?.[1];
       return value === undefined || value === null || value === "";
     });
-  };
   const options = lifecycle.states
     .filter((state) => state.id === currentId || metadata.availableStateIds.includes(state.id))
     .map((state) => {

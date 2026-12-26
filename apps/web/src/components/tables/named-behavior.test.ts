@@ -1,4 +1,4 @@
-import type { TableColumn } from "@substrate/contracts/tables/input";
+import type { TableColumn, TableFilter } from "@substrate/contracts/tables/input";
 
 import {
   actionValues,
@@ -93,5 +93,48 @@ test("named reference rules offer only empty and non-empty conditions and keep n
     expect(() => actionValues(columns, { [column.id]: [] })).toThrow(
       "Actions cannot set people or record cells.",
     );
+  }
+});
+
+test("named rules keep advanced conditions while editing reference presence and regular filters", () => {
+  const actor: TableColumn = {
+    id: "owner",
+    name: "Owner",
+    type: "actor",
+    multiple: false,
+  };
+  const columns = [number, actor];
+  const advanced: TableFilter = { fieldId: number.id, operator: "gte", value: 10 };
+  const presence: TableFilter = { fieldId: actor.id, operator: "is_not_empty" };
+  const draft = fromNamedRuleFilters(columns, [presence, advanced]);
+  expect(draft).toEqual({
+    value: { [actor.id]: { operator: "is", values: ["is_not_empty"] } },
+    additional: [advanced],
+  });
+  expect(
+    toNamedRuleFilters(
+      columns,
+      { ...draft.value, [number.id]: { operator: "less than", values: ["20"] } },
+      draft.additional,
+    ),
+  ).toEqual([{ fieldId: number.id, operator: "lt", value: 20 }, presence, advanced]);
+});
+
+test("named rules reject reference values from both edited and advanced conditions", () => {
+  const actor: TableColumn = {
+    id: "owner",
+    name: "Owner",
+    type: "actor",
+    multiple: false,
+  };
+  const error = "Rules can only check whether people or record cells are empty.";
+  expect(() =>
+    toNamedRuleFilters([actor], { owner: { operator: "is", values: ["person"] } }, []),
+  ).toThrow(error);
+  for (const filter of [
+    { fieldId: actor.id, operator: "is_empty", value: "person" },
+    { fieldId: actor.id, operator: "eq" },
+  ] satisfies TableFilter[]) {
+    expect(() => toNamedRuleFilters([actor], {}, [filter])).toThrow(error);
   }
 });

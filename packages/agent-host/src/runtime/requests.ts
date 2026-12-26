@@ -50,14 +50,18 @@ export function createRequestBridge(
     return [...open.values()].some((entry) => entry.turnId === turnId);
   }
 
+  function remove(request: OpenRequest) {
+    open.delete(key(request.turnId, request.nativeRequestId));
+    request.timer();
+  }
+
   const settle = Effect.fn("agentHost.settleRequest")(function* (
     request: OpenRequest,
     response: AgentRequestResponse | null,
     status: "delivered" | "expired",
   ) {
     request.settled = true;
-    open.delete(key(request.turnId, request.nativeRequestId));
-    request.timer();
+    remove(request);
     const delivered = yield* Effect.isSuccess(
       request.live.native.respond(request.nativeRequestId, response),
     );
@@ -136,8 +140,7 @@ export function createRequestBridge(
       const result = yield* Effect.result(runtimeCall(() => context.server.openRequest(input)));
       if (Result.isFailure(result)) {
         if (open.get(entry) === request) {
-          open.delete(entry);
-          request.timer();
+          remove(request);
           yield* live.native.respond(event.requestId, denyResponse(payload)).pipe(Effect.ignore);
         }
         yield* append(live, [
@@ -152,8 +155,7 @@ export function createRequestBridge(
       const opened = result.success;
       if (open.get(entry) !== request || !turns.isLive(live)) {
         if (open.get(entry) === request) {
-          open.delete(entry);
-          request.timer();
+          remove(request);
         }
         if (!request.settled) yield* closeBestEffort(opened.id, "cancelled");
         return;
@@ -187,8 +189,7 @@ export function createRequestBridge(
       const entry = key(live.turnId, nativeRequestId);
       const request = open.get(entry);
       if (!request) return;
-      open.delete(entry);
-      request.timer();
+      remove(request);
       if (!request.serverId) return;
       yield* closeBestEffort(request.serverId, "cancelled");
       yield* append(live, [
@@ -202,10 +203,9 @@ export function createRequestBridge(
       turnId: string,
       status: "cancelled" | "orphaned" = "cancelled",
     ) {
-      for (const [entry, request] of open) {
+      for (const request of open.values()) {
         if (request.turnId !== turnId) continue;
-        open.delete(entry);
-        request.timer();
+        remove(request);
         if (!request.serverId) continue;
         yield* closeBestEffort(request.serverId, status);
         yield* append(request.live, [

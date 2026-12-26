@@ -400,16 +400,49 @@ describe("assistantSetup", () => {
     ]);
   });
 
-  test("a verified webhook stays done through a failed wake", () => {
-    const setup = assistantSetup(
-      assistant("grok_bot", {
-        ...key,
-        lastSeenAt: seen,
-        webhook: { ...verifiedWebhook, lastStatus: "failed" },
-      }),
-    );
-    expect(setup.instant).toBe(true);
-  });
+  test.each(["failed", "refused", "rejected", "gone"] as const)(
+    "a verified webhook stays complete through a %s wake",
+    (lastStatus) => {
+      const setup = assistantSetup(
+        assistant(
+          "grok_bot",
+          {
+            ...key,
+            lastSeenAt: seen,
+            webhook: { ...verifiedWebhook, lastStatus },
+          },
+          { verifiedAt: replied },
+        ),
+      );
+      expect(setup.instant).toBe(true);
+      expect(setup.complete).toBe(true);
+    },
+  );
+
+  test.each(["gone", "refused"] as const)(
+    "an ended webhook needs replacement even when it was verified: %s",
+    (endedReason) => {
+      const setup = assistantSetup(
+        assistant(
+          "grok_bot",
+          {
+            ...key,
+            lastSeenAt: seen,
+            webhook: { ...verifiedWebhook, status: "ended", endedReason },
+          },
+          { verifiedAt: replied },
+        ),
+      );
+      expect(setup.instant).toBe(false);
+      expect(setup.lines.find((line) => line.key === "instant")).toMatchObject({
+        state: "attention",
+        detail:
+          endedReason === "gone"
+            ? "The webhook no longer exists in Grok. Replace the webhook."
+            : "Grok refused the key. Replace the webhook.",
+      });
+    },
+  );
 });
 
 describe("openSetupSummary", () => {

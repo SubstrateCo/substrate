@@ -14,6 +14,7 @@ import { entityAppsEnabled } from "../../core/permissions/app-visibility";
 import { readableJoinedEntity } from "../../core/permissions/visibility";
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../errors";
+import { planCellWrites, type CellWrite } from "./cell-writes";
 import { tableColumns, tableRowReferences, tableRows } from "./schema";
 import { and, asc, eq, inArray, isNull, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -125,15 +126,6 @@ async function requireReadable(ctx: RepositoryContext, entityIds: string[]) {
   }
 }
 
-/** The cells one row write sets or clears. */
-export interface CellWrite {
-  rowId: string;
-  set: RowValues;
-  clear: string[];
-  /** The row was created in this write, so its cells hold no references yet. */
-  fresh: boolean;
-}
-
 /** `(row, column)` pairs, to match the cells of many rows in one statement. */
 export function cellPairs(
   rowColumn: SQLWrapper,
@@ -158,13 +150,9 @@ export async function writeReferences(
   columns: TableColumn[],
   writes: CellWrite[],
 ) {
-  const cells = writes.flatMap((write) =>
-    columns.flatMap((column) =>
-      column.type === "record" &&
-      (Object.hasOwn(write.set, column.id) || write.clear.includes(column.id))
-        ? [{ write, column, rowId: write.rowId, columnId: column.id }]
-        : [],
-    ),
+  const cells = planCellWrites(
+    columns.filter((column) => column.type === "record"),
+    writes,
   );
   if (!cells.length) return;
   const bindings = await ctx.db
@@ -190,10 +178,6 @@ export async function writeReferences(
     if (Array.isArray(value) && !binding.multiple && value.length > 1)
       throw new ValidationError("A single-record field accepts only one record.");
   }
-  const chosen = ({ write, column }: (typeof cells)[number]) => {
-    const value = write.set[column.id];
-    return Array.isArray(value) ? value : [];
-  };
   const replaced = cells.filter((cell) => !cell.write.fresh);
   const replacedCells = replaced.length
     ? and(
@@ -217,7 +201,7 @@ export async function writeReferences(
     current.map((item) => [`${item.rowId}:${item.columnId}:${item.entityId}`, item.note]),
   );
   const added = cells.flatMap((cell) =>
-    chosen(cell)
+    cell.selected
       .filter((entityId) => !kept.has(`${cell.rowId}:${cell.columnId}:${entityId}`))
       .map((entityId) => ({ column: cell.column, entityId })),
   );
@@ -238,7 +222,7 @@ export async function writeReferences(
   const constrained = cells.filter(
     (cell) => bindingById.get(cell.columnId)!.targetTableId !== null,
   );
-  const targetIds = [...new Set(constrained.flatMap(chosen))];
+  const targetIds = [...new Set(constrained.flatMap((cell) => cell.selected))];
   const targets = targetIds.length
     ? await ctx.db
         .select({ entityId: tableRows.entityId, tableId: tableRows.tableEntityId })
@@ -252,14 +236,14 @@ export async function writeReferences(
     : [];
   const targetById = new Map(targets.map((target) => [target.entityId, target.tableId]));
   for (const cell of constrained)
-    for (const entityId of chosen(cell))
+    for (const entityId of cell.selected)
       if (targetById.get(entityId) !== bindingById.get(cell.columnId)!.targetTableId)
         throw new ValidationError(
           `"${cell.column.name}" references rows of its configured table only.`,
         );
   if (replacedCells) await ctx.db.delete(tableRowReferences).where(replacedCells);
   const rows = cells.flatMap((cell) =>
-    chosen(cell).map((referencedEntityId, position) => ({
+    cell.selected.map((referencedEntityId, position) => ({
       organizationId: ctx.scope.organizationId,
       tableEntityId: tableId,
       rowEntityId: cell.rowId,

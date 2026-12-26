@@ -8,13 +8,13 @@ import {
 import { workspaceInput } from "@substrate/contracts/workspace";
 
 import type { Endpoints } from "../../shared/endpoint";
-import { respond, v } from "../../shared/http";
+import { v } from "../../shared/http";
 import type { LibraryService } from "./library-service";
 import {
   mediaResponse,
   playbackRequest,
   privateImageResponse,
-  privateRedirect,
+  privateRedirectResponse,
 } from "./private-response";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -80,11 +80,9 @@ export function createLibraryRoutes(service: LibraryService, ep: Endpoints) {
         await service.playback(c.var.scope, c.req.valid("query").recordId, playbackRequest(c)),
       ),
     )
-    .get("/download", v("query", recordQuery), ep.scopes.workspace("query"), async (c) => {
-      const result = await service.content(c.var.scope, c.req.valid("query").recordId);
-      if (!result.success) return respond(c, result);
-      return privateRedirect(c, result.data.url);
-    })
+    .get("/download", v("query", recordQuery), ep.scopes.workspace("query"), async (c) =>
+      privateRedirectResponse(c, await service.content(c.var.scope, c.req.valid("query").recordId)),
+    )
     .get(
       "/preview",
       ...ep.workspaceResult("query", recordQuery, (s, { recordId }) =>

@@ -1,5 +1,4 @@
 import type { LookupCellValue } from "@substrate/contracts/objects/fields";
-import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { accessContainerOn } from "../../../core/entities/header";
 import { entities } from "../../../core/entities/schema";
@@ -13,17 +12,12 @@ import {
 } from "../../../core/objects/storage/migrations/plan";
 import { readableJoinedEntity } from "../../../core/permissions/visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
+import { taskVariantFieldApplies, type TaskVariantFields } from "../variants/field-applicability";
 import { objectVariantCatalogs, objectVariantRecords } from "../variants/schema";
 import { lookupBindings, projectOwner } from "./lookup-definitions";
 import { inScopeExtensionReference } from "./record-adapters";
 import { and, asc, eq, inArray, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-
-interface TaskScope {
-  projectId: string;
-  selection: string | null;
-  variants: { id: string; fields: string[] }[];
-}
 
 // Read membership in the same snapshot as the retained cells. Only field IDs are needed.
 function taskScope(task: {
@@ -31,7 +25,7 @@ function taskScope(task: {
   entityId: SQLWrapper;
   accessEntityId: SQLWrapper;
 }) {
-  return sql<TaskScope | null>`(
+  return sql<TaskVariantFields | null>`(
     SELECT jsonb_build_object('projectId', c.scope_id, 'selection', r.variant_id,
       'variants', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', v->>'id',
         'fields', jsonb_path_query_array(v, '$.fields[*].fieldId'))), '[]'::jsonb)
@@ -42,14 +36,6 @@ function taskScope(task: {
     WHERE c.organization_id = ${task.organizationId} AND c.object_key = 'task'
       AND c.scope_id = ${task.accessEntityId}
   )`;
-}
-
-function applies(scope: TaskScope | null | undefined, id: string) {
-  if (!scope) return true;
-  if (!scope.variants.some((variant) => variant.fields.includes(id))) return true;
-  const selected =
-    scope.selection ?? standardTaskConfiguration(scope.projectId).catalog.defaultVariantId;
-  return scope.variants.some((variant) => variant.id === selected && variant.fields.includes(id));
 }
 
 /** One joined read per target object for the whole page. No target IDs or placeholders leave it. */
@@ -140,9 +126,9 @@ export async function resolveLookupValues(
       for (const [id, value] of Object.entries(row.cells)) {
         const lookup = byId.get(id)!;
         if (
-          !applies(row.fromTask, id) ||
-          !applies(row.fromTask, lookup.referenceFieldId) ||
-          !applies(row.toTask, lookup.targetFieldId)
+          !taskVariantFieldApplies(row.fromTask, id) ||
+          !taskVariantFieldApplies(row.fromTask, lookup.referenceFieldId) ||
+          !taskVariantFieldApplies(row.toTask, lookup.targetFieldId)
         )
           continue;
         const record = result.get(row.entityId) ?? {};

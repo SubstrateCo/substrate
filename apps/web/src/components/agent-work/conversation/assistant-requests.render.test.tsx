@@ -161,8 +161,7 @@ test("a failed approval shows its reason under the item's message", async () => 
     }),
   ];
   const view = render(<Thread />);
-  await settle();
-  expect(view.getByText("Delete 1 task")).toBeTruthy();
+  expect(await view.findByText("Delete 1 task")).toBeTruthy();
   // A short status in the error colour, and the reason on a line of its own.
   expect(view.getByText("Failed").className).toContain("text-destructive");
   expect(

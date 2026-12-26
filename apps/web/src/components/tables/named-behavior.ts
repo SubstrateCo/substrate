@@ -16,6 +16,10 @@ export type NamedAction = NonNullable<UpdateTable["actions"]>[number];
 const referenceColumn = (column: TableColumn) =>
   column.type === "actor" || column.type === "record";
 
+// oxlint-disable-next-line deslop/prefer-literal-union -- Filter-bar values are arbitrary strings; this guard narrows them to presence operators.
+const presenceOperator = (operator: string): operator is "is_empty" | "is_not_empty" =>
+  operator === "is_empty" || operator === "is_not_empty";
+
 /** Stored definitions must not retain people or record IDs. */
 export function namedRuleFields(columns: TableColumn[]): FilterField[] {
   return columns.flatMap((column): FilterField[] => {
@@ -41,17 +45,15 @@ export function fromNamedRuleFilters(columns: TableColumn[], filters: TableFilte
   const referenceIds = new Set(
     columns.flatMap((column) => (referenceColumn(column) ? [column.id] : [])),
   );
-  const presence = filters.filter(
+  const grouped = Map.groupBy(
+    filters,
     (filter) =>
       referenceIds.has(filter.fieldId) &&
       filter.value === undefined &&
-      (filter.operator === "is_empty" || filter.operator === "is_not_empty"),
+      presenceOperator(filter.operator),
   );
-  const result = fromTableFilters(
-    columns,
-    filters.filter((filter) => !presence.includes(filter)),
-  );
-  for (const filter of presence) {
+  const result = fromTableFilters(columns, grouped.get(false) ?? []);
+  for (const filter of grouped.get(true) ?? []) {
     result.value[filter.fieldId] = { operator: "is", values: [filter.operator] };
   }
   return result;
@@ -69,8 +71,8 @@ export function toNamedRuleFilters(
   for (const column of columns.filter(referenceColumn)) {
     const clause = value[column.id];
     if (!clause?.values.length) continue;
-    const operator = clause.values[0];
-    if (operator !== "is_empty" && operator !== "is_not_empty")
+    const operator = clause.values[0]!;
+    if (!presenceOperator(operator))
       throw new Error("Rules can only check whether people or record cells are empty.");
     filters.push({ fieldId: column.id, operator });
   }
@@ -82,7 +84,7 @@ export function toNamedRuleFilters(
     result.some(
       (filter) =>
         referenceIds.has(filter.fieldId) &&
-        (filter.value !== undefined || !["is_empty", "is_not_empty"].includes(filter.operator)),
+        (filter.value !== undefined || !presenceOperator(filter.operator)),
     )
   )
     throw new Error("Rules can only check whether people or record cells are empty.");

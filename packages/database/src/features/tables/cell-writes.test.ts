@@ -1,8 +1,36 @@
 import { columnDefinition } from "@substrate/contracts/tables/input";
 
 import { ValidationError } from "../../errors";
-import { validateCellWrites } from "./cell-writes";
+import { planCellWrites, validateCellWrites } from "./cell-writes";
 import { expect, test } from "bun:test";
+
+test("cell plans preserve row, column and selection order without touching omitted cells", () => {
+  const columns = ["First", "Second", "Omitted"].map((name) =>
+    columnDefinition.parse({ id: crypto.randomUUID(), name, type: "actor", multiple: true }),
+  );
+  const [first, second] = columns;
+  const writes = [
+    {
+      rowId: "new",
+      set: { [second!.id]: ["b", "a"], [first!.id]: [] },
+      clear: [],
+      fresh: true,
+    },
+    { rowId: "existing", set: {}, clear: [second!.id], fresh: false },
+  ];
+  expect(
+    planCellWrites(columns, writes).map(({ rowId, columnId, selected, write }) => ({
+      rowId,
+      columnId,
+      selected,
+      fresh: write.fresh,
+    })),
+  ).toEqual([
+    { rowId: "new", columnId: first!.id, selected: [], fresh: true },
+    { rowId: "new", columnId: second!.id, selected: ["b", "a"], fresh: true },
+    { rowId: "existing", columnId: second!.id, selected: [], fresh: false },
+  ]);
+});
 
 test("retired cells reject sets and clears while omitted values can stay", () => {
   const column = columnDefinition.parse({

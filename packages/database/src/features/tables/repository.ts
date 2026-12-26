@@ -47,7 +47,7 @@ import { changeResourceAccess } from "../notifications/access-changes";
 import { prepareVariant } from "../objects/variants/records";
 import { objectVariantRecords } from "../objects/variants/schema";
 import { deleteOwnedContainer, releaseDeletedRecords } from "../resources/deleted-records";
-import { validateCellWrites } from "./cell-writes";
+import { planCellWrites, validateCellWrites, type CellWrite } from "./cell-writes";
 import { deleteTableDefinition } from "./deletion";
 import { hydrateLookups, validateLookups } from "./lookups";
 import { compileQuery, resolveDefinition } from "./query/query";
@@ -58,7 +58,6 @@ import {
   storedValues,
   writeReferenceNotes,
   writeReferences,
-  type CellWrite,
 } from "./references";
 import { dataTables, tableColumns, tableRowActors, tableRows } from "./schema";
 import { insertScalarRows, replaceScalarRows, scalarColumns, tableStorage } from "./storage/rows";
@@ -756,20 +755,12 @@ function tableOperations(ctx: RepositoryContext) {
   }
   /** Replaces the actor cells that each write sets or clears, for all rows in one set of statements. */
   async function writeActors(tableId: string, columns: TableColumn[], writes: CellWrite[]) {
-    const cells = writes.flatMap((write) =>
-      columns.flatMap((column) =>
-        column.type === "actor" &&
-        (Object.hasOwn(write.set, column.id) || write.clear.includes(column.id))
-          ? [{ write, rowId: write.rowId, columnId: column.id }]
-          : [],
-      ),
+    const cells = planCellWrites(
+      columns.filter((column) => column.type === "actor"),
+      writes,
     );
     if (!cells.length) return;
-    const selectedActors = ({ write, columnId }: (typeof cells)[number]) => {
-      const value = write.set[columnId];
-      return Array.isArray(value) ? value : [];
-    };
-    const actorIds = cells.flatMap(selectedActors);
+    const actorIds = cells.flatMap((cell) => cell.selected);
     if (actorIds.length) {
       const available = new Set(
         (await workspacePeople(db, scope, [...new Set(actorIds)])).map((person) => person.entityId),
@@ -790,7 +781,7 @@ function tableOperations(ctx: RepositoryContext) {
           ),
         );
     const assignments = cells.flatMap((cell) =>
-      selectedActors(cell).map((actorEntityId) => ({
+      cell.selected.map((actorEntityId) => ({
         organizationId: scope.organizationId,
         tableEntityId: tableId,
         rowEntityId: cell.rowId,
