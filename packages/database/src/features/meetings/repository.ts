@@ -69,6 +69,50 @@ type Connection = typeof meetingConnections.$inferSelect;
 type Track = typeof meetingTracks.$inferSelect;
 type ParticipantInput = z.output<typeof meetingParticipantInput>;
 type MediaInput = ParticipantInput & { connectionId?: string };
+type ConnectedMediaInput = ParticipantInput & { connectionId: string };
+type ReceiveDirection = Exclude<MeetingDirection, "send">;
+type MediaReservation =
+  | [
+      input: ConnectedMediaInput,
+      operation: "publish",
+      data: z.output<typeof meetingPublishInput>,
+      direction?: "send" | "duplex",
+      trackIds?: never,
+      publicationNames?: { mid: string; trackName: string }[],
+      awaitMedia?: boolean,
+    ]
+  | [
+      input: ConnectedMediaInput,
+      operation: "subscribe",
+      data: z.input<typeof meetingSubscribeInput>,
+      direction?: ReceiveDirection,
+    ]
+  | [
+      input: MediaInput,
+      operation: "connect" | "replace",
+      data: undefined,
+      direction: MeetingDirection,
+    ]
+  | [
+      input: ConnectedMediaInput,
+      operation: "renegotiate",
+      data: undefined,
+      direction: MeetingDirection,
+    ]
+  | [
+      input: ConnectedMediaInput,
+      operation: "quality",
+      data: undefined,
+      direction: ReceiveDirection,
+      trackIds: string[],
+    ]
+  | [
+      input: ConnectedMediaInput,
+      operation: "close",
+      data: undefined,
+      direction: MeetingDirection,
+      trackIds: string[],
+    ];
 
 function connectionIn(
   connections: readonly Connection[],
@@ -1058,21 +1102,16 @@ function meetingRepository(
       );
     },
     reserve(
-      input: MediaInput,
-      operation:
-        | "publish"
-        | "subscribe"
-        | "renegotiate"
-        | "connect"
-        | "quality"
-        | "replace"
-        | "close",
-      data?: z.output<typeof meetingPublishInput> | z.input<typeof meetingSubscribeInput>,
-      requestedDirection?: MeetingDirection,
-      qualityTrackIds?: string[],
-      publicationNames?: { mid: string; trackName: string }[],
-      /** Withhold new publications from others until a heartbeat reports them sending. */
-      awaitMedia = false,
+      ...[
+        input,
+        operation,
+        data,
+        requestedDirection,
+        qualityTrackIds,
+        publicationNames,
+        // Withhold new publications until a heartbeat reports them sending.
+        awaitMedia = false,
+      ]: MediaReservation
     ) {
       return withCall(
         input,
@@ -1158,7 +1197,7 @@ function meetingRepository(
               allocations.push(track);
             }
           }
-          if (operation === "publish" && data && "tracks" in data) {
+          if (operation === "publish") {
             if (
               new Set(data.tracks.map((t) => t.kind)).size !== data.tracks.length ||
               new Set(data.tracks.map((t) => t.mid)).size !== data.tracks.length
@@ -1194,7 +1233,7 @@ function meetingRepository(
             if (toInsert.length)
               allocations.push(...(await tx.insert(meetingTracks).values(toInsert).returning()));
           }
-          if (operation === "subscribe" && data && "trackIds" in data) {
+          if (operation === "subscribe") {
             const toInsert = [...new Set(data.trackIds)].map((id) => {
               const source = tracks.find((t) => t.id === id && !t.sourceTrackId);
               if (!source || source.endpointId === endpoint.id) throw new AccessDeniedError();

@@ -1,6 +1,5 @@
 import type {
   MeetingMediaResult,
-  MeetingDirection,
   meetingConnectionInput,
   meetingSessionInput,
   meetingCloseInput,
@@ -79,31 +78,24 @@ export function createMeetingService({
   async function media(
     scope: WorkspaceScope,
     input: Participant & { connectionId: string },
-    operation: "publish" | "subscribe" | "renegotiate",
-    data:
-      | z.output<typeof meetingPublishInput>
-      | z.input<typeof meetingSubscribeInput>
-      | z.output<typeof meetingRenegotiateInput>,
+    ...request:
+      | [operation: "publish", data: z.output<typeof meetingPublishInput>]
+      | [operation: "subscribe", data: z.input<typeof meetingSubscribeInput>]
+      | [operation: "renegotiate", data: z.output<typeof meetingRenegotiateInput>]
   ): Promise<MeetingMediaResult> {
+    const [operation, data] = request;
     const provider = await requireSfuFor(scope, input.conversationId);
     const repository = scope.repositories.meetings;
-    let direction: MeetingDirection | undefined;
-    if (operation === "publish") direction = "send";
-    else if (operation === "subscribe") direction = "receive";
-    else if ("direction" in data) direction = data.direction;
-    let allocation:
-      | z.output<typeof meetingPublishInput>
-      | z.input<typeof meetingSubscribeInput>
-      | undefined;
-    if ("tracks" in data || "trackIds" in data) allocation = data;
-    const reserved = await repository
-      .reserve(input, operation, allocation, direction)
-      .then(publish);
+    const reserved = await (
+      request[0] === "renegotiate"
+        ? repository.reserve(input, request[0], undefined, request[1].direction)
+        : repository.reserve(input, ...request)
+    ).then(publish);
     const operationId = reserved.operationId;
     return runReserved(scope, reserved.connection.id, operationId, async () => {
-      if (operation === "publish" && "tracks" in data)
+      if (operation === "publish")
         validatePublication(data.sessionDescription.sdp, data.tracks, reserved.allowedSending);
-      if (operation === "renegotiate" && "sessionDescription" in data)
+      if (operation === "renegotiate")
         validateMediaDescription(data.sessionDescription.sdp, reserved.allowedSending);
       let sessionId = reserved.connection.sessionId;
       if (!sessionId) {
@@ -132,14 +124,12 @@ export function createMeetingService({
         return track;
       });
       const result =
-        operation === "renegotiate" && "sessionDescription" in data
+        operation === "renegotiate"
           ? await provider.renegotiate(sessionId, data.sessionDescription)
           : await provider.tracks(
               sessionId,
               tracks,
-              operation === "publish" && "sessionDescription" in data
-                ? data.sessionDescription
-                : undefined,
+              operation === "publish" ? data.sessionDescription : undefined,
             );
       const mids = reserved.allocations.map((allocation) => {
         const name = allocation.sourceTrackId ?? allocation.id;
