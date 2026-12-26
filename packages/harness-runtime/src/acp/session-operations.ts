@@ -95,7 +95,7 @@ export function sessionOperations<ConfigOption>(
   agent: SessionAgent<ConfigOption>,
   sessions: SessionManager,
   call: <T>(run: () => Promise<T>) => DriverCall<T>,
-  mapConfigOptions: (options: ConfigOption[] | null | undefined) => AcpConfigOption[],
+  mapConfigOptions: (options: ConfigOption[]) => AcpConfigOption[],
   turnsOf: (sessionId: string) => TurnCancellation,
   cancelTarget: (target: HarnessCancellationTarget, signal: AbortSignal) => Promise<void>,
 ): Pick<
@@ -135,7 +135,7 @@ export function sessionOperations<ConfigOption>(
     sessionOptions: (cwd, signal) =>
       call(async () => {
         const options = await agent.request("session/options", { cwd }, bounded(signal));
-        return mapConfigOptions(options.configOptions);
+        return mapConfigOptions(options.configOptions ?? []);
       }),
     authStatus: (signal) =>
       call(async () => authSnapshot(await agent.request("auth/status", {}, bounded(signal)))),

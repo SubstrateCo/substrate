@@ -23,6 +23,18 @@ test("compaction patches keep completed work closed until an explicit status res
   expect(updates.reduce({ ...patch, status: null })).toMatchObject({ status: "in_progress" });
 });
 
+test("unknown tool statuses leave progress unchanged while null resets it", () => {
+  const updates = new SessionUpdatesV2();
+  const tool = { sessionUpdate: "tool_call_update", toolCallId: "tool" } as const;
+  expect(updates.reduce(tool)).toMatchObject({ status: "pending" });
+  expect(updates.reduce({ ...tool, status: "paused" })).toMatchObject({ status: "paused" });
+  const future = { ...tool, status: "future_status" };
+  expect(updates.reduce(future)).toEqual({ type: "tool", toolCallId: "tool", created: false });
+  expect(childUpdateV2(future)).toMatchObject({ status: undefined });
+  expect(updates.reduce({ ...tool, status: null })).toMatchObject({ status: "pending" });
+  expect(childUpdateV2({ ...tool, status: null })).toMatchObject({ status: "pending" });
+});
+
 test("late tool and compaction patches preserve identity and omitted fields across turns", () => {
   const updates = new SessionUpdatesV2();
   const tool = { sessionUpdate: "tool_call_update", toolCallId: "tool" } as const;

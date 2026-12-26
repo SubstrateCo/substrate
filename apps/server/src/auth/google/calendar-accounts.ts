@@ -66,7 +66,7 @@ export async function checkGoogleGrantForStorage(account: {
  * the Electron OAuth proxy, at `/sign-in/social`; linking uses `/link-social` and stays allowed.
  * The OAuth callback only completes flows that one of those endpoints started.
  */
-export function isCalendarProviderSignIn(path: string | undefined, provider: string) {
+export function isCalendarProviderSignIn(path: string, provider: string) {
   if (path !== "/sign-in/social") return false;
   return calendarProviders.some((calendarProvider) => calendarProvider === provider);
 }

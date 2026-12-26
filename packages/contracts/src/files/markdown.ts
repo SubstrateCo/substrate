@@ -1,4 +1,4 @@
-export function isMarkdownFile(contentType: string | null | undefined, filename?: string) {
+export function isMarkdownFile(contentType: string | null, filename?: string) {
   const type = contentType?.split(";")[0]?.trim().toLowerCase();
   return (
     type === "text/markdown" ||

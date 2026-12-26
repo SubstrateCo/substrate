@@ -1,4 +1,4 @@
-import type { ToolProgress } from "@substrate/contracts/harness-runtime";
+import { toolProgressSchema } from "@substrate/contracts/harness-runtime";
 
 import type { HarnessError } from "../../errors.ts";
 import { diagnosticLog, type AcpDiagnosticLog } from "../connection/diagnostics.ts";
@@ -28,7 +28,7 @@ const summaryBufferMaxCharacters = progressMaxCharacters + 1;
  * Flattens grouped select values. Custom and future option types are skipped: the client
  * cannot set them (SessionConfigOption, dist/v2/unstable/schema/types.gen.d.ts:3054-3078).
  */
-export function configOptionsV2(options: SessionConfigOption[] | null | undefined) {
+export function configOptionsV2(options: SessionConfigOption[] | undefined) {
   return (options ?? []).flatMap((option) =>
     SessionConfigOption.isBoolean(option) || SessionConfigOption.isSelect(option)
       ? [configOption(option.configId, option)]
@@ -37,7 +37,7 @@ export function configOptionsV2(options: SessionConfigOption[] | null | undefine
 }
 
 /** Slash commands only: skills and custom command types are not invoked as /name. */
-export function commandNamesV2(commands: AvailableCommand[] | null | undefined) {
+export function commandNamesV2(commands: AvailableCommand[] | undefined) {
   return (commands ?? []).filter(AvailableCommand.isCommand).map((command) => command.name);
 }
 
@@ -60,7 +60,7 @@ export function childUpdateV2(update: SessionUpdate): AcpUpdate | undefined {
       toolCallId: update.toolCallId,
       created: false,
       kind: update.kind,
-      status: update.status === null ? "pending" : toolStatus(update.status),
+      status: toolStatus(update.status),
     };
   return planUpdateV2(update);
 }
@@ -77,21 +77,10 @@ function planUpdateV2(update: SessionUpdate): AcpUpdate | undefined {
 
 const blockText = (block: ContentBlock) => (ContentBlock.isText(block) ? block.text : "");
 
-/** v2 adds cancelled and paused, and the enum is open (types.gen.d.ts:239). */
-function toolStatus(status: ToolCallStatus | null | undefined): ToolProgress | undefined {
-  switch (status) {
-    case "pending":
-    case "in_progress":
-    case "completed":
-    case "failed":
-    case "cancelled":
-    case "paused":
-      return status;
-    case null:
-    case undefined:
-    default:
-      return undefined;
-  }
+function toolStatus(status: ToolCallStatus | null | undefined, created = false) {
+  if (status === null || (created && status === undefined)) return "pending";
+  if (status === undefined) return undefined;
+  return toolProgressSchema.safeParse(status).data;
 }
 
 /**
@@ -155,10 +144,7 @@ export class SessionUpdatesV2 {
         this.summaries.set(update.toolCallId, text.slice(0, summaryBufferMaxCharacters));
       }
       if (update.locations !== undefined) tool.target = update.locations?.[0]?.path ?? null;
-      const status =
-        update.status === null || (created && update.status === undefined)
-          ? "pending"
-          : toolStatus(update.status);
+      const status = toolStatus(update.status, created);
       if (status) tool.status = status;
       this.tools.add(update.toolCallId);
       return tool;

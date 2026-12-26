@@ -73,7 +73,7 @@ export type FailureClassification =
     }
   | {
       readonly kind: "transient";
-      readonly code: string | undefined;
+      readonly code: undefined;
       readonly retryAfterSeconds: number;
     }
   | { readonly kind: "released"; readonly code: string }

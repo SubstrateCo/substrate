@@ -17,7 +17,7 @@ function evidenceByFlag(comment: string) {
   return evidence;
 }
 
-function typeName(node: AstNode | null | undefined) {
+function typeName(node: AstNode | undefined) {
   if (node?.type !== "TSTypeReference") return undefined;
   return node.typeName.type === "Identifier" ? node.typeName.name : undefined;
 }

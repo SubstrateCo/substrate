@@ -29,7 +29,7 @@ function key(node: Expression | { type: string; name?: string }) {
   return undefined;
 }
 
-function properties(node: Expression | undefined | null) {
+function properties(node: Expression | undefined) {
   return node?.type === "ObjectExpression"
     ? node.properties.filter(
         (

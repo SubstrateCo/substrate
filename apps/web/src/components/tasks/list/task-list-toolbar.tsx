@@ -91,7 +91,7 @@ export function TaskListToolbar({
   filters,
   onChange,
   assignees,
-  labels = [],
+  labels,
   filtered,
   shown,
   total,
@@ -103,7 +103,7 @@ export function TaskListToolbar({
   filters: TaskFilters;
   onChange: (filters: TaskFilters) => void;
   assignees: ProjectDetail["actors"];
-  labels: ProjectDetail["project"]["taskLabels"] | undefined;
+  labels: ProjectDetail["project"]["taskLabels"];
   filtered: boolean;
   shown: number;
   total: number;

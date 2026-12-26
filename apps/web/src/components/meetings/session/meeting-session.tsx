@@ -70,7 +70,7 @@ const subscribeVisibility = (changed: () => void) => {
   document.addEventListener("visibilitychange", changed);
   return () => document.removeEventListener("visibilitychange", changed);
 };
-const errText = (err: Error | null | undefined, fallback: string) =>
+const errText = (err: Error | null, fallback: string) =>
   err ? actionErrorMessage(err, fallback) : null;
 
 /** Runs one meeting in the meeting window, from preview to the end. */

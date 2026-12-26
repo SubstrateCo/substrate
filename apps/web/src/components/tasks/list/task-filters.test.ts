@@ -81,6 +81,18 @@ test("unavailable saved fields and removed filter options leave tasks visible", 
   expect(filterTasks(list, options.filters)).toEqual(list);
 });
 
+test("removing the last project label keeps the filter visible but clears its selection and lane", () => {
+  const saved = { ...defaultTaskFilters, labelIds: ["bug", "removed"] };
+  const labels = [{ id: "bug", name: "Bug", color: "#ef4444" }];
+  const before = taskViewOptions(tasks, labels, saved, "none", "label", visible);
+  expect(before.filters.labelIds).toEqual(["bug"]);
+  expect(before.swimlane).toBe("label");
+  const after = taskViewOptions(tasks, [], saved, "none", "label", visible);
+  expect(after.fields.labels).toBe(true);
+  expect(after.filters.labelIds).toEqual([]);
+  expect(after.swimlane).toBe("none");
+});
+
 test("a saved type grouping falls back outside configured projects and columns exclude duplicate lanes", () => {
   expect(taskViewOptions(tasks, [], defaultTaskFilters, "type", "label", visible).groupBy).toBe(
     "none",

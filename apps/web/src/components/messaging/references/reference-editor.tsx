@@ -58,7 +58,7 @@ export type ReferenceEditorHandle = {
 };
 
 function pasteFilesFrom(
-  data: DataTransfer | null | undefined,
+  data: DataTransfer | null,
   onPasteFiles: ((files: File[]) => void) | undefined,
   event: Event,
   text?: string,

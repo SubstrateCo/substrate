@@ -9,8 +9,7 @@ interface Dependencies {
   claim: () => Promise<ClaimedWake[]>;
   /** The wake as it stands now; null when it is no longer needed. */
   load: (claimed: ClaimedWake) => Promise<WakeToSend | null>;
-  /** The request to send; null when the server cannot send this kind. */
-  build: (claimed: ClaimedWake, wake: WakeToSend) => Promise<WakeRequest | null>;
+  build: (claimed: ClaimedWake, wake: WakeToSend) => Promise<WakeRequest>;
   /** Sends one wake and returns the HTTP status. Throws when the receiver cannot be reached. */
   send: (request: WakeRequest) => Promise<number>;
   finish: (claimed: ClaimedWake, outcome: WakeOutcome) => Promise<void>;
@@ -60,7 +59,6 @@ export const createWakeWorker = Effect.fn("createWakeWorker")(function* (deps: D
     const wake = await deps.load(claimed);
     if (!wake) return "skipped";
     const request = await deps.build(claimed, wake);
-    if (!request) return "skipped";
     return wakeOutcomeOf(await deps.send(request));
   }
 

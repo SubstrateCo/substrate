@@ -90,7 +90,7 @@ export type ListLibrary = z.output<typeof listLibrary>;
 
 /** The library's supported preview formats. Content reads still check access on the server. */
 export function filePreviewKind(
-  contentType: string | null | undefined,
+  contentType: string | null,
   filename?: string,
 ): "text" | "image" | "audio" | "video" | "none" {
   if (imagePreviewType(contentType, filename)) return "image";

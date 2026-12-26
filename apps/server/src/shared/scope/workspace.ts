@@ -1,6 +1,6 @@
 import { ServiceError } from "../service-result";
 
-export function requireWorkspace(expected: string, active: string | null | undefined) {
+export function requireWorkspace(expected: string, active: string | null) {
   if (!active || active !== expected)
     throw new ServiceError(
       "WORKSPACE_CHANGED",

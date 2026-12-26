@@ -5,7 +5,7 @@ import { notify } from "../notifications/effects";
 export async function notifyAssignment(
   context: RepositoryContext,
   entityId: string,
-  recipient: string | null | undefined,
+  recipient: string | null,
   eventKey: string,
 ) {
   if (!recipient || recipient === context.scope.actorEntityId) return;

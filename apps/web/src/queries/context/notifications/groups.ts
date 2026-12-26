@@ -7,7 +7,6 @@ import { readResult } from "@substrate/contracts/http-result";
 import {
   infiniteQueryOptions,
   queryOptions,
-  skipToken,
   type InfiniteData,
   type QueryClient,
   type QueryKey,
@@ -18,13 +17,11 @@ import { api, type Api, type ApiData } from "@/api/client";
 
 const notifications = api.context.notifications;
 
-export const notificationUnreadOptions = (organizationId: string | null | undefined) =>
+export const notificationUnreadOptions = (organizationId: string) =>
   queryOptions({
-    queryKey: queryKeys.notificationUnread(organizationId ?? ""),
-    queryFn: organizationId
-      ? ({ signal }) =>
-          readResult(notifications.unread.$get({ query: { organizationId } }, { init: { signal } }))
-      : skipToken,
+    queryKey: queryKeys.notificationUnread(organizationId),
+    queryFn: ({ signal }) =>
+      readResult(notifications.unread.$get({ query: { organizationId } }, { init: { signal } })),
     retry: false,
   });
 

@@ -102,7 +102,7 @@ export const conversationListCache = cachedQuery<typeof conversationsQueryOption
 /** Separate from every history window: a preview must never seed or append a 50-message page. */
 export const discussionPreviewOptions = (
   organizationId: string,
-  conversationId: string | null | undefined,
+  conversationId: string | null,
   threadId?: string | null,
 ) =>
   queryOptions({
@@ -143,7 +143,7 @@ export const discussionPreviewOptions = (
 
 export const messagesQueryOptions = (
   organizationId: string,
-  conversationId: string | null | undefined,
+  conversationId: string | undefined,
   threadId?: string,
   options: {
     beforeMessageId?: string;
