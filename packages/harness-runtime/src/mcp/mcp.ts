@@ -479,7 +479,8 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
         [...active].map((entry) => nativeCall(() => entry.close())),
       );
       yield* lock.withPermits(1)(Effect.suspend(() => (server ? shutdown(server) : Effect.void)));
-      if (failures.length) return yield* failures[0];
+      const [failure] = failures;
+      if (failure) return yield* failure;
     }),
   };
 });

@@ -160,7 +160,9 @@ export function PictureUpload({
             </IconAction>
           )
         }
-        onFiles={([file]) => void open(file)}
+        onFiles={([file]) => {
+          if (file) void open(file);
+        }}
       />
       {source && (
         <ImageCropDialog

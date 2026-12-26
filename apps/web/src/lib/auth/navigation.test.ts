@@ -61,7 +61,7 @@ describe("auth redirect policy", () => {
       "/%2e//evil.test",
       "/api/auth/sign-out",
       "/%zz",
-      null,
+      undefined,
     ]) {
       expect(safeRedirect(destination)).toBe("/messages");
     }

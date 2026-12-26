@@ -19,12 +19,12 @@ export const skillSearchOptions = (userId: string, query: string) =>
   });
 
 export function skillPackageController(
-  agentId: string | undefined,
+  agentId: string,
   harness: HarnessKind,
   available: boolean,
 ) {
   const bridge = harnessBridge();
-  if (!bridge || !agentId || !available) return undefined;
+  if (!bridge || !available) return undefined;
   const scope = { agentId, harness };
   return {
     scan: () => bridge.scanSkillPackages(scope),

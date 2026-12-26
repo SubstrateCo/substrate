@@ -16,6 +16,7 @@ function onlyUrgent(call: ReturnType<typeof writes>[number], id: string) {
   const [edit] = edits;
   return (
     edits.length === 1 &&
+    !!edit &&
     edit.recordId === id &&
     edit.changes.priority === "urgent" &&
     Object.keys(edit.changes).length === 1

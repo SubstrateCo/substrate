@@ -55,6 +55,7 @@ export function useLiveListMotion(
     const places = new Map<string, Place>();
     nodes.forEach((node, index) => {
       const key = keys[index];
+      if (key === undefined) return;
       places.set(key, {
         node,
         top: node.offsetTop,
@@ -115,7 +116,8 @@ export function useLiveListMotion(
       const old = before.places.get(key);
       const style = getComputedStyle(place.node);
       const currentTranslate = style.translate.split(/\s+/)[1];
-      const remaining = Number.parseFloat(currentTranslate) || 0;
+      const remaining =
+        currentTranslate === undefined ? 0 : Number.parseFloat(currentTranslate) || 0;
       const opacity = Number.parseFloat(style.opacity || "1");
       animations.current.get(place.node)?.cancel();
       if (!old) {

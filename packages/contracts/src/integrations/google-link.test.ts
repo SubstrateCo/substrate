@@ -27,7 +27,7 @@ test("only Google's HTTPS consent host is a consent URL", () => {
     "https://accounts.google.com:8443/",
     "javascript:alert(1)",
     "/settings",
-    undefined,
+    "",
   ])
     expect(isGoogleConsentURL(value)).toBe(false);
 });

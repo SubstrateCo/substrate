@@ -8,8 +8,8 @@ test("a pasted clipboard image is attached under a dated name", () => {
     { files: [png("image.png")], text: "" },
     new Date(2026, 10, 25, 9, 5, 7),
   );
-  expect(file.name).toBe("Pasted image 2026-11-25 at 09.05.07.png");
-  expect(file.type).toBe("image/png");
+  expect(file?.name).toBe("Pasted image 2026-11-25 at 09.05.07.png");
+  expect(file?.type).toBe("image/png");
 });
 
 test("pasted files keep their own names", () => {

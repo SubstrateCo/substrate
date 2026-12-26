@@ -33,7 +33,7 @@ const contentItem = z.object({
   content: z.object({ type: z.literal("text"), text: z.string() }),
 });
 
-export function toolText(content: unknown[] | null | undefined): string {
+export function toolText(content: unknown[] | null): string {
   let text = "";
   for (const item of content ?? []) {
     const parsed = contentItem.safeParse(item);

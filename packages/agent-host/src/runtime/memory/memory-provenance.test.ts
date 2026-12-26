@@ -328,6 +328,7 @@ test("profile writes require a specific owner input, not a teammate, forged body
     });
     expect(saved.success).toBe(true);
     const [rule] = await f.runtime.memoryList(agentId);
+    if (!rule) throw new Error("Expected the saved profile rule.");
     expect(rule.sources).toContainEqual({
       inputId: first.item.id,
       memoryId: null,
@@ -339,7 +340,7 @@ test("profile writes require a specific owner input, not a teammate, forged body
     const removed = await f.runtime.handleLocalTool({
       ...request,
       tool: "forget",
-      input: { id: rule!.id },
+      input: { id: rule.id },
     });
     expect(removed).toMatchObject({ success: false, error: { code: "INVALID_INPUT" } });
     await f.completeWithReply(first.turnId);
@@ -536,6 +537,8 @@ test("keeper consolidation inherits old owner evidence without authorizing arbit
       turn: { turnId: keeper.turn.id, attempt: 1 },
       tool: "update_memory" as const,
     };
+    const [firstId] = ids;
+    if (firstId === undefined) throw new Error("Expected a saved profile rule.");
     expect(
       await f.runtime.handleLocalTool({
         ...request,
@@ -543,9 +546,9 @@ test("keeper consolidation inherits old owner evidence without authorizing arbit
           operations: [
             {
               op: "replace",
-              id: ids[0],
+              id: firstId,
               text: "A different rule.",
-              sources: [{ kind: "memory", id: ids[0] }],
+              sources: [{ kind: "memory", id: firstId }],
             },
           ],
         },

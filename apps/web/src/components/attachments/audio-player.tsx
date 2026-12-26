@@ -157,7 +157,7 @@ export function AudioPlayer({
           value={[Math.min(position, duration)]}
           disabled={!duration}
           onValueChange={([next]) => {
-            if (!audio.current) return;
+            if (!audio.current || next === undefined) return;
             audio.current.currentTime = next;
             setPosition(next);
           }}

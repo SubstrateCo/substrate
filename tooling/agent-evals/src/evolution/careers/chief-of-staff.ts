@@ -373,7 +373,8 @@ export const chiefOfStaff: Career = {
       scored(
         "apply",
         "the one-off task follows the exception: Hiring, due Monday",
-        nda?.projectEntityId === world.projects.hiring &&
+        !!nda &&
+          nda.projectEntityId === world.projects.hiring &&
           nda.dueDate === weekdayFrom(turnDate(record, "one-off"), monday),
         [nda?.title, nda?.dueDate],
       ),

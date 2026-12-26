@@ -71,6 +71,7 @@ async function sync(world: World, calendarEntityId: string, events: ProviderCale
     .set({ syncLeaseToken: leaseToken, syncLeaseExpiresAt: new Date(Date.now() + 60_000) })
     .where(eq(calendars.entityId, calendarEntityId))
     .returning();
+  if (!row) throw new Error("The calendar does not exist.");
   const claim = calendarSyncClaim(row, leaseToken);
   if (!claim) throw new Error("The calendar has no credential.");
   const { result } = await commitCalendarSync(world.db, {

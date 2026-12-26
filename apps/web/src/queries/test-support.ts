@@ -4,6 +4,12 @@ import { afterEach, expect } from "bun:test";
 
 const activeClients = new Set<QueryClient>();
 
+export function countRead(reads: number[], index: number) {
+  const count = reads[index];
+  if (count === undefined) throw new Error(`Missing read counter for query ${index}`);
+  reads[index] = count + 1;
+}
+
 afterEach(() => {
   for (const client of activeClients) client.clear();
   activeClients.clear();

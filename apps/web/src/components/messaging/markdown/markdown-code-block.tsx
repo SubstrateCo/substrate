@@ -26,7 +26,7 @@ function DiagramPreview({ source, language }: { source: string; language: Diagra
     const element = container.current;
     if (!element || error || visible) return;
     const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
+      if (!entry?.isIntersecting) return;
       setVisible(true);
       observer.disconnect();
     });

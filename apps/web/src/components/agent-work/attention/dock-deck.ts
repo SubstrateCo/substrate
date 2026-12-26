@@ -126,7 +126,8 @@ export function useAgentRailMotion(ids: readonly string[]) {
       const top = node.offsetTop;
       tops.set(id, top);
       const old = before.get(id);
-      const remaining = Number.parseFloat(getComputedStyle(node).translate.split(/\s+/)[1]) || 0;
+      const translateY = getComputedStyle(node).translate.split(/\s+/)[1];
+      const remaining = translateY === undefined ? 0 : Number.parseFloat(translateY) || 0;
       running.get(node)?.cancel();
       running.delete(node);
       if (gentle || old === undefined || old + remaining === top) return;

@@ -102,7 +102,7 @@ export const taskSourceDiscussionScenarios: Scenario[] = [
         check("creates no separate task discussion", !!task && conversations.length === 0),
         check(
           "completion settles the original thread",
-          task?.status === "completed" && !!root.settledAt,
+          task?.status === "completed" && !!root?.settledAt,
         ),
       ];
     },

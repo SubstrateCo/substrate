@@ -9,13 +9,13 @@ import { desktopLocalConfiguration } from "@/lib/desktop/agents/local-configurat
 export function localAgentConfiguration(
   userId: string,
   organizationId: string,
-  agentId: string | undefined,
+  agentId: string,
   harness: HarnessKind,
   homedHere: boolean,
 ) {
   if (!homedHere) return undefined;
   const controller = desktopLocalConfiguration(harness, agentId);
-  if (!controller || !agentId) return undefined;
+  if (!controller) return undefined;
   return {
     controller,
     queryKey: queryKeys.localAgentConfiguration(userId, organizationId, agentId, harness),

@@ -13,7 +13,7 @@ try {
   const [row] = await owner.db.execute<{ role: string | null }>(
     sql`SELECT public.workspace_runtime_role() AS role`,
   );
-  if (!row.role) throw new Error("Missing purge role.");
+  if (!row?.role) throw new Error("Missing purge role.");
   url.searchParams.set("role", row.role);
 } finally {
   await owner.close();

@@ -7,6 +7,7 @@ import type { LucideIcon } from "lucide-react";
 type OptionFilterOperator = "is" | "is not";
 type DateFilterOperator = "is" | "is before" | "is after";
 type TextFilterOperator = "contains" | "is" | "is not";
+export type FilterOperators<T extends FilterOperator = FilterOperator> = readonly [T, ...T[]];
 export type FilterOperator =
   | OptionFilterOperator
   | DateFilterOperator
@@ -35,7 +36,7 @@ export type OptionFilterField<Id extends string = string> = FilterFieldBase<Id> 
   checks?: "chosen" | "unchosen";
   emptyClause?: FilterClause;
   options: readonly FilterOption[];
-  operators?: readonly OptionFilterOperator[];
+  operators?: FilterOperators<OptionFilterOperator>;
   pluralLabel?: string;
   loading?: boolean;
   error?: string;
@@ -44,18 +45,18 @@ export type OptionFilterField<Id extends string = string> = FilterFieldBase<Id> 
 
 export type DateFilterField<Id extends string = string> = FilterFieldBase<Id> & {
   kind: "date";
-  operators?: readonly DateFilterOperator[];
+  operators?: FilterOperators<DateFilterOperator>;
 };
 
 export type NumberFilterField<Id extends string = string> = FilterFieldBase<Id> & {
   kind: "number";
-  operators?: readonly NumberFilterOperator[];
+  operators?: FilterOperators<NumberFilterOperator>;
   numeric?: "decimal";
 };
 
 export type TextFilterField<Id extends string = string> = FilterFieldBase<Id> & {
   kind: "text";
-  operators?: readonly TextFilterOperator[];
+  operators?: FilterOperators<TextFilterOperator>;
 };
 
 export type FilterField<Id extends string = string> =

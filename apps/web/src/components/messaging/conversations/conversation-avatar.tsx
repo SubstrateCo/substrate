@@ -23,8 +23,8 @@ export function ConversationAvatar({
   if (kind === "group" || kind === "channel") return icon;
   const others = members.filter((member) => !viewerId || member.userId !== viewerId);
   const participants = others.length ? others : members;
-  if (!participants.length) return icon;
   const partner = participants[0];
+  if (!partner) return icon;
   if (partner.type === "agent") return <ActorAvatar actor={actorIdentity(partner)} size={size} />;
   return <ActorAvatar actor={actorIdentity(partner)} size={size} presence={presence} />;
 }

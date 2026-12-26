@@ -2,6 +2,7 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../../keys";
 import { domainTargets, invalidateTargets } from "../../targets";
+import { countRead } from "../../test-support";
 import { messagesQueryOptions } from "../options";
 import { unreadCountsOptions, type unreadCounts } from "../unread/read-state";
 import { invalidateChangedMessage } from "./mutations";
@@ -53,7 +54,7 @@ test("local message changes refresh their conversation and references, not other
   const reads = [...affected, ...untouched].map(() => 0);
   const stops = [...affected, ...untouched].map((queryKey, index) => {
     const read = async () => {
-      reads[index]++;
+      countRead(reads, index);
       return ["updated"];
     };
     return new QueryObserver(client, {
@@ -254,7 +255,7 @@ test("editing a loaded reply refreshes only its history, references, preview and
   const reads = [...affected, ...quiet].map(() => 0);
   const stops = [...affected, ...quiet].map(({ key: queryKey, data }, i) => {
     const read = async () => {
-      reads[i]++;
+      countRead(reads, i);
       return data;
     };
     return new QueryObserver(client, {

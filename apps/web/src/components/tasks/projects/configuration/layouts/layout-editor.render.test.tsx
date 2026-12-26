@@ -80,13 +80,13 @@ describe("task layout live editor", () => {
       fireEvent.click(ui.getByRole("button", { name: "Edit layout Standard" }));
       const block = await ui.findByRole("group", { name: "Arrange status" });
       fireEvent.keyDown(block, { key: "ArrowDown" });
-      expect(changed.mock.lastCall?.[0].layouts[0]!.sections[0]!.placements?.status.y).toBe(1);
+      expect(changed.mock.lastCall?.[0].layouts[0]!.sections[0]!.placements?.status?.y).toBe(1);
       expect(changed.mock.lastCall?.[0].catalog).toEqual(initial.catalog);
       expect(changed.mock.lastCall?.[0].layoutByVariant).toEqual(initial.layoutByVariant);
       fireEvent.click(ui.getByRole("button", { name: "Undo layout change" }));
       expect(changed.mock.lastCall?.[0].layouts).toEqual(initial.layouts);
       fireEvent.click(ui.getByRole("button", { name: "Redo layout change" }));
-      expect(changed.mock.lastCall?.[0].layouts[0]!.sections[0]!.placements?.status.y).toBe(1);
+      expect(changed.mock.lastCall?.[0].layouts[0]!.sections[0]!.placements?.status?.y).toBe(1);
       const beforeClose = changed.mock.calls.length;
       fireEvent.click(ui.getByRole("button", { name: "Close task layout editor" }));
       expect(changed.mock.calls.length).toBe(beforeClose);

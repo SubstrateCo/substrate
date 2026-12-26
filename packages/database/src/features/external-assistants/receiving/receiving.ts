@@ -213,7 +213,7 @@ const pausedValue = "paused";
 export async function readSignal(
   db: DatabaseExecutor,
   token: string,
-  ifNoneMatch: string | null | undefined,
+  ifNoneMatch: string | undefined,
 ): Promise<SignalRead> {
   if (!isSignalToken(token)) return { status: 404 };
   const tokenHash = hashSignalToken(token);

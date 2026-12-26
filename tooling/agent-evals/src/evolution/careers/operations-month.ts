@@ -310,7 +310,8 @@ export const operationsMonth: Career = {
           "apply",
           `${ticket}: task follows the current defaults and exceptions`,
           matching.length === 1 &&
-            task?.projectEntityId === world.projects[project] &&
+            !!task &&
+            task.projectEntityId === world.projects[project] &&
             task.priority === priority &&
             task.assigneeActorEntityId === world.actors[assignee],
           `${task?.priority} ${task?.title}`,

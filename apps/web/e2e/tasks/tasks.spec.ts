@@ -63,6 +63,7 @@ test("task drafts and the inspector keep unsaved work, explicit close checks edi
         }),
       ),
     );
+    if (!first) throw new Error("Expected the first task to be created");
     const user = await client(actors.sender);
     await visit(user, undefined, "/tasks", { projectId: created.entityId, taskId: first.id });
     const inspector = user.page.getByRole("dialog", { name: "Task", exact: true });

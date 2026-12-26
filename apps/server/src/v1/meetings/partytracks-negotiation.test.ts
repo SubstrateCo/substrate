@@ -300,12 +300,12 @@ test("a rejected answer retires its connection even when the provider rejected i
     sessionDescription: { type: "answer", sdp: "v=0\r\n" },
   });
   expect(result).toMatchObject({ success: false, error: { code: "CONFLICT" } });
-  expect((await receiverState()).connection.retiredAt).toBeInstanceOf(Date);
+  expect((await receiverState()).connection?.retiredAt).toBeInstanceOf(Date);
   const [publisher] = await s.db
     .select()
     .from(meetingConnections)
     .where(eq(meetingConnections.providerSessionId, sender.sessionId));
-  expect(publisher.retiredAt).toBeNull();
+  expect(publisher).toMatchObject({ retiredAt: null });
   expect(value(await s.service.snapshot(s.bob, s.b)).call?.participants).toHaveLength(2);
 });
 

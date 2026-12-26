@@ -207,16 +207,13 @@ export const recordFollowingOptions = (organizationId: string, entityId: string)
   });
 export const messageTargetOptions = (
   organizationId: string,
-  conversationId: string | undefined,
+  conversationId: string,
   messageId: string | undefined,
   load = loadMessageTarget,
 ) =>
   queryOptions({
-    queryKey: [...queryKeys.messageTargets(organizationId, conversationId ?? ""), messageId ?? ""],
-    queryFn:
-      conversationId && messageId
-        ? () => load(organizationId, conversationId, messageId)
-        : skipToken,
+    queryKey: [...queryKeys.messageTargets(organizationId, conversationId), messageId ?? ""],
+    queryFn: messageId ? () => load(organizationId, conversationId, messageId) : skipToken,
     retry: false,
   });
 

@@ -88,8 +88,8 @@ function tokenValid(tokens: OAuthState["tokens"], now: number) {
   return tokens.obtainedAt + tokens.expires_in * 1000 - expiryMarginMs > now;
 }
 
-export function signInState(state: OAuthState | undefined, now: number): McpSignInState {
-  const tokens = state?.tokens;
+export function signInState(state: OAuthState, now: number): McpSignInState {
+  const tokens = state.tokens;
   if (!tokens) return "signed-out";
   return tokenValid(tokens, now) || tokens.refresh_token ? "signed-in" : "expired";
 }

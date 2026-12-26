@@ -16,6 +16,7 @@ const dispatcher = host({
   async act({ bus, registrations, received }: ReturnType<typeof open>, action: Action) {
     if (action.op === "dispose") {
       const registration = registrations[action.index];
+      if (!registration) return false;
       registration.active = false;
       registration.dispose();
     } else if (action.op === "listen") {

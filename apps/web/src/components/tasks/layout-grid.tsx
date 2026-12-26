@@ -77,6 +77,7 @@ export function TaskLayoutGrid({
     setWidth(element.getBoundingClientRect().width);
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
       setWidth(entry.contentRect.width);
     });
     observer.observe(element);

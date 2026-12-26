@@ -5,7 +5,7 @@ import { dirname, join, posix, relative, resolve, sep } from "node:path";
 function globBody(glob: string): string {
   let out = "";
   for (let i = 0; i < glob.length; i++) {
-    const ch = glob[i];
+    const ch = glob.charAt(i);
     if (ch === "*" && glob[i + 1] === "*") {
       const slash = glob[i + 2] === "/";
       out += slash ? "(?:.*/)?" : ".*";

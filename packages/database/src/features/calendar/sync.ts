@@ -526,7 +526,7 @@ async function writeCalendarSync(
   }
 
   const notCancelled = ne(calendarEvents.status, "cancelled");
-  async function cancelEvents(where: SQL | undefined) {
+  async function cancelEvents(where: SQL) {
     const candidates = db.$with("cancelled_events").as(
       db
         .select({

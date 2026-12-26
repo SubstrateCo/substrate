@@ -59,10 +59,9 @@ export function PageLayout({
     if (!available) return;
     for (const pane of savedPanes) {
       const key = pagePanelId(id, pane);
-      if (key in layout)
-        preferences
-          .paneWidth({ layoutId: id, pane })
-          .write(Math.round((layout[key] / 100) * available));
+      const width = layout[key];
+      if (width !== undefined)
+        preferences.paneWidth({ layoutId: id, pane }).write(Math.round((width / 100) * available));
     }
   };
   return (

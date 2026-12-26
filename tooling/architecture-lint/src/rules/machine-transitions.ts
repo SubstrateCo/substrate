@@ -92,7 +92,10 @@ function checksFromStates(context: Context, where: NodeOf<"CallExpression">, eve
         child.type === "CallExpression" &&
         child.callee.type === "Identifier" &&
         child.arguments.length === 1;
-      if (guard && keyOf(child.arguments[0]) === event.event) return true;
+      if (guard) {
+        const [argument] = child.arguments;
+        if (argument && keyOf(argument) === event.event) return true;
+      }
     }
     return false;
   });

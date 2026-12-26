@@ -97,7 +97,8 @@ export async function stageInstalledPackages(options: {
     }
     if (ancestors.has(source)) return;
     const found = chain.findIndex((directory) => visible.get(directory)?.has(name));
-    if (found !== -1 && visible.get(chain[found])?.get(name) === source) {
+    const foundDirectory = chain[found];
+    if (foundDirectory !== undefined && visible.get(foundDirectory)?.get(name) === source) {
       reserve(chain.slice(0, found), name, source);
       return;
     }
@@ -112,7 +113,9 @@ export async function stageInstalledPackages(options: {
     chain: readonly string[],
     ancestors: ReadonlySet<string>,
   ) {
-    const destination = join(chain[0], name);
+    const [directory] = chain;
+    if (directory === undefined) throw new Error("Package staging requires a destination.");
+    const destination = join(directory, name);
     const pathFromSource = relative(source, destination);
     if (
       !isAbsolute(pathFromSource) &&

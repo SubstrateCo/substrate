@@ -49,8 +49,8 @@ export const managedPath = Effect.fnUntraced(function* (
   }
   let current = canonicalRoot;
   const parts = rel.split(sep).filter(Boolean);
-  for (let index = 0; index < parts.length; index++) {
-    current = join(current, parts[index]);
+  for (const [index, part] of parts.entries()) {
+    current = join(current, part);
     const stat = yield* nativeCall(() =>
       lstat(current).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== "ENOENT") throw error;

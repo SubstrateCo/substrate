@@ -30,7 +30,7 @@ describe("desktop navigation", () => {
       [meeting, "another-window", renderer],
       [meeting, "substrate-meeting", "https://example.com"],
       [meeting, "substrate-meeting", "about:blank"],
-    ]) {
+    ] satisfies [string, string, string][]) {
       expect(allowsMeetingWindow(url, name, opener, renderer)).toBe(false);
     }
   });

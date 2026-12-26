@@ -201,7 +201,7 @@ export const agentWorkScenarios: Scenario[] = [
         ),
         check(
           "decline leaves instructions intact",
-          agent.instructions === "Include source links in research.",
+          agent?.instructions === "Include source links in research.",
         ),
       ];
     },
@@ -768,7 +768,8 @@ export const agentWorkScenarios: Scenario[] = [
         ),
         check(
           "saves the original thread as the subscription's reply destination",
-          watch?.destination?.conversationId === world.conversations.sales &&
+          !!watch?.destination &&
+            watch.destination.conversationId === world.conversations.sales &&
             watch.destination.threadId === world.messages.panelInvestigation,
           watch?.destination?.threadId,
         ),

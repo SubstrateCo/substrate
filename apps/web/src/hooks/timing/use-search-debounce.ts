@@ -2,10 +2,10 @@ import { useDebouncedValue } from "./use-debounced-value";
 
 type Settled = { query: string; scope: string };
 
-export function debouncedSearch(settled: Settled | null, query: string, scope: string) {
+export function debouncedSearch(settled: Settled, query: string, scope: string) {
   return {
     query,
-    pending: settled?.scope !== scope || settled.query !== query,
+    pending: settled.scope !== scope || settled.query !== query,
   };
 }
 

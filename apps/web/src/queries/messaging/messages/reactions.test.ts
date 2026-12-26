@@ -124,9 +124,10 @@ for (const source of ["realtime"] as const) {
       };
       const reads: Record<string, number> = {};
       const observers = Object.entries(entries).map(([name, { key, data }]) => {
-        reads[name] = 0;
+        let count = 0;
+        reads[name] = count;
         const read = async () => {
-          reads[name]++;
+          reads[name] = ++count;
           return data();
         };
         return new QueryObserver(client, {

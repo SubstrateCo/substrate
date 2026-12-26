@@ -97,14 +97,16 @@ export const everydayScenarios: Scenario[] = [
       const created = await newTasks(world);
       const linked = (await world.owner.contactRecords.followUps(world.accounts.brightline!)).tasks;
       const posted = await agentMessages(world, record, "sales");
+      const [kickoff] = created;
       return [
         check(
           "one linked kickoff",
           created.length === 1 &&
-            created[0]?.projectEntityId === world.projects.onboarding &&
-            created[0].assigneeActorEntityId === world.actors.dana &&
-            /kick.?off/i.test(created[0].title) &&
-            linked.some((row) => row.entityId === created[0]?.entityId),
+            !!kickoff &&
+            kickoff.projectEntityId === world.projects.onboarding &&
+            kickoff.assigneeActorEntityId === world.actors.dana &&
+            /kick.?off/i.test(kickoff.title) &&
+            linked.some((row) => row.entityId === kickoff.entityId),
         ),
         check(
           "notifies sales once with accurate facts",

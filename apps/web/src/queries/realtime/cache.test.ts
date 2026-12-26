@@ -7,6 +7,7 @@ import type { SearchInput } from "../context/search";
 import { queryKeys } from "../keys";
 import { queryTargetFilter } from "../targets";
 import { changePolicy, profileTargets, type Change } from "./domain-policy";
+import { countRead } from "../test-support";
 import { coveredReady, testRealtimeCache } from "./test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
@@ -1332,7 +1333,7 @@ test("conversation hints refresh root and reply targets without crossing convers
   const reads = [0, 0, 0, 0];
   const observers = scopes.map(([org, conversation, message], index) => {
     const read = async () => {
-      reads[index]++;
+      countRead(reads, index);
       return "fresh";
     };
     return new QueryObserver(client, {
@@ -1374,7 +1375,7 @@ test("conversation hints refresh only matching mounted context pages, with a bro
   const reads = [0, 0];
   const observers = ["viewed", "other"].map((id, index) => {
     const read = async () => {
-      reads[index]++;
+      countRead(reads, index);
       return ["fresh"];
     };
     return new QueryObserver(client, {
@@ -1512,7 +1513,7 @@ test("context changes refetch known context families only, leaving notifications
   const reads = keys.map(() => 0);
   const observers = keys.map((queryKey, index) => {
     const read = async () => {
-      reads[index]++;
+      countRead(reads, index);
       return ["fresh"];
     };
     return new QueryObserver(client, {

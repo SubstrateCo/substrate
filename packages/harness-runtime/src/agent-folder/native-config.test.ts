@@ -5,7 +5,7 @@ import { runLifecycle } from "../native.ts";
 import { organizationDirectory, safePath } from "../paths.ts";
 import { saveNativeSkill, scanNativeSkills } from "./native-config.ts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { rejects } from "node:assert/strict";
+import { ok, rejects } from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -58,10 +58,11 @@ describe("native skill files", () => {
       "---\nname: review\ndescription: >-\n  Review changes\n  carefully.\nallowed-tools: Read\n---\n\nOriginal body",
     );
     const [skill] = await runLifecycle(scanNativeSkills(directory, "claude"));
+    ok(skill);
     expect(skill.description).toBe("Review changes carefully.");
     await runLifecycle(saveNativeSkill(directory, "claude", { ...skill, content: "Updated body" }));
     expect(await readFile(path, "utf8")).toContain("allowed-tools: Read");
-    expect((await runLifecycle(scanNativeSkills(directory, "claude")))[0].content).toBe(
+    expect((await runLifecycle(scanNativeSkills(directory, "claude")))[0]?.content).toBe(
       "Updated body",
     );
   });
@@ -164,7 +165,9 @@ test("recreates the host and synchronizes edited actors without replacing local 
         content: "Saved locally",
       },
     });
-    configuration.agents[1].instructions = "Edited Claude instructions";
+    const claude = configuration.agents.find((agent) => agent.id === "claude-agent");
+    ok(claude);
+    claude.instructions = "Edited Claude instructions";
     await first.configure(configuration);
   } finally {
     await first.dispose();

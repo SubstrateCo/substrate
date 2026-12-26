@@ -6,7 +6,7 @@ import {
 
 import { MutationObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
 
-import { expectInvalidates } from "../test-support";
+import { countRead, expectInvalidates } from "../test-support";
 import { agentAvatarMutationOptions, invalidateAgents } from "./mutations";
 import { queryKeys } from "@/queries/keys";
 import { expect, test } from "bun:test";
@@ -59,7 +59,7 @@ test("avatar refresh keeps unrelated active queries quiet", async () => {
   const stops = [...affected, ...quiet].map((queryKey, i) => {
     const data = i === 0 ? catalog() : [];
     const read = async () => {
-      reads[i]++;
+      countRead(reads, i);
       return data;
     };
     return new QueryObserver(client, {

@@ -17,8 +17,8 @@ export function quotaPoolLabel(pool: QuotaPool) {
   return pool.label || "Usage allowance";
 }
 
-export function quotaResetPassed(resetsAt: string | undefined, now: number) {
-  return resetsAt !== undefined && Date.parse(resetsAt) <= now;
+export function quotaResetPassed(resetsAt: string, now: number) {
+  return Date.parse(resetsAt) <= now;
 }
 
 const windowLabels = new Map([

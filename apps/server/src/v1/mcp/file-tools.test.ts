@@ -126,6 +126,8 @@ test("read_file pages text, reports unsupported and missing files, and download_
     messageId: message.id,
     attachmentId: attachment.id,
   }));
+  if (!textFile || !pdfFile) throw new Error("Expected the text and PDF attachments.");
+  if (!goneFile || !brokenFile) throw new Error("Expected the missing and broken attachments.");
 
   const first = await call("read_file", { file: textFile });
   expect(first.content).toEqual({

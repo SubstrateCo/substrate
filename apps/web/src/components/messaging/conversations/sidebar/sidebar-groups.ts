@@ -11,7 +11,7 @@ export function conversationPresenceActor(
 ) {
   if (kind !== "dm" || !members.length) return undefined;
   const partner = members.find((member) => !viewerId || member.userId !== viewerId) ?? members[0];
-  return partner.type === "human" ? partner.actorId : undefined;
+  return partner?.type === "human" ? partner.actorId : undefined;
 }
 
 const sectionLabels = { channel: "Channels", partner: "Partner channels", dm: "Direct messages" };

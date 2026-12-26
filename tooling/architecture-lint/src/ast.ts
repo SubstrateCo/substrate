@@ -66,7 +66,7 @@ export function memberPath(node: AstNode): string {
 export function pathPattern(pattern: string) {
   let source = "";
   for (let i = 0; i < pattern.length; i++) {
-    const ch = pattern[i];
+    const ch = pattern.charAt(i);
     if (ch === "*" && pattern[i + 1] === "*") {
       source += ".*";
       i++;

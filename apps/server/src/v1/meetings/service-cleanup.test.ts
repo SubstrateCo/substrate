@@ -42,7 +42,7 @@ test("a stalled TURN revoke does not block SFU cleanup and a failed revoke stays
     .select()
     .from(meetingEndpoints)
     .where(eq(meetingEndpoints.id, state.a.participantId));
-  expect(endpoint.turnUsername).toBe("turn-1");
+  expect(endpoint).toMatchObject({ turnUsername: "turn-1" });
   expect([...state.sessions.values()].flat().every((track) => track.status === "inactive")).toBe(
     true,
   );
@@ -143,8 +143,8 @@ test("leave still succeeds during a provider outage and retains durable cleanup 
     .select()
     .from(meetingConnections)
     .where(eq(meetingConnections.id, state.sender.connectionId));
-  expect(pending.retiredAt).toBeInstanceOf(Date);
-  expect(pending.providerSessionId).toBeTruthy();
+  expect(pending?.retiredAt).toBeInstanceOf(Date);
+  expect(pending?.providerSessionId).toBeTruthy();
   state.failClosure(false);
   await f.db.update(meetingConnections).set({ cleanupAt: new Date(0) });
   await state.service.cleanup();
@@ -152,7 +152,7 @@ test("leave still succeeds during a provider outage and retains durable cleanup 
     .select()
     .from(meetingConnections)
     .where(eq(meetingConnections.id, state.sender.connectionId));
-  expect(finished.providerSessionId).toBeNull();
+  expect(finished).toMatchObject({ providerSessionId: null });
 });
 
 for (const rejoin of [false, true]) {
@@ -174,7 +174,7 @@ for (const rejoin of [false, true]) {
       .select()
       .from(meetingConnections)
       .where(eq(meetingConnections.id, state.sender.connectionId));
-    expect(pending.providerSessionId).toBe("session-1");
+    expect(pending).toMatchObject({ providerSessionId: "session-1" });
     state.failClosure(false);
     await f.db.update(meetingConnections).set({ cleanupAt: new Date(0) });
     await state.service.cleanup();
@@ -182,6 +182,6 @@ for (const rejoin of [false, true]) {
       .select()
       .from(meetingConnections)
       .where(eq(meetingConnections.id, state.sender.connectionId));
-    expect(finished.providerSessionId).toBeNull();
+    expect(finished).toMatchObject({ providerSessionId: null });
   });
 }

@@ -1,7 +1,7 @@
 import { QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { testQueryClient } from "../test-support";
+import { countRead, testQueryClient } from "../test-support";
 import { invalidateMessageWork } from "./mutations";
 import { expect, test } from "bun:test";
 
@@ -25,7 +25,7 @@ test("link changes refresh only the affected message pages, links, work and proj
   const reads = keys.map(() => 0);
   const observers = keys.map((queryKey, index) => {
     const read = async () => {
-      reads[index]++;
+      countRead(reads, index);
       return ["fresh"];
     };
     return new QueryObserver(client, {

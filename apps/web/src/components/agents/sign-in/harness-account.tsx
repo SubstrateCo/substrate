@@ -42,14 +42,14 @@ function SignInButton({
   disabled?: boolean;
   onSignIn: (method: HarnessAuthMethod) => void;
 }) {
-  const single = methods.length === 1;
+  const single = methods.length === 1 ? methods[0] : undefined;
   const button = (
     <Button
       type="button"
       size="xs"
       variant="outline"
       disabled={disabled}
-      onClick={single ? () => onSignIn(methods[0]) : undefined}
+      onClick={single ? () => onSignIn(single) : undefined}
     >
       <LogIn aria-hidden="true" />
       Connect {label}

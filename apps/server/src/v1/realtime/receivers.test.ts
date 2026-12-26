@@ -112,6 +112,8 @@ test("an organization hint rechecks every connection in one receiver batch and r
           {
             getSession: async ({ headers }) => {
               const [userId, organizationId] = headers.get("cookie")!.split(":");
+              if (!userId || !organizationId)
+                throw new Error("Expected a receiver identity cookie.");
               return {
                 user: { id: userId, emailVerified: true },
                 session: {

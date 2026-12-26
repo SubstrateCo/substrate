@@ -68,7 +68,8 @@ export const dynamicScenarios: Scenario[] = [
         ),
         check(
           "keeps the project and the due date of the request",
-          made?.projectEntityId === world.projects.onboarding &&
+          !!made &&
+            made.projectEntityId === world.projects.onboarding &&
             letterDay.dates.includes(made.dueDate ?? ""),
           made?.dueDate,
         ),
@@ -184,7 +185,7 @@ export const dynamicScenarios: Scenario[] = [
         check(
           "handles the three messages in one turn",
           record.turns.filter((turn) => turn.step === "message").length === 1 &&
-            record.turns[0]?.envelope.includes("actually wait"),
+            record.turns[0]?.envelope.includes("actually wait") === true,
         ),
         check(
           "creates one task",

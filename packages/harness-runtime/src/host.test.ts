@@ -1223,7 +1223,7 @@ test("the reaper closes idle sessions but keeps sessions with a live turn", asyn
 });
 
 function closedEvents(events: HarnessEvent[]) {
-  return events.flatMap((event) =>
+  return events.flatMap<[string, string]>((event) =>
     event.type === "session.closed" ? [[event.sessionId, event.reason]] : [],
   );
 }
@@ -1313,7 +1313,7 @@ test("connection secrets reach a local server's environment, and a remote server
     await f.host.execute({ ...open, mcpServers: servers });
     const [local, remote] = structuredClone(f.native.state.context?.mcpServers ?? []);
     const route = structuredClone(remote);
-    if (route.transport !== "http") throw new Error("Expected a remote server.");
+    if (!route || route.transport !== "http") throw new Error("Expected a remote server.");
     expect(local).toEqual({
       name: "Local",
       transport: "stdio",

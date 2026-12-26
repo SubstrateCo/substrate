@@ -3,7 +3,7 @@ import { QueryObserver, type QueryKey } from "@tanstack/react-query";
 import { queryKeys } from "../keys";
 import { recordTargets } from "../records/targets";
 import { domainTargets, invalidateTargets } from "../targets";
-import { testQueryClient } from "../test-support";
+import { countRead, testQueryClient } from "../test-support";
 import { expect, test } from "bun:test";
 
 test("status-only task hints spend zero reads on descriptions, locations, attachments and archive pages", async () => {
@@ -36,7 +36,7 @@ test("status-only task hints spend zero reads on descriptions, locations, attach
         initialData: "before",
         staleTime: Infinity,
         queryFn: async () => {
-          reads[index]++;
+          countRead(reads, index);
           return "after";
         },
       }).subscribe(() => {}),

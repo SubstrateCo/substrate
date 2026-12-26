@@ -2,7 +2,7 @@ import { matchQuery, QueryClient, QueryObserver, type QueryKey } from "@tanstack
 
 import { queryKeys } from "./keys";
 import { domainTargets, invalidateTargets, queryTargetFilter, type QueryTarget } from "./targets";
-import { queryAt } from "./test-support";
+import { countRead, queryAt } from "./test-support";
 import { expect, test, vi } from "bun:test";
 
 function controlledReads(client: QueryClient, queryKey: QueryKey, enabled = true) {
@@ -212,7 +212,7 @@ test("task edits refresh follow-ups without reloading the interaction timeline",
   const reads = [...affected, ...quiet].map(() => 0);
   const stops = [...affected, ...quiet].map((queryKey, i) => {
     const read = async () => {
-      reads[i]++;
+      countRead(reads, i);
       return [];
     };
     return new QueryObserver(client, {

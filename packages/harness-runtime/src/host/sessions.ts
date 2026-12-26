@@ -78,8 +78,9 @@ const { nativeCloseWaitMs, minReapIntervalMs, maxReapIntervalMs, reapChecksPerKe
 
 /** One failure keeps its identity; several failures are reported together. */
 function closeResult(failures: NativeLifecycleError[], message: string) {
-  if (!failures.length) return Effect.void;
-  if (failures.length === 1) return Effect.fail(failures[0]);
+  const [first] = failures;
+  if (!first) return Effect.void;
+  if (failures.length === 1) return Effect.fail(first);
   const cause = new AggregateError(
     failures.map((failure) => failure.cause),
     message,
@@ -582,7 +583,8 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
       const failures = yield* closeFailures(
         live.map((session) => closeSession(session, "configuration")),
       );
-      if (failures.length) return yield* failures[0];
+      const [failure] = failures;
+      if (failure) return yield* failure;
       yield* action(root);
     }, Effect.scoped),
     configure: Effect.fnUntraced(function* (

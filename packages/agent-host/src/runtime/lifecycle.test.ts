@@ -597,7 +597,7 @@ test("a missing native session restores visible thread history once in the recor
     expect(text.split(`>${body}</item>`)).toHaveLength(2);
   expect(text).not.toContain("Revoked reply");
   const [run] = await f.store.turnRuns.forTurn(organizationId, sent.turnId);
-  expect(run.envelope).toBe(text);
+  expect(run?.envelope).toBe(text);
   expect(f.hostCalls("start").filter((call) => call.turnId === sent.turnId)).toMatchObject([
     { body: { sourceMessages: [{ messageId: sent.messageId }] } },
   ]);
@@ -662,7 +662,7 @@ test("a reset by the owner opens a fresh native session in a new epoch", async (
   await f.completeWithReply(first.turnId);
   const fresh = opens(f)[0];
   expect(fresh).toMatchObject({ epoch: 0, requireResume: false });
-  expect(fresh.nativeSessionId).toBeUndefined();
+  expect(fresh?.nativeSessionId).toBeUndefined();
 
   await f.message({ dmReplyTo: sent });
   const second = f.turns().at(-1)!;

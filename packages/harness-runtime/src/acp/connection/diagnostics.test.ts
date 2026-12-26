@@ -3,7 +3,7 @@ import { runLifecycle, nativeCall } from "../../native.ts";
 import { diagnosticLog, logOperation, type AcpDiagnosticFields } from "./diagnostics.ts";
 import { expect, test } from "bun:test";
 import { Effect } from "effect";
-import { rejects } from "node:assert/strict";
+import { ok, rejects } from "node:assert/strict";
 
 test("operation failures retain context and codes without native error content", async () => {
   const entries: { event: string; fields: AcpDiagnosticFields }[] = [];
@@ -18,6 +18,8 @@ test("operation failures retain context and codes without native error content",
     runLifecycle(logOperation(log, "authenticate", () => nativeCall(() => Promise.reject(error)))),
     error,
   );
+  const operationId = entries[0]?.fields.operationId;
+  ok(operationId);
   expect(entries).toEqual([
     {
       event: "acp.operation.started",
@@ -38,7 +40,7 @@ test("operation failures retain context and codes without native error content",
         operation: "authenticate",
         code: "native-auth-required",
         causeCode: -32000,
-        operationId: entries[0]!.fields.operationId,
+        operationId,
         ms: expect.any(Number),
       },
     },

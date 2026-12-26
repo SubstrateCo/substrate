@@ -50,6 +50,7 @@ test("an API key verifies, is stored hashed, and never stands in for a session",
   expect(verified.key?.rateLimitEnabled).toBe(true);
 
   const [stored] = await f.db.select({ key: apikey.key }).from(apikey);
+  if (!stored) throw new Error("Expected a stored API key.");
   expect(stored.key).not.toBe(created.key);
   expect(stored.key).not.toContain("sbx_");
 

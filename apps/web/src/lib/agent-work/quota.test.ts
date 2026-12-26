@@ -32,5 +32,5 @@ test("a passed reset is stale data, not proof that the allowance recovered", () 
   const now = Date.parse(resetsAt);
   expect(quotaResetPassed(resetsAt, now - 1)).toBe(false);
   expect(quotaResetPassed(resetsAt, now)).toBe(true);
-  expect(quotaResetPassed(undefined, now)).toBe(false);
+  expect(quotaResetPassed(resetsAt, now + 1)).toBe(true);
 });

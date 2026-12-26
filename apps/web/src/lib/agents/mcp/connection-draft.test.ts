@@ -44,6 +44,17 @@ const saved: NonNullable<Parameters<typeof draftFromConnection>[0]> = {
 };
 
 describe("MCP connection drafts", () => {
+  test("too many secret headers marks the first excess row, leaving unrelated headers alone", () => {
+    const headers = [
+      newValueRow("X-Region", "us"),
+      ...Array.from({ length: 51 }, (_, i) => newValueRow(`X-Key-${i}`, "value", { secret: true })),
+    ];
+    const result = connectionFromDraft(remote({ headers }), { existingIds: [] });
+    expect(result.errors?.headers).toEqual({
+      51: "Use 50 secret headers or fewer.",
+    });
+  });
+
   test("a new local server takes its ID from its name and sends typed secrets once", () => {
     const result = connectionFromDraft(
       stdio({

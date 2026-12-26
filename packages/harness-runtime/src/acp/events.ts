@@ -102,8 +102,7 @@ export function promptResult(response: {
   return result;
 }
 
-export function normalizePromptUsage(usage: Usage | undefined, policy: AcpProfile["usage"]) {
-  if (!usage) return;
+export function normalizePromptUsage(usage: Usage, policy: AcpProfile["usage"]) {
   // T3 Code's TurnTokenUsage: cache is part of input, reasoning is part of output.
   // All four ACP peers split out reads. Only agy already includes writes in input.
   const normalized = { ...usage };

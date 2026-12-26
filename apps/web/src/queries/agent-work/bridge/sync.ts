@@ -58,11 +58,11 @@ export function createBridgeChangeBatcher(
   };
 }
 
-export function useAgentWorkBridgeSync(userId: string | undefined, organizationId?: string | null) {
+export function useAgentWorkBridgeSync(userId: string, organizationId?: string | null) {
   const client = useQueryClient();
   useEffect(() => {
     const bridge = agentWorkBridge();
-    if (!bridge || !userId || !organizationId) return;
+    if (!bridge || !organizationId) return;
     const batcher = createBridgeChangeBatcher(userId, organizationId, (queryKey) => {
       void client.invalidateQueries({ queryKey });
     });

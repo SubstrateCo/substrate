@@ -32,7 +32,7 @@ export function searchMemory(entries: MemoryEntry[], input: SearchMemoryInput) {
     offset: number;
     complete: boolean;
   })[] = [];
-  const fits = (candidate: (typeof selected)[number], nextCursor: string | null) =>
+  const fits = (candidate: (typeof selected)[number], nextCursor: string) =>
     memoryTokens(
       JSON.stringify({
         success: true,

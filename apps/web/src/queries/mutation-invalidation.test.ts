@@ -14,6 +14,7 @@ import {
 import { messagesQueryOptions } from "./messaging/options";
 import { firstLoadsInFlight, invalidateTargets, searchTargets } from "./targets";
 import { invalidateTasksWrite } from "./tasks/mutations";
+import { countRead } from "./test-support";
 import type { listMessages, Message } from "@/api/messaging/requests";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
@@ -337,9 +338,10 @@ function mount(entries: Record<string, { key: QueryKey; data?: unknown }>) {
   const client = new QueryClient();
   const reads: Record<string, number> = {};
   const unsubscribes = Object.entries(entries).map(([name, { key, data = [] }]) => {
-    reads[name] = 0;
+    let count = 0;
+    reads[name] = count;
     const read = async () => {
-      reads[name]++;
+      reads[name] = ++count;
       return data;
     };
     return new QueryObserver(client, {
@@ -563,7 +565,7 @@ test("local replies refresh cached root and reply target counts without realtime
   });
   const observers = scopes.map(([organizationId, conversationId, messageId], index) => {
     const read = async () => {
-      reads[index]++;
+      countRead(reads, index);
       return snapshot(messageId);
     };
     return new QueryObserver(client, {

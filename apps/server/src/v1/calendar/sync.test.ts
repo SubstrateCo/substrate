@@ -169,7 +169,7 @@ test("shutdown drains the active sync, cancels pending wakes, and starts no more
           .from(calendars)
           .where(eq(calendars.entityId, calendar.entityId)),
       );
-      expect(saved.cursor).toBe("saved-cursor");
+      expect(saved).toEqual({ cursor: "saved-cursor" });
       yield* TestClock.testClockWith((clock) =>
         Effect.sync(() => {
           expect(clock.stateUnsafe().sleeps).toEqual([]);

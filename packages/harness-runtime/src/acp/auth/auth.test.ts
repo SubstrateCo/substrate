@@ -35,8 +35,8 @@ test("malformed optional display fields do not hide a usable account", () => {
     accounts: [{ label: "Account", email: "me@example.com", name: null, active: "yes" }],
   });
   expect(result.accounts?.[0]).toMatchObject({ label: "Account", email: "me@example.com" });
-  expect(result.accounts?.[0].active).toBeUndefined();
-  expect(result.accounts?.[0].name).toBeUndefined();
+  expect(result.accounts?.[0]?.active).toBeUndefined();
+  expect(result.accounts?.[0]?.name).toBeUndefined();
   expect(authSnapshot({ state: "unauthenticated", accounts: null })).toEqual({
     state: "unauthenticated",
   });
