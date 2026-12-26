@@ -106,6 +106,31 @@ test("switching workspace cancels the old silence deadline and fences its socket
   expect(f.pending()).toEqual([]);
 });
 
+test("liveness checks during recovery cannot carry an old deadline into the next attempt", async () => {
+  await using f = await fixture();
+  f.connection.connect({ organizationId: "org" });
+  f.sockets[0]!.message(ready);
+  await f.advance(1000);
+  f.sockets[0]!.end();
+  f.connection.checkLiveness();
+  expect(f.pending()).toEqual([1500]);
+  await f.advance(500);
+  const next = f.sockets[1]!;
+  f.connection.checkLiveness();
+  expect(f.pending()).toEqual([11_500]);
+  next.message(ready);
+  await f.advance(1000);
+  next.message(ready);
+  f.connection.checkLiveness();
+  expect(f.pending()).toEqual([1500 + realtimeSilenceMs]);
+  await f.advance(realtimeSilenceMs - 1000);
+  expect(next.closes).toBe(0);
+  expect(f.pending()).toEqual([2500 + realtimeSilenceMs]);
+  await f.advance(1000);
+  expect(next.closes).toBe(1);
+  expect(f.pending()).toEqual([3000 + realtimeSilenceMs]);
+});
+
 test.each(["forbidden", "incompatible", "unknown"] as const)(
   "%s stops release all deadlines and never restart the connection",
   async (reason) => {
