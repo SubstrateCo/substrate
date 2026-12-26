@@ -38,6 +38,26 @@ test("Antigravity ACP exposes only the advertised terminal login", async () => {
   }
 });
 
+test("standard ACP auth keeps both agent and terminal methods", async () => {
+  const methods = [
+    { id: "oauth", name: "Log in", type: "agent" as const },
+    { id: "terminal", name: "Terminal login", type: "terminal" as const, args: ["/login"] },
+  ];
+  const agent = startFakeAgent({ protocolVersions: [1], authMethods: methods });
+  const peer = await runLifecycle(
+    openAcpPeerWith(
+      { harness: "claude", command: "fake", args: [], version: "1" },
+      { cwd: "C:/agent", signal: AbortSignal.timeout(5000) },
+      { spawn: () => agent, drivers: [v1Driver], cache: new Map<string, AcpProtocolVersion>() },
+    ),
+  );
+  try {
+    expect(peer.authMethods).toEqual(methods);
+  } finally {
+    await runLifecycle(peer.close());
+  }
+});
+
 for (const version of [1, 2] as const) {
   test(`v${version} login relays URL verification, completion, and account change notifications`, async () => {
     const url = {

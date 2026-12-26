@@ -2,7 +2,6 @@ import { HarnessError } from "../../errors.ts";
 import { runtimeLimits } from "../../limits.ts";
 import { nativeCall, NativeLifecycleError } from "../../native.ts";
 import { launch, stopProcess } from "../../process/process.ts";
-import type { AntigravityUsageCommand } from "../antigravity-quota.ts";
 import type { AcpLaunch, AcpProtocolVersion } from "../api.ts";
 import type {
   DriverCall,
@@ -11,6 +10,7 @@ import type {
   AcpTransport,
   ProtocolDriver,
 } from "../driver.ts";
+import type { UsageCommand } from "../quota-fallback.ts";
 import { v1Driver } from "../v1/driver.ts";
 import { v2Driver } from "../v2/driver.ts";
 import {
@@ -36,7 +36,7 @@ export interface AcpConnectDeps {
   log?: AcpDiagnosticLog;
   model?: string;
   spawn?: AcpSpawn;
-  antigravityUsage?: AntigravityUsageCommand;
+  usageCommand?: UsageCommand;
   drivers?: ProtocolDriver[];
   cache?: Map<string, AcpProtocolVersion>;
 }

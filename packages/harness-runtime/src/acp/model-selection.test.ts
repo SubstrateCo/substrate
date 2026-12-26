@@ -1,3 +1,5 @@
+import type { HarnessKind } from "@substrate/contracts/harness-runtime";
+
 import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../testing/fake-agent.ts";
 import type { AcpProtocolVersion } from "./api.ts";
 import { createAcpAdapter } from "./test-support.ts";
@@ -14,6 +16,7 @@ function fixture(
   version: AcpProtocolVersion,
   advertised: boolean,
   overrides: FakeAgentScript = {},
+  harness: HarnessKind = "codex",
 ) {
   const model = {
     name: "Model",
@@ -42,7 +45,7 @@ function fixture(
     connect(model: string | undefined = "large", resumeId?: string) {
       return createAcpAdapter(
         {
-          launch: { harness: "codex", command: "fake", args: [], version: "1" },
+          launch: { harness, command: "fake", args: [], version: "1" },
           prefixChannel: "instructions",
           prefix: "",
           resumeId,
@@ -300,6 +303,64 @@ for (const version of [1, 2] as const) {
               : { configId: "mode", value: "workspace-write" }),
           },
         ]);
+      } finally {
+        await adapter.disconnect();
+      }
+    });
+  }
+
+  for (const harness of ["claude", "opencode", "antigravity"] as const) {
+    test(`v${version} leaves ${harness} mode unchanged even when workspace-write is offered`, async () => {
+      const modeOption = {
+        name: "Mode",
+        category: "mode",
+        type: "select" as const,
+        currentValue: "agent",
+        options: [
+          { value: "agent", name: "Agent" },
+          { value: "workspace-write", name: "Workspace access" },
+        ],
+      };
+      const f = fixture(
+        version,
+        false,
+        {
+          configOptions: [{ ...modeOption, id: "mode" }],
+          v2: { configOptions: [{ ...modeOption, configId: "mode" }] },
+        },
+        harness,
+      );
+      const adapter = await f.connect("");
+      try {
+        expect(f.calls("session/set_config_option")).toEqual([]);
+      } finally {
+        await adapter.disconnect();
+      }
+    });
+  }
+
+  for (const currentValue of ["read-only", "workspace-write", "agent"]) {
+    test(`v${version} skips the Codex mode write when ${currentValue} has no eligible transition`, async () => {
+      const modeOption = {
+        name: "Mode",
+        category: "mode",
+        type: "select" as const,
+        currentValue,
+        options:
+          currentValue === "agent"
+            ? [{ value: "agent", name: "Agent" }]
+            : [
+                { value: "read-only", name: "Read-only" },
+                { value: "workspace-write", name: "Workspace access" },
+              ],
+      };
+      const f = fixture(version, false, {
+        configOptions: [{ ...modeOption, id: "mode" }],
+        v2: { configOptions: [{ ...modeOption, configId: "mode" }] },
+      });
+      const adapter = await f.connect("");
+      try {
+        expect(f.calls("session/set_config_option")).toEqual([]);
       } finally {
         await adapter.disconnect();
       }

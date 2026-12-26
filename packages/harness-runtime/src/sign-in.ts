@@ -5,13 +5,13 @@ import type {
 } from "@substrate/contracts/harness-runtime";
 
 import type { AcpLaunch, OpenAcpPeer } from "./acp/api.ts";
-import { isAntigravityTerminalLogin } from "./acp/auth/auth.ts";
 import { startTerminalLogin, type TerminalLogin } from "./acp/auth/terminal-login.ts";
 import {
   diagnosticError,
   diagnosticLog,
   type AcpDiagnosticLog,
 } from "./acp/connection/diagnostics.ts";
+import { acpProfiles } from "./acp/profiles.ts";
 import { HarnessError } from "./errors.ts";
 import { readJob } from "./host/job-history.ts";
 import { runtimeLimits } from "./limits.ts";
@@ -21,9 +21,6 @@ import { randomUUID } from "node:crypto";
 
 const { outputMaxCharacters, agentTimeoutMs, signOutTimeoutMs, verificationMessageMaxCharacters } =
   runtimeLimits.auth;
-
-const antigravitySignInHint =
-  "Run `agy acp --login` in a terminal on this desktop, then refresh Antigravity.";
 
 interface Login {
   id: string;
@@ -159,7 +156,7 @@ export function createSignIns(options: SignInOptions) {
     const abort = new AbortController();
     const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(agentTimeoutMs)]);
     const launch = yield* options.requireAgent(input.harness);
-    const antigravity = input.harness === "antigravity";
+    const auth = acpProfiles[input.harness].auth;
     let login: Login | undefined;
     const peer = yield* options.openPeer(launch, {
       cwd: options.cwd,
@@ -195,15 +192,10 @@ export function createSignIns(options: SignInOptions) {
     });
     const close = peer.close();
     const method = peer.authMethods.find((entry) => entry.id === input.methodId);
-    if (!method || (antigravity && !isAntigravityTerminalLogin(method))) {
+    if (!method || !auth.allows(method)) {
       yield* close;
       return yield* Effect.fail(
-        new HarnessError(
-          "unsupported-capability",
-          antigravity
-            ? `This Antigravity CLI does not offer that sign-in here. ${antigravitySignInHint}`
-            : "The agent does not offer that sign-in.",
-        ),
+        new HarnessError("unsupported-capability", auth.unavailableMessage),
       );
     }
     login = {
@@ -268,8 +260,8 @@ export function createSignIns(options: SignInOptions) {
               operation: "terminalSignIn",
               status,
             });
-            if (antigravity && !succeeded && !cancelled)
-              append(active, `\nAntigravity could not finish sign-in. ${antigravitySignInHint}\n`);
+            if (auth.terminalFailureMessage && !succeeded && !cancelled)
+              append(active, auth.terminalFailureMessage);
             finish(active, succeeded ? "succeeded" : "failed");
           }),
         ),

@@ -1,7 +1,7 @@
 import {
   quotaFailureSchema,
   quotaSnapshotSchema,
-  type HarnessKind,
+  type QuotaFailure,
 } from "@substrate/contracts/harness-runtime";
 
 import { HarnessError } from "../errors.ts";
@@ -48,13 +48,23 @@ export function quotaSnapshot(value: unknown) {
   return quotaSnapshotSchema.parse(wireSnapshot.parse(value));
 }
 
+export interface QuotaPolicy {
+  providerErrors?: typeof antigravityQuotaFailure;
+  cliUsage?: "antigravity";
+}
+
 // oxlint-disable-next-line deslop/no-unknown-parameters -- Classifies caught native request errors.
-export function quotaFailure(error: unknown, harness?: HarnessKind) {
+export function quotaFailure(error: unknown, policy: QuotaPolicy = {}) {
   const native = nativeError.safeParse(error instanceof HarnessError ? error.cause : error).data;
   const details = quotaFailureSchema.safeParse(optionalFields(native?.data ?? {})).data ?? {};
   if (native?.code === -32003) return details;
-  if (harness !== "antigravity") return undefined;
+  return policy.providerErrors?.(native, details);
+}
 
+export function antigravityQuotaFailure(
+  native: z.output<typeof nativeError> | undefined,
+  details: QuotaFailure,
+) {
   const message = native?.message ?? "";
   const data = antigravityData.safeParse(native?.data).data;
   const providerLimit = [message, data?.status, data?.reason].some((value) =>

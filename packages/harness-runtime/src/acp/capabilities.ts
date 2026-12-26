@@ -1,19 +1,12 @@
 import type { AdapterCapabilities } from "@substrate/contracts/harness-runtime";
 
 import type { AcpPeerCapabilities } from "./api.ts";
-import { compareVersions, parseVersion } from "./detect/detect.ts";
+import { peerStrategyV1, type PeerStrategyV1 } from "./v1/peer-strategy.ts";
 import type { InitializeResponse as InitializeResponseV2 } from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import type { InitializeResponse } from "@agentclientprotocol/sdk/unstable";
 import { z } from "zod";
 
 const steeringMeta = z.object({ steering: z.object({ supported: z.literal(true) }) });
-const antigravityPromptMeta = z.object({
-  antigravity: z.object({ systemPrompt: z.object({ append: z.literal(true) }) }),
-});
-
-export function antigravityPromptAppend(initialized: InitializeResponse): boolean {
-  return antigravityPromptMeta.safeParse(initialized.agentCapabilities?._meta).success;
-}
 
 /**
  * Reads an ACP v1 initialize result. Evidence, from the installed @agentclientprotocol/sdk
@@ -30,18 +23,14 @@ export function antigravityPromptAppend(initialized: InitializeResponse): boolea
  * - steering: claude-agent-acp 0.117.1 advertises its `_session/steering` extension as
  *   InitializeResponse._meta.steering.supported (dist/v1/acp-agent.js:606-626).
  */
-export function peerCapabilitiesV1(initialized: InitializeResponse): AcpPeerCapabilities {
+export function peerCapabilitiesV1(
+  initialized: InitializeResponse,
+  peer: PeerStrategyV1 = peerStrategyV1(initialized),
+): AcpPeerCapabilities {
   const agent = initialized.agentCapabilities ?? {};
   const session = agent.sessionCapabilities ?? {};
   const steeringSupported = steeringMeta.safeParse(initialized._meta).success;
-  const version = parseVersion(initialized.agentInfo?.version ?? "");
-  // agy changelog 1.5.0 documents steering via a second session/prompt.
-  // t3code apps/server/src/provider/acp/AntigravityAcpSupport.ts:89-98 corroborates the gate.
-  const promptSteering =
-    initialized.agentInfo?.name === "Antigravity ACP Server" &&
-    version !== undefined &&
-    compareVersions(version, "1.5.0") >= 0;
-  const nativeSteering = promptSteering ? "native" : "none";
+  const nativeSteering = peer.promptSteering ? "native" : "none";
   return {
     loadSession: agent.loadSession === true,
     resume: session.resume != null,
@@ -56,7 +45,7 @@ export function peerCapabilitiesV1(initialized: InitializeResponse): AcpPeerCapa
     systemPrompt: {
       // ACP v1 AgentCapabilities._meta (SDK dist/v1/unstable/schema/types.gen.d.ts:1575).
       // agy 1.6.0 advertises append here, without the standard sessionCapabilities.systemPrompt.
-      append: session.systemPrompt != null || antigravityPromptAppend(initialized),
+      append: session.systemPrompt != null || peer.promptAppendExtension,
       override: session.systemPrompt?.mode?.override != null,
     },
     mcp: {

@@ -1,6 +1,7 @@
 import { open } from "./adapter-test-support.ts";
 import { canReadAntigravityQuota, parseAntigravityQuota } from "./antigravity-quota.ts";
 import type { AcpLaunch } from "./api.ts";
+import { quotaFallback } from "./quota-fallback.ts";
 import { expect, test } from "bun:test";
 
 const launch: AcpLaunch = {
@@ -69,15 +70,22 @@ test("the CLI fallback skips old versions and launches that might use a differen
   expect(canReadAntigravityQuota(launch, { GEMINI_API_KEY: "fixture" })).toBe(false);
 });
 
+test.each(["claude", "codex", "opencode"] as const)(
+  "%s does not use the provider CLI quota fallback",
+  (harness) => {
+    expect(quotaFallback({ ...launch, harness }, {})).toBeUndefined();
+  },
+);
+
 test("sessions share an in-flight fallback and do not wait for it to turn", async () => {
   const usage = Promise.withResolvers<string>();
   let requests = 0;
-  const antigravityUsage = () => {
+  const usageCommand = () => {
     requests += 1;
     return usage.promise;
   };
-  const first = await open({}, { launch }, {}, { antigravityUsage });
-  const second = await open({}, { launch }, {}, { antigravityUsage });
+  const first = await open({}, { launch }, {}, { usageCommand });
+  const second = await open({}, { launch }, {}, { usageCommand });
   try {
     expect(first.calls("quota/status")).toEqual([]);
     expect(
@@ -105,7 +113,7 @@ test("closing the last session aborts its unfinished CLI usage read", async () =
     { launch },
     {},
     {
-      antigravityUsage: (_, signal) =>
+      usageCommand: (_, signal) =>
         new Promise((_, reject) => {
           started.resolve(signal);
           signal.addEventListener("abort", () => reject(signal.reason), { once: true });
@@ -126,7 +134,7 @@ test("advertised ACP quota takes precedence over the Antigravity CLI fallback", 
     { launch },
     {},
     {
-      antigravityUsage: async () => {
+      usageCommand: async () => {
         requests += 1;
         return stdout;
       },

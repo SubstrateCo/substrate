@@ -18,7 +18,7 @@ import {
   subagentTimeoutError,
   type TurnScope,
 } from "../turn-scope.ts";
-import { AntigravityChildWork } from "./antigravity-children.ts";
+import type { ChildWorkV1 } from "./peer-strategy.ts";
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import { Deferred, Effect, type Fiber } from "effect";
 
@@ -68,7 +68,7 @@ interface Turn extends TurnScope {
   quiet?: Fiber.Fiber<void>;
   childDeadline?: Fiber.Fiber<void>;
   steering?: PromptSteering;
-  children?: AntigravityChildWork;
+  children?: ChildWorkV1;
 }
 
 function hasBackgroundWork(turn: Turn) {
@@ -171,7 +171,11 @@ export class SessionTurnsV1 {
     this.finish(turn);
   }
 
-  runPrompt(send: SendPrompt, steersWithPrompt = false, antigravityRoot?: string) {
+  runPrompt(
+    send: SendPrompt,
+    steersWithPrompt = false,
+    createChildWork?: () => ChildWorkV1 | undefined,
+  ) {
     return runTurnPrompt({
       hasTurn: () => this.turn !== undefined,
       create: (scope): Turn => {
@@ -183,7 +187,7 @@ export class SessionTurnsV1 {
           heldForSubagents: false,
           cancelled: false,
         };
-        if (antigravityRoot) turn.children = new AntigravityChildWork(antigravityRoot);
+        if (createChildWork) turn.children = createChildWork();
         if (steersWithPrompt)
           turn.steering = {
             started: Deferred.makeUnsafe(),

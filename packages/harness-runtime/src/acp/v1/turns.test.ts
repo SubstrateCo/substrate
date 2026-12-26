@@ -1,5 +1,6 @@
 import { HarnessError } from "../../errors.ts";
 import { runtimeLimits } from "../../limits.ts";
+import { AntigravityChildWork } from "./antigravity-children.ts";
 import { SessionTurnsV1 } from "./turns.ts";
 import { expect, test } from "bun:test";
 import { Effect, Fiber, Result } from "effect";
@@ -52,7 +53,11 @@ test("Antigravity keeps the turn open for a forwarded tool and the parent's foll
     Effect.gen(function* () {
       const turns = new SessionTurnsV1();
       const done = yield* turns
-        .runPrompt(async () => ({ stopReason: "end_turn" }), true, "root")
+        .runPrompt(
+          async () => ({ stopReason: "end_turn" }),
+          true,
+          () => new AntigravityChildWork("root"),
+        )
         .pipe(Effect.forkChild({ startImmediately: true }));
       const toolCallId = "0d65d125-5783-4664-bdd7-442f9752b990:tool";
       turns.onUpdate({

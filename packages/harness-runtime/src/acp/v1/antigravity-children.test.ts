@@ -1,6 +1,5 @@
 import { ChildProgress } from "../events.ts";
-import { AntigravityChildWork } from "./antigravity-children.ts";
-import { antigravityForwardedChildV1 } from "./events.ts";
+import { AntigravityChildWork, antigravityForwardedChildV1 } from "./antigravity-children.ts";
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import { expect, test } from "bun:test";
 

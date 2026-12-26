@@ -16,12 +16,11 @@ import {
   safeId,
   managedPath,
 } from "../paths.ts";
-import { harnessDefinitions } from "../registry.ts";
+import { harnessDefinitions, type HarnessDefinition } from "../registry.ts";
 import { writeAtomic } from "./atomic-write.ts";
 import {
   adoptSharedLayout,
   AgentFileConflict,
-  prepareClaudeBridge,
   transferLocalSkills,
   type ManagedAgentFolder,
 } from "./shared-layout.ts";
@@ -77,30 +76,18 @@ const prepareInstructions = Effect.fn("harness.prepareInstructions")(function* (
     log?: AcpDiagnosticLog;
   } = {},
 ) {
+  const definition: HarnessDefinition = harnessDefinitions[agent.harness];
   const owner =
-    agent.harness === "claude" && options.managedFolder
+    definition.prepareInstructionsBridge && options.managedFolder
       ? { ...options.managedFolder, agentId: agent.id }
       : undefined;
   yield* adoptSharedLayout(folder, !!owner);
   const { replaceInstructions = false, managedPrefix } = options;
   const content = `${agent.instructions}\n`;
-  const target = yield* managedPath(
-    folder,
-    harnessDefinitions[agent.harness].instructions,
-    false,
-    true,
-  );
+  const target = yield* managedPath(folder, definition.instructions, false, true);
   const previous = yield* nativeCall(() => readOptional(target));
-  if (agent.harness === "claude") {
-    const backup = yield* prepareClaudeBridge(folder, owner);
-    if (backup)
-      diagnosticLog(options.log)("harness.agent.claude-repaired", {
-        level: "info",
-        agentId: agent.id,
-        relativePath: "CLAUDE.md",
-        backup,
-      });
-  }
+  if (definition.prepareInstructionsBridge)
+    yield* definition.prepareInstructionsBridge(folder, owner, options.log);
   if (previous === undefined || replaceInstructions) {
     const next = mergeInstructions(
       options.resetInstructions ? undefined : previous,

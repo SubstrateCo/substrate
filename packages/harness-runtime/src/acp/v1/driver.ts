@@ -2,7 +2,7 @@ import { HarnessError } from "../../errors.ts";
 import { nativeCall } from "../../native.ts";
 import { type AcpAuthMethod } from "../api.ts";
 import { requestUrl } from "../auth/auth.ts";
-import { antigravityPromptAppend, peerCapabilitiesV1 } from "../capabilities.ts";
+import { peerCapabilitiesV1 } from "../capabilities.ts";
 import {
   bounded,
   capabilitiesWithUrl,
@@ -26,8 +26,7 @@ import {
   registerCommonNotifications,
   sessionOperations,
 } from "../session-operations.ts";
-import { antigravityChildSessionId } from "./antigravity-children.ts";
-import { antigravityForwardedChildV1, childUpdateV1, configOptionsV1, updateV1 } from "./events.ts";
+import { childUpdateV1, configOptionsV1, updateV1 } from "./events.ts";
 import {
   openCodeChildCapability,
   openCodeChildMethod,
@@ -35,6 +34,7 @@ import {
   openCodeChildUpdate,
   type OpenCodeChildUpdate,
 } from "./opencode-children.ts";
+import { peerStrategyV1, standardPeerV1 } from "./peer-strategy.ts";
 import { SessionTurnsV1 } from "./turns.ts";
 import {
   client,
@@ -90,7 +90,7 @@ function authMethodsV1(methods: AuthMethod[] | undefined): AcpAuthMethod[] {
   });
 }
 
-function setupV1(setup: AcpSessionSetup, antigravityAppend: boolean): NewSessionRequest {
+function setupV1(setup: AcpSessionSetup, promptAppendExtension: boolean): NewSessionRequest {
   const request: NewSessionRequest = {
     ...sessionParameters(setup),
     // Only v1 stdio declarations omit the transport tag.
@@ -100,7 +100,7 @@ function setupV1(setup: AcpSessionSetup, antigravityAppend: boolean): NewSession
         : server,
     ),
   };
-  if (antigravityAppend && setup.systemPrompt) {
+  if (promptAppendExtension && setup.systemPrompt) {
     delete request.systemPrompt;
     request._meta = { antigravity: { systemPrompt: { append: setup.systemPrompt } } };
   }
@@ -115,7 +115,7 @@ function setupV1(setup: AcpSessionSetup, antigravityAppend: boolean): NewSession
 }
 
 class Sessions extends DriverSessions<SessionUpdate> {
-  antigravity = false;
+  peer = standardPeerV1;
   private readonly entries = new Map<string, SessionTurnsV1>();
   private readonly children = new Map<string, Set<string>>();
 
@@ -166,7 +166,7 @@ class Sessions extends DriverSessions<SessionUpdate> {
       return;
     }
     this.entries.get(sessionId)?.onUpdate(update);
-    const child = this.antigravity && antigravityForwardedChildV1(sessionId, update);
+    const child = this.peer.forwardedChild?.(sessionId, update);
     const reduced = child
       ? this.progress.update(child.sessionId, child.progress)
       : updateV1(update);
@@ -212,9 +212,8 @@ function connectionV1(
   sessions: Sessions,
 ): AcpDriverConnection {
   const agent = connection.agent;
-  const capabilities = peerCapabilitiesV1(initialized);
+  const capabilities = peerCapabilitiesV1(initialized, sessions.peer);
   const steersWithPrompt = capabilities.steering === "native";
-  sessions.antigravity = initialized.agentInfo?.name === "Antigravity ACP Server";
   const sendPrompt = async (sessionId: string, text: string, signal: AbortSignal) =>
     promptResult(
       await agent.request(
@@ -223,7 +222,7 @@ function connectionV1(
         bounded(signal),
       ),
     );
-  const antigravityAppend = antigravityPromptAppend(initialized);
+  const promptAppendExtension = sessions.peer.promptAppendExtension;
   const call = <T>(run: (signal: AbortSignal) => Promise<T>) =>
     nativeCall((signal) => native(() => run(signal), connection.signal));
   const restoreSession = (
@@ -236,7 +235,7 @@ function connectionV1(
       const restored = await sessions.create(async () => ({
         ...(await agent.request(
           method,
-          { sessionId, ...setupV1(setup, antigravityAppend) },
+          { sessionId, ...setupV1(setup, promptAppendExtension) },
           bounded(signal),
         )),
         sessionId,
@@ -259,7 +258,7 @@ function connectionV1(
     newSession: (setup, signal) =>
       call(async () => {
         const created = await sessions.create(() =>
-          agent.request("session/new", setupV1(setup, antigravityAppend), bounded(signal)),
+          agent.request("session/new", setupV1(setup, promptAppendExtension), bounded(signal)),
         );
         return {
           sessionId: created.sessionId,
@@ -288,13 +287,11 @@ function connectionV1(
             sessionId,
             Effect.suspend(() => {
               sessions.cancellation.start(sessionId);
-              return sessions
-                .get(sessionId)
-                .runPrompt(
-                  (signal) => sendPrompt(sessionId, text, signal),
-                  steersWithPrompt,
-                  sessions.antigravity ? sessionId : undefined,
-                );
+              return sessions.get(sessionId).runPrompt(
+                (signal) => sendPrompt(sessionId, text, signal),
+                steersWithPrompt,
+                () => sessions.peer.createChildWork?.(sessionId),
+              );
             }),
           ),
         ),
@@ -375,15 +372,13 @@ async function initialize(
     })
     .onRequest("session/request_permission", ({ params, signal: request }) => {
       const permission = permissionRequest(params);
-      if (sessions.antigravity) {
-        // A forwarded tool ID identifies progress, but cannot grant a child access.
-        const child = antigravityChildSessionId(params.sessionId, params.toolCall.toolCallId);
-        if (
-          child &&
-          sessions.associations.root(child) !== sessions.associations.root(params.sessionId)
-        )
-          return permission.deny();
-      }
+      // A forwarded tool ID identifies progress, but cannot grant a child access.
+      const child = sessions.peer.permissionChild?.(params.sessionId, params.toolCall.toolCallId);
+      if (
+        child &&
+        sessions.associations.root(child) !== sessions.associations.root(params.sessionId)
+      )
+        return permission.deny();
       return sessions.associations.request(permission, request, handlers);
     })
     .onRequest("elicitation/create", ({ params, signal: request }) =>
@@ -419,6 +414,7 @@ async function initialize(
   }
   childUpdates = initialized.agentCapabilities?._meta?.[openCodeChildCapability] === true;
   quotaSupported = initialized.agentCapabilities?.quota != null;
+  sessions.peer = peerStrategyV1(initialized);
   return { type: "ready", connection: connectionV1(connection, initialized, mcp, sessions) };
 }
 

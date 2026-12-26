@@ -209,6 +209,7 @@ export interface ManagedAgentFolder {
 export const prepareClaudeBridge = Effect.fnUntraced(function* (
   folder: string,
   owner?: ManagedAgentFolder,
+  log?: AcpDiagnosticLog,
 ) {
   const target = yield* managedPath(folder, "CLAUDE.md");
   const previous = yield* nativeCall(() => readOptional(target));
@@ -235,5 +236,10 @@ export const prepareClaudeBridge = Effect.fnUntraced(function* (
   if ((yield* nativeCall(() => readOptional(path))) !== previous)
     return yield* Effect.fail(new AgentFileConflict("CLAUDE.md"));
   yield* writeAtomic(target, next);
-  return backup;
+  diagnosticLog(log)("harness.agent.claude-repaired", {
+    level: "info",
+    agentId,
+    relativePath: "CLAUDE.md",
+    backup,
+  });
 }, layoutLock.withPermits(1));

@@ -1,3 +1,4 @@
+import { childUpdateV1 } from "./events.ts";
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import { z } from "zod";
 
@@ -27,6 +28,20 @@ export function antigravityChildSessionId(rootSessionId: string, toolCallId: str
   const prefix = toolCallId.slice(0, separator).toLowerCase();
   if (prefix !== rootSessionId.toLowerCase() && conversationId.safeParse(prefix).success)
     return prefix;
+}
+
+/** Forwarded agy calls use the same read-only projection as ordinary v1 child calls. */
+export function antigravityForwardedChildV1(rootSessionId: string, update: SessionUpdate) {
+  if (update.sessionUpdate !== "tool_call" && update.sessionUpdate !== "tool_call_update") return;
+  const sessionId = antigravityChildSessionId(rootSessionId, update.toolCallId);
+  if (!sessionId) return;
+  return {
+    sessionId,
+    progress: childUpdateV1({
+      ...update,
+      toolCallId: update.toolCallId.slice(sessionId.length + 1),
+    }),
+  };
 }
 
 interface ToolState {

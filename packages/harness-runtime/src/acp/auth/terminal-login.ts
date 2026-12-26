@@ -7,7 +7,7 @@ import {
   type NativeProcess,
 } from "../../process/process.ts";
 import type { AcpAuthMethod, AcpLaunch } from "../api.ts";
-import { isAntigravityTerminalLogin } from "./auth.ts";
+import { acpProfiles } from "../profiles.ts";
 import { Deferred, Effect } from "effect";
 
 const { terminalTimeoutMs: loginTimeoutMs } = runtimeLimits.auth;
@@ -79,12 +79,10 @@ export function startTerminalLogin(
   const args = method.args ?? [];
   if (args.some((arg) => arg.includes("\0")))
     throw new HarnessError("invalid-config", "The sign-in method has invalid arguments.");
-  // Like T3Code, run Antigravity without display variables to get the link
-  // and code prompt. Keep the same profile as the ACP connection.
-  const env =
-    agent.harness === "antigravity" && isAntigravityTerminalLogin(method)
-      ? overrideEnvironment(agent.env ?? {}, { DISPLAY: undefined, WAYLAND_DISPLAY: undefined })
-      : { ...loginEnvironment(method), ...agent.env };
+  const overrides = acpProfiles[agent.harness].auth.terminalEnvironment?.(method);
+  const env = overrides
+    ? overrideEnvironment(agent.env ?? {}, overrides)
+    : { ...loginEnvironment(method), ...agent.env };
   let child: NativeProcess;
   try {
     child = launch(agent.command, [...agent.args, ...args], options.cwd, env);

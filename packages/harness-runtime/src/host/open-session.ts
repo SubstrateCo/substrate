@@ -85,7 +85,7 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
   );
   const prefix =
     workspace && !definition.managedEnvironment
-      ? `${command.prefix}\n${yield* nativeCall(() => readFile(join(folder, "AGENTS.md"), "utf8"))}`
+      ? `${command.prefix}\n${yield* nativeCall(() => readFile(join(folder, definition.instructions), "utf8"))}`
       : command.prefix;
   const tools = agent.tools?.[folderKind(command.folder)];
   const lease = tools

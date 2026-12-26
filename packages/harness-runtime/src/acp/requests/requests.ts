@@ -8,6 +8,8 @@ import type {
 } from "@substrate/contracts/harness-runtime";
 
 import { runtimeLimits } from "../../limits.ts";
+import { acpProfiles } from "../profiles.ts";
+import { clip, distinguishChoices, standardRequests, type AcpRequestStrategy } from "./strategy.ts";
 import { z } from "zod";
 
 const {
@@ -58,7 +60,7 @@ const acpProperty = z
       .catch(undefined),
   })
   .catch({});
-type AcpProperty = z.output<typeof acpProperty>;
+export type AcpProperty = z.output<typeof acpProperty>;
 const acpPermissionOption = z
   .looseObject({ optionId: lenientText, name: lenientText, kind: lenientText })
   .catch({});
@@ -102,8 +104,6 @@ export const acpRequestData = z
 export type AcpRequestData = z.output<typeof acpRequestData>;
 
 const string = (value: string | null | undefined) => (value?.trim() ? value : null);
-const clip = (value: string, max: number) =>
-  value.length > max ? value.slice(0, max - 1) + "…" : value;
 
 function approve(
   title: string,
@@ -150,21 +150,14 @@ function permissionOptions(data: AcpRequestData) {
 }
 
 const commandInput = z.looseObject({ command: z.string().trim().min(1) });
-const antigravityMcpInput = z.object({
-  ServerName: z.string().trim().min(1),
-  ToolName: z.string().trim().min(1),
-  Arguments: z.json(),
-});
 
-function permissionDetail(call: NonNullable<AcpRequestData["toolCall"]>, harness?: HarnessKind) {
+function permissionDetail(
+  call: NonNullable<AcpRequestData["toolCall"]>,
+  strategy: AcpRequestStrategy,
+) {
   const input = call.rawInput;
-  if (harness === "antigravity" && call.title?.startsWith("MCP Tool ")) {
-    const mcp = antigravityMcpInput.safeParse(input);
-    if (mcp.success) {
-      const { ServerName, ToolName, Arguments } = mcp.data;
-      return `Server: ${ServerName}\nTool: ${ToolName}\nArguments: ${JSON.stringify(Arguments, null, 2)}`;
-    }
-  }
+  const detail = strategy.permissionDetail?.(call);
+  if (detail !== undefined) return detail;
   const command = commandInput.safeParse(input);
   if (command.success) return command.data.command;
   const paths = (call.locations ?? []).flatMap((location) => string(location.path) ?? []);
@@ -173,32 +166,6 @@ function permissionDetail(call: NonNullable<AcpRequestData["toolCall"]>, harness
 }
 
 type FormChoice = { label: string; value: string; description: string | null };
-
-// The shared question payload identifies choices by their visible labels.
-function distinguishChoices(choices: FormChoice[]) {
-  const reserved = new Set(choices.map(({ label }) => label));
-  const shown = new Set<string>();
-  return choices.map((choice) => {
-    let label = choice.label;
-    for (
-      let index = 2;
-      shown.has(label) || (label !== choice.label && reserved.has(label));
-      index++
-    ) {
-      const suffix = ` (${index})`;
-      label = clip(choice.label, choiceLabelMaxCharacters - suffix.length) + suffix;
-    }
-    shown.add(label);
-    return { ...choice, label };
-  });
-}
-
-/** agy carries single-choice native questions on session/request_permission. */
-function antigravityQuestionId(data: AcpRequestData, harness?: HarnessKind) {
-  if (harness !== "antigravity") return undefined;
-  const id = (data.toolCall ?? data.subject?.toolCall)?.toolCallId;
-  return id?.startsWith("interaction_") ? id : undefined;
-}
 
 function nativeQuestionChoices(data: AcpRequestData): FormChoice[] {
   const options = data.options ?? [];
@@ -218,7 +185,7 @@ function nativeQuestionChoices(data: AcpRequestData): FormChoice[] {
   return distinguishChoices(choices);
 }
 
-type FormField = {
+export type FormField = {
   key: string;
   required: boolean;
   type: "string" | "number" | "integer" | "boolean" | "array";
@@ -243,23 +210,17 @@ export function asksForSecret(data: AcpRequestData) {
   );
 }
 
-// agy ask_question names choice fields qN and their custom answers qN_other.
-const antigravityFormKey = /^q\d+$/;
-const antigravityOtherKey = /^(q\d+)_other$/;
-
 /**
  * The select field that a free-text field gives an own answer to, or null. claude-agent-acp
  * follows each AskUserQuestion field `question_<n>` with `question_<n>_custom`
  * (dist/elicitation.js:94-95, :151). codex-acp marks its note field with role "user_note" and
  * the question's ID (dist/index.js:41660).
  */
-function companionTarget(key: string, property: AcpProperty, harness?: HarnessKind) {
+function companionTarget(key: string, property: AcpProperty, strategy: AcpRequestStrategy) {
   const codex = property._meta?.codex;
   if (codex?.role === "user_note") return string(codex.questionId);
-  if (harness === "antigravity" && property.title === "Other") {
-    const target = antigravityOtherKey.exec(key)?.[1];
-    if (target) return target;
-  }
+  const target = strategy.companionTarget?.(key, property);
+  if (target) return target;
   return key.endsWith("_custom") ? key.slice(0, -"_custom".length) : null;
 }
 
@@ -289,20 +250,14 @@ function formChoices(
   return choices.slice(0, choiceLimit);
 }
 
-function formFields(data: AcpRequestData, harness?: HarnessKind): FormField[] | null {
+function formFields(data: AcpRequestData, strategy: AcpRequestStrategy): FormField[] | null {
   if (data.mode && data.mode !== "form") return null;
   const schema = data.requestedSchema;
   if (!schema) return null;
   const required = new Set(schema.required ?? []);
   const fields: FormField[] = [];
   const properties = Object.entries(schema.properties ?? {});
-  if (harness === "antigravity") {
-    // Look up the parent before its optional Other field, regardless of property order.
-    properties.sort(
-      ([left], [right]) =>
-        Number(antigravityOtherKey.test(left)) - Number(antigravityOtherKey.test(right)),
-    );
-  }
+  strategy.prepareProperties?.(properties);
   for (const [key, property] of properties) {
     if (secretField(key, property)) return null;
     const field = {
@@ -317,7 +272,7 @@ function formFields(data: AcpRequestData, harness?: HarnessKind): FormField[] | 
       if (field.required) return null;
     } else if (type === "string") {
       const choices = formChoices(property.enum, property.oneOf);
-      const target = companionTarget(key, property, harness);
+      const target = companionTarget(key, property, strategy);
       const parent = target === null ? undefined : fields.find((entry) => entry.key === target);
       const freeText = !choices.length && !field.required;
       if (freeText && parent?.choices.length && !parent.companion) parent.companion = key;
@@ -331,16 +286,7 @@ function formFields(data: AcpRequestData, harness?: HarnessKind): FormField[] | 
     } else if (field.required) return null;
   }
   if (fields.length > questionLimit) return null;
-  if (harness === "antigravity" && fields.every((field) => antigravityFormKey.test(field.key))) {
-    fields.sort((left, right) => Number(left.key.slice(1)) - Number(right.key.slice(1)));
-    fields.forEach((field, index) => {
-      field.choices = distinguishChoices(field.choices);
-      if (field.title && !field.description) {
-        field.description = field.title;
-        field.title = `Question ${index + 1}`;
-      }
-    });
-  }
+  strategy.prepareFields?.(fields);
   return fields;
 }
 
@@ -355,9 +301,10 @@ export function normalizeAcpRequest(
   data: AcpRequestData,
   harness?: HarnessKind,
 ): NativeRequestPayload | null {
+  const strategy: AcpRequestStrategy = harness ? acpProfiles[harness].requests : standardRequests;
   if (kind === "permission") {
     const call = data.toolCall ?? data.subject?.toolCall ?? {};
-    const questionId = antigravityQuestionId(data, harness);
+    const questionId = strategy.permissionQuestionId?.(data);
     if (questionId) {
       const choices = nativeQuestionChoices(data);
       if (!choices.length || questionId.length > questionKeyMaxCharacters) return null;
@@ -379,14 +326,14 @@ export function normalizeAcpRequest(
     const options = permissionOptions(data);
     if (!options.length) return null;
     const detail =
-      string(data.subject?.command) ?? permissionDetail(call, harness) ?? string(data.description);
+      string(data.subject?.command) ?? permissionDetail(call, strategy) ?? string(data.description);
     return approve(
       string(data.title) ?? string(call.title) ?? "Allow this action?",
       detail,
       options,
     );
   }
-  const fields = formFields(data, harness);
+  const fields = formFields(data, strategy);
   if (!fields) return null;
   const title = string(data.message) ?? string(data.requestedSchema?.title);
   if (!fields.length) return approve(title ?? "The agent asks to continue", null, acceptDecline);
@@ -458,7 +405,8 @@ export function acpRequestResponse(
   response: AgentRequestResponse,
   harness?: HarnessKind,
 ): AcpResponse {
-  const questionId = kind === "permission" ? antigravityQuestionId(data, harness) : undefined;
+  const strategy: AcpRequestStrategy = harness ? acpProfiles[harness].requests : standardRequests;
+  const questionId = kind === "permission" ? strategy.permissionQuestionId?.(data) : undefined;
   if (questionId) {
     if (response.type !== "questions" || !Object.hasOwn(response.answers, questionId)) return null;
     const answers = response.answers[questionId];
@@ -468,7 +416,7 @@ export function acpRequestResponse(
   if (response.type === "approval")
     return kind === "permission" ? response.optionId : { action: response.optionId };
   if (kind === "permission") return null;
-  const fields = formFields(data, harness) ?? [];
+  const fields = formFields(data, strategy) ?? [];
   if (!Object.keys(response.answers).length) return { action: "decline" };
   const content: Record<string, ElicitationValue> = {};
   for (const field of fields) {

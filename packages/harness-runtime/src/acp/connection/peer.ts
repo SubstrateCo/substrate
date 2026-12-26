@@ -1,8 +1,8 @@
 import { HarnessError } from "../../errors.ts";
 import { type NativeLifecycleError } from "../../native.ts";
 import type { AcpLaunch, AcpPeer, OpenAcpPeer } from "../api.ts";
-import { isAntigravityTerminalLogin } from "../auth/auth.ts";
 import type { AcpDriverHandlers } from "../driver.ts";
+import { acpProfiles } from "../profiles.ts";
 import { cancellableCall, cleanupCall, connectAcp, type AcpConnectDeps } from "./connection.ts";
 import { Effect } from "effect";
 
@@ -32,10 +32,7 @@ export const openAcpPeerWith = Effect.fn("harness.openPeer")(function* (
   );
   const connection = live.connection;
   const capabilities = connection.capabilities;
-  const authMethods =
-    launch.harness === "antigravity"
-      ? connection.authMethods.filter(isAntigravityTerminalLogin)
-      : connection.authMethods;
+  const authMethods = connection.authMethods.filter(acpProfiles[launch.harness].auth.allows);
   return {
     launch,
     protocolVersion: connection.protocolVersion,

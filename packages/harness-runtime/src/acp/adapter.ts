@@ -28,6 +28,7 @@ import type {
   AcpOutput,
 } from "./driver.ts";
 import { acpToolServer, type AcpToolServer } from "./mcp-provider.ts";
+import { acpProfiles, type AcpProfile } from "./profiles.ts";
 import { quotaFailure } from "./quota.ts";
 import {
   acpRequestData,
@@ -116,6 +117,7 @@ class AcpAdapter {
   private readonly connectionId = randomUUID();
   private readonly requests = new PendingRequests<AgentRequestResponse | null>();
   private readonly transcript: AcpTranscript;
+  private readonly profile: AcpProfile;
   readonly client = new AcpClient((update) => this.update(update));
   private turnState: LiveTurn | undefined;
   private compactCommandActive = false;
@@ -130,6 +132,7 @@ class AcpAdapter {
     private readonly harness: AcpConnectOptions["launch"]["harness"],
   ) {
     this.transcript = new AcpTranscript(context, () => this.scope());
+    this.profile = acpProfiles[harness];
   }
 
   readonly handlers: Omit<AcpDriverHandlers, "update"> = {
@@ -414,7 +417,7 @@ class AcpAdapter {
           (error instanceof HarnessError && error.code === "request-cancelled")
         )
           return { status: "interrupted", consumedInputIds: turn.consumed };
-        const quota = quotaFailure(error, this.harness);
+        const quota = quotaFailure(error, this.profile.quota);
         const confirmedSteers = turn.promptSteers ? turn.consumed.slice(input.inputIds.length) : [];
         return {
           status: "failed",

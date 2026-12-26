@@ -1,5 +1,6 @@
 import { HarnessError } from "../errors.ts";
 import { open } from "./adapter-test-support.ts";
+import { acpProfiles } from "./profiles.ts";
 import { quotaFailure, quotaSnapshot } from "./quota.ts";
 import { expect, test } from "bun:test";
 
@@ -26,14 +27,29 @@ test("Antigravity classifies provider quota failures without an ACP quota capabi
           message: "RESOURCE_EXHAUSTED (code 429): quotaResetTimeStamp:2026-12-18T09:00:00Z}",
         },
       }),
-      "antigravity",
+      acpProfiles.antigravity.quota,
     ),
   ).toEqual({ resetsAt: "2026-12-18T09:00:00.000Z" });
-  expect(quotaFailure({ code: 429 }, "antigravity")).toEqual({});
+  expect(quotaFailure({ code: 429 }, acpProfiles.antigravity.quota)).toEqual({});
   expect(
-    quotaFailure({ code: 500, message: "Missing credentials" }, "antigravity"),
+    quotaFailure({ code: 500, message: "Missing credentials" }, acpProfiles.antigravity.quota),
   ).toBeUndefined();
 });
+
+test.each(["claude", "codex", "opencode"] as const)(
+  "%s does not classify provider-specific limits but retains standard ACP quota errors",
+  (harness) => {
+    expect(
+      quotaFailure(
+        { code: 429, message: "RESOURCE_EXHAUSTED (code 429)" },
+        acpProfiles[harness].quota,
+      ),
+    ).toBeUndefined();
+    expect(
+      quotaFailure({ code: -32003, data: { meterId: "weekly" } }, acpProfiles[harness].quota),
+    ).toEqual({ meterId: "weekly" });
+  },
+);
 
 test("quota normalization removes metadata and nulls without filling missing measurements", () => {
   expect(

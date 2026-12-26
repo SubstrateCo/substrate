@@ -12,6 +12,7 @@ import { connectAcpAdapter } from "./acp/index.ts";
 import type { AdapterContext } from "./adapters/types.ts";
 import { writeAtomic } from "./agent-folder/atomic-write.ts";
 import { prefixFilePath } from "./agent-folder/prefix-files.ts";
+import { prepareClaudeBridge } from "./agent-folder/shared-layout.ts";
 import { nativeCall } from "./native.ts";
 import { managedPath } from "./paths.ts";
 import { Effect } from "effect";
@@ -22,6 +23,7 @@ export interface HarnessDefinition {
   instructions: string;
   skills: string;
   prefixChannel: AcpPrefixChannel;
+  prepareInstructionsBridge?: typeof prepareClaudeBridge;
   managedEnvironment?: (folder: string, prefixFile?: string) => Record<string, string>;
 }
 
@@ -47,6 +49,7 @@ export const harnessDefinitions = {
     instructions: harnessInstructionsFiles.claude,
     skills: harnessSkillFolders.claude,
     prefixChannel: acpManifest.claude.prefixChannel,
+    prepareInstructionsBridge: prepareClaudeBridge,
   },
   codex: {
     instructions: harnessInstructionsFiles.codex,

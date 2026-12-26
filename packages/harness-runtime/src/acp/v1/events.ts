@@ -1,7 +1,6 @@
 import type { AcpUpdate } from "../driver.ts";
 import { configOption } from "../events.ts";
 import { noticeUpdate, progressPlan, toolSummary } from "../progress.ts";
-import { antigravityChildSessionId } from "./antigravity-children.ts";
 import type { SessionConfigOption, SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 
 export function configOptionsV1(options: SessionConfigOption[] | null | undefined) {
@@ -96,18 +95,4 @@ export function childUpdateV1(update: SessionUpdate): AcpUpdate | undefined {
   )
     return updateV1(update);
   return undefined;
-}
-
-/** Forwarded agy calls use the same read-only projection as ordinary v1 child calls. */
-export function antigravityForwardedChildV1(rootSessionId: string, update: SessionUpdate) {
-  if (update.sessionUpdate !== "tool_call" && update.sessionUpdate !== "tool_call_update") return;
-  const sessionId = antigravityChildSessionId(rootSessionId, update.toolCallId);
-  if (!sessionId) return;
-  return {
-    sessionId,
-    progress: childUpdateV1({
-      ...update,
-      toolCallId: update.toolCallId.slice(sessionId.length + 1),
-    }),
-  };
 }

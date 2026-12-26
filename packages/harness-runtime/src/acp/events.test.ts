@@ -1,4 +1,5 @@
 import { normalizePromptUsage, promptResult } from "./events.ts";
+import { acpProfiles } from "./profiles.ts";
 import { expect, test } from "bun:test";
 
 test("prompt usage keeps zero token counts and omits null native counts", () => {
@@ -29,8 +30,11 @@ test("Antigravity includes cache reads in input while preserving output and tota
     cachedWriteTokens: 0,
     reasoningTokens: 19,
   };
-  expect(normalizePromptUsage(usage, "antigravity")).toEqual({ ...usage, inputTokens: 14_300 });
-  expect(normalizePromptUsage(undefined, "antigravity")).toBeUndefined();
+  expect(normalizePromptUsage(usage, acpProfiles.antigravity.usage)).toEqual({
+    ...usage,
+    inputTokens: 14_300,
+  });
+  expect(normalizePromptUsage(undefined, acpProfiles.antigravity.usage)).toBeUndefined();
 });
 
 test.each(["claude", "codex", "opencode"] as const)(
@@ -44,7 +48,7 @@ test.each(["claude", "codex", "opencode"] as const)(
       ...(harness !== "claude" && { reasoningTokens: 5 }),
       totalTokens: 180,
     };
-    expect(normalizePromptUsage(usage, harness)).toEqual({
+    expect(normalizePromptUsage(usage, acpProfiles[harness].usage)).toEqual({
       ...usage,
       inputTokens: 160,
       outputTokens: 20,
@@ -63,7 +67,7 @@ test("Antigravity cache writes and reasoning cannot exceed their inclusive count
         reasoningTokens: 5,
         totalTokens: 12,
       },
-      "antigravity",
+      acpProfiles.antigravity.usage,
     ),
   ).toEqual({
     inputTokens: 10,
@@ -74,6 +78,15 @@ test("Antigravity cache writes and reasoning cannot exceed their inclusive count
     totalTokens: 12,
   });
 });
+
+test.each(["claude", "codex", "opencode", "antigravity"] as const)(
+  "%s does not invent absent token totals or change the native usage",
+  (harness) => {
+    const usage = { cachedInputTokens: 7, cachedWriteTokens: 4, reasoningTokens: 5 };
+    expect(normalizePromptUsage(usage, acpProfiles[harness].usage)).toEqual(usage);
+    expect(usage).toEqual({ cachedInputTokens: 7, cachedWriteTokens: 4, reasoningTokens: 5 });
+  },
+);
 
 test("prompt results without native usage omit usage", () => {
   for (const usage of [undefined, null])

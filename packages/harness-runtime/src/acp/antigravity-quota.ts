@@ -3,6 +3,7 @@ import type { QuotaSnapshot } from "@substrate/contracts/harness-runtime";
 import { overrideEnvironment } from "../process/process.ts";
 import type { AcpAuthStatus, AcpLaunch } from "./api.ts";
 import { compareVersions, parseVersion } from "./detect/detect.ts";
+import type { UsageCommand } from "./quota-fallback.ts";
 import { quotaResetTime } from "./quota.ts";
 import { Clock, Effect } from "effect";
 import { execFile } from "node:child_process";
@@ -71,7 +72,6 @@ export function canReadAntigravityQuota(launch: AcpLaunch, env = process.env) {
   const version = parseVersion(launch.version);
   // `usage` reads the default CLI sign-in. A custom ACP home or auth method can be a different account.
   return (
-    launch.harness === "antigravity" &&
     version !== undefined &&
     compareVersions(version, "1.5.22") >= 0 &&
     launch.args.length === 1 &&
@@ -87,10 +87,8 @@ export function canReadAntigravityQuota(launch: AcpLaunch, env = process.env) {
   );
 }
 
-export type AntigravityUsageCommand = (launch: AcpLaunch, signal: AbortSignal) => Promise<string>;
-
 const exec = promisify(execFile);
-const runUsage: AntigravityUsageCommand = async (launch, signal) => {
+const runUsage: UsageCommand = async (launch, signal) => {
   const child = exec(launch.command, ["usage", "--json"], {
     cwd: tmpdir(),
     env: overrideEnvironment(overrideEnvironment(process.env, launch.env), {
@@ -149,7 +147,7 @@ export const makeAntigravityQuotaRefresh = Effect.fnUntraced(function* (
   launch: AcpLaunch,
   closed: Promise<void>,
   publish: (quota: QuotaSnapshot | null) => void,
-  run?: AntigravityUsageCommand,
+  run?: UsageCommand,
 ) {
   const scope = yield* Effect.scope;
   let lastRead: number | undefined;

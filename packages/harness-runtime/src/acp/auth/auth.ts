@@ -1,7 +1,7 @@
 import { harnessAuthAccountSchema } from "@substrate/contracts/harness-runtime";
 
 import { runtimeLimits } from "../../limits.ts";
-import { acpAuthState, type AcpAuthMethod, type AcpAuthStatus } from "../api.ts";
+import { acpAuthState, type AcpAuthStatus } from "../api.ts";
 import type { AcpDriverHandlers } from "../driver.ts";
 import { z } from "zod";
 
@@ -17,17 +17,6 @@ const urlSchema = z.object({
   url: z.string(),
   message: z.string(),
 });
-
-// T3Code's AntigravityDriver uses `agy acp --login` because ACP authenticate can
-// try to open a browser on the host instead of giving the client a link.
-export function isAntigravityTerminalLogin(method: AcpAuthMethod): boolean {
-  return (
-    method.id === "terminal-login" &&
-    method.type === "terminal" &&
-    method.args?.length === 1 &&
-    method.args[0] === "--login"
-  );
-}
 
 export function requestUrl(
   input: { mode: string; message: string; url?: string; elicitationId?: string },

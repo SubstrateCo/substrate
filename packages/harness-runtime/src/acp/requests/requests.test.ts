@@ -172,6 +172,42 @@ test("Antigravity asks interaction permission requests as questions and cancels 
   ).toBeNull();
 });
 
+test("Antigravity permission conventions do not change standard requests", () => {
+  const data = acpRequestData.parse({
+    toolCall: {
+      toolCallId: "interaction_1",
+      title: "MCP Tool inspect",
+      rawInput: { ServerName: "workspace", ToolName: "inspect", Arguments: {} },
+    },
+    options: fullOptions,
+  });
+  const standard = normalizeAcpRequest("permission", data);
+  expect(standard).toMatchObject({
+    type: "approval",
+    detail: JSON.stringify(data.toolCall?.rawInput, null, 2),
+  });
+  for (const harness of ["claude", "codex", "opencode"] as const) {
+    expect(normalizeAcpRequest("permission", data, harness)).toEqual(standard);
+    expect(
+      acpRequestResponse("permission", data, { type: "approval", optionId: "once" }, harness),
+    ).toBe("once");
+  }
+});
+
+test("Antigravity MCP details retain shared fallbacks for malformed input", () => {
+  const data = acpRequestData.parse({
+    toolCall: {
+      title: "MCP Tool inspect",
+      rawInput: { ServerName: "", ToolName: "inspect", command: "inspect --help" },
+    },
+    options: fullOptions,
+  });
+  expect(normalizeAcpRequest("permission", data, "antigravity")).toMatchObject({
+    type: "approval",
+    detail: "inspect --help",
+  });
+});
+
 test("ACP v2 permissions use the prompt title and show the command or tool call subject", () => {
   const command = acpRequestData.parse({
     sessionId: "s1",
@@ -525,6 +561,36 @@ test("Antigravity ask_question forms order qN numerically and send native values
   });
 });
 
+test("Antigravity Other companions and question headers are isolated from standard forms", () => {
+  const data = acpRequestData.parse({
+    mode: "form",
+    requestedSchema: {
+      properties: {
+        q1_other: { type: "string", title: "Other" },
+        q1: { type: "string", title: "Which plan?", enum: ["Small"] },
+      },
+      required: ["q1"],
+    },
+  });
+  expect(normalizeAcpRequest("input", data)).toMatchObject({
+    type: "questions",
+    questions: [
+      { id: "q1_other", header: "Other" },
+      { id: "q1", header: "Which plan?", allowCustom: false },
+    ],
+  });
+  expect(normalizeAcpRequest("input", data, "antigravity")).toMatchObject({
+    type: "questions",
+    questions: [{ id: "q1", header: "Question 1", question: "Which plan?", allowCustom: true }],
+  });
+  const response = { type: "questions" as const, answers: { q1: ["Large"] } };
+  expect(acpRequestResponse("input", data, response)).toEqual({ action: "decline" });
+  expect(acpRequestResponse("input", data, response, "antigravity")).toEqual({
+    action: "accept",
+    content: { q1_other: "Large" },
+  });
+});
+
 // codex-acp's request_user_input form (dist/index.js buildUserInputSchema).
 const userInput = acpRequestData.parse({
   sessionId: "s1",
@@ -589,6 +655,9 @@ test("forms that ask for a secret cannot be shown", () => {
   for (const data of [secret, apiKey]) {
     expect(asksForSecret(data)).toBe(true);
     expect(normalizeAcpRequest("input", data)).toBeNull();
+    for (const harness of ["claude", "codex", "opencode", "antigravity"] as const) {
+      expect(normalizeAcpRequest("input", data, harness)).toBeNull();
+    }
   }
   expect(asksForSecret(form)).toBe(false);
 });

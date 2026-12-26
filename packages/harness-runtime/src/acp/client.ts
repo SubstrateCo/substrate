@@ -2,7 +2,6 @@ import type { HarnessSessionStatus } from "@substrate/contracts/harness-runtime"
 
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
-import { canReadAntigravityQuota, makeAntigravityQuotaRefresh } from "./antigravity-quota.ts";
 import type { AcpAuthStatus, AcpConfigOption, AcpLaunch } from "./api.ts";
 import {
   acquireConnection,
@@ -21,6 +20,8 @@ import type {
   AcpUpdate,
 } from "./driver.ts";
 import { normalizePromptUsage } from "./events.ts";
+import { acpProfiles, type AcpProfile } from "./profiles.ts";
+import { quotaFallback } from "./quota-fallback.ts";
 import { Effect } from "effect";
 import { z } from "zod";
 
@@ -56,7 +57,7 @@ export class AcpClient {
   private opening: string | undefined;
   private id: string | undefined;
   private live: AcpConnection | undefined;
-  private harness: AcpLaunch["harness"] | undefined;
+  private profile: AcpProfile | undefined;
   private disconnected = false;
   private statusSnapshot: HarnessSessionStatus | undefined;
   private refreshQuota: Effect.Effect<void> = Effect.void;
@@ -113,8 +114,8 @@ export class AcpClient {
         this.connection.prompt(this.sessionId, text, submissionId, awaitFollowUp),
       ),
       Effect.map((result) =>
-        this.harness && result.usage
-          ? { ...result, usage: normalizePromptUsage(result.usage, this.harness) }
+        this.profile && result.usage
+          ? { ...result, usage: normalizePromptUsage(result.usage, this.profile.usage) }
           : result,
       ),
     );
@@ -158,17 +159,19 @@ export class AcpClient {
     ).pipe(
       Effect.flatMap((live) => {
         this.live = live;
-        this.harness = launch.harness;
+        this.profile = acpProfiles[launch.harness];
         return Effect.gen({ self: this }, function* () {
           const onQuota = handlers.quotaStatus;
-          const canUseCli =
-            (!deps.spawn || deps.antigravityUsage) && canReadAntigravityQuota(launch);
-          if (onQuota && !live.connection.capabilities.quota && canUseCli) {
-            const quota = yield* makeAntigravityQuotaRefresh(
+          const fallback =
+            !live.connection.capabilities.quota && (!deps.spawn || deps.usageCommand)
+              ? quotaFallback(launch)
+              : undefined;
+          if (onQuota && fallback) {
+            const quota = yield* fallback(
               launch,
               live.connection.closed,
               onQuota,
-              deps.antigravityUsage,
+              deps.usageCommand,
             );
             this.refreshQuota = quota.refresh;
             this.invalidateQuota = quota.authChanged;
@@ -255,20 +258,21 @@ export class AcpClient {
         );
       }
       if (!this.configOptions.length) this.configOptions = opened.configOptions;
-      if (this.harness === "codex") {
+      const mode = this.profile?.sessionMode;
+      if (mode) {
         const modeOption = this.configOptions.find(
           (entry) =>
             entry.category === "mode" &&
             entry.type === "select" &&
-            entry.currentValue === "agent" &&
-            entry.values.some((value) => value.value === "workspace-write"),
+            entry.currentValue === mode.from &&
+            entry.values.some((value) => value.value === mode.to),
         );
         if (modeOption) {
           this.configOptions = yield* setupCall((signal) =>
             connection.setConfigOption(
               this.sessionId,
               modeOption.id,
-              { type: "select", value: "workspace-write" },
+              { type: "select", value: mode.to },
               signal,
             ),
           ).pipe(
