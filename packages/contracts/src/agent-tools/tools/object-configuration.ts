@@ -22,7 +22,7 @@ const scope = {
 
 export const readObjectConfiguration = z.strictObject(scope);
 
-export const publishCatalogConfiguration = z.strictObject({
+const publishCatalogConfiguration = z.strictObject({
   expectedRevision: z.number().int().nonnegative(),
   catalog: variantCatalog,
 });

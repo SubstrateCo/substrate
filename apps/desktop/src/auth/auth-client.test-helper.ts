@@ -158,6 +158,7 @@ switch (process.argv[2]) {
     console.log(JSON.stringify({ beforeResponse, invalidated, changed }));
     break;
   }
+  case undefined:
   default:
     throw new Error("Unknown auth signal scenario");
 }

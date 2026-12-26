@@ -125,7 +125,7 @@ await mock.module("./inbox-focus", () => ({
   InboxFocus: ({
     messages,
     work,
-    accessRequests = [],
+    accessRequests,
     onSelect,
     onOpenMessage,
     onReadMessage,
@@ -175,7 +175,7 @@ await mock.module("./inbox-focus", () => ({
       return (
         <>
           <p>Decision: {item.request.title}</p>
-          <Button onClick={() => onAccessDecision?.(item.request.id, "approve")}>
+          <Button onClick={() => onAccessDecision(item.request.id, "approve")}>
             Approve access
           </Button>
         </>

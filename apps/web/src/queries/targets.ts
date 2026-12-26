@@ -75,7 +75,7 @@ const cachedQueries = [
   tableRowCache,
 ];
 
-export function referencingRowTargets(organizationId: string, ids: string[]): QueryTarget[] {
+function referencingRowTargets(organizationId: string, ids: string[]): QueryTarget[] {
   return [
     { queryKey: [...queryKeys.tables(organizationId), "rows"], linksTo: ids },
     { queryKey: [...queryKeys.tables(organizationId), "row"], linksTo: ids },
