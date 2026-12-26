@@ -107,6 +107,7 @@ const subscription = z.object({
       "The kinds of record events that this subscription's filter leaves out, in words. Compare them with the instructions: when the instructions need one of them, add its kind to events with update_subscription. Empty for a conversation scope, which has no kinds.",
     ),
   changedFields: z.array(z.enum(activityFields)),
+  actions: subscriptionFields.actions.optional(),
   paused: z.boolean(),
   pauseReason: z
     .enum(subscriptionPauseReasons)
@@ -341,6 +342,12 @@ export const agentWorkTools = {
           .optional()
           .describe("Left out: every kind of event. Not for a conversation scope."),
         changedFields: subscriptionFilter.changedFields.optional(),
+        actions: subscriptionFields.actions
+          .min(1)
+          .optional()
+          .describe(
+            "Limit a record or container watch to these actions. Use events ['content'] and omit changedFields. See the app guide for the target.",
+          ),
         instructions: subscriptionFilter.instructions,
         destination: conversationPlace
           .strict()
@@ -377,6 +384,11 @@ export const agentWorkTools = {
         instructions: subscriptionFilter.instructions.optional(),
         events: subscriptionFilter.events.optional(),
         changedFields: subscriptionFilter.changedFields.optional(),
+        actions: subscriptionFields.actions
+          .optional()
+          .describe(
+            "Replace the action filter. Use only content events without changedFields. An empty list clears the filter.",
+          ),
         threadId: id
           .nullable()
           .optional()

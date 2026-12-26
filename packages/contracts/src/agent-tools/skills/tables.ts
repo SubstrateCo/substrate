@@ -13,6 +13,7 @@ export const tablesGuide: AppGuide = {
     "Reference readable record IDs. Assign humans only; clarify ambiguous names. Neither shares nor notifies.",
   ],
   inputs: [
+    "subscribe with scope 'record', recordId = table ID, events ['content'], actions ['row_created'] for additions, ['row_updated'] for edits, or both. Use update_subscription for an existing watch. Read the related row ID with get_record.",
     "list_custom_tables { query? } → { items: [{ entityId, archived, schemaVersion, columns? }], nextCursor: null }; columns if ≤5 matches",
     "get_record { recordId } → detail with schema, views, actors",
     "query_custom_rows { tableId, filters?, sort?, columnIds?, cursor?, limit? } → { items: [{ entityId, version, values }], nextCursor, schemaVersion }",
@@ -24,6 +25,8 @@ export const tablesGuide: AppGuide = {
     description:
       "Use for user-defined trackers and tables: typed cells, number formats, saved views, assignments, filtering, pagination and safe versioned edits.",
     content: `# Tables
+
+To watch a table, subscribe to the table record with events ["content"] and actions ["row_created"], ["row_updated"], or both. Omit changedFields. If the watch exists, use update_subscription. A new row may still be blank when the alert arrives. Use get_record with the related row ID to read current values.
 
 Find a table with list_custom_tables and part of its name. Read tables from items; nextCursor is null because this list is not paged. When at most 5 tables match, each carries the columns, so go straight to query_custom_rows or mutate_custom_rows. Call get_record only for saved views, members or the people you can assign; these are in detail.table and detail.actors. Only humans can be assigned. Use existing column and option IDs, not labels as keys. Blank rows and tables with no columns are valid.
 

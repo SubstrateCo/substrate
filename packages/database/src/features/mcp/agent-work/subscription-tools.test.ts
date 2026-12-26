@@ -1,14 +1,17 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import type { McpOutput, ServerToolName } from "@substrate/contracts/agent-tools/tools";
+import { createTable, mutateRows, type MutateRows } from "@substrate/contracts/tables/input";
 
+import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { agentSubscriptions, storedFiles, userAgents } from "../../../schema";
+import { agentSubscriptions, organizationApps, storedFiles, userAgents } from "../../../schema";
 import { hostWork } from "../../../testing/agent-work/agent-work";
 import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { executeAgentTool, unexpectedFileReader } from "../../../testing/agent-work/tool-execution";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { fireDueReviews } from "../../agent-work/subscriptions/review/review";
+import { tablesRepository } from "../../tables/repository";
 import { executeOwnerInstruction } from "../execution/execution";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -123,6 +126,97 @@ async function subscriber() {
     );
   return { ...x, host, call, main, subscribe };
 }
+
+test.each(
+  [["row_created"], ["row_updated"], ["row_created", "row_updated"]].map((actions) => ({
+    actions,
+  })),
+)("a table watch queues only $actions", async ({ actions }) => {
+  const x = await subscriber();
+  await f.db
+    .insert(organizationApps)
+    .values({ organizationId: f.orgA, appId: "tables", enabled: true });
+  const repo = tablesRepository(
+    new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice }),
+  );
+  const id = crypto.randomUUID();
+  const table = await repo.create(
+    createTable.parse({
+      requestId: crypto.randomUUID(),
+      name: "Leads",
+      columns: [{ id, name: "Name", type: "text" }],
+    }),
+  );
+  const watch = await x.subscribe({
+    scope: "record",
+    recordId: table.entityId,
+    events: ["content"],
+    actions,
+  });
+  expect(watch).toMatchObject({ actions });
+  const saved = () => x.reload({ id: watch.subscriptionId });
+  const listed = await x.call("list_subscriptions", {}, x.main);
+  expect(listed.items).toContainEqual(
+    expect.objectContaining({ subscriptionId: watch.subscriptionId, actions }),
+  );
+  const write = (mutation: MutateRows["mutations"][number]) =>
+    repo.mutate(
+      mutateRows.parse({
+        requestId: crypto.randomUUID(),
+        tableId: table.entityId,
+        expectedSchemaVersion: 1,
+        mutations: [mutation],
+      }),
+    );
+  const [row] = (await write({ action: "create", values: { [id]: "Oak" } })).rows;
+  expect((await saved()).eventsMatched).toBe(Number(actions.includes("row_created")));
+  const [edited] = (
+    await write({
+      action: "update",
+      rowId: row!.entityId,
+      expectedVersion: row!.version,
+      set: { [id]: "Elm" },
+      clear: [],
+    })
+  ).rows;
+  expect((await saved()).eventsMatched).toBe(actions.length);
+  await write({ action: "delete", rowId: row!.entityId, expectedVersion: edited!.version });
+  expect((await saved()).eventsMatched).toBe(actions.length);
+  const updated = await x.call(
+    "update_subscription",
+    {
+      requestId: crypto.randomUUID(),
+      subscriptionId: watch.subscriptionId,
+      actions: ["row_updated"],
+    },
+    x.main,
+  );
+  expect(updated).toMatchObject({ actions: ["row_updated"] });
+  await write({ action: "create", values: {} });
+  expect((await saved()).eventsMatched).toBe(actions.length);
+  await x.call(
+    "update_subscription",
+    {
+      requestId: crypto.randomUUID(),
+      subscriptionId: watch.subscriptionId,
+      actions: [],
+    },
+    x.main,
+  );
+  await write({ action: "create", values: {} });
+  expect((await saved()).eventsMatched).toBe(actions.length + 1);
+});
+
+test("row actions require a table and reject deletion", async () => {
+  const x = await subscriber();
+  const input = { scope: "record", recordId: x.task.entityId, events: ["content"] };
+  expect(await rejection(x.subscribe({ ...input, actions: ["row_created"] }))).toBeInstanceOf(
+    ValidationError,
+  );
+  expect(await rejection(x.subscribe({ ...input, actions: ["row_deleted"] }))).toMatchObject({
+    issues: [expect.objectContaining({ path: ["actions", 0] })],
+  });
+});
 
 test("an agent subscribes at once, and a repeat returns the same subscription", async () => {
   const x = await subscriber();

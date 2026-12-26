@@ -21,11 +21,18 @@ type Fields = Pick<
 > & { filter?: Partial<SubscriptionFilter> };
 
 export function subscriptionFilter(
-  { groups, changedFields, taskStatus, rootMessagesOnly }: Partial<SubscriptionFilter> = {},
+  {
+    groups,
+    actions,
+    changedFields,
+    taskStatus,
+    rootMessagesOnly,
+  }: Partial<SubscriptionFilter> = {},
   current?: SubscriptionFilter,
 ): SubscriptionFilter {
   return {
     ...current,
+    ...(actions && { actions: [...new Set(actions)] }),
     groups: groups ? [...new Set(groups)] : (current?.groups ?? [...eventGroups]),
     changedFields: changedFields ? [...new Set(changedFields)] : (current?.changedFields ?? []),
     taskStatus: taskStatus === undefined ? (current?.taskStatus ?? null) : taskStatus,

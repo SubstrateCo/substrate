@@ -138,14 +138,19 @@ const matchWrittenActivities = Effect.fn("matchWrittenActivities")(function* (
   const matches: SubscriptionMatch[] = [];
   for (const subscription of found) {
     if (!writerHeard(subscription, writer)) continue;
+    const { actions } = subscription.filter;
+    const selected = actions?.length
+      ? events.filter((event) => actions.some((action) => action === event.action))
+      : events;
+    if (!selected.length) continue;
     const binding = subscription.objectBinding;
     if (binding) {
-      const hits = yield* step(() => boundObjectEvents(db, subscription, binding, events, wakes));
+      const hits = yield* step(() => boundObjectEvents(db, subscription, binding, selected, wakes));
       if (hits.length) matches.push({ subscription, events: hits });
       continue;
     }
     const policy = policyForSubscription(subscription);
-    const hits = events.filter(
+    const hits = selected.filter(
       (event) =>
         !event.objectOnly &&
         (event.action !== "updated" || event.changedFields.length > 0) &&

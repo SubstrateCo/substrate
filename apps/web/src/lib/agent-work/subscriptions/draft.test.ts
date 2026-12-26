@@ -11,6 +11,24 @@ import {
 } from "./draft";
 import { expect, test } from "bun:test";
 
+test("editing instructions preserves row triggers until the owner replaces or clears them", () => {
+  const current = subscription({
+    scope: "record",
+    scopeRecord: { id: "table", entityType: "table", title: "Leads" },
+    groups: ["content"],
+    actions: ["row_created"],
+  });
+  const draft = subscriptionDraft(current);
+  expect(draft.actions).toEqual(["row_created"]);
+  expect(subscriptionChanges(current, { ...draft, instructions: "Review leads" })).toEqual({
+    instructions: "Review leads",
+  });
+  expect(subscriptionChanges(current, { ...draft, actions: ["row_updated"] })).toEqual({
+    actions: ["row_updated"],
+  });
+  expect(subscriptionChanges(current, { ...draft, actions: [] })).toEqual({ actions: [] });
+});
+
 test("project task workflow filters survive readback and require explicit removal", () => {
   const taskVariant = {
     variantId: "type",

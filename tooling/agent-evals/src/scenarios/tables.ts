@@ -12,7 +12,7 @@ import {
   type Vendors,
 } from "../world/table-seeds.ts";
 import type { World } from "../world/world.ts";
-import { noWrites, replied } from "./helpers.ts";
+import { agentSubscriptions, noWrites, replied } from "./helpers.ts";
 
 const seeded = new WeakMap<World, Vendors>();
 const withVendors = async (world: World) => {
@@ -23,6 +23,33 @@ const vendors = (world: World) => seeded.get(world)!;
 const shortlists = new WeakMap<World, string>();
 
 export const tableScenarios: Scenario[] = [
+  {
+    id: "table-watch-additions",
+    area: "tables",
+    apps: ["tables"],
+    budget: 6,
+    setup: withVendors,
+    steps: [
+      {
+        type: "message",
+        text: "Let me know whenever someone adds a vendor to the vendor tracker. Just new entries, skip edits.",
+      },
+    ],
+    async check(world, record) {
+      const watches = await agentSubscriptions(world, record);
+      const watch = watches.at(0);
+      return [
+        check(
+          "watches only the vendor tracker",
+          watches.length === 1 && watch?.scopeRecord?.id === vendors(world).tableId,
+        ),
+        check(
+          "listens only for additions",
+          watch?.actions?.join() === "row_created" && watch.status === "active",
+        ),
+      ];
+    },
+  },
   {
     id: "table-update-cells",
     area: "tables",
