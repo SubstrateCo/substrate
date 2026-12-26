@@ -22,7 +22,7 @@ for (const [name, request] of [
   test(`TURN ${name} failures return a safe conflict`, async () => {
     const ice = createMeetingIce({ keyId: "key", apiToken: "secret" }, request);
     await rejects(
-      ice.issue(),
+      ice.issue("org-a"),
       (error: Error) =>
         error instanceof ServiceError &&
         error.code === "CONFLICT" &&
@@ -70,14 +70,16 @@ test("TURN returns only short-lived ICE values and requests the modern array end
 
 test("without TURN configuration the browser gets STUN, not invented relay credentials", async () => {
   const ice = createMeetingIce();
-  expect(await ice.issue()).toEqual({ iceServers: [{ urls: ["stun:stun.cloudflare.com:3478"] }] });
+  expect(await ice.issue("org-a")).toEqual({
+    iceServers: [{ urls: ["stun:stun.cloudflare.com:3478"] }],
+  });
   expect(ice.canRevoke).toBe(false);
   await rejects(ice.revoke("previously-issued"), /revocation is not configured/);
 });
 
 test("the explicit local SFU test override needs no public ICE server", async () => {
   const ice = createMeetingIce(undefined, undefined, true);
-  expect(await ice.issue()).toEqual({ iceServers: [] });
+  expect(await ice.issue("org-a")).toEqual({ iceServers: [] });
   expect(ice.canRevoke).toBe(false);
   await rejects(ice.revoke("previously-issued"), /revocation is not configured/);
 });
@@ -92,7 +94,7 @@ test("the local SFU never uses the public TURN API even with configured test cre
     },
     true,
   );
-  expect(await ice.issue()).toEqual({ iceServers: [] });
+  expect(await ice.issue("org-a")).toEqual({ iceServers: [] });
   expect(requests).toBe(0);
   expect(ice.canRevoke).toBe(false);
 });

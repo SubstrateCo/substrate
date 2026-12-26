@@ -11,7 +11,7 @@ interface IssuedMeetingIce {
 }
 export interface MeetingIce {
   canRevoke: boolean;
-  issue(this: void, organizationId?: string): Promise<IssuedMeetingIce>;
+  issue(this: void, organizationId: string): Promise<IssuedMeetingIce>;
   revoke(this: void, username: string): Promise<void>;
 }
 const credentials = z.object({
@@ -44,7 +44,7 @@ export function createMeetingIce(
   const { keyId, apiToken } = config;
   const unavailable = () =>
     new ServiceError("CONFLICT", "Meeting relay credentials are unavailable. Try again.");
-  async function issue(organizationId?: string): Promise<IssuedMeetingIce> {
+  async function issue(organizationId: string): Promise<IssuedMeetingIce> {
     let result: Response;
     try {
       result = await request(
@@ -58,7 +58,7 @@ export function createMeetingIce(
           // Cloudflare's examples and PartyTracks use 24 h; credentials may last up to 48 h.
           body: JSON.stringify({
             ttl: 86_400,
-            customIdentifier: organizationId ? `org:${organizationId}` : undefined,
+            customIdentifier: `org:${organizationId}`,
           }),
           signal: AbortSignal.timeout(10_000),
           redirect: "error",
