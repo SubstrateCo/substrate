@@ -39,7 +39,7 @@ export function createVoiceRecorder(options: {
   changed: (state: RecordingState) => void;
   recorded: (file: File, intent: RecordingIntent) => void;
   interrupted?: () => void;
-  streamChanged?: (stream: MediaStream | null) => void;
+  streamChanged: (stream: MediaStream | null) => void;
   failed: (error: Error) => void;
   getStream?: () => Promise<MediaStream>;
   makeRecorder?: (stream: MediaStream) => MediaRecorder;
@@ -52,7 +52,7 @@ export function createVoiceRecorder(options: {
     current.stream = undefined;
     if (current.exposed) {
       current.exposed = false;
-      options.streamChanged?.(null);
+      options.streamChanged(null);
     }
     stream?.getTracks().forEach((track) => track.stop());
   };
@@ -149,7 +149,7 @@ export function createVoiceRecorder(options: {
         if (mobilePwa) current.releaseScreen = keepScreenAwake(interrupt);
         recorder.start(1000);
         current.exposed = true;
-        options.streamChanged?.(current.stream);
+        options.streamChanged(current.stream);
         options.changed("recording");
       } catch (error) {
         release(current);

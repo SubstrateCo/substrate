@@ -15,7 +15,7 @@ export function MeetingCallBanner({
 }: {
   variant?: "inline" | "card";
   avatarName?: string;
-  icon?: ReactNode;
+  icon: ReactNode;
   title: string;
   detail?: string;
   actions?: ReactNode;

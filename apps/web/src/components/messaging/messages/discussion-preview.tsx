@@ -35,9 +35,9 @@ export function DiscussionPreview({
   onRetry: () => void;
   conversationLink: ReactNode;
   /** What a record panel offers instead of the section while the discussion has no messages. */
-  add?: ReactNode;
-  tools?: ReactNode;
-  threadId?: string | null;
+  add: ReactNode;
+  tools: ReactNode;
+  threadId: string | null;
 }) {
   const latest = messages
     .filter((message) =>

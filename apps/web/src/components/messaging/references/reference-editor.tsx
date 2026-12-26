@@ -84,11 +84,11 @@ export function ReferenceEditor({
   onSelectionChange,
   onKeyDown,
   onPasteFiles,
-  disabled = false,
+  disabled,
   listId,
   activeOptionId,
 }: {
-  ref?: Ref<ReferenceEditorHandle>;
+  ref: Ref<ReferenceEditorHandle>;
   value: string;
   references: WorkspaceReference[];
   label: string;
@@ -96,7 +96,7 @@ export function ReferenceEditor({
   onSelectionChange: (caret: number) => void;
   onKeyDown: (event: KeyboardEvent) => void;
   onPasteFiles?: (files: File[]) => void;
-  disabled?: boolean;
+  disabled: boolean;
   listId?: string;
   activeOptionId?: string;
 }) {

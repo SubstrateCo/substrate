@@ -60,9 +60,9 @@ function TimeZonePicker({
 }: {
   id: string;
   value: string;
-  invalid?: boolean;
+  invalid: boolean;
   describedBy?: string;
-  disabled?: boolean;
+  disabled: boolean;
   onChange: (zone: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -122,7 +122,7 @@ export function RoutineEditor({
   editing?: string;
   initial: RoutineDraft;
   pending: boolean;
-  error?: Error | string | null;
+  error: Error | string | null;
   onSave: (draft: RoutineDraft) => void;
   onCancel: () => void;
   onRestoreFocus: () => void;

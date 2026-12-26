@@ -66,7 +66,7 @@ export function ThreadPane({
   root,
   contextMessageIds,
   targetMessage,
-  canPost = true,
+  canPost,
   canMoveThreads = false,
 }: {
   conversationId: string;
@@ -74,7 +74,7 @@ export function ThreadPane({
   root?: Message;
   contextMessageIds: string[];
   targetMessage?: Message;
-  canPost?: boolean;
+  canPost: boolean;
   canMoveThreads?: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();

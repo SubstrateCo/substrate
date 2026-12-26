@@ -9,15 +9,15 @@ function impact(linkedWork?: number) {
 
 export function DeleteConversationDialog({
   name,
-  deleteLabel = "Delete conversation",
+  deleteLabel,
   linkedWork,
   ...dialog
 }: {
   name: string;
-  deleteLabel?: string;
+  deleteLabel: string;
   linkedWork?: number;
   pending: boolean;
-  error?: Error | null;
+  error: Error | null;
   onConfirm: () => void;
   onClose: () => void;
   onRestoreFocus?: () => void;

@@ -37,14 +37,14 @@ export function TaskActions({
   task,
   archivePending,
   onArchive,
-  embedded = false,
+  embedded,
 }: {
   canMove: boolean;
   canDelete: boolean;
   task: Task;
   archivePending: boolean;
   onArchive?: () => void;
-  embedded?: boolean;
+  embedded: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
   const trigger = useRef<HTMLButtonElement>(null);

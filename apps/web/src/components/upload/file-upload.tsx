@@ -8,32 +8,32 @@ import { Input } from "@/components/ui/input";
 import { cn } from "cn";
 
 interface FileUploadProps {
-  disabled?: boolean;
+  disabled: boolean;
   label: string;
   preview: ReactNode;
   actions?: ReactNode;
-  error?: string | null;
-  pending?: boolean;
-  chooseButtonRef?: Ref<HTMLButtonElement>;
-  framed?: boolean;
+  error: string | null;
+  pending: boolean;
+  chooseButtonRef: Ref<HTMLButtonElement>;
+  framed: boolean;
   onFiles: (files: File[]) => void;
 }
 
 export function FileUpload({
-  disabled = false,
+  disabled,
   label,
   preview,
   actions,
   error: externalError,
-  pending = false,
+  pending,
   chooseButtonRef,
-  framed = true,
+  framed,
   onFiles,
 }: FileUploadProps) {
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
   const [ownError, setError] = useState<string | null>(null);
-  const error = ownError ?? externalError ?? null;
+  const error = ownError ?? externalError;
   const blocked = disabled || pending;
   function select(files: File[]) {
     if (blocked || !files.length) return;
@@ -90,14 +90,14 @@ export function FileUpload({
 
 export function FileUploadLayout({
   className,
-  framed = true,
+  framed,
   preview,
   picker,
   children,
   descriptionId,
 }: {
   className?: string;
-  framed?: boolean;
+  framed: boolean;
   preview: ReactNode;
   picker?: ReactNode;
   children: ReactNode;

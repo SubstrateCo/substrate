@@ -28,7 +28,7 @@ export function DangerZoneCard({
   confirmDescription: ReactNode;
   destructive?: boolean;
   pending: boolean;
-  error?: Error | string | null;
+  error: Error | string | null;
   errorDescription: string;
   onConfirm: (onDone: () => void) => void;
   onReset: () => void;

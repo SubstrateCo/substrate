@@ -39,7 +39,7 @@ function SignInButton({
 }: {
   label: string;
   methods: HarnessAuthMethod[];
-  disabled?: boolean;
+  disabled: boolean;
   onSignIn: (method: HarnessAuthMethod) => void;
 }) {
   const single = methods.length === 1 ? methods[0] : undefined;

@@ -243,7 +243,7 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
   );
 }
 
-function CreateOrganizationForm({ destination = "/messages" }: { destination?: string }) {
+function CreateOrganizationForm({ destination }: { destination: string }) {
   const activate = useActivateOrganization(destination);
   const create = useCreateOrganization();
   const [editingSlug, setEditingSlug] = useState(false);

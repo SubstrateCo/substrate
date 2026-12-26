@@ -15,7 +15,7 @@ export function UnsavedChangesGuard({
 }: {
   dirty: boolean;
   description: string;
-  name?: string;
+  name: string;
   shouldBlock?: ShouldBlockFn;
 }) {
   const inPanel = !!usePageSheet();

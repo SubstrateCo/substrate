@@ -98,7 +98,7 @@ function DeviceVerification(props: {
 export function SignInDialog(props: {
   label: string;
   state: SignInDialogState;
-  error?: Error | null;
+  error: Error | null;
   sending: boolean;
   onSend: (text: string) => Promise<void>;
   onCancel: () => void;

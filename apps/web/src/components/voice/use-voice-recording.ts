@@ -7,12 +7,12 @@ export function useVoiceRecording({
   maxBytes,
   onRecorded,
   mobilePwa,
-  metering = false,
+  metering,
 }: {
   maxBytes: number;
   onRecorded: (file: File, intent: RecordingIntent) => void;
   mobilePwa: boolean;
-  metering?: boolean;
+  metering: boolean;
 }) {
   const [phase, setPhase] = useState<RecordingState>("idle");
   const [stream, setStream] = useState<MediaStream | null>(null);

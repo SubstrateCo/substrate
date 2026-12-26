@@ -121,14 +121,14 @@ export function InboxReceiptView({
   onSendNow,
   sending,
   uncertain,
-  resolving = false,
+  resolving,
 }: {
   label: string;
   tone: WorkTone;
   onSendNow?: () => void;
   sending: boolean;
   uncertain?: { onResend: () => void; onDiscard: () => void };
-  resolving?: boolean;
+  resolving: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
   return (

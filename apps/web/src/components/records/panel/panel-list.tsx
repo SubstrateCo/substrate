@@ -15,7 +15,7 @@ export function PanelList<T>({
   expanded: boolean;
   onExpandedChange?: (expanded: boolean) => void;
   children: (rows: T[]) => ReactNode;
-  more?: ReactNode;
+  more: ReactNode;
 }) {
   const hidden = rows.length - collapsedCount;
   const collapsed = !!onExpandedChange && !expanded && hidden > 0;

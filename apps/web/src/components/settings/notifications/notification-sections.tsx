@@ -251,8 +251,8 @@ function MuteSelect({
 }: {
   id: string;
   label: string;
-  description?: string;
-  disabled?: boolean;
+  description: string;
+  disabled: boolean;
   state: MuteState;
   choices: readonly MuteChoice[];
   onChange: (choice: MuteChoice) => void;

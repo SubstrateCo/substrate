@@ -1,8 +1,4 @@
-import {
-  permissionLabels,
-  permissionLevels,
-  type PermissionLevel,
-} from "@substrate/contracts/access/levels";
+import { permissionLevels, type PermissionLevel } from "@substrate/contracts/access/levels";
 
 import { OptionSelect } from "@/components/forms/option-select";
 import { PeopleList } from "@/components/people/people-list";
@@ -22,20 +18,18 @@ export function AccessList({
   people,
   members,
   pending,
-  labels = permissionLabels,
-  ownerNoun = "owner",
+  labels,
+  ownerNoun,
   onChange,
   onRemove,
-  fill,
 }: {
   people: readonly AccessPerson[];
   members: readonly { actorEntityId: string; level: PermissionLevel }[];
   pending: boolean;
-  labels?: Record<PermissionLevel, string>;
-  ownerNoun?: string;
+  labels: Record<PermissionLevel, string>;
+  ownerNoun: string;
   onChange?: (person: AccessPerson, level: PermissionLevel) => void;
   onRemove?: (person: AccessPerson) => void;
-  fill?: boolean;
 }) {
   const owners = members.filter((member) => member.level === "owner").length;
   if (!members.length)
@@ -46,7 +40,7 @@ export function AccessList({
   }));
   return (
     <PeopleList
-      fill={fill}
+      fill
       label="People with access"
       items={ownersFirst(
         rows,

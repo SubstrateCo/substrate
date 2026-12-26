@@ -12,7 +12,7 @@ export function DateField({
   value,
   onChange,
   description,
-  errors = [],
+  errors,
   onBlur,
 }: {
   id?: string;
@@ -20,7 +20,7 @@ export function DateField({
   value: string;
   onChange: (value: string) => void;
   description?: ReactNode;
-  errors?: ({ message?: string } | undefined)[];
+  errors: ({ message?: string } | undefined)[];
   onBlur?: () => void;
 }) {
   return (

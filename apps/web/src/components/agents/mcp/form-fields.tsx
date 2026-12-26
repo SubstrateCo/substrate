@@ -125,12 +125,12 @@ export function ManagedOAuthCallback({ id }: { id: string }) {
 
 export function TierCredentialNote({
   tier,
-  anonymous = false,
+  anonymous,
   anonymousMessage = "No sign-in required.",
   suffix,
 }: {
   tier: "workspace" | "personal";
-  anonymous?: boolean;
+  anonymous: boolean;
   anonymousMessage?: string;
   suffix?: ReactNode;
 }) {

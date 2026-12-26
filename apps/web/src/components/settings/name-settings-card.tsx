@@ -29,7 +29,7 @@ export function NameSettingsCard({
   missingMessage: string;
   value: string;
   pending: boolean;
-  error?: Error | null;
+  error: Error | null;
   errorDescription: string;
   onSave: (name: string, onSaved: () => void) => void;
 }) {

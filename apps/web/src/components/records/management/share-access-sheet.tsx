@@ -150,7 +150,6 @@ export function ShareAccessSheet({
           <FieldDescription>{accessNote}</FieldDescription>
         </div>
         <AccessList
-          fill
           people={people}
           members={members}
           pending={busy}

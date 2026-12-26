@@ -70,7 +70,7 @@ export function PeoplePicker({
   limitText,
   placeholder,
   disabled = false,
-  invalid = false,
+  invalid,
   describedBy,
   onBlur,
 }: {
@@ -79,13 +79,13 @@ export function PeoplePicker({
   agents?: readonly PickerAgent[];
   value: readonly PickedRecipient[];
   onValueChange: (value: PickedRecipient[]) => void;
-  onPendingTextChange?: (text: string) => void;
+  onPendingTextChange: (text: string) => void;
   allowEmail?: boolean;
   max?: number;
   limitText?: string;
   placeholder?: string;
   disabled?: boolean;
-  invalid?: boolean;
+  invalid: boolean;
   describedBy?: string;
   onBlur?: () => void;
 }) {
@@ -115,7 +115,7 @@ export function PeoplePicker({
   const setText = (text: string) => {
     setQuery(text);
     setOverflowing(false);
-    onPendingTextChange?.(text);
+    onPendingTextChange(text);
   };
   const choose = (recipient: PickedRecipient, keepOpen: boolean) => {
     if (max !== undefined && value.length + 1 >= max) focusLastChip();

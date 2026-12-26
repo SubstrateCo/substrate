@@ -25,7 +25,7 @@ export function AttachFilesButton({
   compact = false,
 }: {
   onFiles: (files: File[]) => void;
-  disabled?: boolean;
+  disabled: boolean;
   iconOnly?: boolean;
   compact?: boolean;
 }) {
@@ -132,7 +132,7 @@ export function AttachmentDraftList({
   compact = false,
 }: {
   uploads: AttachmentUploads;
-  disabled?: boolean;
+  disabled: boolean;
   compact?: boolean;
 }) {
   return (

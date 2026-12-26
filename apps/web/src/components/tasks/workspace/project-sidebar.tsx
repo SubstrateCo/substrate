@@ -281,7 +281,7 @@ function ProjectNavItem({
   selected: boolean;
   onClick: () => void;
   link: LinkProps;
-  fill?: boolean;
+  fill: boolean;
 }) {
   const mobile = !useMinWidth("md");
   return (

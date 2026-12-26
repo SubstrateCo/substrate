@@ -216,14 +216,14 @@ export function McpConnectionEditor(props: {
   onBack: () => void;
   existingIds: readonly string[];
   pending: boolean;
-  error?: Error | null;
+  error: Error | null;
   onClose: () => void;
   onSave: (input: {
     connection: McpConnection;
     secrets: McpSecretValues;
     discoverAuth: boolean;
   }) => void;
-  onRestoreFocus?: () => void;
+  onRestoreFocus: () => void;
 }) {
   const id = useId();
   const options = { id: props.view?.connection.id, existingIds: props.existingIds };

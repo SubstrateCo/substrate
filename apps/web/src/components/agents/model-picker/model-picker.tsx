@@ -18,12 +18,12 @@ import { ChevronDown } from "lucide-react";
 /** Picks a model of the agent's harness. The harness itself is chosen on its own. */
 export function ModelPicker(props: {
   local: boolean;
-  id?: string;
-  agentId?: string;
+  id: string;
+  agentId: string;
   harness: HarnessKind;
   model?: string;
   disabled: boolean;
-  memory?: boolean;
+  memory: boolean;
   onChange: (model: string | undefined) => void;
 }) {
   const { userId, organizationId } = useWorkspaceScope();

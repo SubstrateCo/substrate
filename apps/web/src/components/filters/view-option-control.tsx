@@ -85,7 +85,7 @@ export function SortControl<Value extends string>(props: {
   options: readonly ViewOption<Value>[];
   value: Value;
   onValueChange: (value: Value) => void;
-  iconOnly?: boolean;
+  iconOnly: boolean;
 }) {
   return <ViewOptionControl label="Sort" icon={ArrowUpDown} {...props} />;
 }

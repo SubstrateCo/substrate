@@ -9,8 +9,8 @@ export function AgentName({
   className,
 }: {
   name: string;
-  provider?: ExternalProvider | null;
-  className?: string;
+  provider: ExternalProvider | null;
+  className: string;
 }) {
   return (
     <span className={cn("flex min-w-0 items-center gap-1.5", className)}>

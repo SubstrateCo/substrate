@@ -13,7 +13,7 @@ export function SettingsFormCard({
   description,
   label,
   dirty,
-  pending = false,
+  pending,
   error,
   canEdit = true,
   divided = true,
@@ -27,9 +27,9 @@ export function SettingsFormCard({
 }: {
   title?: string;
   description?: ReactNode;
-  label?: string;
+  label: string;
   dirty: boolean;
-  pending?: boolean;
+  pending: boolean;
   error?: ReactNode;
   canEdit?: boolean;
   divided?: boolean;
@@ -37,7 +37,7 @@ export function SettingsFormCard({
   formId?: string;
   guardName: string;
   guardDescription: string;
-  shouldBlock?: ComponentProps<typeof UnsavedChangesGuard>["shouldBlock"];
+  shouldBlock: NonNullable<ComponentProps<typeof UnsavedChangesGuard>["shouldBlock"]>;
   onSubmit: () => void;
   onDiscard: () => void;
   children: ReactNode;

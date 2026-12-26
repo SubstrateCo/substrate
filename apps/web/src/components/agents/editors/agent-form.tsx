@@ -85,8 +85,8 @@ export function AgentForm(props: {
   agent: AgentConfiguration;
   pending: boolean;
   onSave: (input: UpdateAgentInput, options: { onSuccess: () => void }) => void;
-  error?: Error | null;
-  onResetError?: () => void;
+  error: Error | null;
+  onResetError: () => void;
 }) {
   const { agent } = props;
   const error = props.error
@@ -150,7 +150,7 @@ export function AgentForm(props: {
             onSubmit={() => void form.handleSubmit()}
             onDiscard={() => {
               form.reset();
-              props.onResetError?.();
+              props.onResetError();
             }}
           >
             <SettingsDetail title="Name">

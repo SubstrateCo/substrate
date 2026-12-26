@@ -36,7 +36,7 @@ function Destination({
   label?: string;
   badge?: AppBadge;
   onSelect?: () => void;
-  search?: LinkProps["search"];
+  search: LinkProps["search"];
 }) {
   // Not a default parameter: a default read from another prop stops the React Compiler.
   const label = labelProp ?? app.label;

@@ -75,7 +75,7 @@ export function CreateConversationDialog({
   section?: SidebarSection;
   onCreated: (id: string) => void;
   onClose: () => void;
-  onRestoreFocus?: () => void;
+  onRestoreFocus: () => void;
   allowSection?: boolean;
 }) {
   const [section, setSection] = useState(false);

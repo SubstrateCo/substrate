@@ -141,7 +141,7 @@ export function McpTestDialog(props: {
   onSignIn: () => void;
   onEdit: () => void;
   onClose: () => void;
-  onRestoreFocus?: () => void;
+  onRestoreFocus: () => void;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const test = useQuery(

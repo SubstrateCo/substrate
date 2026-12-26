@@ -25,7 +25,7 @@ function useObjectUrl(file: File | null) {
   return src;
 }
 
-export function AttachmentDraftMedia({ file, compact = false }: { file: File; compact?: boolean }) {
+export function AttachmentDraftMedia({ file, compact }: { file: File; compact: boolean }) {
   const image = imagePreviewType(file.type, file.name);
   const media = fileMediaKind(file.type);
   const src = useObjectUrl((image || media) && media !== "audio" ? file : null);

@@ -20,11 +20,11 @@ export function DesktopResourceBoundary(props: {
   unavailableTitle: string;
   unavailableDescription?: ReactNode;
   variant?: "compact" | "inline";
-  loading?: boolean;
+  loading: boolean;
   loadingView?: ReactNode;
   loadingLabel?: string;
-  error?: boolean;
-  errorTitle?: string;
+  error: boolean;
+  errorTitle: string;
   onRetry?: () => void;
   children?: ReactNode;
 }) {
@@ -40,13 +40,7 @@ export function DesktopResourceBoundary(props: {
     );
   }
   if (props.error) {
-    return (
-      <ErrorState
-        variant={variant}
-        title={props.errorTitle ?? "Couldn't load data"}
-        onRetry={props.onRetry}
-      />
-    );
+    return <ErrorState variant={variant} title={props.errorTitle} onRetry={props.onRetry} />;
   }
   if (props.loading) {
     if (props.loadingView) return props.loadingView;

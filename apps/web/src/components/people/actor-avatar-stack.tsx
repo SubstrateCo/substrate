@@ -45,13 +45,13 @@ function Slot({
  */
 export function ActorAvatarStack({
   actors,
-  size = "sm",
+  size,
   surface = "surface",
   limit,
   total = actors.length,
 }: {
   actors: readonly { key: string; actor: ActorIdentity }[];
-  size?: keyof typeof sizes;
+  size: keyof typeof sizes;
   surface?: keyof typeof surfaces;
   limit?: number;
   total?: number;

@@ -13,9 +13,9 @@ import { cn } from "cn";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 
 type FrameProps = {
-  loading?: boolean;
+  loading: boolean;
   loadingLabel: string;
-  failed?: boolean;
+  failed: boolean;
   errorTitle: string;
   errorDescription?: string;
   stale?: string;
@@ -28,9 +28,9 @@ type FrameProps = {
 };
 
 export function InboxSectionFrame({
-  loading = false,
+  loading,
   loadingLabel,
-  failed = false,
+  failed,
   errorTitle,
   errorDescription,
   stale,
