@@ -48,6 +48,14 @@ export function contactDetailsRepository(
     scope.organizationId,
   );
   type DetailTable = typeof contactIdentifiers | typeof contactAddresses | typeof contactUrls;
+  type PrimaryTarget =
+    | [
+        table: typeof contactIdentifiers,
+        contactId: string,
+        keepId: string | undefined,
+        type: ContactIdentifierType,
+      ]
+    | [table: typeof contactAddresses | typeof contactUrls, contactId: string, keepId?: string];
   const target = (table: DetailTable, contactId: string, id?: string) =>
     and(
       eq(table.organizationId, scope.organizationId),
@@ -74,10 +82,7 @@ export function contactDetailsRepository(
 
   async function clearPrimary(
     ctx: RepositoryContext,
-    table: DetailTable,
-    contactId: string,
-    keepId?: string,
-    type?: ContactIdentifierType,
+    ...[table, contactId, keepId, type]: PrimaryTarget
   ) {
     await ctx.db
       .update(table)
