@@ -58,12 +58,12 @@ export function startPerformanceLog(options: {
   metrics: () => ProcessMetric[];
   workspace: () => WorkspaceState;
   meetingWindowOpen: () => boolean;
-  workspaceCache?: () => Record<string, number> | undefined;
-  windowEvents?: ReturnType<typeof trackWindowEvents>["snapshot"];
-  meetingVisible?: () => boolean;
-  workerRetention?: () => WorkerRetention[] | undefined;
-  realtimeChanges?: () => number | undefined;
-  renderers?: (at: number) => Promise<Awaited<ReturnType<typeof sampleRenderer>>[]>;
+  workspaceCache: () => Record<string, number> | undefined;
+  windowEvents: ReturnType<typeof trackWindowEvents>["snapshot"];
+  meetingVisible: () => boolean;
+  workerRetention: () => WorkerRetention[] | undefined;
+  realtimeChanges: () => number | undefined;
+  renderers: (at: number) => Promise<Awaited<ReturnType<typeof sampleRenderer>>[]>;
 }) {
   const sample = createPerformanceSampler();
   let writing: Promise<void> | undefined;
@@ -78,14 +78,14 @@ export function startPerformanceLog(options: {
       startedAt: options.startedAt,
       workspaceAtSample: options.workspace(),
       meetingWindowOpen: options.meetingWindowOpen(),
-      meetingVisible: options.meetingVisible?.(),
-      windowEvents: options.windowEvents?.(),
-      workerRetention: options.workerRetention?.(),
-      realtimeChanges: options.realtimeChanges?.(),
+      meetingVisible: options.meetingVisible(),
+      windowEvents: options.windowEvents(),
+      workerRetention: options.workerRetention(),
+      realtimeChanges: options.realtimeChanges(),
       mainHeapKiB: Math.round(process.memoryUsage().heapUsed / 1024),
-      workspaceCache: options.workspaceCache?.(),
+      workspaceCache: options.workspaceCache(),
       ...sample(options.metrics(), at),
-      renderers: await options.renderers?.(at).catch(() => undefined),
+      renderers: await options.renderers(at).catch(() => undefined),
     };
     const file = await stat(options.path).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== "ENOENT") throw error;

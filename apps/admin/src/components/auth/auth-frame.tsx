@@ -11,9 +11,9 @@ export function AuthFrame({
   children,
 }: {
   title: string;
-  description?: ReactNode;
+  description: string;
   footer?: ReactNode;
-  children?: ReactNode;
+  children: ReactNode;
 }) {
   return (
     <ControlTarget asChild mode="auth">
@@ -55,13 +55,11 @@ export function AuthFrame({
               <Heading level={1} variant="page">
                 {title}
               </Heading>
-              {description && <CardDescription>{description}</CardDescription>}
+              <CardDescription>{description}</CardDescription>
             </CardHeader>
-            {children && (
-              <CardContent>
-                <div className="min-w-0 space-y-5">{children}</div>
-              </CardContent>
-            )}
+            <CardContent>
+              <div className="min-w-0 space-y-5">{children}</div>
+            </CardContent>
           </Card>
           {footer && (
             <div className="mt-5 flex flex-wrap items-center justify-center gap-x-1 text-sm text-muted-foreground">

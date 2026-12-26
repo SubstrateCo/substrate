@@ -18,7 +18,7 @@ export function BanUserDialog({
 }: {
   user: OperatorDirectoryUser;
   onClose: () => void;
-  onBanned?: () => void;
+  onBanned: () => void;
 }) {
   const operator = useOperator();
   const [expectedUserId] = useState(operator.user.id);
@@ -27,7 +27,7 @@ export function BanUserDialog({
   const mutation = useMutation({
     mutationFn: () => banUser(user.id, banUserInput(expectedUserId, user.email)),
     onSuccess: async () => {
-      onBanned?.();
+      onBanned();
       await client.invalidateQueries({ queryKey: operatorKeys.all });
       onClose();
     },

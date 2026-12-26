@@ -42,6 +42,17 @@ test("one scheduled sample and a simultaneous tray request share a write and rot
     startedAt: Date.now(),
     workspace: () => "tray",
     meetingWindowOpen: () => false,
+    meetingVisible: () => false,
+    windowEvents: () => ({
+      everShown: true,
+      workspaceChanges: 2,
+      meetingChanges: 0,
+      overlayCreations: 0,
+    }),
+    workerRetention: () => undefined,
+    realtimeChanges: () => 3,
+    workspaceCache: () => undefined,
+    renderers: async () => [{ pid: 42 }],
   });
   try {
     await writeFile(`${path}.1`, "older");
@@ -54,7 +65,17 @@ test("one scheduled sample and a simultaneous tray request share a write and rot
     expect((await readFile(`${path}.1`)).length).toBe(4 * 1024 * 1024);
     const line = await readFile(path, "utf8");
     expect(line).not.toContain("private title");
-    expect(JSON.parse(line)).toMatchObject({ workspaceAtSample: "tray", version: "1.2.3" });
+    const sample = JSON.parse(line);
+    expect(sample).toMatchObject({
+      workspaceAtSample: "tray",
+      version: "1.2.3",
+      meetingVisible: false,
+      windowEvents: { everShown: true, workspaceChanges: 2 },
+      realtimeChanges: 3,
+      renderers: [{ pid: 42 }],
+    });
+    expect(sample).not.toHaveProperty("workerRetention");
+    expect(sample).not.toHaveProperty("workspaceCache");
     vi.advanceTimersByTime(60_000);
     await log.capture();
     expect((await readFile(path, "utf8")).trim().split("\n")).toHaveLength(2);
