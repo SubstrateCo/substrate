@@ -73,6 +73,7 @@ export function noticeURL(target: NoticeTarget, rendererURL: string) {
       file: ["/files", "record"],
       file_folder: ["/files", "folderId"],
       table: ["/tables", "tableId"],
+      interface: ["/interfaces", "interfaceId"],
       table_row: ["/tables", "rowId"],
     } satisfies Record<ContextEntityType, [string, string]>;
     const [path, key] = routes[target.entityType];

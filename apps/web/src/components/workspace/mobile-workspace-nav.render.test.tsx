@@ -13,6 +13,7 @@ type NavigationLocation = {
     projectId?: string;
     conversationId?: string;
     date?: string;
+    interfaceId?: string;
     record?: string;
   };
 };
@@ -124,6 +125,7 @@ test("mobile app return destinations stay within their workspace and reselecting
 test.each([
   { name: "Calendar", pathname: "/calendar", search: { date: "2026-12-12" } },
   { name: "Contacts", pathname: "/contacts", search: { section: "people", recordId: "person" } },
+  { name: "Interfaces", pathname: "/interfaces", search: { interfaceId: "board" } },
   { name: "Tables", pathname: "/tables", search: { tableId: "leads", viewId: "qualified" } },
 ])(
   "Apps restores the saved $name view without reopening a temporary record sheet",

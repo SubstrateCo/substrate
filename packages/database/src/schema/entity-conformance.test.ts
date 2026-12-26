@@ -28,6 +28,12 @@ function tableEntityType(table: (typeof tables)[number]) {
     ...(is(generated, SQL) ? [render(generated)] : []),
     ...table.checks.map((check) => render(check.value)),
   ].join(" ");
+  if (
+    table.name === "interfaces" &&
+    is(generated, SQL) &&
+    render(generated) === "public.interface_entity_type(entity_id)"
+  )
+    return "interface";
   return /'(\w+)'(?:::entity_type)?/.exec(
     source.replace(/.*entity_type"?(?:::text)? = /s, ""),
   )?.[1];
@@ -93,6 +99,7 @@ type NonEntityCategory =
   | "integration_or_setting";
 
 const nonEntityOrgTables = {
+  interface_versions: "join_or_child_attribute",
   record_sidebar_scopes: "integration_or_setting",
   record_sidebar_sections: "integration_or_setting",
   record_sidebar_items: "join_or_child_attribute",

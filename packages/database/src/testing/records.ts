@@ -1,5 +1,6 @@
 import type { OptionalAppId } from "@substrate/contracts/apps";
 import { createFolder, saveFile } from "@substrate/contracts/files/library";
+import { createInterface } from "@substrate/contracts/interfaces";
 import type { EntityType, recordTypes } from "@substrate/contracts/records";
 import { createTable, mutateRows } from "@substrate/contracts/tables/input";
 
@@ -12,6 +13,7 @@ import { calendarEvents } from "../features/calendar/schema";
 import { companiesRepository } from "../features/contacts/companies";
 import { contactApplicationRepository } from "../features/contacts/repository";
 import { libraryRepository } from "../features/files/library/library";
+import { interfaceRepository } from "../features/interfaces/repository";
 import { createMessagingService } from "../features/messaging/service";
 import { projectRepository } from "../features/projects/repository";
 import { tablesRepository } from "../features/tables/repository";
@@ -103,6 +105,20 @@ async function calendar(ctx: RepositoryContext) {
  */
 export const recordFixtures: Record<CreatedType, (ctx: RepositoryContext) => Promise<MadeRecord>> =
   {
+    interface: async (ctx) => {
+      const row = await interfaceRepository(ctx).create(
+        createInterface.parse({
+          requestId: crypto.randomUUID(),
+          name: "Overview",
+          description: "Quarterly dashboard overview.",
+          definition: {
+            sources: [],
+            root: { type: "Text", props: { text: "Hello" }, children: [] },
+          },
+        }),
+      );
+      return { entityId: row.interfaceId, title: row.name, contentQuery: "dashboard" };
+    },
     channel: async (ctx) => {
       await ctx.db.update(user).set({ emailVerified: true }).where(eq(user.id, ctx.scope.userId!));
       const row = await createMessagingService(ctx.db, {

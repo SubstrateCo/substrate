@@ -45,7 +45,7 @@ import {
 } from "../../objects/variants/agent-configuration";
 import { messageChangeHints } from "../../realtime/routing";
 import { editableSubscription } from "../agent-work/agent-work";
-import type { FileContentReader } from "../files";
+import type { ToolServices } from "../handlers";
 import { serverToolHandlers } from "../handlers";
 import { hasExtensionInput, requireScalarFields } from "../record-extensions";
 import { planTableConfiguration } from "../tables/configuration";
@@ -128,7 +128,7 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
   tool: K,
   input: McpInput<K>,
   turn: TurnContext,
-  reader: FileContentReader,
+  reader: ToolServices,
   instruction?: { tool: K; input: McpInput<K> },
 ): Effect.fn.Return<Extract<AgentToolExecution, { tool: K }> | PendingToolCall, WorkFailure> {
   const definition = mcpTools[tool];

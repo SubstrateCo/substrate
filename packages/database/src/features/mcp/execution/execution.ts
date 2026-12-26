@@ -6,7 +6,7 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { runWorkflow, failWork } from "../../agent-work/workflow";
-import type { FileContentReader } from "../files";
+import type { ToolServices } from "../handlers";
 import {
   executeAgentToolInTransaction,
   parseAgentToolInput,
@@ -44,7 +44,7 @@ export async function executeAgentTool<K extends ServerToolName>(
   tool: K,
   raw: WorkspaceApiRequest["input"],
   turn: TurnContext,
-  reader: FileContentReader,
+  reader: ToolServices,
 ) {
   const input = parseAgentToolInput(tool, raw);
   return commit(db, (tx) =>
@@ -61,7 +61,7 @@ export async function executeOwnerInstruction<K extends ServerToolName>(
   tool: K,
   raw: WorkspaceApiRequest["input"],
   turn: TurnContext,
-  reader: FileContentReader,
+  reader: ToolServices,
 ) {
   if (
     owner.actorEntityId !== undefined ||
@@ -87,7 +87,7 @@ export async function executeUserAgentTool<K extends ServerToolName>(
   tool: K,
   raw: WorkspaceApiRequest["input"],
   turn: TurnContext,
-  reader: FileContentReader,
+  reader: ToolServices,
 ) {
   return commit(db, (tx) =>
     runWorkflow(

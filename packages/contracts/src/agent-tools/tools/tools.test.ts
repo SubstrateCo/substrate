@@ -109,6 +109,7 @@ const externalTable = {
     "list_my_work",
     "list_routines",
     "list_wakes",
+    "preview_interface",
     "update_routine",
     "upload_file",
     "wake_me",

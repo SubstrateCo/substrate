@@ -43,6 +43,13 @@ const commands = {
   file_folder: { list: "list_file_records", create: "create_folder", update: "update_file_record" },
   calendar: { list: "list_calendars" },
   calendar_event: { list: "list_calendar_events" },
+  interface: {
+    preview: "preview_interface",
+    components: "describe_interface_components",
+    list: "list_interfaces",
+    create: "create_interface",
+    update: "update_interface",
+  },
   channel: { list: "list_conversations", create: "create_channel", update: "update_channel" },
 } as const satisfies Record<Exclude<EntityType, "actor">, Record<string, McpToolName>>;
 

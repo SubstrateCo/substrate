@@ -7,7 +7,7 @@ export type OptionalAppId = (typeof optionalAppIds)[number];
 export const isOptionalApp = (id: string): id is OptionalAppId =>
   optionalAppIds.some((app) => app === id);
 /** Always on in every workspace. Optional apps build on them; none of them needs an optional app. */
-export const coreAppIds = ["messages", "contacts", "agents", "files"] as const;
+export const coreAppIds = ["messages", "contacts", "agents", "files", "interfaces"] as const;
 export const appIds = [...coreAppIds, ...optionalAppIds] as const;
 export type AppId = (typeof appIds)[number];
 
@@ -29,6 +29,8 @@ export const updateApps = workspaceInput.extend({
   enabledApps: z
     .array(z.enum(appIds))
     .max(appIds.length)
+    // Older installed clients only submit the original four core apps.
+    .transform((apps): AppId[] => (apps.includes("interfaces") ? apps : [...apps, "interfaces"]))
     .refine(
       (apps) => new Set(apps).size === apps.length && coreAppIds.every((app) => apps.includes(app)),
       "Core apps must stay enabled and apps must be unique.",

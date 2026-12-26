@@ -84,6 +84,19 @@ test("a saved change survives a restart and leaves no temporary file", () => {
   expect(readdirSync(join(path, ".."))).toEqual(["user-settings.json"]);
 });
 
+test("a saved file missing only app.interfaces backfills its default while keeping existing shortcuts", () => {
+  const path = file();
+  const { "app.interfaces": _interfaces, ...legacyShortcuts } = defaultShortcuts;
+  writeFileSync(
+    path,
+    JSON.stringify({ shortcuts: { ...legacyShortcuts, "app.messages": ["G", "D"] } }),
+  );
+  const store = createUserSettingsStore(path);
+  expect(store.shortcuts()).toEqual({ ...defaultShortcuts, "app.messages": ["G", "D"] });
+  expect(store.shortcuts()["app.interfaces"]).toEqual(["G", "U"]);
+  expect(saved(path).shortcuts).toEqual(store.shortcuts());
+});
+
 test("incomplete shortcuts from IPC leave saved shortcuts unchanged", async () => {
   const path = file();
   const store = createUserSettingsStore(path);

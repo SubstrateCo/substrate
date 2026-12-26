@@ -24,6 +24,7 @@ import { mcpContactTools } from "./contacts/contacts";
 import { mcpContextQueries } from "./context";
 import { chosenThread, type ServerTurn } from "./execution/turn";
 import { mcpFileTools, messageFiles, type FileContentReader } from "./files";
+import { mcpInterfaceTools, type PreparePreview } from "./interfaces";
 import { createChannel } from "./messaging/channels";
 import { editOwnMessage } from "./messaging/editing";
 import { mcpMessagingQueries } from "./messaging/messaging";
@@ -41,6 +42,7 @@ import { mcpTableTools } from "./tables/tables";
 
 type Agent = Parameters<typeof agentActions>[2];
 
+export type ToolServices = FileContentReader & { preparePreview?: PreparePreview };
 type ToolPayload = object;
 export type ToolHandlers = {
   [K in ServerToolName]: (input: McpInput<K>) => Promise<ToolPayload>;
@@ -65,7 +67,7 @@ export function serverToolHandlers(
   identity: SessionIdentity,
   agent: Agent & { userName: string },
   run: ToolRun,
-  reader: FileContentReader,
+  reader: ToolServices,
 ): ToolHandlers {
   const actor = { id: agent.entityId, name: agent.name, type: agent.type };
   const files = mcpFileTools(ctx, identity, reader);
@@ -79,6 +81,7 @@ export function serverToolHandlers(
   const tables = mcpTableTools(ctx, identity);
   const calendar = mcpCalendarTools(ctx);
   const records = mcpRecordTools(ctx, identity);
+  const interfaces = mcpInterfaceTools(ctx, reader.preparePreview);
   const own = () => {
     if (run.kind !== "turn") throw new ValidationError(needsLiveTurn);
     return mcpAgentWorkTools(ctx, identity, run.turn);
@@ -162,6 +165,11 @@ export function serverToolHandlers(
     archive_records: (value) => records.archive(value),
     delete_records: (value) => records.delete(value),
     share_record: (value) => records.share(value),
+    describe_interface_components: (value) => interfaces.components(value),
+    preview_interface: (value) => interfaces.preview(value),
+    list_interfaces: (value) => interfaces.list(value),
+    create_interface: (value) => interfaces.create(value),
+    update_interface: (value) => interfaces.update(value),
     list_responsible_records: ({ cursor, ...value }) =>
       responsibleRecords(ctx, { ...value, after: cursor }),
     list_calendars: () => calendar.list(),

@@ -3,7 +3,13 @@ import type { ContextSearchKind } from "@substrate/contracts/context/input";
 import type { EntityType } from "@substrate/contracts/records";
 
 import { searchResultItems } from "./search-items";
-import { messageLink, tableLink, workLink, type RecordLink } from "@/lib/navigation/record-links";
+import {
+  interfaceLink,
+  messageLink,
+  tableLink,
+  workLink,
+  type RecordLink,
+} from "@/lib/navigation/record-links";
 import { expect, test } from "bun:test";
 
 const hits = [
@@ -15,6 +21,7 @@ const hits = [
   { id: "leads", kind: "table" },
   { id: "lead", kind: "table_row", location: "leads" },
   { id: "review", kind: "calendar_event", location: "work" },
+  { id: "board", kind: "interface" },
 ] satisfies { id: string; kind: ContextSearchKind; location?: string; conversationId?: string }[];
 const enabled = (...apps: AppId[]) => ({
   entityEnabled: (type: EntityType) =>
@@ -24,10 +31,10 @@ const enabled = (...apps: AppId[]) => ({
 test("results hide records whose app is off", () => {
   const kinds = (...apps: AppId[]) =>
     searchResultItems(hits, "team", enabled(...apps)).map((item) => item.id);
-  expect(kinds()).toEqual(["acme", "maya", "reply"]);
-  expect(kinds("tasks")).toEqual(["task", "project", "acme", "maya", "reply"]);
-  expect(kinds("tables")).toEqual(["acme", "maya", "reply", "leads", "lead"]);
-  expect(kinds("calendar")).toEqual(["acme", "maya", "reply", "review"]);
+  expect(kinds()).toEqual(["acme", "maya", "reply", "board"]);
+  expect(kinds("tasks")).toEqual(["task", "project", "acme", "maya", "reply", "board"]);
+  expect(kinds("tables")).toEqual(["acme", "maya", "reply", "leads", "lead", "board"]);
+  expect(kinds("calendar")).toEqual(["acme", "maya", "reply", "review", "board"]);
 });
 
 function destination(link: RecordLink) {
@@ -51,5 +58,6 @@ test("work records open in the overlay while containers and messages open in the
     tableLink("team", "leads"),
     overlay("lead"),
     overlay("review"),
+    interfaceLink("team", "board"),
   ]);
 });

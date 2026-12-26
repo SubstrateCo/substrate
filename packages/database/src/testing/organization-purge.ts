@@ -1,6 +1,6 @@
 import type { FilePurpose } from "@substrate/contracts/files/input";
 import { pictureObjectKey } from "@substrate/contracts/files/pictures";
-import { entityTypes } from "@substrate/contracts/records";
+import { entityTypes, sidebarRecordTypes } from "@substrate/contracts/records";
 import { mutateRows } from "@substrate/contracts/tables/input";
 import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
@@ -175,26 +175,28 @@ async function fillRecordDetails(
     note: "Purge this reference note.",
     position: 0,
   });
-  const sidebarScope = {
-    organizationId: org,
-    actorEntityId: f.alice,
-    entityType: "project" as const,
-  };
-  await db.insert(recordSidebarScopes).values(sidebarScope);
-  const [sidebarSection] = await db
-    .insert(recordSidebarSections)
-    .values({
+  for (const entityType of sidebarRecordTypes) {
+    const sidebarScope = {
+      organizationId: org,
+      actorEntityId: f.alice,
+      entityType,
+    };
+    await db.insert(recordSidebarScopes).values(sidebarScope);
+    const [sidebarSection] = await db
+      .insert(recordSidebarSections)
+      .values({
+        ...sidebarScope,
+        name: `Personal ${entityType}`,
+        position: 0,
+      })
+      .returning({ id: recordSidebarSections.id });
+    await db.insert(recordSidebarItems).values({
       ...sidebarScope,
-      name: "Personal projects",
-      position: 0,
-    })
-    .returning({ id: recordSidebarSections.id });
-  await db.insert(recordSidebarItems).values({
-    ...sidebarScope,
-    recordEntityId: project,
-    sectionId: sidebarSection!.id,
-    sidebarSortKey: "V",
-  });
+      recordEntityId: await first(entityType),
+      sectionId: sidebarSection!.id,
+      sidebarSortKey: "V",
+    });
+  }
   await db.insert(objectExtensionSchemas).values({
     organizationId: org,
     objectKey: "company",

@@ -42,6 +42,7 @@
     "micromark-extension-gfm": "^3.0.0",
     "nodemailer": "^10.3.1",
     "posthog-node": "^6.8.4",
+    "psychoscript": "0.21.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-email": "^6.11.16",
@@ -57,5 +58,10 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/web-push": "^3.6.4"
+  },
+  "optionalDependencies": {
+    "node-linux-arm64": "26.15.1",
+    "node-linux-x64": "26.15.1",
+    "node-win-x64": "26.15.1"
   }
 }

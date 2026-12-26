@@ -24,6 +24,7 @@ import { createCacheRecovery } from "./cache/recovery.ts";
 import { openThreadedWorkspaceCache } from "./cache/threaded-store.ts";
 import { registerDictationBridge } from "./dictation/bridge.ts";
 import { HarnessCommandError } from "./harness/controller/harness-controller.ts";
+import { createPreviewCapture } from "./harness/mcp/interface-preview.ts";
 import { createNativeAttentionBadge } from "./notifications/attention/native-badge.ts";
 import { createAttentionSession } from "./notifications/attention/session.ts";
 import { flashNotification } from "./notifications/flash.ts";
@@ -531,7 +532,13 @@ function main() {
               userData: app.getPath("userData"),
               onWake: () => void services?.meetingReminders?.refresh(),
             });
+        const rendererDirectory = bundled
+          ? fileURLToPath(
+              new URL(app.isPackaged ? "./renderer/" : "../../web/dist/", import.meta.url),
+            )
+          : undefined;
         services = composeDesktop({
+          capturePreview: createPreviewCapture(rendererURL, rendererDirectory),
           blocked: () => !compatibility.available(),
           onRealtimeIncompatible: compatibility.block,
           onRealtimeHandshakeIncompatible: () => {
@@ -716,11 +723,7 @@ function main() {
           backend,
           allowedStorageOrigins,
           fetchAPI,
-          directory: bundled
-            ? fileURLToPath(
-                new URL(app.isPackaged ? "./renderer/" : "../../web/dist/", import.meta.url),
-              )
-            : ".",
+          directory: rendererDirectory ?? ".",
         });
         const appWindows = () => [mainWindow, meetingWindow];
         const allowDisplayCapture = configureScreenCapture(desktopSession, appWindows, rendererURL);

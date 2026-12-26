@@ -22,10 +22,16 @@ test("an organization without settings has only the required apps", async () => 
   await f.db.delete(organizationApps);
   expect(await repository().get()).toEqual({
     organizationId: f.orgA,
-    enabledApps: ["messages", "contacts", "agents", "files"],
+    enabledApps: ["messages", "contacts", "agents", "files", "interfaces"],
   });
   await f.db.insert(organizationApps).values({ organizationId: f.orgA, appId: "tasks" });
-  expect(await enabledApps(context())).toEqual(["messages", "contacts", "agents", "files"]);
+  expect(await enabledApps(context())).toEqual([
+    "messages",
+    "contacts",
+    "agents",
+    "files",
+    "interfaces",
+  ]);
   expect(await rejection(requireAppEnabled(context(), "tasks"))).toBeInstanceOf(AppDisabledError);
   expect(await rejection(requireAppEnabled(context(), "calendar"))).toBeInstanceOf(
     AppDisabledError,
@@ -45,7 +51,7 @@ test("app rows reject missing organizations", async () => {
 });
 
 test("owners and admins update their organization, members read but cannot update", async () => {
-  const apps = ["messages", "contacts", "agents", "files", "calendar"] as const;
+  const apps = ["messages", "contacts", "agents", "files", "interfaces", "calendar"] as const;
   await f.db.transaction((tx) => repository(context(tx)).update([...apps]));
   expect(await repository(context(), "bob").get()).toEqual({
     organizationId: f.orgA,
@@ -54,7 +60,13 @@ test("owners and admins update their organization, members read but cannot updat
   expect(
     await rejection(
       f.db.transaction((tx) =>
-        repository(context(tx), "bob").update(["messages", "contacts", "agents", "files"]),
+        repository(context(tx), "bob").update([
+          "messages",
+          "contacts",
+          "agents",
+          "files",
+          "interfaces",
+        ]),
       ),
     ),
   ).toBeInstanceOf(AccessDeniedError);
@@ -64,13 +76,26 @@ test("owners and admins update their organization, members read but cannot updat
     "contacts",
     "agents",
     "files",
+    "interfaces",
     "tasks",
   ]);
   await f.db.update(member).set({ role: "admin" }).where(eq(member.id, "bob-a"));
   await f.db.transaction((tx) =>
-    repository(context(tx), "bob").update(["messages", "contacts", "agents", "files"]),
+    repository(context(tx), "bob").update([
+      "messages",
+      "contacts",
+      "agents",
+      "files",
+      "interfaces",
+    ]),
   );
-  expect(await enabledApps(context())).toEqual(["messages", "contacts", "agents", "files"]);
+  expect(await enabledApps(context())).toEqual([
+    "messages",
+    "contacts",
+    "agents",
+    "files",
+    "interfaces",
+  ]);
   expect(await rejection(repository(context(), "outsider").get())).toBeInstanceOf(
     AccessDeniedError,
   );
@@ -83,7 +108,13 @@ test("invalid settings and rolled-back updates leave apps unchanged", async () =
   expect(
     await rejection(
       f.db.transaction(async (tx) => {
-        await repository(context(tx)).update(["messages", "contacts", "agents", "files"]);
+        await repository(context(tx)).update([
+          "messages",
+          "contacts",
+          "agents",
+          "files",
+          "interfaces",
+        ]);
         throw new Error("rollback");
       }),
     ),
@@ -93,6 +124,7 @@ test("invalid settings and rolled-back updates leave apps unchanged", async () =
     "contacts",
     "agents",
     "files",
+    "interfaces",
     "tasks",
   ]);
 });
@@ -100,7 +132,7 @@ test("invalid settings and rolled-back updates leave apps unchanged", async () =
 test("app checks observe later changes", async () => {
   await requireAppEnabled(context(), "tasks");
   await f.db.transaction((tx) =>
-    repository(context(tx)).update(["messages", "contacts", "agents", "files"]),
+    repository(context(tx)).update(["messages", "contacts", "agents", "files", "interfaces"]),
   );
   expect(await rejection(requireAppEnabled(context(), "tasks"))).toBeInstanceOf(AppDisabledError);
 });
@@ -133,7 +165,7 @@ test("batched app checks use one settings read, or no queries for no apps", asyn
 test("checks observe settings changes in their transaction", async () => {
   await f.db.transaction(async (tx) => {
     await requireAppEnabled(context(tx), "tasks");
-    await repository(context(tx)).update(["messages", "contacts", "agents", "files"]);
+    await repository(context(tx)).update(["messages", "contacts", "agents", "files", "interfaces"]);
     expect(await rejection(requireAppEnabled(context(tx), "tasks"))).toBeInstanceOf(
       AppDisabledError,
     );
@@ -144,14 +176,28 @@ test("concurrent updates leave the settings of one whole update", async () => {
   await f.db.update(member).set({ role: "admin" }).where(eq(member.id, "bob-a"));
   for (let round = 0; round < 5; round++) {
     const results = await Promise.allSettled([
-      repository(context(), "alice").update(["messages", "contacts", "agents", "files", "tasks"]),
-      repository(context(), "bob").update(["messages", "contacts", "agents", "files", "calendar"]),
+      repository(context(), "alice").update([
+        "messages",
+        "contacts",
+        "agents",
+        "files",
+        "interfaces",
+        "tasks",
+      ]),
+      repository(context(), "bob").update([
+        "messages",
+        "contacts",
+        "agents",
+        "files",
+        "interfaces",
+        "calendar",
+      ]),
     ]);
     expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
     const enabled = await enabledApps(context());
     expect([
-      ["messages", "contacts", "agents", "files", "tasks"],
-      ["messages", "contacts", "agents", "files", "calendar"],
+      ["messages", "contacts", "agents", "files", "interfaces", "tasks"],
+      ["messages", "contacts", "agents", "files", "interfaces", "calendar"],
     ]).toContainEqual(enabled);
   }
 });
@@ -169,7 +215,7 @@ test("an agent owned by an organization admin cannot update workspace apps", asy
         userId: "alice",
         organizationId: f.orgA,
         actorEntityId: agent.actorId,
-      }).update(["messages", "contacts", "agents", "files"]),
+      }).update(["messages", "contacts", "agents", "files", "interfaces"]),
     ),
   ).toBeInstanceOf(AccessDeniedError);
   expect(
@@ -177,7 +223,7 @@ test("an agent owned by an organization admin cannot update workspace apps", asy
       appRepository(agentCtx, {
         userId: "alice",
         organizationId: f.orgA,
-      }).update(["messages", "contacts", "agents", "files"]),
+      }).update(["messages", "contacts", "agents", "files", "interfaces"]),
     ),
   ).toBeInstanceOf(AccessDeniedError);
 });

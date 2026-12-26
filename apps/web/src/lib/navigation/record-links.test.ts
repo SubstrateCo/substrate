@@ -6,6 +6,7 @@ import {
   calendarLink,
   contactLink,
   filesLink,
+  interfaceLink,
   messageLink,
   recordIntent,
   recordLink,
@@ -83,6 +84,10 @@ test("containers still open their own app", () => {
     tableLink("team", "table"),
   );
   expect(recordIntent("team", { entityType: "table", entityId: "table" })).toBeUndefined();
+  expect(recordLink("team", { entityType: "interface", entityId: "ui" })).toEqual(
+    interfaceLink("team", "ui"),
+  );
+  expect(recordIntent("team", { entityType: "interface", entityId: "ui" })).toBeUndefined();
 });
 
 test("app deep links preserve their original workspace and exact targets", () => {
@@ -94,6 +99,10 @@ test("app deep links preserve their original workspace and exact targets", () =>
   expect(tableLink("team", "table", "row")).toEqual({
     to: "/tables",
     search: { workspaceId: "team", tableId: "table", rowId: "row" },
+  });
+  expect(interfaceLink("team", "ui")).toEqual({
+    to: "/interfaces",
+    search: { workspaceId: "team", interfaceId: "ui" },
   });
   expect(contactLink("team", "maya").search).toMatchObject({
     workspaceId: "team",

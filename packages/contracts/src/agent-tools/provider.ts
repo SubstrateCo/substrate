@@ -9,6 +9,7 @@ import {
   type ToolServerIdentity,
   type ToolServerScope,
 } from "../harness-runtime/mcp/tools.ts";
+import { previewResult } from "../interfaces/preview.ts";
 import { inputErrorMessage } from "../results/input-error.ts";
 import {
   gatewayDescriptor,
@@ -360,6 +361,12 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
         result = await handlers.workspace({ tool, organizationId, agentId, turn, input });
       }
       if (!result.success) return { success: false, error: result.error };
+      if (tool === "preview_interface") {
+        const { jpeg, ...report } = previewResult.parse(result.data);
+        return jpeg
+          ? { success: true, data: report, image: { data: jpeg, mimeType: "image/jpeg" } }
+          : { success: true, data: report };
+      }
       if (tool === "download_file")
         return downloadToSessionFolder(mcpTools.download_file.output.parse(result.data));
       if (tool === "read_file") {

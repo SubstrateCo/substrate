@@ -27,6 +27,7 @@ const policies: Record<CreatedType, { root: CreatedType; member: "edit" | null }
   task: { root: "project", member: null },
   table: { root: "table", member: null },
   table_row: { root: "table", member: null },
+  interface: { root: "interface", member: null },
   file_folder: { root: "file_folder", member: null },
   file: { root: "file", member: null },
   channel: { root: "channel", member: null },
@@ -63,6 +64,7 @@ async function checkAccess(
       type !== "file" &&
         type !== "file_folder" &&
         type !== "table" &&
+        type !== "interface" &&
         expected !== null &&
         expected !== "view",
     );

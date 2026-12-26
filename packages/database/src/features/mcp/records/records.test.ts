@@ -470,7 +470,7 @@ test("generic verbs reject a record type they do not cover and name the types th
   const cases = [
     [
       () => tools.archive({ requestId, recordIds: [event.entityId], archived: true }),
-      "archive_records does not work for a calendar_event. It works for task, project, contact, company, channel, table.",
+      "archive_records does not work for a calendar_event. It works for task, project, contact, company, channel, table, interface.",
     ],
     [
       () => tools.delete({ requestId, recordType: "task", recordIds: [contact.entityId] }),
@@ -478,7 +478,7 @@ test("generic verbs reject a record type they do not cover and name the types th
     ],
     [
       () => tools.share({ requestId, recordId: contact.entityId, actorId: f.bob, level: "view" }),
-      "share_record does not work for a contact. It works for project, file, file_folder, table.",
+      "share_record does not work for a contact. It works for project, file, file_folder, table, interface.",
     ],
   ] as const;
   for (const [call, message] of cases) {

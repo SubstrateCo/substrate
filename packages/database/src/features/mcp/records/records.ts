@@ -21,6 +21,7 @@ import { related } from "../../context/records/related";
 import { attachReference, detachReference } from "../../context/service";
 import { folderSubtreeIds } from "../../files/library/folder-tree";
 import { libraryRepository } from "../../files/library/library";
+import { interfaceRepository } from "../../interfaces/repository";
 import { loadConversation } from "../../messaging/access";
 import { archiveChannel } from "../../messaging/channels";
 import { requireChannelRename } from "../../messaging/conversations/channel-names";
@@ -35,6 +36,7 @@ import { mcpCompanyTools } from "../contacts/companies";
 import { mcpContactTools } from "../contacts/contacts";
 import { recordFiles } from "../files";
 import { iso, messageRef } from "../formatting";
+import { mcpInterfaceTools } from "../interfaces";
 import { jsonCursor } from "../pagination";
 import { mcpTaskQueries } from "../projects/tasks";
 import { mcpTableTools } from "../tables/tables";
@@ -130,6 +132,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
           }),
         file: () => libraryRepository(ctx).get(recordId),
         file_folder: () => libraryRepository(ctx).get(recordId),
+        interface: () => mcpInterfaceTools(ctx).get(recordId),
         calendar_event: () => mcpCalendarTools(ctx).event({ eventId: recordId }),
         calendar: () =>
           calendarRepository(ctx)
@@ -217,6 +220,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
           }
           if (type === "task") await taskRepository(tx).setArchived(recordId, archived);
           if (type === "table") await archiveTable(tx, recordId, archived);
+          if (type === "interface") await interfaceRepository(tx).archive(recordId, archived);
           if (type === "contact")
             await contactApplicationRepository(tx).archive(recordId, archived);
           if (type === "company") await companiesRepository(tx).archiveCompany(recordId, archived);
@@ -249,6 +253,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
           }
           if (recordType === "project") await projectRepository(tx).delete(recordId);
           if (recordType === "table") await tablesRepository(tx).delete(recordId);
+          if (recordType === "interface") await interfaceRepository(tx).delete(recordId);
           if (recordType === "file" || recordType === "file_folder")
             await libraryRepository(tx).delete(recordId);
         }
@@ -257,6 +262,14 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
     },
     async share({ requestId, recordId, actorId, level }: McpInput<"share_record">) {
       const type = await typeOf(ctx, recordId, shareableTypes, "share_record");
+      if (type === "interface") {
+        const interfaces = interfaceRepository(ctx);
+        const review =
+          level === null ? undefined : await interfaces.previewShare(recordId, actorId);
+        if (review && !review.ready) return { recordId, actorId, level, shared: false, review };
+        await interfaces.share({ requestId, interfaceId: recordId, actorEntityId: actorId, level });
+        return { recordId, actorId, level, shared: true, ...(review && { review }) };
+      }
       if (type === "table")
         await tablesRepository(ctx).share({
           requestId,

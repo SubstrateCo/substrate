@@ -10,6 +10,8 @@ import {
   type AgentRequestStatus,
   type ProposalOutcome,
 } from "@substrate/contracts/agent-work";
+import type { PreviewCapture } from "@substrate/contracts/interfaces";
+import { previewTransport } from "@substrate/contracts/interfaces";
 
 import { approvalBackstopMs, approvalPollMs, approvalWaitMs } from "./request-limits.ts";
 
@@ -101,6 +103,7 @@ async function awaitDecision(
 
 export function createMcpApiProxy(options: {
   backend: string;
+  capturePreview?: PreviewCapture;
   isActive: () => boolean;
   fetchAPI: (url: string, init: RequestInit) => Promise<Response>;
   approval?: ApprovalWaiter;
@@ -147,6 +150,37 @@ export function createMcpApiProxy(options: {
     if (!parsed.success)
       throw new Error(`Workspace API answered HTTP ${response.status} without a result.`);
     const result = parsed.data;
+    if (request.tool === "preview_interface" && result.success) {
+      const { root, ...report } = previewTransport.parse(result.data);
+      const { viewport, theme } = mcpTools.preview_interface.input.parse(request.input);
+      if (viewport === "check") return recorded(request, { success: true, data: report });
+      if (!options.isActive()) throw new Error("MCP connection closed.");
+      let jpeg: string | undefined;
+      let data: typeof report = report;
+      try {
+        if (!root || !options.capturePreview) throw new Error("Preview unavailable");
+        const frame = await options.capturePreview({ root, viewport, theme });
+        jpeg = frame.jpeg;
+        data = {
+          ...report,
+          width: frame.width,
+          height: frame.height,
+          contentHeight: frame.contentHeight,
+          issues: [...report.issues, ...frame.issues].slice(0, 8),
+        };
+      } catch {
+        data = {
+          ...report,
+          issues: ["Screenshot unavailable. Only structural checks ran.", ...report.issues].slice(
+            0,
+            8,
+          ),
+        };
+      }
+      if (!options.isActive()) throw new Error("MCP connection closed.");
+      const receipt = await recorded(request, { success: true, data });
+      return receipt.success && jpeg ? { success: true, data: { ...data, jpeg } } : receipt;
+    }
     if (!result.success && result.error.code === "WORKSPACE_CHANGED")
       return {
         success: false,

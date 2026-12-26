@@ -20,6 +20,7 @@ export default defineConfig(({ mode }) => {
   const port = Number(webURL.port || (webURL.protocol === "https:" ? 443 : 80));
   const apiURL = process.env.SUBSTRATE_API_URL ?? env.SUBSTRATE_API_URL ?? "http://localhost:3001";
   const mainEntry = fileURLToPath(new URL("./index.html", import.meta.url));
+  const previewEntry = fileURLToPath(new URL("./interface-preview.html", import.meta.url));
   const overlayEntry = fileURLToPath(new URL("./overlay.html", import.meta.url));
   return {
     define: { __SUBSTRATE_BUILD__: JSON.stringify(isE2e ? "e2e" : randomUUID()) },
@@ -37,7 +38,7 @@ export default defineConfig(({ mode }) => {
       manifest: isE2e,
       rolldownOptions: isE2e
         ? {
-            input: [mainEntry],
+            input: [mainEntry, previewEntry],
             // Stable chunk filenames prevent an edit to one lazy route from cascading a new
             // filename hash into the root entry's dynamic-import map and invalidating all specs.
             output: {
@@ -47,7 +48,7 @@ export default defineConfig(({ mode }) => {
             },
           }
         : {
-            input: { main: mainEntry, overlay: overlayEntry },
+            input: { main: mainEntry, overlay: overlayEntry, preview: previewEntry },
           },
     },
     resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
@@ -69,7 +70,7 @@ export default defineConfig(({ mode }) => {
               injectManifest: {
                 globPatterns: ["**/*.{js,css,html,png,svg,woff2}"],
                 // PlantUML is large and optional. Fetch it on first use, not on every PWA install.
-                globIgnores: ["overlay.html", "**/render-plantuml-*.js"],
+                globIgnores: ["interface-preview.html", "overlay.html", "**/render-plantuml-*.js"],
               },
               manifest: {
                 // Keep the identity previously inferred from start_url, even if the launch page changes.

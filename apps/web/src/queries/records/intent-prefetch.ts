@@ -50,6 +50,7 @@ export function recordSheetPrefetch(client: QueryClient, organizationId: string,
       case "actor":
       case "contact_detail":
       case "conversation":
+      case "interface":
       case "message":
       case "project":
       case "task_link":

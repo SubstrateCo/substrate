@@ -1,6 +1,7 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { approvalPendingCode } from "@substrate/contracts/agent-work";
+import { inspectTree, type InterfaceDefinition } from "@substrate/contracts/interfaces";
 import type { ServiceResult } from "@substrate/contracts/result";
 import {
   approvalPendingMessage,
@@ -18,7 +19,9 @@ import type { ObjectStorage } from "../../storage/types";
 import { storageFileReader } from "../files/agent-file-reader";
 import { prepareAgentFileUpload } from "../files/agent-file-upload";
 import type { ImageCodec } from "../files/images/codec";
+import { loadInterfaceData, renderDefinition } from "../interfaces/service";
 
+type PreparedPreview = { definition: InterfaceDefinition; data: Record<string, unknown[]> };
 export type ApprovalPending = {
   success: false;
   error: { code: typeof approvalPendingCode; message: string; requestId: string };
@@ -55,6 +58,24 @@ export function createMcpService({
             ...reader,
             upload: await prepareAgentFileUpload(db, storage, organizationId, input),
           };
+        }
+        if (call.tool === "preview_interface") {
+          const { viewport } = mcpTools.preview_interface.input.parse(call.input);
+          let prepared: PreparedPreview | undefined;
+          const execution = await publish(
+            await executeUserAgentTool(db, owner, call.tool, call.input, call.turn, {
+              ...reader,
+              async preparePreview(definition, tables) {
+                const { data } = await loadInterfaceData(tables, definition);
+                prepared = { definition, data };
+              },
+            }),
+          );
+          if ("pending" in execution) return execution;
+          if (!prepared) throw new Error("Preview was not prepared.");
+          const root = await renderDefinition(prepared.definition, prepared.data);
+          const report = inspectTree(root);
+          return { ...execution, output: viewport === "check" ? report : { ...report, root } };
         }
         return publish(
           await executeUserAgentTool(db, owner, call.tool, call.input, call.turn, content),

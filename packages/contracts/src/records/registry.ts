@@ -3,6 +3,7 @@ import type { OptionalAppId } from "../apps/index.ts";
 import { calendarRecordTypes } from "../calendar/records.ts";
 import { contactRecordTypes } from "../contacts/records.ts";
 import { fileRecordTypes } from "../files/records.ts";
+import { interfaceRecordTypes } from "../interfaces/records.ts";
 import { messagingRecordTypes } from "../messaging/records.ts";
 import { tableRecordTypes } from "../tables/records.ts";
 import { taskRecordTypes } from "../tasks/records.ts";
@@ -21,6 +22,7 @@ export const entityTypes = [
   "channel",
   "table",
   "table_row",
+  "interface",
 ] as const;
 export type EntityType = (typeof entityTypes)[number];
 
@@ -120,6 +122,7 @@ export const recordTypes = {
   channel: messagingRecordTypes.channel,
   table: tableRecordTypes.table,
   table_row: tableRecordTypes.table_row,
+  interface: interfaceRecordTypes.interface,
 } as const satisfies RecordTypes;
 
 type Registry = typeof recordTypes;

@@ -8,6 +8,7 @@ import {
   contactActivityGroups,
   contactActivityLabels,
 } from "../contacts/activity.ts";
+import { interfaceActivityFields, interfaceActivityFieldLabels } from "../interfaces/activity.ts";
 import type { ActorType, EntityType } from "../records/registry.ts";
 import {
   tableActivityActions,
@@ -131,6 +132,7 @@ export const activityFields = [
   ...taskFieldActivityFields,
   ...taskActivityFields,
   ...calendarEventActivityFields,
+  ...interfaceActivityFields,
 ] as const;
 export type ActivityField = (typeof activityFields)[number];
 
@@ -174,6 +176,7 @@ export const activityFieldLabels = {
   ...taskFieldActivityLabels,
   ...taskActivityFieldLabels,
   ...calendarEventActivityFieldLabels,
+  ...interfaceActivityFieldLabels,
 } as const satisfies Record<ActivityField, string>;
 
 /** Labels a record type uses for shared actions instead of the generic ones. */

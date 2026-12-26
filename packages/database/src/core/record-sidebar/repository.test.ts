@@ -5,6 +5,7 @@ import {
   type RecordSidebarAction,
   type RecordSidebarType,
 } from "@substrate/contracts/record-sidebar";
+import { sidebarRecordTypes } from "@substrate/contracts/records";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { setupDatabase } from "../../testing/database/database";
@@ -40,7 +41,11 @@ const ordered = (sidebar: RecordSidebar, sectionId: string | null = null) =>
     .sort(compareSidebarOrder)
     .map((row) => row.id);
 
-for (const type of ["project", "table"] as const) {
+test("interfaces register personal sidebar grouping", () => {
+  expect(sidebarRecordTypes).toContain("interface");
+});
+
+for (const type of sidebarRecordTypes) {
   test(`${type}: personal groups support rename, reorder, placement and deletion without changing records`, async () => {
     const a = await recordFixtures[type](context());
     const b = await recordFixtures[type](context());
@@ -102,49 +107,47 @@ test("moving after an unkeyed record preserves the visible default order and onl
   );
 });
 
-test("sections and placements reject another owner, organization, type, hidden or archived records", async () => {
-  const project = await recordFixtures.project(context());
-  const outside = await recordFixtures.project(context(f.outsider, f.orgB));
-  const wrongType = await recordFixtures.contact(context());
-  const section = (await write("project", { action: "create", name: "Mine" })).result.sections[0]!
-    .id;
-  for (const action of [
-    { action: "rename", sectionId: section, name: "Stolen" },
-    { action: "delete", sectionId: section },
-    { action: "place", entityId: project.entityId, sectionId: section, afterEntityId: null },
-  ] satisfies RecordSidebarAction[])
-    expect(await rejection(write("project", action, f.bob))).toBeInstanceOf(AccessDeniedError);
-  for (const [type, id] of [
-    ["project", wrongType.entityId],
-    ["project", outside.entityId],
-  ] as const)
+for (const type of sidebarRecordTypes) {
+  test(`${type}: sections and placements reject another owner, organization, type, hidden or archived records`, async () => {
+    const project = await recordFixtures[type](context());
+    const outside = await recordFixtures[type](context(f.outsider, f.orgB));
+    const wrongType = await recordFixtures.contact(context());
+    const section = (await write(type, { action: "create", name: "Mine" })).result.sections[0]!.id;
+    for (const action of [
+      { action: "rename", sectionId: section, name: "Stolen" },
+      { action: "delete", sectionId: section },
+      { action: "place", entityId: project.entityId, sectionId: section, afterEntityId: null },
+    ] satisfies RecordSidebarAction[])
+      expect(await rejection(write(type, action, f.bob))).toBeInstanceOf(AccessDeniedError);
+    for (const id of [wrongType.entityId, outside.entityId])
+      expect(
+        await rejection(
+          write(type, {
+            action: "place",
+            entityId: id,
+            sectionId: null,
+            afterEntityId: null,
+          }),
+        ),
+      ).toBeInstanceOf(AccessDeniedError);
+    expect((await read(type, f.bob)).items).toEqual([]);
+    await f.db
+      .update(entities)
+      .set({ archivedAt: new Date() })
+      .where(eq(entities.entityId, project.entityId));
+    expect((await read(type)).items).toEqual([]);
     expect(
       await rejection(
         write(type, {
-          action: "place",
-          entityId: id,
-          sectionId: null,
-          afterEntityId: null,
+          action: "create",
+          name: "Rollback",
+          entityId: project.entityId,
         }),
       ),
-    ).toBeInstanceOf(AccessDeniedError);
-  expect((await read("project", f.bob)).items).toEqual([]);
-  await f.db
-    .update(entities)
-    .set({ archivedAt: new Date() })
-    .where(eq(entities.entityId, project.entityId));
-  expect((await read("project")).items).toEqual([]);
-  expect(
-    await rejection(
-      write("project", {
-        action: "create",
-        name: "Rollback",
-        entityId: project.entityId,
-      }),
-    ),
-  ).toBeInstanceOf(ValidationError);
-  expect((await read("project")).sections.map((row) => row.name)).toEqual(["Mine"]);
-});
+    ).toBeInstanceOf(ValidationError);
+    expect((await read(type)).sections.map((row) => row.name)).toEqual(["Mine"]);
+  });
+}
 
 test("duplicate names and malformed section orders fail atomically", async () => {
   const section = (await write("project", { action: "create", name: "Work" })).result.sections[0]!
@@ -185,75 +188,81 @@ test("session repositories expose the sidebar inside and outside committed trans
   expect(await repos.recordSidebar.get("project")).toEqual(created.result);
 });
 
-test("viewers file shared records without changing the owner's sidebar; revoked records disappear", async () => {
-  const project = await recordFixtures.project(context());
-  await f.forActor(f.alice).transaction((repos) =>
-    repos.permissions.grant({
-      entityId: project.entityId,
-      actorEntityId: f.bob,
-      level: "view",
-    }),
-  );
-  const personal = await write(
-    "project",
-    {
-      action: "create",
-      name: "Reading",
-      entityId: project.entityId,
-    },
-    f.bob,
-  );
-  expect(personal.result.items[0]?.sectionId).toBe(personal.result.sections[0]!.id);
-  expect((await read("project")).items).toEqual([
-    {
-      id: project.entityId,
-      sectionId: null,
-      sidebarSortKey: null,
-    },
-  ]);
-  await f.forActor(f.alice).transaction((repos) =>
-    repos.permissions.revoke({
-      entityId: project.entityId,
-      actorEntityId: f.bob,
-    }),
-  );
-  expect((await read("project", f.bob)).items).toEqual([]);
-  expect(
-    await rejection(
-      write(
-        "project",
-        {
-          action: "place",
-          entityId: project.entityId,
-          sectionId: null,
-          afterEntityId: null,
-        },
-        f.bob,
-      ),
-    ),
-  ).toBeInstanceOf(AccessDeniedError);
-});
-
-test("database references prevent cross-owner sections, cross-organization records and wrong types", async () => {
-  const project = await recordFixtures.project(context());
-  const foreign = await recordFixtures.project(context(f.outsider, f.orgB));
-  await write("project", { action: "create", name: "Alice" });
-  const sectionId = (await write("project", { action: "create", name: "Bob" }, f.bob)).result
-    .sections[0]!.id;
-  for (const [id, section] of [
-    [project.entityId, sectionId],
-    [foreign.entityId, null],
-  ] as const) {
-    const failure = await rejection(
-      f.db.insert(recordSidebarItems).values({
-        organizationId: f.orgA,
-        actorEntityId: f.alice,
-        entityType: "project",
-        recordEntityId: id,
-        sectionId: section,
+for (const type of sidebarRecordTypes) {
+  test(`${type}: viewers file shared records without changing the owner's sidebar; revoked records disappear`, async () => {
+    const project = await recordFixtures[type](context());
+    await f.forActor(f.alice).transaction((repos) =>
+      repos.permissions.grant({
+        entityId: project.entityId,
+        actorEntityId: f.bob,
+        level: "view",
       }),
     );
-    expect(failure).toHaveProperty("cause.code", "23503");
-  }
-  expect(await f.db.select().from(recordSidebarItems)).toEqual([]);
-});
+    const personal = await write(
+      type,
+      {
+        action: "create",
+        name: "Reading",
+        entityId: project.entityId,
+      },
+      f.bob,
+    );
+    expect(personal.result.items[0]?.sectionId).toBe(personal.result.sections[0]!.id);
+    expect((await read(type)).items).toEqual([
+      {
+        id: project.entityId,
+        sectionId: null,
+        sidebarSortKey: null,
+      },
+    ]);
+    await f.forActor(f.alice).transaction((repos) =>
+      repos.permissions.revoke({
+        entityId: project.entityId,
+        actorEntityId: f.bob,
+      }),
+    );
+    expect((await read(type, f.bob)).items).toEqual([]);
+    expect(
+      await rejection(
+        write(
+          type,
+          {
+            action: "place",
+            entityId: project.entityId,
+            sectionId: null,
+            afterEntityId: null,
+          },
+          f.bob,
+        ),
+      ),
+    ).toBeInstanceOf(AccessDeniedError);
+  });
+}
+
+for (const type of sidebarRecordTypes) {
+  test(`${type}: database references prevent cross-owner sections, cross-organization records and wrong types`, async () => {
+    const project = await recordFixtures[type](context());
+    const foreign = await recordFixtures[type](context(f.outsider, f.orgB));
+    const wrongType = await recordFixtures.contact(context());
+    await write(type, { action: "create", name: "Alice" });
+    const sectionId = (await write(type, { action: "create", name: "Bob" }, f.bob)).result
+      .sections[0]!.id;
+    for (const [id, section] of [
+      [project.entityId, sectionId],
+      [foreign.entityId, null],
+      [wrongType.entityId, null],
+    ] as const) {
+      const failure = await rejection(
+        f.db.insert(recordSidebarItems).values({
+          organizationId: f.orgA,
+          actorEntityId: f.alice,
+          entityType: type,
+          recordEntityId: id,
+          sectionId: section,
+        }),
+      );
+      expect(failure).toHaveProperty("cause.code", "23503");
+    }
+    expect(await f.db.select().from(recordSidebarItems)).toEqual([]);
+  });
+}

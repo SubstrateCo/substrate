@@ -155,6 +155,7 @@ test("Contacts stays in the desktop rail after Calendar without optional-app ena
     expect(calendar).toBeGreaterThanOrEqual(0);
     expect(destinations[calendar + 1]).toBe("/contacts");
     expect(view.getByRole("link", { name: "Contacts" }).getAttribute("href")).toBe("/contacts");
+    expect(view.getByRole("link", { name: "Interfaces" }).getAttribute("href")).toBe("/interfaces");
   } finally {
     view.unmount();
     client.clear();

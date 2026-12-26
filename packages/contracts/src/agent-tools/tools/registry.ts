@@ -9,6 +9,7 @@ import { contactTools } from "./contacts.ts";
 import { contextTools } from "./context.ts";
 import { fileLibraryTools } from "./file-library.ts";
 import { fileTools } from "./files.ts";
+import { interfaceTools } from "./interfaces.ts";
 import { localTools } from "./local.ts";
 import { messagingTools } from "./messaging.ts";
 import { objectConfigurationTools } from "./object-configuration.ts";
@@ -35,6 +36,7 @@ const serverTools = {
   ...messagingTools,
   ...fileTools,
   ...fileLibraryTools,
+  ...interfaceTools,
   ...agentWorkTools,
   ...agentTools,
 } as const satisfies Record<string, ToolDefinition>;
@@ -99,6 +101,7 @@ const platformSchedules =
  * instead. Local tools need the home device and are denied by their scope.
  */
 export const externalDeniedTools = {
+  preview_interface: "Preview rendering requires a home desktop.",
   create_agent: "Agent creation inherits a home desktop and runtime. An assistant has neither.",
   upload_file:
     "Reads a file from the agent's local folder. An assistant has no folder: it uploads with create_upload and complete_upload.",

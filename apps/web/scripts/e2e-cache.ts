@@ -73,6 +73,7 @@ const apiPrefixToDomains = new Map<string, readonly string[]>([
   ["file-library", ["files"]],
   ["files", ["files"]],
   ["integrations", ["integrations", "calendar"]],
+  ["interfaces", ["interfaces", "tables", "mcp", "agents"]],
   ["links", ["links", "messaging", "context"]],
   ["mcp", ["mcp", "mcp-connections", "mcp-gateway", "agents", "agent-work"]],
   ["mcp-connections", ["mcp-connections", "mcp-gateway", "mcp", "agents"]],

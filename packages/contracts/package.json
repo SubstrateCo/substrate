@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./interfaces": "./src/interfaces/index.ts",
+    "./interfaces/records": "./src/interfaces/records.ts",
+    "./interfaces/requests": "./src/interfaces/requests.ts",
+    "./interfaces/activity": "./src/interfaces/activity.ts",
     "./record-sidebar": "./src/record-sidebar/index.ts",
     "./objects/availability": "./src/objects/availability.ts",
     "./objects/fields": "./src/objects/fields.ts",

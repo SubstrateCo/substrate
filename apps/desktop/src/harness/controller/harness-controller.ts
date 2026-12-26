@@ -43,6 +43,7 @@ import type {
   HarnessSkillsChange,
   HarnessMethod,
 } from "@substrate/contracts/harness/ipc";
+import type { PreviewCapture } from "@substrate/contracts/interfaces";
 import { workspaceDirectory } from "@substrate/harness-runtime/paths";
 import { nextSkillUpdateAt } from "@substrate/harness-runtime/skill-updates";
 
@@ -100,6 +101,7 @@ const skillUpdateCheckIntervalMs = 60_000;
 export function createHarnessController(options: {
   installationId?: string;
   backend: string;
+  capturePreview?: PreviewCapture;
   accountsDirectory: string;
   fetchAPI: (url: string, init: RequestInit) => Promise<Response>;
   authority: DesktopSessionAuthority;
@@ -402,6 +404,7 @@ export function createHarnessController(options: {
         worker ??= options.createWorker(
           join(options.accountsDirectory, auth.accountKey),
           createMcpApiProxy({
+            capturePreview: options.capturePreview,
             backend: options.backend,
             fetchAPI: options.fetchAPI,
             isActive: () => sync.current === generation,

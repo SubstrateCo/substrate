@@ -6,6 +6,7 @@ import { taskLinkRelations } from "../../tasks/links.ts";
 import { calendarTools, calendarEventDetail } from "./calendar.ts";
 import { companyDetail, contactDetail } from "./customer-results.ts";
 import { fileRefsOmittedByOlderServers } from "./files.ts";
+import { interfaceRecordDetail, interfaceShareReview } from "./interfaces.ts";
 import { linkedRecordDetail } from "./links.ts";
 import { channelRecordDetail } from "./messaging.ts";
 import { recordMetadata } from "./object-metadata.ts";
@@ -27,6 +28,7 @@ const recordDetails = {
   calendar_event: calendarEventDetail,
   file: libraryRecord,
   file_folder: libraryRecord,
+  interface: interfaceRecordDetail,
 };
 export type RecordDetail<Type extends keyof typeof recordDetails> = z.output<
   (typeof recordDetails)[Type]
@@ -126,6 +128,7 @@ export const recordTools = {
       record("calendar", calendarTools.list_calendars.output.shape.items.element),
       record("file", libraryRecord),
       record("file_folder", libraryRecord),
+      record("interface", interfaceRecordDetail),
     ]),
   },
   list_related: {
@@ -216,6 +219,7 @@ export const recordTools = {
   },
   share_record: {
     targets: [{ field: "recordId", access: "owner", type: shareableTypes, replay: false }],
+    shows: [{ field: "review.missing[].tableId", type: "table" }],
     title: "Share a record or remove access",
     description: `Give a person view, comment, edit or owner access to a record, change their level, or remove their direct access with level null. Works for ${shareableTypes.join(", ")}; everyone in the workspace already reads contacts and companies. Share only with people, never with agents: agents use their owner's access. Find a person's actor ID with list_assignees. Removing access keeps the last owner, and a person assigned to a task keeps access to its project until reassigned. Needs owner access.`,
     readOnly: false,
@@ -230,6 +234,19 @@ export const recordTools = {
           "view | comment | edit | owner, or null to remove access. Omit comment from new file and folder shares; they have no discussions.",
         ),
     }),
-    output: z.object({ recordId: id, actorId: id, level: level.nullable() }),
+    output: z.object({
+      recordId: id,
+      actorId: id,
+      level: level.nullable(),
+      shared: z
+        .boolean()
+        .optional()
+        .describe("False means no grant was changed; resolve the review first."),
+      review: interfaceShareReview
+        .optional()
+        .describe(
+          "Source access review for a saved view. A required missing source blocks sharing; optional missing sources limit the view. No source access is granted.",
+        ),
+    }),
   },
 } as const;

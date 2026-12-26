@@ -23,6 +23,7 @@ const workspaceItem =
 
 export const queryKeys = {
   tables: workspaceKey("tables"),
+  interfaces: workspaceKey("interfaces"),
   meetings: workspaceKey("meetings"),
   conversationCalls: workspaceKey("meetings", "conversation-calls"),
   meeting: (organizationId: string, conversationId: string, threadId?: string) =>

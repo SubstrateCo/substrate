@@ -183,6 +183,11 @@ export const externalSubstitutions: readonly ExternalSubstitution[] = [
   ...backgroundTurns,
   ...localFiles,
   ...deniedTools,
+  {
+    source: "substrate-interfaces",
+    find: "Before saving a complex design use preview_interface with definition, or inspect a saved interfaceId. Start with check for diagnostics. Choose viewport desktop or mobile when layout matters. Images show the first viewport and initial tab. ",
+    replace: "",
+  },
   ...items,
 ];
 

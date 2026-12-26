@@ -23,6 +23,7 @@ const recordDestinations = {
   project: "project",
   file_folder: "folder",
   table: "table",
+  interface: "interface",
   table_row: "record",
   task: "record",
   contact: "record",
@@ -40,6 +41,8 @@ export function recordLink(organizationId: string, record: RecordTarget): Record
       return filesLink(organizationId, record.entityId);
     case "table":
       return tableLink(organizationId, record.entityId);
+    case "interface":
+      return interfaceLink(organizationId, record.entityId);
     case "record":
       return recordOverlayLink(organizationId, record.entityId);
   }
@@ -48,7 +51,7 @@ export function recordLink(organizationId: string, record: RecordTarget): Record
 /** Match the actual destination: a project's app, or the resolver-backed record sheet. */
 export function recordIntent(organizationId: string, record: RecordTarget) {
   const kind = recordDestinations[record.entityType];
-  return kind === "folder" || kind === "table"
+  return kind === "folder" || kind === "table" || kind === "interface"
     ? undefined
     : { organizationId, kind, id: record.entityId };
 }
@@ -145,6 +148,7 @@ export function calendarLink(organizationId: string, eventId: string, date: stri
 export type RecordLink =
   | ReturnType<typeof recordOverlayLink>
   | ReturnType<typeof tableLink>
+  | ReturnType<typeof interfaceLink>
   | ReturnType<typeof filesLink>
   | ReturnType<typeof taskLink>
   | ReturnType<typeof calendarLink>
@@ -157,6 +161,10 @@ export type RecordLink =
 
 export function tableLink(organizationId: string, tableId?: string, rowId?: string) {
   return linkOptions({ to: "/tables", search: { workspaceId: organizationId, tableId, rowId } });
+}
+
+export function interfaceLink(organizationId: string, interfaceId?: string) {
+  return linkOptions({ to: "/interfaces", search: { workspaceId: organizationId, interfaceId } });
 }
 
 export function filesLink(organizationId: string, folderId: string) {

@@ -523,3 +523,15 @@ test("error hints tell the agent when to stop instead of retrying", () => {
   expect(tools.errorHint("BILLING_REQUIRED")).toContain("Do not retry");
   expect(tools.errorHint("SOMETHING_NEW")).toContain("Retry once");
 });
+
+test("preview JPEG travels as image content without inflating tool text", async () => {
+  const report = { total: 1, counts: { Text: 1 }, issues: [] };
+  const { tools } = provider({ success: true, data: { ...report, jpeg: "AAAA" } });
+  expect(
+    await tools.call({
+      ...scope,
+      tool: "preview_interface",
+      input: { interfaceId: crypto.randomUUID(), viewport: "mobile" },
+    }),
+  ).toEqual({ success: true, data: report, image: { data: "AAAA", mimeType: "image/jpeg" } });
+});

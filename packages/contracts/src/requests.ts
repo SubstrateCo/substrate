@@ -1,4 +1,5 @@
 import { contactRequestOperations } from "./contacts/requests.ts";
+import { interfaceRequestOperations } from "./interfaces/requests.ts";
 import { meetingRingRequestOperations } from "./meetings/rings.ts";
 import { tableRequestOperations } from "./tables/requests.ts";
 import { taskRequestOperations } from "./tasks/requests.ts";
@@ -16,6 +17,7 @@ export const requestOperations = [
   ...contactRequestOperations,
   ...taskRequestOperations,
   ...tableRequestOperations,
+  ...interfaceRequestOperations,
   ...meetingRingRequestOperations,
 ] as const;
 export type RequestOperation = (typeof requestOperations)[number];

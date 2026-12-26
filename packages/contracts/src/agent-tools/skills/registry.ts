@@ -4,6 +4,7 @@ import { calendarGuide } from "./calendar.ts";
 import { contactsSkill } from "./contacts.ts";
 import { filesGuide } from "./files.ts";
 import type { AppGuide } from "./guide.ts";
+import { interfacesGuide } from "./interfaces.ts";
 import { messagingSkill } from "./messaging.ts";
 import { recordsSkill } from "./records.ts";
 import { searchSkill } from "./search.ts";
@@ -23,7 +24,7 @@ export const retiredStartupSkillIds = [
 ] as const;
 
 /** The guides of the apps that are enabled, in a fixed order. */
-const coreAppGuides = [filesGuide];
+const coreAppGuides = [filesGuide, interfacesGuide];
 export function enabledAppGuides(enabledApps: readonly AppId[]) {
   return [...coreAppGuides, ...appGuides.filter((guide) => appEnabled(enabledApps, guide.app))];
 }
@@ -34,6 +35,7 @@ const coreSkills = [
   messagingSkill,
   contactsSkill,
   filesGuide.skill,
+  interfacesGuide.skill,
   agentsSkill,
 ];
 

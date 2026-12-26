@@ -17,7 +17,7 @@ test("/api/v1 app settings are member-readable, admin-writable, and organization
       headers: { origin: appOrigin },
       data: {
         ...params,
-        enabledApps: ["messages", "contacts", "agents", "files"],
+        enabledApps: ["messages", "contacts", "agents", "files", "interfaces"],
       },
     });
     expect(denied.ok()).toBe(false);
@@ -25,13 +25,13 @@ test("/api/v1 app settings are member-readable, admin-writable, and organization
       headers: { origin: appOrigin },
       data: {
         ...params,
-        enabledApps: ["messages", "contacts", "agents", "files", "calendar"],
+        enabledApps: ["messages", "contacts", "agents", "files", "interfaces", "calendar"],
       },
     });
     expect(updated.status()).toBe(200);
     expect((await updated.json()).data).toEqual({
       ...params,
-      enabledApps: ["messages", "contacts", "agents", "files", "calendar"],
+      enabledApps: ["messages", "contacts", "agents", "files", "interfaces", "calendar"],
     });
     const read = await member.request.get(path, { params });
     expect(read.status()).toBe(200);
@@ -40,6 +40,7 @@ test("/api/v1 app settings are member-readable, admin-writable, and organization
       "contacts",
       "agents",
       "files",
+      "interfaces",
       "calendar",
     ]);
     expect((await outsider.request.get(path, { params })).status()).toBe(403);
@@ -75,7 +76,7 @@ test("new organizations start with Tasks and Tables enabled and Calendar off", a
     expect(response.status()).toBe(200);
     expect((await response.json()).data).toEqual({
       organizationId: organization.id,
-      enabledApps: ["messages", "contacts", "agents", "files", "tasks", "tables"],
+      enabledApps: ["messages", "contacts", "agents", "files", "interfaces", "tasks", "tables"],
     });
   } finally {
     const activated = await outsider.request.post("/api/auth/organization/set-active", {

@@ -47,6 +47,7 @@ import { contactApplicationRepository } from "./features/contacts/repository";
 import { createContextRepository } from "./features/context/service";
 import { libraryRepository } from "./features/files/library/library";
 import { createAttachmentRepository } from "./features/files/repository";
+import { interfaceRepository } from "./features/interfaces/repository";
 import { createResolvedMeetingRepository } from "./features/meetings/repository";
 import {
   createResolvedMeetingRingRepository,
@@ -131,6 +132,7 @@ function actorDomainFactories(context: RepositoryContext) {
     tasks: () => taskRepository(context),
     contactRecords: () => contactRecordsRepository(context),
     calendar: () => calendarRepository(context),
+    interfaces: () => interfaceRepository(context),
     tables: () => ({
       ...tablesRepository(context),
       archive: (tableId: string, archived: boolean) => archiveTable(context, tableId, archived),
@@ -322,6 +324,9 @@ export class ActorRepositories {
   get tables() {
     return this.domains.tables;
   }
+  get interfaces() {
+    return this.domains.interfaces;
+  }
   get library() {
     return this.domains.library;
   }
@@ -395,6 +400,7 @@ function standalone(db: DatabaseExecutor, identity: SessionIdentity, resolved: R
       "availableActors",
       "workspaceActors",
     ]),
+    interfaces: domain("interfaces", ["list", "get", "forViewer", "previewShare"]),
     library: domain("library", ["list", "get", "content", "access"]),
     contacts: domain("contacts", [
       "get",

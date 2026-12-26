@@ -60,6 +60,10 @@ export function resourceRepository(context: RepositoryContext) {
           ),
         ]);
         switch (input.type) {
+          case "interface":
+            if (input.action === "delete") await deleteContainerRecords(ctx, input.entityId);
+            else await setArchived(ctx, { entity }, input.action === "archive");
+            break;
           case "channel":
             if (input.action === "delete") await deleteChannel(ctx, input.entityId);
             else await archiveChannel(ctx, input.entityId, input.action === "archive");

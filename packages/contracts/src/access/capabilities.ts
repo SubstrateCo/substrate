@@ -13,6 +13,7 @@ export const openRecordLevels = {
 
 /** Lifecycle actions can apply to archived records. Channels use conversation membership. */
 const archiveLevels = {
+  interface: "owner",
   table: "owner",
   project: "owner",
   task: "edit",
@@ -21,6 +22,7 @@ const archiveLevels = {
 } as const satisfies Record<Exclude<RecordTypesWith<"archive", true>, "channel">, PermissionLevel>;
 
 const deleteLevels = {
+  interface: "owner",
   project: "owner",
   task: "edit",
   file: "owner",

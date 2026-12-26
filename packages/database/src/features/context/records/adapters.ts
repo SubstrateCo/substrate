@@ -5,6 +5,7 @@ import { extensionObjectKeys } from "../../../core/objects/extensions/definition
 import { calendarRecordAdapters } from "../../calendar/record-adapters";
 import { contactRecordAdapters } from "../../contacts/record-adapters";
 import { attachedFilesEdge, fileRecordAdapters } from "../../files/record-adapters";
+import { interfaceRecordAdapters, sourceInterfacesEdge } from "../../interfaces/record-adapters";
 import { messagingRecordAdapters } from "../../messaging/record-adapters";
 import {
   extensionReferencesEdge,
@@ -31,6 +32,7 @@ const recordAdapters = {
   ...fileRecordAdapters,
   ...messagingRecordAdapters,
   ...tableRecordAdapters,
+  ...interfaceRecordAdapters,
 } as const satisfies RecordAdapters;
 
 export function recordAdapter(type: RecordAdapterType): RecordAdapter {
@@ -43,6 +45,7 @@ export function recordAdapter(type: RecordAdapterType): RecordAdapter {
   const extensionKey = extensionObjectKeys.find((key) => key === type);
   if (extensionKey) structure.push(extensionReferencesEdge(extensionKey));
   if (recordTypes[type].attach) structure.push(attachedFilesEdge);
+  if (type === "table") structure.push(sourceInterfacesEdge);
   return { ...adapter, structure };
 }
 

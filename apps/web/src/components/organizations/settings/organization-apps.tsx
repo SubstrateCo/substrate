@@ -38,6 +38,11 @@ const catalogEntries: readonly [id: AppId, description: string, skill?: string][
   ],
   ["agents", "Work with your agents, review requests, and manage their home desktops."],
   [
+    "interfaces",
+    "Open saved visual views and dashboards rendered on the server with each person’s own access.",
+    "substrate-interfaces",
+  ],
+  [
     "tables",
     "Track records in shared tables with custom columns, linked rows, and saved views.",
     "substrate-custom-tables",

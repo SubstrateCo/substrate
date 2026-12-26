@@ -10,6 +10,7 @@ import {
   type HarnessChange,
   type HarnessSkillsChange,
 } from "@substrate/contracts/harness/ipc";
+import type { PreviewCapture } from "@substrate/contracts/interfaces";
 import type { NoticeTarget } from "@substrate/contracts/notifications/notice";
 import {
   realtimeEventChannel,
@@ -47,6 +48,7 @@ import { powerMonitor, safeStorage, utilityProcess } from "electron";
 
 export function composeDesktop(options: {
   backend: string;
+  capturePreview?: PreviewCapture;
   fetchAPI: (url: string, init: RequestInit) => Promise<Response>;
   getCookie(): string;
   accountsDirectory: string;

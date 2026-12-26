@@ -359,3 +359,69 @@ test("a completed mutation with an unrecordable result forbids retry instead of 
   });
   expect(calls).toBe(1);
 });
+
+test("only the preview image reaches the provider and only diagnostics are recorded", async () => {
+  const root = { type: "Text" as const, props: { text: "private content" }, children: [] };
+  const receipts: WorkspaceApiResult[] = [];
+  let captures = 0;
+  const proxy = createMcpApiProxy({
+    backend: "https://api.example.com",
+    isActive: () => true,
+    onResult: (_request, result) => {
+      receipts.push(result);
+    },
+    fetchAPI: async () =>
+      Response.json({ success: true, data: { root, total: 1, counts: { Text: 1 }, issues: [] } }),
+    capturePreview: async (input) => {
+      captures++;
+      expect(input).toEqual({ root, viewport: "mobile", theme: "dark" });
+      return { jpeg: "AAAA", issues: [], width: 390, height: 844, contentHeight: 98 };
+    },
+  });
+  const call = (viewport: string) =>
+    proxy({
+      ...projects,
+      tool: "preview_interface",
+      input: { interfaceId: crypto.randomUUID(), viewport },
+    });
+  expect(await call("check")).toEqual({
+    success: true,
+    data: { total: 1, counts: { Text: 1 }, issues: [] },
+  });
+  expect(await call("mobile")).toMatchObject({ success: true, data: { jpeg: "AAAA", width: 390 } });
+  expect(captures).toBe(1);
+  const recorded = JSON.stringify(receipts);
+  expect(recorded).not.toContain("private content");
+  expect(recorded).not.toContain("AAAA");
+});
+
+test("a desktop without capture returns a warning, never the render tree", async () => {
+  const proxy = createMcpApiProxy({
+    backend: "https://api.example.com",
+    isActive: () => true,
+    onResult: () => {},
+    fetchAPI: async () =>
+      Response.json({
+        success: true,
+        data: {
+          root: { type: "Text", props: { text: "private" } },
+          total: 1,
+          counts: { Text: 1 },
+          issues: [],
+        },
+      }),
+  });
+  const result = await proxy({
+    ...projects,
+    tool: "preview_interface",
+    input: { interfaceId: crypto.randomUUID(), viewport: "desktop" },
+  });
+  expect(result).toEqual({
+    success: true,
+    data: {
+      total: 1,
+      counts: { Text: 1 },
+      issues: ["Screenshot unavailable. Only structural checks ran."],
+    },
+  });
+});
