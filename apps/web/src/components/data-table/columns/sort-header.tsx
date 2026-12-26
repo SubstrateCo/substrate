@@ -8,8 +8,9 @@ export function SortHeader({ disabled = false }: { disabled?: boolean }) {
   const header = useHeaderContext();
   const sorting = header.column.getIsSorted();
   const Icon = sorting ? sortIcons[sorting] : ArrowUpDown;
+  const end = header.column.columnDef.meta?.align === "end";
   return (
-    <span className="-ml-2 inline-grid max-w-full min-w-0 grid-cols-1">
+    <span className={`inline-grid max-w-full min-w-0 grid-cols-1 ${end ? "-me-2" : "-ms-2"}`}>
       <Button
         type="button"
         variant="disclosure"
@@ -17,10 +18,11 @@ export function SortHeader({ disabled = false }: { disabled?: boolean }) {
         disabled={disabled}
         onClick={header.column.getToggleSortingHandler()}
       >
+        {end && <Icon aria-hidden="true" />}
         <span className="min-w-0 truncate">
           <header.FlexRender />
         </span>
-        <Icon aria-hidden="true" />
+        {!end && <Icon aria-hidden="true" />}
       </Button>
     </span>
   );

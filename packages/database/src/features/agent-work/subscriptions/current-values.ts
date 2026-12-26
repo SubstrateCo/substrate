@@ -4,6 +4,7 @@ import { objectField, type ObjectRecord } from "../../../core/objects";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { readObjectExtensions } from "../../objects/extensions/repository";
+import { tablesRepository } from "../../tables/repository";
 import { taskRepository } from "../../tasks/repository";
 import type { ValueCondition } from "./object-conditions";
 import { normalizeWorkflowCondition, objectDefinition } from "./object-definitions";
@@ -33,9 +34,11 @@ export async function filterCurrentValues(
     try {
       let values: ObjectRecord;
       let native: ObjectRecord = {};
-      {
+      if (definition.entityId) {
+        values = (await tablesRepository(reader).getRow(definition.entityId, entityId)).values;
+      } else {
         const objectKey = variantObjectKeys.find((key) => key === definitionId);
-        if (!objectKey)
+        if (!objectKey || objectKey === "table_row")
           throw new ValidationError("Current conditions require a variant-capable definition.");
         if (needsNative) native = await taskRepository(reader).get(entityId);
         values = extensionIds.length
@@ -50,7 +53,7 @@ export async function filterCurrentValues(
       }
       const matches = normalized.every((condition) => {
         const field = objectField(definition.object, condition.fieldId, "read");
-        const dynamic = field.binding.partition === "extensions";
+        const dynamic = definition.entityId || field.binding.partition === "extensions";
         const value = dynamic ? (values[condition.fieldId] ?? null) : field.binding.read(native);
         // Missing native fields are not cleared values. Dynamic omissions are known empty cells.
         if (value === undefined) return false;

@@ -44,6 +44,7 @@ import {
 } from "../../mcp/execution/tool-execution";
 import type { FileContentReader } from "../../mcp/files";
 import { serverToolHandlers } from "../../mcp/handlers";
+import { planTableConfiguration } from "../../mcp/tables/configuration";
 import { requireMessage } from "../../messaging/access";
 import {
   planAgentObjectConfiguration,
@@ -270,10 +271,15 @@ async function runServerTool(
     requestId: requestIdOf(input),
     input,
     output: definition.output,
-    ...(tool === "publish_object_configuration" && {
+    ...((tool === "publish_object_configuration" || tool === "configure_custom_table") && {
       proposal: async (ctx: RepositoryContext) => {
-        const configuration = mcpTools.publish_object_configuration.input.parse(input);
-        const plan = await planAgentObjectConfiguration(ctx, configuration);
+        const plan =
+          tool === "publish_object_configuration"
+            ? await planAgentObjectConfiguration(
+                ctx,
+                mcpTools.publish_object_configuration.input.parse(input),
+              )
+            : await planTableConfiguration(ctx, mcpTools.configure_custom_table.input.parse(input));
         if (!plan.destructive) return undefined;
         return proposeExternalCall(
           ctx,
@@ -284,8 +290,13 @@ async function runServerTool(
         );
       },
       pendingReplay: async (ctx: RepositoryContext) => {
-        const configuration = mcpTools.publish_object_configuration.input.parse(input);
-        await readAgentObjectConfiguration(ctx, configuration);
+        if (tool === "publish_object_configuration") {
+          const configuration = mcpTools.publish_object_configuration.input.parse(input);
+          await readAgentObjectConfiguration(ctx, configuration);
+        } else {
+          const configuration = mcpTools.configure_custom_table.input.parse(input);
+          await ctx.requireAccess(configuration.tableId, "owner", { type: "table" });
+        }
       },
     }),
     work: (ctx) => {

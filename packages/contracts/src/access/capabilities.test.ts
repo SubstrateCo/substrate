@@ -49,6 +49,28 @@ test("project ownership permits deletion only after archive", () => {
   expect(recordCapabilities("project", { level: "edit", archived: true }).canDelete).toBe(false);
 });
 
+test("only table owners archive or restore; archived tables and their rows are read-only", () => {
+  for (const archived of [false, true]) {
+    for (const level of ["view", "comment", "edit", "owner"] as const) {
+      expect(recordCapabilities("table", { level, archived }).canArchive).toBe(level === "owner");
+    }
+  }
+  expect(recordCapabilities("table", { level: "owner", archived: true })).toMatchObject({
+    canView: true,
+    canEdit: false,
+    canShare: false,
+    canArchive: true,
+    canDelete: true,
+  });
+  expect(
+    recordCapabilities("table_row", {
+      level: "owner",
+      archived: false,
+      containerArchived: true,
+    }),
+  ).toMatchObject({ canView: true, canEdit: false, canComment: false, canArchive: false });
+});
+
 test("commenting follows the record and container; sharing stays on shareable roots", () => {
   for (const type of ["task", "contact", "company", "calendar_event"] as const) {
     const access = { level: "comment", archived: false } as const;

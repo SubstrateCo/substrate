@@ -4,6 +4,7 @@ import { calendarRecordTypes } from "../calendar/records.ts";
 import { contactRecordTypes } from "../contacts/records.ts";
 import { fileRecordTypes } from "../files/records.ts";
 import { messagingRecordTypes } from "../messaging/records.ts";
+import { tableRecordTypes } from "../tables/records.ts";
 import { taskRecordTypes } from "../tasks/records.ts";
 
 /** Entity types. The database `entity_type` enum uses this list. */
@@ -18,6 +19,8 @@ export const entityTypes = [
   "file",
   "file_folder",
   "channel",
+  "table",
+  "table_row",
 ] as const;
 export type EntityType = (typeof entityTypes)[number];
 
@@ -115,6 +118,8 @@ export const recordTypes = {
   file_folder: fileRecordTypes.file_folder,
   actor: coreRecordTypes.actor,
   channel: messagingRecordTypes.channel,
+  table: tableRecordTypes.table,
+  table_row: tableRecordTypes.table_row,
 } as const satisfies RecordTypes;
 
 type Registry = typeof recordTypes;

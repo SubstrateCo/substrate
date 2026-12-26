@@ -1,12 +1,15 @@
+import { createTable, mutateRows } from "@substrate/contracts/tables/input";
+
 import type { VariantChange } from "../../../core/objects/events";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { entityActivity, agentWorkItems } from "../../../schema";
+import { entityActivity, agentWorkItems, organizationApps } from "../../../schema";
 import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { recordActivity } from "../../activity/activity";
 import { objectVariantCatalogs } from "../../objects/variants/schema";
+import { tablesRepository } from "../../tables/repository";
 import { startTurn } from "../host/lifecycle/lifecycle";
 import { matchActivities } from "./events/activity-match";
 import { subscriptionEventBodies } from "./events/delivery";
@@ -264,6 +267,79 @@ test("explicit variant consent preserves existing content field filters", async 
   expect((await x.items()).map((item) => item.sourceRef)).toEqual([
     expect.objectContaining({ subscriptionId: x.subscription.id }),
   ]);
+});
+
+test("a variant-only row update uses its table audit when scalar cells are unchanged", async () => {
+  const x = await subscriptionFixture(f);
+  await f.db
+    .insert(organizationApps)
+    .values({ organizationId: f.orgA, appId: "tables", enabled: true });
+  const repo = tablesRepository(context());
+  const table = await repo.create(
+    createTable.parse({ requestId: crypto.randomUUID(), name: "Reviews" }),
+  );
+  const { rows } = await repo.mutate(
+    mutateRows.parse({
+      requestId: crypto.randomUUID(),
+      tableId: table.entityId,
+      expectedSchemaVersion: 1,
+      mutations: [{ action: "create" }],
+    }),
+  );
+  const variantId = crypto.randomUUID();
+  const lifecycleId = crypto.randomUUID();
+  const draft = crypto.randomUUID();
+  const review = crypto.randomUUID();
+  await f.db.insert(objectVariantCatalogs).values({
+    organizationId: f.orgA,
+    objectKey: "table_row",
+    scopeId: table.entityId,
+    catalog: {
+      variants: [{ id: variantId, name: "Review", fields: [], lifecycleId }],
+      lifecycles: [
+        {
+          id: lifecycleId,
+          name: "Review",
+          initialStateId: draft,
+          states: [
+            { id: draft, name: "Draft", category: "open" },
+            { id: review, name: "Review", category: "open" },
+          ],
+        },
+      ],
+    },
+  });
+  const subscription = await x.subscribe({
+    scope: "record",
+    recordId: table.entityId,
+    groups: ["content"],
+    instructions: "Review row transitions.",
+  });
+  await bindObjectFields(context(), subscription.id, {
+    definitionId: table.entityId,
+    expectedRevision: 0,
+    fields: [],
+    variant: { scopeId: table.entityId, variantId, expectedRevision: 1, toStateId: review },
+  });
+  const audit = await x.run((db) =>
+    recordActivity(new RepositoryContext(db, { organizationId: f.orgA, actorEntityId: f.alice }), {
+      entityId: table.entityId,
+      relatedEntityId: rows[0]!.entityId,
+      action: "row_updated",
+      changes: { before: {}, after: {} },
+      variantChange: {
+        objectKey: "table_row",
+        scopeId: table.entityId,
+        revision: 1,
+        before: { variantId, stateId: draft, revision: 1, version: 0 },
+        after: { variantId, stateId: review, revision: 1, version: 1 },
+      },
+    }),
+  );
+  expect((await x.items()).map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ activityIds: [audit.id] }),
+  ]);
+  expect(await x.claim({}, ready())).toHaveLength(1);
 });
 
 test.each([false, true])(

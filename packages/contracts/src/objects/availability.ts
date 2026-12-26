@@ -21,6 +21,8 @@ export interface FieldAvailability {
   objectKey: FieldAvailabilityInput["objectKey"];
   schemaVersion: number;
   fields: { id: string; operations: readonly ("read" | "write" | "filter" | "sort")[] }[];
+  /** Readable scalar fields that can supply a lookup value. */
+  lookupFields?: { id: string; label: string }[];
 }
 
 export const fieldManagementMutation = changeObjectFieldAvailabilityInput.safeExtend({

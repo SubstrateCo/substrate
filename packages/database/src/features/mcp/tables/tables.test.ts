@@ -1,0 +1,459 @@
+import { staleProposalError } from "@substrate/contracts/agent-work";
+
+import { organizationApps } from "../../../core/apps/schema";
+import {
+  AccessDeniedError,
+  AppDisabledError,
+  ConflictError,
+  ValidationError,
+} from "../../../errors";
+import { measureDatabaseWork } from "../../../measurement";
+import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
+import { detail, mcpFixture } from "../../../testing/agent-work/mcp";
+import { dmTurn } from "../../../testing/agent-work/turns";
+import { setupDatabase } from "../../../testing/database/database";
+import { rejection } from "../../../testing/rejection";
+import { beforeEach, expect, test } from "bun:test";
+import { and, eq } from "drizzle-orm";
+
+const f = setupDatabase();
+beforeEach(async () => {
+  await f.db
+    .insert(organizationApps)
+    .values({ organizationId: f.orgA, appId: "tables", enabled: true });
+});
+
+test("custom table results retain archive state and archive_records changes it", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const table = await fixture.call(
+    "create_custom_table",
+    { requestId: crypto.randomUUID(), name: "Archive state" },
+    turn,
+  );
+  expect(table.archived).toBe(false);
+  for (const archived of [true, false]) {
+    await fixture.call(
+      "archive_records",
+      { requestId: crypto.randomUUID(), recordIds: [table.entityId], archived },
+      turn,
+    );
+    const listed = await fixture.call("list_custom_tables", { query: "Archive state" }, turn);
+    expect(listed.items).toMatchObject([{ entityId: table.entityId, archived }]);
+    const read = detail(
+      "table",
+      await fixture.call("get_record", { recordId: table.entityId }, turn),
+    );
+    expect(read.table.archived).toBe(archived);
+  }
+});
+
+test("column retirement proposals replay once and an intervening schema edit makes approval stale", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const field = crypto.randomUUID();
+  const table = await fixture.call(
+    "create_custom_table",
+    {
+      requestId: crypto.randomUUID(),
+      name: "Retirement",
+      primaryColumnId: null,
+      columns: [{ id: field, name: "Note", type: "text" }],
+    },
+    turn,
+  );
+  const input = {
+    requestId: crypto.randomUUID(),
+    tableId: table.entityId,
+    expectedSchemaVersion: 1,
+    columns: table.columns.map((column) => ({ ...column, retired: true })),
+  };
+  const approval = await fixture.pending("configure_custom_table", input, turn);
+  expect(await fixture.pending("configure_custom_table", input, turn)).toBe(approval);
+  const before = detail(
+    "table",
+    await fixture.call("get_record", { recordId: table.entityId }, turn),
+  );
+  expect(before.table.schemaVersion).toBe(1);
+  expect(before.table.columns[0]!.retired).not.toBe(true);
+  const changed = await fixture.call(
+    "configure_custom_table",
+    {
+      requestId: crypto.randomUUID(),
+      tableId: table.entityId,
+      expectedSchemaVersion: 1,
+      name: "Renamed",
+    },
+    turn,
+  );
+  expect(changed.name).toBe("Renamed");
+  expect(changed.schemaVersion).toBe(2);
+  const work = await ownerAgentWork(f.db, fixture.owner);
+  const stale = await work.approveProposal(approval);
+  expect(stale.result.outcome).toEqual({ status: "failed", error: staleProposalError });
+  const next = { ...input, requestId: crypto.randomUUID(), expectedSchemaVersion: 2 };
+  const accepted = await fixture.pending("configure_custom_table", next, turn);
+  const executed = await work.approveProposal(accepted);
+  expect(executed.result.outcome.status).toBe("executed");
+  expect(await rejection(work.approveProposal(accepted))).toBeInstanceOf(ConflictError);
+  const retired = detail(
+    "table",
+    await fixture.call("get_record", { recordId: table.entityId }, turn),
+  ).table;
+  expect(retired.schemaVersion).toBe(3);
+  expect(retired.columns[0]!.retired).toBe(true);
+  expect(await fixture.pending("configure_custom_table", next, turn)).toBe(accepted);
+  expect(
+    detail("table", await fixture.call("get_record", { recordId: table.entityId }, turn)).table
+      .schemaVersion,
+  ).toBe(3);
+});
+
+test("listing up to five custom tables reads columns in one statement", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const columns: string[] = [];
+  const create = async () => {
+    const id = crypto.randomUUID();
+    columns.push(id);
+    await fixture.call(
+      "create_custom_table",
+      {
+        requestId: crypto.randomUUID(),
+        name: `Table ${columns.length}`,
+        columns: [{ id, name: "Name", type: "text" }],
+      },
+      turn,
+    );
+  };
+  await create();
+  const one = await measureDatabaseWork(() => fixture.call("list_custom_tables", {}, turn));
+  await create();
+  await create();
+  const three = await measureDatabaseWork(() => fixture.call("list_custom_tables", {}, turn));
+  expect(three.result.items.map((table) => table.columns?.map((column) => column.id))).toEqual(
+    columns.map((id) => [id]),
+  );
+  expect(three.statements).toBeLessThanOrEqual(one.statements);
+  await create();
+  await create();
+  await create();
+  const six = await fixture.call("list_custom_tables", {}, turn);
+  expect(six.items).toHaveLength(6);
+  expect(six.items.every((table) => table.columns === undefined)).toBe(true);
+  expect(six.nextCursor).toBeNull();
+});
+
+test("custom rows preserve sparse edits, page queries and reject stale versions", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const name = crypto.randomUUID();
+  const amount = crypto.randomUUID();
+  const table = await fixture.call(
+    "create_custom_table",
+    {
+      requestId: crypto.randomUUID(),
+      name: "Amounts",
+      columns: [
+        { id: name, name: "Name", type: "text" },
+        { id: amount, name: "Amount", type: "number" },
+      ],
+    },
+    turn,
+  );
+  const write = {
+    requestId: crypto.randomUUID(),
+    tableId: table.entityId,
+    expectedSchemaVersion: 1,
+    mutations: [1, 2, 3].map((value) => ({
+      action: "create",
+      values: { [name]: `Amount ${value}`, [amount]: value },
+    })),
+  };
+  const created = await fixture.call("mutate_custom_rows", write, turn);
+  expect(await fixture.call("mutate_custom_rows", write, turn)).toEqual(created);
+  const input = {
+    tableId: table.entityId,
+    filters: [{ fieldId: amount, operator: "gt" as const, value: 1 }],
+    sort: { fieldId: amount, direction: "desc" as const },
+    columnIds: [amount],
+    limit: 1,
+  };
+  const first = await fixture.call("query_custom_rows", input, turn);
+  expect(first.items).toMatchObject([{ title: "Amount 3", values: { [amount]: 3 } }]);
+  expect(first.items[0]!.values).toEqual({ [amount]: 3 });
+  expect(first.schemaVersion).toBe(1);
+  expect(first.nextCursor).toEqual(expect.any(String));
+  const last = await fixture.call(
+    "query_custom_rows",
+    { ...input, cursor: first.nextCursor! },
+    turn,
+  );
+  expect(last.items).toMatchObject([{ title: "Amount 2", values: { [amount]: 2 } }]);
+  expect(last.nextCursor).toBeNull();
+  const row = created.rows[0]!;
+  const update = {
+    tableId: table.entityId,
+    expectedSchemaVersion: 1,
+    mutations: [
+      { action: "update", rowId: row.entityId, expectedVersion: 1, set: { [amount]: 9 } },
+    ],
+  };
+  const changed = await fixture.call(
+    "mutate_custom_rows",
+    { ...update, requestId: crypto.randomUUID() },
+    turn,
+  );
+  expect(changed.rows[0]!.values).toEqual({ [name]: "Amount 1", [amount]: 9 });
+  expect(
+    await rejection(
+      fixture.call("mutate_custom_rows", { ...update, requestId: crypto.randomUUID() }, turn),
+    ),
+  ).toBeInstanceOf(ConflictError);
+  const read = detail(
+    "table_row",
+    await fixture.call("get_record", { recordId: row.entityId }, turn),
+  );
+  expect(read.values).toEqual(changed.rows[0]!.values);
+  expect(read.linked).toMatchObject({ messages: [], records: [] });
+});
+
+test("custom row deletion waits for approval and rejects an intervening edit", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const table = await fixture.call(
+    "create_custom_table",
+    { requestId: crypto.randomUUID(), name: "Tracker" },
+    turn,
+  );
+  const created = await fixture.call(
+    "mutate_custom_rows",
+    {
+      requestId: crypto.randomUUID(),
+      tableId: table.entityId,
+      expectedSchemaVersion: 1,
+      mutations: [{ action: "create" }],
+    },
+    turn,
+  );
+  const row = created.rows[0]!;
+  const approval = await fixture.pending(
+    "delete_custom_rows",
+    {
+      requestId: crypto.randomUUID(),
+      tableId: table.entityId,
+      expectedSchemaVersion: 1,
+      mutations: [{ action: "delete", rowId: row.entityId, expectedVersion: 1 }],
+    },
+    turn,
+  );
+  expect(
+    (await fixture.call("query_custom_rows", { tableId: table.entityId }, turn)).items,
+  ).toHaveLength(1);
+  await fixture.call(
+    "mutate_custom_rows",
+    {
+      requestId: crypto.randomUUID(),
+      tableId: table.entityId,
+      expectedSchemaVersion: 1,
+      mutations: [{ action: "update", rowId: row.entityId, expectedVersion: 1, set: {} }],
+    },
+    turn,
+  );
+  const work = await ownerAgentWork(f.db, fixture.owner);
+  const approved = await work.approveProposal(approval);
+  expect(approved.result.outcome).toEqual({ status: "failed", error: staleProposalError });
+  expect(
+    detail("table_row", await fixture.call("get_record", { recordId: row.entityId }, turn)).version,
+  ).toBe(2);
+});
+
+test("disabled Tables blocks fresh calls and write receipt replays", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const input = { requestId: crypto.randomUUID(), name: "Retry" };
+  const table = await fixture.call("create_custom_table", input, turn);
+  const write = {
+    requestId: crypto.randomUUID(),
+    tableId: table.entityId,
+    expectedSchemaVersion: 1,
+    mutations: [{ action: "create" }],
+  };
+  const created = await fixture.call("mutate_custom_rows", write, turn);
+  await f.db
+    .update(organizationApps)
+    .set({ enabled: false })
+    .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "tables")));
+  expect(await rejection(fixture.call("list_custom_tables", {}, turn))).toBeInstanceOf(
+    AppDisabledError,
+  );
+  expect(await rejection(fixture.call("create_custom_table", input, turn))).toBeInstanceOf(
+    AppDisabledError,
+  );
+  expect(await rejection(fixture.call("mutate_custom_rows", write, turn))).toBeInstanceOf(
+    AppDisabledError,
+  );
+  for (const recordId of [table.entityId, created.rows[0]!.entityId])
+    expect(await rejection(fixture.call("get_record", { recordId }, turn))).toBeInstanceOf(
+      AppDisabledError,
+    );
+});
+
+test("custom row reference writes reject inaccessible records and redact lost targets", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const fieldId = crypto.randomUUID();
+  const target = await f.forActor(f.bob).projects.create({ name: "Target" });
+  await f
+    .forActor(f.bob)
+    .permissions.grant({ entityId: target.entityId, actorEntityId: f.alice, level: "view" });
+  const table = await fixture.call(
+    "create_custom_table",
+    {
+      requestId: crypto.randomUUID(),
+      name: "References",
+      columns: [{ id: fieldId, name: "Related", type: "record", types: ["project"] }],
+    },
+    turn,
+  );
+  const write = {
+    requestId: crypto.randomUUID(),
+    tableId: table.entityId,
+    expectedSchemaVersion: 1,
+    mutations: [{ action: "create", values: { [fieldId]: [target.entityId] } }],
+  };
+  const row = (await fixture.call("mutate_custom_rows", write, turn)).rows[0]!;
+  expect(row.values[fieldId]).toEqual([
+    { entityType: "project", entityId: target.entityId, title: "Target" },
+  ]);
+  await f.forActor(f.bob).permissions.revoke({ entityId: target.entityId, actorEntityId: f.alice });
+  const locked = detail(
+    "table_row",
+    await fixture.call("get_record", { recordId: row.entityId }, turn),
+  );
+  expect(locked.values[fieldId]).toEqual([
+    { entityType: "project", entityId: target.entityId, title: null },
+  ]);
+  expect(await rejection(fixture.call("mutate_custom_rows", write, turn))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  expect(
+    await rejection(
+      fixture.call("mutate_custom_rows", { ...write, requestId: crypto.randomUUID() }, turn),
+    ),
+  ).toBeInstanceOf(ValidationError);
+});
+
+test("custom table tools preserve exact row targets and render read-only lookup cells", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const title = crypto.randomUUID();
+  const reference = crypto.randomUUID();
+  const lookup = crypto.randomUUID();
+  const note = crypto.randomUUID();
+  const target = await fixture.call(
+    "create_custom_table",
+    {
+      requestId: crypto.randomUUID(),
+      name: "Customers",
+      columns: [{ id: title, name: "Name", type: "text" }],
+    },
+    turn,
+  );
+  const targetRow = (
+    await fixture.call(
+      "mutate_custom_rows",
+      {
+        requestId: crypto.randomUUID(),
+        tableId: target.entityId,
+        expectedSchemaVersion: 1,
+        mutations: [{ action: "create", values: { [title]: "Acme" } }],
+      },
+      turn,
+    )
+  ).rows[0]!;
+  const source = await fixture.call(
+    "create_custom_table",
+    {
+      requestId: crypto.randomUUID(),
+      name: "Orders",
+      primaryColumnId: null,
+      columns: [
+        {
+          id: reference,
+          name: "Customer",
+          type: "record",
+          types: ["table_row"],
+          targetTableId: target.entityId,
+        },
+        {
+          id: lookup,
+          name: "Customer name",
+          type: "lookup",
+          referenceFieldId: reference,
+          targetFieldId: title,
+        },
+        { id: note, name: "Note", type: "text" },
+      ],
+    },
+    turn,
+  );
+  expect(source.columns).toContainEqual(
+    expect.objectContaining({ id: reference, targetTableId: target.entityId }),
+  );
+  const write = {
+    tableId: source.entityId,
+    expectedSchemaVersion: 1,
+    mutations: [{ action: "create", values: { [reference]: [targetRow.entityId] } }],
+  };
+  const row = (
+    await fixture.call("mutate_custom_rows", { ...write, requestId: crypto.randomUUID() }, turn)
+  ).rows[0]!;
+  expect(row.values[lookup]).toBe("Acme");
+  const query = await fixture.call("query_custom_rows", { tableId: source.entityId }, turn);
+  expect(query.items[0]!.values[lookup]).toBe("Acme");
+  for (const values of [{ [lookup]: "Forged" }, { [reference]: [row.entityId] }])
+    expect(
+      await rejection(
+        fixture.call(
+          "mutate_custom_rows",
+          { ...write, requestId: crypto.randomUUID(), mutations: [{ action: "create", values }] },
+          turn,
+        ),
+      ),
+    ).toBeInstanceOf(ValidationError);
+  const approval = await fixture.pending(
+    "configure_custom_table",
+    {
+      requestId: crypto.randomUUID(),
+      tableId: source.entityId,
+      expectedSchemaVersion: 1,
+      columns: source.columns.map((column) =>
+        column.id === note ? { ...column, retired: true } : column,
+      ),
+    },
+    turn,
+  );
+  const work = await ownerAgentWork(f.db, fixture.owner);
+  const approved = await work.approveProposal(approval);
+  expect(approved.result.outcome.status).toBe("executed");
+  const retired = detail(
+    "table",
+    await fixture.call("get_record", { recordId: source.entityId }, turn),
+  ).table;
+  expect(retired.columns).toContainEqual(expect.objectContaining({ id: note, retired: true }));
+  expect(
+    await rejection(
+      fixture.call(
+        "mutate_custom_rows",
+        {
+          ...write,
+          requestId: crypto.randomUUID(),
+          expectedSchemaVersion: retired.schemaVersion,
+          mutations: [{ action: "create", values: { [note]: "Retired" } }],
+        },
+        turn,
+      ),
+    ),
+  ).toBeInstanceOf(ValidationError);
+});

@@ -1,3 +1,4 @@
+import type { Database } from "../../core/executor";
 import { testDatabaseURL } from "./environment";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
@@ -17,6 +18,7 @@ export async function withMigrationUpgrade(
   check: (
     sql: postgres.Sql,
     upgrade: (...pauses: UpgradePause[]) => Promise<void>,
+    db: Database,
   ) => Promise<void>,
   through?: string,
   afterDisconnect?: (connectionString: string) => Promise<void>,
@@ -57,21 +59,32 @@ export async function withMigrationUpgrade(
     migrationConnection = postgres(url.href, { max: 1, onnotice: () => {} });
     const db = drizzle(migrationConnection);
     await migrate(db, { migrationsFolder: await firstMigrations(11) });
-    await check(connection, async (...pauses) => {
-      for (const pause of pauses) {
-        const index = journal.entries.findIndex(({ tag }) => tag === pause.after);
-        if (index < 0) throw new Error(`Unknown migration ${pause.after}.`);
-        await migrate(db, { migrationsFolder: await firstMigrations(index + 1) });
-        await pause.run();
-      }
-      let targetFolder = migrationsFolder;
-      if (through) {
-        const index = journal.entries.findIndex(({ tag }) => tag === through);
-        if (index < 0) throw new Error(`Unknown migration ${through}.`);
-        targetFolder = await firstMigrations(index + 1);
-      }
-      await migrate(db, { migrationsFolder: targetFolder });
-    });
+    await check(
+      connection,
+      async (...pauses) => {
+        for (const pause of pauses) {
+          const index = journal.entries.findIndex(({ tag }) => tag === pause.after);
+          if (index < 0) throw new Error(`Unknown migration ${pause.after}.`);
+          await migrate(db, { migrationsFolder: await firstMigrations(index + 1) });
+          await pause.run();
+        }
+        let targetFolder = migrationsFolder;
+        // Existing installations commit the enum release before creating the tables that use it.
+        if (!through && !pauses.some((pause) => pause.after >= "0114_tables_entity_types")) {
+          const enumRelease = journal.entries.findIndex(
+            ({ tag }) => tag === "0114_tables_entity_types",
+          );
+          await migrate(db, { migrationsFolder: await firstMigrations(enumRelease + 1) });
+        }
+        if (through) {
+          const index = journal.entries.findIndex(({ tag }) => tag === through);
+          if (index < 0) throw new Error(`Unknown migration ${through}.`);
+          targetFolder = await firstMigrations(index + 1);
+        }
+        await migrate(db, { migrationsFolder: targetFolder });
+      },
+      db,
+    );
     if (afterDisconnect) {
       await connection.end();
       connection = undefined;

@@ -2,7 +2,9 @@ import type { EntityType } from "@substrate/contracts/records";
 
 import type { AnyColumn, SQL } from "drizzle-orm";
 
-export type ObjectIdentity = { readonly kind: "builtin"; readonly key: string };
+export type ObjectIdentity =
+  | { readonly kind: "builtin"; readonly key: string }
+  | { readonly kind: "table"; readonly tableId: string };
 
 export type FieldOperator =
   | "eq"

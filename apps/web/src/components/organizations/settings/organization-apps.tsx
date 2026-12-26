@@ -38,6 +38,11 @@ const catalogEntries: readonly [id: AppId, description: string, skill?: string][
   ],
   ["agents", "Work with your agents, review requests, and manage their home desktops."],
   [
+    "tables",
+    "Create typed tables and shared trackers with safe user and agent edits.",
+    "substrate-tables",
+  ],
+  [
     "tasks",
     "Plan projects, assign tasks, and track work. Includes Projects and follow-up tasks.",
     "substrate-tasks",
@@ -51,6 +56,8 @@ const catalog = catalogEntries.map(([id, description, skill]) => {
 });
 
 const disableCopy: Record<OptionalAppId, string> = {
+  tables:
+    "Tables and their rows will be unavailable to everyone in this organization. Existing data is preserved. Enable Tables again to restore access.",
   tasks:
     "Tasks, Projects, and follow-up tasks will be unavailable to everyone in this organization. Existing projects and tasks are preserved. Enable Tasks again to restore access.",
   calendar:

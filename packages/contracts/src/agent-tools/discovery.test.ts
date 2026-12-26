@@ -88,9 +88,18 @@ test("subject discovery distinguishes lifecycle, approval and configuration comm
   });
   expect(actions("companies").some(({ action }) => action === "delete")).toBe(false);
   expect(actions("task").map(({ name }) => name)).toContain("read_object_configuration");
-  expect(actions("table rows")).toEqual([]);
-  expect(actions("table_row")).toEqual([]);
-  expect(actions("table")).toEqual([]);
+  expect(actions("table rows")).toContainEqual({
+    action: "create",
+    name: "mutate_custom_rows",
+    batchLimit: 100,
+  });
+  expect(actions("table_row")).toContainEqual({
+    action: "delete",
+    name: "delete_custom_rows",
+    batchLimit: 100,
+    approval: "owner",
+  });
+  expect(actions("table")).toContainEqual({ action: "create", name: "create_custom_table" });
 });
 
 test("disabled objects and unavailable operations stay out of both catalogs", () => {

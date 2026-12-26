@@ -14,11 +14,13 @@ import {
 } from "./object-conditions";
 import { z } from "zod";
 
+const tableId = z.uuid();
+
 export function workflowDefinition(object: ObjectDefinition) {
   const fields: FieldWatch[] = [];
   for (const [id, field] of Object.entries(object.fields)) {
     if ((field.protected && !field.binding.events) || !field.operations.includes("read")) continue;
-    if (field.binding.partition === "references") continue;
+    if (object.identity.kind === "builtin" && field.binding.partition === "references") continue;
     const parsed = fieldWatch.safeParse({ id, type: field.type, owner: field.owner });
     if (!parsed.success) continue;
     const watch = parsed.data;
@@ -27,8 +29,8 @@ export function workflowDefinition(object: ObjectDefinition) {
     fields.push(watch);
   }
   return {
-    id: object.identity.key,
-    entityId: null,
+    id: object.identity.kind === "table" ? object.identity.tableId : object.identity.key,
+    entityId: object.identity.kind === "table" ? object.identity.tableId : null,
     revision: object.revision,
     fields,
     object,
@@ -37,8 +39,12 @@ export function workflowDefinition(object: ObjectDefinition) {
 
 /** Resolve through the same authorized definitions, codecs and bindings as the domain repositories. */
 export async function objectDefinition(ctx: RepositoryContext, id: string) {
+  const parsed = tableId.safeParse(id);
   try {
-    const { definition } = await authorizedObjectDefinition(ctx, { kind: "builtin", key: id });
+    const { definition } = await authorizedObjectDefinition(
+      ctx,
+      parsed.success ? { kind: "table", tableId: parsed.data } : { kind: "builtin", key: id },
+    );
     return workflowDefinition(definition);
   } catch (error) {
     if (error instanceof AccessDeniedError) return null;
@@ -71,7 +77,7 @@ export function normalizeWorkflowCondition(
   const watch = definition.fields.find((field) => field.id === condition.fieldId);
   if (!watch || !validCondition(watch, condition))
     throw new ValidationError("Incompatible field condition.");
-  if (field.binding.partition !== "extensions") {
+  if (definition.object.identity.kind === "builtin" && field.binding.partition !== "extensions") {
     if (!nativeScalarField(definition.object, condition.fieldId))
       throw new ValidationError("This native field does not record scalar patches.");
   } else {

@@ -72,11 +72,15 @@ export function noticeURL(target: NoticeTarget, rendererURL: string) {
       calendar_event: ["/calendar", "eventId"],
       file: ["/files", "record"],
       file_folder: ["/files", "folderId"],
+      table: ["/tables", "tableId"],
+      table_row: ["/tables", "rowId"],
     } satisfies Record<ContextEntityType, [string, string]>;
     const [path, key] = routes[target.entityType];
     destination.pathname = path;
     if (target.entityType === "task" && target.location)
       destination.searchParams.set("projectId", target.location);
+    if (target.entityType === "table_row" && target.location)
+      destination.searchParams.set("tableId", target.location);
     if (target.entityType === "company") destination.searchParams.set("section", "companies");
     destination.searchParams.set(key, target.entityId);
   }

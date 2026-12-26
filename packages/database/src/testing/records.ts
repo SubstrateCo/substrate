@@ -1,6 +1,7 @@
 import type { OptionalAppId } from "@substrate/contracts/apps";
 import { createFolder, saveFile } from "@substrate/contracts/files/library";
 import type { EntityType, recordTypes } from "@substrate/contracts/records";
+import { createTable, mutateRows } from "@substrate/contracts/tables/input";
 
 import { organizationApps } from "../core/apps/schema";
 import { user } from "../core/authentication/schema";
@@ -13,6 +14,7 @@ import { contactApplicationRepository } from "../features/contacts/repository";
 import { libraryRepository } from "../features/files/library/library";
 import { createMessagingService } from "../features/messaging/service";
 import { projectRepository } from "../features/projects/repository";
+import { tablesRepository } from "../features/tables/repository";
 import { taskRepository } from "../features/tasks/repository";
 import { linkCalendarAccount, providerEvent, syncCalendarEvents } from "./calendar";
 import { eq } from "drizzle-orm";
@@ -66,6 +68,14 @@ async function company(ctx: RepositoryContext) {
     summary: "Enterprise logistics provider.",
   });
   return { entityId: row.entityId, title: "Northwind", contentQuery: "logistics" };
+}
+
+async function table(ctx: RepositoryContext) {
+  await enable(ctx, "tables");
+  const row = await tablesRepository(ctx).create(
+    createTable.parse({ requestId: crypto.randomUUID(), name: "Tracker" }),
+  );
+  return { entityId: row.entityId, title: "Tracker" };
 }
 
 /** Needs `ctx.scope.userId`, the calendar's owner. */
@@ -140,6 +150,24 @@ export const recordFixtures: Record<CreatedType, (ctx: RepositoryContext) => Pro
     },
     contact,
     company,
+    table,
+    table_row: async (ctx) => {
+      await enable(ctx, "tables");
+      const name = { id: crypto.randomUUID(), name: "Name", type: "text" };
+      const tables = tablesRepository(ctx);
+      const { entityId } = await tables.create(
+        createTable.parse({ requestId: crypto.randomUUID(), name: "Tracker", columns: [name] }),
+      );
+      const { rows } = await tables.mutate(
+        mutateRows.parse({
+          requestId: crypto.randomUUID(),
+          tableId: entityId,
+          expectedSchemaVersion: 1,
+          mutations: [{ action: "create", values: { [name.id]: "  Kickoff  " } }],
+        }),
+      );
+      return { entityId: rows[0]!.entityId, title: "Kickoff" };
+    },
     calendar,
     calendar_event: async (ctx) => {
       const { entityId } = await calendar(ctx);

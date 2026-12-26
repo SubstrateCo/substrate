@@ -27,6 +27,17 @@ const commands = {
     affiliate: "set_contact_affiliation",
     disaffiliate: "remove_contact_affiliation",
   },
+  table: {
+    list: "list_custom_tables",
+    create: "create_custom_table",
+    update: "configure_custom_table",
+  },
+  table_row: {
+    list: "query_custom_rows",
+    create: "mutate_custom_rows",
+    update: "mutate_custom_rows",
+    delete: "delete_custom_rows",
+  },
   file: { list: "list_file_records", create: "save_file", update: "update_file_record" },
   file_folder: { list: "list_file_records", create: "create_folder", update: "update_file_record" },
   calendar: { list: "list_calendars" },
@@ -84,7 +95,8 @@ export function operationCatalog(names: readonly string[]): DiscoveryCatalog {
     const operations = [...actions].flatMap(([action, name]) => {
       if (!enabled || !available.has(name)) return [];
       const tool: ToolDefinition = mcpTools[name];
-      const batch = isRecordBatch(name);
+      const batch =
+        isRecordBatch(name) || name === "mutate_custom_rows" || name === "delete_custom_rows";
       return [
         {
           action,

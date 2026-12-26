@@ -1,4 +1,5 @@
 import type { Database, DatabaseExecutor } from "../../core/executor";
+import { customTableStorageReady } from "../tables/storage/readiness";
 import { sharedAccess } from "./runtime-access";
 import { sql } from "drizzle-orm";
 
@@ -46,6 +47,12 @@ export async function inspectRuntime(
           ('workspace_schemas','drop_workspace','drop_workspace_schema'),
           ('object_extension_fields','guard_workspace_field','guard_workspace_field'),
           ('object_extension_fields','add_workspace_fields','add_workspace_fields'),
+          ('data_tables','provision_custom_table_storage','provision_custom_table_storage'),
+          ('data_tables','drop_custom_table_storage','drop_custom_table_storage'),
+          ('data_tables','guard_custom_table_identity','guard_custom_table_catalog'),
+          ('table_columns','guard_custom_table_field','guard_custom_table_catalog'),
+          ('table_columns','add_custom_table_fields','add_custom_table_fields'),
+          ('table_columns','drop_custom_table_field','drop_custom_table_field'),
           ('entities','workspace_entity_insert','route_workspace_key'),
           ('entities','workspace_entity_update','route_workspace_key'),
           ('entities','workspace_entity_delete','remove_workspace_keys'),
@@ -66,6 +73,9 @@ export async function inspectRuntime(
           ('workspace_schema_name(text)', false), ('workspace_contact_tables()', false),
           ('workspace_task_status(text,uuid)', false), ('workspace_due_tasks(text,uuid,date)', false),
           ('guard_workspace_keys()', false), ('guard_workspace_field()', false),
+          ('workspace_table_storage(text,uuid)', false), ('guard_custom_table_catalog()', false),
+          ('provision_custom_table_storage()', true), ('drop_custom_table_storage()', true),
+          ('add_custom_table_fields()', true), ('drop_custom_table_field()', true),
           ('prevent_bound_truncate()', false),
           ('provision_workspace_tables(text,text)', false), ('provision_workspace_contacts(text,text)', false),
           ('route_workspace_key()', true), ('remove_workspace_keys()', true),
@@ -150,7 +160,9 @@ export async function inspectRuntime(
 export function workspaceAcl(runtime: Runtime) {
   if (runtime.status !== "configured") return sql`${runtime.status}::text`;
   const role = sql`${runtime.oid}::oid`;
-  const expected = sql`${sql.param([...tables])}::text[]`;
+  const expected = sql`(${sql.param([...tables])}::text[] || ARRAY(
+    SELECT 'obj_' || replace(d.entity_id::text, '-', '') FROM public.data_tables d
+    WHERE d.organization_id = o.id))`;
   return sql`CASE
     WHEN n.oid IS NULL THEN 'missing'
     WHEN n.nspowner <> (SELECT relowner FROM pg_catalog.pg_class WHERE oid = 'public.workspace_schemas'::regclass)
@@ -177,7 +189,7 @@ export function workspaceAcl(runtime: Runtime) {
         AND has_table_privilege(${role}, c.oid, 'INSERT')
         AND has_table_privilege(${role}, c.oid, 'UPDATE')
         AND has_table_privilege(${role}, c.oid, 'DELETE')
-    ) <> ${tables.length} THEN 'missing'
+    ) <> cardinality(${expected}) THEN 'missing'
     ELSE 'safe' END`;
 }
 
@@ -231,12 +243,19 @@ const incompatibleFields = sql`EXISTS (
   )
 )`;
 
-// 0108 and 0112 replace the trigger bodies in place. Their names, signatures and ACLs are unchanged.
+// Later migrations replace storage trigger bodies in place. Their ACLs stay owner-only.
 // Pin the installed PL/pgSQL source, ignoring CRLF differences between checkouts.
-const lookupTriggersReady = sql`NOT EXISTS (
+const storageTriggersReady = sql`NOT EXISTS (
   SELECT FROM (VALUES
     ('public.guard_workspace_field()', '1d64620e8f90dfe466949fad01144fddc540940ebddc38dc8f034cabf87799d4'),
-    ('public.add_workspace_fields()', '23bc37d63fff77c361d37db59264b5c5b60813fbdcbacf3f9ab2058e029a06b4')
+    ('public.add_workspace_fields()', '23bc37d63fff77c361d37db59264b5c5b60813fbdcbacf3f9ab2058e029a06b4'),
+    ('public.workspace_table_storage(text,uuid)', 'a5a84007584aa4e0d3a4358737a67778b2169cb4f4502ae1475b485e755bf2f6'),
+    ('public.provision_custom_table_storage()', 'fda3ff9198b305ca14592febfd9698d3fce5dd56f443289c8042a4aefb379caa'),
+    ('public.drop_custom_table_storage()', '016825067320e3fa8c7aaf720252862c81a6cf426d13bcd63212593a5c6753bc'),
+    ('public.guard_custom_table_catalog()', '94053f6e137504a8adb2ec828105a0b90d59ec00a1a803679ac47f0b09d366c7'),
+    ('public.add_custom_table_fields()', 'dfe38ab4536d625f21bc3818404cee138c3f09c4019c1efcc965a6cf0a5d15d0'),
+    ('public.drop_custom_table_field()', 'ae52cec9a1ab9c6636a35d379bde547ca9f3d987f98940af3e45d3ca0e9b4e52'),
+    ('public.grant_workspace_runtime(text)', '0b855a412081a9e54cc5dec915f7397416a1e8c3269bc9eb8605fbe4cb28fa00')
   ) expected(signature, fingerprint)
   LEFT JOIN pg_catalog.pg_proc p ON p.oid = to_regprocedure(expected.signature)
   WHERE encode(sha256(convert_to(replace(p.prosrc, chr(13), ''), 'UTF8')), 'hex')
@@ -255,7 +274,7 @@ async function verifyRuntime(
         return { status: runtime.status === "unconfigured" ? "unconfigured" : "unsafe" };
       if (organizationId === undefined) {
         const [activation] = await tx.execute(sql`SELECT session_user <> current_user OR
-          NOT (${lookupTriggersReady}) OR pg_is_in_recovery() OR
+          NOT (${storageTriggersReady}) OR pg_is_in_recovery() OR
           current_setting('default_transaction_read_only') = 'on' OR ${pendingCopy}
           OR ${incompatibleFields} AS blocked`);
         if (activation?.blocked !== false) return { status: "unsafe" };
@@ -265,6 +284,7 @@ async function verifyRuntime(
           WHEN w.schema_name IS NULL THEN 'missing'
           WHEN w.schema_name <> public.workspace_schema_name(o.id) OR NOT w.contacts_provisioned THEN 'unsafe'
           WHEN keys.oid IS NULL OR keys.relkind <> 'r' OR keys.relpersistence <> 'p'
+            OR NOT (${customTableStorageReady})
             OR NOT (${identityValid}) OR ${contactTables.length} <> (
               SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_constraint k ON k.conrelid = c.oid
               WHERE c.relnamespace = n.oid AND c.relname = ANY(${sql.param([...contactTables])}::text[])

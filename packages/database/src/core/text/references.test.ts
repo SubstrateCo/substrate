@@ -1,3 +1,5 @@
+import { referenceEntityKinds } from "@substrate/contracts/messaging/references";
+
 import { messageReferences } from "./references";
 import { expect, test } from "bun:test";
 
@@ -33,9 +35,6 @@ test("channel, thread and message references retain distinct structured identiti
 });
 
 test("every record type that messages link to can be mentioned", () => {
-  expect(messageReferences(`@[calendar_event:${id}] @[file:${id}] @[file_folder:${id}]`)).toEqual([
-    { kind: "calendar_event", id },
-    { kind: "file", id },
-    { kind: "file_folder", id },
-  ]);
+  const body = referenceEntityKinds.map((kind) => `@[${kind}:${id}]`).join(" ");
+  expect(messageReferences(body)).toEqual(referenceEntityKinds.map((kind) => ({ kind, id })));
 });

@@ -20,7 +20,9 @@ import { validateVariantCatalog } from "../../../core/objects/variants/rules";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { sameStringSet } from "../../../core/values";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
+import { tableColumns } from "../../tables/schema";
 import { workspaceTasks } from "../../tasks/tasks.schema";
+import { authorizedObjectDefinition } from "../definitions";
 import { claimExtensionSchema, readExtensionSchema } from "../extensions/catalog";
 import { hiddenFieldIds } from "../extensions/lookup-definitions";
 import { scopedExtensionSchema } from "../extensions/scope";
@@ -62,7 +64,7 @@ export async function authorizeVariantScope(
   await requireAppsEnabled(ctx, requiredAppsForEntityType(scope.objectKey));
   if (write && actor.type !== (agent ? "agent" : "human")) throw new AccessDeniedError();
   const access = await ctx.requireAccess(scope.scopeId, write ? "owner" : "view", {
-    type: "project",
+    type: scope.objectKey === "table_row" ? "table" : "project",
   });
   if (write) {
     requireOpenAccess(access);
@@ -93,6 +95,34 @@ export function activeVariantCatalog(catalog: VariantCatalog, retiredFieldIds: r
 
 /** Callers authorize the scope or its record before loading the catalog. */
 export async function loadActiveVariantCatalog(ctx: RepositoryContext, scope: VariantScope) {
+  if (scope.objectKey === "table_row") {
+    const [stored] = await ctx.db
+      .select({
+        catalog: objectVariantCatalogs.catalog,
+        revision: objectVariantCatalogs.revision,
+      })
+      .from(objectVariantCatalogs)
+      .where(catalogWhere(ctx, scope));
+    if (!stored) return;
+    const columns = await ctx.db
+      .select({ definition: tableColumns.definition })
+      .from(tableColumns)
+      .where(
+        and(
+          eq(tableColumns.organizationId, ctx.scope.organizationId),
+          eq(tableColumns.tableEntityId, scope.scopeId),
+        ),
+      );
+    return {
+      ...stored,
+      catalog: activeVariantCatalog(
+        stored.catalog,
+        columns
+          .filter(({ definition }) => definition.retired)
+          .map(({ definition }) => definition.id),
+      ),
+    };
+  }
   const [stored] = await ctx.db
     .select({
       catalog: objectVariantCatalogs.catalog,
@@ -208,6 +238,16 @@ export function publishVariantCatalog(
   return publishCatalog(ctx, scope, expectedRevision, catalog);
 }
 
+/** Internal writer; its caller owns agent approval classification. */
+export function publishAgentVariantCatalog(
+  ctx: RepositoryContext,
+  scope: VariantScope,
+  expectedRevision: number,
+  catalog: VariantCatalog,
+) {
+  return publishCatalog(ctx, scope, expectedRevision, catalog, false, true);
+}
+
 /** Project editor additions cannot reinterpret existing records or scope another owner's fields. */
 export function publishProjectTaskVariantCatalog(
   ctx: RepositoryContext,
@@ -249,6 +289,33 @@ export async function validateVariantCatalogPublication(
     .where(catalogWhere(ctx, scope));
   if ((previous?.revision ?? 0) !== expectedRevision)
     throw new ConflictError("The variant catalog changed. Reload it and try again.");
+  if (scope.objectKey === "table_row") {
+    const { definition } = await authorizedObjectDefinition(ctx, {
+      kind: "table",
+      tableId: scope.scopeId,
+    });
+    validateVariantCatalog(parsed.data, definition, ["open", "completed", "canceled"]);
+    const hidden = previous
+      ? [
+          ...new Set(
+            previous.catalog.variants.flatMap((variant) =>
+              variant.fields
+                .filter(({ fieldId }) => !Object.hasOwn(definition.fields, fieldId))
+                .map(({ fieldId }) => fieldId),
+            ),
+          ),
+        ]
+      : [];
+    if (previous)
+      validateRefresh(
+        activeVariantCatalog(previous.catalog, hidden),
+        parsed.data,
+        new Set(),
+        new Set(),
+        options.preserveTransitions,
+      );
+    return { previous, schema: undefined, hidden, catalog: parsed.data };
+  }
   // Never merge native fields: lifecycle categories bind to native commands, not field writes.
   const schema = options.schema ?? (await readExtensionSchema(ctx, scope.objectKey));
   const hidden = await hiddenFieldIds(ctx, scopedExtensionSchema(schema, scope.scopeId));
@@ -353,7 +420,7 @@ function publishCatalog(
       preserveTransitions: agent || projectEditor,
     });
     // Match native and direct-extension writers: extension schema → variant catalog.
-    if (schema.revision > 0) await claimExtensionSchema(tx, schema, schema.revision);
+    if (schema && schema.revision > 0) await claimExtensionSchema(tx, schema, schema.revision);
     if (previous) {
       // Only the server can carry retired memberships and their defaults into a new revision.
       let stored = proposed;

@@ -124,7 +124,9 @@ test("metadata is optional and project reads include task definitions and projec
     taskLabels: project.taskLabels,
     taskExtensions: { schemaVersion: 1, fields: [field] },
   });
-  const task = read.metadata?.objects.find((object) => object.identity.key === "task");
+  const task = read.metadata?.objects.find(
+    (object) => object.identity.kind === "builtin" && object.identity.key === "task",
+  );
   expect(task).toMatchObject({ revision: 1, extensionRevision: 1 });
   expect(task?.fields.find((field) => field.id === "title")).toMatchObject({
     operations: ["read", "write"],

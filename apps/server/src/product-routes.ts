@@ -34,6 +34,7 @@ import { createObjectRoutes } from "./v1/objects/routes";
 import { createOrganizationRoutes } from "./v1/organizations/routes";
 import { createPresenceRoutes } from "./v1/presence/routes";
 import { createRecordSidebarRoutes } from "./v1/record-sidebar/routes";
+import { createTablesRoutes } from "./v1/tables/routes";
 import { createTasksRoutes } from "./v1/tasks/routes";
 import { Hono } from "hono";
 
@@ -56,6 +57,7 @@ export function createProductRoutes(
     .route("/files", createFilesRoutes(services.files, scopes))
     .route("/file-library", createLibraryRoutes(services.library, ep))
     .route("/tasks", createTasksRoutes(ep))
+    .route("/tables", createTablesRoutes(ep))
     .route("/objects", createObjectRoutes(ep))
     .route("/record-sidebar", createRecordSidebarRoutes(ep))
     .route("/links", createLinkMetadataRoutes(services.linkMetadata, scopes))

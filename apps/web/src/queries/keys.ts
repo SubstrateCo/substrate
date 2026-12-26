@@ -22,6 +22,7 @@ const workspaceItem =
     [...organization(organizationId), ...parts, ...(id ? [id] : [])] as const;
 
 export const queryKeys = {
+  tables: workspaceKey("tables"),
   meetings: workspaceKey("meetings"),
   conversationCalls: workspaceKey("meetings", "conversation-calls"),
   meeting: (organizationId: string, conversationId: string, threadId?: string) =>

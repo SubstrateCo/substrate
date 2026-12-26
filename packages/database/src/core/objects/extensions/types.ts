@@ -9,7 +9,9 @@ export function extensionReference(field: ExtensionColumn): ObjectReference | un
   if (field.type !== "record") return undefined;
   return (
     field.reference ?? {
-      target: { type: "entities", types: field.types },
+      target: field.targetTableId
+        ? { type: "table", tableId: field.targetTableId }
+        : { type: "entities", types: field.types },
       inverse: "referenced_by_extension",
     }
   );

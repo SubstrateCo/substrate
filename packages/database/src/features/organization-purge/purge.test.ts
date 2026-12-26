@@ -3,7 +3,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { session, user } from "../../core/authentication/schema";
 import { organizationBilling } from "../../core/billing/schema";
-import { workspaceSchemaName } from "../../core/objects/storage/names";
+import { objectTableName, workspaceSchemaName } from "../../core/objects/storage/names";
 import { organizationStorage, storageCandidates } from "../../core/storage/schema";
 import { measureDatabaseWork } from "../../measurement";
 import { setupDatabase } from "../../testing/database/database";
@@ -13,6 +13,7 @@ import { rejection } from "../../testing/rejection";
 import { meetingCalls, meetingEndpoints } from "../meetings/schema";
 import { messagingMessages } from "../messaging/schema";
 import { objectVariantCatalogs, objectVariantRecords } from "../objects/variants/schema";
+import { dataTables } from "../tables/schema";
 import { endOrganizationMeetings, purgeOrganization, purgeSteps } from "./purge";
 import { expect, test } from "bun:test";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
@@ -247,6 +248,16 @@ test("purging an organization removes every row that names it and keeps the othe
     expect(reached[`${a}.${table}`]?.length).toBeGreaterThan(0);
     expect(before.get(`${b}.${table}`)?.length).toBeGreaterThan(0);
   }
+  const customTables = await f.db
+    .select({ organizationId: dataTables.organizationId, entityId: dataTables.entityId })
+    .from(dataTables);
+  expect(customTables.some((table) => table.organizationId === f.orgB)).toBe(true);
+  for (const table of customTables) {
+    const schema = workspaceSchemaName({ organizationId: table.organizationId });
+    const name = `${schema}.${objectTableName(table.entityId)}`;
+    expect(before.get(name)?.length).toBeGreaterThan(0);
+    if (table.organizationId === f.orgA) expect(reached[name]?.length).toBeGreaterThan(0);
+  }
 
   const { result, statements } = await measureDatabaseWork(() =>
     purgeOrganization(runtime().db, f.orgA),
@@ -255,7 +266,8 @@ test("purging an organization removes every row that names it and keeps the othe
   // is short, so each bounded delete takes one statement. The external connection adds eleven:
   // its transaction, one batch read, seven cleanup statements and its connection delete.
   // One additional batch clears direct reply targets before deleting messages.
-  expect(statements).toBeLessThanOrEqual(105);
+  // Tables add a reference-leaf delete, a primary-column reset, and one child-entity batch.
+  expect(statements).toBeLessThanOrEqual(108);
   const hints = result.committed.flatMap((committed) => committed.hints);
   expect(hints).toContainEqual({
     audience: realtimeKeys.organization(f.orgA),

@@ -2,7 +2,7 @@ import type { RecordSidebarType } from "@substrate/contracts/record-sidebar";
 
 import type { LinkProps } from "@tanstack/react-router";
 
-import type { ReactElement, ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 
 import { RowDropEdge, SectionDropZone, SidebarDrag } from "./sidebar-drag";
 import { SidebarGroup } from "./sidebar-group";
@@ -25,6 +25,7 @@ import { IntentLink } from "@/components/links/intent-link";
 import { useAfterClose } from "@/components/messaging/use-after-close";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
 import {
   DropdownMenu,
@@ -43,6 +44,7 @@ import { cn } from "cn";
 import {
   ArrowDown,
   ArrowUp,
+  ChevronRight,
   Folder,
   FolderPlus,
   GripVertical,
@@ -52,13 +54,14 @@ import {
 } from "lucide-react";
 import { z } from "zod";
 
-type SidebarItem = {
+type SidebarChild = {
   id: string;
   name: string;
   icon: ReactNode;
   link: LinkProps;
   intent?: NavigationIntent;
 };
+type SidebarItem = SidebarChild & { children?: SidebarChild[] };
 
 const nameSchema = z.object({ name: z.string().trim().min(1, "Enter a group name.").max(80) });
 const groupDragId = (id: string) => `group:${id}`;
@@ -68,6 +71,7 @@ export function RecordSidebarGroups({
   entityType,
   items,
   selectedId,
+  selectedChildId,
   onSelect,
   search = "",
 }: {
@@ -75,6 +79,7 @@ export function RecordSidebarGroups({
   entityType: RecordSidebarType;
   items: SidebarItem[];
   selectedId?: string;
+  selectedChildId?: string;
   onSelect?: (id: string) => void;
   search?: string;
 }) {
@@ -168,6 +173,7 @@ export function RecordSidebarGroups({
       item={item}
       section={section}
       selected={item.id === selectedId}
+      selectedChildId={item.id === selectedId ? selectedChildId : undefined}
       mobile={mobile}
       pending={pending}
       onSelect={onSelect}
@@ -357,6 +363,7 @@ function RecordRow({
   item,
   section,
   selected,
+  selectedChildId,
   mobile,
   pending,
   onSelect,
@@ -365,13 +372,22 @@ function RecordRow({
   item: SidebarItem;
   section: RecordSidebarGroup;
   selected: boolean;
+  selectedChildId?: string;
   mobile: boolean;
   pending: boolean;
   onSelect?: (id: string) => void;
   menu: (kit: MenuKit, later: (action: () => void) => void) => ReactNode;
 }) {
   const drag = useSidebarDrag(item.id, section.id, section.name, pending);
-  return (
+  const active = selected ? (selectedChildId ?? item.id) : undefined;
+  const [previousActive, setPreviousActive] = useState(active);
+  const [expanded, setExpanded] = useState(selected);
+  if (active !== previousActive) {
+    setPreviousActive(active);
+    if (active) setExpanded(true);
+  }
+  const children = item.children ?? [];
+  const row = (
     <RecordRowMenu
       name={item.name}
       menu={menu}
@@ -383,43 +399,61 @@ function RecordRow({
             drag.isDragging && "opacity-40",
           )}
         >
-          <div className="grid min-w-0 grid-cols-1 max-md:flex-1 max-md:shrink-0">
-            <Button asChild variant="sidebar" size={mobile ? "selection" : "default"}>
-              <IntentLink
-                {...item.link}
-                {...drag.listeners}
-                intent={
-                  item.intent && {
-                    ...item.intent,
-                    enabled: (item.intent.enabled ?? true) && !selected && !drag.isDragging,
-                  }
-                }
-                draggable={false}
-                data-record-sidebar-item=""
-                aria-current={selected ? "page" : undefined}
-                onClickCapture={(event) => {
-                  if (!drag.endsDrag()) return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                }}
-                onClick={() => onSelect?.(item.id)}
-              >
-                {mobile ? (
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-inset text-foreground">
-                    <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-sm">
-                      {item.icon}
-                    </span>
-                  </span>
-                ) : (
-                  item.icon
-                )}
-                <span
-                  className={cn("min-w-0 flex-1 truncate", mobile && "font-medium text-foreground")}
+          <div className="flex min-w-0 items-center max-md:flex-1 max-md:shrink-0">
+            {children.length > 0 && (
+              <CollapsibleTrigger asChild>
+                <IconAction
+                  label={`${expanded ? "Collapse" : "Expand"} ${item.name} views`}
+                  size={mobile ? "icon-touch" : "icon-xs"}
                 >
-                  {item.name}
-                </span>
-              </IntentLink>
-            </Button>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className={cn("size-3.5", expanded && "rotate-90")}
+                  />
+                </IconAction>
+              </CollapsibleTrigger>
+            )}
+            <div className="grid min-w-0 flex-1 grid-cols-1">
+              <Button asChild variant="sidebar" size={mobile ? "selection" : "default"}>
+                <IntentLink
+                  {...item.link}
+                  {...drag.listeners}
+                  intent={
+                    item.intent && {
+                      ...item.intent,
+                      enabled: (item.intent.enabled ?? true) && !selected && !drag.isDragging,
+                    }
+                  }
+                  draggable={false}
+                  data-record-sidebar-item=""
+                  aria-current={selected && !selectedChildId ? "page" : undefined}
+                  onClickCapture={(event) => {
+                    if (!drag.endsDrag()) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                  }}
+                  onClick={() => onSelect?.(item.id)}
+                >
+                  {mobile ? (
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-inset text-foreground">
+                      <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-sm">
+                        {item.icon}
+                      </span>
+                    </span>
+                  ) : (
+                    item.icon
+                  )}
+                  <span
+                    className={cn(
+                      "min-w-0 flex-1 truncate",
+                      mobile && "font-medium text-foreground",
+                    )}
+                  >
+                    {item.name}
+                  </span>
+                </IntentLink>
+              </Button>
+            </div>
           </div>
           <div className="absolute inset-y-0 right-1 flex items-center max-md:static">
             <RowActions label={`${item.name} actions`} alwaysVisible={mobile}>
@@ -430,6 +464,31 @@ function RecordRow({
         </div>
       )}
     />
+  );
+  if (!children.length) return row;
+  return (
+    <Collapsible open={expanded} onOpenChange={setExpanded}>
+      {row}
+      <CollapsibleContent>
+        <ul aria-label={`${item.name} views`} className="ms-12 space-y-0.5">
+          {children.map((child) => (
+            <li key={child.id} className="grid min-w-0 grid-cols-1">
+              <Button asChild variant="sidebar" size={mobile ? "selection" : "default"}>
+                <IntentLink
+                  {...child.link}
+                  intent={child.intent}
+                  data-record-sidebar-item=""
+                  aria-current={selected && child.id === selectedChildId ? "page" : undefined}
+                >
+                  {child.icon}
+                  <span className="min-w-0 flex-1 truncate">{child.name}</span>
+                </IntentLink>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 

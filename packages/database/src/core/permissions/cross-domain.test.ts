@@ -25,6 +25,8 @@ const f = setupDatabase();
 const policies: Record<CreatedType, { root: CreatedType; member: "edit" | null }> = {
   project: { root: "project", member: null },
   task: { root: "project", member: null },
+  table: { root: "table", member: null },
+  table_row: { root: "table", member: null },
   file_folder: { root: "file_folder", member: null },
   file: { root: "file", member: null },
   channel: { root: "channel", member: null },
@@ -58,7 +60,11 @@ async function checkAccess(
       else expect(await rejection(authorized)).toBeInstanceOf(AccessDeniedError);
     }
     expect(actions.canComment).toBe(
-      type !== "file" && type !== "file_folder" && expected !== null && expected !== "view",
+      type !== "file" &&
+        type !== "file_folder" &&
+        type !== "table" &&
+        expected !== null &&
+        expected !== "view",
     );
   }
   for (const minimum of levels) {

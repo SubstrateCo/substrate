@@ -123,3 +123,28 @@ test("lookup definitions accept a target field but never a written value", () =>
   expect(() => validateCellValue(lookup, "copy")).toThrow();
   expect(() => column("lookup", { referenceFieldId: "name", targetFieldId: "" })).toThrow();
 });
+
+test("table row references require one exact table and cannot mix record types", () => {
+  const targetTableId = crypto.randomUUID();
+  expect(column("record", { types: ["table_row"], targetTableId })).toMatchObject({
+    types: ["table_row"],
+    targetTableId,
+  });
+  for (const extra of [
+    { types: ["table_row"] },
+    { types: ["table_row"], targetTableId: "not-a-uuid" },
+    { types: ["task", "table_row"], targetTableId },
+    { types: ["table_row", "table_row"], targetTableId },
+    { types: ["task"], targetTableId },
+    { types: ["actor"], targetTableId },
+  ]) {
+    expect(() => column("record", extra)).toThrow();
+  }
+});
+
+test("retired fields keep their definition but reject writes until restored", () => {
+  const retired = column("text", { retired: true });
+  expect(retired.retired).toBe(true);
+  expect(() => validateCellValue(retired, "changed")).toThrow("Retired fields are read-only.");
+  expect(validateCellValue({ ...retired, retired: false }, "changed")).toBe("changed");
+});

@@ -40,6 +40,7 @@ import { multiAppScenarios } from "./scenarios/multi-app.ts";
 import { recordScenarios } from "./scenarios/records.ts";
 import { recoveryScenarios } from "./scenarios/recovery.ts";
 import { stressScenarios } from "./scenarios/stress.ts";
+import { tableScenarios } from "./scenarios/tables.ts";
 import { taskCustomDataScenarios } from "./scenarios/task-custom-data.ts";
 import { taskSourceDiscussionScenarios } from "./scenarios/task-source-discussion.ts";
 import { taskVariantScenarios } from "./scenarios/task-variants.ts";
@@ -73,6 +74,7 @@ export const scenarios: Scenario[] = [
   ...customSubscriptionScenarios,
   ...automaticThreadFollowScenarios,
   ...marketplaceScenarios,
+  ...tableScenarios,
   {
     id: "no-agent-assignment",
     apps: ["tasks"],

@@ -70,6 +70,21 @@ test("company alerts open the core companies section", () => {
   ).toBe("substrate://app/contacts?workspaceId=org&section=companies&recordId=c");
 });
 
+test("table row alerts retain the table location when opening the row", () => {
+  expect(
+    noticeURL(
+      {
+        kind: "record",
+        organizationId: "org",
+        entityType: "table_row",
+        entityId: "row",
+        location: "table",
+      },
+      "substrate://app/",
+    ),
+  ).toBe("substrate://app/tables?workspaceId=org&tableId=table&rowId=row");
+});
+
 test("an assignment alert carries a generic record target and registry label", () => {
   const assignment: NoticeRow = {
     ...row,

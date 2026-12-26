@@ -30,19 +30,32 @@ export async function recordMetadata(ctx: RepositoryContext, entity: EntityAcces
       objectKey: "task",
       scopeId: type === "project" ? entity.entityId : entity.accessEntityId,
     };
+  else if (type === "table" || type === "table_row")
+    variantScope = {
+      objectKey: "table_row",
+      scopeId: type === "table" ? entity.entityId : entity.accessEntityId,
+    };
   let variantsConfigured = false;
-  const native = await readNativeMetadata(
-    ctx,
-    type === "project" ? [type, "task"] : [type],
-    variantScope,
-  );
-  variantsConfigured = native.some((entry) => entry.variantsConfigured);
+  const native =
+    type === "table" || type === "table_row"
+      ? []
+      : await readNativeMetadata(ctx, type === "project" ? [type, "task"] : [type], variantScope);
+  if (type === "table" || type === "table_row") {
+    const found = await objectsRepository(ctx).getWithVariantConfiguration({
+      kind: "table",
+      tableId: type === "table" ? entity.entityId : entity.accessEntityId,
+    });
+    objects.push(found.object);
+    variantsConfigured = found.variantsConfigured;
+  } else variantsConfigured = native.some((entry) => entry.variantsConfigured);
 
   const objectKey = extensionObjectKeys.find((key) => key === type);
   let extensions;
   let relations;
   if (objectKey) {
-    const catalog = native.find(({ object }) => object.identity.key === objectKey);
+    const catalog = native.find(
+      ({ object }) => object.identity.kind === "builtin" && object.identity.key === objectKey,
+    );
     if (!catalog?.extensionSchema) throw new AccessDeniedError();
     const record = await readScalarObjectExtensions(ctx, catalog.extensionSchema, entity.entityId);
     relations = await relationMetadata(
@@ -69,7 +82,8 @@ export async function recordMetadata(ctx: RepositoryContext, entity: EntityAcces
       ...entry.object,
       fields: entry.object.fields.filter((field) => {
         if (!scoped.has(field.id)) return true;
-        if (entry.object.identity.key !== objectKey) return field.type !== "lookup";
+        if (entry.object.identity.kind !== "builtin" || entry.object.identity.key !== objectKey)
+          return field.type !== "lookup";
         return visible.has(field.id);
       }),
     });
@@ -78,7 +92,9 @@ export async function recordMetadata(ctx: RepositoryContext, entity: EntityAcces
   if (type === "project" || type === "task") {
     const projectId = type === "project" ? entity.entityId : entity.accessEntityId;
     const row = await projectRepository(ctx).get(projectId);
-    const task = native.find(({ object }) => object.identity.key === "task");
+    const task = native.find(
+      ({ object }) => object.identity.kind === "builtin" && object.identity.key === "task",
+    );
     if (!task) throw new AccessDeniedError();
     project = {
       id: projectId,
@@ -91,7 +107,7 @@ export async function recordMetadata(ctx: RepositoryContext, entity: EntityAcces
       ? await readVariantMetadata(
           ctx,
           variantScope,
-          type === "project" ? undefined : entity.entityId,
+          type === "project" || type === "table" ? undefined : entity.entityId,
         )
       : undefined;
   return {

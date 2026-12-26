@@ -22,6 +22,8 @@ import type { SearchInput } from "./context/search";
 import { queryKeys } from "./keys";
 import { conversationListCache, messageHistoryCache } from "./messaging/options";
 import { relationValuesCache } from "./objects/relation-values";
+import { matchesLookup, type LookupTarget } from "./tables/dependencies";
+import { tableRowCache, tableRowsCache } from "./tables/options";
 
 export interface QueryTarget {
   queryKey: QueryKey;
@@ -41,6 +43,9 @@ export interface QueryTarget {
   exceptChild?: string;
   /** The record ID immediately after a related-context or activity prefix. */
   recordIds?: ReadonlySet<unknown>;
+  inTable?: string;
+  withRows?: string[];
+  lookupTarget?: LookupTarget;
   linksTo?: string[];
   discussesWork?: { projectId: string; taskIds?: string[] };
   searchesMessages?: true;
@@ -66,7 +71,16 @@ const cachedQueries = [
   calendarEventCache,
   contactRecordCache,
   companyRecordCache,
+  tableRowsCache,
+  tableRowCache,
 ];
+
+export function referencingRowTargets(organizationId: string, ids: string[]): QueryTarget[] {
+  return [
+    { queryKey: [...queryKeys.tables(organizationId), "rows"], linksTo: ids },
+    { queryKey: [...queryKeys.tables(organizationId), "row"], linksTo: ids },
+  ];
+}
 
 const cachedShowsMemo = new WeakMap<object, CachedShows>();
 
@@ -163,6 +177,18 @@ function observedInCall(query: Query) {
   return query.observers.some((observer) => !!observer.options.meta?.meetingParticipant);
 }
 
+function showsRows(query: Query, rowIds: readonly string[]) {
+  if (!loaded(query)) return true;
+  const detail = tableRowCache.read(query);
+  if (detail) return rowIds.includes(detail.entityId);
+  const page = tableRowsCache.read(query);
+  if (!page) return true;
+  // SAFETY: rows page keys end with their query input.
+  const input = query.queryKey.at(-1) as { filters?: unknown[]; sort?: unknown } | undefined;
+  if (input?.filters?.length || input?.sort) return true;
+  return page.rows.some((row) => rowIds.includes(row.entityId));
+}
+
 export function queryTargetFilter(
   target: QueryTarget,
   predicate: (query: Query) => boolean = () => true,
@@ -178,6 +204,9 @@ export function queryTargetFilter(
     withId,
     exceptChild,
     recordIds,
+    inTable,
+    withRows,
+    lookupTarget,
     linksTo,
     discussesWork: work,
     searchesMessages: messagesOnly,
@@ -198,6 +227,11 @@ export function queryTargetFilter(
       (!withId || query.queryKey.slice(filter.queryKey.length).includes(withId)) &&
       (!exceptChild || query.queryKey[filter.queryKey.length] !== exceptChild) &&
       (!recordIds || recordIds.has(query.queryKey[filter.queryKey.length])) &&
+      (!inTable || !loaded(query) || tableRowCache.read(query)?.tableEntityId === inTable) &&
+      (!withRows || showsRows(query, withRows)) &&
+      (!lookupTarget ||
+        !loaded(query) ||
+        matchesLookup(cachedShows(query).lookups ?? [], lookupTarget)) &&
       (!matchesLink || linksWork(query, matchesLink)) &&
       (!work || discussesWork(query, work.projectId, matchesTask)) &&
       (!messagesOnly || searchesMessages(query, filter.queryKey.length)) &&
@@ -404,6 +438,7 @@ export function recordReferenceTargets(organizationId: string, linksTo: string[]
   return [
     { queryKey: queryKeys.messagePages(organizationId), linksTo },
     { queryKey: queryKeys.recordLabels(organizationId), linksTo },
+    ...referencingRowTargets(organizationId, linksTo),
   ];
 }
 
@@ -412,6 +447,68 @@ export function searchTargets(organizationId: string): QueryTarget[] {
     queryKey,
     refetchType: "none",
   }));
+}
+
+export function tableDataTargets(
+  organizationId: string,
+  tableId: string,
+  rowIds?: string[],
+): QueryTarget[] {
+  const targets: QueryTarget[] = [
+    { queryKey: [...queryKeys.tables(organizationId), "rows", { tableId }] },
+    { queryKey: [...queryKeys.tables(organizationId), "row"], inTable: tableId },
+  ];
+  if (rowIds) for (const target of targets) target.withRows = rowIds;
+  return targets;
+}
+
+export function tableLookupTargets(
+  organizationId: string,
+  lookupTarget: LookupTarget = {},
+): QueryTarget[] {
+  return [
+    { queryKey: [...queryKeys.tables(organizationId), "rows"], lookupTarget },
+    { queryKey: [...queryKeys.tables(organizationId), "row"], lookupTarget },
+  ];
+}
+
+export function invalidateTableViews(
+  client: QueryClient,
+  organizationId: string,
+  tableId: string,
+  changedRowIds: string[] = [],
+) {
+  const cache = client.getQueryCache();
+  const tables = queryKeys.tables(organizationId);
+  const recordIds = new Set([tableId, ...changedRowIds]);
+  const details = queryTargetFilter({ queryKey: [...tables, "row"], inTable: tableId });
+  for (const { queryKey } of cache.findAll(details)) {
+    // SAFETY: row detail keys end with the row ID, including during their first load.
+    const id = queryKey[details.queryKey.length] as string | undefined;
+    if (id) recordIds.add(id);
+  }
+  for (const page of cache.findAll({ queryKey: [...tables, "rows", { tableId }] }))
+    for (const row of tableRowsCache.read(page)?.rows ?? []) recordIds.add(row.entityId);
+  const prefix = queryKeys.recordLabels(organizationId);
+  const cached = cache.findAll({ queryKey: prefix });
+  for (const query of cached)
+    for (const label of recordLabelsCache.read(query) ?? [])
+      if (label.location === tableId) recordIds.add(label.id);
+  const labels = cached.filter(({ queryKey }) => {
+    const requested = queryKey[prefix.length];
+    return !Array.isArray(requested) || requested.some((id) => recordIds.has(id));
+  });
+  return invalidateTargets(client, [
+    { queryKey: [...tables, "list"] },
+    { queryKey: [...tables, "table", tableId] },
+    ...tableDataTargets(organizationId, tableId),
+    ...tableLookupTargets(organizationId, { tableId }),
+    ...labels.map(({ queryKey }) => ({ queryKey, exact: true })),
+    { queryKey: queryKeys.related(organizationId), recordIds },
+    { queryKey: queryKeys.activity(organizationId), recordIds },
+    { queryKey: queryKeys.messagePages(organizationId), linksTo: [...recordIds] },
+    ...searchTargets(organizationId),
+  ]);
 }
 
 /**

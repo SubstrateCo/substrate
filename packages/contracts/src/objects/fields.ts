@@ -45,8 +45,8 @@ const fieldLimit = 50;
 const unique = (values: readonly string[]) => new Set(values).size === values.length;
 const ids = z.array(z.uuid()).max(100).refine(unique, "Use each ID once.");
 const name = z.string().trim().min(1).max(100);
-const base = { id: z.uuid(), name };
-const option = z.strictObject(base);
+const base = { id: z.uuid(), name, retired: z.boolean().optional() };
+const option = z.strictObject({ id: base.id, name });
 const options = z
   .array(option)
   .max(100)
@@ -71,10 +71,14 @@ export function isReferenceableType(type: EntityType): type is ReferenceableType
   return referenceableTypes.some((item) => item === type);
 }
 const referenceTypes = z
-  .array(z.enum(referenceableTypes))
+  .array(z.enum([...referenceableTypes, "actor"]))
   .min(1)
   .max(referenceableTypes.length)
-  .refine(unique, "Use each record type once.");
+  .refine(unique, "Use each record type once.")
+  .refine(
+    (types) => !types.includes("actor") || types.length === 1,
+    "Actor references cannot be combined with other record types.",
+  );
 const currencies = new Set(Intl.supportedValuesOf("currency"));
 export const lookupField = z.strictObject({
   ...base,
@@ -108,13 +112,31 @@ export const columnDefinition = z.discriminatedUnion("type", [
   z.strictObject({ ...base, type: z.literal("select"), options }),
   z.strictObject({ ...base, type: z.literal("multi_select"), options }),
   z.strictObject({ ...base, type: z.literal("url") }),
-  z.strictObject({
-    ...base,
-    type: z.literal("record"),
-    /** The record types a cell may reference. */
-    types: z.union([referenceTypes, z.tuple([z.literal("actor")])]),
-    multiple: z.boolean().default(false),
-  }),
+  z
+    .strictObject({
+      ...base,
+      type: z.literal("record"),
+      /** The record types a cell may reference. */
+      types: referenceTypes,
+      multiple: z.boolean().default(false),
+      targetTableId: z.uuid().optional(),
+    })
+    .superRefine((column, context) => {
+      const rows = column.types.includes("table_row");
+      if (rows && (column.types.length !== 1 || !column.targetTableId)) {
+        context.addIssue({
+          code: "custom",
+          path: ["targetTableId"],
+          message: "Table row references require exactly one target table and only table_row.",
+        });
+      } else if (!rows && column.targetTableId !== undefined) {
+        context.addIssue({
+          code: "custom",
+          path: ["targetTableId"],
+          message: "Only table row references can target a table.",
+        });
+      }
+    }),
 ]);
 export type ObjectFieldDefinition = z.output<typeof columnDefinition>;
 export function isScalarField(field: ObjectFieldDefinition) {
@@ -161,6 +183,7 @@ export type RowCells = Record<string, ReadCellValue>;
 
 const dateOnly = z.iso.date("Enter a real date.");
 export function validateCellValue(column: ObjectFieldDefinition, value: CellValue): CellValue {
+  if (column.retired) throw new Error("Retired fields are read-only.");
   switch (column.type) {
     case "lookup":
       throw new Error("Lookup fields are read-only.");

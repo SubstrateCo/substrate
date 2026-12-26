@@ -31,8 +31,12 @@ test("discovery composes native domains and extensions without mixing field IDs"
     fields: [columnDefinition.parse({ id, name: "Name", type: "number" })],
   });
   const page = await objectsRepository(ctx()).discover();
-  const company = page.builtins.find((object) => object.identity.key === "company")!;
-  const project = page.builtins.find((object) => object.identity.key === "project")!;
+  const company = page.builtins.find(
+    (object) => object.identity.kind === "builtin" && object.identity.key === "company",
+  )!;
+  const project = page.builtins.find(
+    (object) => object.identity.kind === "builtin" && object.identity.key === "project",
+  )!;
   expect(company.fields.find((field) => field.id === id)).toMatchObject({
     type: "text",
     owner: "workspace",

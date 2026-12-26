@@ -29,7 +29,7 @@ import {
   ValidationError,
 } from "../../../errors";
 import { editableRelation } from "./relation-fields";
-import { requireSupportedTargets } from "./targets";
+import { requireExtensionTargetMembership } from "./targets";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -162,6 +162,13 @@ async function requireTargets(
   targets: Target[],
   previous?: ReadonlyMap<string, AuthorizedAccess<"view">>,
 ) {
+  await requireExtensionTargetMembership(
+    ctx,
+    targets.map(({ id, definition }) => ({
+      field: definition,
+      entityIds: [id],
+    })),
+  );
   const people = new Set<string>();
   const records = targets.filter(({ id, definition }) => {
     if (definition.type !== "record" || definition.types[0] !== "actor") return true;
@@ -235,7 +242,6 @@ export async function prepareReferenceWrite(
       throw new ConflictError("The extension values changed. Reload them and try again.");
   }
   if (!fields.length && !targets.length) return;
-  requireSupportedTargets(fields.map(({ definition }) => definition));
   return {
     save: async () => {
       if (!fields.length) return;

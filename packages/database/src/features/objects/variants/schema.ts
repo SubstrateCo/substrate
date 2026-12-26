@@ -27,7 +27,8 @@ export const objectVariantCatalogs = pgTable(
     writeRevision: integer("write_revision").default(0).notNull(),
     catalog: jsonb("catalog").$type<VariantCatalog>().notNull(),
     scopeEntityType: entityType("scope_entity_type").generatedAlwaysAs(sql`CASE
-      WHEN object_key = 'task' THEN 'project'::entity_type ELSE NULL::entity_type END`),
+      WHEN object_key = 'task' THEN 'project'::entity_type
+      WHEN object_key = 'table_row' THEN 'table'::entity_type ELSE NULL::entity_type END`),
   },
   (table) => [
     primaryKey({

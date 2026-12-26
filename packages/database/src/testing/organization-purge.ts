@@ -1,6 +1,7 @@
 import type { FilePurpose } from "@substrate/contracts/files/input";
 import { pictureObjectKey } from "@substrate/contracts/files/pictures";
 import { entityTypes } from "@substrate/contracts/records";
+import { mutateRows } from "@substrate/contracts/tables/input";
 import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { session, user } from "../core/authentication/schema";
@@ -43,6 +44,13 @@ import { messagingMessages, messagingReactions } from "../features/messaging/sch
 import { notifications } from "../features/notifications/schema";
 import { objectVariantCatalogs, objectVariantRecords } from "../features/objects/variants/schema";
 import { workspaceProjects } from "../features/projects/schema";
+import { tablesRepository } from "../features/tables/repository";
+import {
+  tableColumns,
+  tableRowActors,
+  tableRowReferences,
+  tableRows,
+} from "../features/tables/schema";
 import { workspaceTasks } from "../features/tasks/tasks.schema";
 import { ownedAgent } from "./agent-work/agents";
 import { dmTurn, insertTurn } from "./agent-work/turns";
@@ -109,6 +117,50 @@ async function fillRecordDetails(
     await first("task"),
   ];
   const extensionFieldId = crypto.randomUUID();
+  const [row] = await db
+    .select({ entityId: tableRows.entityId, tableEntityId: tableRows.tableEntityId })
+    .from(tableRows)
+    .where(eq(tableRows.organizationId, org))
+    .limit(1);
+  const actorColumn = crypto.randomUUID();
+  const recordColumn = crypto.randomUUID();
+  await db.insert(tableColumns).values([
+    {
+      organizationId: org,
+      tableEntityId: row!.tableEntityId,
+      id: actorColumn,
+      position: 1,
+      definition: { id: actorColumn, name: "Person", type: "actor", multiple: false },
+    },
+    {
+      organizationId: org,
+      tableEntityId: row!.tableEntityId,
+      id: recordColumn,
+      position: 2,
+      definition: {
+        id: recordColumn,
+        name: "Contact",
+        type: "record",
+        types: ["contact"],
+        multiple: false,
+      },
+    },
+  ]);
+  await db.insert(tableRowActors).values({
+    organizationId: org,
+    tableEntityId: row!.tableEntityId,
+    rowEntityId: row!.entityId,
+    columnId: actorColumn,
+    actorEntityId: f.alice,
+  });
+  await db.insert(tableRowReferences).values({
+    organizationId: org,
+    tableEntityId: row!.tableEntityId,
+    rowEntityId: row!.entityId,
+    columnId: recordColumn,
+    referencedEntityId: contact,
+    position: 0,
+  });
   const sidebarScope = {
     organizationId: org,
     actorEntityId: f.alice,
@@ -491,8 +543,21 @@ export async function organizationPurgeFixture(f: Fixture) {
     userId: "alice",
   });
   const records: string[] = [];
-  for (const type of entityTypes)
-    if (type !== "actor") records.push((await recordFixtures[type](ctx)).entityId);
+  for (const type of entityTypes) {
+    if (type === "actor") continue;
+    const record = await recordFixtures[type](ctx);
+    records.push(record.entityId);
+    // Even a table with no columns has physical row storage that the purge must remove.
+    if (type === "table")
+      await tablesRepository(ctx).mutate(
+        mutateRows.parse({
+          requestId: crypto.randomUUID(),
+          tableId: record.entityId,
+          expectedSchemaVersion: 1,
+          mutations: [{ action: "create", values: {} }],
+        }),
+      );
+  }
   const alice = f.forActor(f.alice);
   await alice.links.create({ entityId: records[0]!, otherEntityId: records[1]! });
 
@@ -521,6 +586,13 @@ export async function organizationPurgeFixture(f: Fixture) {
   const other = f.forActor(f.outsider, f.orgB);
   const keptProject = await other.projects.create({ name: "Keep" });
   await other.tasks.create({ projectEntityId: keptProject.entityId, title: "Keep" });
+  await recordFixtures.table_row(
+    new RepositoryContext(db, {
+      organizationId: f.orgB,
+      actorEntityId: f.outsider,
+      userId: "outsider",
+    }),
+  );
 
   // Purge must also remove distinct records still awaiting the workspace copy.
   const original = await ctx.createEntity("project", { title: "Before cutover" });

@@ -30,6 +30,9 @@ export async function resetDatabase(connectionString: string) {
       // Schema or migration table does not exist yet.
     }
     if (needsMigrate) await migrateDatabase(db);
+    // Drop custom storage through its catalog trigger before releasing workspace schemas.
+    await db.execute(sql`DELETE FROM public.table_row_references`);
+    await db.execute(sql`DELETE FROM public.data_tables`);
     // TRUNCATE skips the row trigger that drops bound schemas. Release DDL locks between batches.
     for (;;) {
       const removed =

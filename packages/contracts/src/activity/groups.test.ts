@@ -18,8 +18,8 @@ test("access changes are never subscribable", () => {
 });
 
 test("a changed-field filter can name the field of every content action that changes one field", () => {
-  // `updated` stores its changed fields.
-  const storesOrHasNone = new Set<string>(["updated"]);
+  // Row actions concern cells, not one named native field.
+  const storesOrHasNone = new Set<string>(["updated", "row_created", "row_updated", "row_deleted"]);
   const unnamed = activityActions.filter(
     (action) =>
       activityEventGroup[action] === "content" &&

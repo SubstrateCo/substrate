@@ -7,6 +7,7 @@ import {
   type ExtensionObjectKey,
 } from "../../../core/objects/extensions/definition";
 import {
+  objectExtensionFields,
   objectExtensionReferences,
   objectExtensionValues,
 } from "../../../core/objects/extensions/schema";
@@ -50,6 +51,42 @@ const provision = (
     fields,
     expectedSchemaVersion,
   });
+
+test("public exact extension fields persist the same discriminator used by reference writes", async () => {
+  const row = await recordFixtures.table_row(ctx());
+  const access = await ctx().requireAccess(row.entityId, "view", { type: "table_row" });
+  const reference = field("record", {
+    types: ["table_row"],
+    targetTableId: access.entity.accessEntityId,
+    multiple: true,
+  });
+  const company = await recordFixtures.company(ctx());
+  await provision("company", [reference]);
+  const result = await patchObjectExtensions(ctx(), {
+    objectKey: "company",
+    entityId: company.entityId,
+    expectedSchemaVersion: 1,
+    expectedVersion: 0,
+    set: { [reference.id]: [row.entityId] },
+  });
+  expect(result.values[reference.id]).toEqual([
+    { entityType: "table_row", entityId: row.entityId, title: row.title },
+  ]);
+  const [storedField] = await f.db
+    .select()
+    .from(objectExtensionFields)
+    .where(eq(objectExtensionFields.fieldId, reference.id));
+  const [storedReference] = await f.db
+    .select()
+    .from(objectExtensionReferences)
+    .where(eq(objectExtensionReferences.fieldId, reference.id));
+  expect(storedField!.kind).toBe(`record:${access.entity.accessEntityId}`);
+  expect(storedReference).toMatchObject({
+    kind: storedField!.kind,
+    referencedEntityId: row.entityId,
+    referencedTableEntityId: access.entity.accessEntityId,
+  });
+});
 
 test("every supported built-in stores extensions on its existing entity", async () => {
   const text = field();

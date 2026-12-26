@@ -5,6 +5,7 @@ import {
 } from "@substrate/contracts/organizations/resources";
 import { realtimeKeys, type RealtimeAudience } from "@substrate/contracts/realtime";
 
+import { setArchived } from "../../core/entities/archive";
 import { entities } from "../../core/entities/schema";
 import { humanAdminActors } from "../../core/organizations/roles";
 import { RepositoryContext } from "../../core/repository-context";
@@ -12,6 +13,8 @@ import { ValidationError } from "../../errors";
 import { archiveChannel, deleteChannel } from "../messaging/channels";
 import { deleteArchivedProject, setProjectArchived } from "../projects/lifecycle";
 import { readerHints } from "../realtime/routing";
+import { deleteTableDefinition } from "../tables/deletion";
+import { deleteContainerRecords } from "./deleted-records";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 
@@ -43,7 +46,7 @@ export function resourceRepository(context: RepositoryContext) {
       if (input.organizationId !== context.scope.organizationId)
         throw new ValidationError("Choose the current organization.");
       return context.transaction(async (ctx) => {
-        await ctx.requireResourceManagement(input.entityId, input.type);
+        const entity = await ctx.requireResourceManagement(input.entityId, input.type);
         // Its readers lose or regain it and the admins list it. Read before a delete ends it.
         const organizationId = ctx.scope.organizationId;
         const access = (audience: Readonly<RealtimeAudience>) => ({
@@ -64,6 +67,14 @@ export function resourceRepository(context: RepositoryContext) {
           case "project":
             if (input.action === "delete") await deleteArchivedProject(ctx, input.entityId);
             else await setProjectArchived(ctx, input.entityId, input.action === "archive");
+            break;
+          case "table":
+            if (input.action === "delete") {
+              await deleteContainerRecords(ctx, input.entityId);
+              await deleteTableDefinition(ctx.db, organizationId, input.entityId);
+            } else {
+              await setArchived(ctx, { entity }, input.action === "archive");
+            }
             break;
         }
       });

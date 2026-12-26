@@ -4,6 +4,7 @@ import { entities } from "../../../../core/entities/schema";
 import type { entityActivity } from "../../../activity/schema";
 import { messagingConversations } from "../../../messaging/schema";
 import { workspaceTasks } from "../../../tasks/tasks.schema";
+import { agentObjectBindings } from "../object-bindings.schema";
 import { agentSubscriptions } from "../subscriptions.schema";
 import { getTableName, sql } from "drizzle-orm";
 
@@ -16,6 +17,10 @@ export function subscriptionColumns(activity: typeof entityActivity, organizatio
   // Drizzle leaves column references unqualified in an insert's RETURNING; see responsibleColumns.
   const row = (column: string) => sql.raw(`"${getTableName(activity)}"."${column}"`);
   return {
+    objectDefinitionBound: sql<boolean>`${row("entity_type")} = 'table' and ${row("action")} = 'updated' and exists (
+      select 1 from ${agentObjectBindings} b where b.definition_organization_id = ${row("organization_id")}
+        and b.definition_entity_id = ${row("entity_id")} and b.disabled_reason is null
+    )`,
     taskStatus: sql<TaskStatus | null>`case when ${row("action")} = 'status_changed' and ${row("entity_type")} = 'task' then (
       select t.status from ${tasks} t where t.organization_id = ${row("organization_id")} and t.entity_id = ${row("entity_id")}
     ) end`,

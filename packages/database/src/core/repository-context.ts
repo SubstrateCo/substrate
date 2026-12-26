@@ -316,7 +316,7 @@ export class RepositoryContext {
     const structuralAction =
       action === "share" ||
       action === "delete" ||
-      (action === "archive" && entity.entityType === "project");
+      (action === "archive" && (entity.entityType === "project" || entity.entityType === "table"));
     if (structuralAction || options.structural) {
       this.writeEffects();
       await this.claimContainers(new Map([[container.entityId, accessVersion]]));

@@ -369,6 +369,7 @@ const leafTables = (organizationId: string): [string, SQL][] => [
   ["agent_turns", sql`organization_id = ${organizationId}`],
   ["idempotent_requests", sql`organization_id = ${organizationId}`],
   ["entity_links", sql`organization_id = ${organizationId}`],
+  ["table_row_references", sql`organization_id = ${organizationId}`],
 ];
 
 /**
@@ -422,6 +423,9 @@ export const purgeSteps: ((run: PurgeRun) => Promise<void | "absent">)[] = [
   async ({ db, organizationId, batchSize }) => {
     for (const [table, where] of leafTables(organizationId))
       await drain(() => count(db, deleteBatch(table, where, batchSize)), batchSize);
+    // Break the table/primary-column cycle before deleting the table's entity.
+    await db.execute(sql`UPDATE data_tables SET primary_column_id = NULL
+      WHERE organization_id = ${organizationId} AND primary_column_id IS NOT NULL`);
   },
   // Credentials and OAuth grants have no organization key. End them while the agents still exist.
   async ({ db, organizationId, batchSize }) => {

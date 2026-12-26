@@ -26,6 +26,8 @@ import { archiveChannel } from "../../messaging/channels";
 import { requireChannelRename } from "../../messaging/conversations/channel-names";
 import { projectRepository } from "../../projects/repository";
 import { changeRecordAccess } from "../../resources/sharing";
+import { archiveTable } from "../../tables/lifecycle";
+import { tablesRepository } from "../../tables/repository";
 import { linksOfTask } from "../../tasks/links";
 import { taskRepository } from "../../tasks/repository";
 import { mcpCalendarTools } from "../calendar";
@@ -35,6 +37,7 @@ import { recordFiles } from "../files";
 import { iso, messageRef } from "../formatting";
 import { jsonCursor } from "../pagination";
 import { mcpTaskQueries } from "../projects/tasks";
+import { mcpTableTools } from "../tables/tables";
 import { recordMetadata } from "./metadata";
 
 /** The other end of a link: exactly one of a record and a message. */
@@ -119,6 +122,12 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         project: () => mcpTaskQueries(ctx, identity).getProject({ projectId: recordId }),
         contact: () => mcpContactTools(ctx, identity).get({ entityId: recordId }),
         company: () => mcpCompanyTools(ctx, identity).get({ entityId: recordId }),
+        table: () => mcpTableTools(ctx, identity).get({ tableId: recordId }),
+        table_row: () =>
+          mcpTableTools(ctx, identity).row({
+            tableId: entity.accessEntityId,
+            rowId: recordId,
+          }),
         file: () => libraryRepository(ctx).get(recordId),
         file_folder: () => libraryRepository(ctx).get(recordId),
         calendar_event: () => mcpCalendarTools(ctx).event({ eventId: recordId }),
@@ -207,6 +216,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
             await (archived ? projects.archive(recordId) : projects.restore(recordId));
           }
           if (type === "task") await taskRepository(tx).setArchived(recordId, archived);
+          if (type === "table") await archiveTable(tx, recordId, archived);
           if (type === "contact")
             await contactApplicationRepository(tx).archive(recordId, archived);
           if (type === "company") await companiesRepository(tx).archiveCompany(recordId, archived);
@@ -238,15 +248,24 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
             await tasks.delete(recordId, task.projectEntityId);
           }
           if (recordType === "project") await projectRepository(tx).delete(recordId);
+          if (recordType === "table") await tablesRepository(tx).delete(recordId);
           if (recordType === "file" || recordType === "file_folder")
             await libraryRepository(tx).delete(recordId);
         }
         return { deleted: true as const, recordType, recordIds };
       });
     },
-    async share({ recordId, actorId, level }: McpInput<"share_record">) {
+    async share({ requestId, recordId, actorId, level }: McpInput<"share_record">) {
       const type = await typeOf(ctx, recordId, shareableTypes, "share_record");
-      await changeRecordAccess(ctx, { type, entityId: recordId, actorEntityId: actorId, level });
+      if (type === "table")
+        await tablesRepository(ctx).share({
+          requestId,
+          tableId: recordId,
+          actorEntityId: actorId,
+          level,
+        });
+      else
+        await changeRecordAccess(ctx, { type, entityId: recordId, actorEntityId: actorId, level });
       return { recordId, actorId, level };
     },
     async activity({ recordId, cursor, limit, since, until }: McpInput<"list_activity">) {
