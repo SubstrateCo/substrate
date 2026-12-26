@@ -38,7 +38,7 @@ export function defaultPromptAgent(
     throw new ActionPromptError(`Enable ${prompt.app} for your default agent first.`);
   if (prompt.ownAgentId && prompt.ownAgentId !== agent.id)
     throw new ActionPromptError(
-      "Your default agent cannot edit another agent’s routines or subscriptions. Use this form instead.",
+      "Your default agent cannot edit another agent’s routines. Use this form instead.",
     );
   return agent;
 }
