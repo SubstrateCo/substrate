@@ -313,7 +313,7 @@ export function Composer({
               {pickerOpen && (
                 <PopoverContent
                   variant="reference"
-                  width="wide"
+                  width="content"
                   aria-label="Workspace references"
                   side="top"
                   align="start"
@@ -333,7 +333,7 @@ export function Composer({
                       event.preventDefault();
                   }}
                 >
-                  <div className="flex max-h-(--radix-popover-content-available-height) min-h-0 min-w-0 flex-col">
+                  <div className="flex max-h-(--radix-popover-content-available-height) min-h-0 w-112 max-w-(--radix-popover-content-available-width) flex-col">
                     <ReferencePickerLink
                       value={{
                         listId: pickerListId,

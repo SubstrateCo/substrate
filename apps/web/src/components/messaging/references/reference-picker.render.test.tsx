@@ -11,6 +11,34 @@ const { EntityReference } = await import("./entity-reference");
 const { ReferencePickerLink } = await import("./reference-picker-context");
 const Providers = await appProviders();
 
+test("a failed reference search keeps retry available without suggesting unavailable actions", () => {
+  let retries = 0;
+  const view = render(
+    <Providers>
+      <ReferencePickerView
+        query="launch"
+        kind="all"
+        kinds={["all", "task"]}
+        results={[]}
+        error={new Error("Search failed")}
+        onRetry={() => retries++}
+        onKindChange={() => {}}
+        onInsert={() => {}}
+      />
+    </Providers>,
+  );
+  try {
+    expect(view.getByRole("alert").textContent).toContain("Couldn’t search references");
+    expect(view.queryByText(/Search by name/)).toBeNull();
+    expect(view.queryByText("Navigate")).toBeNull();
+    expect(view.queryByText("Insert")).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Try again" }));
+    expect(retries).toBe(1);
+  } finally {
+    view.unmount();
+  }
+});
+
 test("cached task mentions and picker choices omit hidden status and project details", async () => {
   const handle = createRef<import("./reference-picker-context").ReferencePickerHandle>();
   const id = "11111111-1111-4111-8111-111111111111";

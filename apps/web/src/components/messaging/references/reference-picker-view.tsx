@@ -96,10 +96,16 @@ function ReferenceSearchNotice({
         ))}
       </div>
     );
-  if (phase.status === "error")
-    return <ErrorState variant="compact" title="Couldn’t search references" onRetry={onRetry} />;
-  if (phase.status === "stale")
-    return <StaleNotice title="Couldn’t search references" onRetry={onRetry} />;
+  if (phase.status === "error" || phase.status === "stale")
+    return (
+      <div className="px-2 py-3">
+        {phase.status === "error" ? (
+          <ErrorState variant="inline" title="Couldn’t search references" onRetry={onRetry} />
+        ) : (
+          <StaleNotice title="Couldn’t search references" onRetry={onRetry} />
+        )}
+      </div>
+    );
   if (phase.status === "empty")
     return (
       <p className="px-2 py-1.5 text-center text-sm text-muted-foreground">
@@ -283,7 +289,7 @@ export function ReferencePickerView({
     </div>
   );
 
-  const hints = [
+  const selectionHints = [
     {
       label: "Navigate",
       keys: (
@@ -294,6 +300,9 @@ export function ReferencePickerView({
       ),
     },
     { label: "Insert", keys: <Kbd>Enter</Kbd> },
+  ];
+  const hints = [
+    ...(selected ? selectionHints : []),
     ...(kinds.length > 1 ? [{ label: "Filter", keys: <Kbd>Tab</Kbd> }] : []),
     { label: "Close", keys: <Kbd>Esc</Kbd> },
   ];
@@ -301,7 +310,7 @@ export function ReferencePickerView({
   const content = (
     <section
       aria-label="Insert workspace reference"
-      className="flex max-h-96 min-h-0 flex-col gap-2 overflow-hidden p-2"
+      className="@container flex max-h-96 min-h-0 flex-col gap-2 overflow-y-auto p-3"
     >
       {conversationKinds ? (
         <div className="flex shrink-0 items-center gap-1 overflow-x-auto">
@@ -330,10 +339,12 @@ export function ReferencePickerView({
               }}
             />
           </div>
-          <p className="shrink-0 px-2 text-xs text-muted-foreground">
-            Search by name, or narrow with{" "}
-            <span className="font-medium">{kinds.includes("task") ? "@task:" : "@user:"}</span>
-          </p>
+          {!query && kind === "all" && (
+            <p className="shrink-0 px-2 text-xs text-muted-foreground">
+              Search by name, or narrow with{" "}
+              <span className="font-medium">{kinds.includes("task") ? "@task:" : "@user:"}</span>
+            </p>
+          )}
         </>
       )}
       {query && (
@@ -351,7 +362,7 @@ export function ReferencePickerView({
       <div className="shrink-0 max-md:hidden">
         <Separator />
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-2 text-xs text-muted-foreground max-md:hidden">
+      <div className="grid shrink-0 grid-cols-2 items-center gap-x-3 gap-y-2 px-2 text-xs text-muted-foreground max-md:hidden @sm:flex">
         {hints.map((hint) => (
           <span key={hint.label} className="flex items-center gap-1">
             {hint.keys}
