@@ -363,6 +363,197 @@ test("inclusive aggregate counters do not double count cache or reasoning", () =
   expect(row!.costUsd).toBeCloseTo((400 * 3 + 500 * 0.3 + 100 * 3.75 + 200 * 15) / 1e6);
 });
 
+test("corrects verified raw aggregate cache counts only at read time", () => {
+  const usage = {
+    model: "claude-sonnet-5",
+    inputTokens: 100,
+    outputTokens: 20,
+    cachedInputTokens: 500,
+    cachedWriteTokens: 10,
+    totalTokens: 630,
+  };
+  const [row] = aggregateUsage([attempt(usage)], 1, now).rows;
+  expect(row).toMatchObject({
+    input: 610,
+    output: 20,
+    tokens: 630,
+    cacheRead: 500,
+    cacheWrite: 10,
+    pricedTurns: 1,
+  });
+  expect(row!.costUsd).toBeCloseTo((100 * 2 + 500 * 0.2 + 10 * 2.5 + 20 * 10) / 1e6, 10);
+  expect(usage.inputTokens).toBe(100);
+  expect(usage.outputTokens).toBe(20);
+});
+
+test("corrects writes and OpenCode reasoning only when the total supports each addition", () => {
+  for (const [totalTokens, input, output] of [
+    [630, 610, 20],
+    [635, 610, 25],
+  ]) {
+    const [row] = aggregateUsage(
+      [
+        attempt(
+          {
+            model: "claude-sonnet-5",
+            inputTokens: 100,
+            outputTokens: 20,
+            cachedInputTokens: 500,
+            cachedWriteTokens: 10,
+            reasoningTokens: 5,
+            totalTokens,
+          },
+          { harness: "opencode" },
+        ),
+      ],
+      1,
+      now,
+    ).rows;
+    expect(row).toMatchObject({ input, output, tokens: totalTokens, pricedTurns: 1 });
+  }
+});
+
+test("leaves ambiguous, incomplete and unsupported aggregate cache evidence unchanged", () => {
+  const raw = {
+    model: "claude-sonnet-5",
+    inputTokens: 100,
+    outputTokens: 20,
+    cachedInputTokens: 500,
+  };
+  for (const [usage, harness] of [
+    [raw, "claude"],
+    [raw, null],
+    [{ ...raw, totalTokens: 621 }, "claude"],
+    [{ ...raw, totalTokens: 620 }, "unknown"],
+    [{ ...raw, totalTokens: 620 }, "antigravity"],
+    [{ ...raw, totalTokens: 625, reasoningTokens: 5 }, "claude"],
+    [
+      {
+        ...raw,
+        cachedInputTokens: 5,
+        totalTokens: 125,
+        cachedWriteTokens: 0,
+        reasoningTokens: 5,
+      },
+      "opencode",
+    ],
+    [{ ...raw, cachedInputTokens: 5, totalTokens: 125, reasoningTokens: 5 }, null],
+  ] satisfies [NonNullable<Attempt["usage"]>, string | null][]) {
+    const [row] = aggregateUsage([attempt(usage, { harness })], 1, now).rows;
+    expect(row!.input).toBe(usage.inputTokens);
+    expect(row!.output).toBe(usage.outputTokens);
+  }
+});
+
+test("verified aggregate correction stays separate from nested native model counts", () => {
+  for (const harness of ["claude", null]) {
+    const native = {
+      model: "claude-sonnet-5",
+      inputTokens: 100,
+      outputTokens: 20,
+      cachedInputTokens: 500,
+    };
+    const usage = { ...native, totalTokens: 620, modelUsage: [native] };
+    const [row] = aggregateUsage([attempt(usage, { harness })], 1, now).rows;
+    expect(row).toMatchObject({
+      input: 600,
+      output: 20,
+      tokens: 620,
+      cacheRead: 500,
+      pricedTurns: 1,
+    });
+    expect(row!.costUsd).toBeCloseTo((100 * 2 + 500 * 0.2 + 20 * 10) / 1e6, 10);
+    expect(native.inputTokens).toBe(100);
+  }
+});
+
+test("exact historical totals support small cache and reasoning-only corrections", () => {
+  for (const harness of ["opencode", null]) {
+    for (const [usage, expected] of [
+      [
+        {
+          inputTokens: 1_000,
+          outputTokens: 20,
+          cachedInputTokens: 50,
+          cachedWriteTokens: 10,
+          reasoningTokens: 5,
+          totalTokens: 1_085,
+        },
+        { input: 1_060, output: 25 },
+      ],
+      [
+        {
+          inputTokens: 1_000,
+          outputTokens: 20,
+          cachedInputTokens: 50,
+          cachedWriteTokens: 10,
+          reasoningTokens: 5,
+          totalTokens: 1_080,
+        },
+        { input: 1_060, output: 20 },
+      ],
+      [
+        { inputTokens: 1_000, outputTokens: 20, reasoningTokens: 5, totalTokens: 1_025 },
+        { input: 1_000, output: 25 },
+      ],
+      [
+        { inputTokens: 1_000, outputTokens: 20, cachedWriteTokens: 10, totalTokens: 1_030 },
+        { input: 1_010, output: 20 },
+      ],
+    ] as const) {
+      const [row] = aggregateUsage(
+        [attempt({ model: "claude-sonnet-5", ...usage }, { harness })],
+        1,
+        now,
+      ).rows;
+      expect(row).toMatchObject({ ...expected, tokens: usage.totalTokens, pricedTurns: 1 });
+    }
+  }
+});
+
+test("inclusive totals, missing counters and invalid counters cannot establish an old format", () => {
+  const base = {
+    model: "claude-sonnet-5",
+    inputTokens: 1_000,
+    outputTokens: 20,
+    cachedInputTokens: 50,
+    cachedWriteTokens: 10,
+    reasoningTokens: 5,
+    totalTokens: 1_085,
+  };
+  for (const usage of [
+    { ...base, totalTokens: 1_020 },
+    { ...base, totalTokens: undefined },
+    { ...base, inputTokens: undefined },
+    { ...base, outputTokens: undefined },
+    { ...base, cachedInputTokens: -1 },
+    { ...base, cachedWriteTokens: Number.NaN },
+    { ...base, reasoningTokens: Number.POSITIVE_INFINITY },
+    { ...base, totalTokens: -1 },
+  ]) {
+    const [row] = aggregateUsage([attempt(usage, { harness: "opencode" })], 1, now).rows;
+    expect(row!.input).toBe(usage.inputTokens ?? null);
+    expect(row!.output).toBe(usage.outputTokens ?? null);
+  }
+});
+
+test("verified raw counters do not give unknown models a price", () => {
+  const [row] = aggregateUsage(
+    [
+      attempt({
+        model: "unknown-model",
+        inputTokens: 100,
+        outputTokens: 20,
+        cachedInputTokens: 500,
+        totalTokens: 620,
+      }),
+    ],
+    1,
+    now,
+  ).rows;
+  expect(row).toMatchObject({ input: 600, output: 20, tokens: 620, pricedTurns: 0, costUsd: 0 });
+});
+
 test("normalizes native per-model counts for each ACP peer exactly once", () => {
   for (const harness of ["claude", "codex", "opencode", "antigravity"]) {
     const [row] = aggregateUsage(

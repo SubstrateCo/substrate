@@ -69,6 +69,41 @@ function counts(usage: Usage | undefined, harness: string | null, native: boolea
   return { tokens, input, output, cacheRead, cacheWrite, reasoning };
 }
 
+function aggregateCounts(usage: Usage | undefined, harness: string | null): Counts {
+  const values = counts(usage, harness, false);
+  const { input, output, cacheRead, cacheWrite, reasoning } = values;
+  const total = count(usage?.totalTokens);
+  const convention = nativeConventions.get(harness ?? "");
+  // Before a578b0358, ACP aggregate usage kept native counters. Antigravity
+  // arrived with normalization; modelUsage stays native on its separate path.
+  const unsupported = harness !== null && !convention;
+  if (unsupported || harness === "antigravity") return values;
+  if (input === null || output === null || total === null) return values;
+  if (total === input + output) return values;
+  const invalidSplit =
+    (usage?.cachedInputTokens !== undefined && cacheRead === null) ||
+    (usage?.cachedWriteTokens !== undefined && cacheWrite === null) ||
+    (usage?.reasoningTokens !== undefined && reasoning === null);
+  if (invalidSplit) return values;
+
+  // Require one exact reconciliation of the historical native cache/reasoning
+  // splits. Equal alternatives are ambiguous, even when their totals match.
+  const cache = (cacheRead ?? 0) + (cacheWrite ?? 0);
+  // Local records can lose their harness when the session epoch changes.
+  const thoughts = convention?.reasoningIncluded ? 0 : (reasoning ?? 0);
+  const missing = total - input - output;
+  const cacheOnly = cache > 0 && missing === cache;
+  const reasoningOnly = thoughts > 0 && missing === thoughts && cache <= input;
+  const hasBoth = cache > 0 && thoughts > 0;
+  const both = hasBoth && missing === cache + thoughts;
+  if (Number(cacheOnly) + Number(reasoningOnly) + Number(both) !== 1) return values;
+  return {
+    ...values,
+    input: input + (cacheOnly || both ? cache : 0),
+    output: output + (reasoningOnly || both ? thoughts : 0),
+  };
+}
+
 function cost(
   model: string | null,
   usage: Counts,
@@ -118,7 +153,7 @@ function addKnown(left: number | null, right: number | null): number | null {
 
 function attemptUsage(attempt: Attempt, catalog: PriceCatalog | undefined) {
   const usage = attempt.usage;
-  const aggregate = counts(usage, attempt.harness, false);
+  const aggregate = aggregateCounts(usage, attempt.harness);
   const models = usage?.modelUsage ?? [];
   const names = new Set(
     models.map((entry) => actualModel(entry.model)).filter((model) => model !== null),
