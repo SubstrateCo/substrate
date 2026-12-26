@@ -77,7 +77,6 @@ test("a link summary counts beyond its previews in the statements that read them
 });
 
 test("a task's record reads its attachments once and shows them in both places", async () => {
-  await f.verifyEmails();
   const repos = f.forActor(f.alice);
   const project = await repos.projects.create({ name: "Launch" });
   const task = await repos.tasks.create({ projectEntityId: project.entityId, title: "Ship" });

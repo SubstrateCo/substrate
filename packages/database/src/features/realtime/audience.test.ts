@@ -22,9 +22,7 @@ import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 
 const fixture = setupDatabase();
-beforeEach(async () => {
-  await fixture.db.update(user).set({ emailVerified: true });
-});
+beforeEach(async () => {});
 const alice = { userId: "alice", organizationId: "org-a" };
 const bob = { userId: "bob", organizationId: "org-a" };
 const external = { userId: "outsider", organizationId: "org-b" };

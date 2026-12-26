@@ -18,13 +18,10 @@ import { rejection } from "../../testing/rejection";
 import { createMeetingRepository } from "../meetings/repository";
 import { resourceRepository } from "../resources/repository";
 import { createMessagingService } from "./service";
-import { beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
-beforeEach(async () => {
-  await f.verifyEmails();
-});
 const chat = (userId = "alice") => createMessagingService(f.db, { userId, organizationId: f.orgA });
 
 test("channel identities reject another organization and a non-channel entity", async () => {

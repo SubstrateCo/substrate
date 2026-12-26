@@ -12,7 +12,7 @@ import { insertMessageAttachments } from "../metadata";
 import { createAttachmentRepository } from "../repository";
 import { libraryRepository } from "./library";
 import { libraryFiles } from "./library.schema";
-import { beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 
@@ -36,10 +36,6 @@ async function upload(filename = "Launch brief.txt") {
   });
   return id;
 }
-
-beforeEach(async () => {
-  await f.verifyEmails();
-});
 
 test("message uploads appear in Files and moving them does not revoke message attachments", async () => {
   const chat = createAcceptedMessagingService(f.db, { userId: "alice", organizationId: f.orgA });

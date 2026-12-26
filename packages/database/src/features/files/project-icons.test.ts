@@ -7,7 +7,6 @@ import { expect, test } from "bun:test";
 const f = setupDatabase();
 
 test("project icons need edit access to change and view access to read, in the person's workspace", async () => {
-  await f.verifyEmails();
   const access = projectIconAccess(f.db);
   const project = await f.forActor(f.alice).projects.create({ name: "Icons" });
   await f.forActor(f.alice).permissions.grant({

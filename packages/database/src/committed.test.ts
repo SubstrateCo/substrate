@@ -13,13 +13,10 @@ import { dmTurn } from "./testing/agent-work/turns";
 import { setupDatabase } from "./testing/database/database";
 import { recordQueries } from "./testing/queries";
 import { rejection } from "./testing/rejection";
-import { beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
-beforeEach(async () => {
-  await f.verifyEmails();
-});
 
 test("workspace reads reuse the scope already resolved by forSession", async () => {
   const channel = await f.messaging("alice").createConversation({ kind: "channel", name: "Scope" });

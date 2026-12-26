@@ -214,7 +214,6 @@ test("a commit stores events and the cursor, clears the lease, and hints only th
     location: null,
     aspects: ["detail"],
   });
-  await f.verifyEmails();
   expect(await receivesChange(f.db, { userId: "alice", organizationId: f.orgA }, audience)).toBe(
     true,
   );

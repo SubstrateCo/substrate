@@ -17,7 +17,6 @@ import { and, eq } from "drizzle-orm";
 const f = setupDatabase();
 
 test("settling and reopening hint the root with the settles scope", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({ kind: "channel", name: "hints" });
   const root = await alice.sendMessage(channel.id, "Done?");
@@ -38,7 +37,6 @@ test("settling and reopening hint the root with the settles scope", async () => 
 });
 
 test("any member who can post settles a root, replies keep it settled, and reopening clears it", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
   const channel = await alice.createConversation({ kind: "channel", name: "launch" });
@@ -68,7 +66,6 @@ test("any member who can post settles a root, replies keep it settled, and reope
 });
 
 test("settled threads suppress ordinary replies but preserve explicit mentions", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
   const channel = await alice.createConversation({
@@ -97,7 +94,6 @@ test("settled threads suppress ordinary replies but preserve explicit mentions",
 });
 
 test("settling a settled root keeps the first settler", async () => {
-  await f.verifyEmails();
   const channel = await f.messaging("alice").createConversation({ kind: "channel", name: "ops" });
   const root = await f.messaging("alice").sendMessage(channel.id, "Who owns on-call?");
   await f.messaging("bob").settleMessage(root.id);
@@ -108,7 +104,6 @@ test("settling a settled root keeps the first settler", async () => {
 });
 
 test("an agent that settles a root is recorded as a former author rather than joining as a live member", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({ kind: "channel", name: "agent-settler" });
   const root = await alice.sendMessage(channel.id, "Done?");
@@ -138,7 +133,6 @@ test("an agent that settles a root is recorded as a former author rather than jo
 });
 
 test("thread replies and deleted roots cannot be settled", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({ kind: "channel", name: "threads" });
   const root = await alice.sendMessage(channel.id, "root");
@@ -149,7 +143,6 @@ test("thread replies and deleted roots cannot be settled", async () => {
 });
 
 test("people outside a private conversation and agent scopes cannot settle", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const group = await alice.createConversation({ kind: "channel", name: "secret", private: true });
   const root = await alice.sendMessage(group.id, "private");

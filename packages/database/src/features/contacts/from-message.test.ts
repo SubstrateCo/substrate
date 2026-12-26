@@ -319,7 +319,6 @@ test("a single message can be the source for both a company and a contact", asyn
 });
 
 test("task-discussion sources require independent task access and retain the reviewed record after revocation", async () => {
-  await f.verifyEmails();
   const repos = f.forActor(f.alice);
   const project = await repos.projects.create({ name: "Private project" });
   const task = await repos.tasks.create({ projectEntityId: project.entityId, title: "Evidence" });

@@ -14,7 +14,6 @@ const feed = (userId: string, organizationId = f.orgA) =>
   createFeedService(f.db, { userId, organizationId });
 
 test("reactions notify only the author, group per message and emoji, and never alert or change message unreads", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({
     kind: "channel",
@@ -84,7 +83,6 @@ test("reactions notify only the author, group per message and emoji, and never a
 });
 
 test("removing or re-adding the same emoji does not repeat a read notice", async () => {
-  await f.verifyEmails();
   const channel = await f.messaging("alice").createConversation({
     kind: "channel",
     name: "quiet-toggles",
@@ -105,7 +103,6 @@ test("removing or re-adding the same emoji does not repeat a read notice", async
 });
 
 test("reaction notices disappear when the author loses access", async () => {
-  await f.verifyEmails();
   const channel = await f.messaging("bob").createConversation({
     kind: "channel",
     name: "private-reactions",
@@ -125,7 +122,6 @@ test("reaction notices disappear when the author loses access", async () => {
 });
 
 test("deleted messages hide their reaction notices from groups, events, and unread indicators", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({
     kind: "channel",
@@ -145,7 +141,6 @@ test("deleted messages hide their reaction notices from groups, events, and unre
 });
 
 test("a new reactor makes the message group unread without repeating earlier reactors", async () => {
-  await f.verifyEmails();
   const channel = await f.messaging("alice").createConversation({
     kind: "channel",
     name: "new-reactor",
@@ -169,7 +164,6 @@ test("a new reactor makes the message group unread without repeating earlier rea
 });
 
 test("reaction notices require a reactor bound to its own workspace", async () => {
-  await f.verifyEmails();
   const channel = await f.messaging("alice").createConversation({
     kind: "channel",
     name: "reaction-identity",

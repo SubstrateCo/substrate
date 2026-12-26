@@ -64,7 +64,6 @@ test("twelve participants, snapshot observers, ringing and atomic revocation com
         level: "owner" as const,
       })),
     );
-    await f.verifyEmails();
     const session = (userId: string) =>
       createRepositories(db).forSession({ userId, organizationId: f.orgA });
     const host = await session("alice");

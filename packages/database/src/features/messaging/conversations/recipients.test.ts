@@ -30,7 +30,6 @@ function recordedService() {
 }
 
 test("the most recipients use one lookup for creation and member addition", async () => {
-  await fixture.db.update(user).set({ emailVerified: true });
   const recipients = Array.from({ length: messagingLimits.recipients }, (_, index) => ({
     id: `recipient-${index}`,
     name: `Recipient ${index}`,
@@ -83,7 +82,6 @@ test("the most recipients use one lookup for creation and member addition", asyn
 });
 
 test("first-use recipients get actors in the same statements for few or many people", async () => {
-  await fixture.db.update(user).set({ emailVerified: true });
   const recipients = Array.from({ length: messagingLimits.recipients }, (_, index) => ({
     id: `recipient-${index}`,
     name: `Recipient ${index}`,
@@ -132,7 +130,6 @@ test("first-use recipients get actors in the same statements for few or many peo
 
 test("recipient normalization deduplicates emails and users, and a partner joins through the organization the channel is shared with", async () => {
   // Better Auth stores emails in lowercase, so only the input needs normalization.
-  await fixture.db.update(user).set({ emailVerified: true });
   await fixture.db.insert(organization).values({ id: "org-0", name: "First", slug: "first" });
   await fixture.db.insert(member).values([
     { id: "bob-0", userId: "bob", organizationId: "org-0" },
@@ -196,7 +193,6 @@ test("recipient normalization deduplicates emails and users, and a partner joins
 test.each(["missing", "unverified", "no-membership"])(
   "%s recipients reject the entire operation",
   async (failure) => {
-    await fixture.db.update(user).set({ emailVerified: true });
     if (failure === "unverified")
       await fixture.db.update(user).set({ emailVerified: false }).where(eq(user.id, "outsider"));
     if (failure === "no-membership")
@@ -224,7 +220,6 @@ test.each(["missing", "unverified", "no-membership"])(
 );
 
 test("empty, invalid and oversized lists skip recipient lookup", async () => {
-  await fixture.db.update(user).set({ emailVerified: true });
   const { chat, lookups } = recordedService();
   const channel = await chat.createConversation({ kind: "channel", name: "empty" });
   expect(await chat.addMembers(channel.id, [])).toEqual({ added: 0 });

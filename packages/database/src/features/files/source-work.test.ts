@@ -39,7 +39,6 @@ test("attachment changes check the task and project archives in the access read"
 });
 
 test("task source files do not hydrate descriptions or count unrelated subtasks", async () => {
-  await f.verifyEmails();
   const identity = { userId: "alice", organizationId: f.orgA };
   const chat = createAcceptedMessagingService(f.db, identity);
   const channel = await chat.createConversation({ kind: "channel", name: "Source", private: true });
@@ -107,7 +106,6 @@ test("task source files do not hydrate descriptions or count unrelated subtasks"
 });
 
 test("source files keep the earliest visible source and deny unreadable tasks", async () => {
-  await f.verifyEmails();
   const identity = { userId: "alice", organizationId: f.orgA };
   const chat = createAcceptedMessagingService(f.db, identity);
   const hidden = await chat.createConversation({ kind: "channel", name: "Private", private: true });

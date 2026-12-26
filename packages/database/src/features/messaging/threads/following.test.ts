@@ -16,7 +16,6 @@ import { sql } from "drizzle-orm";
 const f = setupDatabase();
 
 async function privateThread() {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({
     kind: "channel",

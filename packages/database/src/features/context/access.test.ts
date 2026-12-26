@@ -12,7 +12,6 @@ import { and, eq } from "drizzle-orm";
 const f = setupDatabase();
 
 test("an existing human actor is verified in one statement", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const { db, queries } = recordQueries();
   const { context, actor, userName } = await workspaceContext(db, {
     userId: "alice",
@@ -30,7 +29,6 @@ test("an existing human actor is verified in one statement", async () => {
 });
 
 test("first human use provisions the actor once and later uses take the fast path", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   await f.db.insert(member).values({ id: "bob-b", userId: "bob", organizationId: f.orgB });
   const { db, queries } = recordQueries();
   const scope = { userId: "bob", organizationId: f.orgB };
@@ -74,7 +72,6 @@ for (const invalid of ["unverified", "removed", "disabled", "deleted", "foreign"
 }
 
 test("an agent actor is verified in one statement", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const { actor, agentId } = await agentIdentity(f);
   const scope = { userId: "alice", organizationId: f.orgA, actorEntityId: actor.entityId };
   const { db, queries } = recordQueries();
@@ -95,7 +92,6 @@ test("an agent actor is verified in one statement", async () => {
 });
 
 test("context targets check access and container archive state in one statement", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Launch" });
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Ship" });

@@ -20,7 +20,6 @@ const rings = (userId = "alice", organizationId = f.orgA) =>
   createMeetingRingRepository(f.db, { userId, organizationId });
 
 async function started(emails = ["bob@example.com"]) {
-  await f.verifyEmails();
   const channel = await f.messaging("alice").createConversation({
     kind: "channel",
     name: "Private meeting",

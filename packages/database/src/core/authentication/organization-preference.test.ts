@@ -9,6 +9,7 @@ const f = setupDatabase();
 
 describe("remembered organization", () => {
   test("persists per user and restores only verified current memberships", async () => {
+    await f.unverifyEmail("alice");
     await rememberOrganization(f.db, "alice", f.orgA);
     expect(await getRememberedOrganization(f.db, "alice")).toBeNull();
     await f.db.update(user).set({ emailVerified: true }).where(eq(user.id, "alice"));
@@ -21,7 +22,6 @@ describe("remembered organization", () => {
   });
 
   test("explicit unset is persistent and cannot restore another organization's membership", async () => {
-    await f.db.update(user).set({ emailVerified: true }).where(eq(user.id, "alice"));
     await rememberOrganization(f.db, "alice", f.orgB);
     expect(await getRememberedOrganization(f.db, "alice")).toBeNull();
     await rememberOrganization(f.db, "alice", f.orgA);

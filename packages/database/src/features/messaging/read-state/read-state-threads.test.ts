@@ -37,7 +37,6 @@ const unreadNotices = async () =>
   );
 
 test("the timeline and each thread are read separately, with their notices", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const first = await alice.sendMessage(dm.id, "first topic");
@@ -78,7 +77,6 @@ test("the timeline and each thread are read separately, with their notices", asy
 });
 
 test("outside direct messages, replies count only in threads the reader follows", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({ kind: "channel", name: "Launch" });
   await f.messaging("bob").joinConversation(channel.id);
@@ -112,7 +110,6 @@ test("unread replies check whether the reader follows each thread once, not once
   // DELETE leaves large message indexes from earlier workloads. Start with an empty heap
   // and matching indexes so both measurements reflect this thread fixture.
   await f.db.execute(sql`VACUUM FULL ${messagingMessages}`);
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({ kind: "channel", name: "Busy" });
   await f.messaging("bob").joinConversation(channel.id);
@@ -187,7 +184,6 @@ const follow = (conversationId: string, threadId: string, following: boolean) =>
 test.each(["dm", "channel"] as const)(
   "settled %s roots and replies stay out of unread counts except explicit mentions",
   async (kind) => {
-    await f.verifyEmails();
     const alice = f.messaging("alice");
     const dm = await alice.createConversation({ kind, name: "Quiet", emails: ["bob@example.com"] });
     const root = await alice.sendMessage(dm.id, "Done");
@@ -220,7 +216,6 @@ test.each(["dm", "channel"] as const)(
 );
 
 test("an explicit unfollow keeps replies out of unread after the reader writes again; direct mentions still count", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
   const channel = await alice.createConversation({ kind: "channel", name: "Launch" });
@@ -257,7 +252,6 @@ test("an explicit unfollow keeps replies out of unread after the reader writes a
 });
 
 test("an explicit follow counts replies of a thread the reader never wrote in", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({ kind: "channel", name: "Launch" });
   await f.messaging("bob").joinConversation(channel.id);
@@ -283,7 +277,6 @@ test("an explicit follow counts replies of a thread the reader never wrote in", 
 });
 
 test("a direct message thread is followed until the reader unfollows it", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const root = await alice.sendMessage(dm.id, "topic");

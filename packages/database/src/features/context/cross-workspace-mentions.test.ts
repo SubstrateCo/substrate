@@ -17,7 +17,6 @@ const outsiderPicture =
   "/api/v1/files/pictures/avatar/outsider?v=00000000-0000-4000-8000-000000000002";
 
 async function setup(privateChannel: boolean) {
-  await f.verifyEmails();
   await f.db.update(user).set({ image: alicePicture }).where(eq(user.id, "alice"));
   await f.db.update(user).set({ image: outsiderPicture }).where(eq(user.id, "outsider"));
   const hostScope = { userId: "alice", organizationId: f.orgA };

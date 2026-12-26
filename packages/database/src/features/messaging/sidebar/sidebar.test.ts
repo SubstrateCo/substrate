@@ -24,7 +24,6 @@ const placement = async (
 ) => (await service.listConversations()).find((row) => row.id === conversationId)?.sidebarSectionId;
 
 test("host and partner file one shared channel into their own sections, and neither sees the other's", async () => {
-  await f.verifyEmails();
   const host = f.messaging("alice");
   const partner = f.messaging("outsider", f.orgB);
   const channel = await host.createConversation({ kind: "channel", name: "Launch" });
@@ -63,7 +62,6 @@ test("host and partner file one shared channel into their own sections, and neit
 });
 
 test("only a person who joined a sidebar conversation can file it, and agents have no sections", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
   const channel = await alice.createConversation({
@@ -102,7 +100,6 @@ test("only a person who joined a sidebar conversation can file it, and agents ha
 });
 
 test("deleting a section sends its conversations back to the built-in sections", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({ kind: "channel", name: "Ops" });
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
@@ -115,7 +112,6 @@ test("deleting a section sends its conversations back to the built-in sections",
 });
 
 test("section names are unique per person regardless of case, and bounded", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   await alice.createSidebarSection({ name: "Clients" });
   expect(await rejection(alice.createSidebarSection({ name: " clients " }))).toBeInstanceOf(
@@ -131,7 +127,6 @@ test("section names are unique per person regardless of case, and bounded", asyn
 });
 
 test("reordering needs every section exactly once and keeps the new order", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const a = await alice.createSidebarSection({ name: "A" });
   const b = await alice.createSidebarSection({ name: "B" });
@@ -180,7 +175,6 @@ const changedRows = (before: Map<string, string | null>, after: Map<string, stri
   [...after].filter(([id, key]) => before.get(id) !== key).length;
 
 test("a person orders conversations in a section, and each later move writes one row", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const section = await alice.createSidebarSection({ name: "Focus" });
   const ids: string[] = [];
@@ -210,7 +204,6 @@ test("a person orders conversations in a section, and each later move writes one
 });
 
 test("a person orders the built-in sections, and a drop can file into a section at a place", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
   const ops = await alice.createConversation({ kind: "channel", name: "Ops", private: false });
@@ -230,7 +223,6 @@ test("a person orders the built-in sections, and a drop can file into a section 
 });
 
 test("a person places only conversations they joined, in their own sections, after a row there", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
   const open = await alice.createConversation({ kind: "channel", name: "Open", private: false });
@@ -250,7 +242,6 @@ test("a person places only conversations they joined, in their own sections, aft
 });
 
 test("a sidebar change refreshes only the person's own devices", async () => {
-  await f.verifyEmails();
   const { hints } = await commit(f.db, (tx) =>
     createMessagingService(tx, { userId: "alice", organizationId: f.orgA }).createSidebarSection({
       name: "Mine",

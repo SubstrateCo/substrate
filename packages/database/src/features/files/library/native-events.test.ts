@@ -12,7 +12,6 @@ const f = setupDatabase();
 
 for (const overwrite of [false, true])
   test(`${overwrite ? "file overwrite" : "folder rename"} emits a normalized name patch on the existing audit`, async () => {
-    await f.verifyEmails();
     const x = await subscriptionFixture(f);
     const ctx = new RepositoryContext(f.db, {
       organizationId: f.orgA,

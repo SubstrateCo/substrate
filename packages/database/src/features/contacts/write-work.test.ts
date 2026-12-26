@@ -206,7 +206,6 @@ test("unchanged company update preserves tuples and activity without hints", asy
 });
 
 test("committed no-op company, contact, and archive writes publish no hints or outbox rows", async () => {
-  await f.verifyEmails();
   const db = drizzle(f.db.$client);
   const repos = await createRepositories(db).forSession({
     userId: "alice",

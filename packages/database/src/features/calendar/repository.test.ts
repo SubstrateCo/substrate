@@ -46,7 +46,6 @@ async function contactWithEmail(name: string, email: string) {
 }
 
 test("connect requires the session user's own linked account", async () => {
-  await f.verifyEmails();
   await enableCalendarApp(f.db, f.orgA);
   const bobAccount = await linkCalendarAccount(f.db, "bob");
   const calendar = {
@@ -65,7 +64,6 @@ test("connect requires the session user's own linked account", async () => {
 });
 
 test("connect needs the calendar app", async () => {
-  await f.verifyEmails();
   const credentialAccountId = await linkCalendarAccount(f.db, "alice");
   const alice = await session("alice");
   const error = await rejection(
@@ -217,7 +215,6 @@ test("only the owner reads or manages a calendar, even against an organization a
   });
   await syncCalendarEvents(f.db, aliceCalendar.entityId, [providerEvent({ providerEventId: "a" })]);
   await syncCalendarEvents(f.db, bobCalendar.entityId, [providerEvent({ providerEventId: "b" })]);
-  await f.verifyEmails();
   const alice = await session("alice");
   const bob = await session("bob");
 
@@ -250,7 +247,6 @@ test("only the owner reads or manages a calendar, even against an organization a
 test("calendars are isolated by organization and calendar IDs must name calendars", async () => {
   const { calendar } = await connectAlice();
   await syncCalendarEvents(f.db, calendar.entityId, [providerEvent({ providerEventId: "a" })]);
-  await f.verifyEmails();
   await enableCalendarApp(f.db, f.orgB);
   const outsider = await session("outsider", f.orgB);
   expect(await outsider.calendar.events(range)).toEqual([]);
@@ -451,7 +447,6 @@ test("summaries report the owner's own response, or null when the owner is not l
 
 test("event detail orders organizers first by email, derives roles and matches the oldest readable contact", async () => {
   const { calendar } = await connectAlice();
-  await f.verifyEmails();
   const older = await contactWithEmail("Jane Older", "jane@customer.com");
   await contactWithEmail("Jane Newer", "Jane@customer.com");
   await syncCalendarEvents(f.db, calendar.entityId, [
@@ -491,7 +486,6 @@ test("contact meetings match the contact's emails in readable calendars, newest 
     organizationId: f.orgA,
     calendar: { providerCalendarId: "bob@example.com" },
   });
-  await f.verifyEmails();
   const contact = await contactWithEmail("Jane", "Jane@customer.com");
   const jane = [providerAttendee("jane@customer.com")];
   await syncCalendarEvents(f.db, calendar.entityId, [
@@ -527,7 +521,6 @@ test("contact meetings match the contact's emails in readable calendars, newest 
 
 test("settings list the user's provider accounts, their calendars, and detached calendars", async () => {
   const payload = Buffer.from(JSON.stringify({ email: "alice@gmail.com" })).toString("base64url");
-  await f.verifyEmails();
   await enableCalendarApp(f.db, f.orgA);
   const withToken = await linkCalendarAccount(f.db, "alice", { idToken: `h.${payload}.s` });
   const withoutScope = await linkCalendarAccount(f.db, "alice", { scope: "openid,email" });

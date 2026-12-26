@@ -27,7 +27,6 @@ const endpoint = (name: string) => `https://fcm.googleapis.com/fcm/send/${name}`
 const later = () => new Date(Date.now() + 60 * 60_000);
 
 async function subscribe(userId: string, expiresIn = 60 * 60_000) {
-  await f.verifyEmails();
   const id = `${userId}-session-${crypto.randomUUID()}`;
   await f.db.insert(session).values({
     id,

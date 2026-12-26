@@ -17,7 +17,6 @@ test.each([
   ["agent", false],
   ["agent", true],
 ] as const)("%s task creation reuses its source read (reply: %s)", async (caller, reply) => {
-  await f.verifyEmails();
   const project = await f.forActor(f.alice).projects.create({ name: "Source" });
   const chat = f.messaging("alice");
   const channel = await chat.createConversation({ kind: "channel", name: "source" });
@@ -65,7 +64,6 @@ test.each([
 });
 
 test("agent creation outside a caller transaction rolls back a rejected source discussion", async () => {
-  await f.verifyEmails();
   const repos = f.forActor(f.alice);
   const project = await repos.projects.create({ name: "Source" });
   const chat = f.messaging("alice");

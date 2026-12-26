@@ -324,7 +324,6 @@ test("a title-only edit matches its selected variant on the existing title activ
 });
 
 test("source-message agent creation applies defaults and combined extension transitions atomically", async () => {
-  await f.verifyEmails();
   const repos = f.forActor(f.alice);
   const project = await repos.projects.create({ name: "Source variants" });
   const field = columnDefinition.parse({

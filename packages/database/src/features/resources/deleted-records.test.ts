@@ -7,13 +7,10 @@ import { setupDatabase } from "../../testing/database/database";
 import { attachmentReferences } from "../files/repository";
 import { entityAttachments, messageAttachments } from "../files/schema";
 import { messagingMessages } from "../messaging/schema";
-import { beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { eq, inArray } from "drizzle-orm";
 
 const f = setupDatabase();
-beforeEach(async () => {
-  await f.verifyEmails();
-});
 
 async function storedFile() {
   const [file] = await f.db

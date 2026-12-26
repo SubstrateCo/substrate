@@ -21,7 +21,6 @@ test("unread replies scan messages once and look up thread read positions by act
   await f.db.execute(
     sql`VACUUM FULL messaging_messages, messaging_conversations, messaging_participants`,
   );
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
 

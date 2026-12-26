@@ -45,7 +45,6 @@ function notificationAudiences(hints: { domain: string; audience: unknown }[]) {
 }
 
 test("grouped entity alerts insert in one access-checked statement, and the first group wins", async () => {
-  await f.verifyEmails();
   const one = await person("one");
   const unverified = await person("unverified");
   const disabled = await person("disabled");
@@ -102,7 +101,6 @@ test("grouped entity alerts insert in one access-checked statement, and the firs
 });
 
 test("message alerts reach cross-organization participants and skip people who cannot see it", async () => {
-  await f.verifyEmails();
   await Promise.all(["unverified", "disabled", "departed", "absent"].map((id) => person(id)));
   const messaging = f.messaging("alice");
   const conversation = await messaging.createConversation({
@@ -178,7 +176,6 @@ test("message alerts reach cross-organization participants and skip people who c
 });
 
 test("a repeated event, an inaccessible target, or no eligible names inserts no rows or hints", async () => {
-  await f.verifyEmails();
   const project = await f.forActor(f.alice).projects.create({ name: "Alerts" });
   const foreign = await f.forActor(f.outsider, f.orgB).projects.create({ name: "Foreign alerts" });
   const eventKey = crypto.randomUUID();
@@ -221,7 +218,6 @@ test("a repeated event, an inaccessible target, or no eligible names inserts no 
 });
 
 test("alerts roll back with the caller's transaction", async () => {
-  await f.verifyEmails();
   const project = await f.forActor(f.alice).projects.create({ name: "Alerts" });
   const eventKey = crypto.randomUUID();
   const { db } = recordQueries();
@@ -244,7 +240,6 @@ test("alerts roll back with the caller's transaction", async () => {
 });
 
 test("seen alerts are stored read without a push, while unseen alerts remain pending", async () => {
-  await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Seen alerts" });
   await alice.permissions.grant({

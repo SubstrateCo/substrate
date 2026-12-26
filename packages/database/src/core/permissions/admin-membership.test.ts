@@ -11,7 +11,6 @@ import { eq, sql } from "drizzle-orm";
 const f = setupDatabase();
 
 test("owner and admin roles never replace a project grant, including children and discussions", async () => {
-  await f.verifyEmails();
   const bob = f.forActor(f.bob);
   const project = await bob.projects.create({ name: "Private project" });
   const task = await bob.tasks.create({ projectEntityId: project.entityId, title: "Private task" });

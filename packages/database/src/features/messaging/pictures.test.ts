@@ -10,7 +10,6 @@ const service = fixture.messaging;
 const picture = `/api/v1/files/pictures/avatar/alice?v=${crypto.randomUUID()}`;
 
 test("people in a shared cross-org conversation see each other's pictures until one leaves", async () => {
-  await fixture.verifyEmails();
   await fixture.db.update(user).set({ image: picture }).where(eq(user.id, "alice"));
   const storage = createStorageRepository(fixture.db);
   const outsider = { userId: "outsider", organizationId: fixture.orgB };

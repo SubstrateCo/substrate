@@ -60,7 +60,6 @@ test("status-only edits name status and activity without broad record detail eff
 });
 
 test("self assignment and unchanged assignment emit no notification hint", async () => {
-  await f.verifyEmails();
   const repos = f.forActor(f.alice);
   const project = await repos.projects.create({ name: "Effects" });
   const created = await repos.transaction((tx) =>
@@ -109,7 +108,6 @@ test("self assignment and unchanged assignment emit no notification hint", async
 });
 
 test("an inaccessible mention rolls back the discussion message and its effects", async () => {
-  await f.verifyEmails();
   const repos = f.forActor(f.alice);
   const project = await repos.projects.create({ name: "Private" });
   const task = await repos.tasks.create({ projectEntityId: project.entityId, title: "Private" });
@@ -171,7 +169,6 @@ test("moving and deleting tasks and projects hint access to the projects' reader
 });
 
 test("project edits name only their own project", async () => {
-  await f.verifyEmails();
   const repos = f.forActor(f.alice);
   const project = await repos.projects.create({ name: "Named" });
   const work = {
@@ -196,7 +193,6 @@ test("project edits name only their own project", async () => {
 });
 
 test("unverified recipients get neither assignment nor mention notification hints", async () => {
-  await f.verifyEmails();
   await f.db.update(user).set({ emailVerified: false }).where(eq(user.id, "bob"));
   const repos = f.forActor(f.alice);
   const project = await repos.projects.create({ name: "Verified recipients" });

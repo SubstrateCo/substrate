@@ -24,14 +24,12 @@ const messages = (userId = "alice", organizationId = f.orgA) =>
   createMessagingService(f.db, scope(userId, organizationId));
 
 async function connect() {
-  await f.verifyEmails();
   const invite = await connections().invite("outside@example.com");
   await acceptConnectionInvitation(f.db, scope("outsider", f.orgB), invite.id);
   return (await connections().list()).connections[0]!;
 }
 
 test("only human admins establish organization connections; connecting shares no messages", async () => {
-  await f.verifyEmails();
   expect(await rejection(connections("bob").invite("outside@example.com"))).toBeInstanceOf(
     AccessDeniedError,
   );
@@ -58,7 +56,6 @@ test("only human admins establish organization connections; connecting shares no
 });
 
 test("email recipients can request approval but cannot approve their organization", async () => {
-  await f.verifyEmails();
   await f.db
     .insert(member)
     .values({ id: "bob-b", userId: "bob", organizationId: f.orgB, role: "member" });
@@ -75,7 +72,6 @@ test("email recipients can request approval but cannot approve their organizatio
 });
 
 test("a pending invitation hints only admins and its recipient; acceptance hints both workspaces", async () => {
-  await f.verifyEmails();
   const access = <const A extends readonly string[]>(audience: A) =>
     ({ audience, domain: "access" }) as const;
   const alice = await createRepositories(f.db).forSession(scope());
@@ -95,7 +91,6 @@ test("a pending invitation hints only admins and its recipient; acceptance hints
 });
 
 test("a channel is shared only with a connected partner, takes effect at once, and sends no email", async () => {
-  await f.verifyEmails();
   const channel = await messages().createConversation({
     kind: "channel",
     name: "Shared",
@@ -146,7 +141,6 @@ test("removing a channel share keeps the connection; a global disconnect removes
 });
 
 test("an unrelated member cannot read or accept connection invitations; stale invitations cannot reconnect", async () => {
-  await f.verifyEmails();
   const invite = await connections().invite("outside@example.com");
   expect(await rejection(readSharingInvitation(f.db, "bob", invite.id))).toBeInstanceOf(
     AccessDeniedError,
@@ -166,7 +160,6 @@ test("an unrelated member cannot read or accept connection invitations; stale in
 });
 
 test("a legacy limited connection is not listed, cannot be disconnected, and approves no channel shares", async () => {
-  await f.verifyEmails();
   const [limited] = await f.db
     .insert(organizationConnections)
     .values({ ...organizationPair(f.orgA, f.orgB), approval: "limited" })
@@ -295,7 +288,6 @@ test("an invitation to a previously unknown email cannot bypass a later global d
 });
 
 test("mixed-case organization IDs use the same canonical pair in queries and channel foreign keys", async () => {
-  await f.verifyEmails();
   const partner = "Z-partner";
   await f.db.insert(organization).values({ id: partner, name: "Z", slug: "z-partner" });
   await f.db

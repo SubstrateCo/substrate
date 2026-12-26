@@ -12,7 +12,6 @@ const f = setupDatabase();
 const alice = () => ({ userId: "alice", organizationId: f.orgA });
 
 test("forgetting one user keeps unrelated warm workspaces", async () => {
-  await f.verifyEmails();
   const { db, queries } = recordQueries();
   const repositories = createRepositories(db, { workspaceCacheMs: 5000 });
   const identities = [
@@ -28,7 +27,6 @@ test("forgetting one user keeps unrelated warm workspaces", async () => {
 });
 
 test("forgetting one organization keeps other organizations warm and enforces revocation", async () => {
-  await f.verifyEmails();
   const { db, queries } = recordQueries();
   const repositories = createRepositories(db, { workspaceCacheMs: 5000 });
   const bob = { userId: "bob", organizationId: f.orgA };
@@ -49,7 +47,6 @@ test("forgetting one organization keeps other organizations warm and enforces re
 });
 
 test("a warm workspace reuses its built repositories until it is forgotten, and never another person's", async () => {
-  await f.verifyEmails();
   const repositories = createRepositories(f.db, { workspaceCacheMs: 5000 });
   const first = await repositories.forSession(alice());
   expect(await repositories.forSession(alice())).toBe(first);
@@ -63,7 +60,6 @@ test("a warm workspace reuses its built repositories until it is forgotten, and 
 });
 
 test("a burst of session reads resolves the workspace once, then again after the cache time", async () => {
-  await f.verifyEmails();
   const { db, queries } = recordQueries();
   let now = 0;
   const repositories = createRepositories(db, { workspaceCacheMs: 5000, now: () => now });
@@ -76,7 +72,6 @@ test("a burst of session reads resolves the workspace once, then again after the
 });
 
 test("without a cache time every session resolves the workspace", async () => {
-  await f.verifyEmails();
   const { db, queries } = recordQueries();
   const repositories = createRepositories(db);
   await repositories.forSession(alice());
@@ -85,6 +80,7 @@ test("without a cache time every session resolves the workspace", async () => {
 });
 
 test("a cached workspace is kept per user and organization, and a denied one is not kept", async () => {
+  await f.unverifyEmail("alice");
   const repositories = createRepositories(f.db, { workspaceCacheMs: 5000 });
   expect(await rejection(repositories.forSession(alice()))).toBeInstanceOf(AccessDeniedError);
   await f.verifyEmails();
@@ -98,7 +94,6 @@ test("a cached workspace is kept per user and organization, and a denied one is 
 });
 
 test("a removed member reads until the cache is forgotten or expires, and can never write", async () => {
-  await f.verifyEmails();
   let now = 0;
   const repositories = createRepositories(f.db, { workspaceCacheMs: 5000, now: () => now });
   const session = await repositories.forSession(alice());
@@ -114,7 +109,6 @@ test("a removed member reads until the cache is forgotten or expires, and can ne
 });
 
 test("an expired cached workspace denies a removed member", async () => {
-  await f.verifyEmails();
   let now = 0;
   const repositories = createRepositories(f.db, { workspaceCacheMs: 5000, now: () => now });
   await repositories.forSession(alice());

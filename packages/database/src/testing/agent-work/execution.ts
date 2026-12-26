@@ -6,16 +6,14 @@ import {
 } from "@substrate/contracts/agent-tools/tools";
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
-import { registerDevice } from "../../core/devices/repository";
 import type { DatabaseExecutor } from "../../core/executor";
 import type { SessionIdentity } from "../../core/session/identity";
-import { executeOwnerInstruction } from "../../features/mcp/execution/execution";
 import { createMessagingService } from "../../features/messaging/service";
-import { actors, messagingMessages, user, userAgents } from "../../schema";
+import { actors, messagingMessages, userAgents } from "../../schema";
 import { discardEffects } from "../database/connection";
 import type { setupDatabase } from "../database/database";
-import { insertAgentActor } from "./agents";
-import * as execution from "./tool-execution";
+import { ownedAgent } from "./agents";
+import { committedResult, executeTurnTool } from "./tool-execution";
 import { insertTurn, type TurnSpec } from "./turns";
 import { eq } from "drizzle-orm";
 
@@ -65,22 +63,13 @@ export function executionFixture(f: ReturnType<typeof setupDatabase>) {
     input: WorkspaceApiRequest["input"],
     spec: TurnSpec,
   ) {
-    if (spec.kind === "interactive")
-      return executeOwnerInstruction(
-        db,
-        { userId: identity.userId, organizationId: identity.organizationId },
-        { ...identity, installationId: spec.installationId },
-        tool,
-        input,
-        await contextFor(identity, spec),
-        execution.unexpectedFileReader,
-      );
-    return execution.executeAgentTool(
+    return executeTurnTool(
       db,
       { ...identity, installationId: spec.installationId },
       tool,
       input,
       await contextFor(identity, spec),
+      spec.kind,
     );
   }
 
@@ -88,9 +77,7 @@ export function executionFixture(f: ReturnType<typeof setupDatabase>) {
     ...args: [DatabaseExecutor, CallIdentity, K, WorkspaceApiRequest["input"], TurnSpec]
   ) {
     const committed = await executeRaw(...args);
-    const { result } = committed;
-    if ("pending" in result) throw new Error(`${args[2]} waits for approval`);
-    return { ...committed, result };
+    return { ...committed, result: committedResult(args[2], committed.result) };
   }
 
   async function executeAgentTool<K extends ServerToolName>(
@@ -100,9 +87,7 @@ export function executionFixture(f: ReturnType<typeof setupDatabase>) {
     input: WorkspaceApiRequest["input"],
     spec: TurnSpec,
   ) {
-    const { result } = await executeCommittedTool(db, identity, tool, input, spec);
-    // SAFETY: execution parses this payload with the schema registered for K.
-    return { ...result, output: result.output as McpOutput<K> };
+    return (await executeCommittedTool(db, identity, tool, input, spec)).result;
   }
   function trackedTransactions(failAfterWork = false) {
     let count = 0;
@@ -135,27 +120,12 @@ export function executionFixture(f: ReturnType<typeof setupDatabase>) {
   } satisfies TurnSpec;
 
   async function agentIdentity(userId = "alice", name = "Research") {
-    await f.db.update(user).set({ emailVerified: true });
-    const device = await registerDevice(f.db, userId, {
+    const owned = await ownedAgent(f, userId, name, f.orgA, {
       installationId: turn.installationId,
-      name: "Laptop",
-      platform: "win32",
+      harness: "opencode",
     });
-    const [agent] = await f.db
-      .insert(userAgents)
-      .values({
-        userId,
-        organizationId: f.orgA,
-        name,
-        instructions: "",
-        avatarCode: "100000",
-        harness: "opencode",
-        homeDeviceId: device.id,
-      })
-      .returning();
-    const actor = await insertAgentActor(f.db, { organizationId: f.orgA, userAgentId: agent!.id });
-    const identity = { organizationId: f.orgA, userId, actorEntityId: actor.entityId };
-    return { actor, agentId: agent!.id, identity };
+    const identity = { organizationId: f.orgA, userId, actorEntityId: owned.actorId };
+    return { actor: owned.actor, agentId: owned.agentId, identity };
   }
 
   async function fixture() {

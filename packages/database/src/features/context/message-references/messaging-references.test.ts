@@ -1,4 +1,3 @@
-import { user } from "../../../core/authentication/schema";
 import { entities } from "../../../core/entities/schema";
 import { AccessDeniedError } from "../../../errors";
 import { setupDatabase } from "../../../testing/database/database";
@@ -14,7 +13,6 @@ const f = setupDatabase();
 const scope = { userId: "alice", organizationId: f.orgA };
 
 test("message references resolve standalone messages and exact replies with live reader access", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const chat = createAcceptedMessagingService(f.db, scope);
   const source = await chat.createConversation({ kind: "channel", name: "Source" });
   const dm = await chat.createConversation({ kind: "dm", emails: ["bob@example.com"] });
@@ -91,7 +89,6 @@ test("message references resolve standalone messages and exact replies with live
 });
 
 test("message references reject deleted and foreign-workspace targets without publishing", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const chat = createAcceptedMessagingService(f.db, scope);
   const source = await chat.createConversation({ kind: "channel", name: "Source" });
   const target = await chat.sendMessage(source.id, "Will be deleted");
@@ -123,7 +120,6 @@ test("message references reject deleted and foreign-workspace targets without pu
 });
 
 test("hashtag search returns channels and distinct threads, not DMs or standalone messages", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const chat = createAcceptedMessagingService(f.db, scope);
   const channel = await chat.createConversation({ kind: "channel", name: "Launch" });
   const dm = await chat.createConversation({ kind: "dm", emails: ["bob@example.com"] });
@@ -150,7 +146,6 @@ test("hashtag search returns channels and distinct threads, not DMs or standalon
 });
 
 test("references are checked on send, resolve with live access, and expose safe related records", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const chat = createAcceptedMessagingService(f.db, scope);
   const source = await chat.createConversation({ kind: "channel", name: "Source" });
   const target = await chat.createConversation({
@@ -201,7 +196,6 @@ test("references are checked on send, resolve with live access, and expose safe 
 });
 
 test("invalid target kinds, reply targets, and cross-workspace references roll back", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const chat = createAcceptedMessagingService(f.db, scope);
   const source = await chat.createConversation({ kind: "channel", name: "Source" });
   const root = await chat.sendMessage(source.id, "Root");
@@ -223,7 +217,6 @@ test("invalid target kinds, reply targets, and cross-workspace references roll b
 });
 
 test("shared foreign source conversations cannot suggest or save local hashtag references", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const foreignChat = createAcceptedMessagingService(f.db, {
     userId: "outsider",
     organizationId: f.orgB,
@@ -247,7 +240,6 @@ test("shared foreign source conversations cannot suggest or save local hashtag r
 });
 
 test("channel renames resolve live labels and removed thread targets lose their derived relationships", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const chat = createAcceptedMessagingService(f.db, scope);
   const source = await chat.createConversation({ kind: "channel", name: "Source" });
   const target = await chat.createConversation({ kind: "channel", name: "Original" });

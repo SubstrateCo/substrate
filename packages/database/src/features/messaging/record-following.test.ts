@@ -19,9 +19,8 @@ import { and, eq } from "drizzle-orm";
 const f = setupDatabase();
 
 async function addPerson(id: string) {
-  await f.db.insert(user).values({ id, name: id, email: `${id}@example.com` });
+  await f.db.insert(user).values({ id, name: id, email: `${id}@example.com`, emailVerified: true });
   await f.db.insert(member).values({ id: `${id}-a`, userId: id, organizationId: f.orgA });
-  await f.verifyEmails();
   return (await ensureHumanActor(f.db, { userId: id, organizationId: f.orgA })).entityId;
 }
 
@@ -37,7 +36,6 @@ const noticesOf = async (messageId: string) =>
     .sort();
 
 async function sharedTask(level: PermissionLevel = "comment") {
-  await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Launch" });
   await alice.permissions.grant({ entityId: project.entityId, actorEntityId: f.bob, level });

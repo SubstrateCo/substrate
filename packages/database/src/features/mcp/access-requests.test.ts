@@ -14,7 +14,6 @@ test.each(["interactive", "unattended"] as const)(
   "%s agents request their owner's access without reading the record and retries do not notify twice",
   async (kind) => {
     const x = await mcpFixture(f);
-    await f.verifyEmails();
     const bob = await f.forSession("bob");
     const { result: project } = await bob.projects.create({ name: "Bob's private project" });
     const turn = dmTurn(x.dm.id, kind);

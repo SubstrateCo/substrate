@@ -127,7 +127,6 @@ const scenarios: Record<FocusSource, Scenario> = {
 
 for (const [source, scenario] of Object.entries(scenarios)) {
   test(`a ${source} change tells its person in every workspace they have open`, async () => {
-    await f.verifyEmails();
     const { hints, userId, organizationId } = await scenario();
     const domain = Object.entries(focusSources).find(([name]) => name === source)?.[1];
     const audience = ["user", userId];

@@ -7,13 +7,10 @@ import { rejection } from "../../testing/rejection";
 import { messagingMessages } from "../messaging/schema";
 import { messageAttachmentMetadata } from "./metadata";
 import { messageAttachments } from "./schema";
-import { beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
-beforeEach(async () => {
-  await f.verifyEmails();
-});
 const scope = () => ({ userId: "alice", organizationId: f.orgA });
 const repos = (userId = "alice", organizationId = f.orgA) =>
   createRepositories(f.db).forSession({ userId, organizationId });

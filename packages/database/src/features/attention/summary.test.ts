@@ -69,7 +69,6 @@ test("an account without workspace memberships has no attention", async () => {
 });
 
 test("a mention in a channel counts until its Inbox group is read", async () => {
-  await f.verifyEmails();
   const { chat, channel } = await launchChannel();
   await chat.sendMessage(channel.id, `@[person:${f.bob}] Please review`);
   expect(await accountAttention(f.db, "bob")).toEqual(inA(1));
@@ -79,7 +78,6 @@ test("a mention in a channel counts until its Inbox group is read", async () => 
 });
 
 test("a direct message counts through its notification until the conversation is read", async () => {
-  await f.verifyEmails();
   const dm = await f.messaging("alice").createConversation({
     kind: "dm",
     emails: ["bob@example.com"],
@@ -91,7 +89,6 @@ test("a direct message counts through its notification until the conversation is
 });
 
 test("channel messages at level all and record updates do not count", async () => {
-  await f.verifyEmails();
   await f.db
     .insert(notificationWorkspacePreferences)
     .values({ organizationId: f.orgA, userId: "bob", channels: "all" });
@@ -117,7 +114,6 @@ test("channel messages at level all and record updates do not count", async () =
 
 for (const mute of ["level", "until"] as const)
   test(`a muted direct message does not count, but a mention there does (${mute})`, async () => {
-    await f.verifyEmails();
     const alice = f.messaging("alice");
     const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
     await f.db
@@ -140,7 +136,6 @@ for (const mute of ["level", "until"] as const)
   });
 
 test("totals include other memberships but not private messages or former workspaces", async () => {
-  await f.verifyEmails();
   const first = f.messaging("alice");
   const a = await first.createConversation({ kind: "channel", name: "First" });
   await first.addMembers(a.id, ["bob@example.com"]);
@@ -170,7 +165,6 @@ test("totals include other memberships but not private messages or former worksp
 });
 
 test("due tasks use each membership's workspace and actor and disappear on removal", async () => {
-  await f.verifyEmails();
   const partner = await bobInB();
   for (const [organizationId, actorId] of [
     [f.orgA, f.bob],
@@ -197,7 +191,6 @@ test("due tasks use each membership's workspace and actor and disappear on remov
 });
 
 test("deleted message notifications and another recipient's notifications do not count", async () => {
-  await f.verifyEmails();
   const { chat, channel } = await launchChannel();
   const message = await chat.sendMessage(channel.id, `@[person:${f.bob}] Review`);
   expect(await accountAttention(f.db, "bob")).toMatchObject({ count: 1 });
@@ -207,7 +200,6 @@ test("deleted message notifications and another recipient's notifications do not
 });
 
 test("assignments count per record and disappear after access is revoked", async () => {
-  await f.verifyEmails();
   const { alice, project } = await sharedProject();
   for (const title of ["First", "Second"])
     await alice.tasks.create({
@@ -221,7 +213,6 @@ test("assignments count per record and disappear after access is revoked", async
 });
 
 test("an overdue task counts once with its assignment and stops when completed or reassigned", async () => {
-  await f.verifyEmails();
   const { alice, project } = await sharedProject();
   const yesterday = dateIn("UTC", -1);
   const [done, moved] = await Promise.all(
@@ -251,7 +242,6 @@ test("an overdue task counts once with its assignment and stops when completed o
 });
 
 test("a task due today counts in the account's own time zone", async () => {
-  await f.verifyEmails();
   const bob = f.forActor(f.bob);
   const project = await bob.projects.create({ name: "Mine" });
   // Kiritimati is always one calendar day ahead of Honolulu.
@@ -306,7 +296,6 @@ test("a routine awaiting approval counts until it is approved or ends", async ()
 });
 
 test("a sharing request counts for the workspace's admins only", async () => {
-  await f.verifyEmails();
   const request = (values: Partial<typeof connectionInvitations.$inferInsert>) =>
     f.db.insert(connectionInvitations).values({
       organizationId: f.orgB,
@@ -325,7 +314,6 @@ test("a sharing request counts for the workspace's admins only", async () => {
 });
 
 test("a workspace invitation counts in the account total only", async () => {
-  await f.verifyEmails();
   const invite = (id: string, values: Partial<typeof invitation.$inferInsert> = {}) =>
     f.db.insert(invitation).values({
       id,
@@ -350,7 +338,6 @@ test("a workspace invitation counts in the account total only", async () => {
 });
 
 test("shared messages deduplicate across workspaces while retaining each workspace's visibility", async () => {
-  await f.verifyEmails();
   const partner = await bobInB();
   const alice = f.messaging("alice");
   const conversation = await alice.createConversation({

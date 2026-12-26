@@ -17,7 +17,6 @@ import { z } from "zod";
 const f = setupDatabase();
 
 test("account attention counts a large unread backlog without transferring its keys", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const root = await alice.sendMessage(dm.id, `@[person:${f.bob}] Review`);
@@ -70,7 +69,6 @@ test("account attention counts a large unread backlog without transferring its k
 });
 
 test("account attention reads any number of workspaces in the same statements", async () => {
-  await f.verifyEmails();
   const one = recordQueries();
   expect((await accountAttention(one.db, "bob")).organizations).toHaveLength(1);
   await f.db.insert(organization).values({ id: "org-c", name: "C", slug: "c" });
@@ -118,7 +116,6 @@ test("more pending agent requests do not add attention queries", async () => {
 });
 
 test("account attention stays constant-size and avoids JIT across many workspaces", async () => {
-  await f.verifyEmails();
   const one = recordQueries();
   expect((await accountAttention(one.db, "bob")).organizations).toHaveLength(1);
   const oneMain = one.queries.reduce((a, b) => (a.length >= b.length ? a : b));
@@ -226,7 +223,6 @@ async function explainGenericPlan(query: string, parameters: readonly unknown[])
 }
 
 test("account attention uses the pending-subscription partial index under a forced generic plan", async () => {
-  await f.verifyEmails();
   const fixture = await agentWorkFixture(f);
   const channel = await fixture.alice.createConversation({ kind: "channel", name: "Subscribed" });
   await f.db.insert(messagingParticipants).values({

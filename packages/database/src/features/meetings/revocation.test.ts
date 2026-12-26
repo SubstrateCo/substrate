@@ -104,7 +104,6 @@ async function expectRevokedEndpoint(
 }
 
 test("fresh global approval and channel consent cannot revive an endpoint revoked before the sweep", async () => {
-  await fixture.verifyEmails();
   const host = await fixture.forSession("alice");
   const partner = await fixture.forSession("outsider", fixture.orgB);
   const connectionId = await connectOrganizations(host, partner);
@@ -125,7 +124,6 @@ test("fresh global approval and channel consent cannot revive an endpoint revoke
 });
 
 test("removing and readding a channel member cannot revive their old meeting endpoint", async () => {
-  await fixture.verifyEmails();
   const host = await fixture.forSession("alice");
   const bob = await fixture.forSession("bob");
   const channel = await host.messaging.createConversation({
@@ -144,7 +142,6 @@ test("removing and readding a channel member cannot revive their old meeting end
 });
 
 test("composed channel removal serializes with a competing heartbeat and commits revocation once", async () => {
-  await fixture.verifyEmails();
   const host = await fixture.forSession("alice");
   const bob = await fixture.forSession("bob");
   const channel = await host.messaging.createConversation({

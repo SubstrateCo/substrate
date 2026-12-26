@@ -15,7 +15,6 @@ const context = () =>
   new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice, userId: "alice" });
 
 async function fixture() {
-  await f.verifyEmails();
   const x = await subscriptionFixture(f);
   const files = libraryRepository(context());
   const folder = await files.createFolder(

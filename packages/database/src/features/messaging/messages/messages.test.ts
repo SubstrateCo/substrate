@@ -23,10 +23,8 @@ import { and, eq } from "drizzle-orm";
 
 const fixture = setupDatabase();
 const service = fixture.messaging;
-const verified = fixture.verifyEmails;
 
 test("send and replay reuse the authenticated identity", async () => {
-  await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "general" });
   const { db, queries } = recordQueries();
   const chat = createMessagingService(db, { userId: "alice", organizationId: fixture.orgA });
@@ -57,7 +55,6 @@ test("send and replay reuse the authenticated identity", async () => {
 });
 
 test("a sent message reads as its page shows it, with the message before it, in one statement", async () => {
-  await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "rows" });
   const first = await service("bob").sendMessage(channel.id, "first");
   const root = await service("alice").sendMessage(channel.id, "root");
@@ -87,7 +84,6 @@ test("a sent message reads as its page shows it, with the message before it, in 
 });
 
 test("reply summaries distinguish deleted placeholders from live replies", async () => {
-  await verified();
   const alice = service("alice");
   const bob = service("bob");
   const channel = await alice.createConversation({ kind: "channel", name: "deleted-replies" });
@@ -114,7 +110,6 @@ test("reply summaries distinguish deleted placeholders from live replies", async
 });
 
 test("a message summary reads a page row's reactions and reply count in one statement", async () => {
-  await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "summary" });
   const root = await service("alice").sendMessage(channel.id, "root");
   const reply = await service("bob").sendMessage(channel.id, "reply", root.id);
@@ -157,7 +152,6 @@ test("a message summary reads a page row's reactions and reply count in one stat
 });
 
 test("concurrent sends with one request create one message and both return it", async () => {
-  await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "retry" });
   const version = async () =>
     (
@@ -198,7 +192,6 @@ test("concurrent sends with one request create one message and both return it", 
 });
 
 test("message views omit request IDs and internal columns, which no reader uses", async () => {
-  await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "ids" });
   const requestId = crypto.randomUUID();
   const sent = await service("alice").sendMessage(channel.id, "hello", undefined, requestId);
@@ -218,7 +211,6 @@ test("message views omit request IDs and internal columns, which no reader uses"
 });
 
 test("send hints come from the write itself and describe only what the message changed", async () => {
-  await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "general" });
   const conversation = realtimeKeys.conversation(channel.id);
   const project = await fixture.forActor(fixture.alice).projects.create({ name: "Launch" });
@@ -292,7 +284,6 @@ test("send hints come from the write itself and describe only what the message c
 });
 
 test("edits and deletions name the changed message and its thread, once per change", async () => {
-  await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "general" });
   const root = await service("alice").sendMessage(channel.id, "root");
   const reply = await service("alice").sendMessage(channel.id, "reply", root.id);
@@ -318,7 +309,6 @@ test("edits and deletions name the changed message and its thread, once per chan
 });
 
 test("edits refresh related lists of the work referenced before and after, for its readers only", async () => {
-  await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "general" });
   const repos = fixture.forActor(fixture.alice);
   const before = await repos.projects.create({ name: "Before" });
@@ -355,7 +345,6 @@ test("edits refresh related lists of the work referenced before and after, for i
 });
 
 test("message pages load summaries and batch call metadata after scope resolution", async () => {
-  await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "general" });
   const first = await service("alice").sendMessage(channel.id, "first");
   const second = await service("alice").sendMessage(channel.id, "second");
@@ -398,7 +387,6 @@ test("message pages load summaries and batch call metadata after scope resolutio
 });
 
 test("page attachments, reactions and replies aggregate without multiplying each other", async () => {
-  await verified();
   const chat = service("alice");
   const channel = await chat.createConversation({ kind: "channel", name: "attachments" });
   const files = await fixture.db
@@ -443,7 +431,6 @@ test("page attachments, reactions and replies aggregate without multiplying each
 });
 
 test("empty pages preserve access, thread and cursor validation", async () => {
-  await verified();
   const chat = service("alice");
   const channel = await chat.createConversation({
     kind: "channel",
@@ -465,7 +452,6 @@ test("empty pages preserve access, thread and cursor validation", async () => {
 });
 
 test("external authors follow the viewer organization for partner channel roots and replies", async () => {
-  await verified();
   await fixture.db.update(user).set({ name: "Alice" }).where(eq(user.id, "outsider"));
   const channel = await service("alice").createConversation({
     kind: "channel",
@@ -511,7 +497,6 @@ test("external authors follow the viewer organization for partner channel roots 
 });
 
 test("external authors use current membership, not participant organization or author identity", async () => {
-  await verified();
   const channel = await service("alice").createConversation({
     kind: "channel",
     name: "partners",
@@ -543,7 +528,6 @@ test("external authors use current membership, not participant organization or a
 });
 
 test("a reply relies on the thread foreign key, not a root lookup, and fails before joining", async () => {
-  await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "replies" });
   const root = await service("alice").sendMessage(channel.id, "root");
   const reply = await service("alice").sendMessage(channel.id, "reply", root.id);
@@ -572,7 +556,6 @@ test("a reply relies on the thread foreign key, not a root lookup, and fails bef
 });
 
 test("threads stay in their conversation and reference only roots, including raw SQL constraints", async () => {
-  await verified();
   const a = await service("alice").createConversation({ kind: "channel", name: "a" });
   const b = await service("alice").createConversation({ kind: "channel", name: "b" });
   const root = await service("alice").sendMessage(a.id, "root");
@@ -618,7 +601,6 @@ test("threads stay in their conversation and reference only roots, including raw
 });
 
 test("a reaction to a reply names the reply's thread, so only that thread refreshes", async () => {
-  await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "general" });
   const root = await service("alice").sendMessage(channel.id, "root");
   const reply = await service("alice").sendMessage(channel.id, "reply", root.id);
@@ -642,7 +624,6 @@ test("a reaction to a reply names the reply's thread, so only that thread refres
 });
 
 test("reactions aggregate per emoji, toggle per user and reject inaccessible messages", async () => {
-  await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "general" });
   const message = await service("alice").sendMessage(channel.id, "hello");
   const contentOnly = (actorId: string): RealtimeHint[] => [
@@ -708,7 +689,6 @@ test("reactions aggregate per emoji, toggle per user and reject inaccessible mes
 });
 
 test("a toggle returns its message's reactions as a page shows them, in fewer statements", async () => {
-  await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "summary" });
   const message = await service("alice").sendMessage(channel.id, "react");
   await service("bob").toggleReaction(message.id, "👍");
@@ -742,7 +722,6 @@ test("a toggle returns its message's reactions as a page shows them, in fewer st
 });
 
 test("concurrent toggles serialize and leave no duplicate reactions", async () => {
-  await verified();
   const channel = await service("alice").createConversation({
     kind: "channel",
     name: "concurrent",
@@ -760,7 +739,6 @@ test("concurrent toggles serialize and leave no duplicate reactions", async () =
 });
 
 test("a message needs text or an attachment and fits the body limit, on send and on edit", async () => {
-  await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "rules" });
   const chat = service("alice");
   const tooLong = "x".repeat(messagingLimits.body + 1);
@@ -777,7 +755,6 @@ test("a message needs text or an attachment and fits the body limit, on send and
 });
 
 test("a reaction needs a short, non-blank emoji", async () => {
-  await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "emoji" });
   const message = await service("alice").sendMessage(channel.id, "react");
   for (const emoji of ["", "  ", "x".repeat(messagingLimits.emoji + 1)])
@@ -793,7 +770,6 @@ test("a reaction needs a short, non-blank emoji", async () => {
 });
 
 test("authors and reactors become participants of the conversation", async () => {
-  await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "open" });
   const message = await service("alice").sendMessage(channel.id, "hello");
   const participant = async (actorEntityId: string) =>
@@ -821,7 +797,6 @@ test("authors and reactors become participants of the conversation", async () =>
 });
 
 test("the host's thread page carries only message IDs and times, under the page's access rule", async () => {
-  await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "host" });
   const root = await service("alice").sendMessage(channel.id, "root");
   await service("alice").sendMessage(channel.id, "first", root.id);

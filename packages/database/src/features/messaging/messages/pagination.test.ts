@@ -1,4 +1,3 @@
-import { user } from "../../../core/authentication/schema";
 import { AccessDeniedError } from "../../../errors";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
@@ -10,7 +9,6 @@ import { eq, sql } from "drizzle-orm";
 const f = setupDatabase();
 
 test("message cursors preserve PostgreSQL microseconds without rereading the anchor", async () => {
-  await f.verifyEmails();
   const service = f.messaging("alice");
   const conversation = await service.createConversation({ kind: "channel", name: "Precise" });
   const first = await service.sendMessage(conversation.id, "first");
@@ -30,7 +28,6 @@ test("message cursors preserve PostgreSQL microseconds without rereading the anc
   ).toEqual([first.id]);
 });
 test("message windows paginate equal timestamps without gaps and reject anchors from another conversation", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const service = createMessagingService(f.db, { userId: "alice", organizationId: f.orgA });
   const conversation = await service.createConversation({ kind: "channel", name: "History" });
   const date = new Date("2026-11-05T12:00:00Z");
@@ -89,7 +86,6 @@ test("message windows paginate equal timestamps without gaps and reject anchors 
 });
 
 test("an after cursor returns only newer messages of its thread, oldest first", async () => {
-  await f.verifyEmails();
   const service = f.messaging("alice");
   const conversation = await service.createConversation({ kind: "channel", name: "Delta" });
   const first = await service.sendMessage(conversation.id, "first");
@@ -104,7 +100,6 @@ test("an after cursor returns only newer messages of its thread, oldest first", 
 });
 
 test("a start-after cursor returns the next page of its thread, oldest first", async () => {
-  await f.verifyEmails();
   const service = f.messaging("alice");
   const conversation = await service.createConversation({ kind: "channel", name: "Forward" });
   const anchor = await service.sendMessage(conversation.id, "anchor");
@@ -132,7 +127,6 @@ test("a start-after cursor returns the next page of its thread, oldest first", a
 });
 
 test("an after cursor beyond one page returns the newest page, which marks a gap", async () => {
-  await f.verifyEmails();
   const service = f.messaging("alice");
   const conversation = await service.createConversation({ kind: "channel", name: "Gap" });
   const anchor = await service.sendMessage(conversation.id, "anchor");

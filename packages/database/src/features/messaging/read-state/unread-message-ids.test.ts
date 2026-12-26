@@ -10,7 +10,6 @@ import { sql } from "drizzle-orm";
 const f = setupDatabase();
 
 test("unread IDs return the whole backlog within one read-query budget", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const root = await alice.sendMessage(dm.id, "root");

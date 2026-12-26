@@ -11,7 +11,6 @@ import { expect, test } from "bun:test";
 const f = setupDatabase();
 
 async function setup() {
-  await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Launch" });
   await alice.permissions.grant({

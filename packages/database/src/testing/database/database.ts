@@ -7,7 +7,7 @@ import * as schema from "../../schema";
 import { createAcceptedMessagingService } from "../messaging";
 import { resetTestData, testDatabase } from "./connection";
 import { beforeAll, beforeEach } from "bun:test";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 
 const dialect = new PgDialect();
@@ -85,9 +85,9 @@ function databaseFixture() {
         })),
       ),
       testDatabase.insert(schema.user).values([
-        { id: "alice", name: "Alice", email: "alice@example.com" },
-        { id: "bob", name: "Bob", email: "bob@example.com" },
-        { id: "outsider", name: "Outsider", email: "outside@example.com" },
+        { id: "alice", name: "Alice", email: "alice@example.com", emailVerified: true },
+        { id: "bob", name: "Bob", email: "bob@example.com", emailVerified: true },
+        { id: "outsider", name: "Outsider", email: "outside@example.com", emailVerified: true },
       ]),
       testDatabase.insert(schema.member).values([
         { id: "alice-a", userId: "alice", organizationId: fixture.orgA, role: "owner" },
@@ -134,6 +134,11 @@ function databaseFixture() {
     context: (userId = "alice", organizationId = fixture.orgA) =>
       createContextService(testDatabase, { userId, organizationId }),
     verifyEmails: () => testDatabase.update(schema.user).set({ emailVerified: true }),
+    unverifyEmail: (userId: string) =>
+      testDatabase
+        .update(schema.user)
+        .set({ emailVerified: false })
+        .where(eq(schema.user.id, userId)),
     accessLevel: async (actorEntityId: string, entityId: string) =>
       (
         await new RepositoryContext(testDatabase, {

@@ -25,7 +25,6 @@ const field = (type: "company" | "project") =>
   });
 
 test("restoring a project reference after a move keeps it hidden until the task returns", async () => {
-  await f.verifyEmails();
   const ctx = context();
   const bob = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.bob });
   const repos = f.forActor(f.alice);
@@ -99,7 +98,6 @@ test("restoring a project reference after a move keeps it hidden until the task 
 });
 
 test("real related() follows extension cells once in both directions and rechecks grants and apps", async () => {
-  await f.verifyEmails();
   const ctx = context();
   const company = await recordFixtures.company(ctx);
   const project = await recordFixtures.project(ctx);

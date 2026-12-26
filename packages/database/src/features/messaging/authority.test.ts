@@ -14,7 +14,6 @@ const resolves = (promise: Promise<unknown>) =>
   );
 
 async function conversations() {
-  await f.db.update(user).set({ emailVerified: true });
   await f.db
     .insert(user)
     .values({ id: "pat", name: "Pat", email: "pat@example.com", emailVerified: true });

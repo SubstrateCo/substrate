@@ -14,7 +14,6 @@ import { eq } from "drizzle-orm";
 const f = setupDatabase();
 
 async function externalAssistant(userId = "alice", name = "Muse") {
-  await f.verifyEmails();
   const repository = assistantSettings(f.db, userId, f.orgA);
   const created = await repository.create({ provider: "muse", name });
   const [actor] = await f.db

@@ -20,14 +20,10 @@ import {
   issueTestKey,
   assistantSettings,
 } from "./test-support";
-import { beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
-// Authentication requires the owner's verified email.
-beforeEach(async () => {
-  await f.verifyEmails();
-});
 const assistants = (userId = "alice", organizationId = f.orgA) =>
   assistantSettings(f.db, userId, organizationId);
 const muse = { provider: "muse" as const, name: "Muse" };

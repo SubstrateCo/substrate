@@ -12,7 +12,6 @@ const fixture = setupDatabase();
 const service = fixture.messaging;
 
 test("reactor pages are bounded, message-local, filterable and deduplicate people", async () => {
-  await fixture.db.update(user).set({ emailVerified: true });
   const alice = service("alice");
   const bob = service("bob");
   const channel = await alice.createConversation({ kind: "channel", name: "general" });
@@ -47,7 +46,6 @@ test("reactor pages are bounded, message-local, filterable and deduplicate peopl
 });
 
 test("reactor names require message read access, including organization owners", async () => {
-  await fixture.db.update(user).set({ emailVerified: true });
   const channel = await service("bob").createConversation({
     kind: "channel",
     private: true,
@@ -64,7 +62,6 @@ test("reactor names require message read access, including organization owners",
 });
 
 test("reactor access checks the message and conversation in one statement without bodies", async () => {
-  await fixture.db.update(user).set({ emailVerified: true });
   const channel = await service("alice").createConversation({ kind: "channel", name: "general" });
   const message = await service("alice").sendMessage(channel.id, "a long body");
   await service("alice").toggleReaction(message.id, "👍");
@@ -99,7 +96,6 @@ test("reactor access checks the message and conversation in one statement withou
 });
 
 test("partner reactors reuse conversation-scoped profiles without revealing member-only details", async () => {
-  await fixture.db.update(user).set({ emailVerified: true });
   const alice = service("alice");
   const partner = service("outsider", fixture.orgB);
   const channel = await alice.createConversation({

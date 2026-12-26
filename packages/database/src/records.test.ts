@@ -149,7 +149,6 @@ const identity = { userId: "alice", organizationId: f.orgA };
 // before any email is verified; a record is built the same way either way.
 for (const type of contextEntityTypes) {
   test(`a ${type} supports explicit message attachment and detachment`, async () => {
-    await f.verifyEmails();
     const ctx = context();
     const made = await recordFixtures[type](ctx);
     const chat = createAcceptedMessagingService(f.db, identity);
@@ -224,7 +223,6 @@ for (const type of contextEntityTypes) {
     ]);
 
     // Mentioning it in a message stores a mention and shows the message on it.
-    await f.verifyEmails();
     const chat = createAcceptedMessagingService(f.db, identity);
     const channel = await chat.createConversation({ kind: "channel", name: `${type} talk` });
     const message = await chat.sendMessage(channel.id, `See @[${type}:${made.entityId}]`);
@@ -246,7 +244,6 @@ for (const type of contextEntityTypes) {
 
 for (const type of contextEntityTypes.filter((value) => recordTypes[value].archive)) {
   test(`archiving a ${type} blocks message detach, canRemove, and links`, async () => {
-    await f.verifyEmails();
     const ctx = context();
     const made = await recordFixtures[type](ctx);
     const other = await recordFixtures.contact(ctx);
@@ -285,7 +282,6 @@ const grantsOnly = (type: CreatedType) => containerSharing(type) === "grants";
 
 for (const type of discussionTypes) {
   test(`a ${type} opens one discussion that its readers read and its commenters post in`, async () => {
-    await f.verifyEmails();
     const ctx = context();
     const made = await recordFixtures[type](ctx);
     const id = await ensureDiscussion(ctx, made.entityId);
@@ -375,7 +371,6 @@ for (const type of Object.keys(assignResponsible) as ResponsibleType[]) {
   test(`assigning a ${type}'s ${recordTypes[type].responsible.label.toLowerCase()} sets the responsible actor`, async () => {
     const ctx = context();
     const { entityId } = await recordFixtures[type](ctx);
-    await f.verifyEmails();
     await f.db
       .insert(entityGrants)
       .values({
@@ -413,7 +408,6 @@ for (const type of Object.keys(assignResponsible) as ResponsibleType[]) {
     );
   });
   test(`assigning a ${type} to yourself sends no assignment notification`, async () => {
-    await f.verifyEmails();
     const ctx = context();
     const { entityId } = await recordFixtures[type](ctx);
     await assignResponsible[type](ctx, entityId, f.alice);

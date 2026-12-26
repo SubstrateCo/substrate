@@ -150,7 +150,12 @@ describe("access controls", () => {
     for (const level of ["view", undefined] as const) {
       const projectHints = (await change(project.entityId, level)).hints;
       expect(
-        projectHints.every((hint) => hint.audience[0] === "actor" || hint.audience[0] === "entity"),
+        projectHints.every(
+          (hint) =>
+            hint.audience[0] === "actor" ||
+            hint.audience[0] === "entity" ||
+            (hint.audience[0] === "user" && hint.audience[1] === "bob"),
+        ),
       ).toBe(true);
       expect(projectHints).toEqual(
         expect.arrayContaining([

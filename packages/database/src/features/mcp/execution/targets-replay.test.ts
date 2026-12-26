@@ -35,7 +35,6 @@ const transports = ["agent", "external"] as const;
 
 async function tools(transport: (typeof transports)[number] = "agent") {
   if (transport === "agent") return (await fixture()).call;
-  await f.verifyEmails();
   const assistant = await externalAssistant(f);
   return async <K extends ServerToolName>(tool: K, input: WorkspaceApiRequest["input"]) =>
     // SAFETY: the result is parsed with the output schema registered for tool K.

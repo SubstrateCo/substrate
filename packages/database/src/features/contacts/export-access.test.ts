@@ -9,7 +9,6 @@ import { eq } from "drizzle-orm";
 const f = setupDatabase();
 
 test("only current owners and admins export contacts and companies", async () => {
-  await f.verifyEmails();
   const owner = await f.forSession("alice");
   const bob = await f.forSession("bob");
   await owner.contactRecords.requireExportAccess();

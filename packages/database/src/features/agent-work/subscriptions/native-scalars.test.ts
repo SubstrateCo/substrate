@@ -323,7 +323,6 @@ test("object-only coverage never broadens an ordinary subscription", async () =>
 });
 
 test("a protected file folder field matches its historical alias once without value conditions", async () => {
-  await f.verifyEmails();
   const x = await subscriptionFixture(f);
   const ctx = new RepositoryContext(f.db, {
     organizationId: f.orgA,

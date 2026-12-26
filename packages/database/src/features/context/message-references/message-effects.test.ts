@@ -27,11 +27,12 @@ test("five person mentions and five task references resolve in set-based stateme
   const people = ["one", "two", "three", "four"];
   await f.db
     .insert(user)
-    .values(people.map((id) => ({ id, name: id, email: `${id}@example.com` })));
+    .values(
+      people.map((id) => ({ id, name: id, email: `${id}@example.com`, emailVerified: true })),
+    );
   await f.db
     .insert(member)
     .values(people.map((id) => ({ id: `${id}-a`, userId: id, organizationId: f.orgA })));
-  await f.db.update(user).set({ emailVerified: true });
   const mentioned = [f.bob];
   for (const id of people)
     mentioned.push((await ensureHumanActor(f.db, { userId: id, organizationId: f.orgA })).entityId);
@@ -78,7 +79,6 @@ test("five person mentions and five task references resolve in set-based stateme
 });
 
 test("notification recipients use one conflict-safe insert-select for one or many workspaces, with exact participant workspace selection", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   await f.db.insert(member).values([
     { id: "bob-b", userId: "bob", organizationId: f.orgB },
     { id: "outside-a", userId: "outsider", organizationId: f.orgA },
@@ -210,7 +210,6 @@ test("notification recipients use one conflict-safe insert-select for one or man
 
 for (const invalid of ["disabled", "deleted", "unverified", "removed", "hidden"] as const) {
   test(`reply notifications exclude currently ${invalid} actors and invalid mentions roll back`, async () => {
-    await f.db.update(user).set({ emailVerified: true });
     const chat = createAcceptedMessagingService(f.db, { userId: "alice", organizationId: f.orgA });
     const channel = await chat.createConversation({
       kind: "channel",
@@ -287,9 +286,10 @@ test("message, references and batched notifications all roll back with the calle
 });
 
 test("mention, reply and message alerts share one insert-select, and mentions win", async () => {
-  await f.db.insert(user).values({ id: "one", name: "one", email: "one@example.com" });
+  await f.db
+    .insert(user)
+    .values({ id: "one", name: "one", email: "one@example.com", emailVerified: true });
   await f.db.insert(member).values({ id: "one-a", userId: "one", organizationId: f.orgA });
-  await f.db.update(user).set({ emailVerified: true });
   const one = await ensureHumanActor(f.db, { userId: "one", organizationId: f.orgA });
   const chat = createAcceptedMessagingService(f.db, { userId: "alice", organizationId: f.orgA });
   const group = await chat.createConversation({
@@ -324,7 +324,6 @@ test("mention, reply and message alerts share one insert-select, and mentions wi
 });
 
 test("thread recipients use one distinct conversation-scoped query and mentions take precedence", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const chat = createAcceptedMessagingService(f.db, { userId: "alice", organizationId: f.orgA });
   const channel = await chat.createConversation({
     kind: "channel",

@@ -7,7 +7,6 @@ import { eq } from "drizzle-orm";
 const f = setupDatabase();
 
 test("ordinary DM and group messages notify other live people, not the sender or public channels", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   for (const kind of ["dm", "group"] as const) {
     const emails =
@@ -53,7 +52,6 @@ test("ordinary DM and group messages notify other live people, not the sender or
 });
 
 test("a thread reply notifies live members mentioned in the thread, as unread counts follow it", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({
     kind: "channel",
@@ -79,7 +77,6 @@ const noticesOf = async (messageId: string) =>
     .sort();
 
 test("a member who unfollowed a thread gets no replies from it, even after writing again, but still gets mentions", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
   const channel = await alice.createConversation({
@@ -98,7 +95,6 @@ test("a member who unfollowed a thread gets no replies from it, even after writi
 });
 
 test("a member who follows a thread they never wrote in gets its replies", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({
     kind: "channel",
@@ -114,7 +110,6 @@ test("a member who follows a thread they never wrote in gets its replies", async
 });
 
 test("a direct message thread notifies its members as replies until they unfollow it", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const root = await alice.sendMessage(dm.id, "topic");

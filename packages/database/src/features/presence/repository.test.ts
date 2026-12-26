@@ -48,7 +48,6 @@ async function sharedChannel(privateChannel = false) {
 }
 
 test("presence availability spans workspaces while privacy isolates workspaces and users", async () => {
-  await f.verifyEmails();
   await f.db.insert(member).values({ id: "alice-b", userId: "alice", organizationId: f.orgB });
   await ensureHumanActor(f.db, { userId: "alice", organizationId: f.orgB });
   const expiresAt = new Date(Date.now() + 60_000).toISOString();
@@ -87,7 +86,6 @@ test("presence availability spans workspaces while privacy isolates workspaces a
 });
 
 test("presence expired manual away reads as automatic and membership deletion removes private preferences", async () => {
-  await f.verifyEmails();
   await writePresencePreferences(f.db, alice(), { mode: "away", sharing: false });
   await f.db.update(presenceAccountPreferences).set({ expiresAt: new Date(0) });
   expect((await readPresenceAvailability(f.db, "alice")).preferences).toMatchObject({
@@ -107,7 +105,6 @@ test("presence expired manual away reads as automatic and membership deletion re
 });
 
 test("presence watches reject unrelated partners and unverified, disabled or deleted subjects", async () => {
-  await f.verifyEmails();
   const initial = await watched();
   expect(initial).toEqual(expect.arrayContaining([f.alice, f.bob]));
   expect(initial).not.toContain(f.outsider);
@@ -124,7 +121,6 @@ test("presence watches reject unrelated partners and unverified, disabled or del
 
 for (const privateChannel of [false, true])
   test(`presence permits only live approved people across ${privateChannel ? "private" : "public"} shared channels`, async () => {
-    await f.verifyEmails();
     const s = await sharedChannel(privateChannel);
     expect(await watched()).toContain(f.outsider);
     const partnerPeople = await watched(outsider());
@@ -142,7 +138,6 @@ for (const privateChannel of [false, true])
   });
 
 test("presence membership rejoin cannot reuse previous partner consent", async () => {
-  await f.verifyEmails();
   await sharedChannel();
   expect(await watched()).toContain(f.outsider);
   await f.db.delete(member).where(eq(member.id, "outsider-b"));
@@ -156,13 +151,11 @@ test("presence membership rejoin cannot reuse previous partner consent", async (
 });
 
 test("presence never watches agent actors, including agents in the viewer workspace", async () => {
-  await f.verifyEmails();
   const agent = await createActor(f.db, { type: "agent", organizationId: f.orgA });
   expect(await authorizedPresencePeople(f.db, alice(), [agent.entityId])).toEqual([]);
 });
 
 test("presence preference invalidation commits privately with SQL and never persists activity state", async () => {
-  await f.verifyEmails();
   const committed = await writePresencePreferences(f.db, alice(), {
     sharing: false,
     mode: "offline",
@@ -185,7 +178,6 @@ test("presence preference invalidation commits privately with SQL and never pers
 });
 
 test("presence a historical author without live participation is not an authorized partner", async () => {
-  await f.verifyEmails();
   const s = await sharedChannel();
   const partner = createMessagingService(f.db, outsider());
   const sent = await partner.sendMessage(s.channel.id, "Historical context");
@@ -199,7 +191,6 @@ test("presence a historical author without live participation is not an authoriz
 });
 
 test("presence approved limited connections still authorize exact live channel partners", async () => {
-  await f.verifyEmails();
   await sharedChannel();
   await f.db.update(organizationConnections).set({ approval: "limited" });
   expect(await watched()).toContain(f.outsider);
@@ -207,7 +198,6 @@ test("presence approved limited connections still authorize exact live channel p
 });
 
 test("presence saving the stored values again writes nothing and sends no hint", async () => {
-  await f.verifyEmails();
   // A first save on defaults creates the rows and changes the mode.
   const first = await writePresencePreferences(f.db, alice(), { mode: "away" });
   expect(first.hints).toHaveLength(1);

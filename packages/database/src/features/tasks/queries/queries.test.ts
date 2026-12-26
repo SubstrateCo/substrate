@@ -136,7 +136,6 @@ test("task lists join current assignee names without per-task identity subplans"
 });
 
 test("task detail loads structural context once and batches task configuration metadata", async () => {
-  await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Detail" });
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Parent" });

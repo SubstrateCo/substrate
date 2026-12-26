@@ -160,7 +160,6 @@ test("project and task writes reject archived projects from the access read alon
 });
 
 test("archived task discussions and linked messages are read-only", async () => {
-  await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Discussed" });
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Talk" });

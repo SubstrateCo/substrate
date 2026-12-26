@@ -21,7 +21,6 @@ const meetings = (userId = "alice") =>
   createMeetingRepository(fixture.db, { userId, organizationId: fixture.orgA });
 
 async function conversation(kind: MeetingConversationKind = "channel") {
-  await fixture.verifyEmails();
   return fixture.messaging("alice").createConversation({
     kind,
     name: kind === "dm" ? undefined : "Calls",

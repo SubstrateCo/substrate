@@ -32,7 +32,6 @@ const push = async (userId: string) =>
   (await createRepositories(f.db).forOwnerSession({ userId })).push;
 
 async function messageBob() {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const sent = await alice.sendMessage(dm.id, "Ready to ship");
@@ -123,7 +122,6 @@ test("a failed attempt retries later until the attempt limit, and a stale finish
 });
 
 test("a browser belongs to the last account that saved it, and signing out removes it", async () => {
-  await f.verifyEmails();
   const bobSession = await signIn("bob");
   const aliceSession = await signIn("alice");
   await (await push("bob")).save(bobSession, { endpoint: endpoint("shared"), keys });
@@ -220,7 +218,6 @@ test.each([TypeError, ReferenceError])(
 );
 
 test("interruption waits for a subscription removal to settle", async () => {
-  await f.verifyEmails();
   await (await push("bob")).save(await signIn("bob"), { endpoint: endpoint("bob"), keys });
   const entered = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();

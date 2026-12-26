@@ -37,7 +37,6 @@ test("the summary rejects a person who is not a member", async () => {
 });
 
 test("people lists only the organization's members", async () => {
-  await f.verifyEmails();
   const repositories = await f.forSession("bob");
   expect(
     (await repositories.organizations.people()).sort((a, b) => a.name.localeCompare(b.name)),

@@ -28,7 +28,6 @@ async function dots(
   provider: "openai_dots" | "muse" = "openai_dots",
   name: string = provider,
 ) {
-  await f.verifyEmails();
   const created = await assistantSettings(f.db, userId, f.orgA).create({
     provider,
     name,

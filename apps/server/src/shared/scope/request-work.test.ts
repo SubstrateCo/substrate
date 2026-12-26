@@ -70,7 +70,7 @@ test("an account write still checks the verified owner inside its transaction", 
       return c.json({ denied: error instanceof AccessDeniedError });
     }
   });
-  // The fixture's email is unverified in the database while the session says verified.
+  await f.unverifyEmail("alice");
   const response = await app.request("/", { method: "POST", headers: cookie });
   expect(await response.json()).toEqual({ denied: true });
 });

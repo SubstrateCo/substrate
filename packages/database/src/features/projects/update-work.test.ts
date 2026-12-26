@@ -1,12 +1,8 @@
 import { measureDatabaseWork } from "../../measurement";
 import { setupDatabase } from "../../testing/database/database";
-import { beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 
 const f = setupDatabase();
-
-beforeEach(async () => {
-  await f.verifyEmails();
-});
 
 test("saving a project unchanged writes nothing and tells nobody; a change still does", async () => {
   const projects = (await f.forSession("alice")).projects;

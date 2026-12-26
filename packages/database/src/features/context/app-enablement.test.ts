@@ -29,7 +29,6 @@ async function setApp(appId: OptionalAppId, enabled: boolean) {
 }
 
 test("disabling Tasks hides direct IDs, discussion messages, search, backlinks, files and notifications without deleting data", async () => {
-  await f.verifyEmails();
   const a = f.forActor(f.alice);
   const project = await a.projects.create({ name: "Secret launch" });
   const task = await a.tasks.create({
@@ -218,7 +217,6 @@ test("contact activity and creation from a message work while Tasks is off", asy
 });
 
 test("disabled project associations lose metadata in generic message context while ordinary messages and edges remain", async () => {
-  await f.verifyEmails();
   const a = f.forActor(f.alice);
   const contact = await a.contacts.create({ displayName: "Shared buyer" });
   const account = await a.projects.create({ name: "Secret project" });

@@ -4,7 +4,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { storedFiles } from "../../../core/storage/schema";
 import { setupDatabase } from "../../../testing/database/database";
-import { beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 
 /**
  * The web keeps file library reads fresh while realtime is live (`queries/realtime/stale-time.ts`).
@@ -12,10 +12,6 @@ import { beforeEach, expect, test } from "bun:test";
  * writes, which send access hints, and previews never change.
  */
 const f = setupDatabase();
-
-beforeEach(async () => {
-  await f.verifyEmails();
-});
 
 const aspectsOf = (hints: RealtimeHint[], entityId: string) =>
   new Set(

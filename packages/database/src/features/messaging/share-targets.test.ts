@@ -8,13 +8,10 @@ import {
 } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
 import { recentShareChannels } from "./share-targets";
-import { beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 
 const f = setupDatabase();
-beforeEach(async () => {
-  await f.verifyEmails();
-});
 
 async function sendAt(
   userId: string,

@@ -125,7 +125,6 @@ test("the agent alert statements do not grow with the agent work that needs the 
 });
 
 test("a person without agents reads agent alerts with one statement; with an agent the reads stay bounded", async () => {
-  await f.verifyEmails();
   const count = async (userId: string) => {
     const recorded = recordQueries();
     const alerts = await agentWorkAlerts(recorded.db, userId);

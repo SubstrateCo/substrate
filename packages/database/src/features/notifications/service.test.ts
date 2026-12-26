@@ -52,7 +52,6 @@ function recordNotice(
 }
 
 test("removing a project grant reports remaining workspace access and keeps task notifications visible", async () => {
-  await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Launch", audience: "workspace_view" });
   const task = await alice.tasks.create({
@@ -736,7 +735,6 @@ test("activity filters repeated and distinct message sources in its one query an
   expect((await activity("bob", task.entityId)).map((row) => row.action)).toEqual(["created"]);
 });
 async function setup() {
-  await f.db.update(user).set({ emailVerified: true });
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Shared work" });
   await alice.permissions.grant({
@@ -920,7 +918,6 @@ test("private source activity is filtered independently from ordinary task activ
 });
 
 test("mark all read clears settled-thread mentions and message badges without reading later replies", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });

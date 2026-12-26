@@ -30,7 +30,6 @@ async function explain(fragment: SQL) {
 }
 
 test("a typed readable check finds exactly the readable records of that type", async () => {
-  await f.verifyEmails();
   const ctx = new RepositoryContext(f.db, {
     organizationId: f.orgA,
     actorEntityId: f.alice,

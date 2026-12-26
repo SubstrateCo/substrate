@@ -93,7 +93,6 @@ test("source attachments are returned only with readable live messages", async (
 });
 
 test("native polling resolves membership and registration once at its factory boundary", async () => {
-  await f.verifyEmails();
   const identity = { userId: "alice", organizationId: f.orgA, installationId: crypto.randomUUID() };
   await registerDevice(f.db, identity.userId, { ...identity, name: "Desktop", platform: "test" });
   const { db, queries } = recordQueries();
@@ -144,6 +143,7 @@ test("resolved device work keeps home checks and current source access", async (
 });
 
 test("device sessions reject unverified users, nonmembers and another owner's installation", async () => {
+  await f.unverifyEmail("alice");
   const installationId = crypto.randomUUID();
   await registerDevice(f.db, "alice", { installationId, name: "Desktop", platform: "test" });
   const repositories = createRepositories(f.db);

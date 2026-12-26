@@ -10,10 +10,8 @@ import { eq } from "drizzle-orm";
 
 const fixture = setupDatabase();
 const service = fixture.messaging;
-const verified = fixture.verifyEmails;
 
 test("new DMs, groups and channels never include people outside the workspace", async () => {
-  await verified();
   const chat = createMessagingService(fixture.db, {
     userId: "alice",
     organizationId: fixture.orgA,
@@ -30,7 +28,6 @@ test("new DMs, groups and channels never include people outside the workspace", 
 });
 
 test("conversation views do not disclose the DM key", async () => {
-  await verified();
   const chat = service("alice");
   const views = [
     await chat.createConversation({ kind: "dm", emails: ["bob@example.com"] }),
@@ -42,7 +39,6 @@ test("conversation views do not disclose the DM key", async () => {
 });
 
 test("cross-org DMs use explicit participants without adding entity grants", async () => {
-  await verified();
   const before = await fixture.db.select().from(entityGrants);
   const dm = await service("alice").createConversation({
     kind: "dm",
@@ -63,7 +59,6 @@ test("cross-org DMs use explicit participants without adding entity grants", asy
 });
 
 test("public channels are org-scoped, private channels need membership, only creator adds members", async () => {
-  await verified();
   const publicChannel = await service("alice").createConversation({
     kind: "channel",
     name: "general",
@@ -94,7 +89,6 @@ test("public channels are org-scoped, private channels need membership, only cre
 });
 
 test("external and invalid recipients are rejected and roll back", async () => {
-  await verified();
   await fixture.db.update(user).set({ emailVerified: false }).where(eq(user.id, "bob"));
   expect(
     await rejection(service("alice").createConversation({ kind: "dm", emails: ["outside"] })),
@@ -125,7 +119,6 @@ test("external and invalid recipients are rejected and roll back", async () => {
 });
 
 test("group DMs support multiple recipients and caller transactions roll back all records", async () => {
-  await verified();
   expect(
     await rejection(
       fixture.db.transaction(async (tx) => {
@@ -165,7 +158,6 @@ test("group DMs support multiple recipients and caller transactions roll back al
 });
 
 test("participant access is bound to the recipient organization and departure preserves history but revokes access", async () => {
-  await verified();
   await fixture.db
     .insert(member)
     .values({ id: "bob-b", userId: "bob", organizationId: fixture.orgB });
@@ -199,7 +191,6 @@ test("participant access is bound to the recipient organization and departure pr
 });
 
 test("starting a DM with the same person returns the existing DM", async () => {
-  await verified();
   const [dm, reverse] = await Promise.all([
     service("alice").createConversation({ kind: "dm", emails: ["bob@example.com"] }),
     service("bob").createConversation({ kind: "dm", emails: ["alice@example.com"] }),
@@ -242,7 +233,6 @@ test("starting a DM with the same agent returns the existing DM", async () => {
 });
 
 test("unnamed DMs and groups have participant display names", async () => {
-  await verified();
   const dm = await service("alice").createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const group = await service("alice").createConversation({
     kind: "group",
@@ -263,7 +253,6 @@ test("unnamed DMs and groups have participant display names", async () => {
 });
 
 test("disabled actors and unverified callers cannot use messaging", async () => {
-  await verified();
   await fixture.db
     .update(actors)
     .set({ disabledAt: new Date() })
@@ -277,7 +266,6 @@ test("disabled actors and unverified callers cannot use messaging", async () => 
 });
 
 test("a selected conversation reads as the list shows it, without the rest of the list", async () => {
-  await verified();
   const alice = service("alice");
   const channels = [];
   for (const name of ["one", "two", "three", "four"])

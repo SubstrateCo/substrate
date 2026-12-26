@@ -14,7 +14,6 @@ import { eq } from "drizzle-orm";
 const f = setupDatabase();
 
 test("an attachment removal racing a message's channel move rejects and rolls back the whole selection", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const source = await alice.createConversation({ kind: "channel", name: "source" });
   const destination = await alice.createConversation({ kind: "channel", name: "destination" });

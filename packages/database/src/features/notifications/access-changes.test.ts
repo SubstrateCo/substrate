@@ -10,7 +10,6 @@ const f = setupDatabase();
 test.each(["file", "file_folder"] as const)(
   "%s access changes reach the affected person's Inbox through the domain write path",
   async (type) => {
-    await f.verifyEmails();
     const record = await recordFixtures[type](
       new RepositoryContext(f.db, {
         organizationId: f.orgA,
@@ -59,7 +58,6 @@ test.each(["file", "file_folder"] as const)(
 );
 
 test("sharing, level changes and removal stay in Updates, without leaking revoked resources", async () => {
-  await f.verifyEmails();
   const alice = await f.forSession("alice");
   const bob = await f.forSession("bob");
   const { result: project } = await alice.projects.create({ name: "Private launch" });
@@ -114,7 +112,6 @@ test("sharing, level changes and removal stay in Updates, without leaking revoke
 });
 
 test("generic grants notify once and failed or self changes do not notify", async () => {
-  await f.verifyEmails();
   const alice = await f.forSession("alice");
   const bob = await f.forSession("bob");
   const { result: project } = await alice.projects.create({ name: "Plan" });

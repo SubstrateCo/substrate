@@ -1,7 +1,7 @@
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 
 import { setupDatabase } from "../../testing/database/database";
-import { beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 
 /**
  * The web keeps contact and company reads fresh while realtime is live
@@ -10,10 +10,6 @@ import { beforeEach, expect, test } from "bun:test";
  * completion right after `createContact` in one transaction.
  */
 const f = setupDatabase();
-
-beforeEach(async () => {
-  await f.verifyEmails();
-});
 
 const aspectsOf = (hints: RealtimeHint[], entityId: string) =>
   new Set(

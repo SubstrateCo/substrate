@@ -5,7 +5,6 @@ import {
 import { createFolder } from "@substrate/contracts/files/library";
 import type { ChannelMembership } from "@substrate/contracts/messaging/input";
 
-import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
 import { entityLinks } from "../../core/links/schema";
 import { member } from "../../core/organizations/schema";
@@ -24,7 +23,6 @@ import { eq } from "drizzle-orm";
 const f = setupDatabase();
 
 test("editor destinations filter by access root before the first 30 folder matches", async () => {
-  await f.verifyEmails();
   const organizationId = f.orgA;
   const library = libraryRepository(
     new RepositoryContext(f.db, { organizationId, actorEntityId: f.alice }),
@@ -69,7 +67,6 @@ test("editor destinations filter by access root before the first 30 folder match
 });
 
 test("entity transfer is globally capped unless kinds request separate pages", async () => {
-  await f.verifyEmails();
   const alice = f.forActor(f.alice);
   for (let i = 0; i < 3; i++) {
     const project = await alice.projects.create({ name: `Transfer ${i}` });
@@ -133,7 +130,6 @@ test("an already cancelled search runs no queries", async () => {
 });
 
 test("cancelling a message search skips excerpt reference lookups", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const project = await f.forActor(f.alice).projects.create({ name: "Referenced work" });
   const chat = createAcceptedMessagingService(f.db, { userId: "alice", organizationId: f.orgA });
   const channel = await chat.createConversation({ kind: "channel", name: "Search cancellation" });
@@ -149,7 +145,6 @@ test("cancelling a message search skips excerpt reference lookups", async () => 
 });
 
 test("unnamed conversation results are named after the other approved members", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const alice = createAcceptedMessagingService(f.db, { userId: "alice", organizationId: f.orgA });
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   await f.db.insert(messagingParticipants).values({
@@ -167,7 +162,6 @@ test("unnamed conversation results are named after the other approved members", 
 });
 
 test("channel browse lists readable channels by name with membership and live member counts", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const alice = createAcceptedMessagingService(f.db, { userId: "alice", organizationId: f.orgA });
   const bob = createAcceptedMessagingService(f.db, { userId: "bob", organizationId: f.orgA });
   const zeta = await alice.createConversation({ kind: "channel", name: "zeta" });
@@ -214,7 +208,6 @@ test("channel browse lists readable channels by name with membership and live me
 });
 
 test("task, project and combined work search each run one statement", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Search project" });
   const tasks = [];
@@ -251,7 +244,6 @@ test("task, project and combined work search each run one statement", async () =
 });
 
 test("work and directory search share one statement and keep each type's filters and access", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Pipeline work" });
   const task = await alice.tasks.create({
@@ -318,7 +310,6 @@ test("work and directory search share one statement and keep each type's filters
 });
 
 test("searching several kinds returns each kind's first page in the requested order", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Picker project" });
   for (let i = 0; i < 3; i++)
@@ -348,7 +339,6 @@ test("searching several kinds returns each kind's first page in the requested or
 });
 
 test("a several-kind search with text ranks matches before limiting and puts the strongest kind first", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Bobsled board" });
   for (const title of ["Kebobs", "Book a bob review", "Bobcat release", "Bob"])
@@ -377,7 +367,6 @@ test("a several-kind search with text ranks matches before limiting and puts the
 });
 
 test("short fields match substrings, and words match by prefix", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({
     name: "Quarterly 100% plan_v2",
@@ -401,7 +390,6 @@ test("short fields match substrings, and words match by prefix", async () => {
 });
 
 test("identifiers, versions and addresses are found by the same text or by any of their parts", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const chat = createAcceptedMessagingService(f.db, { userId: "alice", organizationId: f.orgA });
   const channel = await chat.createConversation({ kind: "channel", name: "Releases" });
   const body =
@@ -427,7 +415,6 @@ test("identifiers, versions and addresses are found by the same text or by any o
 });
 
 test("person search filters conversation access before paging and includes only approved external members", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const [excluded, caller] = [
     { id: f.alice, userId: "alice", email: "alice@example.com" },
     { id: f.bob, userId: "bob", email: "bob@example.com" },
@@ -465,7 +452,6 @@ test("person search filters conversation access before paging and includes only 
 });
 
 test("person search in a task discussion lists people with task access who are not members", async () => {
-  await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Discussion people" });
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Discuss" });
@@ -490,7 +476,6 @@ test("person search in a task discussion lists people with task access who are n
 });
 
 test("editable project search applies access checks before limiting results", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const alice = f.forActor(f.alice);
   const projects = [
     await alice.projects.create({ name: "Search one" }),
@@ -517,7 +502,6 @@ test("editable project search applies access checks before limiting results", as
 });
 
 test("task search filters project access before limiting results", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const alice = f.forActor(f.alice);
   const first = await alice.projects.create({ name: "One" });
   const second = await alice.projects.create({ name: "Two" });
@@ -549,7 +533,6 @@ test("task search filters project access before limiting results", async () => {
 });
 
 test("search finds each supported domain without leaking private work, and cursor pages do not overlap", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Launch" });
   const titles = ["Launch one", "Launch two", "Launch three"];
@@ -592,7 +575,6 @@ test("search finds each supported domain without leaking private work, and curso
 });
 
 test("message results carry their place, author and an excerpt that names only readable references", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const alice = f.forActor(f.alice);
   const hidden = await alice.projects.create({ name: "Hidden" });
   const secret = await alice.tasks.create({ projectEntityId: hidden.entityId, title: "Secret" });
@@ -627,7 +609,6 @@ test("message results carry their place, author and an excerpt that names only r
 });
 
 test("conversation results report the conversation type and privacy", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const alice = createAcceptedMessagingService(f.db, { userId: "alice", organizationId: f.orgA });
   const open = await alice.createConversation({ kind: "channel", name: "open" });
   const locked = await alice.createConversation({ kind: "channel", name: "locked", private: true });
@@ -643,7 +624,6 @@ test("conversation results report the conversation type and privacy", async () =
 });
 
 test("related search is one-hop, bidirectional, and includes structural membership without storing links", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Project" });
   const parent = await alice.tasks.create({ projectEntityId: project.entityId, title: "Parent" });
@@ -700,7 +680,6 @@ test("related search is one-hop, bidirectional, and includes structural membersh
 });
 
 test("related search traverses message references in both directions and checks both endpoints", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Work" });
   const context = createContextService(f.db, { userId: "alice", organizationId: f.orgA });

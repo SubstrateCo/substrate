@@ -1,5 +1,5 @@
 import { AccessDeniedError } from "../../errors";
-import { user, userAgents, messagingMessages } from "../../schema";
+import { userAgents, messagingMessages } from "../../schema";
 import { agentWorkFixture } from "../../testing/agent-work/agent-work";
 import { agentIdentity } from "../../testing/agent-work/agents";
 import { threadTurn } from "../../testing/agent-work/turns";
@@ -41,7 +41,6 @@ test("only the agent's owner sees which turn published an agent reply", async ()
 });
 
 test("agent messages retain agent authorship and use their owner's conversation access", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const { actor, agentId } = await agentIdentity(f);
   const human = createMessagingService(f.db, { organizationId: f.orgA, userId: "alice" });
   const channel = await human.createConversation({ kind: "channel", name: "general" });

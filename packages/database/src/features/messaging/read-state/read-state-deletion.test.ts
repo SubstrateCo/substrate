@@ -5,7 +5,6 @@ import { expect, test } from "bun:test";
 const f = setupDatabase();
 
 test("deleting an unread message removes its unread count", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const conversation = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const sent = await alice.sendMessage(conversation.id, "unread");

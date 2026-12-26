@@ -10,7 +10,6 @@ import { and, eq, sql } from "drizzle-orm";
 const f = setupDatabase();
 
 test("conversation members resolve names and pictures with joins in one statement", async () => {
-  await f.verifyEmails();
   const conversation = await f
     .messaging("alice")
     .createConversation({ kind: "dm", emails: ["bob@example.com"] });
@@ -30,7 +29,6 @@ test("conversation members resolve names and pictures with joins in one statemen
 });
 
 test("joined member metadata keeps partner pictures and other owners' agent IDs private", async () => {
-  await f.verifyEmails();
   const image = `/api/v1/files/pictures/avatar/alice?v=${crypto.randomUUID()}`;
   await f.db.update(user).set({ image }).where(eq(user.id, "alice"));
   const { agentId } = await agentIdentity(f, { name: "Scout" });
@@ -61,7 +59,6 @@ test("joined member metadata keeps partner pictures and other owners' agent IDs 
 });
 
 test("the conversation list carries channel member counts, not every channel member", async () => {
-  await f.verifyEmails();
   const people = Array.from({ length: 100 }, (_, index) => ({
     id: `person-${index}`,
     name: `Person ${index}`,
@@ -108,7 +105,6 @@ test("the conversation list carries channel member counts, not every channel mem
 });
 
 test("an agent names its owner only while the owner is a member", async () => {
-  await f.verifyEmails();
   const { agentId } = await agentIdentity(f, { name: "Scout" });
   const conversation = await f.messaging("alice").createConversation({
     kind: "channel",

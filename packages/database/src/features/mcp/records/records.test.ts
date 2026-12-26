@@ -108,7 +108,6 @@ test("generic record reads and archive actions use a channel's shared identity",
 test.each(["file_folder"] as const)(
   "get_record of a %s checks its access once in get_record and once in the domain read",
   async (recordType) => {
-    await f.verifyEmails();
     const made = await recordFixtures[recordType](ownerContext());
     const tracked = recordQueries();
     const ctx = new RepositoryContext(tracked.db, {

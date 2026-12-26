@@ -9,13 +9,11 @@ import { expect, test } from "bun:test";
 
 const f = setupDatabase();
 const links = async (userId: string, entityId: string) => {
-  await f.verifyEmails();
   return (await f.context(userId).related(entityId, { group: "links" })).links!.items;
 };
 
 for (const archived of ["task", "project"] as const) {
   test(`all related-link paths reject an archived ${archived} at either end`, async () => {
-    await f.verifyEmails();
     const a = f.forActor(f.alice);
     const project = await a.projects.create({ name: "Project" });
     const task = await a.tasks.create({ projectEntityId: project.entityId, title: "Task" });
@@ -39,7 +37,6 @@ for (const archived of ["task", "project"] as const) {
 }
 
 test("context links check both ends, navigate in both directions, and never grant access", async () => {
-  await f.verifyEmails();
   const a = f.forActor(f.alice);
   const source = await a.projects.create({ name: "Source" });
   const target = await a.projects.create({ name: "Restricted target" });
@@ -72,7 +69,6 @@ test("context links check both ends, navigate in both directions, and never gran
 });
 
 test("context links reject foreign, unsupported, self and archived sources", async () => {
-  await f.verifyEmails();
   const a = f.forActor(f.alice);
   const source = await a.companies.createCompany({ name: "Source" });
   const foreign = await f.forActor(f.outsider, f.orgB).companies.createCompany({ name: "Foreign" });
@@ -96,7 +92,6 @@ test("context links reject foreign, unsupported, self and archived sources", asy
 });
 
 test("work records can create and remove directory links through the same write surface", async () => {
-  await f.verifyEmails();
   const a = f.forActor(f.alice);
   const account = await a.companies.createCompany({ name: "Customer" });
   const project = await a.projects.create({ name: "Delivery" });
@@ -113,7 +108,6 @@ test("work records can create and remove directory links through the same write 
 });
 
 test("changeRecordLink checks both ends once and related() avoids re-joining entities per row", async () => {
-  await f.verifyEmails();
   const a = f.forActor(f.alice);
   const project = await a.projects.create({ name: "Hub" });
   const task = await a.tasks.create({ projectEntityId: project.entityId, title: "Child" });

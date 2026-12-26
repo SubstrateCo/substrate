@@ -23,7 +23,6 @@ const change = (
 ) => changeObjectFieldAvailability(ctx(), { objectKey, fieldId, expectedSchemaVersion, action });
 
 test("retired notes stay out of profiles, company contacts and search until restored", async () => {
-  await f.verifyEmails();
   const { contacts, companies } = f.forActor(f.alice);
   const { entityId } = await contacts.createContact({ displayName: "Buyer", notes: "zincproof" });
   const company = await companies.createCompany({ name: "Client" });
@@ -56,7 +55,6 @@ test("retired notes stay out of profiles, company contacts and search until rest
 });
 
 test("company retirement hides each field independently and preserves values through edits", async () => {
-  await f.verifyEmails();
   const { companies, contacts } = f.forActor(f.alice);
   const fields = { domain: "zircon.test", website: "https://cobalt.test", summary: "palladium" };
   const company = await companies.createCompany({ name: "Client", ...fields });

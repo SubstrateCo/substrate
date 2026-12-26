@@ -1,5 +1,4 @@
 import { actors } from "../../../core/actors/schema";
-import { user } from "../../../core/authentication/schema";
 import { entities } from "../../../core/entities/schema";
 import { member } from "../../../core/organizations/schema";
 import { entityGrants } from "../../../core/permissions/schema";
@@ -34,7 +33,6 @@ test("assignee validation checks the candidate's project access in one statement
 });
 
 test("an agent's owner or same-owner delegates can assign it, with current access checks", async () => {
-  await f.db.update(user).set({ emailVerified: true }).where(eq(user.id, "bob"));
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Shared" });
   await alice.permissions.grant({

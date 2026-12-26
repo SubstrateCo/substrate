@@ -30,7 +30,6 @@ const sharing = (userId = "alice", organizationId = f.orgA) =>
 const outsider = { userId: "outsider", organizationId: f.orgB };
 
 async function channel(isPrivate = true, name = "Partners") {
-  await f.db.update(user).set({ emailVerified: true });
   return host().createConversation({ kind: "channel", name, private: isPrivate });
 }
 

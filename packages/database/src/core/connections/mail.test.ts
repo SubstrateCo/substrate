@@ -8,7 +8,6 @@ import { eq } from "drizzle-orm";
 const f = setupDatabase();
 
 test("connection email is leased, retried, and never sent after revocation; stale finishes do not change it", async () => {
-  await f.verifyEmails();
   const repository = connectionRepository(f.db, { userId: "alice", organizationId: f.orgA });
   const invite = await repository.invite("outside@example.com");
   const first = await claimConnectionMail(f.db);

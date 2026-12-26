@@ -38,7 +38,6 @@ test("statement statistics must be private on both views and functions", async (
 });
 
 test("restricted media attachment uses database defaults and permits session cleanup", async () => {
-  await f.verifyEmails();
   const { db } = runtime();
   const channel = await f.messaging("alice").createConversation({ kind: "channel", name: "Call" });
   const meetings = createMeetingRepository(discardEffects(db), {
@@ -181,7 +180,6 @@ test("readiness rejects missing application writes and excess privileges", async
 });
 
 test("restricted role provisions actors, writes linked records and mentions tasks in chat", async () => {
-  await f.verifyEmails();
   const organizationId = f.orgA;
   const userId = "outsider";
   const { db } = runtime();

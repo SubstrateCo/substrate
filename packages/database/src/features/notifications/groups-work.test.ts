@@ -13,7 +13,6 @@ import { eq, sql } from "drizzle-orm";
 const f = setupDatabase();
 
 test("one assignment group reads bounded activity rows even on a frequently edited task", async () => {
-  await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Shared work" });
   await alice.permissions.grant({
@@ -51,7 +50,6 @@ test("one assignment group reads bounded activity rows even on a frequently edit
 test("unread and first-page all group reads stay bounded as read history grows", async () => {
   // DELETE and ordinary VACUUM retain index pages from earlier backlog and message fixtures.
   await f.db.execute(sql`VACUUM FULL ${notifications}, ${messagingMessages}`);
-  await f.verifyEmails();
   const dm = await f.messaging("alice").createConversation({
     kind: "dm",
     emails: ["bob@example.com"],
@@ -130,7 +128,6 @@ test("unread and first-page all group reads stay bounded as read history grows",
 });
 
 test("first-page all group reads fall back cleanly when one busy thread fills the recent window", async () => {
-  await f.verifyEmails();
   const dm = await f.messaging("alice").createConversation({
     kind: "dm",
     emails: ["bob@example.com"],
@@ -208,7 +205,6 @@ test("first-page all group reads fall back cleanly when one busy thread fills th
 });
 
 test("moving messages updates thread notification group keys without changing reactions", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const target = await alice.sendMessage(dm.id, "Target thread");

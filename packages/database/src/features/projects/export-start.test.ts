@@ -14,7 +14,6 @@ import { eq, sql } from "drizzle-orm";
 const f = setupDatabase();
 
 test("export startup reads one bounded page with the same export fields as exportPage", async () => {
-  await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Export", description: "Project details" });
   const { actor } = await agentIdentity(f, { name: "Helper", instructions: "Help" });

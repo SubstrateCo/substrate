@@ -20,7 +20,6 @@ async function trialEndingIn(days: number, organizationId = f.orgA, now = Date.n
 }
 
 test("a locked workspace refuses its members, and billing still resolves it", async () => {
-  await f.verifyEmails();
   await trialEndingIn(-1);
   const repositories = createRepositories(f.db);
   expect(await rejection(repositories.forSession(alice()))).toBeInstanceOf(BillingRequiredError);
@@ -31,7 +30,6 @@ test("a locked workspace refuses its members, and billing still resolves it", as
 });
 
 test("a workspace without a billing row keeps only its original 14-day trial", async () => {
-  await f.verifyEmails();
   const createdAt = new Date();
   await f.db.update(organization).set({ createdAt }).where(eq(organization.id, f.orgA));
   let now = createdAt.getTime();
@@ -45,7 +43,6 @@ test("a workspace without a billing row keeps only its original 14-day trial", a
 });
 
 test("an expired workspace without a billing row is blocked before any billing read", async () => {
-  await f.verifyEmails();
   await f.db
     .update(organization)
     .set({ createdAt: new Date(Date.now() - 15 * day) })
@@ -58,7 +55,6 @@ test("an expired workspace without a billing row is blocked before any billing r
 });
 
 test("a cached workspace locks when its trial ends, without being read again", async () => {
-  await f.verifyEmails();
   let now = Date.now();
   await trialEndingIn(1, f.orgA, now);
   const repositories = createRepositories(f.db, { workspaceCacheMs: 30 * day, now: () => now });
@@ -68,7 +64,6 @@ test("a cached workspace locks when its trial ends, without being read again", a
 });
 
 test("a cached locked workspace opens once the organization is forgotten after a billing change", async () => {
-  await f.verifyEmails();
   await trialEndingIn(-1);
   const repositories = createRepositories(f.db, { workspaceCacheMs: 30_000 });
   expect(await rejection(repositories.forSession(alice()))).toBeInstanceOf(BillingRequiredError);
@@ -85,7 +80,6 @@ test("a cached locked workspace opens once the organization is forgotten after a
 test.each(["present", "missing"])(
   "the agent host is refused when locked with a %s billing row",
   async (row) => {
-    await f.verifyEmails();
     const { agent } = await agentWorkFixture(f);
     const repositories = createRepositories(f.db);
     await repositories.forDeviceSession(agent.identity);
@@ -102,7 +96,6 @@ test.each(["present", "missing"])(
 );
 
 test("a locked workspace gets no realtime connection; the account connection stays", async () => {
-  await f.verifyEmails();
   expect(await resolveReceiver(f.db, alice())).not.toBeNull();
   await trialEndingIn(-1);
   expect(await resolveReceiver(f.db, alice())).toBeNull();
@@ -115,7 +108,6 @@ test("a locked workspace gets no realtime connection; the account connection sta
 test.each(["present", "missing"])(
   "a locked workspace with a %s billing row queues no agent work",
   async (row) => {
-    await f.verifyEmails();
     const { alice: owner, dm } = await agentWorkFixture(f);
     await owner.sendMessage(dm.id, "Before the lock");
     expect(await f.db.select().from(agentWorkItems)).toHaveLength(1);

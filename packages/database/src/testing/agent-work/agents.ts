@@ -1,7 +1,7 @@
 import { createActor } from "../../core/actors/provisioning/provisioning";
 import { registerDevice } from "../../core/devices/repository";
 import type { DatabaseExecutor } from "../../core/executor";
-import { user, userAgents } from "../../schema";
+import { userAgents } from "../../schema";
 import type { setupDatabase } from "../database/database";
 
 type Fixture = ReturnType<typeof setupDatabase>;
@@ -55,9 +55,9 @@ export async function ownedAgent(
   userId = "alice",
   name = "Research",
   organizationId = f.orgA,
+  options: { installationId?: string; harness?: typeof userAgents.$inferInsert.harness } = {},
 ) {
-  await f.db.update(user).set({ emailVerified: true });
-  const installationId = crypto.randomUUID();
+  const installationId = options.installationId ?? crypto.randomUUID();
   const device = await registerDevice(f.db, userId, {
     installationId,
     name: `${userId}'s laptop`,
@@ -67,11 +67,12 @@ export async function ownedAgent(
     userId,
     organizationId,
     name,
-    harness: "claude",
+    harness: options.harness ?? "claude",
     homeDeviceId: device.id,
   });
   return {
     agentId,
+    actor,
     actorId: actor.entityId,
     device,
     identity: { userId, organizationId, installationId },

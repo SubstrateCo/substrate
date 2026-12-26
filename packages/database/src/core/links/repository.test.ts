@@ -63,7 +63,6 @@ describe("links", () => {
   });
 
   test("a link write reads both records once and joins the request's transaction", async () => {
-    await f.verifyEmails();
     const repo = f.forActor(f.alice);
     const a = await repo.contacts.create({ displayName: "A" });
     const b = await repo.contacts.create({ displayName: "B" });

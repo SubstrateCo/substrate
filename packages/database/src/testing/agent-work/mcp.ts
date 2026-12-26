@@ -1,12 +1,11 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import type { McpOutput, ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
-import { executeOwnerInstruction } from "../../features/mcp/execution/execution";
 import type { FileContentReader } from "../../features/mcp/files";
 import type { setupDatabase } from "../database/database";
 import { agentWorkFixture } from "./agent-work";
-import { executeAgentTool, unexpectedFileReader } from "./tool-execution";
-import { callerOf, type TurnSpec } from "./turns";
+import { committedResult, executeTurnTool } from "./tool-execution";
+import { callerOf, dmTurn, type TurnSpec } from "./turns";
 
 type Fixture = ReturnType<typeof setupDatabase>;
 type AgentFixture = Awaited<ReturnType<typeof agentWorkFixture>>;
@@ -28,8 +27,8 @@ export function detail<Type extends keyof RecordDetails>(
 }
 
 function withTools(f: Fixture, base: AgentFixture, reader?: FileContentReader) {
-  const execute = async (
-    tool: ServerToolName,
+  const execute = async <K extends ServerToolName>(
+    tool: K,
     input: WorkspaceApiRequest["input"],
     spec: TurnSpec,
   ) => {
@@ -37,31 +36,15 @@ function withTools(f: Fixture, base: AgentFixture, reader?: FileContentReader) {
       ...base.agentIdentity,
       installationId: callerOf(spec, base.agent.identity.installationId),
     };
-    const context = await base.turn(spec);
     return (
-      spec.kind === "interactive"
-        ? await executeOwnerInstruction(
-            f.db,
-            base.owner,
-            caller,
-            tool,
-            input,
-            context,
-            reader ?? unexpectedFileReader,
-          )
-        : await executeAgentTool(f.db, caller, tool, input, context, reader)
+      await executeTurnTool(f.db, caller, tool, input, await base.turn(spec), spec.kind, reader)
     ).result;
   };
   const call = async <K extends ServerToolName>(
     tool: K,
     input: WorkspaceApiRequest["input"],
     spec: TurnSpec,
-  ) => {
-    const execution = await execute(tool, input, spec);
-    if ("pending" in execution) throw new Error(`${tool} waits for approval`);
-    // SAFETY: execution parses its payload with the output schema registered for K.
-    return execution.output as McpOutput<K>;
-  };
+  ) => committedResult(tool, await execute(tool, input, spec)).output;
   const pending = async (
     tool: ServerToolName,
     input: WorkspaceApiRequest["input"],
@@ -76,4 +59,15 @@ function withTools(f: Fixture, base: AgentFixture, reader?: FileContentReader) {
 
 export async function mcpFixture(f: Fixture, reader?: FileContentReader) {
   return withTools(f, await agentWorkFixture(f), reader);
+}
+
+/** An MCP fixture with `call` and `pending` bound to an interactive DM turn with its agent. */
+export async function dmToolsFixture(f: Fixture, reader?: FileContentReader) {
+  const fixture = await mcpFixture(f, reader);
+  const turn = dmTurn(fixture.dm.id);
+  const call = <K extends ServerToolName>(tool: K, input: WorkspaceApiRequest["input"]) =>
+    fixture.call(tool, input, turn);
+  const pending = (tool: ServerToolName, input: WorkspaceApiRequest["input"]) =>
+    fixture.pending(tool, input, turn);
+  return { ...fixture, turn, call, pending };
 }

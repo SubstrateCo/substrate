@@ -81,7 +81,6 @@ test("every entity type follows its apps: enabled, disabled, or without a row, p
 });
 
 test("a disabled app hides a record alike from reads, access levels, readers, lists and backlinks", async () => {
-  await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Launch" });
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Ship" });

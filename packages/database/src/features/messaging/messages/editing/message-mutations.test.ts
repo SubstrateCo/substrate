@@ -22,7 +22,6 @@ const notificationRows = () => f.db.select().from(notifications).orderBy(notific
 
 for (const kind of ["channel", "dm"] as const)
   test(`deleting a ${kind} root also deletes other authors' replies without changing other threads`, async () => {
-    await f.verifyEmails();
     const alice = f.messaging("alice");
     const bob = f.messaging("bob");
     const project = await f.forActor(f.alice).projects.create({ name: "Referenced work" });
@@ -77,7 +76,6 @@ for (const kind of ["channel", "dm"] as const)
   });
 
 test("a deletion racing an open reaction shows no reaction on the deleted message", async () => {
-  await f.verifyEmails();
   const channel = await f
     .messaging("alice")
     .createConversation({ kind: "channel", name: "reacting" });
@@ -113,7 +111,6 @@ test("a deletion racing an open reaction shows no reaction on the deleted messag
 });
 
 test("an edit racing an open deletion cannot restore deleted message state", async () => {
-  await f.verifyEmails();
   const channel = await f
     .messaging("alice")
     .createConversation({ kind: "channel", name: "deleting" });
@@ -146,7 +143,6 @@ test("an edit racing an open deletion cannot restore deleted message state", asy
 });
 
 test("a concurrent edit and deletion never leave an edited deleted message", async () => {
-  await f.verifyEmails();
   const channel = await f.messaging("alice").createConversation({ kind: "channel", name: "race" });
   for (let round = 0; round < 5; round++) {
     const message = await f.messaging("alice").sendMessage(channel.id, "original");
@@ -170,7 +166,6 @@ test("a concurrent edit and deletion never leave an edited deleted message", asy
 });
 
 test("only the current human author can edit or delete, even against organization admins", async () => {
-  await f.verifyEmails();
   const channel = await f.messaging("bob").createConversation({ kind: "channel", name: "team" });
   const sent = await f.messaging("bob").sendMessage(channel.id, "original");
   expect(await rejection(f.messaging("alice").editMessage(sent.id, "admin edit"))).toBeInstanceOf(
@@ -243,7 +238,6 @@ test("agent scopes cannot mutate messages, but owners edit and delete their agen
 });
 
 test("people cannot edit or delete another owner's agent's publications", async () => {
-  await f.verifyEmails();
   const { channel, human, published } = await agentPublication("alice", ["bob@example.com"]);
   const bob = f.messaging("bob");
   expect(await threadMessage("bob", channel.id, human.id, published.id)).toMatchObject({
@@ -285,7 +279,6 @@ test("an agent cannot use its owner's rights over a sibling agent's publications
 });
 
 test("host admins cannot change private membership; the resource owner removes members", async () => {
-  await f.verifyEmails();
   await f.db
     .insert(user)
     .values({ id: "carol", name: "Carol", email: "carol@example.com", emailVerified: true });
@@ -318,7 +311,6 @@ test("host admins cannot change private membership; the resource owner removes m
 });
 
 test("edits replace only derived references and do not redeliver notifications", async () => {
-  await f.verifyEmails();
   const project = await f.forActor(f.alice).projects.create({ name: "Plan" });
   const channel = await f
     .messaging("alice")
@@ -345,7 +337,6 @@ test("edits replace only derived references and do not redeliver notifications",
 });
 
 test("an edit notifies only the people it newly mentions, never the editor", async () => {
-  await f.verifyEmails();
   const chat = f.messaging("alice");
   const channel = await chat.createConversation({
     kind: "channel",
@@ -364,7 +355,6 @@ test("an edit notifies only the people it newly mentions, never the editor", asy
 });
 
 test("a mention added by editing a DM keeps the original message alert and adds its own alert", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const sent = await alice.sendMessage(dm.id, "Hello");
@@ -378,7 +368,6 @@ test("a mention added by editing a DM keeps the original message alert and adds 
 });
 
 test("deleted roots and replies erase content, retain thread links and task provenance, and remove alerts", async () => {
-  await f.verifyEmails();
   const project = await f.forActor(f.alice).projects.create({ name: "Plan" });
   const channel = await f
     .messaging("alice")
@@ -430,7 +419,6 @@ test("deleted roots and replies erase content, retain thread links and task prov
 });
 
 test("lost private membership blocks edits and deletion of old authored messages", async () => {
-  await f.verifyEmails();
   const group = await f
     .messaging("alice")
     .createConversation({ kind: "group", emails: ["bob@example.com", "outside@example.com"] });
@@ -445,7 +433,6 @@ test("lost private membership blocks edits and deletion of old authored messages
 });
 
 test("internal removal checks host management, target kind, owner, self, and current role", async () => {
-  await f.verifyEmails();
   const group = await f
     .messaging("bob")
     .createConversation({ kind: "group", emails: ["alice@example.com", "outside@example.com"] });
@@ -482,7 +469,6 @@ test("internal removal checks host management, target kind, owner, self, and cur
 });
 
 test("request-id retries after edits or deletion cannot restore old bodies", async () => {
-  await f.verifyEmails();
   const chat = f.messaging("alice");
   const channel = await chat.createConversation({ kind: "channel", name: "retries" });
   const requestId = crypto.randomUUID();
@@ -506,7 +492,6 @@ test("request-id retries after edits or deletion cannot restore old bodies", asy
 });
 
 test("deleted sources cannot create or attach new work and message context hides references", async () => {
-  await f.verifyEmails();
   const project = await f.forActor(f.alice).projects.create({ name: "Plan" });
   const chat = f.messaging("alice");
   const channel = await chat.createConversation({ kind: "channel", name: "sources" });
@@ -534,7 +519,6 @@ test("deleted sources cannot create or attach new work and message context hides
 });
 
 test("deleted roots and their replies disappear from indexed and empty-query search", async () => {
-  await f.verifyEmails();
   const chat = f.messaging("alice");
   const channel = await chat.createConversation({ kind: "channel", name: "search" });
   const root = await chat.sendMessage(channel.id, "uniquedeletedsecret");
@@ -551,7 +535,6 @@ test("deleted roots and their replies disappear from indexed and empty-query sea
 });
 
 test("public channel removal ends participation but honestly retains public read and rejoin", async () => {
-  await f.verifyEmails();
   const channel = await f
     .messaging("alice")
     .createConversation({ kind: "channel", name: "public", emails: ["bob@example.com"] });
@@ -567,7 +550,6 @@ test("public channel removal ends participation but honestly retains public read
 });
 
 test("an edit that drops a mention clears it and hints its record in four queries", async () => {
-  await f.verifyEmails();
   const project = await f.forActor(f.alice).projects.create({ name: "Mentioned" });
   const channel = await f.messaging("alice").createConversation({ kind: "channel", name: "edits" });
   const sent = await f

@@ -5,13 +5,10 @@ import { dmTurn, routineTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { messagingConversations } from "../../messaging/schema";
-import { beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
-beforeEach(async () => {
-  await f.verifyEmails();
-});
 
 test("an agent creates a channel that its owner owns, with the people named", async () => {
   const x = await mcpFixture(f);

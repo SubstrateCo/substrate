@@ -5,8 +5,7 @@ import { RepositoryContext } from "../../../core/repository-context";
 import { idempotentRequests } from "../../../core/requests/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { entities, messageEntityReferences, messagingMessages } from "../../../schema";
-import { mcpFixture } from "../../../testing/agent-work/mcp";
-import { dmTurn } from "../../../testing/agent-work/turns";
+import { dmToolsFixture } from "../../../testing/agent-work/mcp";
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
@@ -16,16 +15,6 @@ import { eq, or } from "drizzle-orm";
 
 const f = setupDatabase();
 
-async function tools() {
-  const fixture = await mcpFixture(f);
-  const turn = dmTurn(fixture.dm.id);
-  const call = <K extends Parameters<typeof fixture.call>[0]>(
-    tool: K,
-    input: Parameters<typeof fixture.call>[1],
-  ) => fixture.call(tool, input, turn);
-  return { ...fixture, call };
-}
-
 const customerKinds = [
   { kind: "company", create: "create_companies", update: "update_companies" },
   { kind: "contact", create: "create_contacts", update: "update_contacts" },
@@ -33,7 +22,7 @@ const customerKinds = [
 
 for (const { kind, create, update } of customerKinds) {
   test(`${kind} batches preserve source and extension details, replay, and reject stale later items atomically`, async () => {
-    const { call } = await tools();
+    const { call } = await dmToolsFixture(f);
     const { reply } = await contextConversation(f);
     const field = columnDefinition.parse({ id: crypto.randomUUID(), name: "Region", type: "text" });
     await provisionExtensionFields(
@@ -151,7 +140,7 @@ for (const { kind, create, update } of customerKinds) {
   });
 
   test(`${kind} source batch rollback permits retry and replay checks every source message`, async () => {
-    const { call } = await tools();
+    const { call } = await dmToolsFixture(f);
     const { root, reply } = await contextConversation(f);
     const input = {
       requestId: crypto.randomUUID(),
@@ -184,7 +173,7 @@ for (const { kind, create, update } of customerKinds) {
   });
 
   test(`${kind} update batches refuse foreign later targets without changing earlier records`, async () => {
-    const { call } = await tools();
+    const { call } = await dmToolsFixture(f);
     const created = await call(create, {
       requestId: crypto.randomUUID(),
       records: [kind === "company" ? { name: "Local" } : { displayName: "Local" }],
@@ -219,7 +208,7 @@ for (const { kind, create, update } of customerKinds) {
 }
 
 test("contact batches roll back earlier detail writes when a later phone lacks its country", async () => {
-  const { call } = await tools();
+  const { call } = await dmToolsFixture(f);
   const records: WorkspaceApiRequest["input"][] = [
     { displayName: "First", email: "first@example.test" },
     { displayName: "Second", phone: "415-555-0199" },

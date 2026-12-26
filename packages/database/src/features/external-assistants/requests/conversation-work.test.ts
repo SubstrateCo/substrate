@@ -103,7 +103,6 @@ test("a proposal names the records deleted after it was proposed, and only those
 });
 
 test("the conversation work reads agents' and assistants' requests in the agents' statements", async () => {
-  await f.verifyEmails();
   const statements = async (conversationId: string) => {
     const repositories = await createRepositories(f.db).forSession(owner());
     return (

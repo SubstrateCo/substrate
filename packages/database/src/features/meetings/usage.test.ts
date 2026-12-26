@@ -21,7 +21,6 @@ const start = new Date("2026-12-07T00:00:00Z");
 const end = new Date("2026-12-08T00:00:00Z");
 
 test("cross-org attribution survives provider release and deletion of temporary meeting state", async () => {
-  await f.verifyEmails();
   const channel = await f.messaging("alice").createConversation({
     kind: "channel",
     name: "Shared usage",

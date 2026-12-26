@@ -19,7 +19,6 @@ const row = async (service: ReturnType<typeof createMessagingService>, conversat
   (await service.listConversations()).find((item) => item.id === conversationId);
 
 test("hiding a DM changes only the hider's sidebar and keeps every message", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
@@ -35,7 +34,6 @@ test("hiding a DM changes only the hider's sidebar and keeps every message", asy
 });
 
 test("a message after the hide brings the DM back, and starting the DM again does too", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
@@ -52,7 +50,6 @@ test("a message after the hide brings the DM back, and starting the DM again doe
 });
 
 test("hiding reads the timeline, its threads and their notifications", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
@@ -73,7 +70,6 @@ test("hiding reads the timeline, its threads and their notifications", async () 
 });
 
 test("a hidden DM keeps its section for when it comes back", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const section = await alice.createSidebarSection({ name: "Clients", conversationId: dm.id });
@@ -86,7 +82,6 @@ test("a hidden DM keeps its section for when it comes back", async () => {
 });
 
 test("only the person's own joined DMs, groups and agent DMs can be hidden", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
   const channel = await alice.createConversation({ kind: "channel", name: "Ops" });
@@ -128,7 +123,6 @@ test("only the person's own joined DMs, groups and agent DMs can be hidden", asy
 });
 
 test("hiding refreshes only the person's own devices", async () => {
-  await f.verifyEmails();
   const dm = await f
     .messaging("alice")
     .createConversation({ kind: "dm", emails: ["bob@example.com"] });

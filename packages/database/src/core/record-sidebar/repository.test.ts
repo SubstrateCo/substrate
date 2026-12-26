@@ -174,7 +174,6 @@ test("concurrent changes preserve distinct sections or report a conflict", async
 });
 
 test("session repositories expose the sidebar inside and outside committed transactions", async () => {
-  await f.verifyEmails();
   const repos = await f.forSession("alice");
   const created = await repos.transaction((tx) =>
     tx.recordSidebar.mutate("project", {

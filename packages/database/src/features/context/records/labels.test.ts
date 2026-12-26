@@ -1,13 +1,10 @@
 import { workspaceContacts } from "../../../core/contacts/workspace";
 import { entityLinks } from "../../../core/links/schema";
 import { setupDatabase } from "../../../testing/database/database";
-import { beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 
 const f = setupDatabase();
-beforeEach(async () => {
-  await f.verifyEmails();
-});
 
 async function identifier(organizationId: string, contactEntityId: string, value: string) {
   const { contactIdentifiers } = workspaceContacts(organizationId);

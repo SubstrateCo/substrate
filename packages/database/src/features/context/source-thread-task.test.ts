@@ -8,7 +8,6 @@ import { eq } from "drizzle-orm";
 const f = setupDatabase();
 
 test("human creation binds the selected reply's root atomically and keeps it through edits and retries", async () => {
-  await f.verifyEmails();
   const project = await f.forActor(f.alice).projects.create({ name: "Bugs" });
   const chat = f.messaging("alice");
   const channel = await chat.createConversation({ kind: "channel", name: "bugs" });
@@ -61,7 +60,6 @@ test("human creation binds the selected reply's root atomically and keeps it thr
 });
 
 test("an invalid human discussion source rolls back the task, provenance and creation request", async () => {
-  await f.verifyEmails();
   const project = await f.forActor(f.alice).projects.create({ name: "Bugs" });
   const chat = f.messaging("alice");
   const dm = await chat.createConversation({ kind: "dm", emails: ["bob@example.com"] });

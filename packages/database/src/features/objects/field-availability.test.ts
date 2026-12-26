@@ -73,7 +73,6 @@ test("field availability commits one workspace hint and audit per change and dis
 });
 
 test("field availability sends private changes only to project readers", async () => {
-  await f.verifyEmails();
   const projectEntityId = (await f.forActor(f.alice).projects.create({ name: "Private" })).entityId;
   const fieldId = crypto.randomUUID();
   await provisionExtensionFields(ctx(), {
@@ -213,7 +212,6 @@ test("concurrent changes at the same revision cannot overwrite retired IDs", asy
 });
 
 test("retirement keeps extension IDs, scalar values and references through owner refresh", async () => {
-  await f.verifyEmails();
   const task = await recordFixtures.task(ctx());
   const project = await recordFixtures.project(ctx());
   const text = columnDefinition.parse({ id: crypto.randomUUID(), name: "Title", type: "text" });

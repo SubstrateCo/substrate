@@ -39,7 +39,6 @@ async function uploaded() {
 
 /** A public channel with a thread by Alice and Bob, and a private channel only Alice reads. */
 async function channels() {
-  await f.verifyEmails();
   const source = await chat("alice").createConversation({ kind: "channel", name: "launch" });
   const destination = await chat("alice").createConversation({
     kind: "channel",
@@ -251,7 +250,6 @@ test("a thread with a partner's message from an ended share, or with a call, sta
 });
 
 test("a reply sent while its thread moves never splits the thread", async () => {
-  await f.verifyEmails();
   const source = await chat("alice").createConversation({ kind: "channel", name: "launch" });
   for (let round = 0; round < 5; round++) {
     const destination = await chat("alice").createConversation({

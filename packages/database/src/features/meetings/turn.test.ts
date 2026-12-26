@@ -8,7 +8,6 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 async function fixture() {
-  await f.verifyEmails();
   const channel = await f.messaging("alice").createConversation({
     kind: "channel",
     name: "Relay",

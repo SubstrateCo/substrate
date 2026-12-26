@@ -225,7 +225,6 @@ test("agents cannot cross workspaces or outlive the owner's active identity", as
 });
 
 test("an agent actor outside the agent's workspace is not active", async () => {
-  await f.verifyEmails();
   const { agent } = await assistant();
   await f.db.insert(member).values({ id: "alice-b", organizationId: f.orgB, userId: "alice" });
   await ensureHumanActor(f.db, { organizationId: f.orgB, userId: "alice" });

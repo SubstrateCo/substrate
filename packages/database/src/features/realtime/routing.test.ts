@@ -30,7 +30,6 @@ import { and, eq } from "drizzle-orm";
 const fixture = setupDatabase();
 
 test("profile changes refresh shared conversation labels across workspace boundaries without granting access", async () => {
-  await fixture.db.update(user).set({ emailVerified: true });
   const [conversation] = await fixture.db
     .insert(messagingConversations)
     .values({
@@ -118,7 +117,6 @@ test("agent changes refresh the owner's agents and workspace labels without an a
 });
 
 test("invitation hints reach the workspace's admins and the verified invitee, not every member", async () => {
-  await fixture.db.update(user).set({ emailVerified: true }).where(eq(user.id, "outsider"));
   const [recipient] = await fixture.db.select().from(user).where(eq(user.id, "outsider"));
   if (!recipient) throw new Error("Missing recipient");
   const admins = await humanAdminActors(fixture.db, [fixture.orgA]);
@@ -301,7 +299,6 @@ test("removing only an agent refreshes its owner's requests without telling the 
 });
 
 test("batched removals coalesce list refreshes, but deleted conversations retain separate removal targets", async () => {
-  await fixture.verifyEmails();
   const alice = fixture.messaging("alice");
   const first = await alice.createConversation({ kind: "channel", name: "First" });
   const second = await alice.createConversation({ kind: "channel", name: "Second" });

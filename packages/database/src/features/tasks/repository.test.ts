@@ -299,7 +299,6 @@ describe("projects and tasks", () => {
 });
 
 test("task create checks the project once and update batches activity with one assignment notification", async () => {
-  await fixture.verifyEmails();
   const alice = fixture.forActor(fixture.alice);
   const project = await alice.projects.create({ name: "Counted" });
   await alice.permissions.grant({

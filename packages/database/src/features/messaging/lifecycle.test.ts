@@ -24,10 +24,7 @@ const listed = async (userId: string, organizationId = f.orgA) =>
     joined: row.joined,
   }));
 
-const verified = f.verifyEmails;
-
 test("a public mention does not join the person, but adding them makes them a live member", async () => {
-  await verified();
   const channel = await chat("alice").createConversation({
     kind: "channel",
     name: "agent-behavior",
@@ -46,7 +43,6 @@ test("a public mention does not join the person, but adding them makes them a li
 });
 
 test("leaving a private conversation removes access until the owner adds the member back", async () => {
-  await verified();
   const channel = await chat("alice").createConversation({
     kind: "channel",
     name: "private",
@@ -71,7 +67,6 @@ test("leaving a private conversation removes access until the owner adds the mem
 });
 
 test("leaving a public channel hides it and stops reply alerts, while posting rejoins", async () => {
-  await verified();
   const channel = await chat("alice").createConversation({ kind: "channel", name: "general" });
   const root = await chat("bob").sendMessage(channel.id, "root");
   await chat("bob").leaveConversation(channel.id);
@@ -87,7 +82,6 @@ test("leaving a public channel hides it and stops reply alerts, while posting re
 });
 
 test("public channels are listed as joined only for active members", async () => {
-  await verified();
   const channel = await chat("alice").createConversation({ kind: "channel", name: "general" });
   expect(await listed("alice")).toEqual([{ id: channel.id, joined: true }]);
   expect(await listed("bob")).toEqual([{ id: channel.id, joined: false }]);
@@ -98,7 +92,6 @@ test("public channels are listed as joined only for active members", async () =>
 });
 
 test("owners pass ownership before leaving, and the last member must delete instead", async () => {
-  await verified();
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
   const group = await chat("alice").createConversation({
     kind: "group",
@@ -125,7 +118,6 @@ test("owners pass ownership before leaving, and the last member must delete inst
 });
 
 test("direct messages cannot be left, but their owner can delete them", async () => {
-  await verified();
   const dm = await chat("bob").createConversation({ kind: "dm", emails: ["alice@example.com"] });
   expect(await rejection(chat("bob").leaveConversation(dm.id))).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(chat("alice").deleteConversation(dm.id))).toBeInstanceOf(
@@ -151,7 +143,6 @@ test("direct messages cannot be left, but their owner can delete them", async ()
 });
 
 test("owners and admins of the owning organization manage conversations without reading them", async () => {
-  await verified();
   const secret = await chat("bob").createConversation({
     kind: "channel",
     name: "secret",
@@ -207,7 +198,6 @@ test("owners and admins of the owning organization manage conversations without 
 });
 
 test("members who are not the owner cannot delete or change the owner", async () => {
-  await verified();
   const channel = await chat("bob").createConversation({
     kind: "channel",
     name: "team",
@@ -225,7 +215,6 @@ test("members who are not the owner cannot delete or change the owner", async ()
 });
 
 test("deleting a conversation keeps task history and removes links, references and alerts", async () => {
-  await verified();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Work" });
   const channel = await chat("alice").createConversation({
@@ -292,7 +281,6 @@ test("deleting a conversation keeps task history and removes links, references a
 });
 
 test("delete impact counts only linked work the caller can read", async () => {
-  await verified();
   const bob = f.forActor(f.bob);
   const project = await bob.projects.create({ name: "Bob's" });
   const channel = await chat("bob").createConversation({ kind: "channel", name: "general" });
@@ -319,7 +307,6 @@ test("delete impact counts only linked work the caller can read", async () => {
 });
 
 test("delete impact reads a managed conversation once and needs no second session read", async () => {
-  await verified();
   const project = await f.forActor(f.bob).projects.create({ name: "Bob's" });
   const secret = await chat("bob").createConversation({
     kind: "channel",
@@ -357,7 +344,6 @@ test("delete impact reads a managed conversation once and needs no second sessio
 });
 
 test("agents cannot leave, delete, or manage conversations", async () => {
-  await verified();
   const channel = await chat("alice").createConversation({ kind: "channel", name: "general" });
   const agent = createAcceptedMessagingService(f.db, {
     userId: "alice",
@@ -372,7 +358,6 @@ test("agents cannot leave, delete, or manage conversations", async () => {
 });
 
 test("a post racing a conversation deletion is denied and leaves no message", async () => {
-  await verified();
   const channel = await chat("alice").createConversation({ kind: "channel", name: "doomed" });
   await chat("bob").sendMessage(channel.id, "joined");
   const held = Promise.withResolvers<number>();
@@ -399,7 +384,6 @@ test("a post racing a conversation deletion is denied and leaves no message", as
 });
 
 test("a transfer racing the new owner's removal never leaves an owner who is not a member", async () => {
-  await verified();
   for (let round = 0; round < 5; round++) {
     const channel = await chat("alice").createConversation({
       kind: "channel",

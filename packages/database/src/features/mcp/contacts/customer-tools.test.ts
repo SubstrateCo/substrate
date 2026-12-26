@@ -2,11 +2,12 @@ import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
-import { detail, mcpFixture } from "../../../testing/agent-work/mcp";
+import { detail, dmToolsFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { entityActivity } from "../../activity/schema";
+import { messageEntityReferences } from "../../context/schema";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { z, ZodError } from "zod";
@@ -14,16 +15,11 @@ import { z, ZodError } from "zod";
 const f = setupDatabase();
 
 async function tools() {
-  const fixture = await mcpFixture(f);
-  const turn = dmTurn(fixture.dm.id);
-  const call = <K extends Parameters<typeof fixture.call>[0]>(
-    tool: K,
-    input: Parameters<typeof fixture.call>[1],
-  ) => fixture.call(tool, input, turn);
+  const fixture = await dmToolsFixture(f);
   const contact = async (displayName: string) =>
     String(
       (
-        await call("create_contacts", {
+        await fixture.call("create_contacts", {
           requestId: crypto.randomUUID(),
           records: [{ displayName }],
         })
@@ -31,10 +27,14 @@ async function tools() {
     );
   const account = async (name: string) =>
     String(
-      (await call("create_companies", { requestId: crypto.randomUUID(), records: [{ name }] }))
-        .records[0]!.recordId,
+      (
+        await fixture.call("create_companies", {
+          requestId: crypto.randomUUID(),
+          records: [{ name }],
+        })
+      ).records[0]!.recordId,
     );
-  return { ...fixture, call, contact, account, turn };
+  return { ...fixture, contact, account };
 }
 
 const contactDetails = z.object({
@@ -130,7 +130,7 @@ test("affiliations link a contact to a company and show on both records", async 
   ).toBeInstanceOf(AccessDeniedError);
 });
 
-test("companies and contacts are searched by query", async () => {
+test("companies and contacts are searched by query and record creation activity", async () => {
   const { call, contact, account } = await tools();
   const ada = await contact("Ada Park");
   await contact("Ben Ode");
@@ -140,6 +140,16 @@ test("companies and contacts are searched by query", async () => {
   expect(companies.items.map((row) => row.entityId)).toEqual([northwind]);
   const contacts = await call("list_contacts", { query: "ada" });
   expect(contacts.items.map((row) => row.contact.entityId)).toEqual([ada]);
+  expect(detail("contact", await call("get_record", { recordId: ada })).record).toMatchObject({
+    profile: { displayName: "Ada Park" },
+    archivedAt: null,
+  });
+  expect(
+    (await call("list_activity", { recordId: ada })).items.map((item) => item.action),
+  ).toContain("created");
+  expect(
+    (await call("list_activity", { recordId: northwind })).items.map((item) => item.action),
+  ).toContain("created");
 });
 
 test("a record's open follow-ups are listed by their source record", async () => {
@@ -211,6 +221,15 @@ test("archive_records archives and restores companies and contacts, and refuses 
   expect(await archived(northwind)).toBe(false);
   expect(await archive(ada, true)).toEqual({ recordIds: [ada], archived: true });
   expect(await archived(ada)).toBe(true);
+  expect(
+    detail("contact", await call("get_record", { recordId: ada })).record.archivedAt,
+  ).not.toBeNull();
+  expect((await call("list_contacts", { query: "Ada" })).items).toEqual([]);
+  expect(await archive(ada, false)).toEqual({ recordIds: [ada], archived: false });
+  expect(
+    detail("contact", await call("get_record", { recordId: ada })).record.archivedAt,
+  ).toBeNull();
+  expect((await call("list_contacts", { query: "Ada" })).items).toHaveLength(1);
   const folder = await call("create_folder", {
     requestId: crypto.randomUUID(),
     name: "Archive check",
@@ -280,7 +299,7 @@ test("a contact detail change that misses a field of its action names that field
   expect(error.message).toStartWith("value: ");
 });
 
-test("a contact created from a message takes its email and company in the same call", async () => {
+test("a contact created from a message keeps its source, email and company and replays idempotently", async () => {
   const { alice, call, account } = await tools();
   const channel = await alice.createConversation({ kind: "channel", name: "sales" });
   const lead = await alice.sendMessage(
@@ -288,20 +307,34 @@ test("a contact created from a message takes its email and company in the same c
     "New lead: Jordan Ames, jordan@pinecrest.example",
   );
   const companyEntityId = await account("Pinecrest Clinics");
-  const created = await call("create_contacts", {
+  const input = {
     requestId: crypto.randomUUID(),
     records: [
       {
         sourceMessageId: lead.id,
+        associate: true,
         displayName: "Jordan Ames",
         email: "jordan@pinecrest.example",
         companyEntityId,
         title: "Director of Operations",
       },
     ],
-  });
+  };
+  const created = await call("create_contacts", input);
   expect(created.records[0]!.detail.record).toMatchObject({
+    profile: { displayName: "Jordan Ames" },
     identifiers: [{ type: "email", value: "jordan@pinecrest.example" }],
     affiliations: [{ affiliation: { companyEntityId, title: "Director of Operations" } }],
   });
+  const references = await f.db
+    .select({
+      entityId: messageEntityReferences.entityId,
+      purpose: messageEntityReferences.purpose,
+    })
+    .from(messageEntityReferences)
+    .where(eq(messageEntityReferences.messageId, lead.id));
+  expect(references.map((row) => row.purpose).sort()).toEqual(["association", "source"]);
+  expect(references.every((row) => row.entityId === created.records[0]!.recordId)).toBe(true);
+  expect(await call("create_contacts", input)).toEqual(created);
+  expect((await call("list_contacts", { query: "Jordan" })).items).toHaveLength(1);
 });

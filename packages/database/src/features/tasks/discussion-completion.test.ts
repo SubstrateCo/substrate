@@ -9,7 +9,6 @@ import { and, eq } from "drizzle-orm";
 const f = setupDatabase();
 
 async function fixture(count = 1) {
-  await f.verifyEmails();
   const repo = f.forActor(f.alice);
   const project = await repo.projects.create({ name: "Bugs" });
   const chat = f.messaging("alice");

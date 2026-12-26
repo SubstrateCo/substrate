@@ -22,7 +22,6 @@ const f = setupDatabase();
 const identity = { userId: "alice", organizationId: f.orgA };
 
 async function started(emails = ["bob@example.com"]) {
-  await f.verifyEmails();
   const channel = await f.messaging("alice").createConversation({
     kind: "channel",
     name: "Read budgets",
@@ -469,7 +468,6 @@ test("workspace session empty ring inbox avoids transactions, and pending list a
 });
 
 test("one meeting work probe finds each kind of sweep and cleanup work, and none when idle", async () => {
-  await f.verifyEmails();
   const all = { turnCleanup: true, mediaCleanup: true };
   const idle = await measureDatabaseWork(() => hasMeetingWork(f.db, all));
   expect(idle).toMatchObject({ result: false, statements: 1 });
@@ -518,7 +516,6 @@ test("one meeting work probe finds each kind of sweep and cleanup work, and none
 });
 
 test("meeting sweep skips idle transactions, avoids duplicate live ring reconciliation, and still sweeps ended-call rings", async () => {
-  await f.verifyEmails();
   const idle = await measureDatabaseWork(async () => {
     for await (const _ of sweepMeetingState(f.db)) {
     }

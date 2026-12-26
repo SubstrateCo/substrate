@@ -18,7 +18,6 @@ async function addPerson(id: string) {
 }
 
 async function started(kind: "channel" | "dm" | "group" = "channel") {
-  await f.verifyEmails();
   if (kind === "group") await addPerson("third");
   const alice = await f.forSession("alice");
   const bob = await f.forSession("bob");

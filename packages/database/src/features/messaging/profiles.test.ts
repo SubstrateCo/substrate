@@ -1,5 +1,4 @@
 import { AccessDeniedError } from "../../errors";
-import { user } from "../../schema";
 import { agentIdentity } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
@@ -12,7 +11,6 @@ const f = setupDatabase();
 const chat = f.messaging;
 
 test("person profiles show contact details only to workspace members who share the conversation", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const general = await chat("alice").createConversation({ kind: "channel", name: "general" });
   const hidden = await chat("alice").createConversation({
     kind: "channel",
@@ -62,7 +60,6 @@ test("person profiles show contact details only to workspace members who share t
 });
 
 test("external authors keep their name without contact details", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const dm = await chat("alice").createConversation({
     kind: "dm",
     emails: ["outside@example.com"],
@@ -84,7 +81,6 @@ test("external authors keep their name without contact details", async () => {
 });
 
 test("agent profiles show the owner to members and configuration only to the owner", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const { actor: agent } = await agentIdentity(f, {
     harness: "claude",
     model: "sonnet",
@@ -117,7 +113,6 @@ test("agent profiles show the owner to members and configuration only to the own
 });
 
 test("agent profiles resolve for members while the agent is a live member, before it writes", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const { agentId } = await agentIdentity(f, { harness: "claude" });
   const general = await chat("alice").createConversation({ kind: "channel", name: "general" });
   const { actorId } = await chat("alice").addAgent(general.id, agentId);

@@ -52,7 +52,6 @@ const noticeFor = async (messageId: string, recipient: string) => {
 };
 
 test("a reader viewing the timeline reads new messages as they arrive, without an alert", async () => {
-  await f.verifyEmails();
   const group = await f
     .messaging("alice")
     .createConversation({ kind: "group", emails: ["bob@example.com", "outside@example.com"] });
@@ -84,7 +83,6 @@ test("a reader viewing the timeline reads new messages as they arrive, without a
 });
 
 test("a reader viewing a thread reads its replies as they arrive, not the timeline", async () => {
-  await f.verifyEmails();
   const dm = await f
     .messaging("alice")
     .createConversation({ kind: "dm", emails: ["bob@example.com"] });
@@ -102,7 +100,6 @@ test("a reader viewing a thread reads its replies as they arrive, not the timeli
 });
 
 test("a read that renews its viewing lease combines authorization and the position write", async () => {
-  await f.verifyEmails();
   const dm = await f
     .messaging("alice")
     .createConversation({ kind: "dm", emails: ["bob@example.com"] });
@@ -127,7 +124,6 @@ test("a read that renews its viewing lease combines authorization and the positi
 });
 
 test("an author viewing the timeline or a thread reads their own message as they send it", async () => {
-  await f.verifyEmails();
   const dm = await f
     .messaging("alice")
     .createConversation({ kind: "dm", emails: ["bob@example.com"] });
@@ -160,7 +156,6 @@ test("an author viewing the timeline or a thread reads their own message as they
 });
 
 test("a renewal that does not move the position leaves notifications alone", async () => {
-  await f.verifyEmails();
   const dm = await f
     .messaging("alice")
     .createConversation({ kind: "dm", emails: ["bob@example.com"] });
@@ -205,7 +200,6 @@ test("a renewal that does not move the position leaves notifications alone", asy
 });
 
 test("timeline and inferred thread reads preserve leases and the UUID ordering at equal times", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const root = await alice.sendMessage(dm.id, "root");
@@ -263,7 +257,6 @@ test("timeline and inferred thread reads preserve leases and the UUID ordering a
 });
 
 test("an unchanged read clears notifications committed while its position write waited", async () => {
-  await f.verifyEmails();
   const dm = await f.messaging("alice").createConversation({
     kind: "dm",
     emails: ["bob@example.com"],

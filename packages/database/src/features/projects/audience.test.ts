@@ -46,7 +46,6 @@ test("revocation previews match live access after removal and preserve workspace
 });
 
 test("project audiences reach search, tasks and discussion readers without adding grants", async () => {
-  await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const bob = f.forActor(f.bob);
   const hidden = await alice.projects.create({ name: "Launch private" });

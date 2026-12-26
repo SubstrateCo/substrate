@@ -97,7 +97,6 @@ const none = { endpoints: 0, connections: 0, tracks: 0, demands: 0, rings: 0 };
 const one = { endpoints: 1, connections: 1, tracks: 1, demands: 1, rings: 1 };
 
 test("media state of calls ended over a day ago is deleted once its cleanup finished", async () => {
-  await f.verifyEmails();
   const old = await endedCall("old", 30);
   const recent = await endedCall("recent", 2);
   const releasing = await endedCall("releasing", 30, "session");

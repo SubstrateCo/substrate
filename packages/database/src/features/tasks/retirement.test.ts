@@ -87,7 +87,6 @@ test("native task and project edits preserve hidden values, completed status and
 });
 
 test("a retired follow-up date stops contributing to next actions, focus and account attention", async () => {
-  await f.verifyEmails();
   const { projects, contacts, contactRecords } = f.forActor(f.alice);
   const project = await projects.create({ name: "P" });
   const contact = await contacts.create({ displayName: "Buyer" });
@@ -177,7 +176,6 @@ test("a stale write probe cannot change a retired field through the common write
 });
 
 test("task and project description search and task exports respect retirement", async () => {
-  await f.verifyEmails();
   const { projects, tasks } = f.forActor(f.alice);
   const { entityId: projectEntityId } = await projects.create({
     name: "P",

@@ -485,7 +485,6 @@ async function fillPreCutoverContacts(ctx: RepositoryContext) {
  */
 export async function organizationPurgeFixture(f: Fixture) {
   const { db } = f;
-  await f.verifyEmails();
   const ctx = new RepositoryContext(db, {
     organizationId: f.orgA,
     actorEntityId: f.alice,

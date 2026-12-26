@@ -17,7 +17,6 @@ import { and, eq } from "drizzle-orm";
 const f = setupDatabase();
 
 async function fixture() {
-  await f.verifyEmails();
   const alice = await f.forSession("alice");
   const bob = await f.forSession("bob");
   const { result: project } = await alice.projects.create({ name: "Private launch" });

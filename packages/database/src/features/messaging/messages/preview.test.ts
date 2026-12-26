@@ -15,7 +15,6 @@ import { expect, test } from "bun:test";
 const f = setupDatabase();
 
 test("a thread preview hydrates its root and only four newest replies in one statement", async () => {
-  await f.verifyEmails();
   const service = f.messaging("alice");
   const { id } = await service.createConversation({
     kind: "channel",
@@ -79,7 +78,6 @@ test("a thread preview hydrates its root and only four newest replies in one sta
 });
 
 test("discussion preview hydrates only the newest five roots and leaves full history at fifty", async () => {
-  await f.verifyEmails();
   const service = f.messaging("alice");
   const conversation = await service.createConversation({
     kind: "channel",

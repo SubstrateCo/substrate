@@ -65,7 +65,6 @@ test("sent messages count unique agents, not repeated mentions or people, and re
 
 for (const kind of ["channel", "group", "dm"] as const)
   test(`${kind} analytics include both orgs for messages from either side`, async () => {
-    await f.verifyEmails();
     const conversation = await f.messaging("alice").createConversation({
       kind,
       name: kind === "channel" ? "cross-org" : undefined,
@@ -102,7 +101,6 @@ for (const kind of ["channel", "group", "dm"] as const)
   });
 
 test("pending, departed and disconnected external participants do not make host messages cross-org", async () => {
-  await f.verifyEmails();
   const conversation = await f.messaging("alice").createConversation({
     kind: "channel",
     name: "sharing-state",
@@ -155,7 +153,6 @@ test("pending, departed and disconnected external participants do not make host 
 });
 
 test("edits and cascade deletes preserve each author's identity without incrementing sent volume", async () => {
-  await f.verifyEmails();
   const alice = (await f.forSession("alice")).messaging;
   const bob = (await f.forSession("bob")).messaging;
   const channel = (await alice.createConversation({ kind: "channel", name: "edits" })).result;
@@ -177,7 +174,6 @@ test("edits and cascade deletes preserve each author's identity without incremen
 });
 
 test("a rolled-back savepoint discards message analytics with the message", async () => {
-  await f.verifyEmails();
   const chat = f.messaging("alice");
   const channel = await chat.createConversation({ kind: "channel", name: "rollback" });
   const result = await commit(f.db, async (tx) => {
@@ -201,7 +197,6 @@ test("a rolled-back savepoint discards message analytics with the message", asyn
 });
 
 test("record discussions carry canonical app IDs, not a generic discussion category", async () => {
-  await f.verifyEmails();
   const chat = (await f.forSession("alice")).messaging;
   for (const [type, app] of [
     ["task", "tasks"],

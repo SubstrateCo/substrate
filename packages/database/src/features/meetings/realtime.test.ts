@@ -15,7 +15,6 @@ import { eq } from "drizzle-orm";
 const f = setupDatabase();
 
 async function started() {
-  await f.verifyEmails();
   const alice = await f.forSession("alice");
   const bob = await f.forSession("bob");
   const channel = await alice.messaging.createConversation({

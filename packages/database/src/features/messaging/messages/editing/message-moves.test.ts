@@ -316,7 +316,6 @@ test("merging thread state preserves the destination's unfollow choice and remov
 });
 
 test("a reply committed after move planning rejects the stale merge without splitting the thread", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({ kind: "channel", name: "late-reply" });
   const root = await alice.sendMessage(channel.id, "Root");
@@ -361,7 +360,6 @@ test("a reply committed after move planning rejects the stale merge without spli
 });
 
 test("deleting the destination while a move is planned rejects the move without hiding the source", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({ kind: "channel", name: "deleted-target" });
   const source = await alice.sendMessage(channel.id, "Must not be lost");

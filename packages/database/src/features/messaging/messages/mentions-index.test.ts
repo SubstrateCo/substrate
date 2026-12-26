@@ -20,7 +20,6 @@ async function storedMentions(messageId: string) {
 }
 
 test("mentioned_actor_ids extracts normalized person mentions and updates on edit and delete", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({ kind: "channel", name: "Mentions" });
   await f.messaging("bob").joinConversation(channel.id);
@@ -70,7 +69,6 @@ test("mentioned_actor_ids extracts normalized person mentions and updates on edi
 });
 
 test("unreadCounts, threadFollowing, and recordFollowing use mentioned_actor_ids without strpos(lower(body), ...)", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
 

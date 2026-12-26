@@ -201,7 +201,6 @@ for (const [audience, level] of [
   ["workspace_edit", "edit"],
 ] as const) {
   test(`${audience}: a later member and their agent inherit nested tasks only in the joined workspace`, async () => {
-    await f.verifyEmails();
     await connectOrganizations(f.db, f.orgA, f.orgB);
     const alice = f.forActor(f.alice);
     const project = await alice.projects.create({ name: "Team", audience });
@@ -255,7 +254,6 @@ for (const [audience, level] of [
 }
 
 test("a shared contact reveals a linked task only while its project is shared", async () => {
-  await f.verifyEmails();
   const ctx = owner();
   const task = await recordFixtures.task(ctx);
   const anchor = await recordFixtures.contact(ctx);

@@ -54,7 +54,6 @@ const requestId = () => crypto.randomUUID();
 
 test("request_access requests the human owner's grant and checks both kinds of replay", async () => {
   const assistant = await externalAssistant(f);
-  await f.verifyEmails();
   const bob = await f.forSession("bob");
   const { result: project } = await bob.projects.create({ name: "Private launch" });
   const input = {

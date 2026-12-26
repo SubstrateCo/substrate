@@ -23,7 +23,6 @@ import { and, eq } from "drizzle-orm";
 const f = setupDatabase();
 
 test("discussion resolves once, inherits task access, and cannot be managed independently", async () => {
-  await f.verifyEmails();
   const alice = new ActorRepositories(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
   const bob = new ActorRepositories(f.db, { organizationId: f.orgA, actorEntityId: f.bob });
   const project = await alice.projects.create({ name: "Discussion" });
@@ -66,7 +65,6 @@ test("discussion resolves once, inherits task access, and cannot be managed inde
 });
 
 test("moving a task revokes historical authors across messages, search, metadata, unread and realtime", async () => {
-  await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Shared" });
   const destination = await alice.projects.create({ name: "Private" });
@@ -152,7 +150,6 @@ test("moving a task revokes historical authors across messages, search, metadata
 });
 
 test("parsed references and edits never remove the task's structural discussion binding", async () => {
-  await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "References" });
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Discuss" });
@@ -204,7 +201,6 @@ test("parsed references and edits never remove the task's structural discussion 
 });
 
 test("task readers may be mentioned without joining; discussion replies notify followers", async () => {
-  await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Shared" });
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Discuss" });
@@ -245,9 +241,10 @@ test("task readers may be mentioned without joining; discussion replies notify f
 });
 
 async function addCarol() {
-  await f.db.insert(user).values({ id: "carol", name: "Carol", email: "carol@example.com" });
+  await f.db
+    .insert(user)
+    .values({ id: "carol", name: "Carol", email: "carol@example.com", emailVerified: true });
   await f.db.insert(member).values({ id: "carol-a", userId: "carol", organizationId: f.orgA });
-  await f.verifyEmails();
   return (await ensureHumanActor(f.db, { userId: "carol", organizationId: f.orgA })).entityId;
 }
 
@@ -301,7 +298,6 @@ test("a contact comment notifies its creator, earlier commenters and people ment
 
 for (const level of ["mentions", "nothing"] as const)
   test(`a discussion member at level ${level} gets mentions but no replies`, async () => {
-    await f.verifyEmails();
     const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
     const task = await recordFixtures.task(ctx);
     await assignResponsible.task(ctx, task.entityId, f.bob);

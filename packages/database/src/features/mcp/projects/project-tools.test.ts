@@ -1,5 +1,3 @@
-import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
-
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import {
   agentRequests,
@@ -10,8 +8,7 @@ import {
   idempotentRequests,
 } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
-import { detail, mcpFixture } from "../../../testing/agent-work/mcp";
-import { dmTurn } from "../../../testing/agent-work/turns";
+import { detail, dmToolsFixture } from "../../../testing/agent-work/mcp";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { expect, test } from "bun:test";
@@ -145,18 +142,11 @@ test("MCP move accepts destination labels and rolls back a move with invalid lab
 });
 
 async function tools() {
-  const fixture = await mcpFixture(f);
-  const turn = dmTurn(fixture.dm.id);
-  const call = <K extends Parameters<typeof fixture.call>[0]>(
-    tool: K,
-    input: Parameters<typeof fixture.call>[1],
-  ) => fixture.call(tool, input, turn);
-  const pending = (tool: ServerToolName, input: Parameters<typeof fixture.call>[1]) =>
-    fixture.pending(tool, input, turn);
+  const fixture = await dmToolsFixture(f);
   const work = await ownerAgentWork(f.db, fixture.owner);
   const approve = async (requestId: string) =>
     (await work.approveProposal(requestId)).result.outcome;
-  return { ...fixture, call, pending, approve, work };
+  return { ...fixture, approve, work };
 }
 
 test("create_projects and update_projects write as the agent and replay their result", async () => {

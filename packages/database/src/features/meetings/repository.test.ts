@@ -27,7 +27,6 @@ const meetings = (userId = "alice", organizationId = fixture.orgA) =>
   createMeetingRepository(fixture.db, { userId, organizationId });
 
 async function channel(emails = ["bob@example.com"]) {
-  await fixture.verifyEmails();
   const result = await fixture
     .messaging("alice")
     .createConversation({ kind: "channel", name: "Meeting", private: true, emails });
@@ -379,7 +378,6 @@ test("access-only verification rejects nonmembers without admitting a call", asy
 });
 
 test("joined public channels and explicit human participants admit meetings", async () => {
-  await fixture.verifyEmails();
   const publicChannel = await fixture
     .messaging("alice")
     .createConversation({ kind: "channel", name: "Public", private: false });

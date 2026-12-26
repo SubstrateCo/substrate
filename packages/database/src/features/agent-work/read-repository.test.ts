@@ -10,7 +10,6 @@ const statements = (queries: string[]) =>
   queries.filter((query) => !["begin", "commit"].includes(query));
 
 test("conversation requests combine visibility and rows instead of a preflight query", async () => {
-  await f.verifyEmails();
   const conversation = await f
     .messaging("alice")
     .createConversation({ kind: "channel", name: "Requests" });
@@ -22,7 +21,6 @@ test("conversation requests combine visibility and rows instead of a preflight q
 });
 
 test("scoped work reads do not resolve membership or actors again", async () => {
-  await f.verifyEmails();
   const { db, queries } = recordQueries();
   const identity = { userId: "alice", organizationId: f.orgA };
   const { context } = await workspaceContext(db, identity);

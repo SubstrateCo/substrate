@@ -50,7 +50,6 @@ const age = (seconds: number) =>
     .where(eq(messagingReadPositions.actorEntityId, f.bob));
 
 async function viewedDm() {
-  await f.verifyEmails();
   const dm = await f
     .messaging("alice")
     .createConversation({ kind: "dm", emails: ["bob@example.com"] });

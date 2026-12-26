@@ -212,7 +212,6 @@ test("deletion and moves roll back with the caller, including deleted descendant
 });
 
 test("moving a subtree keeps its IDs, discussion, and access container aligned", async () => {
-  await f.verifyEmails();
   const { repos, project, task, child } = await tree();
   const destination = await repos.projects.create({ name: "Destination" });
   const parent = await repos.tasks.create({

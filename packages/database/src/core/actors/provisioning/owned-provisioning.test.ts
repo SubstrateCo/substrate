@@ -104,7 +104,6 @@ test("owned agent actors list only the agents of the requested workspace", async
 });
 
 test("existing agent and human actors resolve in one statement that checks membership", async () => {
-  await f.verifyEmails();
   const [agent] = await profiles(1);
   const created = await userAgentActor(f.db, { ...input, userAgentId: agent!.id });
   const { db, queries } = recordQueries();

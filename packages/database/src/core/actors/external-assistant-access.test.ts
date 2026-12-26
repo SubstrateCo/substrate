@@ -43,7 +43,6 @@ async function isActive(actorEntityId: string) {
 }
 
 test("an external agent's actor reads with its owner's access and no more", async () => {
-  await f.verifyEmails();
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
   const { actor } = await connected();
   const own = await f.forActor(f.alice).projects.create({ name: "Own" });
@@ -61,7 +60,6 @@ test("an external agent's actor reads with its owner's access and no more", asyn
 });
 
 test("disabling or removing the external agent, or the owner leaving, makes its actor inactive", async () => {
-  await f.verifyEmails();
   const { assistant, actor } = await connected();
   const changes = [
     [{ enabled: false }, { enabled: true }],
@@ -83,7 +81,6 @@ test("disabling or removing the external agent, or the owner leaving, makes its 
 });
 
 test("an external agent of one organization does not resolve in another", async () => {
-  await f.verifyEmails();
   await f.db.insert(member).values({ id: "alice-b", organizationId: f.orgB, userId: "alice" });
   await ensureHumanActor(f.db, { organizationId: f.orgB, userId: "alice" });
   const { assistant, actor } = await connected();

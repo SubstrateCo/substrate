@@ -18,7 +18,6 @@ const feed = (userId: string) => createFeedService(f.db, { userId, organizationI
 const hour = () => new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
 test("signup enables full previews only for the new account and preserves saved choices", async () => {
-  await f.verifyEmails();
   const settings = await account("bob");
   await initializeNotificationPreviews(f.db, "bob");
   expect((await settings.get()).preview).toBe("full");
@@ -29,7 +28,6 @@ test("signup enables full previews only for the new account and preserves saved 
 });
 
 test("account settings start at the defaults, keep unchanged fields and reach every device", async () => {
-  await f.verifyEmails();
   const settings = await account("bob");
   expect(await settings.get()).toEqual({
     alertsEnabled: true,
@@ -56,7 +54,6 @@ test("account settings start at the defaults, keep unchanged fields and reach ev
 });
 
 test("the account time zone keeps the schedule and accepts only zones the database knows", async () => {
-  await f.verifyEmails();
   const settings = await account("bob");
   const schedule = { days: [1], start: 540, end: 1020, timeZone: "Europe/Berlin" };
   await settings.update({ schedule });
@@ -72,7 +69,6 @@ test("the account time zone keeps the schedule and accepts only zones the databa
 });
 
 test("an empty preference update works before a row exists and preserves saved settings afterward", async () => {
-  await f.verifyEmails();
   const settings = await account("bob");
   const defaults = await settings.get();
   expect((await settings.update({})).result).toEqual(defaults);
@@ -87,7 +83,6 @@ test("an empty preference update works before a row exists and preserves saved s
 });
 
 test("workspace settings belong to one membership", async () => {
-  await f.verifyEmails();
   const bob = await f.forSession("bob");
   expect(await bob.notificationPreferences.workspace()).toEqual({
     organizationId: f.orgA,
@@ -105,7 +100,6 @@ test("workspace settings belong to one membership", async () => {
 });
 
 test("conversation settings require the actor's own live membership", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const channel = await alice.createConversation({ kind: "channel", name: "Ops", private: false });
@@ -135,7 +129,6 @@ test("conversation settings require the actor's own live membership", async () =
 });
 
 test("the feed keeps every notice and marks which ones may alert now", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   await alice.sendMessage(dm.id, "hello");
@@ -153,7 +146,6 @@ test("the feed keeps every notice and marks which ones may alert now", async () 
 });
 
 test("channel members get every top-level post only when they choose all", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({ kind: "channel", name: "Ops", private: false });
   await f.messaging("bob").joinConversation(channel.id);

@@ -8,7 +8,6 @@ import { eq } from "drizzle-orm";
 const f = setupDatabase();
 
 test("link sources retain message and thread context and reflect edits and deletion", async () => {
-  await f.verifyEmails();
   const service = f.messaging("alice");
   const conversation = await service.createConversation({ kind: "channel", name: "Links" });
   const root = await service.sendMessage(
@@ -38,7 +37,6 @@ test("link sources retain message and thread context and reflect edits and delet
 });
 
 test("one source page skips plain messages that cannot hold a link", async () => {
-  await f.verifyEmails();
   const service = f.messaging("alice");
   const conversation = await service.createConversation({ kind: "channel", name: "Busy" });
   const message = (body: string, index: number) => ({
@@ -74,7 +72,6 @@ test("one source page skips plain messages that cannot hold a link", async () =>
 });
 
 test("private conversation links and foreign cursors do not leak", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const privateChannel = await alice.createConversation({
     kind: "channel",
@@ -92,7 +89,6 @@ test("private conversation links and foreign cursors do not leak", async () => {
 });
 
 test("source pages paginate equal timestamps without gaps and reread current content", async () => {
-  await f.verifyEmails();
   const service = f.messaging("alice");
   const conversation = await service.createConversation({ kind: "channel", name: "History" });
   const rows = await f.db

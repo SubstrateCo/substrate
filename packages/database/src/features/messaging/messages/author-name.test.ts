@@ -9,7 +9,6 @@ const f = setupDatabase();
 const service = f.messaging;
 
 test("renamed human authors agree across send, read, and replay for roots and replies", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const channel = await service("alice").createConversation({
     kind: "channel",
     name: "partners",
@@ -61,7 +60,6 @@ test("renamed human authors agree across send, read, and replay for roots and re
 });
 
 test("agent messages show the agent's current name, not its owner's", async () => {
-  await f.db.update(user).set({ emailVerified: true });
   const { actor, agentId } = await agentIdentity(f);
   const human = service("alice");
   const channel = await human.createConversation({ kind: "channel", name: "general" });

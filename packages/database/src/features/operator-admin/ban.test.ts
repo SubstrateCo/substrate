@@ -41,7 +41,6 @@ test("directories load without a search and filter names, email and slug", async
 });
 
 test("ban revokes sessions and keys without changing password, memberships or shared records", async () => {
-  await f.verifyEmails();
   await f.db.insert(account).values({
     id: "bob-password",
     userId: "bob",
@@ -122,7 +121,6 @@ test("ban revokes sessions and keys without changing password, memberships or sh
 });
 
 test("self bans, operator bans, stale confirmations and sole owners are rejected without revocation", async () => {
-  await f.verifyEmails();
   expect(
     await rejection(
       banOperatorUser(f.db, { ...input(), userId: "alice", confirmation: "alice@example.com" }),
@@ -149,7 +147,6 @@ test("self bans, operator bans, stale confirmations and sole owners are rejected
 });
 
 test("concurrent bans cannot remove both active organization owners", async () => {
-  await f.verifyEmails();
   await f.db.insert(member).values({
     id: "bob-b",
     userId: "bob",
@@ -169,7 +166,6 @@ test("concurrent bans cannot remove both active organization owners", async () =
 });
 
 test("a user's projects must keep another active owner before their account can be banned", async () => {
-  await f.verifyEmails();
   const project = await f.forActor(f.bob).projects.create({ name: "Shared project" });
   expect((await operatorBanImpact(f.db, "bob"))!.blockers.join(" ")).toContain("resources");
   expect(await rejection(banOperatorUser(f.db, input()))).toMatchObject({
@@ -189,7 +185,6 @@ test("a user's projects must keep another active owner before their account can 
 });
 
 test("a ban disables owned agents and cancels calendar leases without deleting their records", async () => {
-  await f.verifyEmails();
   const agent = await ownedAgent(f, "bob");
   const { calendar } = await connectCalendar(f.db, { userId: "bob", organizationId: f.orgA });
   await leaseCalendar(f.db, calendar.entityId);

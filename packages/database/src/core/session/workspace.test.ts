@@ -15,7 +15,6 @@ import { drizzle } from "drizzle-orm/postgres-js";
 const f = setupDatabase();
 
 test("workspace lookups keep identities separate and read current roles", async () => {
-  await f.verifyEmails();
   const scopes = await Promise.all([
     workspaceContext(f.db, { userId: "alice", organizationId: f.orgA }),
     workspaceContext(f.db, { userId: "bob", organizationId: f.orgA }),
@@ -36,7 +35,6 @@ test("workspace lookups keep identities separate and read current roles", async 
 });
 
 test("workspace lookups use the calling transaction's membership state", async () => {
-  await f.verifyEmails();
   const scope = { userId: "bob", organizationId: f.orgA };
   expect((await workspaceContext(f.db, scope)).admin).toBe(false);
   const failure = new Error("rollback role change");
@@ -54,7 +52,6 @@ test("workspace lookups use the calling transaction's membership state", async (
 });
 
 test("human workspace names use the joined user without another name lookup", async () => {
-  await f.verifyEmails();
   await f.db.update(user).set({ name: "Alice renamed" }).where(eq(user.id, "alice"));
   const queries: string[] = [];
   const db = drizzle(f.db.$client, {
@@ -94,7 +91,6 @@ test("human workspace names preserve provisioning when the actor is missing", as
 });
 
 test("agent workspace names remain distinct from the owner's name", async () => {
-  await f.verifyEmails();
   const { actor } = await agentIdentity(f, { name: "Writer" });
   expect(
     await workspaceContext(f.db, {
@@ -109,6 +105,7 @@ test("agent workspace names remain distinct from the owner's name", async () => 
 });
 
 test("owner-device configuration checks verified identity without borrowing a workspace", async () => {
+  await f.unverifyEmail("alice");
   const repositories = createRepositories(f.db);
   expect(await rejection(repositories.forOwnerSession({ userId: "alice" }))).toBeInstanceOf(
     AccessDeniedError,
@@ -126,6 +123,7 @@ test("owner-device configuration checks verified identity without borrowing a wo
 });
 
 test("task sessions reject unverified users, missing memberships and inactive actors", async () => {
+  await f.unverifyEmail("alice");
   expect(await rejection(f.forSession("alice"))).toBeInstanceOf(AccessDeniedError);
   await f.verifyEmails();
   const repositories = await f.forSession("alice");
@@ -166,7 +164,6 @@ test("actorCanAccess checks levels, inherited task access, actor activity and or
 });
 
 test("session transactions keep messaging and work in the same transaction", async () => {
-  await f.verifyEmails();
   const repositories = await f.forSession("alice");
   const { result: conversation } = await repositories.messaging.createConversation({
     kind: "channel",

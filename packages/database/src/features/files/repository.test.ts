@@ -15,14 +15,11 @@ import { messagingMessages } from "../messaging/schema";
 import { createMessagingService } from "../messaging/service";
 import { attachmentReferences } from "./repository";
 import { entityAttachments, messageAttachments } from "./schema";
-import { beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 const scope = () => ({ userId: "alice", organizationId: f.orgA });
-beforeEach(async () => {
-  await f.verifyEmails();
-});
 const repositories = (identity: SessionIdentity) => createRepositories(f.db).forSession(identity);
 const files = async (identity: SessionIdentity = scope()) => (await repositories(identity)).files;
 async function staged(userId = "alice", organizationId = f.orgA) {

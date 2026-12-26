@@ -11,6 +11,7 @@ import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { queryNeedsYou } from "../agent-work/status/needs-you";
 import { statusViews } from "../agent-work/status/status";
+import { notifications } from "../notifications/schema";
 import { provisionExtensionFields } from "../objects/extensions/catalog";
 import { publishVariantCatalog } from "../objects/variants/catalog";
 import { createFocusRepository } from "./focus";
@@ -46,6 +47,7 @@ test("Focus batches completion permissions, excludes private projects and denies
   expect(mixed.work).toHaveLength(2);
   expect(mixed.work.find((row) => row.entityId === other.entityId)?.completion).toBeNull();
   await bob.permissions.grant({ ...grant, level: "edit" });
+  await f.db.delete(notifications);
   const edited = await readFocus();
   expect(edited.work.find((row) => row.entityId === other.entityId)?.completion).toEqual({
     status: "completed",

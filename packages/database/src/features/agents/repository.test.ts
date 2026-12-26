@@ -124,7 +124,6 @@ test("concurrent default selections cannot leave two defaults", async () => {
 });
 
 test("agent analytics record creation, real enabled changes and deletion, without instructions", async () => {
-  await f.verifyEmails();
   const owner = (
     await createRepositories(f.db).forOwnerSession({
       userId: "alice",

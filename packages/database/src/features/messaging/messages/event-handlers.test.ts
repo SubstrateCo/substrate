@@ -5,7 +5,6 @@ import { expect, test } from "bun:test";
 const f = setupDatabase();
 
 test("message listeners see one insert per request, real edits and the whole deleted thread", async () => {
-  await f.verifyEmails();
   const chat = (await f.forSession("alice")).messaging;
   const channel = (await chat.createConversation({ kind: "channel", name: "events" })).result;
   const created: string[] = [];

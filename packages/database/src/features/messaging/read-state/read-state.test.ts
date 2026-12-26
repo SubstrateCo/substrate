@@ -40,7 +40,6 @@ const unread = (
 });
 
 test("read positions persist, exclude own messages, and never move backwards", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const conversation = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const first = await alice.sendMessage(conversation.id, "first");
@@ -55,7 +54,6 @@ test("read positions persist, exclude own messages, and never move backwards", a
 });
 
 test("one conversation's unread row matches the full read and visits only that conversation", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const busy = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const quiet = await alice.createConversation({
@@ -115,7 +113,6 @@ test("one conversation's unread row matches the full read and visits only that c
 });
 
 test("each reader's first unread message follows their own read position and skips their own messages", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
   const channel = await alice.createConversation({ kind: "channel", name: "Launch" });
@@ -131,7 +128,6 @@ test("each reader's first unread message follows their own read position and ski
 });
 
 test("unread thread replies count but are not the timeline's first unread message", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const conversation = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const root = await alice.sendMessage(conversation.id, "root");
@@ -154,7 +150,6 @@ test("unread thread replies count but are not the timeline's first unread messag
 });
 
 test("unread replies name their thread once per reply and skip read, own, and deleted replies", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
   const channel = await alice.createConversation({ kind: "channel", name: "Launch" });
@@ -178,7 +173,6 @@ test("unread replies name their thread once per reply and skip read, own, and de
 });
 
 test("mention counts include only the reader's unread mentions and follow edits and deletions", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
   const channel = await alice.createConversation({ kind: "channel", name: "Launch" });
@@ -206,7 +200,6 @@ test("mention counts include only the reader's unread mentions and follow edits 
 });
 
 test("channel chatter below the reader's level bolds the channel without a number badge", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
   const channel = await alice.createConversation({ kind: "channel", name: "Launch" });
@@ -263,7 +256,6 @@ test("channel chatter below the reader's level bolds the channel without a numbe
 test.each(["dm", "group"] as const)(
   "%s messages keep their badges when the workspace channel preference is nothing",
   async (kind) => {
-    await f.verifyEmails();
     await f.db
       .insert(notificationWorkspacePreferences)
       .values({ organizationId: f.orgA, userId: "bob", channels: "nothing" });
@@ -278,7 +270,6 @@ test.each(["dm", "group"] as const)(
 );
 
 test("unread counts cover only conversations the Messages list shows, not task discussions", async () => {
-  await f.verifyEmails();
   const alice = new ActorRepositories(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
   const project = await alice.projects.create({ name: "Launch" });
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Demo" });
@@ -304,7 +295,6 @@ test("unread counts cover only conversations the Messages list shows, not task d
 });
 
 test("unchanged and older read positions publish no refresh hints", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const conversation = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const first = await alice.sendMessage(conversation.id, "first");
@@ -324,7 +314,6 @@ test("unchanged and older read positions publish no refresh hints", async () => 
 });
 
 test("a read reports whether it moved the position and cleared notices, so readers refresh only then", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const conversation = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const first = await alice.sendMessage(conversation.id, "first");
@@ -340,7 +329,6 @@ test("a read reports whether it moved the position and cleared notices, so reade
 });
 
 test("reading a conversation clears its message notifications through the read message only", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const conversation = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const other = await alice.createConversation({
@@ -373,7 +361,6 @@ test("reading a conversation clears its message notifications through the read m
 });
 
 test("a message at the read position's time counts when it sorts after the read message", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const conversation = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const sent = [
@@ -390,7 +377,6 @@ test("a message at the read position's time counts when it sorts after the read 
 });
 
 test("unread counts and read mutations enforce conversation and organization access", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const privateChat = await alice.createConversation({
     kind: "channel",

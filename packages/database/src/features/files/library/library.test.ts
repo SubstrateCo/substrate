@@ -20,7 +20,7 @@ import { related } from "../../context/records/related";
 import { attachmentReferences, createAttachmentRepository } from "../repository";
 import { libraryRepository } from "./library";
 import { libraryFiles } from "./library.schema";
-import { beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
@@ -54,10 +54,6 @@ async function savedFile(parentFolderId?: string) {
     }),
   );
 }
-
-beforeEach(async () => {
-  await f.verifyEmails();
-});
 
 test("nested folders inherit root access and retry once", async () => {
   const root = await folder("Meetings");

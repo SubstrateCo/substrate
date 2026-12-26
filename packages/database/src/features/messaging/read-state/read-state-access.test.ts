@@ -26,7 +26,6 @@ const unread = (
 });
 
 test("external unread counts require individual consent and an active organization connection", async () => {
-  await f.verifyEmails();
   const conversation = await f.messaging("alice").createConversation({
     kind: "dm",
     emails: ["outside@example.com"],
@@ -54,7 +53,6 @@ test("external unread counts require individual consent and an active organizati
 });
 
 test("admins do not receive private unread counts without live participation", async () => {
-  await f.verifyEmails();
   await f.db.update(member).set({ role: "admin" }).where(eq(member.userId, "bob"));
   const alice = f.messaging("alice");
   const conversation = await alice.createConversation({
@@ -103,7 +101,6 @@ test("agent scopes cannot read human unread counts", async () => {
 });
 
 test("unread counts exclude the person's authorship from another organization", async () => {
-  await f.verifyEmails();
   await f.db
     .insert(member)
     .values({ id: "bob-b", userId: "bob", organizationId: f.orgB, role: "member" });
@@ -126,7 +123,6 @@ test("unread counts exclude the person's authorship from another organization", 
 });
 
 test("mention counts need the same live access as unread counts", async () => {
-  await f.verifyEmails();
   const alice = f.messaging("alice");
   const conversation = await alice.createConversation({
     kind: "channel",
@@ -141,7 +137,6 @@ test("mention counts need the same live access as unread counts", async () => {
 });
 
 test("partner readers count only their own mentions in a shared conversation", async () => {
-  await f.verifyEmails();
   const conversation = await f.messaging("alice").createConversation({
     kind: "group",
     emails: ["bob@example.com", "outside@example.com"],
@@ -154,7 +149,6 @@ test("partner readers count only their own mentions in a shared conversation", a
 });
 
 test("marking a shared conversation read requires the reader's organization and live sharing access", async () => {
-  await f.verifyEmails();
   const conversation = await f.messaging("alice").createConversation({
     kind: "dm",
     emails: ["outside@example.com"],

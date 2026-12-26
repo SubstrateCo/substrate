@@ -1,6 +1,5 @@
 import { ValidationError } from "../../errors";
-import { mcpFixture } from "../../testing/agent-work/mcp";
-import { dmTurn } from "../../testing/agent-work/turns";
+import { dmToolsFixture } from "../../testing/agent-work/mcp";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { notifications } from "../notifications/schema";
@@ -11,11 +10,9 @@ import { eq } from "drizzle-orm";
 const f = setupDatabase();
 
 async function tools() {
-  await f.verifyEmails();
-  const fixture = await mcpFixture(f);
-  const turn = dmTurn(fixture.dm.id);
+  const fixture = await dmToolsFixture(f);
   const list = (input: Parameters<typeof fixture.call>[1] = {}) =>
-    fixture.call("list_notifications", input, turn);
+    fixture.call("list_notifications", input);
   return { ...fixture, list };
 }
 
