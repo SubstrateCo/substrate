@@ -236,7 +236,7 @@ export async function seedWorld(db: Database) {
   const contact = async (
     key: string,
     input: { given: string; family: string; email: string; phone?: string; notes?: string },
-    affiliation?: { account: string; title: string; primary?: boolean },
+    affiliation: { account: string; title: string; primary?: boolean },
   ) => {
     const { result: created } = await owner.contacts.createContact({
       displayName: `${input.given} ${input.family}`,
@@ -264,13 +264,12 @@ export async function seedWorld(db: Database) {
         label: "Work",
         isPrimary: true,
       });
-    if (affiliation)
-      await owner.contacts.setAffiliation({
-        contactEntityId: created.entityId,
-        companyEntityId: accounts[affiliation.account]!,
-        title: affiliation.title,
-        isPrimary: affiliation.primary ?? false,
-      });
+    await owner.contacts.setAffiliation({
+      contactEntityId: created.entityId,
+      companyEntityId: accounts[affiliation.account]!,
+      title: affiliation.title,
+      isPrimary: affiliation.primary ?? false,
+    });
   };
   await account(
     "brightline",

@@ -260,11 +260,8 @@ export function createRuntimeFileHasher(cachePath: string): RuntimeFileHasher {
  */
 export function buildBackendHashIndex(
   repoRoot: string,
-  cacheDir: string,
-  sharedHasher?: RuntimeFileHasher,
+  hasher: RuntimeFileHasher,
 ): BackendHashIndex {
-  const ownsHasher = !sharedHasher;
-  const hasher = sharedHasher ?? createRuntimeFileHasher(join(cacheDir, "transpile-v2.json"));
   const hashFileRuntime = (rel: string) => hasher.hashFile(join(repoRoot, rel), rel);
 
   const patterns = [
@@ -354,8 +351,6 @@ export function buildBackendHashIndex(
   }
   const allDomainsHash = sha256([JSON.stringify(allDomainParts)]);
 
-  if (ownsHasher) hasher.save();
-
   return { coreHash, domainHashes, allDomainsHash };
 }
 
@@ -370,7 +365,7 @@ export function hashSpecClosure(
   webDir: string,
   repoRoot: string,
   specRel: string,
-  hasher?: RuntimeFileHasher,
+  hasher: RuntimeFileHasher,
 ): string {
   const startFile = resolve(webDir, specRel);
   const visited = new Set<string>();
@@ -403,7 +398,7 @@ export function hashSpecClosure(
     ) {
       continue;
     }
-    const digest = hasher ? hasher.hashFile(file, rel) : sha256([readFileSync(file)]);
+    const digest = hasher.hashFile(file, rel);
     entries.push(`${rel}:${digest}`);
     if (file.endsWith(".ts") || file.endsWith(".tsx")) {
       const text = readFileSync(file, "utf8");
