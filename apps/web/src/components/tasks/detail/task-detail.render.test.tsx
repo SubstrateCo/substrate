@@ -55,9 +55,6 @@ await mock.module("@tanstack/react-router", () => ({
   ...router,
   Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
-await mock.module("@/components/workspace/workspace-scope-context", () => ({
-  useWorkspaceScope: () => ({ organizationId: "org", userId: "user" }),
-}));
 await mock.module("@/queries/tasks/use-project", () => ({
   useLoadedProject: loadedProject,
 }));
@@ -160,6 +157,7 @@ await mock.module("@/api/tasks/requests", () => ({
 }));
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
+const { WorkspaceScopeContext } = await import("@/components/workspace/workspace-scope-context");
 const { TaskDetail, TaskDetailContent } = await import("./task-detail");
 const { TaskLinks } = await import("../links/task-links");
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -186,7 +184,11 @@ function setup() {
   });
   const wrap = (children: ReactNode) => (
     <QueryClientProvider client={client}>
-      <TooltipProvider>{children}</TooltipProvider>
+      <TooltipProvider>
+        <WorkspaceScopeContext value={{ organizationId: "org", userId: "user" }}>
+          {children}
+        </WorkspaceScopeContext>
+      </TooltipProvider>
     </QueryClientProvider>
   );
   return { client, wrap };

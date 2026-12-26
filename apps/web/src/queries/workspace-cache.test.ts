@@ -1,11 +1,12 @@
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { QueryObserver } from "@tanstack/react-query";
 
+import { testQueryClient } from "./test-support";
 import { refreshWorkspaceCache } from "./workspace-cache";
 import { queryKeys } from "@/queries/keys";
 import { expect, test } from "bun:test";
 
 test("message repair replaces mounted data, evicts history and leaves other workspaces and projects warm", async () => {
-  const client = new QueryClient();
+  const client = testQueryClient();
   const key = queryKeys.messages("org", "open");
   const inactive = queryKeys.messages("org", "old");
   const project = queryKeys.project("org", "project");
@@ -26,18 +27,16 @@ test("message repair replaces mounted data, evicts history and leaves other work
     }
   } finally {
     stop();
-    client.clear();
   }
 });
 
 test("failed project repair surfaces the failure without replacing a visible project with an empty state", async () => {
-  const client = new QueryClient();
+  const client = testQueryClient();
   const queryKey = queryKeys.project("org", "active");
   client.setQueryData(queryKey, "old");
   const stop = new QueryObserver(client, {
     queryKey,
     staleTime: Infinity,
-    retry: false,
     queryFn: async () => {
       throw new Error("Disconnected");
     },
@@ -51,6 +50,5 @@ test("failed project repair surfaces the failure without replacing a visible pro
     expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true);
   } finally {
     stop();
-    client.clear();
   }
 });

@@ -6,8 +6,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { GroupTitle, SettingsCard, SettingsNote, SettingsRow } from "@/components/layout/settings";
 import { Timestamp } from "@/components/time/timestamp";
 import { Skeleton } from "@/components/ui/skeleton";
-import { billingQueryOptions } from "@/queries/billing/options";
-import { useBillingPayment } from "@/queries/billing/payment";
+import { billingQueryOptions, useBillingPayment } from "@/queries/billing";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
 import { ArrowUpRight } from "lucide-react";
 

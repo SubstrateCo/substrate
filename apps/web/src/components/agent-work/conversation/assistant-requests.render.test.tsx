@@ -11,7 +11,7 @@ import { appProviders } from "@/components/test-support";
 import { assistantPlace, assistantRequest, conversationId } from "@/lib/agent-work/test-support";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { act, render } from "@testing-library/react";
-import { expect, mock, test } from "bun:test";
+import { afterEach, expect, mock, test } from "bun:test";
 
 /** The owner's conversation work, as the server's conversation-work read returns it. */
 let assistantRequests: AgentVisibleRequestView[] = [];
@@ -25,9 +25,6 @@ const work = (): AgentConversationWorkView => ({
   presence: [],
 });
 
-await mock.module("@/components/workspace/workspace-scope-context", () => ({
-  useWorkspaceScope: () => ({ organizationId: "org", userId: "owner" }),
-}));
 const server = { ...(await import("@/queries/agent-work/server")) };
 await mock.module("@/queries/agent-work/server", () => ({
   ...server,
@@ -71,7 +68,10 @@ await mock.module("@/components/motion/fold", () => ({
   Fold: ({ children }: { children: ReactNode }) => children,
 }));
 
-const Providers = await appProviders();
+const { Providers, client } = await appProviders({
+  scope: { organizationId: "org", userId: "owner" },
+});
+afterEach(() => client.clear());
 const { ConversationAgentWork } = await import("./conversation-agent-work");
 const { AgentWorkMessages, AgentWorkSlot } = await import("./agent-work-slot");
 

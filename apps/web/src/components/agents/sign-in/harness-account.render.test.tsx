@@ -1,15 +1,9 @@
-import "@/components/test-support";
 import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-
+import { appProviders } from "@/components/test-support";
 import { Button } from "@/components/ui/button";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { afterEach, expect, mock, test } from "bun:test";
-
-await mock.module("@/components/workspace/workspace-scope-context", () => ({
-  useWorkspaceScope: () => ({ organizationId: "org", userId: "user" }),
-}));
+import { afterEach, expect, test } from "bun:test";
 
 const { HarnessAccount } = await import("./harness-account");
 const { useHarnessReadiness } = await import("../runtime/use-harness-readiness");
@@ -66,12 +60,14 @@ test("successful harness sign-in rechecks native readiness and clears the setup 
     },
   };
   Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { Providers, client } = await appProviders({
+    scope: { organizationId: "org", userId: "user" },
+  });
   client.setQueryData(queryKeys.harnessStatus("user", "org"), [inspection]);
   const view = render(
-    <QueryClientProvider client={client}>
+    <Providers>
       <RuntimeStep />
-    </QueryClientProvider>,
+    </Providers>,
   );
   try {
     await waitFor(() => expect(view.getByRole("button", { name: "Connect Codex" })).toBeDefined());

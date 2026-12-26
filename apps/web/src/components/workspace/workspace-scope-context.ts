@@ -1,18 +1,14 @@
-import { getRouteApi } from "@tanstack/react-router";
-
 import { createContext, useContext } from "react";
 
-const workspaceRoute = getRouteApi("/_authenticated/_frame/_workspace");
-export const WorkspaceScopeContext = createContext<{
+export type WorkspaceScope = {
   organizationId: string;
   userId: string;
-} | null>(null);
+};
 
-export function useWorkspaceScope() {
+export const WorkspaceScopeContext = createContext<WorkspaceScope | null>(null);
+
+export function useWorkspaceScope(): WorkspaceScope {
   const scope = useContext(WorkspaceScopeContext);
-  const match = workspaceRoute.useMatch({ shouldThrow: false });
-  if (scope) return scope;
-  if (!match) throw new Error("Workspace scope is unavailable.");
-  const { organizationId, userId } = match.context;
-  return { organizationId, userId };
+  if (!scope) throw new Error("Workspace scope is unavailable.");
+  return scope;
 }

@@ -7,9 +7,6 @@ await mock.module("@/components/tasks/detail/task-detail", () => ({
   TaskDetailContent: ({ taskId }: { taskId: string }) => <p>Details of {taskId}</p>,
   TaskSheet: ({ children }: { children: unknown }) => children,
 }));
-await mock.module("@/components/workspace/workspace-scope-context", () => ({
-  useWorkspaceScope: () => ({ organizationId: "org", userId: "user" }),
-}));
 const router = await import("@tanstack/react-router");
 await mock.module("@tanstack/react-router", () => ({ ...router, useNavigate: () => () => {} }));
 const requests = await import("@/api/tasks/requests");
@@ -25,6 +22,7 @@ await mock.module("@/api/tasks/requests", () => ({
 }));
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
+const { WorkspaceScopeContext } = await import("@/components/workspace/workspace-scope-context");
 const { queryKeys } = await import("@/queries/keys");
 const { TaskRecordContent } = await import("./task-record-sheet");
 
@@ -67,7 +65,9 @@ function sheet(
   const view = render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <TaskRecordContent projectEntityId={projectEntityId} taskEntityId={taskEntityId} />
+        <WorkspaceScopeContext value={{ organizationId: "org", userId: "user" }}>
+          <TaskRecordContent projectEntityId={projectEntityId} taskEntityId={taskEntityId} />
+        </WorkspaceScopeContext>
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -109,7 +109,9 @@ test("a late archived-task read cannot replace the newly selected task", async (
     view.rerender(
       <QueryClientProvider client={client}>
         <TooltipProvider>
-          <TaskRecordContent projectEntityId={projectEntityId} taskEntityId="second" />
+          <WorkspaceScopeContext value={{ organizationId: "org", userId: "user" }}>
+            <TaskRecordContent projectEntityId={projectEntityId} taskEntityId="second" />
+          </WorkspaceScopeContext>
         </TooltipProvider>
       </QueryClientProvider>,
     );

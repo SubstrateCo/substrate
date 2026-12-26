@@ -3,7 +3,7 @@ import { connectionInviteInput } from "@substrate/contracts/connections";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { NativeField } from "@/components/forms/native-form";
-import type { ConnectionRemovalAction } from "@/queries/connections/mutations";
+import type { ConnectionRemovalAction } from "@/queries/connections";
 
 export type ConnectionConfirmation = ConnectionRemovalAction & { name: string };
 

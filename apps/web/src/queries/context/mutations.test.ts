@@ -1,11 +1,12 @@
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
+import { testQueryClient } from "../test-support";
 import { invalidateMessageWork } from "./mutations";
 import { expect, test } from "bun:test";
 
 test("link changes refresh only the affected message pages, links, work and project discussions/activity", async () => {
-  const client = new QueryClient();
+  const client = testQueryClient();
   const context = queryKeys.context("org");
   const keys = [
     [...context, "message-pages", "conversation", ["message"]],
@@ -43,12 +44,11 @@ test("link changes refresh only the affected message pages, links, work and proj
     expect(client.getQueryState(keys[10]!)?.isInvalidated).toBe(true);
   } finally {
     unsubscribes.forEach((unsubscribe) => unsubscribe());
-    client.clear();
   }
 });
 
 test("Company associations invalidate the record without inventing a project or touching another organization", async () => {
-  const client = new QueryClient();
+  const client = testQueryClient();
   const related = queryKeys.related("org", "company");
   const otherOrganization = queryKeys.related("other", "company");
   const unrelated = queryKeys.related("org", "unrelated");
@@ -59,5 +59,4 @@ test("Company associations invalidate the record without inventing a project or 
   expect(client.getQueryState(messages)?.isInvalidated).toBe(true);
   expect(client.getQueryState(otherOrganization)?.isInvalidated).toBe(false);
   expect(client.getQueryState(unrelated)?.isInvalidated).toBe(false);
-  client.clear();
 });

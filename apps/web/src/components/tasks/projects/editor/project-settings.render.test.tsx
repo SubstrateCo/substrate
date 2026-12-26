@@ -1,11 +1,7 @@
-import "@/components/test-support";
 import { appProviders } from "@/components/test-support";
 import { expect, mock, test } from "bun:test";
 
 const { fireEvent, render, waitFor } = await import("@testing-library/react");
-await mock.module("@/components/workspace/workspace-scope-context", () => ({
-  useWorkspaceScope: () => ({ organizationId: "org", userId: "user" }),
-}));
 let descriptionAvailable = true;
 await mock.module("@/queries/objects/availability", () => ({
   useFieldAvailability: () => ({
@@ -28,7 +24,7 @@ await mock.module("@/queries/tasks/mutations", () => ({
 }));
 const { ProjectForm } = await import("./project-settings");
 const { ProjectLabelSettings } = await import("../../labels/project-label-settings");
-const Providers = await appProviders();
+const Providers = await appProviders({ scope: { organizationId: "org", userId: "user" } });
 const project = { entityId: "project", name: "Launch", description: "Original", taskLabels: [] };
 
 test("a retired project description cannot be submitted and its draft returns on restore", async () => {

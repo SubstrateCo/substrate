@@ -1,20 +1,16 @@
-import "@/components/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 
+import { appProviders } from "@/components/test-support";
 import { turn } from "@/lib/agent-work/test-support";
 import { queryKeys } from "@/queries/keys";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, expect, mock, test, vi } from "bun:test";
 
-await mock.module("@/components/workspace/workspace-scope-context", () => ({
-  useWorkspaceScope: () => ({ userId: "user", organizationId: "org" }),
-}));
 const local = await import("@/queries/agent-work/bridge/local");
 await mock.module("@/queries/agent-work/bridge/local", () => ({
   ...local,
   localWorkEnabled: () => true,
 }));
-const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { ActivityTurnTranscript } = await import("./turn-transcript");
 
 afterEach(() => {
@@ -22,10 +18,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("a live duration tick updates the header without reading the transcript again", () => {
+test("a live duration tick updates the header without reading the transcript again", async () => {
   vi.useFakeTimers();
   const client = new QueryClient({
     defaultOptions: { queries: { enabled: false, staleTime: Infinity, gcTime: Infinity } },
+  });
+  const Providers = await appProviders({
+    client,
+    scope: { userId: "user", organizationId: "org" },
   });
   const current = turn({ startedAt: new Date().toISOString() });
   client.setQueryData(queryKeys.agentWorkTurn("user", "org", current.id), current);
@@ -45,17 +45,15 @@ test("a live duration tick updates the header without reading the transcript aga
   const key = queryKeys.agentWorkTurnEvents("user", "org", current.id);
   client.setQueryData(key, events);
   const view = render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider>
-        <ActivityTurnTranscript
-          standalone
-          agentId={current.userAgentId}
-          agentName="Research"
-          turnId={current.id}
-          onClose={() => {}}
-        />
-      </TooltipProvider>
-    </QueryClientProvider>,
+    <Providers>
+      <ActivityTurnTranscript
+        standalone
+        agentId={current.userAgentId}
+        agentName="Research"
+        turnId={current.id}
+        onClose={() => {}}
+      />
+    </Providers>,
   );
   expect(view.getByText("Working · 0s")).toBeDefined();
   expect(reads).toBeGreaterThanOrEqual(1000);

@@ -10,9 +10,6 @@ afterEach(() => {
   touch = false;
 });
 
-await mock.module("@/components/workspace/workspace-scope-context", () => ({
-  useWorkspaceScope: () => ({ organizationId: "org" }),
-}));
 const settle = mock();
 await mock.module("@/queries/messaging/messages/mutations", () => ({
   useMessageMutations: () => ({ remove: {}, settle: { mutate: settle, isPending: false } }),
@@ -52,7 +49,7 @@ await mock.module("@/components/references/referenced-message-body", () => ({
   ReferencedMessageBody: ({ body }: { body: string }) => <p>{body}</p>,
 }));
 
-const Providers = await appProviders();
+const Providers = await appProviders({ scope: { organizationId: "org", userId: "user" } });
 const { MessageItem } = await import("./message-item");
 const message: Message = {
   id: "message",

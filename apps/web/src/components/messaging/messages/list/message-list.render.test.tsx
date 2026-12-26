@@ -40,9 +40,6 @@ await mock.module("../item/message-item", () => ({
     );
   },
 }));
-await mock.module("@/components/workspace/workspace-scope-context", () => ({
-  useWorkspaceScope: () => ({ organizationId: "org", userId: "viewer" }),
-}));
 const links = { ...(await import("@/queries/context/links")) };
 let contextGate: Promise<void> | undefined;
 const contextRequests: string[][] = [];
@@ -61,7 +58,7 @@ await mock.module("@/queries/context/links", () => ({
       }));
     }),
 }));
-const Providers = await appProviders();
+const Providers = await appProviders({ scope: { organizationId: "org", userId: "viewer" } });
 const { MessageList } = await import("./message-list");
 
 const message = (index: number): Message => ({

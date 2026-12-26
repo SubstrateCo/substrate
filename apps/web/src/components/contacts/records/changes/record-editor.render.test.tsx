@@ -1,4 +1,3 @@
-import "@/components/test-support";
 import { useState } from "react";
 
 import { appProviders } from "@/components/test-support";
@@ -13,9 +12,6 @@ await mock.module("@/queries/objects/availability", () => ({
       id !== retired || (id === "notes" && operation === "read"),
   }),
 }));
-await mock.module("@/components/workspace/workspace-scope-context", () => ({
-  useWorkspaceScope: () => ({ organizationId: "org" }),
-}));
 const requests = await import("@/api/contacts/requests");
 const writeCompany = mock(async (_input: Parameters<typeof requests.mutateCompany>[0]) => ({
   entityId: "company",
@@ -29,7 +25,7 @@ await mock.module("@/api/contacts/requests", () => ({
   mutateContact: writeContact,
 }));
 const { RecordEditor } = await import("./record-editor");
-const Providers = await appProviders();
+const Providers = await appProviders({ scope: { organizationId: "org", userId: "user" } });
 
 test("read-only notes hide the control and stay out of the message draft", async () => {
   retired = "notes";

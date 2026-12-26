@@ -32,8 +32,7 @@ import {
 } from "@/components/ui/item";
 import { actorIdentity } from "@/lib/actors/identity";
 import { resourceState } from "@/lib/resource-state";
-import { useConnectionAction } from "@/queries/connections/mutations";
-import { connectionOptions } from "@/queries/connections/options";
+import { connectionOptions, useConnectionAction } from "@/queries/connections";
 import { useSharingAction } from "@/queries/messaging/sharing/mutations";
 import { sharingOptions, type SharingDetails } from "@/queries/messaging/sharing/options";
 import { Building2 } from "lucide-react";

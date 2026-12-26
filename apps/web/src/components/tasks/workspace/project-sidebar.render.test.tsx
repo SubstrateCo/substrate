@@ -1,13 +1,10 @@
-import "@/components/test-support";
 import type { ReactNode } from "react";
 
 import type { Project } from "../types";
+import { appProviders } from "@/components/test-support";
 import { fireEvent, render } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
-await mock.module("@/components/workspace/workspace-scope-context", () => ({
-  useWorkspaceScope: () => ({ organizationId: "org", userId: "user" }),
-}));
 await mock.module("@/components/links/intent-link", () => ({
   IntentLink: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
@@ -29,15 +26,18 @@ await mock.module("../archive/archive-actions", () => ({
     restore: (id: string) => restored.push(id),
   }),
 }));
-const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
-const { TooltipProvider } = await import("@/components/ui/tooltip");
+const { QueryClient } = await import("@tanstack/react-query");
 const { PageLayout } = await import("@/components/layout/page-layout");
 const { archivedProjectsQueryOptions } = await import("@/queries/tasks/options");
 const { ProjectSidebar } = await import("./project-sidebar");
 
-test("grouped project navigation stays available without active projects and preserves archive restore", () => {
+test("grouped project navigation stays available without active projects and preserves archive restore", async () => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  const Providers = await appProviders({
+    client,
+    scope: { organizationId: "org", userId: "user" },
   });
   const archived: Project = {
     entityId: "archived",
@@ -61,19 +61,17 @@ test("grouped project navigation stays available without active projects and pre
   restored.length = 0;
   const selected: string[] = [];
   const view = (projects: Project[]) => (
-    <QueryClientProvider client={client}>
-      <TooltipProvider>
-        <PageLayout id="tasks" aria-label="Tasks" mobileView="sidebar">
-          <ProjectSidebar
-            projects={projects}
-            selectedId="archived"
-            loading={false}
-            onCreate={() => {}}
-            onSelect={(id) => selected.push(id)}
-          />
-        </PageLayout>
-      </TooltipProvider>
-    </QueryClientProvider>
+    <Providers>
+      <PageLayout id="tasks" aria-label="Tasks" mobileView="sidebar">
+        <ProjectSidebar
+          projects={projects}
+          selectedId="archived"
+          loading={false}
+          onCreate={() => {}}
+          onSelect={(id) => selected.push(id)}
+        />
+      </PageLayout>
+    </Providers>
   );
   const ui = render(view([]));
   try {

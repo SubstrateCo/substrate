@@ -23,9 +23,6 @@ await mock.module("@/queries/record-sidebar", () => ({
     pending: false,
   }),
 }));
-await mock.module("@/components/workspace/workspace-scope-context", () => ({
-  useWorkspaceScope: () => ({ userId: "viewer", organizationId: "org" }),
-}));
 const router = { ...(await import("@tanstack/react-router")) };
 await mock.module("@tanstack/react-router", () => ({
   ...router,
@@ -52,7 +49,7 @@ const { RecordSidebarGroups } = await import("./record-sidebar-groups");
 const { useRecordGroupDialog } = await import("./use-record-group-dialog");
 const { useMinWidth } = await import("@/hooks/media/use-media-query");
 const { preferences } = await import("@/lib/device-preferences");
-const Providers = await appProviders();
+const Providers = await appProviders({ scope: { userId: "viewer", organizationId: "org" } });
 const items = ["Alpha", "Beta", "Gamma"].map((name) => ({
   id: name.toLowerCase(),
   name,

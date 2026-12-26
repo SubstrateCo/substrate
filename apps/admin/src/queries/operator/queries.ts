@@ -1,7 +1,8 @@
 import type { OperatorUserStatus } from "@substrate/contracts/operator";
 
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, skipToken } from "@tanstack/react-query";
 
+import { flagDetail, listFlags, organizationFlags } from "@/api/feature-flags";
 import {
   listUsers,
   lookupOrganizations,
@@ -72,4 +73,22 @@ export const organizationQuery = (userId: string, organizationId: string) =>
   queryOptions({
     queryKey: operatorKeys.organization(userId, organizationId),
     queryFn: ({ signal }) => readOrganization(organizationId, signal),
+  });
+
+export const flagsQuery = (userId: string) =>
+  queryOptions({
+    queryKey: operatorKeys.featureFlags(userId),
+    queryFn: ({ signal }) => listFlags(signal),
+  });
+
+export const flagDetailQuery = (userId: string, key: string) =>
+  queryOptions({
+    queryKey: operatorKeys.featureFlagDetail(userId, key),
+    queryFn: ({ signal }) => flagDetail(key, signal),
+  });
+
+export const organizationFlagsQuery = (userId: string, id?: string) =>
+  queryOptions({
+    queryKey: operatorKeys.organizationFlags(userId, id),
+    queryFn: id ? ({ signal }) => organizationFlags(id, signal) : skipToken,
   });

@@ -15,7 +15,7 @@ import {
   localWorkEnabled,
   turnRunsOptions,
 } from "@/queries/agent-work/bridge/local";
-import { useDiscardItem, useResendItem, useStop } from "@/queries/agent-work/mutations";
+import { useItemCommand, useStop } from "@/queries/agent-work/mutations";
 import type { LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 
@@ -63,8 +63,8 @@ export function useLocalTranscript(
 
 export function useUncertainItemActions(itemId: string) {
   const { userId, organizationId } = useWorkspaceScope();
-  const resend = useResendItem(userId, organizationId);
-  const discard = useDiscardItem(userId, organizationId, {
+  const resend = useItemCommand(userId, organizationId, "resend");
+  const discard = useItemCommand(userId, organizationId, "discard", {
     errorMessage: "We couldn’t discard the message.",
   });
   return {

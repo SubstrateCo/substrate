@@ -1,8 +1,7 @@
 import type { HarnessSkillsChange } from "@substrate/contracts/harness/ipc";
 
-import { QueryClient } from "@tanstack/react-query";
-
 import { queryKeys } from "../keys";
+import { testQueryClient } from "../test-support";
 import { skillPackagesOptions, subscribeSkillChanges } from "./skill-catalog";
 import { expect, test } from "bun:test";
 
@@ -19,7 +18,7 @@ test("skill packages refresh on the desktop's change event, not on a timer", () 
       return () => void listeners.splice(listeners.indexOf(callback), 1);
     },
   };
-  const client = new QueryClient();
+  const client = testQueryClient();
   const packages = queryKeys.skillPackages("user", "org", "a1", "opencode");
   const configuration = queryKeys.localAgentConfiguration("user", "org", "a1", "opencode");
   const other = queryKeys.skillPackages("user", "org", "a2", "opencode");
@@ -34,5 +33,4 @@ test("skill packages refresh on the desktop's change event, not on a timer", () 
   expect(client.getQueryState(other)?.isInvalidated).toBe(false);
   unsubscribe?.();
   expect(listeners).toEqual([]);
-  client.clear();
 });

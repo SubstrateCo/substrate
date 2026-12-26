@@ -1,7 +1,8 @@
-import { QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query";
+import { QueryObserver, type QueryKey } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { recordAspectKey } from "../records/keys";
+import { testQueryClient } from "../test-support";
 import { invalidateContactRecordWrite } from "./mutations";
 import { followUpsOptions } from "./options";
 import { expect, test } from "bun:test";
@@ -10,7 +11,7 @@ async function readsAfter(
   write: Parameters<typeof invalidateContactRecordWrite>[2],
   keys: QueryKey[],
 ) {
-  const client = new QueryClient();
+  const client = testQueryClient();
   const reads = keys.map(() => 0);
   const data = { contacts: [], affiliations: [] };
   const stops = keys.map((queryKey, i) => {
@@ -30,7 +31,6 @@ async function readsAfter(
     return reads;
   } finally {
     stops.forEach((stop) => stop());
-    client.clear();
   }
 }
 

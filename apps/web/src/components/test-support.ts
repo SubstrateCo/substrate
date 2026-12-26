@@ -1,5 +1,8 @@
+import type { QueryClient } from "@tanstack/react-query";
+
 import { act, createElement, type ReactNode } from "react";
 
+import type { WorkspaceScope } from "@/components/workspace/workspace-scope-context";
 /**
  * Render-budget tests: a DOM (happy-dom) and the React Compiler, for `*.render.test.tsx` only.
  *
@@ -41,20 +44,32 @@ plugin({
 });
 
 /**
- * The app-wide providers most components expect: a query client and the tooltip provider. Loaded
- * after the plugin, so the app's tooltip module is compiled like the rest.
+ * The app-wide providers most components expect: a query client, the tooltip provider, and an
+ * optional workspace scope. Loaded after the plugin, so the app's tooltip module is compiled like
+ * the rest. Callable directly as a component (`const Providers = await appProviders()`) or
+ * destructured as `{ Providers, client }`.
  */
-export async function appProviders() {
+export async function appProviders(options?: { client?: QueryClient; scope?: WorkspaceScope }) {
   const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
   const { TooltipProvider } = await import("@/components/ui/tooltip");
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return function AppProviders({ children }: { children: ReactNode }) {
+  const WorkspaceScopeContext = options?.scope
+    ? (await import("@/components/workspace/workspace-scope-context")).WorkspaceScopeContext
+    : null;
+  const client =
+    options?.client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const scope = options?.scope;
+  function AppProviders({ children }: { children: ReactNode }) {
+    const content =
+      WorkspaceScopeContext && scope
+        ? createElement(WorkspaceScopeContext.Provider, { value: scope }, children)
+        : children;
     return createElement(
       QueryClientProvider,
       { client },
-      createElement(TooltipProvider, null, children),
+      createElement(TooltipProvider, null, content),
     );
-  };
+  }
+  return Object.assign(AppProviders, { Providers: AppProviders, client });
 }
 
 /** Counts renders by key, such as one key per list row. */

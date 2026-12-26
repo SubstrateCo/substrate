@@ -1,5 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
-
+import { testQueryClient } from "../test-support";
 import { shareMessageMutationOptions } from "./mutations";
 import { expect, test } from "bun:test";
 
@@ -15,7 +14,7 @@ for (const current of [
   { user: { id: "alice" }, session: { activeOrganizationId: "workspace-b" } },
 ]) {
   test(`blocks sending after the session changes to ${JSON.stringify(current)}`, async () => {
-    const client = new QueryClient();
+    const client = testQueryClient();
     let sent = false;
     const options = shareMessageMutationOptions(client, "alice", "draft", {
       drafts: {
@@ -37,6 +36,5 @@ for (const current of [
       .catch((error: Error) => error);
     expect(result).toMatchObject({ message: expect.stringContaining("changed") });
     expect(sent).toBe(false);
-    client.clear();
   });
 }

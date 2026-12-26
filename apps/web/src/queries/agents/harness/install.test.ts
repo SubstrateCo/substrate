@@ -1,8 +1,7 @@
 import type { HarnessInstallState } from "@substrate/contracts/harness-runtime";
 import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 
-import { QueryClient } from "@tanstack/react-query";
-
+import { testQueryClient } from "../../test-support";
 import { harnessInstallQueryOptions } from "./install";
 import { afterEach, expect, test } from "bun:test";
 
@@ -39,18 +38,14 @@ test("a terminal update drains unread output before its query stops polling", as
     configurable: true,
     value: { substrateHarness: bridge },
   });
-  const client = new QueryClient();
-  try {
-    const options = harnessInstallQueryOptions("user", "org", jobId, () =>
-      state({ output: "start\n", cursor: 6 }),
-    );
-    const result = await client.query(options);
-    expect(result.output).toBe("start\nmiddle\nFinal diagnostic");
-    expect(result).toMatchObject({ status: "failed", hasMore: false, cursor: 29 });
-    expect(cursors).toEqual([6, 12]);
-  } finally {
-    client.clear();
-  }
+  const client = testQueryClient();
+  const options = harnessInstallQueryOptions("user", "org", jobId, () =>
+    state({ output: "start\n", cursor: 6 }),
+  );
+  const result = await client.query(options);
+  expect(result.output).toBe("start\nmiddle\nFinal diagnostic");
+  expect(result).toMatchObject({ status: "failed", hasMore: false, cursor: 29 });
+  expect(cursors).toEqual([6, 12]);
 });
 
 test("a running update reads one bounded page instead of chasing live output", async () => {
@@ -66,14 +61,10 @@ test("a running update reads one bounded page instead of chasing live output", a
       },
     },
   });
-  const client = new QueryClient();
-  try {
-    const result = await client.query(
-      harnessInstallQueryOptions("user", "org", jobId, () => undefined),
-    );
-    expect(reads).toBe(1);
-    expect(result).toMatchObject({ status: "running", output: "latest", hasMore: true });
-  } finally {
-    client.clear();
-  }
+  const client = testQueryClient();
+  const result = await client.query(
+    harnessInstallQueryOptions("user", "org", jobId, () => undefined),
+  );
+  expect(reads).toBe(1);
+  expect(result).toMatchObject({ status: "running", output: "latest", hasMore: true });
 });

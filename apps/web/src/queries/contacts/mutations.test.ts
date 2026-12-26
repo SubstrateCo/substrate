@@ -1,8 +1,9 @@
-import { hashKey, QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query";
+import { hashKey, QueryObserver, type QueryKey } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { collectionOptions } from "../records/collection";
 import { recordAspectKey } from "../records/keys";
+import { testQueryClient } from "../test-support";
 import { invalidateCompanyWrite, invalidateContactWrite } from "./mutations";
 import { expect, test } from "bun:test";
 
@@ -12,7 +13,7 @@ async function readsAfter(
     | Parameters<typeof invalidateCompanyWrite>[2],
   keys: QueryKey[],
 ) {
-  const client = new QueryClient();
+  const client = testQueryClient();
   const reads = keys.map(() => 0);
   const hashes = keys.map((queryKey) => hashKey(queryKey));
   const unsubscribe = client.getQueryCache().subscribe((event) => {
@@ -37,7 +38,6 @@ async function readsAfter(
   } finally {
     stops.forEach((stop) => stop());
     unsubscribe();
-    client.clear();
   }
 }
 

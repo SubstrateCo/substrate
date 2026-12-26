@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useState } from "react";
@@ -13,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Input } from "@/components/ui/input";
 import { formatDateTime } from "@/lib/format/date";
-import { useFlags, useFlagDetail, useOrganizationFlags } from "@/queries/operator/flags";
+import { flagDetailQuery, flagsQuery, organizationFlagsQuery } from "@/queries/operator/queries";
 
 export function FeatureFlagsPage({
   flag,
@@ -22,7 +23,7 @@ export function FeatureFlagsPage({
   flag?: string;
   organizationId?: string;
 }) {
-  const flags = useFlags(useOperator().user.id);
+  const flags = useQuery(flagsQuery(useOperator().user.id));
   const navigate = useNavigate();
   const [edit, setEdit] = useState<Edit | null>(null);
   const selected = flags.data?.find((row) => row.key === flag);
@@ -96,7 +97,7 @@ function Catalog({
 }) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<(typeof flagStatusFilters)[number][0]>("all");
-  const workspace = useOrganizationFlags(useOperator().user.id, organizationId);
+  const workspace = useQuery(organizationFlagsQuery(useOperator().user.id, organizationId));
   const filtered = flags.filter(
     (row) =>
       (status === "all" || (status === "archived") === !!row.archivedAt) &&
@@ -188,7 +189,7 @@ function FlagDetails({
   organizationId?: string;
   edit: (edit: Edit) => void;
 }) {
-  const detail = useFlagDetail(useOperator().user.id, flag.key);
+  const detail = useQuery(flagDetailQuery(useOperator().user.id, flag.key));
   const defaultLabel = flag.defaultEnabled ? "Default on" : "Default off";
   return (
     <>

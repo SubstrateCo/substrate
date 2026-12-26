@@ -36,7 +36,7 @@ import { shownInSidebar } from "@/lib/messaging/hidden-conversations";
 import { visitConversation } from "@/lib/messaging/recent-conversations";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
-import { connectionOptions } from "@/queries/connections/options";
+import { connectionOptions } from "@/queries/connections";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { unreadCountsOptions } from "@/queries/messaging/unread/read-state";

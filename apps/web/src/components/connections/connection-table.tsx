@@ -1,7 +1,7 @@
 import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { Tag } from "@/components/feedback/badges/tag";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import type { Connections } from "@/queries/connections/options";
+import type { Connections } from "@/queries/connections";
 import { Globe, Unplug } from "lucide-react";
 
 type Connection = Connections["connections"][number];

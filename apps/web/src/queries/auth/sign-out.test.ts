@@ -1,10 +1,9 @@
-import { QueryClient } from "@tanstack/react-query";
-
+import { testQueryClient } from "../test-support";
 import { signOutAndClear } from "./sign-out";
 import { expect, test } from "bun:test";
 
 test("failed native revocation still clears private state and reports the remote failure", async () => {
-  const client = new QueryClient();
+  const client = testQueryClient();
   client.setQueryData(["private"], { message: "secret" });
   const offline = new Error("Offline");
   let aborted = false;
@@ -28,24 +27,20 @@ test("failed native revocation still clears private state and reports the remote
 });
 
 test("failed browser sign-out preserves the session view and reports the failure", async () => {
-  const client = new QueryClient();
+  const client = testQueryClient();
   client.setQueryData(["private"], "secret");
   const offline = new Error("Offline");
-  try {
-    expect(
-      await signOutAndClear(client, () => Promise.reject(offline), false).catch(
-        (error: Error) => error,
-      ),
-    ).toBe(offline);
-    expect(client.getQueryData(["private"])).toBe("secret");
-  } finally {
-    client.clear();
-  }
+  expect(
+    await signOutAndClear(client, () => Promise.reject(offline), false).catch(
+      (error: Error) => error,
+    ),
+  ).toBe(offline);
+  expect(client.getQueryData(["private"])).toBe("secret");
 });
 
 for (const desktop of [true, false]) {
   test(`successful ${desktop ? "native" : "browser"} sign-out clears private state`, async () => {
-    const client = new QueryClient();
+    const client = testQueryClient();
     client.setQueryData(["private"], "secret");
     expect(await signOutAndClear(client, async () => {}, desktop)).toEqual({
       revocationError: undefined,

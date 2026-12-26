@@ -73,9 +73,6 @@ const accessMutation = {
   isPending: false,
 };
 await mock.module("sonner", () => ({ toast: { success, error: mock() } }));
-await mock.module("@/components/workspace/workspace-scope-context", () => ({
-  useWorkspaceScope: () => scope,
-}));
 await mock.module("@/components/workspace/apps/organization-apps-context", () => ({
   useOrganizationApps: () => apps,
 }));
@@ -186,6 +183,7 @@ await mock.module("./inbox-focus", () => ({
     return null;
   },
 }));
+const { WorkspaceScopeContext } = await import("@/components/workspace/workspace-scope-context");
 const { NotificationList } = await import("./notification-list");
 
 function setup() {
@@ -207,7 +205,9 @@ function setup() {
   });
   const view = render(
     <QueryClientProvider client={client}>
-      <NotificationList />
+      <WorkspaceScopeContext value={scope}>
+        <NotificationList />
+      </WorkspaceScopeContext>
     </QueryClientProvider>,
   );
   return { client, view };

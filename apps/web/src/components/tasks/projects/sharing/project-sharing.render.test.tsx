@@ -1,12 +1,9 @@
-import "@/components/test-support";
 import type { ReactNode } from "react";
 
+import { appProviders } from "@/components/test-support";
 import { act, fireEvent, render } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
-await mock.module("@/components/workspace/workspace-scope-context", () => ({
-  useWorkspaceScope: () => ({ organizationId: "org", userId: "user" }),
-}));
 await mock.module("@/queries/tasks/use-project", () => ({
   useLoadedProject: () => ({
     resource: {
@@ -45,8 +42,7 @@ await mock.module("@/components/records/management/share-access-sheet", () => ({
     </section>
   ),
 }));
-const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
-const { TooltipProvider } = await import("@/components/ui/tooltip");
+const { QueryClient } = await import("@tanstack/react-query");
 const { ProjectSharing } = await import("./project-sharing");
 const { discussionAgentsQueryOptions } = await import("@/queries/messaging/discussion-agents");
 
@@ -54,16 +50,18 @@ test("a cached external project member remains identifiable without inventing an
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
+  const Providers = await appProviders({
+    client,
+    scope: { organizationId: "org", userId: "user" },
+  });
   client.setQueryData(
     [...discussionAgentsQueryOptions("org", "project").queryKey],
     [{ id: "one" }, { id: "two" }],
   );
   const ui = render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider>
-        <ProjectSharing projectEntityId="project" />
-      </TooltipProvider>
-    </QueryClientProvider>,
+    <Providers>
+      <ProjectSharing projectEntityId="project" />
+    </Providers>,
   );
   try {
     fireEvent.click(ui.getByRole("button", { name: "Share" }));

@@ -21,12 +21,9 @@ await mock.module("@/api/meetings/requests", () => ({
     return data;
   },
 }));
-await mock.module("@/components/workspace/workspace-scope-context", () => ({
-  useWorkspaceScope: () => ({ organizationId: "org", userId: "viewer" }),
-}));
 const { SidebarCalls, SidebarCallPreview, ConversationCallPreview } =
   await import("./sidebar-calls");
-const Providers = await appProviders();
+const Providers = await appProviders({ scope: { organizationId: "org", userId: "viewer" } });
 
 test("forty sidebar rows share one call read and do not mark unrelated conversations", async () => {
   let view: ReturnType<typeof render>;

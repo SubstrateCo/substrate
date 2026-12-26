@@ -3,9 +3,7 @@ import { afterEach, expect, mock, test } from "bun:test";
 
 const { cleanup, fireEvent, render } = await import("@testing-library/react");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
-await mock.module("@/components/workspace/workspace-scope-context", () => ({
-  useWorkspaceScope: () => ({ userId: "user", organizationId: "org" }),
-}));
+const { WorkspaceScopeContext } = await import("@/components/workspace/workspace-scope-context");
 const save = mock(() => {});
 await mock.module("@/queries/agents/mutations", () => ({
   useAgentMutations: () => ({ save: { mutate: save, isPending: false, error: null } }),
@@ -47,7 +45,9 @@ function fixture(devices: { id: string; name: string; current: boolean }[]) {
   client.setQueryData(queryKeys.agentDevices("user"), devices);
   return render(
     <QueryClientProvider client={client}>
-      <Wizard />
+      <WorkspaceScopeContext value={{ userId: "user", organizationId: "org" }}>
+        <Wizard />
+      </WorkspaceScopeContext>
     </QueryClientProvider>,
   );
 }

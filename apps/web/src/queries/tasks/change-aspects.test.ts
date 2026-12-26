@@ -1,13 +1,14 @@
-import { QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query";
+import { QueryObserver, type QueryKey } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { recordTargets } from "../records/targets";
 import { domainTargets, invalidateTargets } from "../targets";
+import { testQueryClient } from "../test-support";
 import { expect, test } from "bun:test";
 
 test("status-only task hints spend zero reads on descriptions, locations, attachments and archive pages", async () => {
   for (const statusOnly of [false, true]) {
-    const client = new QueryClient();
+    const client = testQueryClient();
     const summaries = [
       queryKeys.project("org", "project"),
       queryKeys.projectTask("org", "project", "task"),
@@ -64,13 +65,12 @@ test("status-only task hints spend zero reads on descriptions, locations, attach
         expect(client.getQueryData(key)).toBe(statusOnly ? "before" : "after");
     } finally {
       stops.forEach((stop) => stop());
-      client.clear();
     }
   }
 });
 
 test("title and discussion-link edits still refresh linked labels, conversations and archive pages", async () => {
-  const client = new QueryClient();
+  const client = testQueryClient();
   const linked = queryKeys.messagePage("org", "conversation", ["linked"]);
   const labels = queryKeys.recordLabels("org", ["task"]);
   const discussion = queryKeys.conversationList("org", "discussion");
@@ -81,18 +81,14 @@ test("title and discussion-link edits still refresh linked labels, conversations
   client.setQueryData(discussion, [{ subject: { entityId: "task", location: "project" } }]);
   client.setQueryData(archive, { pages: [] });
   client.setQueryData(other, [{ subject: { entityId: "other", location: "project" } }]);
-  try {
-    await invalidateTargets(
-      client,
-      domainTargets("tasks", "org", undefined, undefined, {
-        projectId: "project",
-        taskIds: ["task"],
-      }),
-    );
-    for (const key of [linked, labels, discussion, archive])
-      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
-    expect(client.getQueryState(other)?.isInvalidated).toBe(false);
-  } finally {
-    client.clear();
-  }
+  await invalidateTargets(
+    client,
+    domainTargets("tasks", "org", undefined, undefined, {
+      projectId: "project",
+      taskIds: ["task"],
+    }),
+  );
+  for (const key of [linked, labels, discussion, archive])
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(other)?.isInvalidated).toBe(false);
 });

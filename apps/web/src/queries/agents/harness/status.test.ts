@@ -1,5 +1,6 @@
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { QueryObserver } from "@tanstack/react-query";
 
+import { testQueryClient } from "../../test-support";
 import { harnessModelsQueryOptions } from "./models";
 import { harnessStatusQueryOptions } from "./status";
 import { afterEach, expect, test } from "bun:test";
@@ -29,17 +30,13 @@ test("reading a connected readiness snapshot spends zero configuration synchroni
       },
     },
   });
-  const client = new QueryClient();
-  try {
-    const options = { ...harnessStatusQueryOptions("user", "org"), staleTime: 0 };
-    await client.query(options);
-    await client.query(options);
-    await client.query(options);
-    expect(reads).toBe(3);
-    expect(synchronizations).toBe(0);
-  } finally {
-    client.clear();
-  }
+  const client = testQueryClient();
+  const options = { ...harnessStatusQueryOptions("user", "org"), staleTime: 0 };
+  await client.query(options);
+  await client.query(options);
+  await client.query(options);
+  expect(reads).toBe(3);
+  expect(synchronizations).toBe(0);
 });
 
 test("a snapshot for another workspace never enters the requested workspace's cache", async () => {
@@ -56,58 +53,50 @@ test("a snapshot for another workspace never enters the requested workspace's ca
       },
     },
   });
-  const client = new QueryClient();
+  const client = testQueryClient();
   const options = harnessStatusQueryOptions("user", "org");
-  try {
-    await rejects(client.query(options), /Workspace changed\./);
-    expect(client.getQueryData(options.queryKey)).toBeUndefined();
-  } finally {
-    client.clear();
-  }
+  await rejects(client.query(options), /Workspace changed\./);
+  expect(client.getQueryData(options.queryKey)).toBeUndefined();
 });
 
 test("native snapshot reuse does not extend CLI or authentication freshness", () => {
-  const client = new QueryClient();
+  const client = testQueryClient();
   const now = Date.now();
-  try {
-    const models = harnessModelsQueryOptions("user", "org", "claude");
-    client.setQueryData(
-      models.queryKey,
+  const models = harnessModelsQueryOptions("user", "org", "claude");
+  client.setQueryData(
+    models.queryKey,
+    {
+      harness: "claude",
+      status: "ready",
+      models: [],
+      checkedAt: now - 6 * 60_000,
+    },
+    { updatedAt: now },
+  );
+  expect(new QueryObserver(client, models).getCurrentResult().isStale).toBe(true);
+  const status = harnessStatusQueryOptions("user", "org");
+  client.setQueryData(
+    status.queryKey,
+    [
       {
         harness: "claude",
-        status: "ready",
-        models: [],
-        checkedAt: now - 6 * 60_000,
+        available: true,
+        docsUrl: "https://example.com",
+        checkedAt: now - 61_000,
       },
-      { updatedAt: now },
-    );
-    expect(new QueryObserver(client, models).getCurrentResult().isStale).toBe(true);
-    const status = harnessStatusQueryOptions("user", "org");
-    client.setQueryData(
-      status.queryKey,
-      [
-        {
-          harness: "claude",
-          available: true,
-          docsUrl: "https://example.com",
-          checkedAt: now - 61_000,
-        },
-      ],
-      { updatedAt: now },
-    );
-    expect(new QueryObserver(client, status).getCurrentResult().isStale).toBe(true);
-    client.setQueryData(
-      models.queryKey,
-      {
-        harness: "claude",
-        status: "ready",
-        models: [],
-        checkedAt: now - 4 * 60_000,
-      },
-      { updatedAt: now },
-    );
-    expect(new QueryObserver(client, models).getCurrentResult().isStale).toBe(false);
-  } finally {
-    client.clear();
-  }
+    ],
+    { updatedAt: now },
+  );
+  expect(new QueryObserver(client, status).getCurrentResult().isStale).toBe(true);
+  client.setQueryData(
+    models.queryKey,
+    {
+      harness: "claude",
+      status: "ready",
+      models: [],
+      checkedAt: now - 4 * 60_000,
+    },
+    { updatedAt: now },
+  );
+  expect(new QueryObserver(client, models).getCurrentResult().isStale).toBe(false);
 });

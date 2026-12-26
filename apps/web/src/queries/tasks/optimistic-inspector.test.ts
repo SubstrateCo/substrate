@@ -1,15 +1,16 @@
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
-import { MutationObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
+import { MutationObserver, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { testRealtimeCache } from "../realtime/test-support";
+import { testQueryClient } from "../test-support";
 import { taskUpdateOptions } from "./mutations";
 import { expect, test, vi } from "bun:test";
 
 test("a task hint cannot replace an inspector's pending property edit with the old server value", async () => {
   vi.useFakeTimers();
-  const client = new QueryClient();
+  const client = testQueryClient();
   const key = queryKeys.taskInspector("org", "project", "task");
   const before = { tasks: [{ entityId: "task", title: "Old" }], links: [] };
   let reads = 0;
@@ -60,7 +61,6 @@ test("a task hint cannot replace an inspector's pending property edit with the o
     await pending;
     cache.dispose();
     stop();
-    client.clear();
     vi.useRealTimers();
   }
 });

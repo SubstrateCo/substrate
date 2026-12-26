@@ -1,11 +1,12 @@
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { domainTargets, invalidateTargets } from "../targets";
+import { testQueryClient } from "../test-support";
 import { expect, test } from "bun:test";
 
 test("parent and child changes refresh the open inspector once without loading other projects or descriptions", async () => {
-  const client = new QueryClient();
+  const client = testQueryClient();
   const key = queryKeys.taskInspector("org", "project", "opened");
   const other = queryKeys.taskInspector("org", "other-project", "opened");
   const inactive = queryKeys.taskInspector("org", "project", "inactive");
@@ -47,6 +48,5 @@ test("parent and child changes refresh the open inspector once without loading o
     }
   } finally {
     stop();
-    client.clear();
   }
 });

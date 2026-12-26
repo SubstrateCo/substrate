@@ -35,7 +35,7 @@ import {
   type WorkEntry,
 } from "@/lib/agent-work/work-console";
 import { agentLink, messageLink, taskLink } from "@/lib/navigation/record-links";
-import { useAttentionAction, useCancelWake } from "@/queries/agent-work/mutations";
+import { useAttentionAction, useItemCommand } from "@/queries/agent-work/mutations";
 import { ArrowRight, ArrowUpRight, FileText, Square, Trash2 } from "lucide-react";
 
 const arrowLinkClass =
@@ -109,7 +109,7 @@ export function RemoveQueuedWork({
 
 function ScheduledWake({ item }: { item: AgentWorkItemView }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const cancel = useCancelWake(userId, organizationId);
+  const cancel = useItemCommand(userId, organizationId, "cancel-wake");
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-sm text-muted-foreground">

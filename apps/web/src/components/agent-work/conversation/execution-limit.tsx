@@ -5,7 +5,7 @@ import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useContinueItem, useDiscardItem } from "@/queries/agent-work/mutations";
+import { useItemCommand } from "@/queries/agent-work/mutations";
 import { TriangleAlert } from "lucide-react";
 
 const units = { starts: "attempt", tools: "tool call", minutes: "minute" };
@@ -21,8 +21,8 @@ export function ExecutionLimit({
 }) {
   const { name, owner } = warning;
   const { userId, organizationId } = useWorkspaceScope();
-  const resume = useContinueItem(userId, organizationId);
-  const dismiss = useDiscardItem(userId, organizationId);
+  const resume = useItemCommand(userId, organizationId, "continue");
+  const dismiss = useItemCommand(userId, organizationId, "discard");
   const error = resume.error ?? dismiss.error;
   return (
     <div className={compact ? "min-w-0" : "min-w-0 px-4 py-1 sm:pl-16"}>

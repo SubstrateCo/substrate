@@ -24,7 +24,7 @@ import {
   type ItemContext,
   type WorkTone,
 } from "@/lib/agent-work/status";
-import { useSendNow } from "@/queries/agent-work/mutations";
+import { useItemCommand } from "@/queries/agent-work/mutations";
 import { cn } from "cn";
 import { Check, CircleAlert, FileText, Square, X, type LucideIcon } from "lucide-react";
 
@@ -197,7 +197,7 @@ export function InboxReceiptView({
 
 export function InboxReceipt({ item, context }: { item: AgentWorkItemView; context: ItemContext }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const sendNow = useSendNow(userId, organizationId);
+  const sendNow = useItemCommand(userId, organizationId, "send-now");
   const { resolving, uncertain } = useUncertainItemActions(item.id);
   const status = itemStatus(item, context);
   return (

@@ -24,8 +24,7 @@ import {
   sharedConversationName,
   type CollaborationTab,
 } from "@/lib/messaging/collaboration";
-import { useConnectionAction } from "@/queries/connections/mutations";
-import { connectionOptions } from "@/queries/connections/options";
+import { connectionOptions, useConnectionAction } from "@/queries/connections";
 import { sharingConversationOptions } from "@/queries/messaging/sharing/options";
 
 export function SharingSettings({

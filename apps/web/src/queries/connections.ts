@@ -1,15 +1,24 @@
 import { readResult } from "@substrate/contracts/http-result";
 
-import type { QueryClient } from "@tanstack/react-query";
+import { queryOptions, type QueryClient } from "@tanstack/react-query";
 
-import { api } from "@/api/client";
+import { api, type Api, type ApiData } from "@/api/client";
 import { useInvalidatingMutation } from "@/queries/invalidation";
 import { queryKeys } from "@/queries/keys";
 import { invalidateTargets } from "@/queries/targets";
 
+export type Connections = ApiData<Api["connections"]["$get"]>;
+
 export type ConnectionRemovalAction = { kind: "disconnect" | "revoke"; id: string };
 
 type ConnectionAction = { kind: "invite"; email: string } | ConnectionRemovalAction;
+
+export const connectionOptions = (organizationId: string) =>
+  queryOptions({
+    queryKey: queryKeys.connections(organizationId),
+    queryFn: ({ signal }) =>
+      readResult(api.connections.$get({ query: { organizationId } }, { init: { signal } })),
+  });
 
 export function useConnectionAction(organizationId: string) {
   return useInvalidatingMutation(

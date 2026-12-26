@@ -1,17 +1,10 @@
-import "@/components/test-support";
 import type { HarnessInspection } from "@substrate/contracts/harness-runtime";
 import type { HarnessChange } from "@substrate/contracts/harness/ipc";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-
+import { appProviders } from "@/components/test-support";
 import { Button } from "@/components/ui/button";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { afterEach, expect, mock, test } from "bun:test";
-
-await mock.module("@/components/workspace/workspace-scope-context", () => ({
-  useWorkspaceScope: () => ({ organizationId: "org", userId: "user" }),
-}));
+import { afterEach, expect, test } from "bun:test";
 
 const { HarnessAvailability } = await import("./harness-availability");
 const { useHarnessReadiness } = await import("../runtime/use-harness-readiness");
@@ -59,18 +52,18 @@ test("checking again after installing Codex clears its cached unavailable catalo
     }),
   };
   Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { Providers, client } = await appProviders({
+    scope: { organizationId: "org", userId: "user" },
+  });
   client.setQueryData(queryKeys.harnessModels("user", "org", "codex"), {
     harness: "codex",
     status: "unavailable",
     models: [],
   });
   const view = render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider>
-        <RuntimeStep />
-      </TooltipProvider>
-    </QueryClientProvider>,
+    <Providers>
+      <RuntimeStep />
+    </Providers>,
   );
   await waitFor(() => expect(view.getByText(/Codex isn’t installed/)).toBeDefined());
   expect(view.getByRole("button", { name: "Next: Model" })).toHaveProperty("disabled", true);
@@ -128,14 +121,14 @@ test("a fast harness unlocks agent creation while siblings check, even when its 
     },
   };
   Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { Providers, client } = await appProviders({
+    scope: { organizationId: "org", userId: "user" },
+  });
   const view = render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider>
-        <HarnessAuthUpdates userId="user" organizationId="org" />
-        <RuntimeStep />
-      </TooltipProvider>
-    </QueryClientProvider>,
+    <Providers>
+      <HarnessAuthUpdates userId="user" organizationId="org" />
+      <RuntimeStep />
+    </Providers>,
   );
   try {
     await requested.promise;

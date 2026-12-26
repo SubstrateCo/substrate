@@ -1,8 +1,7 @@
 import type { TurnEventView } from "@substrate/contracts/agent-work";
 import { turnEventsPageSize, type UsageReport } from "@substrate/contracts/agent-work/desktop";
 
-import { QueryClient } from "@tanstack/react-query";
-
+import { testQueryClient } from "../../test-support";
 import { loadTurnEvents, turnEventsOptions, usageOptions } from "./local";
 import { expect, test } from "bun:test";
 
@@ -33,7 +32,7 @@ const sequence = (count: number) => Array.from({ length: count }, (_, index) => 
 
 test("usage reads the local bridge for the selected organization and window, isolated by owner", async () => {
   const original = Object.getOwnPropertyDescriptor(globalThis, "window");
-  const client = new QueryClient();
+  const client = testQueryClient();
   const requests: { organizationId: string; days: number }[] = [];
   const report: UsageReport = { buckets: [], rows: [] };
   Object.defineProperty(globalThis, "window", {
@@ -59,7 +58,6 @@ test("usage reads the local bridge for the selected organization and window, iso
     Object.defineProperty(globalThis, "window", { configurable: true, value: {} });
     expect(usageOptions("user", "org", 7).enabled).toBe(false);
   } finally {
-    client.clear();
     if (original) Object.defineProperty(globalThis, "window", original);
     else Reflect.deleteProperty(globalThis, "window");
   }
@@ -67,7 +65,7 @@ test("usage reads the local bridge for the selected organization and window, iso
 
 test("refreshing 10,000 transcript events reads only the cursor when idle and copies history once on append", async () => {
   const original = Object.getOwnPropertyDescriptor(globalThis, "window");
-  const client = new QueryClient();
+  const client = testQueryClient();
   const stored = sequence(10_000);
   const source = bridge(stored);
   Object.defineProperty(globalThis, "window", {
@@ -102,7 +100,6 @@ test("refreshing 10,000 transcript events reads only the cursor when idle and co
     expect(updated.at(-1)?.seq).toBe(10_001);
     expect(updated[0]).toBe(stored[0]);
   } finally {
-    client.clear();
     if (original) Object.defineProperty(globalThis, "window", original);
     else Reflect.deleteProperty(globalThis, "window");
   }

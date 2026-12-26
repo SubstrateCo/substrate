@@ -1,43 +1,37 @@
-import "@/components/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-
-import { AttachmentList } from "./attachment-list";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { appProviders } from "@/components/test-support";
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 
-await mock.module("@/components/workspace/workspace-scope-context", () => ({
-  useWorkspaceScope: () => ({ organizationId: "org", userId: "viewer" }),
-}));
+const { AttachmentList } = await import("./attachment-list");
 
 afterEach(cleanup);
 
 test("Markdown attachments load only on Preview and keep downloading as a separate action", async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { Providers, client } = await appProviders({
+    scope: { organizationId: "org", userId: "viewer" },
+  });
   const load = mock(async () => ({
     text: "# Release notes\n\nRead **before shipping**.",
     truncated: true,
   }));
   const view = render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider>
-        <AttachmentList
-          attachments={[
-            {
-              id: "attachment",
-              fileId: "file",
-              position: 0,
-              filename: "notes.md",
-              contentType: "application/octet-stream",
-              size: 500_000,
-            },
-          ]}
-          href={() => "/download"}
-          playbackHref={() => "/playback"}
-          loadTextPreview={load}
-        />
-      </TooltipProvider>
-    </QueryClientProvider>,
+    <Providers>
+      <AttachmentList
+        attachments={[
+          {
+            id: "attachment",
+            fileId: "file",
+            position: 0,
+            filename: "notes.md",
+            contentType: "application/octet-stream",
+            size: 500_000,
+          },
+        ]}
+        href={() => "/download"}
+        playbackHref={() => "/playback"}
+        loadTextPreview={load}
+      />
+    </Providers>,
   );
   try {
     expect(load).not.toHaveBeenCalled();

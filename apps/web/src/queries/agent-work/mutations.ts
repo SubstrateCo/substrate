@@ -132,37 +132,33 @@ function useWorkAction<TInput, TResult>(
   mutationFn: (input: TInput) => Promise<TResult>,
   options?: { errorMessage?: string },
 ) {
-  return useMutation(
-    workMutationOptions(useQueryClient(), userId, organizationId, mutationFn, options),
+  return useSettlingMutation(
+    mutationFn,
+    agentWorkInvalidations(userId, organizationId, { kind: "agent-work" }),
+    options,
   );
 }
 
-const itemCommand = (organizationId: string, command: ItemCommand) => (itemId: string) =>
-  runItemCommand(organizationId, itemId, command);
+const itemCommandErrors: Partial<Record<ItemCommand, string>> = {
+  "send-now": "We couldn’t send this now. Try again.",
+  resend: "We couldn’t resend the message.",
+  "cancel-wake": "We couldn’t cancel the wake. Try again.",
+};
 
-export const useSendNow = (userId: string, organizationId: string) =>
-  useWorkAction(userId, organizationId, itemCommand(organizationId, "send-now"), {
-    errorMessage: "We couldn’t send this now. Try again.",
-  });
-
-export const useContinueItem = (userId: string, organizationId: string) =>
-  useWorkAction(userId, organizationId, itemCommand(organizationId, "continue"));
-
-export const useResendItem = (userId: string, organizationId: string) =>
-  useWorkAction(userId, organizationId, itemCommand(organizationId, "resend"), {
-    errorMessage: "We couldn’t resend the message.",
-  });
-
-export const useDiscardItem = (
+export function useItemCommand(
   userId: string,
   organizationId: string,
+  command: ItemCommand,
   options?: { errorMessage?: string },
-) => useWorkAction(userId, organizationId, itemCommand(organizationId, "discard"), options);
-
-export const useCancelWake = (userId: string, organizationId: string) =>
-  useWorkAction(userId, organizationId, itemCommand(organizationId, "cancel-wake"), {
-    errorMessage: "We couldn’t cancel the wake. Try again.",
-  });
+) {
+  const errorMessage = options?.errorMessage ?? itemCommandErrors[command];
+  return useWorkAction(
+    userId,
+    organizationId,
+    (itemId: string) => runItemCommand(organizationId, itemId, command),
+    errorMessage ? { errorMessage } : undefined,
+  );
+}
 
 export const useStop = (userId: string, organizationId: string) =>
   useWorkAction(

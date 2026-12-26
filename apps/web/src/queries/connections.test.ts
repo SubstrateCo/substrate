@@ -1,5 +1,5 @@
-import { expectInvalidates } from "../test-support";
-import { invalidateConnections } from "./mutations";
+import { invalidateConnections } from "./connections";
+import { expectInvalidates } from "./test-support";
 import { queryKeys } from "@/queries/keys";
 import { test } from "bun:test";
 

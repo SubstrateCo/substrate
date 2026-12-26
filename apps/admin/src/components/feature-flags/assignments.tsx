@@ -9,8 +9,7 @@ import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Input } from "@/components/ui/input";
-import { useOrganizationFlags } from "@/queries/operator/flags";
-import { organizationLookupQuery } from "@/queries/operator/queries";
+import { organizationFlagsQuery, organizationLookupQuery } from "@/queries/operator/queries";
 
 export function Assignments({
   flag,
@@ -30,7 +29,7 @@ export function Assignments({
   const org = lookup.data?.organizations.find(
     (row) => !organizationId || row.id === organizationId,
   );
-  const roster = useOrganizationFlags(user.id, org?.id);
+  const roster = useQuery(organizationFlagsQuery(user.id, org?.id));
   const [userId, setUserId] = useState("");
   const [filter, setFilter] = useState("");
   const person = roster.data?.members.find((row) => row.id === userId);

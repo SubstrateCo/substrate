@@ -1,6 +1,26 @@
-import { QueryClient, type QueryKey } from "@tanstack/react-query";
+import { QueryClient, type QueryClientConfig, type QueryKey } from "@tanstack/react-query";
 
-import { expect } from "bun:test";
+import { afterEach, expect } from "bun:test";
+
+const activeClients = new Set<QueryClient>();
+
+afterEach(() => {
+  for (const client of activeClients) client.clear();
+  activeClients.clear();
+});
+
+/** A `QueryClient` with retries disabled that clears automatically after each test. */
+export function testQueryClient(config?: QueryClientConfig) {
+  const client = new QueryClient({
+    ...config,
+    defaultOptions: {
+      ...config?.defaultOptions,
+      queries: { retry: false, ...config?.defaultOptions?.queries },
+    },
+  });
+  activeClients.add(client);
+  return client;
+}
 
 /** The cached query at `queryKey`, holding `data`, or not loaded when `data` is omitted. */
 export function queryAt<TData>(client: QueryClient, queryKey: QueryKey, data?: TData) {
@@ -14,7 +34,7 @@ export async function expectInvalidates<TResult>(
   affected: readonly QueryKey[],
   untouched: readonly QueryKey[],
 ) {
-  const client = new QueryClient();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   for (const key of [...affected, ...untouched]) client.setQueryData(key, {});
   try {
     await invalidate(client);

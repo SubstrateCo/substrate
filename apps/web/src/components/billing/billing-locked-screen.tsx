@@ -9,8 +9,7 @@ import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { DeleteWorkspace } from "@/components/organizations/delete-workspace";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
-import { billingQueryOptions } from "@/queries/billing/options";
-import { useBillingPayment } from "@/queries/billing/payment";
+import { billingQueryOptions, useBillingPayment } from "@/queries/billing";
 
 /**
  * The whole window while a workspace is locked for billing. Reads the workspace's billing, returns

@@ -10,9 +10,6 @@ import { expect, mock, spyOn, test } from "bun:test";
 
 let tasksEnabled = true;
 let refreshError = new Error("Refresh unavailable");
-await mock.module("@/components/workspace/workspace-scope-context", () => ({
-  useWorkspaceScope: () => ({ organizationId: "org" }),
-}));
 await mock.module("@/components/workspace/apps/organization-apps-context", () => ({
   useOrganizationApps: () => ({ enabled: (app: string) => app === "tasks" && tasksEnabled }),
 }));
@@ -47,6 +44,7 @@ const { AssignedWork } = await import("./inbox-assigned");
 const { TaskPreviewProvider } = await import("@/components/tasks/task-preview-provider");
 const { fieldAvailabilityOptions } = await import("@/queries/objects/availability");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
+const { WorkspaceScopeContext } = await import("@/components/workspace/workspace-scope-context");
 const tasksKey = [...queryKeys.responsible("org"), "tasks"];
 const task = {
   entityId: "task",
@@ -79,13 +77,15 @@ function setup(previews = false) {
     return (
       <QueryClientProvider client={client}>
         <TooltipProvider>
-          <TaskPreviewProvider
-            organizationId="org"
-            userId="user"
-            enabled={previews && tasksEnabled}
-          >
-            <AssignedWork today="2026-12-03" />
-          </TaskPreviewProvider>
+          <WorkspaceScopeContext value={{ organizationId: "org", userId: "user" }}>
+            <TaskPreviewProvider
+              organizationId="org"
+              userId="user"
+              enabled={previews && tasksEnabled}
+            >
+              <AssignedWork today="2026-12-03" />
+            </TaskPreviewProvider>
+          </WorkspaceScopeContext>
         </TooltipProvider>
       </QueryClientProvider>
     );
