@@ -117,7 +117,7 @@ test("moving the agent ends its live turns on the old device at once", async () 
   expect(await x.turnRow(x.claimed.turn.id)).toMatchObject({
     status: "interrupted",
     interruption: "moved",
-    leaseDeviceId: null,
+    leaseDeviceId: x.agent.device.id,
   });
   expect((await recoveryItems(x.claimed.turn.id)).map((item) => item.body)).toEqual([
     interruptionNote("moved"),

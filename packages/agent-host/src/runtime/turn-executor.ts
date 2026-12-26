@@ -699,8 +699,7 @@ export function createTurnExecutor(
     if (Result.isFailure(connection)) {
       const error = connection.failure;
       const failure = classifyFailure(error);
-      if (failure.code === "native-database-locked")
-        return yield* retryLater(ref, error);
+      if (failure.code === "native-database-locked") return yield* retryLater(ref, error);
       if (failure.code === "resume-failed")
         return yield* needsAttention(ref, "resume_failed", startupFailureMessage(failure.code));
       if (failure.kind === "outage" || failure.kind === "transient")

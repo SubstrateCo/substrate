@@ -99,6 +99,7 @@ type NonEntityCategory =
   | "integration_or_setting";
 
 const nonEntityOrgTables = {
+  device_organization_grants: "auth_billing_ops",
   interface_versions: "join_or_child_attribute",
   record_sidebar_scopes: "integration_or_setting",
   record_sidebar_sections: "integration_or_setting",

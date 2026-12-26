@@ -16,7 +16,10 @@ export function createRealtimeRoutes(hub: RealtimeHub, trustedOrigins: string[])
     "/realtime",
     async (c, next) => {
       const origin = c.req.header("origin");
-      if (!isTrustedOrigin(origin, trustedOrigins)) return c.body(null, 403);
+      const deviceBearer = /^Bearer sda_[A-Za-z0-9_-]{43}$/.test(
+        c.req.header("authorization") ?? "",
+      );
+      if (!deviceBearer && !isTrustedOrigin(origin, trustedOrigins)) return c.body(null, 403);
       if (c.req.header("upgrade")?.toLowerCase() !== "websocket") return c.body(null, 426);
       const protocols = c.req.queries("apiProtocol");
       if (protocols?.length !== 1 || !isSupportedApiProtocol(protocols[0])) {

@@ -75,11 +75,9 @@ for (const repaired of [false, true]) {
               } else {
                 await sql.begin(async (tx) => {
                   await tx`SET LOCAL ROLE ${role}`;
-                  expect(
-                    await rejection(
-                      tx.savepoint(() => tx`SELECT entity_id FROM interfaces LIMIT 0`),
-                    ),
-                  ).toMatchObject({ code: "42501" });
+                  expect([
+                    ...(await tx`SELECT has_column_privilege(current_user, 'public.interfaces', 'entity_id', 'SELECT') AS readable`),
+                  ]).toEqual([{ readable: false }]);
                 });
               }
             },
@@ -115,6 +113,7 @@ for (const repaired of [false, true]) {
           ]);
         });
       } finally {
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- The awaited migration callback sets this flag only after creating the role.
         if (created) {
           await sql`DROP OWNED BY ${role}`;
           await sql`DROP ROLE ${role}`;

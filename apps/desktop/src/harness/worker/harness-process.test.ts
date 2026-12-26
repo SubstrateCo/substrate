@@ -752,9 +752,7 @@ for (const code of [
     f.child.emit("message", { id: request.id, error: "Native details", code });
     await rejects(pending, {
       code:
-        code === "resume-failed" ||
-        code === "not-initialized" ||
-        code === "native-database-locked"
+        code === "resume-failed" || code === "not-initialized" || code === "native-database-locked"
           ? code
           : "harness-error",
       message: "Harness operation failed.",

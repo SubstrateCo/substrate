@@ -11,6 +11,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { activeActorCondition } from "../../../../core/actors/access";
 import { actors } from "../../../../core/actors/schema";
 import { harnessAgent, userAgents } from "../../../../core/actors/user-agents.schema";
+import { desktopDevices } from "../../../../core/devices/schema";
 import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
@@ -125,6 +126,21 @@ export function homelessWithWork(
   return and(
     eq(userAgents.userId, identity.userId),
     eq(userAgents.organizationId, identity.organizationId),
+    // Implicit adoption is a compatibility convenience only for a sole bundled desktop.
+    exists(
+      db
+        .select({ id: desktopDevices.id })
+        .from(desktopDevices)
+        .where(
+          and(
+            eq(desktopDevices.id, identity.deviceId),
+            eq(desktopDevices.userId, identity.userId),
+            eq(desktopDevices.deviceKind, "desktop_bundled"),
+            isNull(desktopDevices.revokedAt),
+          ),
+        ),
+    ),
+    sql`(select count(*) from ${desktopDevices} where ${desktopDevices.userId} = ${identity.userId} and ${desktopDevices.revokedAt} is null) = 1`,
     isNull(userAgents.homeDeviceId),
     isNull(userAgents.deletedAt),
     // An external agent has no home by its kind, and never gets work items.

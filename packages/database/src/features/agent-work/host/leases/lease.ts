@@ -36,6 +36,30 @@ function hint(
 
 export const turnAgent = eq(userAgents.id, agentTurns.userAgentId);
 
+/** Revocation ends live work immediately through the existing lost-host transition. */
+export async function endDeviceLeases(db: DatabaseExecutor, deviceId: string, now = new Date()) {
+  return runWorkflow(
+    Effect.gen(function* () {
+      const turns = yield* step(() =>
+        db
+          .select()
+          .from(agentTurns)
+          .where(
+            and(eq(agentTurns.leaseDeviceId, deviceId), inStates(agentTurns.status, liveStatuses)),
+          ),
+      );
+      for (const turn of turns) yield* endLostTurnEffect(db, turn, "app", now);
+      yield* step(() =>
+        hintTurnPresence(
+          db,
+          turns.filter((turn) => isPresent(turn.status)),
+        ),
+      );
+      hint(db, turns);
+    }),
+  );
+}
+
 /** A live turn whose lease has ended: at once after a move, or after the grace period. */
 export function expiredLease(now: Date) {
   const graceEnd = new Date(now.getTime() - leaseGraceMs);

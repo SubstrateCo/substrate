@@ -1,0 +1,113 @@
+import type {
+  ApprovePairingInput,
+  CreatePairingInput,
+  LocalPairDeviceInput,
+  UpdateDeviceCapabilitiesInput,
+} from "@substrate/contracts/device-api";
+import { createDevicePlatformRepository, type Database } from "@substrate/database/trusted";
+
+import type { CommittedPublisher } from "../../shared/committed";
+import { admit } from "../../shared/rate-limit/admission";
+import type { RateLimiter } from "../../shared/rate-limit/types";
+import { deviceBearerToken, deviceRuntimeEpoch } from "../../shared/scope/device-bearer";
+import { ServiceError, serviceResult } from "../../shared/service-result";
+import { createConnectGrantSigner } from "./connect-grant";
+
+export function createDeviceService(deps: {
+  db: Database;
+  publish: CommittedPublisher;
+  rateLimiter: RateLimiter;
+  deviceGrantSecret: string;
+}) {
+  const repository = createDevicePlatformRepository(deps.db);
+  const signer = createConnectGrantSigner(deps.deviceGrantSecret);
+  async function publicAdmission(ip: string | null) {
+    await admit(
+      deps.rateLimiter,
+      { name: "device-pairing", kind: "window", capacity: 30, windowSeconds: 60 },
+      [ip ?? "unknown"],
+    );
+  }
+  async function principal(headers: Headers) {
+    const token = deviceBearerToken(headers);
+    if (!token) throw new ServiceError("UNAUTHENTICATED", "A device credential is required.");
+    const device = await repository.authenticate(token);
+    const epoch = deviceRuntimeEpoch(headers);
+    if (epoch !== undefined && epoch !== device.runtimeEpoch)
+      throw new ServiceError("FORBIDDEN", "The device runtime has changed.");
+    return device;
+  }
+  return {
+    createPairing: (input: CreatePairingInput, ip: string | null) =>
+      serviceResult(async () => {
+        await publicAdmission(ip);
+        return repository.createPairing(input);
+      }),
+    exchange: (id: string, deviceCode: string, ip: string | null) =>
+      serviceResult(async () => {
+        await publicAdmission(ip);
+        return {
+          ...(await repository.exchangePairing(id, deviceCode)),
+          connectGrantPublicKey: signer.publicKey,
+        };
+      }),
+    refresh: (token: string, ip: string | null) =>
+      serviceResult(async () => {
+        await publicAdmission(ip);
+        return { ...(await repository.refresh(token)), connectGrantPublicKey: signer.publicKey };
+      }),
+    list: (userId: string) => serviceResult(() => repository.list(userId)),
+    lookup: (userId: string, code: string) =>
+      serviceResult(() => repository.lookupPairing(code, userId)),
+    approve: (userId: string, id: string, input: ApprovePairingInput) =>
+      serviceResult(async () => deps.publish(await repository.approvePairing(userId, id, input))),
+    reject: (userId: string, id: string) =>
+      serviceResult(async () => {
+        await repository.rejectPairing(userId, id);
+        return {};
+      }),
+    localPair: (userId: string, input: LocalPairDeviceInput) =>
+      serviceResult(async () => ({
+        ...(await deps.publish(await repository.localPair(userId, input))),
+        connectGrantPublicKey: signer.publicKey,
+      })),
+    organizations: (userId: string, id: string, organizationIds: string[]) =>
+      serviceResult(async () => {
+        await deps.publish(await repository.replaceOrganizations(userId, id, organizationIds));
+        return {};
+      }),
+    rename: (userId: string, id: string, customName: string | null) =>
+      serviceResult(async () => deps.publish(await repository.rename(userId, id, customName))),
+    revoke: (userId: string, id: string) =>
+      serviceResult(async () => {
+        await deps.publish(await repository.revoke(userId, id));
+        return {};
+      }),
+    me: (headers: Headers) =>
+      serviceResult(async () => {
+        const device = await principal(headers);
+        const views = await repository.list(device.userId);
+        return views.find((view) => view.deviceId === device.id)!;
+      }),
+    capabilities: (headers: Headers, input: UpdateDeviceCapabilitiesInput) =>
+      serviceResult(async () => {
+        const device = await principal(headers);
+        await deps.publish(await repository.capabilities(device.userId, device.id, input));
+        return {};
+      }),
+    connectGrant: (
+      userId: string,
+      id: string,
+      input: { clientPublicKeyThumbprint: string; organizationIds: string[] },
+    ) =>
+      serviceResult(async () => {
+        const device = await repository.owned(userId, id);
+        if (device.revokedAt) throw new ServiceError("FORBIDDEN", "The device has been revoked.");
+        const granted = await repository.organizations(id);
+        if (input.organizationIds.some((org) => !granted.includes(org)))
+          throw new ServiceError("FORBIDDEN", "The device is not authorized for this workspace.");
+        return signer.issue({ userId, deviceId: id, runtimeEpoch: device.runtimeEpoch, ...input });
+      }),
+  };
+}
+export type DeviceService = ReturnType<typeof createDeviceService>;

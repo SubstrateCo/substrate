@@ -1,0 +1,2 @@
+ALTER TABLE "desktop_devices" ADD COLUMN "custom_name" text;--> statement-breakpoint
+ALTER TABLE "desktop_devices" ADD CONSTRAINT "desktop_devices_custom_name_check" CHECK ("desktop_devices"."custom_name" is null or length(trim("desktop_devices"."custom_name")) BETWEEN 1 AND 200);

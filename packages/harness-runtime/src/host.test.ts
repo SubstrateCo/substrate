@@ -979,13 +979,10 @@ test("a native ACP resume lock keeps its safe code even when resume is required"
   });
   try {
     for (const requireResume of [false, true])
-      await rejects(
-        f.host.execute({ ...open, nativeSessionId: "native-1", requireResume }),
-        {
-          code: "native-database-locked",
-          message: "The native runtime database is locked.",
-        },
-      );
+      await rejects(f.host.execute({ ...open, nativeSessionId: "native-1", requireResume }), {
+        code: "native-database-locked",
+        message: "The native runtime database is locked.",
+      });
     expect(f.events.some((event) => event.type === "turn.started")).toBe(false);
   } finally {
     await f.host.dispose();

@@ -8,104 +8,97 @@
 // You should NOT make any changes in this file as it will be overwritten.
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
-import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as FeatureFlagsRouteImport } from './routes/feature-flags'
-import { Route as UsersRouteImport } from './routes/users'
-import { Route as OrganizationsOrganizationIdRouteImport } from './routes/organizations/$organizationId'
+import { Route as rootRouteImport } from "./routes/__root";
+import { Route as FeatureFlagsRouteImport } from "./routes/feature-flags";
+import { Route as IndexRouteImport } from "./routes/index";
+import { Route as OrganizationsOrganizationIdRouteImport } from "./routes/organizations/$organizationId";
+import { Route as UsersRouteImport } from "./routes/users";
 
 const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+  id: "/",
+  path: "/",
   getParentRoute: () => rootRouteImport,
-} as any)
+} as any);
 const FeatureFlagsRoute = FeatureFlagsRouteImport.update({
-  id: '/feature-flags',
-  path: '/feature-flags',
+  id: "/feature-flags",
+  path: "/feature-flags",
   getParentRoute: () => rootRouteImport,
-} as any)
+} as any);
 const UsersRoute = UsersRouteImport.update({
-  id: '/users',
-  path: '/users',
+  id: "/users",
+  path: "/users",
   getParentRoute: () => rootRouteImport,
-} as any)
-const OrganizationsOrganizationIdRoute =
-  OrganizationsOrganizationIdRouteImport.update({
-    id: '/organizations/$organizationId',
-    path: '/organizations/$organizationId',
-    getParentRoute: () => rootRouteImport,
-  } as any)
+} as any);
+const OrganizationsOrganizationIdRoute = OrganizationsOrganizationIdRouteImport.update({
+  id: "/organizations/$organizationId",
+  path: "/organizations/$organizationId",
+  getParentRoute: () => rootRouteImport,
+} as any);
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/feature-flags': typeof FeatureFlagsRoute
-  '/users': typeof UsersRoute
-  '/organizations/$organizationId': typeof OrganizationsOrganizationIdRoute
+  "/": typeof IndexRoute;
+  "/feature-flags": typeof FeatureFlagsRoute;
+  "/users": typeof UsersRoute;
+  "/organizations/$organizationId": typeof OrganizationsOrganizationIdRoute;
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/feature-flags': typeof FeatureFlagsRoute
-  '/users': typeof UsersRoute
-  '/organizations/$organizationId': typeof OrganizationsOrganizationIdRoute
+  "/": typeof IndexRoute;
+  "/feature-flags": typeof FeatureFlagsRoute;
+  "/users": typeof UsersRoute;
+  "/organizations/$organizationId": typeof OrganizationsOrganizationIdRoute;
 }
 export interface FileRoutesById {
-  __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/feature-flags': typeof FeatureFlagsRoute
-  '/users': typeof UsersRoute
-  '/organizations/$organizationId': typeof OrganizationsOrganizationIdRoute
+  __root__: typeof rootRouteImport;
+  "/": typeof IndexRoute;
+  "/feature-flags": typeof FeatureFlagsRoute;
+  "/users": typeof UsersRoute;
+  "/organizations/$organizationId": typeof OrganizationsOrganizationIdRoute;
 }
 export interface FileRouteTypes {
-  fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths:
-    '/' | '/feature-flags' | '/users' | '/organizations/$organizationId'
-  fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/feature-flags' | '/users' | '/organizations/$organizationId'
-  id:
-    | '__root__'
-    | '/'
-    | '/feature-flags'
-    | '/users'
-    | '/organizations/$organizationId'
-  fileRoutesById: FileRoutesById
+  fileRoutesByFullPath: FileRoutesByFullPath;
+  fullPaths: "/" | "/feature-flags" | "/users" | "/organizations/$organizationId";
+  fileRoutesByTo: FileRoutesByTo;
+  to: "/" | "/feature-flags" | "/users" | "/organizations/$organizationId";
+  id: "__root__" | "/" | "/feature-flags" | "/users" | "/organizations/$organizationId";
+  fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  FeatureFlagsRoute: typeof FeatureFlagsRoute
-  UsersRoute: typeof UsersRoute
-  OrganizationsOrganizationIdRoute: typeof OrganizationsOrganizationIdRoute
+  IndexRoute: typeof IndexRoute;
+  FeatureFlagsRoute: typeof FeatureFlagsRoute;
+  UsersRoute: typeof UsersRoute;
+  OrganizationsOrganizationIdRoute: typeof OrganizationsOrganizationIdRoute;
 }
 
-declare module '@tanstack/react-router' {
+declare module "@tanstack/react-router" {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/feature-flags': {
-      id: '/feature-flags'
-      path: '/feature-flags'
-      fullPath: '/feature-flags'
-      preLoaderRoute: typeof FeatureFlagsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/users': {
-      id: '/users'
-      path: '/users'
-      fullPath: '/users'
-      preLoaderRoute: typeof UsersRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/organizations/$organizationId': {
-      id: '/organizations/$organizationId'
-      path: '/organizations/$organizationId'
-      fullPath: '/organizations/$organizationId'
-      preLoaderRoute: typeof OrganizationsOrganizationIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
+    "/": {
+      id: "/";
+      path: "/";
+      fullPath: "/";
+      preLoaderRoute: typeof IndexRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/feature-flags": {
+      id: "/feature-flags";
+      path: "/feature-flags";
+      fullPath: "/feature-flags";
+      preLoaderRoute: typeof FeatureFlagsRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/users": {
+      id: "/users";
+      path: "/users";
+      fullPath: "/users";
+      preLoaderRoute: typeof UsersRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/organizations/$organizationId": {
+      id: "/organizations/$organizationId";
+      path: "/organizations/$organizationId";
+      fullPath: "/organizations/$organizationId";
+      preLoaderRoute: typeof OrganizationsOrganizationIdRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
   }
 }
 
@@ -114,7 +107,7 @@ const rootRouteChildren: RootRouteChildren = {
   FeatureFlagsRoute: FeatureFlagsRoute,
   UsersRoute: UsersRoute,
   OrganizationsOrganizationIdRoute: OrganizationsOrganizationIdRoute,
-}
+};
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
-  ._addFileTypes<FileRouteTypes>()
+  ._addFileTypes<FileRouteTypes>();

@@ -11,7 +11,7 @@ import type {
 
 import { actors } from "../../../core/actors/schema";
 import { harnessAgent, userAgents } from "../../../core/actors/user-agents.schema";
-import { deviceOnline } from "../../../core/devices/repository";
+import { deviceDisplayName, deviceOnline } from "../../../core/devices/repository";
 import { desktopDevices } from "../../../core/devices/schema";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
@@ -206,7 +206,7 @@ const turnColumns = {
   ...getTableColumns(agentTurns),
   deviceName: sql<
     string | null
-  >`(select d.name from ${desktopDevices} d where d.id=${agentTurns.leaseDeviceId} and d.user_id=${agentTurns.ownerUserId})`,
+  >`(select coalesce(d.custom_name, d.name) from ${desktopDevices} d where d.id=${agentTurns.leaseDeviceId} and d.user_id=${agentTurns.ownerUserId})`,
 };
 
 async function turnInputs(db: DatabaseExecutor, ids: string[]) {
@@ -276,6 +276,7 @@ async function turnViews(
             sourceRef.source === "owner_message" && sourceRef.reason === "inferred",
         ),
       deviceName: shown ? (turn.deviceName ?? undefined) : undefined,
+      executionDeviceId: shown ? (turn.leaseDeviceId ?? undefined) : undefined,
       subscriptionIds: shown ? [...new Set(subscriptions)] : [],
       matchedMessages: shown ? visible.matchedMessages(inputs) : [],
       outputs: shown ? (outputs.get(turn.id) ?? []) : [],
@@ -507,7 +508,7 @@ export async function agentActivity(
         db
           .select({
             id: desktopDevices.id,
-            name: desktopDevices.name,
+            name: deviceDisplayName,
             online: deviceOnline,
             oneTaskAtATime: desktopDevices.oneTaskAtATime,
           })

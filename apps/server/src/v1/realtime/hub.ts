@@ -47,7 +47,10 @@ export interface Transport {
 }
 
 /** A receiver whose session was checked, with the session's expiry in epoch milliseconds. */
-type AuthenticatedReceiver = RealtimeReceiver & { sessionExpiresAt?: number };
+type AuthenticatedReceiver = RealtimeReceiver & {
+  sessionExpiresAt?: number;
+  device?: { deviceId: string; organizationIds: string[] };
+};
 
 export interface HubDependencies {
   authenticate(
@@ -73,7 +76,7 @@ export interface HubDependencies {
 interface Connection {
   id: string;
   presence: boolean;
-  identity: RealtimeReceiver;
+  identity: AuthenticatedReceiver;
   headers: Headers;
   transport?: Transport;
   expiresAt: number;
@@ -139,7 +142,7 @@ function forEachLimited<T>(items: T[], limit: number, run: (item: T) => Promise<
   );
 }
 
-function changeEvent(identity: RealtimeReceiver, change: Change): ChangeEvent {
+function changeEvent(identity: AuthenticatedReceiver, change: Change): ChangeEvent {
   const event: ChangeEvent = {
     version: 1,
     type: "change",
@@ -147,6 +150,8 @@ function changeEvent(identity: RealtimeReceiver, change: Change): ChangeEvent {
     organizationId: identity.organizationId,
     domain: change.domain,
   };
+  if (identity.device)
+    return { ...event, domain: "agent-work", workOrganizationId: change.workOrganizationId };
   if (change.audience[0] === "conversation") event.conversationId = change.audience[1];
   else if (change.conversationId) event.conversationId = change.conversationId;
   if (change.scope) event.scope = change.scope;
@@ -164,6 +169,22 @@ function changeEvent(identity: RealtimeReceiver, change: Change): ChangeEvent {
   if (change.aspects) event.aspects = change.aspects;
   if (change.workOrganizationId) event.workOrganizationId = change.workOrganizationId;
   return event;
+}
+
+function receivesChange(identity: AuthenticatedReceiver, change: Change) {
+  if (identity.device) {
+    const ownerHint =
+      change.domain === "agent-work" &&
+      change.audience[0] === "user" &&
+      change.audience[1] === identity.userId;
+    const granted =
+      !!change.workOrganizationId &&
+      identity.device.organizationIds.includes(change.workOrganizationId);
+    const workspace =
+      identity.organizationId === null || identity.organizationId === change.workOrganizationId;
+    return ownerHint && granted && workspace;
+  }
+  return relevant(identity, change.audience);
 }
 
 function relevant(identity: RealtimeReceiver, audience: Readonly<RealtimeAudience>) {
@@ -372,6 +393,7 @@ export function createRealtimeHub(
     }
     connection.verifiedAt = Math.max(connection.verifiedAt, startedAt);
     connection.sessionExpiresAt = identity.sessionExpiresAt ?? Infinity;
+    connection.identity = identity;
     connection.checkedAt = Math.max(connection.checkedAt, checkedAt);
     return true;
   });
@@ -495,7 +517,9 @@ export function createRealtimeHub(
       const pending = history.filter((entry) => entry.seq > checked);
       if (!pending.length) {
         const at = now();
-        const changes = [...accepted.values()];
+        const changes = [...accepted.values()].filter(({ change }) =>
+          receivesChange(connection.identity, change),
+        );
         const resumed = resuming ? resumeReplay(connection, changes, at) : undefined;
         if (resumed) markReady(connection, resumed, true);
         else if (resuming) markReady(connection, { coveredMs: 0, changes: [] });
@@ -506,7 +530,7 @@ export function createRealtimeHub(
       const candidates = pending.filter(
         ({ change }) =>
           (connection.presence || change.domain !== "presence-preferences") &&
-          relevant(connection.identity, change.audience),
+          receivesChange(connection.identity, change),
       );
       const filters = new Map<string, Promise<AudienceFilter>>();
       for (const { change } of candidates) {
@@ -520,12 +544,14 @@ export function createRealtimeHub(
         const receives = await filters.get(JSON.stringify(entry.change.audience))!;
         if (receives(connection.identity)) accepted.set(entry.seq, entry);
       }
-      const recheck = candidates.some(
-        (entry) =>
-          accepted.has(entry.seq) &&
-          forcesRecheck(entry.change) &&
-          entry.at >= connection.checkedAt,
-      );
+      const recheck =
+        !!connection.identity.device ||
+        candidates.some(
+          (entry) =>
+            accepted.has(entry.seq) &&
+            forcesRecheck(entry.change) &&
+            entry.at >= connection.checkedAt,
+        );
       if (recheck && !(await revalidate(connection, true))) return;
       if (isStopped() || !available || !connections.has(connection)) return;
     }
@@ -546,6 +572,7 @@ export function createRealtimeHub(
       const checkedAt = now();
       const identity = await deps.authenticate(headers, organizationId);
       if (!identity) return null;
+      if (identity.device && presence) return null;
       if (isStopped() || !isAvailable() || connections.size >= maxConnections)
         throw new Error("Realtime capacity reached");
       let count = 0;
@@ -582,7 +609,10 @@ export function createRealtimeHub(
       }
       connection.transport = transport;
       try {
-        if (fresh(connection) || (await revalidate(connection))) {
+        if (
+          (!connection.identity.device && fresh(connection)) ||
+          (await revalidate(connection, !!connection.identity.device))
+        ) {
           await sendReady(connection);
           if (connections.has(connection) && connection.ready && connection.presence)
             await deps.presence?.open(
@@ -603,6 +633,10 @@ export function createRealtimeHub(
       detach(connection);
     },
     message(connection: Connection, data: RealtimeClientMessage) {
+      if (connection.identity.device) {
+        remove(connection, 1008, "Client messages are not supported");
+        return;
+      }
       if (data.type === "viewing") {
         if (!connections.has(connection) || !connection.ready) return;
         connection.heardAt = clock.currentTimeMillisUnsafe();
@@ -654,7 +688,7 @@ export function createRealtimeHub(
         const matching = changes.filter(
           (change) =>
             (connection.presence || change.domain !== "presence-preferences") &&
-            relevant(connection.identity, change.audience),
+            receivesChange(connection.identity, change),
         );
         if (!matching.length) continue;
         candidates.push([connection, matching]);
@@ -686,9 +720,10 @@ export function createRealtimeHub(
             if (receives(connection.identity)) received.push(change);
           }
           if (!received.length) return;
-          const forced = received.some(forcesRecheck);
+          const forced = !!connection.identity.device || received.some(forcesRecheck);
           if ((forced || !fresh(connection)) && !(await revalidate(connection, forced))) return;
           for (const change of received) {
+            if (!receivesChange(connection.identity, change)) continue;
             if (isStopped() || !available || !connections.has(connection)) return;
             send(connection, {
               ...changeEvent(connection.identity, change),
