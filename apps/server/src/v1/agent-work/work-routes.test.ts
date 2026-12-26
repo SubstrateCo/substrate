@@ -1,7 +1,12 @@
 import { ConflictError } from "@substrate/database";
 
 import type { WorkspaceScope } from "../../shared/scope/types";
-import { createTestScopes, createTestServices, scopeFixture } from "../../test-support";
+import {
+  createTestEndpoints,
+  createTestScopes,
+  createTestServices,
+  scopeFixture,
+} from "../../test-support";
 import { createAgentWorkRoutes } from "./routes";
 import { expect, mock, test } from "bun:test";
 
@@ -21,8 +26,8 @@ function app(agentWork: Partial<AgentWork>) {
     services.agentWork,
     services.devices,
     services.host,
-    services.work,
     scopes,
+    createTestEndpoints(scopes),
   );
 }
 

@@ -4,8 +4,8 @@ See [Data access and new systems](../../docs/data-layer.md) for authorized HTTP/
 
 - Run on Bun with Hono. Prefer Hono APIs and official middleware over custom HTTP infrastructure.
 - Put versioned application APIs in `src/v1/<domain>/`. Add `src/v2/<domain>/` only when a breaking contract requires it, not for each release.
-- Each domain owns separate `routes.ts` and `service.ts` files. Split larger domains by responsibility.
-- Keep routes thin: validate HTTP input, read request context, call a service, and map its result to an HTTP response. Do not put domain policy, database queries, or actor provisioning in routes.
+- Domains with server-side orchestration (adapters, caches, multi-step coordination) keep `service.ts`; straightforward scoped repository operations can be wired directly in `routes.ts` through `shared/endpoint.ts`. Split larger domains by responsibility.
+- Keep routes thin: validate HTTP input, read request context, delegate to a service or `shared/endpoint.ts` scoped repository call, and map its result to an HTTP response. Do not put domain policy, raw database queries, or actor provisioning in routes.
 - Validate untrusted request input with `@hono/zod-validator` middleware. Put browser-safe input schemas and common result contracts in `packages/contracts`.
 - Services return `ServiceResult<T>` for success and expected failure. Use shared error codes and HTTP mapping. Do not expose database errors, stack traces, or inaccessible record metadata.
 - Better Auth owns its HTTP protocol under `/api/auth`. Do not wrap its responses in the application result envelope.

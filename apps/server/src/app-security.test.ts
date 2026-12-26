@@ -2,8 +2,7 @@ import { AccessDeniedError } from "@substrate/database";
 
 import { createApp } from "./app";
 import { sessionFixture } from "./auth/test-support";
-import { serviceResult } from "./shared/service-result";
-import { appFixture, createClientApp, createTestScopes } from "./test-support";
+import { appFixture, createClientApp, createTestScopes, scopeFixture } from "./test-support";
 import { expect, test } from "bun:test";
 
 function fixture() {
@@ -48,10 +47,17 @@ test("request IDs correlate early auth rejection without logging caller secrets"
 
 test("masked access denials retain verified actor context without changing the public 404", async () => {
   const { deps, events } = fixture();
-  deps.services.attention.summary = () =>
-    serviceResult(async () => {
-      throw new AccessDeniedError();
-    });
+  const scope = scopeFixture();
+  deps.scopes = createTestScopes({
+    repositories: {
+      forVerifiedOwner: () => ({
+        ...scope.owner,
+        attention: async () => {
+          throw new AccessDeniedError();
+        },
+      }),
+    },
+  });
   const response = await createClientApp(deps).request("/api/v1/attention");
   expect(response.status).toBe(404);
   expect(await response.json()).toMatchObject({ error: { code: "NOT_FOUND" } });

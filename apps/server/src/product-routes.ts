@@ -1,4 +1,6 @@
 import type { Services } from "./services";
+import type { CommittedPublisher } from "./shared/committed";
+import { createEndpoints } from "./shared/endpoint";
 import type { Scopes } from "./shared/scope/scope";
 import { createAgentWorkRoutes } from "./v1/agent-work/routes";
 import { createAgentsRoutes } from "./v1/agents/routes";
@@ -35,24 +37,27 @@ import { createRecordSidebarRoutes } from "./v1/record-sidebar/routes";
 import { createTasksRoutes } from "./v1/tasks/routes";
 import { Hono } from "hono";
 
-export function createProductRoutes(services: Services, scopes: Scopes) {
+export function createProductRoutes(
+  services: Services,
+  scopes: Scopes,
+  publish: CommittedPublisher,
+  pushPublicKey?: string,
+) {
+  const ep = createEndpoints(scopes, publish);
   return new Hono()
-    .route("/attention", createAttentionRoutes(services.attention, scopes))
+    .route("/attention", createAttentionRoutes(ep))
     .route("/billing", createBillingRoutes(services.billing, scopes))
     .route("/presence", createPresenceRoutes(services.presence, scopes))
     .route("/organizations", createOrganizationRoutes(services.organizations, scopes))
-    .route(
-      "/notifications",
-      createNotificationPreferencesRoutes(services.notificationPreferences, scopes),
-    )
-    .route("/notifications/push", createPushRoutes(services.push, scopes))
+    .route("/notifications", createNotificationPreferencesRoutes(ep))
+    .route("/notifications/push", createPushRoutes(ep, pushPublicKey))
     .route("/files/pictures", createPictureRoutes(services.pictures, scopes))
     .route("/files/attachments", createAttachmentRoutes(services.attachments, scopes))
     .route("/files", createFilesRoutes(services.files, scopes))
     .route("/file-library", createLibraryRoutes(services.library, scopes))
     .route("/tasks", createTasksRoutes(services.tasks, scopes))
-    .route("/objects", createObjectRoutes(services.objects, scopes))
-    .route("/record-sidebar", createRecordSidebarRoutes(services.recordSidebar, scopes))
+    .route("/objects", createObjectRoutes(ep))
+    .route("/record-sidebar", createRecordSidebarRoutes(ep))
     .route("/links", createLinkMetadataRoutes(services.linkMetadata, scopes))
     .route("/contacts", createContactsExportRoutes(services.contacts, scopes))
     .route("/contacts", createContactsRoutes(services.contacts, scopes))
@@ -60,15 +65,15 @@ export function createProductRoutes(services: Services, scopes: Scopes) {
     .route("/integrations", createIntegrationRoutes(services.integrations, scopes))
     .route("/messaging", createMessagingRoutes(services.messaging, scopes))
     .route("/meetings", createMeetingRoutes(services.meetings, scopes))
-    .route("/meetings/rings", createMeetingRingRoutes(services.meetingRings, scopes))
+    .route("/meetings/rings", createMeetingRingRoutes(ep))
     .route("/messaging", createReadRoutes(services.messagingRead, scopes))
     .route("/messaging/sharing", createSharingRoutes(services.sharing, scopes))
-    .route("/messaging/sidebar", createSidebarRoutes(services.messagingSidebar, scopes))
-    .route("/connections", createConnectionRoutes(services.connections, scopes))
+    .route("/messaging/sidebar", createSidebarRoutes(ep))
+    .route("/connections", createConnectionRoutes(ep))
     .route("/mcp", createMcpRoutes(services.mcp, scopes))
     .route("/mcp-connections", createManagedConnectionRoutes(services.managedMcp, scopes))
     .route("/mcp-gateway", createManagedGatewayRoutes(services.managedGateway, scopes))
-    .route("/context", createContextRoutes(services.context, scopes))
+    .route("/context", createContextRoutes(ep))
     .route("/agents", createAgentsRoutes(services.agents, scopes, services.skillCatalog))
     .route(
       "/external-assistants",
@@ -80,12 +85,6 @@ export function createProductRoutes(services: Services, scopes: Scopes) {
     )
     .route(
       "/agent-work",
-      createAgentWorkRoutes(
-        services.agentWork,
-        services.devices,
-        services.host,
-        services.work,
-        scopes,
-      ),
+      createAgentWorkRoutes(services.agentWork, services.devices, services.host, scopes, ep),
     );
 }

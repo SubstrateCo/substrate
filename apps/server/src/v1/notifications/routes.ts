@@ -6,59 +6,48 @@ import {
 } from "@substrate/contracts/notifications/preferences";
 import { workspaceInput } from "@substrate/contracts/workspace";
 
-import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
-import type { UserScope } from "../../shared/scope/types";
-import type { NotificationPreferencesService } from "./service";
+import type { Endpoints } from "../../shared/endpoint";
 import { Hono } from "hono";
 
-export function createNotificationPreferencesRoutes(
-  service: NotificationPreferencesService,
-  scopes: Scopes,
-) {
-  const account = new Hono<ScopeEnv<UserScope>>()
-    .get("/preferences", scopes.user(), async (c) => respond(c, await service.account(c.var.scope)))
+export function createNotificationPreferencesRoutes(ep: Endpoints) {
+  return new Hono()
+    .get("/preferences", ...ep.user((s) => s.owner.notifications.get()))
     .patch(
       "/preferences",
-      v("json", updateAccountNotificationPreferences),
-      scopes.user(),
-      async (c) => respond(c, await service.updateAccount(c.var.scope, c.req.valid("json"))),
-    );
-  const workspace = new Hono<ScopeEnv>()
+      ...ep.userWrite(updateAccountNotificationPreferences, (s, input) =>
+        s.owner.notifications.update(input),
+      ),
+    )
     .get(
       "/preferences/workspace",
-      v("query", workspaceInput),
-      scopes.workspace("query"),
-      async (c) => respond(c, await service.workspace(c.var.scope)),
+      ...ep.workspace("query", workspaceInput, (s) =>
+        s.repositories.notificationPreferences.workspace(),
+      ),
     )
     .patch(
       "/preferences/workspace",
-      v("json", updateWorkspaceNotificationPreferences),
-      scopes.workspace("json"),
-      async (c) => respond(c, await service.updateWorkspace(c.var.scope, c.req.valid("json"))),
+      ...ep.workspaceWrite("json", updateWorkspaceNotificationPreferences, (s, input) =>
+        s.repositories.notificationPreferences.updateWorkspace(input),
+      ),
     )
     .get(
       "/preferences/conversations/:conversationId",
-      v("param", conversationNotificationParams),
-      v("query", workspaceInput),
-      scopes.workspace("query"),
-      async (c) =>
-        respond(c, await service.conversation(c.var.scope, c.req.valid("param").conversationId)),
+      ...ep.workspaceParam(
+        conversationNotificationParams,
+        "query",
+        workspaceInput,
+        (s, { conversationId }) =>
+          s.repositories.notificationPreferences.conversation(conversationId),
+      ),
     )
     .patch(
       "/preferences/conversations/:conversationId",
-      v("param", conversationNotificationParams),
-      v("json", updateConversationNotificationPreferences),
-      scopes.workspace("json"),
-      async (c) =>
-        respond(
-          c,
-          await service.updateConversation(
-            c.var.scope,
-            c.req.valid("param").conversationId,
-            c.req.valid("json"),
-          ),
-        ),
+      ...ep.workspaceParamWrite(
+        conversationNotificationParams,
+        "json",
+        updateConversationNotificationPreferences,
+        (s, { conversationId }, input) =>
+          s.repositories.notificationPreferences.updateConversation(conversationId, input),
+      ),
     );
-  return new Hono().route("/", account).route("/", workspace);
 }

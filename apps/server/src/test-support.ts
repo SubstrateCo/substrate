@@ -8,6 +8,7 @@ import type { Database } from "@substrate/database/trusted";
 import { createApp, type AppDependencies } from "./app";
 import { sessionFixture } from "./auth/test-support";
 import { createServices } from "./services";
+import { createEndpoints } from "./shared/endpoint";
 import { allowRateLimiter } from "./shared/rate-limit/test-support";
 import { createScopes, type ScopeDependencies } from "./shared/scope/scope";
 import type { UserScope, WorkspaceScope } from "./shared/scope/types";
@@ -120,6 +121,10 @@ export function createTestServices() {
   });
 }
 
+export function createTestEndpoints(scopes = createTestScopes()) {
+  return createEndpoints(scopes, async (committed) => committed.result);
+}
+
 export function appFixture(): AppDependencies {
   return {
     ready: async () => true,
@@ -128,6 +133,7 @@ export function appFixture(): AppDependencies {
     rateLimiter: allowRateLimiter,
     services: createTestServices(),
     scopes: createTestScopes(),
+    publish: async (committed) => committed.result,
     trustedOrigins: ["http://localhost:3000"],
   };
 }

@@ -112,6 +112,7 @@ function fixture() {
       api: createSessionApi(auth.api),
       repositories: createRepositories(f.db),
     }),
+    publish,
     trustedOrigins: environment.trustedOrigins,
   });
   // Only plain requests: the app's full route types are too deep for these helpers.

@@ -23,17 +23,13 @@ import { createDeviceService } from "./v1/agent-work/device-service";
 import { createHostService } from "./v1/agent-work/host-service";
 import { createQuotaStore } from "./v1/agent-work/quota-store";
 import { createAgentWorkService } from "./v1/agent-work/service";
-import { createWorkService } from "./v1/agent-work/work-service";
 import { createAgentService } from "./v1/agents/service";
 import { createSkillCatalogService } from "./v1/agents/skill-catalog-service";
-import { createAttentionService } from "./v1/attention/service";
 import { createBillingAccountRelease } from "./v1/billing/purge";
 import { createBillingService } from "./v1/billing/service";
 import type { StripeBillingWorkService } from "./v1/billing/stripe-billing";
 import { createCalendarService, type CalendarServiceDependencies } from "./v1/calendar/service";
-import { createConnectionService } from "./v1/connections/service";
 import { createContactsService } from "./v1/contacts/service";
-import { createContextService } from "./v1/context/service";
 import type { ExternalKeyIssuer } from "./v1/external-assistants/keys";
 import { createExternalAssistantOAuthService } from "./v1/external-assistants/oauth-service";
 import { createExternalAssistantService } from "./v1/external-assistants/service";
@@ -51,21 +47,15 @@ import { createManagedConnectionService } from "./v1/mcp-connections/service";
 import { createManagedGatewayService } from "./v1/mcp-gateway/service";
 import { createMcpService } from "./v1/mcp/service";
 import type { MeetingIce } from "./v1/meetings/ice/turn";
-import { createMeetingRingService } from "./v1/meetings/rings-service";
 import { createMeetingService } from "./v1/meetings/service";
 import type { MeetingSfu } from "./v1/meetings/sfu/sfu";
 import { createReadService } from "./v1/messaging/read-service";
 import { createMessagingService } from "./v1/messaging/service";
 import { createSharingService } from "./v1/messaging/sharing/service";
-import { createSidebarService } from "./v1/messaging/sidebar-service";
-import { createPushService } from "./v1/notifications/push-service";
-import { createNotificationPreferencesService } from "./v1/notifications/service";
-import { createObjectsService } from "./v1/objects/service";
 import { createOperatorService } from "./v1/operator/service";
 import { createOrganizationPurgeService } from "./v1/organizations/purge-service";
 import { createOrganizationService } from "./v1/organizations/service";
 import { createPresenceService } from "./v1/presence/service";
-import { createRecordSidebarService } from "./v1/record-sidebar/service";
 import { createTasksService } from "./v1/tasks/service";
 
 export function createServices(deps: {
@@ -89,7 +79,6 @@ export function createServices(deps: {
   calendar: CalendarServiceDependencies;
   googleLink: GoogleLinkTickets;
   mcpBrowserHandoff?: McpBrowserHandoff;
-  pushPublicKey?: string;
   meetingSfu: MeetingSfu;
   meetingAnalyticsRole?: string;
   meetingIce: MeetingIce;
@@ -118,10 +107,8 @@ export function createServices(deps: {
   });
   return {
     operator: createOperatorService({ ...deps, organizationPurge }),
-    attention: createAttentionService(deps),
     billing: createBillingService({ db: deps.db, apiURL: deps.apiURL, stripe: deps.stripe }),
     presence: createPresenceService(deps),
-    recordSidebar: createRecordSidebarService(deps),
     linkMetadata: createLinkMetadataService({
       fetchTitles: deps.fetchLinkTitles,
       rateLimiter: deps.rateLimiter,
@@ -133,7 +120,6 @@ export function createServices(deps: {
       desktopScheme: deps.desktop.desktopScheme,
     }),
     contacts: createContactsService(deps),
-    connections: createConnectionService(deps),
     files: createFileService({ repository, storage: deps.storage, images: deps.images }),
     library: createLibraryService(deps),
     pictures: createPictureService({
@@ -150,13 +136,9 @@ export function createServices(deps: {
       sfu: deps.meetingSfu,
       ice: deps.meetingIce,
     }),
-    meetingRings: createMeetingRingService(deps),
     messagingRead: createReadService(deps.publish),
-    messagingSidebar: createSidebarService(deps.publish),
     sharing: createSharingService(deps),
     tasks: createTasksService(deps),
-    objects: createObjectsService(deps),
-    context: createContextService(deps),
     agents: createAgentService({
       publish: deps.publish,
       apiURL: deps.apiURL,
@@ -171,7 +153,6 @@ export function createServices(deps: {
     agentWork: createAgentWorkService({ ...deps, quotas }),
     devices: createDeviceService(deps),
     host: createHostService({ ...deps, quotas }),
-    work: createWorkService(deps),
     mcp: createMcpService(deps),
     externalMcp: createExternalMcpService({
       ...deps,
@@ -191,8 +172,6 @@ export function createServices(deps: {
     managedGateway: createManagedGatewayService(deps),
     organizations: createOrganizationService(deps),
     organizationPurge,
-    notificationPreferences: createNotificationPreferencesService(deps),
-    push: createPushService({ publish: deps.publish, publicKey: deps.pushPublicKey }),
   };
 }
 export type Services = ReturnType<typeof createServices>;

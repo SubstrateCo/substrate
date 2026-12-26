@@ -9,47 +9,64 @@ import {
 } from "@substrate/contracts/messaging/sidebar";
 import { workspaceInput } from "@substrate/contracts/workspace";
 
-import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
-import type { createSidebarService } from "./sidebar-service";
+import type { Endpoints } from "../../shared/endpoint";
 import { Hono } from "hono";
 
-export function createSidebarRoutes(
-  service: ReturnType<typeof createSidebarService>,
-  scopes: Scopes,
-) {
-  return new Hono<ScopeEnv>()
-    .get("/sections", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
-      respond(c, await service.list(c.var.scope)),
+export function createSidebarRoutes(ep: Endpoints) {
+  return new Hono()
+    .get(
+      "/sections",
+      ...ep.workspace("query", workspaceInput, (s) =>
+        s.repositories.messaging.listSidebarSections(),
+      ),
     )
-    .post("/sections", v("json", createSidebarSectionInput), scopes.workspace("json"), async (c) =>
-      respond(c, await service.create(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/sections",
+      ...ep.workspaceWrite("json", createSidebarSectionInput, (s, input) =>
+        s.repositories.messaging.createSidebarSection({
+          name: input.name,
+          conversationId: input.conversationId,
+        }),
+      ),
     )
     .post(
       "/sections/rename",
-      v("json", renameSidebarSectionInput),
-      scopes.workspace("json"),
-      async (c) => respond(c, await service.rename(c.var.scope, c.req.valid("json"))),
+      ...ep.workspaceWrite("json", renameSidebarSectionInput, (s, input) =>
+        s.repositories.messaging.renameSidebarSection(input.sectionId, input.name),
+      ),
     )
     .post(
       "/sections/delete",
-      v("json", deleteSidebarSectionInput),
-      scopes.workspace("json"),
-      async (c) => respond(c, await service.delete(c.var.scope, c.req.valid("json"))),
+      ...ep.workspaceWrite("json", deleteSidebarSectionInput, (s, input) =>
+        s.repositories.messaging.deleteSidebarSection(input.sectionId),
+      ),
     )
     .post(
       "/sections/reorder",
-      v("json", reorderSidebarSectionsInput),
-      scopes.workspace("json"),
-      async (c) => respond(c, await service.reorder(c.var.scope, c.req.valid("json"))),
+      ...ep.workspaceWrite("json", reorderSidebarSectionsInput, (s, input) =>
+        s.repositories.messaging.reorderSidebarSections(input.sectionIds),
+      ),
     )
-    .post("/move", v("json", moveToSidebarSectionInput), scopes.workspace("json"), async (c) =>
-      respond(c, await service.move(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/move",
+      ...ep.workspaceWrite("json", moveToSidebarSectionInput, (s, input) =>
+        s.repositories.messaging.moveToSidebarSection(input.conversationId, input.sectionId),
+      ),
     )
-    .post("/place", v("json", placeInSidebarInput), scopes.workspace("json"), async (c) =>
-      respond(c, await service.place(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/place",
+      ...ep.workspaceWrite("json", placeInSidebarInput, (s, input) =>
+        s.repositories.messaging.placeInSidebar(
+          input.conversationId,
+          input.sectionId,
+          input.afterConversationId,
+        ),
+      ),
     )
-    .post("/hide", v("json", hideConversationInput), scopes.workspace("json"), async (c) =>
-      respond(c, await service.hide(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/hide",
+      ...ep.workspaceWrite("json", hideConversationInput, (s, input) =>
+        s.repositories.messaging.hideConversation(input.conversationId, input.hidden),
+      ),
     );
 }

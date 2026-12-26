@@ -3,7 +3,7 @@ import { mcpTools, type ServerToolName } from "@substrate/contracts/agent-tools/
 import { turnMachine } from "@substrate/contracts/agent-work";
 import { STORAGE_BYTES_PER_MEMBER } from "@substrate/contracts/files/input";
 import type { JsonObject } from "@substrate/contracts/harness-runtime";
-import { success } from "@substrate/contracts/result";
+import { executeOwnerInstruction } from "@substrate/database/mcp";
 
 import {
   agentTurns,
@@ -15,8 +15,9 @@ import { hostWork } from "../../../../../packages/database/src/testing/agent-wor
 import { hostFixture } from "../../../../../packages/database/src/testing/agent-work/host";
 import { routineTurn } from "../../../../../packages/database/src/testing/agent-work/turns";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
+import { serviceResult } from "../../shared/service-result";
 import { scopeFixture } from "../../test-support";
-import { createWorkService } from "../agent-work/work-service";
+import { storageFileReader } from "../files/agent-file-reader";
 import { createSharpImageCodec } from "../files/images/image";
 import { createMcpService } from "./service";
 import { memoryStorage } from "./test-support";
@@ -56,18 +57,26 @@ async function fixture() {
       agentId: base.agent.agentId,
       turn,
     });
-  const work = createWorkService(deps);
-  const instruct = async (tool: ServerToolName, input: JsonObject) => {
-    const result = await work.instruct(scope, {
-      tool,
-      input,
-      agentId: base.agent.agentId,
-      organizationId: f.orgA,
-      turn: current,
+  const instruct = (tool: ServerToolName, input: JsonObject) =>
+    serviceResult(async () => {
+      const owner = { userId: "alice", organizationId: f.orgA };
+      const result = await deps.publish(
+        await executeOwnerInstruction(
+          f.db,
+          owner,
+          {
+            ...owner,
+            installationId: base.agent.identity.installationId,
+            userAgentId: base.agent.agentId,
+          },
+          tool,
+          input,
+          current,
+          storageFileReader(storage, deps.images),
+        ),
+      );
+      return "pending" in result ? undefined : result.output;
     });
-    if (!result.success) return result;
-    return success(result.data.output);
-  };
   const to = { conversationId: base.dm.id, threadId: question.id };
   return { ...base, storage, call, instruct, current, to };
 }

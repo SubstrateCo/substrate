@@ -75,9 +75,20 @@ test("a subscription is saved for the caller's own session", async () => {
 
 test("a subscription to an address outside the push services never reaches the service", async () => {
   const deps = appFixture();
-  deps.services.push.subscribe = async () => {
-    throw new Error("Invalid input must not reach the service.");
-  };
+  const scope = scopeFixture();
+  deps.scopes = createTestScopes({
+    repositories: {
+      forVerifiedOwner: () => ({
+        ...scope.owner,
+        push: {
+          ...scope.owner.push,
+          save: async () => {
+            throw new Error("Invalid input must not reach the service.");
+          },
+        },
+      }),
+    },
+  });
   const app = createClientApp(deps);
   for (const endpoint of ["https://169.254.169.254/latest", "http://fcm.googleapis.com/fcm/send/a"])
     expect(

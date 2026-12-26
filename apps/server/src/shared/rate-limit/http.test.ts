@@ -10,10 +10,16 @@ import { Hono } from "hono";
 test("ingress denial runs zero session, service or realtime work and sends a readable cooldown", async () => {
   const deps = appFixture();
   const readSession = mock(async () => scopeFixture().session);
+  const attention = mock(async () => {
+    throw new Error("Denied ingress cannot read attention.");
+  });
   deps.scopes = createTestScopes({
     api: {
       getSession: readSession,
       getActiveMemberRole: async () => ({ role: "owner" }),
+    },
+    repositories: {
+      forVerifiedOwner: () => ({ ...scopeFixture().owner, attention }),
     },
   });
   const reserve = mock(async () => null);
@@ -27,8 +33,6 @@ test("ingress denial runs zero session, service or realtime work and sends a rea
     }),
     deps.trustedOrigins,
   );
-  const service = mock(deps.services.attention.summary.bind(deps.services.attention));
-  deps.services.attention.summary = service;
   deps.rateLimiter = { consume: async () => ({ allowed: false, retryAfterSeconds: 12 }) };
   const app = createClientApp(deps);
   for (const path of [
@@ -44,7 +48,7 @@ test("ingress denial runs zero session, service or realtime work and sends a rea
     expect(response.headers.get("Cache-Control")).toBe("no-store");
   }
   expect(readSession).not.toHaveBeenCalled();
-  expect(service).not.toHaveBeenCalled();
+  expect(attention).not.toHaveBeenCalled();
   expect(reserve).not.toHaveBeenCalled();
   const response = await app.request("/api/v1/attention", {
     headers: { origin: "http://localhost:3000" },

@@ -68,14 +68,10 @@ export function createAttachmentService({
   }
   return {
     startTranscription(scope: WorkspaceScope, input: z.output<typeof startTranscription>) {
-      return mutate(() =>
-        scope.repositories.transaction((repos) => repos.files.startTranscription(input)),
-      );
+      return mutate(() => scope.repositories.files.startTranscription(input));
     },
     finishTranscription(scope: WorkspaceScope, input: z.output<typeof finishTranscription>) {
-      return mutate(() =>
-        scope.repositories.transaction((repos) => repos.files.finishTranscription(input)),
-      );
+      return mutate(() => scope.repositories.files.finishTranscription(input));
     },
     recordAttachmentTextPreview(
       scope: WorkspaceScope,
@@ -106,11 +102,7 @@ export function createAttachmentService({
       input: z.output<typeof addRecordAttachments>,
     ) {
       return serviceResult(async () => {
-        await publish(
-          await scope.repositories.transaction((repos) =>
-            repos.files.add(entityId, input.attachmentFileIds),
-          ),
-        );
+        await publish(await scope.repositories.files.add(entityId, input.attachmentFileIds));
         return { entityId };
       });
     },
@@ -120,11 +112,7 @@ export function createAttachmentService({
       input: z.output<typeof recordAttachmentRequest>,
     ) {
       return serviceResult(async () => {
-        await publish(
-          await scope.repositories.transaction((repos) =>
-            repos.files.remove(entityId, input.attachmentId),
-          ),
-        );
+        await publish(await scope.repositories.files.remove(entityId, input.attachmentId));
         return { attachmentId: input.attachmentId };
       });
     },

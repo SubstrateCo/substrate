@@ -14,9 +14,7 @@ export function createContactsService(deps: { publish: CommittedPublisher }) {
     followUps: (scope: WorkspaceScope, id: string) =>
       serviceResult(() => scope.repositories.contactRecords.followUps(id)),
     createFollowUp: (scope: WorkspaceScope, input: ContactRecordWrite) =>
-      mutate(() =>
-        scope.repositories.transaction((repos) => repos.contactRecords.createFollowUp(input)),
-      ),
+      mutate(() => scope.repositories.contactRecords.createFollowUp(input)),
     list: (
       scope: WorkspaceScope,
       input: Parameters<WorkspaceScope["repositories"]["contacts"]["listContacts"]>[0],

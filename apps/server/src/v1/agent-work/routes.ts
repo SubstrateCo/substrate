@@ -10,6 +10,7 @@ import {
   workParams,
 } from "@substrate/contracts/agent-work";
 
+import type { Endpoints } from "../../shared/endpoint";
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { DeviceScope, InstallationScope, UserScope } from "../../shared/scope/types";
@@ -18,15 +19,14 @@ import { createHostRoutes } from "./host-routes";
 import type { HostService } from "./host-service";
 import type { AgentWorkService } from "./service";
 import { createWorkRoutes } from "./work-routes";
-import type { WorkService } from "./work-service";
 import { Hono } from "hono";
 
 export function createAgentWorkRoutes(
   service: AgentWorkService,
   device: DeviceService,
   host: HostService,
-  work: WorkService,
   scopes: Scopes,
+  ep: Endpoints,
 ) {
   const owner = new Hono<ScopeEnv>()
     .get("/needs-you", v("query", ownerScopeInput), scopes.workspace("query"), async (c) =>
@@ -100,7 +100,7 @@ export function createAgentWorkRoutes(
     );
   return new Hono()
     .route("/", owner)
-    .route("/", createWorkRoutes(work, scopes))
+    .route("/", createWorkRoutes(ep))
     .route("/", registration)
     .route("/", heartbeat)
     .route("/", desktop)

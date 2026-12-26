@@ -1,13 +1,14 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
+import { executeOwnerInstruction } from "@substrate/database/mcp";
 
 import { idempotentRequests, workspaceTasks } from "../../../../../packages/database/src/schema";
 import { mcpFixture } from "../../../../../packages/database/src/testing/agent-work/mcp";
 import { dmTurn } from "../../../../../packages/database/src/testing/agent-work/turns";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { recordQueries } from "../../../../../packages/database/src/testing/queries";
-import { allowRateLimiter } from "../../shared/rate-limit/test-support";
+import { serviceResult } from "../../shared/service-result";
 import { scopeFixture } from "../../test-support";
-import { createWorkService } from "../agent-work/work-service";
+import { storageFileReader } from "../files/agent-file-reader";
 import { createSharpImageCodec } from "../files/images/image";
 import { createMcpService } from "./service";
 import { memoryStorage } from "./test-support";
@@ -85,39 +86,37 @@ test("invalid fresh tool output rolls back its write and never reaches the publi
   const { agent, dm, turn } = await mcpFixture(f);
   const project = await f.forActor(f.alice).projects.create({ name: "Work" });
   let published = false;
-  const service = createWorkService({
-    rateLimiter: allowRateLimiter,
-    db: f.db,
-    publish: async (committed) => {
-      published = true;
-      return committed.result;
-    },
-    storage: memoryStorage(),
-    images: createSharpImageCodec(),
-  });
+  const publish = async <T>(committed: { result: T }) => {
+    published = true;
+    return committed.result;
+  };
   const parse = mcpTools.create_tasks.output.parse.bind(mcpTools.create_tasks.output);
   const output = spyOn(mcpTools.create_tasks.output, "parse").mockImplementation(() =>
     parse({ id: "invalid" }),
   );
   try {
+    const owner = { userId: "alice", organizationId: f.orgA };
+    const currentTurn = await turn(dmTurn(dm.id));
     expect(
-      await service.instruct(
-        {
-          ...scopeFixture(),
-          userId: "alice",
-          organizationId: f.orgA,
-          installationId: agent.identity.installationId,
-        },
-        {
-          organizationId: f.orgA,
-          agentId: agent.agentId,
-          tool: "create_tasks",
-          turn: await turn(dmTurn(dm.id)),
-          input: {
-            requestId: crypto.randomUUID(),
-            records: [{ projectId: project.entityId, title: "Rollback" }],
-          },
-        },
+      await serviceResult(async () =>
+        publish(
+          await executeOwnerInstruction(
+            f.db,
+            owner,
+            {
+              ...owner,
+              installationId: agent.identity.installationId,
+              userAgentId: agent.agentId,
+            },
+            "create_tasks",
+            {
+              requestId: crypto.randomUUID(),
+              records: [{ projectId: project.entityId, title: "Rollback" }],
+            },
+            currentTurn,
+            storageFileReader(memoryStorage(), createSharpImageCodec()),
+          ),
+        ),
       ),
     ).toMatchObject({ success: false });
     expect(output).toHaveBeenCalledTimes(1);

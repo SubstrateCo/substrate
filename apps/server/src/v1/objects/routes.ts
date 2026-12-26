@@ -10,68 +10,64 @@ import {
 } from "@substrate/contracts/objects/relations";
 import { workspaceInput } from "@substrate/contracts/workspace";
 
-import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
-import type { ObjectsService } from "./service";
+import type { Endpoints } from "../../shared/endpoint";
 import { Hono } from "hono";
 
-export function createObjectRoutes(service: ObjectsService, scopes: Scopes) {
-  return new Hono<ScopeEnv>()
+export function createObjectRoutes(ep: Endpoints) {
+  return new Hono()
     .get(
       "/relation-people",
-      v("query", searchRelationPeopleInput.safeExtend(workspaceInput.shape)),
-      scopes.workspace("query"),
-      async (c) => {
-        const { organizationId: _organizationId, ...input } = c.req.valid("query");
-        return respond(c, await service.searchRelationPeople(c.var.scope, input));
-      },
+      ...ep.workspace(
+        "query",
+        searchRelationPeopleInput.safeExtend(workspaceInput.shape),
+        (s, { organizationId: _organizationId, ...input }) =>
+          s.repositories.relations.people(input),
+      ),
     )
     .post(
       "/relation-fields",
-      v("json", createRelationFieldInput.safeExtend(workspaceInput.shape)),
-      scopes.workspace("json"),
-      async (c) => {
-        const { organizationId: _organizationId, ...input } = c.req.valid("json");
-        return respond(c, await service.createRelationField(c.var.scope, input));
-      },
+      ...ep.workspaceWrite(
+        "json",
+        createRelationFieldInput.safeExtend(workspaceInput.shape),
+        (s, { organizationId: _organizationId, ...input }) =>
+          s.repositories.relations.create(input),
+      ),
     )
     .get(
       "/relations",
-      v("query", readRelationsInput.safeExtend(workspaceInput.shape)),
-      scopes.workspace("query"),
-      async (c) => {
-        const { organizationId: _organizationId, ...input } = c.req.valid("query");
-        return respond(c, await service.readRelations(c.var.scope, input));
-      },
+      ...ep.workspace(
+        "query",
+        readRelationsInput.safeExtend(workspaceInput.shape),
+        (s, { organizationId: _organizationId, ...input }) => s.repositories.relations.get(input),
+      ),
     )
     .patch(
       "/relations",
-      v("json", patchRelationsInput.safeExtend(workspaceInput.shape)),
-      scopes.workspace("json"),
-      async (c) => {
-        const { organizationId: _organizationId, ...input } = c.req.valid("json");
-        return respond(c, await service.patchRelations(c.var.scope, input));
-      },
+      ...ep.workspaceWrite(
+        "json",
+        patchRelationsInput.safeExtend(workspaceInput.shape),
+        (s, { organizationId: _organizationId, ...input }) => s.repositories.relations.patch(input),
+      ),
     )
     .get(
       "/field-availability",
-      v("query", fieldAvailabilityRequest),
-      scopes.workspace("query"),
-      async (c) => respond(c, await service.fieldAvailability(c.var.scope, c.req.valid("query"))),
+      ...ep.workspace("query", fieldAvailabilityRequest, (s, input) =>
+        s.repositories.fieldAvailability(input),
+      ),
     )
     .get(
       "/field-management",
-      v("query", fieldAvailabilityRequest),
-      scopes.workspace("query"),
-      async (c) => respond(c, await service.fieldManagement(c.var.scope, c.req.valid("query"))),
+      ...ep.workspace("query", fieldAvailabilityRequest, (s, input) =>
+        s.repositories.fieldManagement.get(input),
+      ),
     )
     .post(
       "/field-management",
-      v("json", fieldManagementMutation),
-      scopes.workspace("json"),
-      async (c) => {
-        const { organizationId: _organizationId, ...input } = c.req.valid("json");
-        return respond(c, await service.changeField(c.var.scope, input));
-      },
+      ...ep.workspaceWrite(
+        "json",
+        fieldManagementMutation,
+        (s, { organizationId: _organizationId, ...input }) =>
+          s.repositories.fieldManagement.change(input),
+      ),
     );
 }

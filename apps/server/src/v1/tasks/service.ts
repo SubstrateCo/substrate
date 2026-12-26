@@ -128,12 +128,7 @@ export function createTasksService(deps: { publish: CommittedPublisher }) {
       scope: WorkspaceScope,
       projectEntityId: string,
       input: PublishProjectTaskConfiguration,
-    ) =>
-      mutate(() =>
-        scope.repositories.transaction((repos) =>
-          repos.projects.publishTaskConfiguration(projectEntityId, input),
-        ),
-      ),
+    ) => mutate(() => scope.repositories.projects.publishTaskConfiguration(projectEntityId, input)),
     /** The named tasks and their links, to patch a cached project detail after a task hint. */
     getProjectTasks: (scope: WorkspaceScope, input: z.output<typeof projectTasksRequest>) =>
       serviceResult(() =>

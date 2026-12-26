@@ -10,6 +10,7 @@ import { createDesktopRoutes } from "./desktop/routes";
 import { createExternalMcpRoutes } from "./mcp/endpoint";
 import { createProductRoutes } from "./product-routes";
 import type { Services } from "./services";
+import type { CommittedPublisher } from "./shared/committed";
 import { conditionalRead, requireCompatibleClient, respond } from "./shared/http";
 import { trustedOrigin } from "./shared/origin/origin";
 import { ingressLimit, rateFailure, type RateLimitEnv } from "./shared/rate-limit/http";
@@ -38,6 +39,8 @@ export interface AppDependencies {
   auth: Pick<Auth, "handler">;
   services: Services;
   scopes: Scopes;
+  publish: CommittedPublisher;
+  pushPublicKey?: string;
   trustedOrigins: string[];
   realtime?: Pick<ReturnType<typeof createRealtimeRoutes>, "app">;
   e2eSeed?: Hono;
@@ -53,6 +56,8 @@ export function createApp({
   auth,
   services,
   scopes,
+  publish,
+  pushPublicKey,
   trustedOrigins,
   realtime,
   e2eSeed,
@@ -97,7 +102,7 @@ export function createApp({
       c.header("X-Substrate-Server-Duration-Ms", (performance.now() - started).toFixed(3));
     });
   }
-  const products = createProductRoutes(services, scopes);
+  const products = createProductRoutes(services, scopes, publish, pushPublicKey);
   const wired = app.use(secureHeaders()).get("/health", (c) => {
     c.header("Cache-Control", "no-store");
     return c.json({ status: "ok" });

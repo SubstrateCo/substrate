@@ -1,6 +1,4 @@
-import { success } from "@substrate/contracts/result";
-
-import { appFixture, createClientApp } from "../../test-support";
+import { appFixture, createClientApp, createTestScopes, scopeFixture } from "../../test-support";
 import { expect, test } from "bun:test";
 
 test("notification groups route accepts unread paging with JSON cursors and rejects bare UUID cursors", async () => {
@@ -10,10 +8,21 @@ test("notification groups route accepts unread paging with JSON cursors and reje
     at: "2026-12-01T10:00:00.000000Z",
     id: "00000000-0000-4000-8000-000000000001",
   });
-  dependencies.services.context.getNotificationGroups = async (_scope, input) => {
-    received.push(input);
-    return success({ items: [], nextCursor: input.after ? null : nextCursor });
-  };
+  const scope = scopeFixture();
+  dependencies.scopes = createTestScopes({
+    repositories: {
+      forSession: async () => ({
+        ...scope.repositories,
+        feed: {
+          ...scope.repositories.feed,
+          groups: async (input) => {
+            received.push(input);
+            return { items: [], nextCursor: input.after ? null : nextCursor };
+          },
+        },
+      }),
+    },
+  });
   const app = createClientApp(dependencies);
   const first = await app.request(
     "/api/v1/context/notifications/groups?organizationId=org&filter=unread&limit=20",

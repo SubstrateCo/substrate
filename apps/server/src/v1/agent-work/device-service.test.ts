@@ -1,7 +1,7 @@
 import { desktopInstallationHeader } from "@substrate/contracts/desktop/links";
 import { AccessDeniedError } from "@substrate/database";
 
-import { createTestScopes, createTestServices } from "../../test-support";
+import { createTestEndpoints, createTestScopes, createTestServices } from "../../test-support";
 import { createAgentWorkRoutes } from "./routes";
 import { expect, mock, test } from "bun:test";
 
@@ -16,8 +16,8 @@ test("heartbeat rejects missing or mismatched installation headers and unregiste
     services.agentWork,
     services.devices,
     services.host,
-    services.work,
     scopes,
+    createTestEndpoints(scopes),
   );
 
   for (const header of [undefined, crypto.randomUUID(), installationId]) {

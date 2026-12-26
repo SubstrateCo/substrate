@@ -2,121 +2,176 @@ import { activityList } from "@substrate/contracts/activity";
 import {
   contextEntity,
   contextFollow,
-  contextRelated,
+  contextLink,
   contextMessage,
   contextMessagePage,
+  contextRecordLabels,
+  contextRecordLink,
+  contextRelated,
+  contextSearch,
+  contextSourceTask,
   contextTarget,
   contextTargets,
-  contextLink,
-  contextSearch,
-  contextRecordLabels,
-  contextSourceTask,
-  contextRecordLink,
 } from "@substrate/contracts/context/input";
 import {
-  notificationGroupsInput,
   notificationGroupEventsInput,
   notificationGroupReadInput,
+  notificationGroupsInput,
 } from "@substrate/contracts/context/notification-groups";
 import { workspaceInput } from "@substrate/contracts/workspace";
 
-import { respond, respondCancellable, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
-import type { ContextService } from "./service";
+import type { Endpoints } from "../../shared/endpoint";
 import { Hono } from "hono";
 
-export function createContextRoutes(services: ContextService, scopes: Scopes) {
-  return new Hono<ScopeEnv>()
-    .post("/message-page", v("json", contextMessagePage), scopes.workspace("json"), async (c) =>
-      respond(c, await services.getMessagePage(c.var.scope, c.req.valid("json"))),
-    )
-    .get("/related", v("query", contextRelated), scopes.workspace("query"), async (c) =>
-      respond(c, await services.getRelatedContext(c.var.scope, c.req.valid("query"))),
-    )
-    .post("/record-links", v("json", contextRecordLink), scopes.workspace("json"), async (c) =>
-      respond(c, await services.changeRecordLink(c.var.scope, c.req.valid("json"), false)),
-    )
-    .delete("/record-links", v("json", contextRecordLink), scopes.workspace("json"), async (c) =>
-      respond(c, await services.changeRecordLink(c.var.scope, c.req.valid("json"), true)),
-    )
-    .get("/discussion", v("query", contextEntity), scopes.workspace("query"), async (c) =>
-      respond(c, await services.getDiscussion(c.var.scope, c.req.valid("query"))),
-    )
-    .post("/discussion", v("json", contextEntity), scopes.workspace("json"), async (c) =>
-      respond(c, await services.openDiscussion(c.var.scope, c.req.valid("json"))),
-    )
-    .get("/following", v("query", contextEntity), scopes.workspace("query"), async (c) =>
-      respond(c, await services.getRecordFollowing(c.var.scope, c.req.valid("query"))),
-    )
-    .post("/follow", v("json", contextFollow), scopes.workspace("json"), async (c) =>
-      respond(c, await services.followRecord(c.var.scope, c.req.valid("json"))),
-    )
-    .get("/message-target", v("query", contextTarget), scopes.workspace("query"), async (c) =>
-      respond(c, await services.getMessageTarget(c.var.scope, c.req.valid("query"))),
-    )
-    .post("/message-targets", v("json", contextTargets), scopes.workspace("json"), async (c) =>
-      respond(c, await services.getMessageTargets(c.var.scope, c.req.valid("json"))),
-    )
-    .get("/message-location", v("query", contextMessage), scopes.workspace("query"), async (c) =>
-      respond(c, await services.getMessageLocation(c.var.scope, c.req.valid("query"))),
-    )
-    .post("/search", v("json", contextSearch), scopes.workspace("json"), async (c) =>
-      respondCancellable(c, (signal) =>
-        services.searchContext(c.var.scope, c.req.valid("json"), signal),
+export function createContextRoutes(ep: Endpoints) {
+  return new Hono()
+    .post(
+      "/message-page",
+      ...ep.workspace("json", contextMessagePage, (s, input) =>
+        s.repositories.context.messagePage(input.messageIds),
       ),
     )
-    .post("/record-labels", v("json", contextRecordLabels), scopes.workspace("json"), async (c) =>
-      respond(c, await services.getRecordLabels(c.var.scope, c.req.valid("json"))),
+    .get(
+      "/related",
+      ...ep.workspace("query", contextRelated, (s, { entityId, group, cursor, limit }) =>
+        s.repositories.context.related(entityId, { group, cursor, limit }),
+      ),
     )
-    .post("/source-tasks", v("json", contextSourceTask), scopes.workspace("json"), async (c) =>
-      respond(c, await services.createTaskFromMessage(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/record-links",
+      ...ep.workspaceWrite("json", contextRecordLink, (s, input) =>
+        s.repositories.context.changeRecordLink(input.entityId, input.otherEntityId, false),
+      ),
     )
-    .post("/links", v("json", contextLink), scopes.workspace("json"), async (c) =>
-      respond(c, await services.attachWork(c.var.scope, c.req.valid("json"))),
+    .delete(
+      "/record-links",
+      ...ep.workspaceWrite("json", contextRecordLink, (s, input) =>
+        s.repositories.context.changeRecordLink(input.entityId, input.otherEntityId, true),
+      ),
     )
-    .delete("/links", v("json", contextLink), scopes.workspace("json"), async (c) =>
-      respond(c, await services.detachWork(c.var.scope, c.req.valid("json"))),
+    .get(
+      "/discussion",
+      ...ep.workspace("query", contextEntity, (s, input) =>
+        s.repositories.context.findDiscussion(input.entityId),
+      ),
     )
-    .get("/activity", v("query", activityList), scopes.workspace("query"), async (c) =>
-      respond(c, await services.getActivity(c.var.scope, c.req.valid("query"))),
+    .post(
+      "/discussion",
+      ...ep.workspaceWrite("json", contextEntity, (s, input) =>
+        s.repositories.context.openDiscussion(input.entityId),
+      ),
+    )
+    .get(
+      "/following",
+      ...ep.workspace("query", contextEntity, (s, input) =>
+        s.repositories.context.recordFollowing(input.entityId),
+      ),
+    )
+    .post(
+      "/follow",
+      ...ep.workspaceWrite("json", contextFollow, (s, input) =>
+        s.repositories.context.followRecord(input.entityId, input.following),
+      ),
+    )
+    .get(
+      "/message-target",
+      ...ep.workspace("query", contextTarget, (s, input) =>
+        s.repositories.context.messageTarget(input.conversationId, input.messageId),
+      ),
+    )
+    .post(
+      "/message-targets",
+      ...ep.workspace("json", contextTargets, (s, input) =>
+        s.repositories.context.messageTargets(input.targets),
+      ),
+    )
+    .get(
+      "/message-location",
+      ...ep.workspace("query", contextMessage, (s, input) =>
+        s.repositories.context.messageLocation(input.messageId),
+      ),
+    )
+    .post(
+      "/search",
+      ...ep.workspaceCancellable("json", contextSearch, (s, input, signal) =>
+        s.repositories.context.search(input, signal),
+      ),
+    )
+    .post(
+      "/record-labels",
+      ...ep.workspace("json", contextRecordLabels, async (s, input) => ({
+        items: await s.repositories.context.recordLabels(input.ids),
+      })),
+    )
+    .post(
+      "/source-tasks",
+      ...ep.workspaceWrite("json", contextSourceTask, (s, input) =>
+        s.repositories.context.createTaskFromMessage(input),
+      ),
+    )
+    .post(
+      "/links",
+      ...ep.workspace("json", contextLink, async (s, input) => {
+        await ep.publish(await s.repositories.context.attach(input.messageId, input.entityId));
+        return null;
+      }),
+    )
+    .delete(
+      "/links",
+      ...ep.workspace("json", contextLink, async (s, input) => {
+        await ep.publish(await s.repositories.context.detach(input.messageId, input.entityId));
+        return null;
+      }),
+    )
+    .get(
+      "/activity",
+      ...ep.workspace("query", activityList, (s, input) =>
+        s.repositories.activity.list(input.entityId, {
+          limit: input.limit,
+          before:
+            input.beforeCreatedAt && input.beforeId
+              ? { createdAt: input.beforeCreatedAt, id: input.beforeId }
+              : undefined,
+        }),
+      ),
     )
     .get(
       "/notifications/groups",
-      v("query", notificationGroupsInput),
-      scopes.workspace("query"),
-      async (c) =>
-        respond(c, await services.getNotificationGroups(c.var.scope, c.req.valid("query"))),
+      ...ep.workspace("query", notificationGroupsInput, (s, input) =>
+        s.repositories.feed.groups(input),
+      ),
     )
     .get(
       "/notifications/events",
-      v("query", notificationGroupEventsInput),
-      scopes.workspace("query"),
-      async (c) =>
-        respond(c, await services.getNotificationGroupEvents(c.var.scope, c.req.valid("query"))),
+      ...ep.workspace("query", notificationGroupEventsInput, (s, input) =>
+        s.repositories.feed.groupEvents(input),
+      ),
     )
     .get(
       "/notifications/unread",
-      v("query", workspaceInput),
-      scopes.workspace("query"),
-      async (c) => respond(c, await services.getNotificationUnread(c.var.scope)),
+      ...ep.workspace("query", workspaceInput, async (s) => ({
+        unread: await s.repositories.feed.hasUnread(),
+      })),
     )
     .post(
       "/notifications/read-group",
-      v("json", notificationGroupReadInput),
-      scopes.workspace("json"),
-      async (c) =>
-        respond(c, await services.markNotificationGroupRead(c.var.scope, c.req.valid("json"))),
+      ...ep.workspace("json", notificationGroupReadInput, async (s, input) => {
+        await ep.publish(await s.repositories.feed.markGroupRead(input));
+        return null;
+      }),
     )
     .post(
       "/notifications/read-all",
-      v("json", workspaceInput),
-      scopes.workspace("json"),
-      async (c) => respond(c, await services.markAllRead(c.var.scope)),
+      ...ep.workspace("json", workspaceInput, async (s) => {
+        await ep.publish(await s.repositories.feed.markAllRead());
+        return null;
+      }),
     )
     .post(
       "/notifications/read-entity",
-      v("json", contextEntity),
-      scopes.workspace("json"),
-      async (c) => respond(c, await services.markEntityRead(c.var.scope, c.req.valid("json"))),
+      ...ep.workspace("json", contextEntity, async (s, input) => {
+        await ep.publish(await s.repositories.feed.markEntityRead(input.entityId));
+        return null;
+      }),
     );
 }

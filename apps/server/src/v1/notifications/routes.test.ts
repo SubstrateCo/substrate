@@ -56,7 +56,18 @@ test("account settings use the verified account without an active workspace", as
 
 test("account settings reject unknown fields and invalid schedules before the service", async () => {
   const deps = appFixture();
-  deps.services.notificationPreferences.updateAccount = unreachable;
+  const scope = scopeFixture();
+  deps.scopes = createTestScopes({
+    repositories: {
+      forVerifiedOwner: () => ({
+        ...scope.owner,
+        notifications: {
+          ...scope.owner.notifications,
+          update: unreachable,
+        },
+      }),
+    },
+  });
   const app = createClientApp(deps);
   for (const body of [
     { userId: "someone-else" },
@@ -76,14 +87,23 @@ test("account settings reject unknown fields and invalid schedules before the se
 test("conversation settings take the conversation from the path and reject other fields", async () => {
   const deps = appFixture();
   const calls: unknown[] = [];
-  deps.services.notificationPreferences.updateConversation = async (
-    _scope,
-    conversationId,
-    input,
-  ) => {
-    calls.push({ conversationId, input });
-    return { success: true, data: { level: "mentions", mutedUntil: null } };
-  };
+  const scope = scopeFixture();
+  let updateConversation: typeof scope.repositories.notificationPreferences.updateConversation =
+    async (conversationId, input) => {
+      calls.push({ conversationId, input });
+      return { result: { level: "mentions", mutedUntil: null }, hints: [] };
+    };
+  deps.scopes = createTestScopes({
+    repositories: {
+      forSession: async () => ({
+        ...scope.repositories,
+        notificationPreferences: {
+          ...scope.repositories.notificationPreferences,
+          updateConversation: (conversationId, input) => updateConversation(conversationId, input),
+        },
+      }),
+    },
+  });
   const app = createClientApp(deps);
   const conversationId = "00000000-0000-4000-8000-000000000001";
   const path = `/api/v1/notifications/preferences/conversations/${conversationId}`;
@@ -98,7 +118,7 @@ test("conversation settings take the conversation from the path and reject other
     [path, { organizationId: "org", level: "loud" }],
     ["/api/v1/notifications/preferences/conversations/not-a-uuid", { organizationId: "org" }],
   ] as const) {
-    deps.services.notificationPreferences.updateConversation = unreachable;
+    updateConversation = unreachable;
     const response = await app.request(target, patch(JSON.stringify(body)));
     expect(response.status).toBe(400);
   }

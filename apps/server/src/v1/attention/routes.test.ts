@@ -1,15 +1,24 @@
-import { success } from "@substrate/contracts/result";
-
 import { appFixture, createClientApp, createTestScopes, scopeFixture } from "../../test-support";
 import { expect, test } from "bun:test";
 
 test("access decisions validate input, derive the reviewer from the session, and reject untrusted origins", async () => {
   const deps = appFixture();
   const decisions: unknown[] = [];
-  deps.services.attention.decideAccess = async (scope, input) => {
-    decisions.push({ userId: scope.userId, input });
-    return success({ status: "approved" as const });
-  };
+  const scope = scopeFixture();
+  deps.scopes = createTestScopes({
+    repositories: {
+      forSession: async ({ userId, organizationId }) => ({
+        ...scope.repositories,
+        accessRequests: {
+          ...scope.repositories.accessRequests,
+          decide: async (accessRequestId, decision) => {
+            decisions.push({ userId, input: { organizationId, accessRequestId, decision } });
+            return { result: { status: "approved" as const }, hints: [] };
+          },
+        },
+      }),
+    },
+  });
   const app = createClientApp(deps);
   const input = {
     organizationId: "org",
@@ -130,17 +139,22 @@ for (const path of ["/api/v1/attention", "/api/v1/attention/agent-alerts"])
       const deps = appFixture();
       const scope = scopeFixture();
       scope.session.user.emailVerified = false;
+      const unreachable = async () => {
+        throw new Error("Private attention must not be read.");
+      };
       deps.scopes = createTestScopes({
         api: {
           getSession: async () => (verified ? null : scope.session),
           getActiveMemberRole: async () => ({ role: "owner" }),
         },
+        repositories: {
+          forVerifiedOwner: () => ({
+            ...scope.owner,
+            attention: unreachable,
+            agentAlerts: unreachable,
+          }),
+        },
       });
-      const unreachable = async () => {
-        throw new Error("Private attention must not be read.");
-      };
-      deps.services.attention.summary = unreachable;
-      deps.services.attention.agentAlerts = unreachable;
       const response = await createClientApp(deps).request(path);
       expect(response.status).toBe(verified ? 401 : 403);
     });

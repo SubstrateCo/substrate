@@ -41,14 +41,12 @@ export function createLibraryService(deps: {
     ) =>
       serviceResult(async () => {
         await deps.publish(
-          await scope.repositories.transaction((repos) =>
-            repos.permissions.change({
-              entityId: recordId,
-              actorEntityId,
-              level,
-              type: libraryRecordTypes,
-            }),
-          ),
+          await scope.repositories.permissions.change({
+            entityId: recordId,
+            actorEntityId,
+            level,
+            type: libraryRecordTypes,
+          }),
         );
         return { shared: true };
       }),
@@ -60,16 +58,14 @@ export function createLibraryService(deps: {
         }),
       ),
     createFolder: (scope: WorkspaceScope, input: z.output<typeof createFolder>) =>
-      mutate(() => scope.repositories.transaction((repos) => repos.library.createFolder(input))),
+      mutate(() => scope.repositories.library.createFolder(input)),
     save: (scope: WorkspaceScope, input: z.output<typeof saveFile>) =>
-      mutate(() => scope.repositories.transaction((repos) => repos.library.save(input))),
+      mutate(() => scope.repositories.library.save(input)),
     update: (scope: WorkspaceScope, input: z.output<typeof updateFileRecord>) =>
-      mutate(() => scope.repositories.transaction((repos) => repos.library.update(input))),
+      mutate(() => scope.repositories.library.update(input)),
     delete: (scope: WorkspaceScope, recordId: string) =>
       serviceResult(async () => {
-        await deps.publish(
-          await scope.repositories.transaction((repos) => repos.library.delete(recordId)),
-        );
+        await deps.publish(await scope.repositories.library.delete(recordId));
         return { deleted: true as const };
       }),
     content: (scope: WorkspaceScope, recordId: string) =>

@@ -1,31 +1,50 @@
 import {
+  meetingCallInput,
   meetingRingCancelInput,
   meetingRingCreateInput,
-  meetingCallInput,
   meetingRingRespondInput,
 } from "@substrate/contracts/meetings";
 import { workspaceInput } from "@substrate/contracts/workspace";
 
-import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
-import type { MeetingRingService } from "./rings-service";
+import type { Endpoints } from "../../shared/endpoint";
 import { Hono } from "hono";
 
-export function createMeetingRingRoutes(service: MeetingRingService, scopes: Scopes) {
-  return new Hono<ScopeEnv>()
-    .post("/create", v("json", meetingRingCreateInput), scopes.workspace("json"), async (c) =>
-      respond(c, await service.create(c.var.scope, c.req.valid("json"))),
+/** Clients measure a ring's remaining lifetime from the server clock, not their own. */
+const withServerNow = <T extends object>(result: T) => ({
+  ...result,
+  serverNow: new Date().toISOString(),
+});
+
+export function createMeetingRingRoutes(ep: Endpoints) {
+  return new Hono()
+    .post(
+      "/create",
+      ...ep.workspaceWrite("json", meetingRingCreateInput, (s, input) =>
+        s.repositories.meetingRings.create(input),
+      ),
     )
-    .get("/inbox", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
-      respond(c, await service.inbox(c.var.scope, c.req.valid("query"))),
+    .get(
+      "/inbox",
+      ...ep.workspace("query", workspaceInput, (s) =>
+        s.repositories.meetingRings.inbox().then(ep.publish).then(withServerNow),
+      ),
     )
-    .get("/list", v("query", meetingCallInput), scopes.workspace("query"), async (c) =>
-      respond(c, await service.list(c.var.scope, c.req.valid("query"))),
+    .get(
+      "/list",
+      ...ep.workspace("query", meetingCallInput, (s, input) =>
+        s.repositories.meetingRings.list(input).then(ep.publish).then(withServerNow),
+      ),
     )
-    .post("/respond", v("json", meetingRingRespondInput), scopes.workspace("json"), async (c) =>
-      respond(c, await service.respond(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/respond",
+      ...ep.workspaceWrite("json", meetingRingRespondInput, (s, input) =>
+        s.repositories.meetingRings.respond(input),
+      ),
     )
-    .post("/cancel", v("json", meetingRingCancelInput), scopes.workspace("json"), async (c) =>
-      respond(c, await service.cancel(c.var.scope, c.req.valid("json"))),
+    .post(
+      "/cancel",
+      ...ep.workspaceWrite("json", meetingRingCancelInput, (s, input) =>
+        s.repositories.meetingRings.cancel(input),
+      ),
     );
 }

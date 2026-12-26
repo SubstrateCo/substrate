@@ -3,7 +3,7 @@ import { desktopInstallationHeader } from "@substrate/contracts/desktop/links";
 import { ConflictError } from "@substrate/database";
 
 import type { DeviceScope } from "../../shared/scope/types";
-import { createTestScopes, createTestServices } from "../../test-support";
+import { createTestEndpoints, createTestScopes, createTestServices } from "../../test-support";
 import { createAgentWorkRoutes } from "./routes";
 import { expect, mock, test } from "bun:test";
 import type { z } from "zod";
@@ -27,8 +27,8 @@ function hostApp(host: Partial<DeviceScope["device"]["host"]>) {
     services.agentWork,
     services.devices,
     services.host,
-    services.work,
     scopes,
+    createTestEndpoints(scopes),
   );
 }
 
@@ -120,8 +120,8 @@ test("reflect validates the host contract and submits only the agent and transcr
     services.agentWork,
     services.devices,
     services.host,
-    services.work,
     scopes,
+    createTestEndpoints(scopes),
   );
   const request = (through: string) =>
     routes.request("/host/reflect", {
