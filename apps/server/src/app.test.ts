@@ -19,9 +19,9 @@ test("unknown API versions fail with the standard response", async () => {
   });
 });
 
-describe.each(["/api/v1"])("%s product API", (prefix) => {
+describe("/api/v1 product API", () => {
   test("malformed JSON does not escape the application error envelope", async () => {
-    const response = await createApp().request(`${prefix}/tasks/mutations`, {
+    const response = await createApp().request("/api/v1/tasks/mutations", {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" },
       body: "{",
@@ -38,7 +38,7 @@ describe.each(["/api/v1"])("%s product API", (prefix) => {
   });
 
   test("rejects oversized API payloads with a safe, standard error", async () => {
-    const response = await createApp().request(`${prefix}/tasks/mutations`, {
+    const response = await createApp().request("/api/v1/tasks/mutations", {
       method: "POST",
       headers: { "Content-Type": "application/json", "Content-Length": String(1024 * 1024 + 1) },
       body: JSON.stringify({ body: "x".repeat(1024 * 1024) }),
@@ -59,7 +59,7 @@ describe.each(["/api/v1"])("%s product API", (prefix) => {
     form.set("file", new File([new Uint8Array(bytes)], "image.png", { type: "image/png" }));
     const encoded = new Response(form);
     const body = await encoded.arrayBuffer();
-    return createApp().request(`${prefix}/files/pictures/avatar`, {
+    return createApp().request("/api/v1/files/pictures/avatar", {
       method: "POST",
       headers: {
         "Content-Type": encoded.headers.get("Content-Type")!,
@@ -88,7 +88,7 @@ describe.each(["/api/v1"])("%s product API", (prefix) => {
   test.each([undefined, "https://evil.example"])("rejects mutation origin %s", async (origin) => {
     const headers = new Headers({ "Content-Type": "application/json" });
     if (origin) headers.set("Origin", origin);
-    const response = await createApp().request(`${prefix}/organizations/apps`, {
+    const response = await createApp().request("/api/v1/organizations/apps", {
       method: "PATCH",
       headers,
       body: JSON.stringify({
@@ -106,7 +106,7 @@ describe.each(["/api/v1"])("%s product API", (prefix) => {
   test("trusted preview origins can preflight PATCH app settings", async () => {
     const dependencies = appFixture();
     dependencies.trustedOrigins.push("http://localhost:8081");
-    const response = await createClientApp(dependencies).request(`${prefix}/organizations/apps`, {
+    const response = await createClientApp(dependencies).request("/api/v1/organizations/apps", {
       method: "OPTIONS",
       headers: {
         Origin: "http://localhost:8081",
@@ -127,7 +127,7 @@ describe.each(["/api/v1"])("%s product API", (prefix) => {
     "/notifications/push/subscription",
     "/meetings/partytracks/sessions/session/renegotiate",
   ])("trusted origins can preflight PUT %s", async (path) => {
-    const response = await createApp().request(`${prefix}${path}`, {
+    const response = await createApp().request(`/api/v1${path}`, {
       method: "OPTIONS",
       headers: {
         Origin: "http://localhost:3000",
@@ -158,7 +158,7 @@ describe.each(["/api/v1"])("%s product API", (prefix) => {
       },
     });
     const read = () =>
-      createClientApp(dependencies).request(`${prefix}/organizations/people?organizationId=org`, {
+      createClientApp(dependencies).request("/api/v1/organizations/people?organizationId=org", {
         headers: { "Accept-Encoding": "gzip" },
       });
     const large = await read();
@@ -172,7 +172,7 @@ describe.each(["/api/v1"])("%s product API", (prefix) => {
   });
 
   test("untrusted preview origins cannot preflight credentialed app updates", async () => {
-    const response = await createApp().request(`${prefix}/organizations/apps`, {
+    const response = await createApp().request("/api/v1/organizations/apps", {
       method: "OPTIONS",
       headers: { Origin: "https://evil.example", "Access-Control-Request-Method": "PATCH" },
     });

@@ -12,7 +12,7 @@ const participant = new URLSearchParams({
   participantId: "33333333-3333-4333-8333-333333333333",
 });
 
-describe.each(["/api/v1"])("%s PartyTracks transport", (prefix) => {
+describe("/api/v1 PartyTracks transport", () => {
   test.each([
     ["compatibility", 409, "CLIENT_INCOMPATIBLE"],
     ["body limit", 413, "PAYLOAD_TOO_LARGE"],
@@ -36,14 +36,11 @@ describe.each(["/api/v1"])("%s PartyTracks transport", (prefix) => {
     let body: string | undefined;
     if (gate === "malformed JSON") body = "{";
     if (gate === "body limit") body = "x".repeat(1024 * 1024 + 1);
-    const response = await createApp(dependencies).request(
-      `${prefix}/meetings/partytracks${path}`,
-      {
-        method: "POST",
-        headers,
-        body,
-      },
-    );
+    const response = await createApp(dependencies).request(`/api/v1/meetings/partytracks${path}`, {
+      method: "POST",
+      headers,
+      body,
+    });
     expect(response.status).toBe(status);
     expect(await response.json()).toEqual({
       errorCode: code,
@@ -61,7 +58,7 @@ describe.each(["/api/v1"])("%s PartyTracks transport", (prefix) => {
     dependencies.services.meetings.partytracks.session = async () =>
       failure("NOT_FOUND", "Missing meeting.");
     const response = await createApp(dependencies).request(
-      `${prefix}/meetings/partytracks/sessions/new?${participant}`,
+      `/api/v1/meetings/partytracks/sessions/new?${participant}`,
       {
         method: "POST",
         headers: {
@@ -84,7 +81,7 @@ describe.each(["/api/v1"])("%s PartyTracks transport", (prefix) => {
       throw new Error("Internal provider details.");
     };
     const response = await createApp(dependencies).request(
-      `${prefix}/meetings/partytracks/sessions/new?${participant}`,
+      `/api/v1/meetings/partytracks/sessions/new?${participant}`,
       {
         method: "POST",
         headers: {
@@ -105,7 +102,7 @@ describe.each(["/api/v1"])("%s PartyTracks transport", (prefix) => {
     dependencies.services.meetings.partytracks.session = async () =>
       success({ sessionId: "session" });
     const response = await createApp(dependencies).request(
-      `${prefix}/meetings/partytracks/sessions/new?${participant}`,
+      `/api/v1/meetings/partytracks/sessions/new?${participant}`,
       {
         method: "POST",
         headers: {

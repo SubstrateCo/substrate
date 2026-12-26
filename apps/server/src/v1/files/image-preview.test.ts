@@ -73,7 +73,6 @@ test("a message attachment preview reuses the stored preview and still checks ac
   const service = createAttachmentService({
     storage: f.storage,
     images: f.images,
-    publish: async (committed) => committed.result,
   });
   const input = {
     organizationId: "org",

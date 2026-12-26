@@ -1,13 +1,14 @@
 import {
   createFolder,
   libraryQuery,
+  libraryRecordTypes,
   saveFile,
   updateFileRecordInput,
 } from "@substrate/contracts/files/library";
 import { workspaceInput } from "@substrate/contracts/workspace";
 
+import type { Endpoints } from "../../shared/endpoint";
 import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { LibraryService } from "./library-service";
 import {
   mediaResponse,
@@ -25,75 +26,100 @@ const shareInput = recordQuery.extend({
   level: z.enum(["view", "comment", "edit", "owner"]).nullable(),
 });
 const attachInput = recordQuery.extend({ fileRecordId: z.uuid() });
-export function createLibraryRoutes(service: LibraryService, scopes: Scopes) {
-  return new Hono<ScopeEnv>()
-    .get("/", v("query", libraryQuery), scopes.workspace("query"), async (c) => {
-      const { organizationId: _, root, ...input } = c.req.valid("query");
-      return respond(
-        c,
-        await service.list(c.var.scope, {
+
+export function createLibraryRoutes(service: LibraryService, ep: Endpoints) {
+  return new Hono()
+    .get(
+      "/",
+      ...ep.workspace("query", libraryQuery, (s, query) => {
+        const { organizationId: _, root, ...input } = query;
+        return s.repositories.library.list({
           ...input,
           parentFolderId: root ? null : input.parentFolderId,
+        });
+      }),
+    )
+    .get(
+      "/record",
+      ...ep.workspace("query", recordQuery, (s, { recordId }) =>
+        s.repositories.library.get(recordId),
+      ),
+    )
+    .get(
+      "/access",
+      ...ep.workspace("query", recordQuery, (s, { recordId }) =>
+        s.repositories.library.access(recordId),
+      ),
+    )
+    .post(
+      "/share",
+      ...ep.workspace("json", shareInput, async (s, { recordId, actorEntityId, level }) => {
+        await ep.publish(
+          await s.repositories.permissions.change({
+            entityId: recordId,
+            actorEntityId,
+            level,
+            type: libraryRecordTypes,
+          }),
+        );
+        return { shared: true };
+      }),
+    )
+    .post(
+      "/attach",
+      ...ep.workspaceWrite("json", attachInput, (s, { recordId, fileRecordId }) =>
+        s.repositories.transaction(async (repos) => {
+          const file = await repos.library.content(fileRecordId);
+          return repos.files.addResolvedFile(recordId, file.id, true);
         }),
-      );
-    })
-    .get("/record", v("query", recordQuery), scopes.workspace("query"), async (c) =>
-      respond(c, await service.get(c.var.scope, c.req.valid("query").recordId)),
+      ),
     )
-    .get("/access", v("query", recordQuery), scopes.workspace("query"), async (c) =>
-      respond(c, await service.access(c.var.scope, c.req.valid("query").recordId)),
-    )
-    .post("/share", v("json", shareInput), scopes.workspace("json"), async (c) => {
-      const input = c.req.valid("json");
-      return respond(
-        c,
-        await service.share(c.var.scope, input.recordId, input.actorEntityId, input.level),
-      );
-    })
-    .post("/attach", v("json", attachInput), scopes.workspace("json"), async (c) => {
-      const input = c.req.valid("json");
-      return respond(c, await service.attach(c.var.scope, input.recordId, input.fileRecordId));
-    })
-    .get("/playback", v("query", recordQuery), scopes.workspace("query"), async (c) =>
+    .get("/playback", v("query", recordQuery), ep.scopes.workspace("query"), async (c) =>
       mediaResponse(
         c,
         await service.playback(c.var.scope, c.req.valid("query").recordId, playbackRequest(c)),
       ),
     )
-    .get("/download", v("query", recordQuery), scopes.workspace("query"), async (c) => {
+    .get("/download", v("query", recordQuery), ep.scopes.workspace("query"), async (c) => {
       const result = await service.content(c.var.scope, c.req.valid("query").recordId);
       if (!result.success) return respond(c, result);
       return privateRedirect(c, result.data.url);
     })
-    .get("/preview", v("query", recordQuery), scopes.workspace("query"), async (c) =>
-      respond(c, await service.preview(c.var.scope, c.req.valid("query").recordId)),
+    .get(
+      "/preview",
+      ...ep.workspaceResult("query", recordQuery, (s, { recordId }) =>
+        service.preview(s, recordId),
+      ),
     )
-    .get("/image", v("query", imageQuery), scopes.workspace("query"), async (c) =>
+    .get("/image", v("query", imageQuery), ep.scopes.workspace("query"), async (c) =>
       privateImageResponse(c, await service.image(c.var.scope, c.req.valid("query").recordId)),
     )
     .post(
       "/folders",
-      v("json", workspaceInput.extend(createFolder.shape)),
-      scopes.workspace("json"),
-      async (c) => {
-        const { organizationId: _, ...input } = c.req.valid("json");
-        return respond(c, await service.createFolder(c.var.scope, input));
-      },
+      ...ep.workspaceWrite("json", workspaceInput.extend(createFolder.shape), (s, body) => {
+        const { organizationId: _, ...input } = body;
+        return s.repositories.library.createFolder(input);
+      }),
     )
     .post(
       "/save",
-      v("json", workspaceInput.extend(saveFile.shape)),
-      scopes.workspace("json"),
-      async (c) => {
-        const { organizationId: _, ...input } = c.req.valid("json");
-        return respond(c, await service.save(c.var.scope, input));
-      },
+      ...ep.workspaceWrite("json", workspaceInput.extend(saveFile.shape), (s, body) => {
+        const { organizationId: _, ...input } = body;
+        return s.repositories.library.save(input);
+      }),
     )
-    .post("/update", v("json", updateFileRecordInput), scopes.workspace("json"), async (c) => {
-      const { organizationId: _, ...input } = c.req.valid("json");
-      return respond(c, await service.update(c.var.scope, input));
-    })
-    .post("/delete", v("json", recordQuery), scopes.workspace("json"), async (c) =>
-      respond(c, await service.delete(c.var.scope, c.req.valid("json").recordId)),
+    .post(
+      "/update",
+      ...ep.workspaceWrite("json", updateFileRecordInput, (s, body) => {
+        const { organizationId: _, ...input } = body;
+        return s.repositories.library.update(input);
+      }),
+    )
+    .post(
+      "/delete",
+      ...ep.workspace("json", recordQuery, async (s, { recordId }) => {
+        await ep.publish(await s.repositories.library.delete(recordId));
+        return { deleted: true as const };
+      }),
     );
 }

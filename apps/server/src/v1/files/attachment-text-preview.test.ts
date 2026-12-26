@@ -24,7 +24,6 @@ function fixture(contentType = "application/octet-stream") {
   const service = createAttachmentService({
     storage,
     images: createSharpImageCodec(),
-    publish: async (committed) => committed.result,
   });
   return { scope, service, read: () => bytesRead };
 }

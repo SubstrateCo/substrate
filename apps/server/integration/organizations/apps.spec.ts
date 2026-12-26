@@ -4,61 +4,59 @@ import { provisionWorkspaceSession } from "../test-support/organizations";
 import { expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
-for (const prefix of ["/api/v1"]) {
-  test(`${prefix} app settings are member-readable, admin-writable, and organization scoped`, async ({
-    actors: { owner, member, outsider },
-    request,
-  }) => {
-    const params = { organizationId: owner.organizationId };
-    const path = `${prefix}/organizations/apps`;
-    const before = await owner.request.get(path, { params });
-    const settings = (await before.json()).data;
-    try {
-      const denied = await member.request.patch(path, {
-        headers: { origin: appOrigin },
-        data: {
-          ...params,
-          enabledApps: ["messages", "contacts", "agents", "files"],
-        },
-      });
-      expect(denied.ok()).toBe(false);
-      const updated = await owner.request.patch(path, {
-        headers: { origin: appOrigin },
-        data: {
-          ...params,
-          enabledApps: ["messages", "contacts", "agents", "files", "calendar"],
-        },
-      });
-      expect(updated.status()).toBe(200);
-      expect((await updated.json()).data).toEqual({
+test("/api/v1 app settings are member-readable, admin-writable, and organization scoped", async ({
+  actors: { owner, member, outsider },
+  request,
+}) => {
+  const params = { organizationId: owner.organizationId };
+  const path = "/api/v1/organizations/apps";
+  const before = await owner.request.get(path, { params });
+  const settings = (await before.json()).data;
+  try {
+    const denied = await member.request.patch(path, {
+      headers: { origin: appOrigin },
+      data: {
+        ...params,
+        enabledApps: ["messages", "contacts", "agents", "files"],
+      },
+    });
+    expect(denied.ok()).toBe(false);
+    const updated = await owner.request.patch(path, {
+      headers: { origin: appOrigin },
+      data: {
         ...params,
         enabledApps: ["messages", "contacts", "agents", "files", "calendar"],
-      });
-      const read = await member.request.get(path, { params });
-      expect(read.status()).toBe(200);
-      expect((await read.json()).data.enabledApps).toEqual([
-        "messages",
-        "contacts",
-        "agents",
-        "files",
-        "calendar",
-      ]);
-      expect((await outsider.request.get(path, { params })).status()).toBe(403);
-      expect((await request.get(path, { params })).status()).toBe(401);
-      const invalid = await owner.request.patch(path, {
-        headers: { origin: appOrigin },
-        data: { ...params, enabledApps: ["tasks"] },
-      });
-      expect(invalid.status()).toBe(400);
-    } finally {
-      const restored = await owner.request.patch(path, {
-        headers: { origin: appOrigin },
-        data: settings,
-      });
-      expect(restored.ok()).toBe(true);
-    }
-  });
-}
+      },
+    });
+    expect(updated.status()).toBe(200);
+    expect((await updated.json()).data).toEqual({
+      ...params,
+      enabledApps: ["messages", "contacts", "agents", "files", "calendar"],
+    });
+    const read = await member.request.get(path, { params });
+    expect(read.status()).toBe(200);
+    expect((await read.json()).data.enabledApps).toEqual([
+      "messages",
+      "contacts",
+      "agents",
+      "files",
+      "calendar",
+    ]);
+    expect((await outsider.request.get(path, { params })).status()).toBe(403);
+    expect((await request.get(path, { params })).status()).toBe(401);
+    const invalid = await owner.request.patch(path, {
+      headers: { origin: appOrigin },
+      data: { ...params, enabledApps: ["tasks"] },
+    });
+    expect(invalid.status()).toBe(400);
+  } finally {
+    const restored = await owner.request.patch(path, {
+      headers: { origin: appOrigin },
+      data: settings,
+    });
+    expect(restored.ok()).toBe(true);
+  }
+});
 
 test("new organizations start with optional apps disabled", async ({ actors: { outsider } }) => {
   const previous = outsider.organizationId;

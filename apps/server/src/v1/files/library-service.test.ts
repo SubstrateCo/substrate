@@ -30,7 +30,6 @@ function fixture(text: string, name = "notes.txt", contentType = "text/plain") {
   // SAFETY: The preview calls only `content` of the library repository.
   scope.repositories = { library: { content: async () => file } } as never;
   const service = createLibraryService({
-    publish: async (committed) => committed.result,
     storage,
     images: createSharpImageCodec(),
   });

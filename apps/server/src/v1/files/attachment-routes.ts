@@ -8,8 +8,8 @@ import {
 import { startTranscription, finishTranscription } from "@substrate/contracts/files/transcription";
 import { workspaceInput } from "@substrate/contracts/workspace";
 
-import { respond, v } from "../../shared/http";
-import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
+import type { Endpoints } from "../../shared/endpoint";
+import { v } from "../../shared/http";
 import type { AttachmentService } from "./attachments";
 import {
   mediaResponse,
@@ -19,88 +19,70 @@ import {
 } from "./private-response";
 import { Hono } from "hono";
 
-export function createAttachmentRoutes(services: AttachmentService, scopes: Scopes) {
-  return new Hono<ScopeEnv>()
+export function createAttachmentRoutes(services: AttachmentService, ep: Endpoints) {
+  return new Hono()
     .post(
       "/messages/transcription",
-      v("json", startTranscription),
-      scopes.workspace("json"),
-      async (c) => respond(c, await services.startTranscription(c.var.scope, c.req.valid("json"))),
+      ...ep.workspaceWrite("json", startTranscription, (s, input) =>
+        s.repositories.files.startTranscription(input),
+      ),
     )
     .put(
       "/messages/transcription",
-      v("json", finishTranscription),
-      scopes.workspace("json"),
-      async (c) => respond(c, await services.finishTranscription(c.var.scope, c.req.valid("json"))),
+      ...ep.workspaceWrite("json", finishTranscription, (s, input) =>
+        s.repositories.files.finishTranscription(input),
+      ),
     )
     .get(
       "/records/:entityId/text-preview",
-      v("param", recordAttachmentParam),
-      v("query", recordAttachmentRequest),
-      scopes.workspace("query"),
-      async (c) =>
-        respond(
-          c,
-          await services.recordAttachmentTextPreview(
-            c.var.scope,
-            c.req.valid("param").entityId,
-            c.req.valid("query"),
-          ),
-        ),
+      ...ep.workspaceParamResult(
+        recordAttachmentParam,
+        "query",
+        recordAttachmentRequest,
+        (s, { entityId }, input) => services.recordAttachmentTextPreview(s, entityId, input),
+      ),
     )
     .get(
       "/messages/text-preview",
-      v("query", messageAttachmentRequest),
-      scopes.workspace("query"),
-      async (c) =>
-        respond(c, await services.messageAttachmentTextPreview(c.var.scope, c.req.valid("query"))),
+      ...ep.workspaceResult("query", messageAttachmentRequest, (s, input) =>
+        services.messageAttachmentTextPreview(s, input),
+      ),
     )
     .get(
       "/records/:entityId",
-      v("param", recordAttachmentParam),
-      v("query", workspaceInput),
-      scopes.workspace("query"),
-      async (c) =>
-        respond(
-          c,
-          await services.listRecordAttachments(c.var.scope, c.req.valid("param").entityId),
-        ),
+      ...ep.workspaceParam(recordAttachmentParam, "query", workspaceInput, (s, { entityId }) =>
+        s.repositories.files.list(entityId),
+      ),
     )
     .post(
       "/records/:entityId",
-      v("param", recordAttachmentParam),
-      v("json", addRecordAttachments),
-      scopes.workspace("json"),
-      async (c) =>
-        respond(
-          c,
-          await services.attachRecordFiles(
-            c.var.scope,
-            c.req.valid("param").entityId,
-            c.req.valid("json"),
-          ),
-        ),
+      ...ep.workspaceParam(
+        recordAttachmentParam,
+        "json",
+        addRecordAttachments,
+        async (s, { entityId }, input) => {
+          await ep.publish(await s.repositories.files.add(entityId, input.attachmentFileIds));
+          return { entityId };
+        },
+      ),
     )
     .delete(
       "/records/:entityId",
-      v("param", recordAttachmentParam),
-      v("json", recordAttachmentRequest),
-      scopes.workspace("json"),
-      async (c) =>
-        respond(
-          c,
-          await services.removeRecordAttachment(
-            c.var.scope,
-            c.req.valid("param").entityId,
-            c.req.valid("json"),
-          ),
-        ),
+      ...ep.workspaceParam(
+        recordAttachmentParam,
+        "json",
+        recordAttachmentRequest,
+        async (s, { entityId }, input) => {
+          await ep.publish(await s.repositories.files.remove(entityId, input.attachmentId));
+          return { attachmentId: input.attachmentId };
+        },
+      ),
     )
     .get(
       "/records/:entityId/content",
       v("param", recordAttachmentParam),
       v("query", recordAttachmentRequest),
-      scopes.workspace("query"),
+      ep.scopes.workspace("query"),
       async (c) =>
         mediaResponse(
           c,
@@ -116,7 +98,7 @@ export function createAttachmentRoutes(services: AttachmentService, scopes: Scop
       "/records/:entityId/playback",
       v("param", recordAttachmentParam),
       v("query", recordAttachmentRequest),
-      scopes.workspace("query"),
+      ep.scopes.workspace("query"),
       async (c) =>
         mediaResponse(
           c,
@@ -128,13 +110,16 @@ export function createAttachmentRoutes(services: AttachmentService, scopes: Scop
           ),
         ),
     )
-    .get("/tasks/source", v("query", taskAttachmentTarget), scopes.workspace("query"), async (c) =>
-      respond(c, await services.listTaskSourceAttachments(c.var.scope, c.req.valid("query"))),
+    .get(
+      "/tasks/source",
+      ...ep.workspace("query", taskAttachmentTarget, (s, input) =>
+        s.repositories.files.listTaskSource(input),
+      ),
     )
     .get(
       "/messages/preview",
       v("query", messageAttachmentRequest),
-      scopes.workspace("query"),
+      ep.scopes.workspace("query"),
       async (c) =>
         privateImageResponse(
           c,
@@ -145,7 +130,7 @@ export function createAttachmentRoutes(services: AttachmentService, scopes: Scop
     .get(
       "/messages/playback",
       v("query", messageAttachmentRequest),
-      scopes.workspace("query"),
+      ep.scopes.workspace("query"),
       async (c) =>
         mediaResponse(
           c,
@@ -159,7 +144,7 @@ export function createAttachmentRoutes(services: AttachmentService, scopes: Scop
     .get(
       "/messages/content",
       v("query", messageAttachmentRequest),
-      scopes.workspace("query"),
+      ep.scopes.workspace("query"),
       async (c) =>
         mediaResponse(
           c,

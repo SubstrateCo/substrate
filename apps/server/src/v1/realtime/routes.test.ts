@@ -59,8 +59,8 @@ function fixture(
     await hub.stop();
     void server.stop(true);
   });
-  function connect(query = "?organizationId=org", prefix = "/api/v1") {
-    const url = new URL(`${prefix}/realtime${query}`, server.url);
+  function connect(query = "?organizationId=org") {
+    const url = new URL(`/api/v1/realtime${query}`, server.url);
     url.searchParams.set("apiProtocol", String(apiProtocol));
     const socket = new BunWebSocket(url.toString().replace("http:", "ws:"), {
       headers: { Origin: trustedOrigin, Cookie: "session=test" },
@@ -129,123 +129,114 @@ test("presence socket validates untrusted payloads before the typed presence por
   expect(messages).toBe(1);
 });
 
-test.each(["/api/v1"])(
-  "%s rejects incompatible websocket connections before reserving a slot",
-  async (prefix) => {
-    const f = fixture();
-    const reserve = spyOn(f.hub, "reserve");
-    for (const query of [
-      "",
-      "?apiProtocol=",
-      "?apiProtocol=0",
-      "?apiProtocol=1",
-      `?apiProtocol=${apiProtocol + 1}`,
-      `?apiProtocol=0${apiProtocol}`,
-      `?apiProtocol=${apiProtocol}.0`,
-      "?apiProtocol=invalid",
-      `?apiProtocol=${apiProtocol}&apiProtocol=${apiProtocol}`,
-    ]) {
-      const response = await fetch(new URL(`${prefix}/realtime${query}`, f.server.url), {
-        headers: { Upgrade: "websocket", Origin: trustedOrigin, Cookie: "session=test" },
-      });
-      expect(response.status).toBe(409);
-      expect(await response.json()).toEqual(compatibilityFailure());
-      expect(response.headers.get("Cache-Control")).toBe("no-store");
-    }
-    expect(reserve).not.toHaveBeenCalled();
-    expect(f.hub.size).toBe(0);
-    const supported = f.connect("?organizationId=org", prefix);
-    expect(await supported.next()).toMatchObject({
-      type: "ready",
-      compatibility: compatibilityPolicy,
+test("/api/v1 rejects incompatible websocket connections before reserving a slot", async () => {
+  const f = fixture();
+  const reserve = spyOn(f.hub, "reserve");
+  for (const query of [
+    "",
+    "?apiProtocol=",
+    "?apiProtocol=0",
+    "?apiProtocol=1",
+    `?apiProtocol=${apiProtocol + 1}`,
+    `?apiProtocol=0${apiProtocol}`,
+    `?apiProtocol=${apiProtocol}.0`,
+    "?apiProtocol=invalid",
+    `?apiProtocol=${apiProtocol}&apiProtocol=${apiProtocol}`,
+  ]) {
+    const response = await fetch(new URL(`/api/v1/realtime${query}`, f.server.url), {
+      headers: { Upgrade: "websocket", Origin: trustedOrigin, Cookie: "session=test" },
     });
-    expect(reserve).toHaveBeenCalledTimes(1);
-  },
-);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual(compatibilityFailure());
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+  }
+  expect(reserve).not.toHaveBeenCalled();
+  expect(f.hub.size).toBe(0);
+  const supported = f.connect("?organizationId=org");
+  expect(await supported.next()).toMatchObject({
+    type: "ready",
+    compatibility: compatibilityPolicy,
+  });
+  expect(reserve).toHaveBeenCalledTimes(1);
+});
 
-test.each(["/api/v1"])(
-  "%s Bun transport upgrades, reconnects, and filters delivery",
-  async (prefix) => {
-    const f = fixture();
-    const first = f.connect("?organizationId=org", prefix);
-    expect(await first.next()).toMatchObject({
-      version: 1,
-      type: "ready",
-      compatibility: compatibilityPolicy,
-    });
-    const denied: Change = {
-      id: crypto.randomUUID(),
-      domain: "messaging",
-      audience: realtimeKeys.conversation("forbidden-conversation"),
-    };
-    const allowed: Change = {
-      id: crypto.randomUUID(),
-      domain: "messaging",
-      audience: realtimeKeys.conversation("shared-conversation"),
-    };
-    await f.hub.publish(denied);
-    await f.hub.publish(allowed);
-    expect(await first.next()).toEqual({
-      version: 1,
-      type: "change",
-      id: allowed.id,
-      organizationId: "org",
-      domain: "messaging",
-      conversationId: "shared-conversation",
-      cursor: expect.any(String),
-    });
-    first.socket.close();
-    await first.closed;
-    const second = f.connect("", prefix);
-    expect(await second.next()).toMatchObject({ version: 1, type: "ready" });
-    const profile: Change = {
-      id: crypto.randomUUID(),
-      domain: "profile",
-      audience: realtimeKeys.user("user"),
-    };
-    await f.hub.publish(profile);
-    expect(await second.next()).toEqual({
-      version: 1,
-      type: "change",
-      id: profile.id,
-      organizationId: null,
-      domain: "profile",
-      cursor: expect.any(String),
-    });
-    const normal = await fetch(new URL("/missing", f.server.url));
-    expect(normal.status).toBe(404);
-    expect(normal.headers.get("x-content-type-options")).toBe("nosniff");
-  },
-);
+test("/api/v1 Bun transport upgrades, reconnects, and filters delivery", async () => {
+  const f = fixture();
+  const first = f.connect("?organizationId=org");
+  expect(await first.next()).toMatchObject({
+    version: 1,
+    type: "ready",
+    compatibility: compatibilityPolicy,
+  });
+  const denied: Change = {
+    id: crypto.randomUUID(),
+    domain: "messaging",
+    audience: realtimeKeys.conversation("forbidden-conversation"),
+  };
+  const allowed: Change = {
+    id: crypto.randomUUID(),
+    domain: "messaging",
+    audience: realtimeKeys.conversation("shared-conversation"),
+  };
+  await f.hub.publish(denied);
+  await f.hub.publish(allowed);
+  expect(await first.next()).toEqual({
+    version: 1,
+    type: "change",
+    id: allowed.id,
+    organizationId: "org",
+    domain: "messaging",
+    conversationId: "shared-conversation",
+    cursor: expect.any(String),
+  });
+  first.socket.close();
+  await first.closed;
+  const second = f.connect("");
+  expect(await second.next()).toMatchObject({ version: 1, type: "ready" });
+  const profile: Change = {
+    id: crypto.randomUUID(),
+    domain: "profile",
+    audience: realtimeKeys.user("user"),
+  };
+  await f.hub.publish(profile);
+  expect(await second.next()).toEqual({
+    version: 1,
+    type: "change",
+    id: profile.id,
+    organizationId: null,
+    domain: "profile",
+    cursor: expect.any(String),
+  });
+  const normal = await fetch(new URL("/missing", f.server.url));
+  expect(normal.status).toBe(404);
+  expect(normal.headers.get("x-content-type-options")).toBe("nosniff");
+});
 
-test.each(["/api/v1"])(
-  "%s rejects untrusted origins, unauthenticated cookies, and subscription input",
-  async (prefix) => {
-    const f = fixture();
-    async function status(path: string, origin: string | null, cookie = "session=test") {
-      const headers = new Headers({ Upgrade: "websocket", Cookie: cookie });
-      if (origin) headers.set("Origin", origin);
-      const url = new URL(path, f.server.url);
-      url.searchParams.set("apiProtocol", String(apiProtocol));
-      return (await fetch(url, { headers })).status;
-    }
-    expect(await status(`${prefix}/realtime`, "https://evil.example")).toBe(403);
-    expect(await status(`${prefix}/realtime`, null)).toBe(403);
-    expect(await status(`${prefix}/realtime`, trustedOrigin, "")).toBe(403);
-    expect(await status(`${prefix}/realtime?organizationId=`, trustedOrigin)).toBe(400);
-    expect(await status(`${prefix}/realtime?room=private`, trustedOrigin)).toBe(400);
-    expect(
-      await status(`${prefix}/realtime?organizationId=a&organizationId=b`, trustedOrigin),
-    ).toBe(400);
-    const invalid = await fetch(
-      new URL(`${prefix}/realtime?room=private&apiProtocol=${apiProtocol}`, f.server.url),
-      {
-        headers: { Upgrade: "websocket", Cookie: "session=test", Origin: trustedOrigin },
-      },
-    );
-    expect(await invalid.text()).toBe("");
-  },
-);
+test("/api/v1 rejects untrusted origins, unauthenticated cookies, and subscription input", async () => {
+  const f = fixture();
+  async function status(path: string, origin: string | null, cookie = "session=test") {
+    const headers = new Headers({ Upgrade: "websocket", Cookie: cookie });
+    if (origin) headers.set("Origin", origin);
+    const url = new URL(path, f.server.url);
+    url.searchParams.set("apiProtocol", String(apiProtocol));
+    return (await fetch(url, { headers })).status;
+  }
+  expect(await status("/api/v1/realtime", "https://evil.example")).toBe(403);
+  expect(await status("/api/v1/realtime", null)).toBe(403);
+  expect(await status("/api/v1/realtime", trustedOrigin, "")).toBe(403);
+  expect(await status("/api/v1/realtime?organizationId=", trustedOrigin)).toBe(400);
+  expect(await status("/api/v1/realtime?room=private", trustedOrigin)).toBe(400);
+  expect(await status("/api/v1/realtime?organizationId=a&organizationId=b", trustedOrigin)).toBe(
+    400,
+  );
+  const invalid = await fetch(
+    new URL(`/api/v1/realtime?room=private&apiProtocol=${apiProtocol}`, f.server.url),
+    {
+      headers: { Upgrade: "websocket", Cookie: "session=test", Origin: trustedOrigin },
+    },
+  );
+  expect(await invalid.text()).toBe("");
+});
 
 test("real sockets close on unexpected client data, revocation, oversized payload, and shutdown", async () => {
   const f = fixture();
@@ -324,7 +315,7 @@ test("raw Bun pong callbacks keep a live peer eligible for the next heartbeat", 
 
 test("an unknown resume cursor still connects, without resuming", async () => {
   const f = fixture();
-  const socket = f.connect("?organizationId=org&resume=not-a-cursor", "/api/v1");
+  const socket = f.connect("?organizationId=org&resume=not-a-cursor");
   const ready = await socket.next();
   expect(ready).toMatchObject({ version: 1, type: "ready", cursor: expect.any(String) });
   expect(ready).not.toHaveProperty("resumed");

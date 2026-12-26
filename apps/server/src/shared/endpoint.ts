@@ -1,3 +1,4 @@
+import type { ServiceResult } from "@substrate/contracts/result";
 import type { Committed } from "@substrate/database";
 
 import type { CommittedPublisher } from "./committed";
@@ -25,7 +26,13 @@ function readValid<T extends keyof ValidationTargets, S extends z.ZodType>(
 }
 
 export function createEndpoints(scopes: Scopes, publish: CommittedPublisher) {
-  function scoped<Scope, I extends Input, T extends Target, S extends z.ZodType, R>(
+  function scopedResult<
+    Scope,
+    I extends Input,
+    T extends Target,
+    S extends z.ZodType,
+    R extends ServiceResult<unknown>,
+  >(
     guard: MiddlewareHandler<ScopeEnv<Scope>, string, I>,
     target: T,
     schema: S,
@@ -35,8 +42,45 @@ export function createEndpoints(scopes: Scopes, publish: CommittedPublisher) {
       v(target, schema),
       guard,
       async (c: Context<ScopeEnv<Scope>, string, Validated<T, S>>) =>
-        respond(c, await serviceResult(() => work(c.var.scope, readValid(c, target, schema)))),
+        respond(c, await work(c.var.scope, readValid(c, target, schema))),
     ] as const;
+  }
+
+  function scopedParamResult<
+    Scope,
+    I extends Input,
+    P extends z.ZodType,
+    T extends Target,
+    S extends z.ZodType,
+    R extends ServiceResult<unknown>,
+  >(
+    guard: MiddlewareHandler<ScopeEnv<Scope>, string, I>,
+    paramSchema: P,
+    target: T,
+    schema: S,
+    work: (scope: Scope, param: z.output<P>, input: z.output<S>) => Promise<R>,
+  ) {
+    return [
+      v("param", paramSchema),
+      v(target, schema),
+      guard,
+      async (c: Context<ScopeEnv<Scope>, string, Validated<"param", P> & Validated<T, S>>) =>
+        respond(
+          c,
+          await work(c.var.scope, readValid(c, "param", paramSchema), readValid(c, target, schema)),
+        ),
+    ] as const;
+  }
+
+  function scoped<Scope, I extends Input, T extends Target, S extends z.ZodType, R>(
+    guard: MiddlewareHandler<ScopeEnv<Scope>, string, I>,
+    target: T,
+    schema: S,
+    work: (scope: Scope, input: z.output<S>) => Promise<R>,
+  ) {
+    return scopedResult(guard, target, schema, (scope, input) =>
+      serviceResult(() => work(scope, input)),
+    );
   }
 
   function scopedParam<
@@ -53,18 +97,9 @@ export function createEndpoints(scopes: Scopes, publish: CommittedPublisher) {
     schema: S,
     work: (scope: Scope, param: z.output<P>, input: z.output<S>) => Promise<R>,
   ) {
-    return [
-      v("param", paramSchema),
-      v(target, schema),
-      guard,
-      async (c: Context<ScopeEnv<Scope>, string, Validated<"param", P> & Validated<T, S>>) =>
-        respond(
-          c,
-          await serviceResult(() =>
-            work(c.var.scope, readValid(c, "param", paramSchema), readValid(c, target, schema)),
-          ),
-        ),
-    ] as const;
+    return scopedParamResult(guard, paramSchema, target, schema, (scope, param, input) =>
+      serviceResult(() => work(scope, param, input)),
+    );
   }
 
   function user<R>(work: (scope: UserScope) => Promise<R>) {
@@ -147,6 +182,28 @@ export function createEndpoints(scopes: Scopes, publish: CommittedPublisher) {
     );
   }
 
+  function workspaceResult<T extends Target, S extends z.ZodType, R extends ServiceResult<unknown>>(
+    target: T,
+    schema: S,
+    work: (scope: WorkspaceScope, input: z.output<S>) => Promise<R>,
+  ) {
+    return scopedResult(scopes.workspace(target), target, schema, work);
+  }
+
+  function workspaceParamResult<
+    P extends z.ZodType,
+    T extends Target,
+    S extends z.ZodType,
+    R extends ServiceResult<unknown>,
+  >(
+    paramSchema: P,
+    target: T,
+    schema: S,
+    work: (scope: WorkspaceScope, param: z.output<P>, input: z.output<S>) => Promise<R>,
+  ) {
+    return scopedParamResult(scopes.workspace(target), paramSchema, target, schema, work);
+  }
+
   function member<T extends Target, S extends z.ZodType, R>(
     target: T,
     schema: S,
@@ -211,6 +268,8 @@ export function createEndpoints(scopes: Scopes, publish: CommittedPublisher) {
     workspaceCancellable,
     workspaceParam,
     workspaceParamWrite,
+    workspaceResult,
+    workspaceParamResult,
     member,
     installation,
     device,

@@ -21,7 +21,7 @@ test("compatibility bootstrap is public, plain, uncached, and readable by a trus
   expect(response.headers.get("Access-Control-Allow-Origin")).toBe("http://localhost:3000");
 });
 
-describe.each(["/api/v1"])("%s compatibility admission", (prefix) => {
+describe("/api/v1 compatibility admission", () => {
   test.each([
     undefined,
     "",
@@ -64,7 +64,7 @@ describe.each(["/api/v1"])("%s compatibility admission", (prefix) => {
       "Content-Type": "application/json",
     });
     if (protocol !== undefined) headers.set(apiProtocolHeader, protocol);
-    const response = await createApp(deps).request(`${prefix}/organizations/apps`, {
+    const response = await createApp(deps).request("/api/v1/organizations/apps", {
       method: "PATCH",
       headers,
       body: JSON.stringify({
@@ -83,7 +83,7 @@ describe.each(["/api/v1"])("%s compatibility admission", (prefix) => {
   test("rejects before parsing JSON or applying the request body limit", async () => {
     const app = createApp(appFixture());
     for (const body of ["{", "x".repeat(1024 * 1024 + 1)]) {
-      const response = await app.request(`${prefix}/tasks/mutations`, {
+      const response = await app.request("/api/v1/tasks/mutations", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -108,7 +108,7 @@ describe.each(["/api/v1"])("%s compatibility admission", (prefix) => {
         getActiveMemberRole: async () => ({ role: "owner" }),
       },
     });
-    const response = await createApp(deps).request(`${prefix}/attention`, {
+    const response = await createApp(deps).request("/api/v1/attention", {
       headers: { [apiProtocolHeader]: String(apiProtocol) },
     });
     expect(response.status).toBe(401);
@@ -116,7 +116,7 @@ describe.each(["/api/v1"])("%s compatibility admission", (prefix) => {
   });
 
   test("allows a headerless CORS preflight for the protocol header", async () => {
-    const response = await createApp(appFixture()).request(`${prefix}/organizations/apps`, {
+    const response = await createApp(appFixture()).request("/api/v1/organizations/apps", {
       method: "OPTIONS",
       headers: {
         Origin: "http://localhost:3000",
@@ -157,13 +157,13 @@ describe.each(["/api/v1"])("%s compatibility admission", (prefix) => {
       "/contacts/export",
       "/integrations/google/link/start",
     ]) {
-      const navigation = await app.request(`${prefix}${path}`);
+      const navigation = await app.request(`/api/v1${path}`);
       expect([400, 401]).toContain(navigation.status);
-      const head = await app.request(`${prefix}${path}`, { method: "HEAD" });
+      const head = await app.request(`/api/v1${path}`, { method: "HEAD" });
       expect([400, 401]).toContain(head.status);
-      const mutation = await app.request(`${prefix}${path}`, { method: "POST" });
+      const mutation = await app.request(`/api/v1${path}`, { method: "POST" });
       expect(mutation.status).toBe(409);
-      const child = await app.request(`${prefix}${path}/extra`);
+      const child = await app.request(`/api/v1${path}/extra`);
       expect(child.status).toBe(409);
     }
     for (const path of [
@@ -172,7 +172,7 @@ describe.each(["/api/v1"])("%s compatibility admission", (prefix) => {
       "/files/attachments/tasks/source",
       "/files/attachments/records/invalid",
     ]) {
-      expect((await app.request(`${prefix}${path}`)).status).toBe(409);
+      expect((await app.request(`/api/v1${path}`)).status).toBe(409);
     }
   });
 });

@@ -3,7 +3,7 @@ import { AppDisabledError } from "@substrate/database";
 import { appFixture, createClientApp, createTestScopes, scopeFixture } from "../../test-support";
 import { describe, expect, test } from "bun:test";
 
-describe.each(["/api/v1"])("%s app settings", (prefix) => {
+describe("/api/v1 app settings", () => {
   test("anonymous app reads stop before the service", async () => {
     const deps = appFixture();
     const scope = scopeFixture();
@@ -25,7 +25,7 @@ describe.each(["/api/v1"])("%s app settings", (prefix) => {
       },
     });
     const response = await createClientApp(deps).request(
-      `${prefix}/organizations/apps?organizationId=org`,
+      "/api/v1/organizations/apps?organizationId=org",
     );
     expect(response.status).toBe(401);
     expect(await response.json()).toMatchObject({
@@ -50,7 +50,7 @@ describe.each(["/api/v1"])("%s app settings", (prefix) => {
         }),
       },
     });
-    const response = await createClientApp(deps).request(`${prefix}/organizations/apps`, {
+    const response = await createClientApp(deps).request("/api/v1/organizations/apps", {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" },
       body: JSON.stringify({ organizationId: "org", enabledApps: ["tasks"] }),
@@ -79,7 +79,7 @@ describe.each(["/api/v1"])("%s app settings", (prefix) => {
       },
     });
     const response = await createClientApp(deps).request(
-      `${prefix}/organizations/apps?organizationId=org`,
+      "/api/v1/organizations/apps?organizationId=org",
     );
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({

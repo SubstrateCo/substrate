@@ -1,5 +1,5 @@
 import { appFixture, createClientApp } from "./test-support";
-import { describe, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 
 const removedRoutes = [
   ["POST", "/meetings/channels/enable"],
@@ -19,18 +19,16 @@ const removedRoutes = [
   ["GET", "/context/notifications/page"],
 ] as const;
 
-describe.each(["/api/v1"])("%s removed endpoints", (prefix) => {
-  test.each(removedRoutes)("%s %s is no longer exposed", async (method, path) => {
-    const init: RequestInit = {
-      method,
-      headers: { Origin: "http://localhost:3000", "Content-Type": "application/json" },
-    };
-    if (method !== "GET") init.body = "{}";
-    const response = await createClientApp(appFixture()).request(`${prefix}${path}`, init);
-    expect(response.status).toBe(404);
-    expect(await response.json()).toMatchObject({
-      success: false,
-      error: { code: "NOT_FOUND" },
-    });
+test.each(removedRoutes)("%s /api/v1%s is no longer exposed", async (method, path) => {
+  const init: RequestInit = {
+    method,
+    headers: { Origin: "http://localhost:3000", "Content-Type": "application/json" },
+  };
+  if (method !== "GET") init.body = "{}";
+  const response = await createClientApp(appFixture()).request(`/api/v1${path}`, init);
+  expect(response.status).toBe(404);
+  expect(await response.json()).toMatchObject({
+    success: false,
+    error: { code: "NOT_FOUND" },
   });
 });

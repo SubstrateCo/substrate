@@ -1,15 +1,6 @@
-import {
-  filePreviewKind,
-  libraryRecordTypes,
-  type createFolder,
-  type saveFile,
-  type updateFileRecord,
-  type ListLibrary,
-} from "@substrate/contracts/files/library";
+import { filePreviewKind } from "@substrate/contracts/files/library";
 import { videoContentType } from "@substrate/contracts/files/media";
-import type { PermissionLevel } from "@substrate/database";
 
-import { committedMutation, type CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import type { ObjectStorage } from "../../storage/types";
@@ -17,57 +8,10 @@ import { storageFileReader } from "./agent-file-reader";
 import type { ImageCodec } from "./images/codec";
 import { mediaContent, type PlaybackRequest } from "./media-content";
 import { textPreview } from "./text-preview";
-import type { z } from "zod";
 
-export function createLibraryService(deps: {
-  publish: CommittedPublisher;
-  storage: ObjectStorage;
-  images: ImageCodec;
-}) {
+export function createLibraryService(deps: { storage: ObjectStorage; images: ImageCodec }) {
   const reader = storageFileReader(deps.storage, deps.images);
-  const mutate = committedMutation(deps.publish);
   return {
-    list: (scope: WorkspaceScope, input: ListLibrary) =>
-      serviceResult(() => scope.repositories.library.list(input)),
-    get: (scope: WorkspaceScope, recordId: string) =>
-      serviceResult(() => scope.repositories.library.get(recordId)),
-    access: (scope: WorkspaceScope, recordId: string) =>
-      serviceResult(() => scope.repositories.library.access(recordId)),
-    share: (
-      scope: WorkspaceScope,
-      recordId: string,
-      actorEntityId: string,
-      level: PermissionLevel | null,
-    ) =>
-      serviceResult(async () => {
-        await deps.publish(
-          await scope.repositories.permissions.change({
-            entityId: recordId,
-            actorEntityId,
-            level,
-            type: libraryRecordTypes,
-          }),
-        );
-        return { shared: true };
-      }),
-    attach: (scope: WorkspaceScope, recordId: string, fileRecordId: string) =>
-      mutate(() =>
-        scope.repositories.transaction(async (repos) => {
-          const file = await repos.library.content(fileRecordId);
-          return repos.files.addResolvedFile(recordId, file.id, true);
-        }),
-      ),
-    createFolder: (scope: WorkspaceScope, input: z.output<typeof createFolder>) =>
-      mutate(() => scope.repositories.library.createFolder(input)),
-    save: (scope: WorkspaceScope, input: z.output<typeof saveFile>) =>
-      mutate(() => scope.repositories.library.save(input)),
-    update: (scope: WorkspaceScope, input: z.output<typeof updateFileRecord>) =>
-      mutate(() => scope.repositories.library.update(input)),
-    delete: (scope: WorkspaceScope, recordId: string) =>
-      serviceResult(async () => {
-        await deps.publish(await scope.repositories.library.delete(recordId));
-        return { deleted: true as const };
-      }),
     content: (scope: WorkspaceScope, recordId: string) =>
       serviceResult(async () => {
         const file = await scope.repositories.library.content(recordId);

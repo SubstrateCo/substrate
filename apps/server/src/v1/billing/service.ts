@@ -85,11 +85,6 @@ export function createBillingService(deps: {
   }
 
   return {
-    /** The workspace's billing state for any member, and whether the caller may pay. */
-    view(scope: WorkspaceScope) {
-      return serviceResult(() => scope.repositories.billing.view());
-    },
-
     /** A Stripe Checkout or customer portal page. Only the organization's owner may open one. */
     openSession(scope: WorkspaceScope) {
       return serviceResult(async (): Promise<BillingSessionView> => {

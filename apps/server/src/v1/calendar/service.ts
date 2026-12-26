@@ -1,11 +1,9 @@
 import type {
   CalendarConnectInput,
-  CalendarEventRangeInput,
   CalendarUpdateInput,
-  ContactMeetingsInput,
 } from "@substrate/contracts/calendar/input";
 
-import { committedMutation, type CommittedPublisher } from "../../shared/committed";
+import type { CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import {
@@ -38,7 +36,6 @@ export function createCalendarService(
   deps: CalendarServiceDependencies & { publish: CommittedPublisher },
 ) {
   const { providers, triggerSync, publish } = deps;
-  const mutate = committedMutation(publish);
 
   async function providerCalendars(scope: WorkspaceScope, credentialAccountId: string) {
     const settings = await scope.repositories.calendar.settings();
@@ -110,20 +107,8 @@ export function createCalendarService(
         return calendar;
       }),
 
-    disconnect: (scope: WorkspaceScope, calendarEntityId: string) =>
-      mutate(() => scope.repositories.calendar.disconnect({ calendarEntityId })),
-
     backfill: requestSync("backfill"),
     syncNow: requestSync("syncNow"),
-
-    events: (scope: WorkspaceScope, input: Omit<CalendarEventRangeInput, "organizationId">) =>
-      serviceResult(() => scope.repositories.calendar.events(input)),
-
-    event: (scope: WorkspaceScope, entityId: string) =>
-      serviceResult(() => scope.repositories.calendar.event(entityId)),
-
-    contactMeetings: (scope: WorkspaceScope, input: Omit<ContactMeetingsInput, "organizationId">) =>
-      serviceResult(() => scope.repositories.calendar.contactMeetings(input)),
   };
 }
 export type CalendarService = ReturnType<typeof createCalendarService>;

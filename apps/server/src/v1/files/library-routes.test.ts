@@ -1,6 +1,9 @@
-import { failure } from "@substrate/contracts/result";
-
-import { createTestScopes, createTestServices } from "../../test-support";
+import {
+  createTestEndpoints,
+  createTestScopes,
+  createTestServices,
+  scopeFixture,
+} from "../../test-support";
 import { createLibraryRoutes } from "./library-routes";
 import { expect, mock, test } from "bun:test";
 
@@ -11,10 +14,22 @@ const input = {
 };
 
 test("file updates without a name or parent are rejected before calling the service", async () => {
-  const service = createTestServices().library;
-  const update = mock(async () => failure("CONFLICT", "Service was called."));
-  service.update = update;
-  const response = await createLibraryRoutes(service, createTestScopes()).request("/update", {
+  const scope = scopeFixture();
+  const update = mock(async () => {
+    throw new Error("Repository was called.");
+  });
+  const scopes = createTestScopes({
+    repositories: {
+      forSession: async () => ({
+        ...scope.repositories,
+        library: { ...scope.repositories.library, update },
+      }),
+    },
+  });
+  const response = await createLibraryRoutes(
+    createTestServices().library,
+    createTestEndpoints(scopes),
+  ).request("/update", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),

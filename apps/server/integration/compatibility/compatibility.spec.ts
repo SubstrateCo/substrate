@@ -20,33 +20,31 @@ test("public compatibility policy and strict admission cover the product API", a
     expect(policy.status()).toBe(200);
     expect(await policy.json()).toEqual(compatibilityPolicy);
     expect(policy.headers()["cache-control"]).toBe("no-store");
-    for (const prefix of ["/api/v1"]) {
-      for (const protocol of [
-        undefined,
-        "0",
-        String(apiProtocol + 1),
-        `0${apiProtocol}`,
-        "invalid",
-      ]) {
-        const headers = { origin: appOrigin };
-        if (protocol !== undefined) Object.assign(headers, { [apiProtocolHeader]: protocol });
-        const response = await request.patch(`${prefix}/organizations/apps`, {
-          headers,
-          data: {
-            organizationId: "not-authorized",
-            enabledApps: ["messages", "contacts", "agents", "files"],
-          },
-        });
-        expect(response.status()).toBe(409);
-        expect(await response.json()).toEqual(compatibilityFailure());
-        expect(response.headers()["cache-control"]).toBe("no-store");
-        expect(response.headers()["access-control-allow-origin"]).toBe(appOrigin);
-      }
-      const supported = await request.get(`${prefix}/attention`, {
-        headers: { [apiProtocolHeader]: String(apiProtocol) },
+    for (const protocol of [
+      undefined,
+      "0",
+      String(apiProtocol + 1),
+      `0${apiProtocol}`,
+      "invalid",
+    ]) {
+      const headers = { origin: appOrigin };
+      if (protocol !== undefined) Object.assign(headers, { [apiProtocolHeader]: protocol });
+      const response = await request.patch("/api/v1/organizations/apps", {
+        headers,
+        data: {
+          organizationId: "not-authorized",
+          enabledApps: ["messages", "contacts", "agents", "files"],
+        },
       });
-      expect(supported.status()).toBe(401);
+      expect(response.status()).toBe(409);
+      expect(await response.json()).toEqual(compatibilityFailure());
+      expect(response.headers()["cache-control"]).toBe("no-store");
+      expect(response.headers()["access-control-allow-origin"]).toBe(appOrigin);
     }
+    const supported = await request.get("/api/v1/attention", {
+      headers: { [apiProtocolHeader]: String(apiProtocol) },
+    });
+    expect(supported.status()).toBe(401);
   } finally {
     await request.dispose();
   }
