@@ -38,7 +38,7 @@ export type AddressPacket = {
   reply: string;
 };
 
-type Selection = number | number[] | "multiple" | "none" | "unavailable" | null;
+type Selection = number | number[] | "multiple" | "none" | "blocked" | "unavailable" | null;
 
 type EvidenceSnapshot = {
   trigger: MessageTrigger;
@@ -226,6 +226,7 @@ function buildClassifierRoutePlan(
   overhead: { tokens: number; elapsedMs: number } | undefined,
   continuation: boolean,
 ): MessageRoutePlan {
+  if (selected === "blocked") return { kind: "noop" };
   const { messages, agents, trigger, owner, packet, sourceThreadOrganizationId } = current;
   const indices = selected === "multiple" ? packet.named : selected;
   const targets = agents.filter((_, index) =>

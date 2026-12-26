@@ -71,6 +71,7 @@ export const resolveThreadReply = Effect.fn("resolveThreadReply")(function* ({
           disposition: committed.result,
           decision: result.decision,
           duration_ms: elapsedMs,
+          cost_usd: usage?.costUsd ?? null,
           input_tokens: usage?.inputTokens ?? null,
           output_tokens: usage?.outputTokens ?? null,
           total_tokens: usage?.totalTokens ?? null,
