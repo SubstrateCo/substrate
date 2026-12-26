@@ -19,7 +19,7 @@ export const pushStateOptions = (userId: string) =>
     },
   });
 
-export function useSetPush(userId: string, options?: { errorMessage?: string }) {
+export function useSetPush(userId: string, options: { errorMessage: string }) {
   return useSettlingMutation(
     ({ enabled, publicKey }: { enabled: boolean; publicKey: string }) =>
       enabled ? enablePush(userId, publicKey) : disablePush(),

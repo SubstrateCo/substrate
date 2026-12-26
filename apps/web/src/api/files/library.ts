@@ -11,7 +11,7 @@ import { api } from "../client";
 import type { z } from "zod";
 
 const library = api["file-library"];
-export const listFileRecords = (organizationId: string, input: ListLibrary, signal?: AbortSignal) =>
+export const listFileRecords = (organizationId: string, input: ListLibrary, signal: AbortSignal) =>
   readResult(
     library.$get(
       {
@@ -26,13 +26,13 @@ export const listFileRecords = (organizationId: string, input: ListLibrary, sign
       { init: { signal } },
     ),
   );
-export const getFileRecord = (organizationId: string, recordId: string, signal?: AbortSignal) =>
+export const getFileRecord = (organizationId: string, recordId: string, signal: AbortSignal) =>
   readResult(library.record.$get({ query: { organizationId, recordId } }, { init: { signal } }));
-export const getFilePreview = (organizationId: string, recordId: string, signal?: AbortSignal) =>
+export const getFilePreview = (organizationId: string, recordId: string, signal: AbortSignal) =>
   readResult(library.preview.$get({ query: { organizationId, recordId } }, { init: { signal } }));
 export const fileDownloadUrl = (organizationId: string, recordId: string) =>
   library.download.$path({ query: { organizationId, recordId } });
-export const fileImageUrl = (organizationId: string, recordId: string, version?: string) =>
+export const fileImageUrl = (organizationId: string, recordId: string, version: string) =>
   library.image.$path({ query: { organizationId, recordId, version } });
 export const filePlaybackUrl = (organizationId: string, recordId: string) =>
   library.playback.$path({ query: { organizationId, recordId } });
@@ -46,7 +46,7 @@ export const updateLibraryRecord = (
 ) => readResult(library.update.$post({ json: { organizationId, ...input } }));
 export const deleteLibraryRecord = (organizationId: string, recordId: string) =>
   readResult(library.delete.$post({ json: { organizationId, recordId } }));
-export const getFileAccess = (organizationId: string, recordId: string, signal?: AbortSignal) =>
+export const getFileAccess = (organizationId: string, recordId: string, signal: AbortSignal) =>
   readResult(library.access.$get({ query: { organizationId, recordId } }, { init: { signal } }));
 export const shareFileRecord = (
   organizationId: string,

@@ -11,7 +11,7 @@ export function createReplyCountPatcher({
 }: {
   client: QueryClient;
   delayMs: number;
-  load?: typeof loadMessageSummary;
+  load: typeof loadMessageSummary;
 }) {
   return createBurstPatcher<MessageLocation>(
     delayMs,

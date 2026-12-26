@@ -5,7 +5,7 @@ import { readResult } from "@substrate/contracts/http-result";
 
 import { api } from "../client";
 
-export const listAgents = (signal?: AbortSignal) =>
+export const listAgents = (signal: AbortSignal) =>
   readResult(api.agents.list.$post({ json: {} }, { init: { signal } }));
 /** Creates a harness agent; `updateAgent` changes an agent of either kind. */
 export const saveAgent = (json: SaveAgentInput) =>

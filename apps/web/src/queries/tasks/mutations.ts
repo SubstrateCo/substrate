@@ -166,10 +166,10 @@ export function taskUpdateOptions(
 export function useTaskUpdate(
   organizationId: string,
   projectEntityId: string,
-  options?: { errorMessage?: string },
+  options: { errorMessage: string },
 ) {
   return useMutation(
-    taskUpdateOptions(useQueryClient(), organizationId, projectEntityId, options?.errorMessage),
+    taskUpdateOptions(useQueryClient(), organizationId, projectEntityId, options.errorMessage),
   );
 }
 

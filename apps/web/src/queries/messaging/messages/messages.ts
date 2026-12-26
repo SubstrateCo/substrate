@@ -31,8 +31,8 @@ export function useSendingMessage(
 export function useSendMessage(
   organizationId: string,
   conversationId: string,
-  threadId?: string,
-  onSent?: () => void,
+  threadId: string | undefined,
+  onSent: () => void,
 ) {
   const client = useQueryClient();
   return useMutation(

@@ -5,7 +5,7 @@ import { api, get, jsonRequest } from "../client";
 import type { z } from "zod";
 
 export type Message = Awaited<ReturnType<typeof listMessages>>[number];
-export const recentShareChannels = (signal?: AbortSignal) =>
+export const recentShareChannels = (signal: AbortSignal) =>
   readResult(api.messaging["recent-channels"].$get({}, { init: { signal } }));
 export const setChannelArchived = jsonRequest(api.messaging.conversations.archive.$post);
 
