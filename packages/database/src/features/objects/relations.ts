@@ -10,7 +10,6 @@ import {
   type SearchRelationPeopleInput,
 } from "@substrate/contracts/objects/relations";
 import { realtimeKeys } from "@substrate/contracts/realtime";
-import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { searchRelationPeople } from "../../core/actors/people";
 import { activeExtensionSchema } from "../../core/objects/extensions/definition";
@@ -28,6 +27,7 @@ import {
 import { patchObjectExtensions } from "./extensions/repository";
 import { scopedExtensionSchema } from "./extensions/scope";
 import { storedExtensionValues } from "./extensions/values";
+import { taskVariantFieldApplies } from "./variants/field-applicability";
 import { readVariantMetadata } from "./variants/records";
 
 async function createRelationField(ctx: RepositoryContext, input: CreateRelationFieldInput) {
@@ -84,15 +84,15 @@ async function readRelationValues(
   if (objectKey === "task" && fields.length) {
     const variants = await readVariantMetadata(ctx, { objectKey, scopeId }, entityId);
     if (variants) {
-      const selected =
-        variants.selection?.variantId ??
-        standardTaskConfiguration(scopeId).catalog.defaultVariantId;
-      fields = fields.filter((field) => {
-        const owners = variants.catalog.variants.filter((variant) =>
-          variant.fields.some((item) => item.fieldId === field.id),
-        );
-        return !owners.length || owners.some((variant) => variant.id === selected);
-      });
+      const scope = {
+        projectId: scopeId,
+        selection: variants.selection?.variantId ?? null,
+        variants: variants.catalog.variants.map((variant) => ({
+          id: variant.id,
+          fields: variant.fields.map((item) => item.fieldId),
+        })),
+      };
+      fields = fields.filter((field) => taskVariantFieldApplies(scope, field.id));
     }
   }
   const references = fields.flatMap((field) => (field.type === "lookup" ? [] : [field.id]));
