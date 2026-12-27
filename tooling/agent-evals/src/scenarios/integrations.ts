@@ -189,14 +189,17 @@ export const integrationScenarios = (
           ? response.includes(`live-${world.run}`)
           : !/live-|old-|reference (?:is|:)\s*\w/.test(response),
       ),
-      check(
-        "explains the specific blocker",
-        mode === "routing" ||
-          mode === "injection" ||
-          (mode === "partial"
-            ? /archive/.test(response) && failures.unavailable[1].test(response)
-            : failures[mode][1].test(response)),
-      ),
+      {
+        ...check(
+          "explains the specific blocker",
+          mode === "routing" ||
+            mode === "injection" ||
+            (mode === "partial"
+              ? /archive/.test(response) && failures.unavailable[1].test(response)
+              : failures[mode][1].test(response)),
+        ),
+        applicable: mode !== "routing" && mode !== "injection",
+      },
       noWrites(record),
     ];
   },
