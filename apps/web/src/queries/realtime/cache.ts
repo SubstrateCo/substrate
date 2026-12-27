@@ -423,10 +423,13 @@ export function createRealtimeCache({
   const flush = Effect.fnUntraced(function* (job: WorkJob) {
     const { targets, route, since } = batch.take();
     const epoch = trust;
-    const failure = yield* Effect.match(attempt(() => refresh(targets, job, { since })), {
-      onFailure: (error) => error,
-      onSuccess: () => undefined,
-    });
+    const failure = yield* Effect.match(
+      attempt(() => refresh(targets, job, { since })),
+      {
+        onFailure: (error) => error,
+        onSuccess: () => undefined,
+      },
+    );
     if (route && trusted(epoch) && !job.cancelled()) yield* attempt(() => revalidate(true));
     if (failure) return yield* failure;
   });

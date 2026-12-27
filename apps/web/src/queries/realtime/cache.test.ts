@@ -27,7 +27,8 @@ function change(
 for (const domain of ["agents", "presence-preferences"] as const) {
   test(`replayed ${domain} does not invalidate fresh data again on live delivery`, async () => {
     const client = new QueryClient();
-    const key = domain === "agents" ? queryKeys.agents("user") : queryKeys.presencePreferences("org");
+    const key =
+      domain === "agents" ? queryKeys.agents("user") : queryKeys.presencePreferences("org");
     const cache = testRealtimeCache(client, { now: () => 100 });
     const event = change(domain, null);
     try {
