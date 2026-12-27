@@ -149,7 +149,7 @@ describe("Stripe sandbox", () => {
     },
   };
   const work = createStripeBillingWork({ db: f.db, publish, stripe: counted });
-  const syncs: { reads: number; ok: boolean }[] = [];
+  const syncs: { customerId: string; reads: number; ok: boolean; synced: boolean }[] = [];
   const webhookWork: typeof work = {
     ...work,
     syncCustomer: (customerId) => {
@@ -157,10 +157,10 @@ describe("Stripe sandbox", () => {
       return syncReads.run(store, async () => {
         try {
           const synced = await work.syncCustomer(customerId);
-          syncs.push({ reads: store.reads, ok: true });
+          syncs.push({ customerId, reads: store.reads, ok: true, synced });
           return synced;
         } catch (error) {
-          syncs.push({ reads: store.reads, ok: false });
+          syncs.push({ customerId, reads: store.reads, ok: false, synced: false });
           throw error;
         }
       });
@@ -268,7 +268,10 @@ describe("Stripe sandbox", () => {
     listener?.kill();
     await server?.stop(true);
     // Deleting a clock deletes its customers, with their subscriptions and invoices.
-    await Promise.allSettled(clocks.map((id) => stripe.testHelpers.testClocks.del(id)));
+    const deleted = await Promise.allSettled(
+      clocks.map((id) => stripe.testHelpers.testClocks.del(id)),
+    );
+    expect(deleted.filter((result) => result.status === "rejected").length).toBe(0);
   });
 
   const row = async () => (await readOrganizationBilling(f.db, f.orgA))!;
@@ -341,8 +344,15 @@ describe("Stripe sandbox", () => {
       async open() {
         const opened = await service.openSession(await ownerScope());
         if (!opened.success) throw new Error(`openSession failed: ${JSON.stringify(opened)}`);
-        const [latest] = await sessions();
-        return { kind: opened.data.kind, url: opened.data.url, session: latest! };
+        const listed = await sessions();
+        const session =
+          opened.data.kind === "checkout"
+            ? listed.find((session) => session.url === opened.data.url)
+            : listed[0];
+        // Check the association without printing either sensitive URL on failure.
+        if (opened.data.kind === "checkout" && !session)
+          throw new Error("Checkout URL did not match any listed customer session.");
+        return { kind: opened.data.kind, url: opened.data.url, session: session! };
       },
       sessions,
       /**
@@ -565,7 +575,9 @@ describe("Stripe sandbox", () => {
 
       // K: the purge release cancels it and keeps the customer and its invoices.
       await work.releaseBillingForPurge(f.orgA);
-      expect((await w.subscriptions()).every(({ status }) => status === "canceled")).toBe(true);
+      const released = await w.subscriptions();
+      expect(released.map(({ id }) => id).sort()).toEqual([subscriptionId, replacement].sort());
+      expect(released.every(({ status }) => status === "canceled")).toBe(true);
       expect((await stripe.customers.retrieve(w.customerId)).deleted).toBeUndefined();
       expect(
         (await stripe.invoices.list({ customer: w.customerId, limit: 10 })).data.length,
@@ -753,6 +765,14 @@ describe("Stripe sandbox", () => {
       expect(arrived.filter((delivery) => !delivery.customer)).toEqual([]);
     }
     expect(syncs.filter((sync) => !sync.ok)).toEqual([]);
+    const relevantSyncs = syncs.filter((sync) => customers.includes(sync.customerId));
+    // Matched customers converge in 2–4 reads; rows removed by later cases take zero.
+    expect(relevantSyncs.filter((sync) => sync.synced).length).toBeGreaterThan(0);
+    for (const sync of relevantSyncs) {
+      if (sync.synced) expect(sync.reads).toBeGreaterThanOrEqual(2);
+      else expect(sync.reads).toBe(0);
+      expect(sync.reads).toBeLessThanOrEqual(4);
+    }
     const subscriptions = (
       await Promise.all(
         customers.map(
@@ -761,6 +781,7 @@ describe("Stripe sandbox", () => {
         ),
       )
     ).flat();
+    if (manual) expect(subscriptions.length).toBeGreaterThan(0);
     expect(subscriptions.filter((subscription) => !subscription.managed_payments?.enabled)).toEqual(
       [],
     );
