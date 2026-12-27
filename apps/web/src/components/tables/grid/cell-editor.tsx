@@ -9,7 +9,7 @@ import {
 
 import { useMutation } from "@tanstack/react-query";
 
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 
 import type { DataRow, TableActor } from "../types";
 import { RecordPicker } from "./record-cell";
@@ -75,10 +75,9 @@ export function InlineCellEditor({
     version: row.version,
     schemaVersion,
   }));
-  const direction = useRef<number>(undefined);
   const stale = row.version !== draft.version || schemaVersion !== draft.schemaVersion;
   const save = useMutation({
-    mutationFn: () =>
+    mutationFn: (_direction: number | undefined) =>
       onSave({
         rowId: row.entityId,
         expectedVersion: draft.version,
@@ -86,7 +85,7 @@ export function InlineCellEditor({
         columnId: column.id,
         value: draftValue(column, draft.value),
       }),
-    onSuccess: () => onClose(direction.current),
+    onSuccess: (_, direction) => onClose(direction),
   });
   const complex =
     column.type === "record" ||
@@ -103,7 +102,7 @@ export function InlineCellEditor({
       onSubmit={(event) => {
         if (event.target !== event.currentTarget) return;
         event.preventDefault();
-        if (!stale && !save.isPending) save.mutate();
+        if (!stale && !save.isPending) save.mutate(undefined);
       }}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return;
@@ -115,12 +114,11 @@ export function InlineCellEditor({
         if (event.key === "Tab" && !complex) {
           event.preventDefault();
           if (stale || save.isPending) return;
-          direction.current = event.shiftKey ? -1 : 1;
-          save.mutate();
+          save.mutate(event.shiftKey ? -1 : 1);
         }
         if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
           event.preventDefault();
-          if (!stale && !save.isPending) save.mutate();
+          if (!stale && !save.isPending) save.mutate(undefined);
         }
       }}
     >
