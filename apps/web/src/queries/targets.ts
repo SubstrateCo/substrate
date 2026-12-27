@@ -356,6 +356,7 @@ function workTargets(
 ): QueryTarget[] {
   const statusOnly = taskAspects?.length === 1;
   const shared: QueryTarget[] = [
+    { queryKey: queryKeys.inboxZero(organizationId) },
     {
       queryKey: queryKeys.related(organizationId),
       withId: "relation-values",
@@ -533,10 +534,12 @@ function followTargets(
 function membershipTargets(organizationId: string, conversationId?: string): QueryTarget[] {
   if (!conversationId)
     return [
+      { queryKey: queryKeys.inboxZero(organizationId) },
       { queryKey: queryKeys.conversations(organizationId) },
       ...searchTargets(organizationId),
     ];
   return [
+    { queryKey: queryKeys.inboxZero(organizationId) },
     { queryKey: queryKeys.conversationList(organizationId), exact: true },
     { queryKey: queryKeys.conversationList(organizationId, conversationId) },
     { queryKey: queryKeys.conversationMembers(organizationId, conversationId) },
@@ -556,6 +559,7 @@ function membershipTargets(organizationId: string, conversationId?: string): Que
  */
 function removedTargets(organizationId: string, conversationId: string): QueryTarget[] {
   return [
+    { queryKey: queryKeys.inboxZero(organizationId) },
     ...[
       queryKeys.conversationMessages(organizationId, conversationId),
       queryKeys.conversationLinks(organizationId, conversationId),
@@ -608,9 +612,14 @@ export function domainTargets(
       if (scope === "reactions" && conversationId)
         return reactionTargets(organizationId, conversationId, detail);
       if (scope === "agent-presence") return [];
+      const inbox =
+        scope !== "reactions" && !detail.threadId
+          ? [{ queryKey: queryKeys.inboxZero(organizationId) }]
+          : [];
       const changed = changedMessageTargets(organizationId, conversationId, scope, detail);
-      if (changed) return changed;
+      if (changed) return [...inbox, ...changed];
       return [
+        ...inbox,
         { queryKey: queryKeys.messageUnread(organizationId) },
         ...(scope !== "messages" || detail.threadId === undefined
           ? [{ queryKey: queryKeys.threadFollowing(organizationId) }]
@@ -648,6 +657,7 @@ export function domainTargets(
       if (detail.projectId)
         return workTargets(organizationId, detail.projectId, detail.taskIds, detail.taskAspects);
       return [
+        { queryKey: queryKeys.inboxZero(organizationId) },
         { queryKey: queryKeys.contactFollowUps(organizationId) },
         { queryKey: queryKeys.tasks(organizationId) },
         { queryKey: queryKeys.recordAttachments(organizationId) },

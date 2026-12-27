@@ -34,6 +34,7 @@ const covered = [
   queryKeys.conversationList("org", "conversation"),
   queryKeys.sidebarSections("org"),
   queryKeys.recordSidebar("org", "user", "table"),
+  queryKeys.inboxZero("org"),
   queryKeys.conversationMembers("org", "conversation"),
   queryKeys.messageUnread("org"),
   queryKeys.messages("org", "conversation"),

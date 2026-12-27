@@ -22,6 +22,7 @@ const workspaceItem =
     [...organization(organizationId), ...parts, ...(id ? [id] : [])] as const;
 
 export const queryKeys = {
+  inboxZero: workspaceKey("inbox-zero"),
   tables: workspaceKey("tables"),
   interfaces: workspaceKey("interfaces"),
   meetings: workspaceKey("meetings"),
