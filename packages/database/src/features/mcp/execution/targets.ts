@@ -115,8 +115,8 @@ export async function requirePendingRecordAccess(
   );
   if (ids.length) await ctx.requireAccessAll(ids, "view");
   await requireScalarFields(ctx, tool, input);
-  if (tool === "subscribe")
-    for (const watch of mcpTools.subscribe.input.parse(input).records)
+  if (tool === "create_subscriptions")
+    for (const watch of mcpTools.create_subscriptions.input.parse(input).records)
       await requireWatchTypes(ctx, watch.recordTypes);
 }
 
@@ -140,8 +140,8 @@ export const requireReplayTargets = Effect.fn("requireReplayTargets")(function* 
   if (creates) yield* requireRecords(ctx, createdRecordIds(output, creates), "view", creates.type);
   for (const shown of definition.shows ?? [])
     yield* requireRecords(ctx, fieldValues(output, shown.field), "view", shown.type);
-  if (tool === "mutate_custom_rows") yield* step(() => requireTableRowReplay(ctx, output));
-  if (tool === "subscribe" || tool === "update_subscription") {
+  if (tool === "update_custom_rows") yield* step(() => requireTableRowReplay(ctx, output));
+  if (tool === "create_subscriptions" || tool === "update_subscriptions") {
     // Updates can omit the scope, and a container watch can show a different record than its input.
     for (const { record, recordTypes, conversation, threadId, destination } of mcpTools[
       tool

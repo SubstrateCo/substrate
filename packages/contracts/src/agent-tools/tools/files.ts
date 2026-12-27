@@ -142,7 +142,7 @@ export const fileTools = {
   upload_file: {
     title: "Upload file",
     description:
-      "Upload a generated file (up to 5 MiB). Always give its full path; the file must be inside your working folder or your own agent folder. If it is elsewhere, copy it there first. It stays private to this agent until you publish it with reply attachments or attach_file. Pass the returned file locator unchanged. Uploading does not send a message.",
+      "Upload a generated file (up to 5 MiB). Always give its full path; the file must be inside your working folder or your own agent folder. If it is elsewhere, copy it there first. It stays private to this agent until you publish it with reply attachments or attach_files. Pass the returned file locator unchanged. Uploading does not send a message.",
     readOnly: false,
     idempotent: true,
     input: uploadFileBytesInput,
@@ -194,7 +194,7 @@ export const fileTools = {
     input: z.object({ file: fileLocator }).strict(),
     output: fileRef.extend({ data: z.string().describe("Base64 of the original bytes.") }),
   },
-  attach_file: {
+  attach_files: {
     targets: [
       { field: "recordId", access: "edit", type: attachmentTypes },
       { field: "file.messageId", access: "message" },

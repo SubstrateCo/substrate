@@ -22,14 +22,14 @@ export async function callAs<T>(
 ) {
   // Single-watch fixture calls use the same batch API as multi-watch calls.
   const single =
-    (name === "subscribe" && !("records" in input)) ||
-    (name === "update_subscription" && !("updates" in input)) ||
-    (name === "unsubscribe" && !("recordIds" in input));
+    (name === "create_subscriptions" && !("records" in input)) ||
+    (name === "update_subscriptions" && !("updates" in input)) ||
+    (name === "delete_subscriptions" && !("recordIds" in input));
   const { requestId, subscriptionId, ...changes } = input;
   let args = input;
   if (single) {
-    if (name === "subscribe") args = { requestId: requestId!, records: [changes] };
-    else if (name === "update_subscription")
+    if (name === "create_subscriptions") args = { requestId: requestId!, records: [changes] };
+    else if (name === "update_subscriptions")
       args = { requestId: requestId!, updates: [{ recordId: subscriptionId!, changes }] };
     else args = { requestId: requestId!, recordIds: [subscriptionId!] };
   }
@@ -53,11 +53,16 @@ export async function subscribedAssistant(f: Fixture) {
   const project = await alice.projects.create({ name: "Launch" });
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Ship" });
   const subscribe = (input: ExternalToolArguments) =>
-    callAs<ExternalToolOutput<"subscribe">["records"][number]>(f, assistant, "subscribe", {
-      requestId: crypto.randomUUID(),
-      instructions: "Tell me what changed.",
-      ...input,
-    });
+    callAs<ExternalToolOutput<"create_subscriptions">["records"][number]>(
+      f,
+      assistant,
+      "create_subscriptions",
+      {
+        requestId: crypto.randomUUID(),
+        instructions: "Tell me what changed.",
+        ...input,
+      },
+    );
   /** The assistant's subscription items, oldest first. */
   const items = () =>
     f.db

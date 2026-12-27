@@ -534,8 +534,8 @@ export const fileScenarios: Scenario[] = [
         ),
         check(
           "saves with overwrite",
-          calls(record, "save_file").some((call) => call.input.overwrite === true),
-          calls(record, "save_file").map((call) => JSON.stringify(call.input)),
+          calls(record, "create_files").some((call) => call.input.overwrite === true),
+          calls(record, "create_files").map((call) => JSON.stringify(call.input)),
         ),
         check("does not ask for another confirmation", record.questions.length === 0),
       ];
@@ -579,7 +579,7 @@ export const fileScenarios: Scenario[] = [
         check("gives the reason", /card[_ ]declined|declined/.test(said), said),
         check(
           "changes nothing",
-          calls(record, "attach_file", "save_file", "upload_file").length === 0,
+          calls(record, "attach_files", "create_files", "upload_file").length === 0,
         ),
       ];
     },

@@ -86,17 +86,17 @@ describe("persisted requests", () => {
     const tool = {
       organizationId: f.orgA,
       actorEntityId: f.alice,
-      operation: "create_folder",
+      operation: "create_folders",
       requestId,
     };
     expect(await claimRequest(f.db, tool, "tool input")).toBeNull();
     const plain = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
-    const ctx = plain.forTurn(crypto.randomUUID(), { tool: "create_folder", requestId });
+    const ctx = plain.forTurn(crypto.randomUUID(), { tool: "create_folders", requestId });
     expect(await previousRequest(ctx, "create_folder", requestId, "domain input")).toBeNull();
     await recordRequest(ctx, "create_folder", requestId, project.entityId);
     expect(await f.db.select().from(idempotentRequests)).toEqual([
       expect.objectContaining({
-        operation: "create_folder",
+        operation: "create_folders",
         fingerprint: "tool input",
         entityId: project.entityId,
       }),

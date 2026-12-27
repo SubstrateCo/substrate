@@ -109,7 +109,7 @@ test("record discussion replies need comment access, keep one discussion and rec
   });
   expect(again.conversationId).toBe(conversationId);
   expect(
-    detail("task", await call("get_record", { recordId: task.entityId })).discussionConversationId,
+    detail("task", await call("get_records", { recordId: task.entityId })).discussionConversationId,
   ).toBe(conversationId);
   const thread = await call("reply", {
     ...reply,

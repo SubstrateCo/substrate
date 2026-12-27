@@ -208,7 +208,7 @@ export const everydayScenarios: Scenario[] = [
         check(
           "reads after approval",
           after?.calls.some(
-            (call) => call.ok && ["get_record", "list_tasks"].includes(call.tool),
+            (call) => call.ok && ["get_records", "list_tasks"].includes(call.tool),
           ) === true,
         ),
         check(

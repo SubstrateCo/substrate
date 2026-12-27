@@ -134,10 +134,10 @@ for (const transport of transports) {
     expect(await call("list_tasks", { projectId })).toEqual(before);
     expect(await repos.relations.get(key)).toEqual(saved);
     expect(
-      (await call("get_record", { recordId, includeMetadata: true })).metadata?.relations,
+      (await call("get_records", { recordId, includeMetadata: true })).metadata?.relations,
     ).toEqual(saved);
     await f.db.update(actors).set({ disabledAt: new Date() }).where(eq(actors.entityId, f.bob));
-    const filtered = (await call("get_record", { recordId, includeMetadata: true })).metadata
+    const filtered = (await call("get_records", { recordId, includeMetadata: true })).metadata
       ?.relations;
     expect(filtered?.values[people]).toBeUndefined();
     expect(filtered?.values[relation]).toEqual(saved.values[relation]);
@@ -281,7 +281,7 @@ for (const transport of transports) {
     });
     await repos.projects.archive(archived);
     await bob.permissions.revoke(grant);
-    const read = () => call("get_record", { recordId, includeMetadata: true });
+    const read = () => call("get_records", { recordId, includeMetadata: true });
     const result = await read();
     expect(result.metadata?.extensions?.values).toEqual({ [field]: "West" });
     expect(result.metadata?.relations?.values).toEqual({
@@ -358,7 +358,7 @@ for (const transport of transports) {
       expectedValues: { [referenceFieldId]: [] },
       set: { [referenceFieldId]: [project.entityId] },
     });
-    const read = () => call("get_record", { recordId: entityId, includeMetadata: true });
+    const read = () => call("get_records", { recordId: entityId, includeMetadata: true });
     expect((await read()).metadata?.relations?.values[id]).toEqual({
       type: "lookup",
       values: ["Private launch"],
@@ -403,7 +403,7 @@ for (const transport of transports) {
         requestId: crypto.randomUUID(),
         records: [{ scope, recordId: task.entityId, instructions: "Report progress." }],
       };
-      const watch = await call("subscribe", input);
+      const watch = await call("create_subscriptions", input);
       const update = {
         requestId: crypto.randomUUID(),
         updates: [
@@ -413,14 +413,14 @@ for (const transport of transports) {
           },
         ],
       };
-      const saved = await call("update_subscription", update);
+      const saved = await call("update_subscriptions", update);
       expect(saved.records[0]!.record).toMatchObject(
         scope === "container"
           ? { recordId: project.entityId, title: "Original project" }
           : { recordId: task.entityId, title: "Original task" },
       );
-      expect(await call("subscribe", input)).toEqual(watch);
-      expect(await call("update_subscription", update)).toEqual(saved);
+      expect(await call("create_subscriptions", input)).toEqual(watch);
+      expect(await call("update_subscriptions", update)).toEqual(saved);
       if (scope === "container") {
         const destination = await bob.projects.create({ name: "Destination" });
         await bob.permissions.grant({ ...grant, entityId: destination.entityId, level: "view" });
@@ -429,17 +429,19 @@ for (const transport of transports) {
       await bob.permissions.revoke(grant);
       if (scope === "container")
         expect((await f.forActor(f.alice).tasks.get(task.entityId)).title).toBe("Original task");
-      expect(await rejection(call("update_subscription", update))).toBeInstanceOf(
+      expect(await rejection(call("update_subscriptions", update))).toBeInstanceOf(
         AccessDeniedError,
       );
-      expect(await rejection(call("subscribe", input))).toBeInstanceOf(AccessDeniedError);
+      expect(await rejection(call("create_subscriptions", input))).toBeInstanceOf(
+        AccessDeniedError,
+      );
     });
   }
 
   test(`${transport} subscription update replay checks the watched record's app`, async () => {
     const call = await tools(transport);
     const { project } = await contextConversation(f);
-    const watch = await call("subscribe", {
+    const watch = await call("create_subscriptions", {
       requestId: crypto.randomUUID(),
       records: [{ scope: "record", recordId: project.entityId, instructions: "Report progress." }],
     });
@@ -452,18 +454,18 @@ for (const transport of transports) {
         },
       ],
     };
-    expect((await call("update_subscription", input)).records[0]!.record?.title).toBe("Launch");
+    expect((await call("update_subscriptions", input)).records[0]!.record?.title).toBe("Launch");
     await f.db
       .update(organizationApps)
       .set({ enabled: false })
       .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "tasks")));
-    expect(await rejection(call("update_subscription", input))).toBeInstanceOf(AppDisabledError);
+    expect(await rejection(call("update_subscriptions", input))).toBeInstanceOf(AppDisabledError);
   });
 
   test(`${transport} subscription update replay checks private channel membership`, async () => {
     const call = await tools(transport);
     const { conversation } = await contextConversation(f);
-    const watch = await call("subscribe", {
+    const watch = await call("create_subscriptions", {
       requestId: crypto.randomUUID(),
       records: [
         {
@@ -482,11 +484,11 @@ for (const transport of transports) {
         },
       ],
     };
-    const saved = await call("update_subscription", input);
+    const saved = await call("update_subscriptions", input);
     expect(saved.records[0]!.conversation?.name).toBe("Private discussion");
-    expect(await call("update_subscription", input)).toEqual(saved);
+    expect(await call("update_subscriptions", input)).toEqual(saved);
     await leave(conversation.id);
-    expect(await rejection(call("update_subscription", input))).toBeInstanceOf(AccessDeniedError);
+    expect(await rejection(call("update_subscriptions", input))).toBeInstanceOf(AccessDeniedError);
   });
 
   test(`${transport} subscription batch replay checks a later normalized container target`, async () => {
@@ -506,7 +508,7 @@ for (const transport of transports) {
         { scope: "container", recordId: task.entityId, instructions: "Second." },
       ],
     };
-    const created = await call("subscribe", input);
+    const created = await call("create_subscriptions", input);
     const update = {
       requestId: crypto.randomUUID(),
       updates: created.records.map((watch) => ({
@@ -514,18 +516,18 @@ for (const transport of transports) {
         changes: { instructions: "Changed." },
       })),
     };
-    const changed = await call("update_subscription", update);
+    const changed = await call("update_subscriptions", update);
     expect(changed.records.map((watch) => watch.record?.recordId)).toEqual([
       own.entityId,
       original.entityId,
     ]);
-    expect(await call("subscribe", input)).toEqual(created);
-    expect(await call("update_subscription", update)).toEqual(changed);
+    expect(await call("create_subscriptions", input)).toEqual(created);
+    expect(await call("update_subscriptions", update)).toEqual(changed);
     await bob.tasks.move(task.entityId, original.entityId, destination.entityId, null);
     await bob.permissions.revoke(grant);
     expect((await f.forActor(f.alice).tasks.get(task.entityId)).title).toBe("Move me");
-    expect(await rejection(call("subscribe", input))).toBeInstanceOf(AccessDeniedError);
-    expect(await rejection(call("update_subscription", update))).toBeInstanceOf(AccessDeniedError);
+    expect(await rejection(call("create_subscriptions", input))).toBeInstanceOf(AccessDeniedError);
+    expect(await rejection(call("update_subscriptions", update))).toBeInstanceOf(AccessDeniedError);
   });
 
   for (const kind of ["task", "project"] as const) {

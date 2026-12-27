@@ -42,11 +42,11 @@ test("compact external discovery keeps adapted inputs and loads paging output on
 });
 
 test("external discovery publishes object-root union outputs for single and batch record reads", () => {
-  const schemas = externalToolSchemas(mcpTools.get_record);
-  const { title, description, input } = mcpTools.get_record;
+  const schemas = externalToolSchemas(mcpTools.get_records);
+  const { title, description, input } = mcpTools.get_records;
   const discovered = searchOperations(
-    new Map([["get_record", { title, description, input, schemas }]]),
-    { name: "get_record" },
+    new Map([["get_records", { title, description, input, schemas }]]),
+    { name: "get_records" },
   ).tool!;
   expect(discovered.outputSchema).toMatchObject({ type: "object", anyOf: expect.any(Array) });
   const output = JSON.stringify(discovered.outputSchema);
@@ -82,9 +82,9 @@ const fields = (schema: z.ZodType) =>
 test("a derived tool keeps every input field of the registry tool, and adds only item fields", () => {
   const itemFields: Record<(typeof externalDerivedTools)[number], string[]> = {
     reply: ["expectedRevision", "itemId"],
-    subscribe: [],
-    update_subscription: [],
-    unsubscribe: [],
+    create_subscriptions: [],
+    update_subscriptions: [],
+    delete_subscriptions: [],
     list_subscriptions: [],
   };
   for (const name of externalDerivedTools)
@@ -147,9 +147,9 @@ test("the tools an assistant can call speak of items, and no text or schema name
   });
   expect(found).toEqual([]);
   // Only descriptions change: the fields stay the registry's.
-  const published = externalToolSchemas(mcpTools.attach_file).input;
+  const published = externalToolSchemas(mcpTools.attach_files).input;
   expect(Object.keys(published.properties ?? {}).toSorted()).toEqual(
-    fields(mcpTools.attach_file.input),
+    fields(mcpTools.attach_files.input),
   );
   expect(JSON.stringify(published)).toContain("complete_upload result");
 });

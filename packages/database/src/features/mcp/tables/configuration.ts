@@ -39,7 +39,7 @@ async function planOneTableConfiguration(ctx: RepositoryContext, input: UpdateTa
   };
 }
 
-export function tableConfigurations(input: McpInput<"configure_custom_table">): UpdateTable[] {
+export function tableConfigurations(input: McpInput<"update_custom_tables">): UpdateTable[] {
   if (input.updates) return input.updates.map((item) => ({ ...item, requestId: input.requestId }));
   const { updates: _, returning: __, ...single } = input;
   return [updateTable.parse(single)];
@@ -47,7 +47,7 @@ export function tableConfigurations(input: McpInput<"configure_custom_table">): 
 
 export async function planTableConfiguration(
   ctx: RepositoryContext,
-  input: McpInput<"configure_custom_table">,
+  input: McpInput<"update_custom_tables">,
 ) {
   let destructive = false;
   for (const item of tableConfigurations(input)) {
@@ -60,7 +60,7 @@ export async function planTableConfiguration(
 /** Approval is verified server context, never a field in the tool input. */
 export async function configureTable(
   ctx: RepositoryContext,
-  input: McpInput<"configure_custom_table">,
+  input: McpInput<"update_custom_tables">,
   approved: boolean,
 ) {
   return ctx.transaction(async (tx) => {
