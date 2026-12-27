@@ -14,6 +14,13 @@ import {
 } from "../harness-runtime/mcp/connections";
 import { harnessModelCatalogSchema, harnessSignInStateSchema } from "../harness-runtime/models";
 import {
+  skillRepositorySchema,
+  packageSkillNameSchema,
+  skillPackagesSchema,
+  skillSourcePreviewSchema,
+  skillUpdateFrequencySchema,
+} from "../harness-runtime/skill-packages";
+import {
   deviceRun,
   deviceTranscriptEntry,
   deviceMemoryEntry,
@@ -97,6 +104,25 @@ export const deviceHttpV1 = {
   harnessSkillSave: { input: agentScope.extend({ skill: harnessSkillSchema }), output: empty },
   harnessSkillDelete: { input: agentScope.extend({ skillId: z.string().min(1) }), output: empty },
   harnessConfig: { input: agentScope, output: harnessLocalConfigurationSchema },
+  harnessResetDefaults: { input: agentScope, output: empty },
+  harnessSkillPackages: { input: agentScope, output: skillPackagesSchema },
+  harnessSkillPreview: {
+    input: agentScope.extend({ source: skillRepositorySchema }),
+    output: skillSourcePreviewSchema,
+  },
+  harnessSkillInstallPackage: {
+    input: agentScope.extend({ source: skillRepositorySchema, name: packageSkillNameSchema }),
+    output: empty,
+  },
+  harnessSkillRemovePackage: {
+    input: agentScope.extend({ name: packageSkillNameSchema }),
+    output: empty,
+  },
+  harnessSkillUpdatePackages: { input: agentScope, output: empty },
+  harnessSkillUpdateFrequency: {
+    input: agentScope.extend({ frequency: skillUpdateFrequencySchema }),
+    output: empty,
+  },
   workspaceBrowse: {
     input: deviceApiScope.extend({ path: z.string().max(4000).optional() }),
     output: z.array(z.strictObject({ name: z.string(), path: z.string(), directory: z.boolean() })),
@@ -108,8 +134,12 @@ export const deviceHttpV1 = {
     input: deviceApiScope.extend({
       connection: mcpConnectionSchema,
       secrets: mcpSecretValuesSchema.optional(),
+      discoverAuth: z.boolean().optional(),
     }),
-    output: z.strictObject({ id: z.string(), signInRequired: z.boolean().optional() }),
+    output: z.union([
+      z.strictObject({ id: z.string(), signInRequired: z.boolean().optional() }),
+      z.strictObject({ credentialsRequired: z.enum(["basic", "bearer", "catalog"]) }),
+    ]),
   },
   mcpDelete: { input: deviceApiScope.extend({ id: z.string().min(1) }), output: empty },
   mcpSetAgent: {

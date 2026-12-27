@@ -19,6 +19,7 @@ import {
   type UsageTotals,
 } from "./usage-summary";
 import { HarnessIcon } from "@/components/agents/model-picker/harness-icon";
+import { DevicePicker } from "@/components/devices/device-picker";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
@@ -35,6 +36,7 @@ import { useMinWidth } from "@/hooks/media/use-media-query";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import { formatShortDate } from "@/lib/format/date";
 import { localWorkEnabled, usageOptions } from "@/queries/agent-work/bridge/local";
+import { useDeviceTarget } from "@/queries/device/hooks";
 import { BarChart3, Bot, CalendarDays, Laptop, Layers, X } from "lucide-react";
 
 const ranges = [
@@ -91,13 +93,15 @@ function UsagePageContent({
   initialAgentId?: string;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
+  const target = useDeviceTarget(organizationId, undefined, initialAgentId);
+  const targetId = target.kind === "device" ? target.device.deviceId : undefined;
   const desktop = useMinWidth("md");
   const [days, setDays] = useState<UsageDays>(7);
   const [mode, setMode] = useState<UsageMode>("costUsd");
   const [filters, setFilters] = useState<UsageFilters>(() =>
     initialAgentId ? { agent: { operator: "is", values: [initialAgentId] } } : {},
   );
-  const query = useQuery(usageOptions(userId, organizationId, days));
+  const query = useQuery(usageOptions(userId, organizationId, days, targetId));
   const report = query.data;
   const summary = report ? summarizeUsage(report, filters) : undefined;
   const fields: FilterField<"agent" | "harness" | "range">[] = [
@@ -240,10 +244,11 @@ function UsagePageContent({
       <PageHeader
         variant="page"
         title="Usage"
+        actions={!initialAgentId && <DevicePicker organizationId={organizationId} />}
         leading={<PageMobileBackButton label="Back to agents" />}
       />
       <PageBody width="full">
-        {!localWorkEnabled(userId) ? (
+        {!localWorkEnabled(userId, organizationId, targetId, initialAgentId) ? (
           <ContentNotice
             icon={Laptop}
             title="Usage stays on the desktop that ran the agent"

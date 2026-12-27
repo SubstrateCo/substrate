@@ -1,8 +1,10 @@
 import { queryOptions, skipToken, type QueryClient } from "@tanstack/react-query";
 
+import { matchesDeviceQuery } from "../device/keys";
 import { useSettlingMutation } from "../invalidation";
 import { queryKeys } from "../keys";
 import { invalidateTargets } from "../targets";
+import { resolveDevice, getDeviceRuntime, deviceKeyScope } from "@/api/device/runtime";
 import {
   desktopMcpConnections,
   type McpConnectionSave,
@@ -10,8 +12,14 @@ import {
 } from "@/lib/desktop/agents/mcp-connections";
 
 /** The desktop's connections, when this desktop is the agent's home. */
-export const mcpConnectionsController = (organizationId: string, homedHere: boolean) =>
-  homedHere ? desktopMcpConnections(organizationId) : undefined;
+export const mcpConnectionsController = (
+  organizationId: string,
+  homedHere: boolean,
+  agentId?: string,
+) =>
+  homedHere || resolveDevice(organizationId, undefined, agentId).kind === "device"
+    ? desktopMcpConnections(organizationId, agentId)
+    : undefined;
 
 export const mcpConnectionsOptions = (
   userId: string,
@@ -19,7 +27,7 @@ export const mcpConnectionsOptions = (
   controller: McpConnectionsController | undefined,
 ) =>
   queryOptions({
-    queryKey: queryKeys.mcpConnections(userId, organizationId),
+    queryKey: queryKeys.mcpConnections(userId, organizationId, controller?.deviceId),
     queryFn: controller ? () => controller.list() : skipToken,
   });
 
@@ -29,7 +37,10 @@ export const mcpCatalogLogosOptions = (
   controller: McpConnectionsController | undefined,
 ) =>
   queryOptions({
-    queryKey: queryKeys.mcpCatalogLogos(userId),
+    queryKey: [
+      ...queryKeys.mcpCatalogLogos(userId),
+      ...deviceKeyScope(userId, getDeviceRuntime().organizationId, controller?.deviceId),
+    ],
     queryFn: controller ? () => controller.catalogLogos() : skipToken,
     staleTime: 5 * 60_000,
   });
@@ -42,7 +53,12 @@ export const mcpConnectionTestOptions = (
   controller: McpConnectionsController | undefined,
 ) =>
   queryOptions({
-    queryKey: queryKeys.mcpConnectionTest(userId, organizationId, connectionId),
+    queryKey: queryKeys.mcpConnectionTest(
+      userId,
+      organizationId,
+      connectionId,
+      controller?.deviceId,
+    ),
     queryFn: controller ? () => controller.test(connectionId) : skipToken,
     gcTime: 0,
     staleTime: 0,
@@ -54,7 +70,18 @@ export function invalidateMcpConnections(
   client: QueryClient,
   userId: string,
   organizationId: string,
+  deviceId?: string,
 ) {
+  if (deviceId)
+    return client.invalidateQueries({
+      predicate: ({ queryKey }) =>
+        matchesDeviceQuery(
+          queryKey,
+          { platformOrigin: deviceKeyScope(userId, organizationId, deviceId)[1], userId, deviceId },
+          organizationId,
+        ) &&
+        (queryKey.includes("mcp-connections") || queryKey.includes("local-agent-configuration")),
+    });
   return invalidateTargets(client, [
     { queryKey: queryKeys.mcpConnections(userId, organizationId) },
     { queryKey: [...queryKeys.localAgentConfigurations(userId), organizationId] },
@@ -71,7 +98,7 @@ export function useMcpConnectionMutations(
     return controller;
   }
   const invalidate = (client: QueryClient) =>
-    invalidateMcpConnections(client, userId, organizationId);
+    invalidateMcpConnections(client, userId, organizationId, controller?.deviceId);
   return {
     save: useSettlingMutation(
       (input: McpConnectionSave) => requireController().save(input),

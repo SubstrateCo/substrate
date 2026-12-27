@@ -24,6 +24,8 @@ import {
   useDesktopSignIn,
   usesOAuth,
 } from "./connection-labels";
+import { resolveDevice } from "@/api/device/runtime";
+import { DevicePicker } from "@/components/devices/device-picker";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
@@ -42,6 +44,7 @@ import {
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { desktopMcpConnections } from "@/lib/desktop/agents/mcp-connections";
 import { mcpConnectionsOptions, useMcpConnectionMutations } from "@/queries/agents/mcp-connections";
+import { useDeviceRuntime } from "@/queries/device/hooks";
 import { LogOut, Pencil, PlugZap, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -53,8 +56,10 @@ type McpDialog =
 
 /** Manage device-local connections without assigning them to an agent. */
 export function McpConnections() {
+  useDeviceRuntime();
   const { userId, organizationId } = useWorkspaceScope();
   const controller = desktopMcpConnections(organizationId);
+  const legacy = resolveDevice(organizationId).kind === "legacy";
   const available = !!controller;
   const list = useQuery(mcpConnectionsOptions(userId, organizationId, controller));
   const logos = useCatalogLogos();
@@ -141,16 +146,19 @@ export function McpConnections() {
   return (
     <div ref={container} tabIndex={-1}>
       <SettingsSection
-        title="This desktop's connections"
+        title={legacy ? "This desktop's connections" : "Device connections"}
         actions={
-          <Button
-            type="button"
-            size="sm"
-            disabled={!available || !list.data || views.length >= maxMcpConnections}
-            onClick={() => open({ kind: "add" })}
-          >
-            <Plus /> Add connection
-          </Button>
+          <>
+            <DevicePicker organizationId={organizationId} />
+            <Button
+              type="button"
+              size="sm"
+              disabled={!available || !list.data || views.length >= maxMcpConnections}
+              onClick={() => open({ kind: "add" })}
+            >
+              <Plus /> Add connection
+            </Button>
+          </>
         }
       >
         {views.length > 0 && (
@@ -166,19 +174,19 @@ export function McpConnections() {
         )}
         <DesktopResourceBoundary
           available={available}
-          unavailableTitle="Open the desktop app"
-          unavailableDescription="Device-local connections are managed in the Substrate desktop app."
+          unavailableTitle="Device unavailable"
+          unavailableDescription="Choose an online device with access to this workspace, or connect one in Settings."
           error={!!list.error && !list.data}
-          errorTitle="Couldn't read this desktop's connections"
+          errorTitle="Couldn't read this device’s connections"
           onRetry={() => void list.refetch()}
           loading={list.isPending}
           loadingView={
             <p role="status" className="text-sm text-muted-foreground">
-              Loading desktop connections…
+              Loading device connections…
             </p>
           }
         >
-          <SettingsList label="This desktop's connections">
+          <SettingsList label={legacy ? "This desktop's connections" : "Device connections"}>
             {shown.length ? (
               shown.map((view) => {
                 const { connection } = view;
@@ -207,7 +215,7 @@ export function McpConnections() {
                     }
                     detail={
                       <>
-                        This desktop · {detail.kind} ·{" "}
+                        This device · {detail.kind} ·{" "}
                         <code className="text-xs">{detail.target}</code>
                       </>
                     }

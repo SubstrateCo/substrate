@@ -11,24 +11,25 @@ import {
   harnessReadiness,
   type HarnessReadiness,
 } from "@/lib/agents/harness/harness-readiness";
-import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
 import { harnessStatusQueryOptions, useHarnessRecheck } from "@/queries/agents/harness/status";
+import { useHarnessTarget } from "@/queries/device/harness";
 
 /** Whether each harness can run here. Only installed harnesses probe their catalog for sign-in. */
-export function useHarnessReadiness(agentId?: string, local = true) {
+export function useHarnessReadiness(agentId?: string, local = true, deviceId?: string) {
   const { userId, organizationId } = useWorkspaceScope();
-  const desktop = local && !!harnessBridge();
+  const target = useHarnessTarget(organizationId, agentId, local, deviceId);
+  const desktop = target.available;
   const status = useQuery({
-    ...harnessStatusQueryOptions(userId, organizationId),
+    ...harnessStatusQueryOptions(userId, organizationId, target.deviceId),
     enabled: desktop,
   });
-  const recheck = useHarnessRecheck(userId, organizationId);
+  const recheck = useHarnessRecheck(userId, organizationId, target.deviceId);
   const inspection = (harness: HarnessKind) =>
     status.data?.find((entry) => entry.harness === harness);
   const catalogs = useQueries({
     queries: harnessOptions.map((option) => ({
-      ...harnessModelsQueryOptions(userId, organizationId, option.value, agentId),
+      ...harnessModelsQueryOptions(userId, organizationId, option.value, agentId, target.deviceId),
       enabled: desktop && !!inspection(option.value)?.available,
     })),
   });
@@ -58,18 +59,27 @@ export function useHarnessReadiness(agentId?: string, local = true) {
 export function useRuntimeSelection({
   local = true,
   lockedHarness,
+  deviceId,
 }: {
   local?: boolean;
   lockedHarness?: HarnessKind;
+  deviceId?: string;
 } = {}) {
   const { userId, organizationId } = useWorkspaceScope();
-  const desktop = local && !!harnessBridge();
-  const { readiness } = useHarnessReadiness(undefined, local);
+  const target = useHarnessTarget(organizationId, undefined, local, deviceId);
+  const desktop = target.available;
+  const { readiness } = useHarnessReadiness(undefined, local, target.deviceId);
   const [picked, setPicked] = useState<HarnessKind>();
   const [model, setModel] = useState<string>();
   const harness = lockedHarness ?? picked ?? defaultHarness(readiness);
   const catalog = useQuery({
-    ...harnessModelsQueryOptions(userId, organizationId, harness ?? "opencode"),
+    ...harnessModelsQueryOptions(
+      userId,
+      organizationId,
+      harness ?? "opencode",
+      undefined,
+      target.deviceId,
+    ),
     enabled: desktop && !!harness,
   });
   const selectHarness = (next: HarnessKind) => {

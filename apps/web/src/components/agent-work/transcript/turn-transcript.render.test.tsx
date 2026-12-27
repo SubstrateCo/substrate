@@ -42,7 +42,13 @@ test("a live duration tick updates the header without reading the transcript aga
       return { text: `step ${seq}` };
     },
   }));
-  const key = queryKeys.agentWorkTurnEvents("user", "org", current.id);
+  const key = queryKeys.agentWorkTurnEvents(
+    "user",
+    "org",
+    current.id,
+    undefined,
+    current.userAgentId,
+  );
   client.setQueryData(key, events);
   const view = render(
     <Providers>

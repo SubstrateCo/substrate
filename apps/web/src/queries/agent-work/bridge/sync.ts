@@ -6,24 +6,26 @@ import { useEffect } from "react";
 
 import { queryKeys } from "../../keys";
 import { agentWorkBridge } from "@/lib/desktop/bridges";
+import { useDeviceRuntime } from "@/queries/device/hooks";
 
 export function bridgeChangeTargets(
   userId: string,
   organizationId: string,
   change: AgentWorkChange,
+  deviceId?: string,
 ): QueryKey[] {
   if (!change.turnId && !change.userAgentId)
-    return [queryKeys.agentWorkLocal(userId, organizationId)];
+    return [queryKeys.agentWorkLocal(userId, organizationId, deviceId)];
   const keys: QueryKey[] = [];
   if (change.userAgentId)
     keys.push(
-      queryKeys.agentWorkHomed(userId, organizationId),
-      queryKeys.agentWorkMemory(userId, organizationId, change.userAgentId),
+      queryKeys.agentWorkHomed(userId, organizationId, deviceId),
+      queryKeys.agentWorkMemory(userId, organizationId, change.userAgentId, deviceId),
     );
   if (change.turnId)
-    keys.push(queryKeys.agentWorkTurnEvents(userId, organizationId, change.turnId));
+    keys.push(queryKeys.agentWorkTurnEvents(userId, organizationId, change.turnId, deviceId));
   if (change.userAgentId && change.turnId)
-    keys.push(queryKeys.agentWorkTurnRuns(userId, organizationId, change.turnId));
+    keys.push(queryKeys.agentWorkTurnRuns(userId, organizationId, change.turnId, deviceId));
   return keys;
 }
 
@@ -35,6 +37,7 @@ export function createBridgeChangeBatcher(
   userId: string,
   organizationId: string,
   invalidate: (queryKey: QueryKey) => void,
+  deviceId?: string,
 ) {
   const pending = new Map<string, QueryKey>();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -46,7 +49,7 @@ export function createBridgeChangeBatcher(
   }
   return {
     receive(change: AgentWorkChange) {
-      for (const key of bridgeChangeTargets(userId, organizationId, change))
+      for (const key of bridgeChangeTargets(userId, organizationId, change, deviceId))
         pending.set(JSON.stringify(key), key);
       timer ??= setTimeout(flush, 50);
     },
@@ -60,16 +63,22 @@ export function createBridgeChangeBatcher(
 
 export function useAgentWorkBridgeSync(userId: string, organizationId?: string | null) {
   const client = useQueryClient();
+  const { localDeviceId } = useDeviceRuntime();
   useEffect(() => {
     const bridge = agentWorkBridge();
     if (!bridge || !organizationId) return;
-    const batcher = createBridgeChangeBatcher(userId, organizationId, (queryKey) => {
-      void client.invalidateQueries({ queryKey });
-    });
+    const batcher = createBridgeChangeBatcher(
+      userId,
+      organizationId,
+      (queryKey) => {
+        void client.invalidateQueries({ queryKey });
+      },
+      localDeviceId ?? "legacy-desktop",
+    );
     const unsubscribe = bridge.onChange((change) => batcher.receive(change));
     return () => {
       unsubscribe();
       batcher.dispose();
     };
-  }, [client, userId, organizationId]);
+  }, [client, userId, organizationId, localDeviceId]);
 }

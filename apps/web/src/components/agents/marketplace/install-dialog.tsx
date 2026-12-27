@@ -78,7 +78,7 @@ export function MarketplaceInstallDialog({
       }
       const local = desktopLocalConfiguration(agent.harness, agent.id);
       const packages = skillPackageController(agent.id, agent.harness, true);
-      const mcp = desktopMcpConnections(organizationId);
+      const mcp = desktopMcpConnections(organizationId, agent.id);
       if (!local || !packages || !mcp)
         throw new Error("Finish setup on this agent's home desktop.");
       await setUpBlueprint(template, agent.id, { ...local, installSkill: packages.install }, mcp, {

@@ -3,7 +3,7 @@ import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 import { queryOptions } from "@tanstack/react-query";
 
 import { queryKeys } from "../../keys";
-import { withHarnessSession } from "@/lib/desktop/bridges";
+import { withDeviceHarness } from "@/api/device/harness";
 
 // Listing models starts the native CLI, which takes seconds, and model lists rarely change.
 export const harnessModelsQueryOptions = (
@@ -11,9 +11,10 @@ export const harnessModelsQueryOptions = (
   organizationId: string,
   harness: HarnessKind,
   agentId?: string,
+  deviceId?: string,
 ) =>
   queryOptions({
-    queryKey: queryKeys.harnessModels(userId, organizationId, harness, agentId),
+    queryKey: queryKeys.harnessModels(userId, organizationId, harness, agentId, deviceId),
     staleTime: (query) =>
       Math.max(
         0,
@@ -27,5 +28,10 @@ export const harnessModelsQueryOptions = (
     gcTime: 30 * 60_000,
     retry: false,
     queryFn: () =>
-      withHarnessSession(organizationId, (bridge) => bridge.listModels({ harness, agentId })),
+      withDeviceHarness(
+        organizationId,
+        (bridge) => bridge.listModels({ harness, agentId }),
+        deviceId,
+        agentId,
+      ),
   });

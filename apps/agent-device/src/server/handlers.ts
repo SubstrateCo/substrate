@@ -144,6 +144,52 @@ export function createDeviceHandlers(options: {
       return {};
     },
     harnessConfig: ({ organizationId, agentId }) => configuration(organizationId, agentId),
+    harnessResetDefaults: async ({ organizationId, agentId }) => {
+      await harness.run("synchronize");
+      await harness.run("resetDefaults", { agentId, harness: await kind(organizationId, agentId) });
+      return {};
+    },
+    harnessSkillPackages: async ({ organizationId, agentId }) =>
+      harness.run("scanSkillPackages", { agentId, harness: await kind(organizationId, agentId) }),
+    harnessSkillPreview: async ({ organizationId, agentId, source }) =>
+      harness.run("previewSkillSource", {
+        agentId,
+        harness: await kind(organizationId, agentId),
+        source,
+      }),
+    harnessSkillInstallPackage: async ({ organizationId, agentId, source, name }) => {
+      await harness.run("installSkillPackage", {
+        agentId,
+        harness: await kind(organizationId, agentId),
+        source,
+        name,
+      });
+      return {};
+    },
+    harnessSkillRemovePackage: async ({ organizationId, agentId, name }) => {
+      await harness.run("removeSkillPackage", {
+        agentId,
+        harness: await kind(organizationId, agentId),
+        name,
+      });
+      return {};
+    },
+    harnessSkillUpdatePackages: async ({ organizationId, agentId }) => {
+      await harness.run("updateSkillPackages", {
+        agentId,
+        harness: await kind(organizationId, agentId),
+        scheduled: false,
+      });
+      return {};
+    },
+    harnessSkillUpdateFrequency: async ({ organizationId, agentId, frequency }) => {
+      await harness.run("setSkillUpdateFrequency", {
+        agentId,
+        harness: await kind(organizationId, agentId),
+        frequency,
+      });
+      return {};
+    },
     harnessSkills: async ({ organizationId, agentId }) =>
       (await configuration(organizationId, agentId)).skills,
     harnessSkillSave: async ({ organizationId, agentId, skill }) => {
@@ -181,10 +227,11 @@ export function createDeviceHandlers(options: {
       return {};
     },
     mcpList: ({ organizationId }) => options.mcp(organizationId).list(),
-    mcpSave: async ({ organizationId, connection, secrets }) => {
-      const result = await options.mcp(organizationId).save({ connection, secrets });
+    mcpSave: async ({ organizationId, connection, secrets, discoverAuth }) => {
+      const result = await options.mcp(organizationId).save({ connection, secrets, discoverAuth });
+      if (result.credentialsRequired) return { credentialsRequired: result.credentialsRequired };
       if (!result.id) throw new Error("Credentials required.");
-      return result;
+      return { id: result.id, signInRequired: result.signInRequired };
     },
     mcpDelete: async ({ organizationId, id }) => {
       await options.mcp(organizationId).delete({ id });

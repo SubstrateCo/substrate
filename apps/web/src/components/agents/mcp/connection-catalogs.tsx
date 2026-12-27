@@ -8,8 +8,8 @@ import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useClientEnvironment } from "@/hooks/browser/use-client-environment";
 import { useMinWidth } from "@/hooks/media/use-media-query";
+import { useHarnessTarget } from "@/queries/device/harness";
 import { Monitor, User, Users } from "lucide-react";
 
 export function McpConnectionCatalogs({
@@ -32,7 +32,7 @@ export function McpConnectionCatalogs({
 export function ConnectionsManager() {
   const { userId, organizationId } = useWorkspaceScope();
   const wide = useMinWidth("md");
-  const { capabilities } = useClientEnvironment();
+  const deviceTarget = useHarnessTarget(organizationId);
   const [mobileActions, setMobileActions] = useState<HTMLDivElement | null>(null);
   const scopes = (
     <TabsList aria-label="Connection catalog">
@@ -42,9 +42,10 @@ export function ConnectionsManager() {
       <TabsTrigger value="workspace">
         <Users aria-hidden /> Workspace
       </TabsTrigger>
-      {capabilities.localHarness && (
+      {deviceTarget.available && (
         <TabsTrigger value="desktop">
-          <Monitor aria-hidden /> This desktop
+          <Monitor aria-hidden />{" "}
+          {deviceTarget.target.kind === "device" ? "Device" : "This desktop"}
         </TabsTrigger>
       )}
     </TabsList>
@@ -77,7 +78,7 @@ export function ConnectionsManager() {
         <TabsContent value="personal">
           <ManagedMcpConnections tier="personal" mobileActions={mobileActions} />
         </TabsContent>
-        {capabilities.localHarness && (
+        {deviceTarget.available && (
           <TabsContent value="desktop">
             <McpConnections />
           </TabsContent>

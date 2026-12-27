@@ -4,10 +4,13 @@ import { queryOptions, skipToken, useQueryClient, type QueryClient } from "@tans
 
 import { useEffect } from "react";
 
+import { matchesDeviceQuery } from "../device/keys";
 import { useInvalidatingMutation, useSettlingMutation } from "../invalidation";
 import { queryKeys } from "../keys";
 import { invalidateLocalConfiguration } from "./local-configuration";
 import { searchSkills } from "@/api/agents/skill-catalog";
+import { getDeviceRuntime, platformOrigin } from "@/api/device/runtime";
+import { createDeviceSkillPackages } from "@/api/device/skills";
 import { harnessBridge } from "@/lib/desktop/bridges";
 
 export const skillSearchOptions = (userId: string, query: string) =>
@@ -19,19 +22,7 @@ export const skillSearchOptions = (userId: string, query: string) =>
   });
 
 export function skillPackageController(agentId: string, harness: HarnessKind, available: boolean) {
-  const bridge = harnessBridge();
-  if (!bridge || !available) return undefined;
-  const scope = { agentId, harness };
-  return {
-    scan: () => bridge.scanSkillPackages(scope),
-    preview: (source: string) => bridge.previewSkillSource({ ...scope, source }),
-    install: (input: { source: string; name: string }) =>
-      bridge.installSkillPackage({ ...scope, ...input }),
-    remove: (name: string) => bridge.removeSkillPackage({ ...scope, name }),
-    update: () => bridge.updateSkillPackages({ ...scope, scheduled: false }),
-    frequency: (frequency: SkillUpdateFrequency) =>
-      bridge.setSkillUpdateFrequency({ ...scope, frequency }),
-  };
+  return createDeviceSkillPackages(agentId, harness, available);
 }
 type Controller = ReturnType<typeof skillPackageController>;
 
@@ -63,6 +54,16 @@ export function subscribeSkillChanges(
     if (change.organizationId !== organizationId) return;
     void client.invalidateQueries({
       queryKey: [...queryKeys.localAgentConfigurations(userId), organizationId, change.agentId],
+      predicate: ({ queryKey }) =>
+        matchesDeviceQuery(
+          queryKey,
+          {
+            platformOrigin: platformOrigin(),
+            userId,
+            deviceId: getDeviceRuntime().localDeviceId ?? "legacy-desktop",
+          },
+          organizationId,
+        ),
     });
   });
 }

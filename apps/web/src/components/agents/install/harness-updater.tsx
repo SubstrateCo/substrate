@@ -11,17 +11,17 @@ import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
-import { harnessBridge } from "@/lib/desktop/bridges";
 import {
   harnessInstallQueryOptions,
   useHarnessInstallMutations,
 } from "@/queries/agents/harness/install";
 import { harnessStatusQueryOptions } from "@/queries/agents/harness/status";
+import { useHarnessTarget } from "@/queries/device/harness";
 import { toast } from "sonner";
 
 export type StartUpdate = (harness: HarnessKind) => void;
 
-type ActiveUpdate = { harness: HarnessKind; jobId?: string };
+type ActiveUpdate = { harness: HarnessKind; jobId?: string; deviceId?: string };
 
 /**
  * Updates a harness CLI on this desktop with its own update command, after the owner confirms
@@ -29,20 +29,32 @@ type ActiveUpdate = { harness: HarnessKind; jobId?: string };
  */
 export function HarnessUpdater({
   children,
+  agentId,
 }: {
   children: (update: StartUpdate | undefined) => ReactNode;
+  agentId?: string;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const desktop = !!harnessBridge();
+  const target = useHarnessTarget(organizationId, agentId);
+  const desktop = target.available;
   const client = useQueryClient();
-  const { start, cancel, refreshHarnesses } = useHarnessInstallMutations(userId, organizationId);
   const [active, setActive] = useState<ActiveUpdate>();
+  const activeDeviceId = active ? active.deviceId : target.deviceId;
+  const { start, cancel, refreshHarnesses } = useHarnessInstallMutations(
+    userId,
+    organizationId,
+    activeDeviceId,
+  );
   const status = useQuery({
-    ...harnessStatusQueryOptions(userId, organizationId),
+    ...harnessStatusQueryOptions(userId, organizationId, target.deviceId),
     enabled: desktop,
   });
-  const progressOptions = harnessInstallQueryOptions(userId, organizationId, active?.jobId, () =>
-    client.getQueryData(progressOptions.queryKey),
+  const progressOptions = harnessInstallQueryOptions(
+    userId,
+    organizationId,
+    active?.jobId,
+    () => client.getQueryData(progressOptions.queryKey),
+    activeDeviceId,
   );
   const progress = useQuery({ ...progressOptions, enabled: desktop && !!active?.jobId });
   const job = progress.data;
@@ -61,7 +73,7 @@ export function HarnessUpdater({
   const begin = (harness: HarnessKind) => {
     start.reset();
     cancel.reset();
-    setActive({ harness });
+    setActive({ harness, deviceId: target.deviceId });
   };
   const confirm = () => {
     if (!active) return;

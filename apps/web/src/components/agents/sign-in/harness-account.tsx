@@ -17,19 +17,24 @@ import {
 import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
-import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
 import {
   harnessSignInQueryOptions,
   useHarnessSignInMutations,
 } from "@/queries/agents/harness/sign-in";
 import { useHarnessRecheck } from "@/queries/agents/harness/status";
+import { useHarnessTarget } from "@/queries/device/harness";
 import { ChevronDown, LogIn, LogOut } from "lucide-react";
 import { toast } from "sonner";
 
 export type StartSignIn = (harness: HarnessKind, method: HarnessAuthMethod) => void;
 
-type ActiveSignIn = { harness: HarnessKind; method: HarnessAuthMethod; loginId?: string };
+type ActiveSignIn = {
+  harness: HarnessKind;
+  method: HarnessAuthMethod;
+  loginId?: string;
+  deviceId?: string;
+};
 
 function SignInButton({
   label,
@@ -103,18 +108,28 @@ export function HarnessAccount({
   children: (signIn: StartSignIn | undefined) => ReactNode;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const desktop = !!harnessBridge();
+  const target = useHarnessTarget(organizationId, agentId);
+  const desktop = target.available;
   const catalog = useQuery({
-    ...harnessModelsQueryOptions(userId, organizationId, harness, agentId),
+    ...harnessModelsQueryOptions(userId, organizationId, harness, agentId, target.deviceId),
     enabled: desktop,
   });
   const client = useQueryClient();
-  const { start, send, cancel, signOut } = useHarnessSignInMutations(userId, organizationId);
-  const recheck = useHarnessRecheck(userId, organizationId);
   const [active, setActive] = useState<ActiveSignIn>();
+  const activeDeviceId = active ? active.deviceId : target.deviceId;
+  const { start, send, cancel, signOut } = useHarnessSignInMutations(
+    userId,
+    organizationId,
+    activeDeviceId,
+  );
+  const recheck = useHarnessRecheck(userId, organizationId, activeDeviceId);
   const [signingOut, setSigningOut] = useState(false);
-  const progressOptions = harnessSignInQueryOptions(userId, organizationId, active?.loginId, () =>
-    client.getQueryData(progressOptions.queryKey),
+  const progressOptions = harnessSignInQueryOptions(
+    userId,
+    organizationId,
+    active?.loginId,
+    () => client.getQueryData(progressOptions.queryKey),
+    activeDeviceId,
   );
   const progress = useQuery({ ...progressOptions, enabled: desktop && !!active?.loginId });
   const status = progress.data?.status;
@@ -139,7 +154,7 @@ export function HarnessAccount({
   const begin: StartSignIn = (nextHarness, method) => {
     send.reset();
     cancel.reset();
-    setActive({ harness: nextHarness, method });
+    setActive({ harness: nextHarness, method, deviceId: target.deviceId });
     start.mutate(
       { harness: nextHarness, methodId: method.id },
       {

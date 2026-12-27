@@ -165,6 +165,7 @@
         "@plantuml/core": "^1.2026.10",
         "@substrate/agent-avatars": "workspace:*",
         "@substrate/contracts": "workspace:*",
+        "@substrate/device-client": "workspace:*",
         "@substrate/realtime-client": "workspace:*",
         "@substrate/server": "workspace:*",
         "@tanstack/charts": "^1.5.0",
@@ -293,6 +294,17 @@
       },
       "devDependencies": {
         "drizzle-kit": "catalog:database",
+      },
+    },
+    "packages/device-client": {
+      "name": "@substrate/device-client",
+      "dependencies": {
+        "@substrate/contracts": "workspace:*",
+        "effect": "^4.2.1",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@substrate/agent-device": "workspace:*",
       },
     },
     "packages/events": {
@@ -1460,6 +1472,8 @@
     "@substrate/design-token-tooling": ["@substrate/design-token-tooling@workspace:tooling/design-tokens"],
 
     "@substrate/desktop": ["@substrate/desktop@workspace:apps/desktop"],
+
+    "@substrate/device-client": ["@substrate/device-client@workspace:packages/device-client"],
 
     "@substrate/events": ["@substrate/events@workspace:packages/events"],
 

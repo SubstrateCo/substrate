@@ -1274,11 +1274,12 @@ test("a host-caused hint refreshes turns and status; one that needs the owner re
   ).toEqual(realtimeQueryTargets(change("agent-work"), "user"));
 });
 
-test("a desktop coming online or going offline refreshes agent work and the agents list", () => {
+test("a device coming online or going offline refreshes agent work and both device lists", () => {
   // Baseline: the agents list kept its online label until something else refreshed it.
   expect(realtimeQueryTargets({ ...change("agent-work"), scope: "devices" }, "user")).toEqual([
     ...realtimeQueryTargets(change("agent-work"), "user"),
     { queryKey: queryKeys.agents("user") },
+    { queryKey: queryKeys.managedDevices("http://localhost", "user") },
   ]);
   expect(realtimeQueryTargets(change("agent-work"), "user")).not.toContainEqual({
     queryKey: queryKeys.agents("user"),

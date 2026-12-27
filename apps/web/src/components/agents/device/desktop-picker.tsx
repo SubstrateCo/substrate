@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { FieldDescription } from "@/components/ui/field";
 import { homeDeviceLabel } from "@/lib/agents/triggers";
 import type { AgentDevice } from "@/queries/agents/catalog";
+import { useDeviceRuntime } from "@/queries/device/hooks";
 
 export function DesktopPicker({
   devices,
@@ -18,6 +19,7 @@ export function DesktopPicker({
   onChange: (id: string) => void;
   disabled?: boolean;
 }) {
+  const runtime = useDeviceRuntime();
   if (devices.isPending)
     return <FieldDescription role="status">Loading desktops…</FieldDescription>;
   if (devices.isError)
@@ -33,20 +35,25 @@ export function DesktopPicker({
       </FieldDescription>
     );
   const selected = devices.data.find((device) => device.id === value);
+  const managed = runtime.devices.find((device) => device.deviceId === selected?.id);
   return (
     <LabeledField
-      label="Home desktop"
+      label={runtime.devices.length ? "Home device" : "Home desktop"}
       renderControl={({ id }) => (
         <OptionSelect
           trigger={{ id, touchTarget: "medium" }}
           disabled={disabled}
           value={selected?.id ?? ""}
           onChange={onChange}
-          placeholder="Choose a desktop"
-          options={devices.data.map((device) => ({
-            value: device.id,
-            label: homeDeviceLabel(device),
-          }))}
+          placeholder="Choose a device"
+          options={devices.data
+            .filter(
+              (device) => !runtime.devices.find((entry) => entry.deviceId === device.id)?.revokedAt,
+            )
+            .map((device) => ({
+              value: device.id,
+              label: homeDeviceLabel(device),
+            }))}
         />
       )}
     >
@@ -55,6 +62,14 @@ export function DesktopPicker({
       )}
       {selected?.backgroundPaused && (
         <FieldDescription>Background activity is paused on this desktop.</FieldDescription>
+      )}
+      {managed && (
+        <FieldDescription>
+          Harnesses: {managed.capabilities.harnesses.join(", ") || "None reported yet"}.{" "}
+          {managed.capabilities.filesystemBrowse
+            ? "Folder browsing available."
+            : "Folder browsing unavailable."}
+        </FieldDescription>
       )}
     </LabeledField>
   );
