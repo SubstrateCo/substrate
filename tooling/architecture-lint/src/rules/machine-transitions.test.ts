@@ -7,12 +7,24 @@ ruleTester.run("machine-transitions", machineTransitions, {
   valid: [
     'db.update(turns).set({ status: turnMachine.events.run.to, startedAt: now }).where(and(eq(turns.id, id), inStates(turns.status, turnMachine.from("run"))));',
     "const status = turnMachine.events[event].to;\ndb.update(turns).set({ status }).where(inStates(turns.status, turnMachine.from(event)));",
-    'db.update(requests).set({ status: requestMachine.events.decline.to }).where(and(eq(requests.id, id), answerableBy("decline")));',
+    'import { answerableBy } from "./request-views"; db.update(requests).set({ status: requestMachine.events.decline.to }).where(and(eq(requests.id, id), answerableBy("decline")));',
     "db.update(requests).set({ status: requestMachine.events.answer.to }).where(inStates(requests.status, requestMachine.events.answer.from));",
     "db.update(tasks).set({ status: input.status }).where(eq(tasks.id, id));",
     { code: 'db.insert(turns).values({ status: "assigned" });', options: allStatusWrites },
   ],
   invalid: [
+    ...["status", '"status"', '["status"]', "[key]"].map((key) => ({
+      code: `const key = "status"; db.update(turns).set({ ${key}: turnMachine.events.run.to }).where(log("run"));`,
+      errors: [
+        { messageId: "noFrom", data: { machine: "turnMachine", from: 'turnMachine.from("run")' } },
+      ],
+    })),
+    {
+      code: 'db.update(turns).set({status:turnMachine.events.run.to}).where(or(other, inStates(turns.status, turnMachine.from("run"))));',
+      errors: [
+        { messageId: "noFrom", data: { machine: "turnMachine", from: 'turnMachine.from("run")' } },
+      ],
+    },
     {
       code: 'db.update(turns).set({ status: turnMachine.events.run.to }).where(inStates(turns.status, turnMachine.from("wait")));',
       errors: [

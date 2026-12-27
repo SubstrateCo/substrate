@@ -67,35 +67,30 @@ function statusEvent(context: Context, value: AstNode): EventRef | undefined {
   return init && eventField(init, "to");
 }
 
-function* walk(context: Context, node: AstNode): Generator<AstNode> {
-  yield node;
-  for (const key of context.sourceCode.visitorKeys[node.type] ?? []) {
-    // oxlint-disable-next-line deslop/no-reflect-get -- oxlint exposes lazy node fields through visitorKeys; the key depends on the node kind.
-    const value: unknown = Reflect.get(node, key);
-    for (const child of Array.isArray(value) ? value : [value]) {
-      // oxlint-disable-next-line deslop/no-runtime-typeof -- Visitor-key values can be nodes, scalars, or null; validate them before traversing.
-      if (typeof child === "object" && child !== null && "type" in child)
-        yield* walk(context, child);
+function checksFromStates(
+  context: Context,
+  where: NodeOf<"CallExpression">,
+  event: EventRef,
+): boolean {
+  return where.arguments.some((child) => {
+    if (child.type !== "CallExpression" || child.callee.type !== "Identifier") return false;
+    if (child.callee.name === "and") return checksFromStates(context, child, event);
+    const [column, states] = child.arguments;
+    if (!column) return false;
+    if (child.callee.name === "inStates" && propertyName(column) === "status" && states) {
+      const from = fromCall(states) ?? eventField(states, "from");
+      if (from?.machine === event.machine && from.event === event.event) return true;
     }
-  }
-}
-
-function checksFromStates(context: Context, where: NodeOf<"CallExpression">, event: EventRef) {
-  return where.arguments.some((argument) => {
-    for (const child of walk(context, argument)) {
-      const from = fromCall(child) ?? eventField(child, "from");
-      if (from) {
-        if (from.machine === event.machine && from.event === event.event) return true;
-        continue;
-      }
-      const guard =
-        child.type === "CallExpression" &&
-        child.callee.type === "Identifier" &&
-        child.arguments.length === 1;
-      if (guard) {
-        const [argument] = child.arguments;
-        if (argument && keyOf(argument) === event.event) return true;
-      }
+    const requestGuard = event.machine === "requestMachine" && child.callee.name === "answerableBy";
+    if (requestGuard && child.arguments.length === 1 && keyOf(column) === event.event) {
+      const binding = resolveVariable(context, child.callee, "answerableBy")?.defs[0]?.node;
+      if (binding?.type !== "ImportSpecifier" || binding.imported.type !== "Identifier")
+        return false;
+      return (
+        binding.imported.name === "answerableBy" &&
+        binding.parent.type === "ImportDeclaration" &&
+        /(?:^|\/)request-views(?:\.ts)?$/.test(binding.parent.source.value)
+      );
     }
     return false;
   });
@@ -107,7 +102,7 @@ function chainedWhere(set: NodeOf<"CallExpression">) {
   return member.parent?.type === "CallExpression" ? member.parent : undefined;
 }
 
-function statusWrite(node: NodeOf<"CallExpression">) {
+function statusWrite(context: Context, node: NodeOf<"CallExpression">) {
   const { callee } = node;
   if (propertyName(callee) !== "set" || callee.type !== "MemberExpression") return undefined;
   const updated = callee.object;
@@ -116,8 +111,14 @@ function statusWrite(node: NodeOf<"CallExpression">) {
   const values = node.arguments.at(0);
   if (values?.type !== "ObjectExpression") return undefined;
   for (const property of values.properties) {
-    if (property.type !== "Property" || property.computed) continue;
-    if (property.key.type === "Identifier" && property.key.name === "status") return property;
+    if (property.type !== "Property") continue;
+    const key = property.key;
+    if (key.type === "Identifier" && !property.computed) {
+      if (key.name === "status") return property;
+      continue;
+    }
+    const value = key.type === "Identifier" ? constInit(context, key) : key;
+    if (value && literalString(value) === "status") return property;
   }
   return undefined;
 }
@@ -136,7 +137,7 @@ export const machineTransitions: Rule = {
       noWhere:
         "This update writes `{{machine}}` status without a `.where()`. Match the event's from states: `.where(and(..., inStates(table.status, {{from}})))`.",
       noFrom:
-        "This update writes `{{machine}}` status, but its `.where()` does not check {{from}}. Match the event's from states with `inStates(table.status, {{from}})`, or a guard helper that takes the same event.",
+        "This update writes `{{machine}}` status, but its `.where()` does not check {{from}}. Match the event's from states with `inStates(table.status, {{from}})`.",
     },
     schema: [
       {
@@ -151,7 +152,7 @@ export const machineTransitions: Rule = {
     const options = (context.options[0] ?? {}) as MachineTransitionsOptions;
     return {
       CallExpression(node) {
-        const status = statusWrite(node);
+        const status = statusWrite(context, node);
         if (!status) return;
         const event = statusEvent(context, status.value);
         if (!event) {
