@@ -111,6 +111,14 @@ export function AgentsWorkspace(
           key={`${userId}:${organizationId}:${agentFilter ?? "all"}`}
           agents={agents}
           initialAgentId={agentFilter}
+          limits={{
+            catalog: catalogState.status,
+            statuses: resourceState(statuses),
+            onRetry: () => {
+              if (catalogState.error) retryCatalog();
+              if (statuses.isError) void statuses.refetch();
+            },
+          }}
         />
       </Suspense>
     );
