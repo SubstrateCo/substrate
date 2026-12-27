@@ -14,6 +14,7 @@ import {
   type HarnessWorkerRequest,
   type HarnessWorkerResult,
 } from "./protocol.ts";
+import { createToolOutcomeDiagnostics } from "./tool-outcome-diagnostics.ts";
 import type { WorkerEnvelope } from "./transport.ts";
 import {
   createCredentialProxy,
@@ -193,7 +194,9 @@ port.on(
       reply(data, async () => {
         if (data.method === "initialize") {
           const write = createDiagnosticLog(join(data.value, "logs", "acp.log"));
-          log = (event, fields) => write(event, { ...diagnosticContext.getStore(), ...fields });
+          const outcomes = createToolOutcomeDiagnostics(write);
+          log = (event, fields) =>
+            outcomes.record(event, { ...diagnosticContext.getStore(), ...fields });
           const initialized = await createHarnessHost({
             detectionEnvironment: await materializeBundledAdapters(data.value),
             accountDirectory: data.value,
@@ -211,7 +214,10 @@ port.on(
             credentials: credentialProxy.request,
           });
           host = initialized;
-          initialized.subscribe((event) => port.postMessage({ event }));
+          initialized.subscribe((event) => {
+            outcomes.observe(event);
+            port.postMessage({ event });
+          });
           // Populate CLI snapshots before a renderer opens agent creation. No ACP peers yet.
           if (!data.resume) void initialized.inspect();
           return undefined;
