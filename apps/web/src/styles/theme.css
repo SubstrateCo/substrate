@@ -210,6 +210,6 @@
 :root,
 .dark {
   --page-border: color-mix(in oklch, var(--foreground) 17%, var(--surface));
-  --calendar-border: color-mix(in oklch, var(--foreground) 21%, var(--surface));
+  --calendar-border: color-mix(in oklch, var(--foreground) 12%, var(--surface));
   --sidebar-row-selected: color-mix(in oklch, var(--primary) 18%, var(--sidebar));
 }

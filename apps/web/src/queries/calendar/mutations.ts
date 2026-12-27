@@ -38,13 +38,18 @@ export function useCalendarAction(organizationId: string) {
   );
 }
 
+export type CalendarSyncTarget =
+  | { kind: "calendar"; calendarEntityId: string }
+  | { kind: "account"; accountId: string; calendarEntityIds: string[] };
+
 /** Asks every given calendar to sync now. */
 export function useSyncCalendars(organizationId: string) {
   return useSettlingMutation(
-    ({ calendarEntityIds }: { calendarEntityIds: string[]; accountId: string | null }) =>
+    (target: CalendarSyncTarget) =>
       Promise.all(
-        calendarEntityIds.map((calendarEntityId) =>
-          runCalendarAction({ data: { organizationId, calendarEntityId, action: "sync" } }),
+        (target.kind === "calendar" ? [target.calendarEntityId] : target.calendarEntityIds).map(
+          (calendarEntityId) =>
+            runCalendarAction({ data: { organizationId, calendarEntityId, action: "sync" } }),
         ),
       ),
     (client) => invalidateCalendars(client, organizationId),

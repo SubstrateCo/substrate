@@ -76,8 +76,6 @@ export function useCalendarConnection(organizationId: string, outcome?: GoogleLi
   return {
     query,
     state,
-    awaitingBrowser,
-    reconnecting: state.phase === "opening",
     start: () => void start(),
     cancel: () => {
       send({ type: "cancel" });

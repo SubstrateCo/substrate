@@ -28,6 +28,15 @@
   --border: var(--calendar-border);
 
   @media (width >= 48rem) {
-    --background: var(--inset);
+    --background: var(--surface);
+  }
+}
+
+[data-calendar-sidebar] [data-slot="calendar"] {
+  background-color: transparent;
+
+  & [data-selected-single="true"] {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
   }
 }

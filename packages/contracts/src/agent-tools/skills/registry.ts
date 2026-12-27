@@ -34,8 +34,7 @@ const coreSkills = [
   searchSkill,
   messagingSkill,
   contactsSkill,
-  filesGuide.skill,
-  interfacesGuide.skill,
+  ...coreAppGuides.map((guide) => guide.skill),
   agentsSkill,
 ];
 

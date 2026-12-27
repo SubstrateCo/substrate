@@ -77,12 +77,11 @@ function CalendarSettingsContent({
   const {
     query,
     state: connection,
-    awaitingBrowser,
-    reconnecting,
     start,
     cancel,
   } = useCalendarConnection(organizationId, outcome);
   const now = useNow(true, 30_000);
+  const reconnecting = connection.phase === "opening";
   const update = useUpdateCalendar(organizationId);
   const action = useCalendarAction(organizationId);
   const sync = useSyncCalendars(organizationId);
@@ -135,10 +134,6 @@ function CalendarSettingsContent({
     (phase === "browser" || phase === "failed" || phase === "checking" || phase === "restored")
       ? phase
       : null;
-  let reconnect: "browser" | GoogleLinkOutcome | null = null;
-  if (awaitingBrowser) reconnect = "browser";
-  else if (connection.phase === "failed") reconnect = "failed";
-  else if (connection.phase === "still_lost") reconnect = "connected";
   useReconnectToast(status, providerLabels.google, {
     onRetry: relink,
     onCancel: cancel,
@@ -147,7 +142,8 @@ function CalendarSettingsContent({
       clearOutcome();
     },
   });
-  const syncingAccountId = sync.isPending ? sync.variables.accountId : null;
+  const syncingAccountId =
+    sync.isPending && sync.variables.kind === "account" ? sync.variables.accountId : null;
   const connectTarget =
     connect.isPending && connect.variables.providerCalendarIds.length === 1
       ? accounts
@@ -159,14 +155,11 @@ function CalendarSettingsContent({
     (update.isPending && update.variables.calendarEntityId) ||
     (action.isPending && action.variables.calendarEntityId) ||
     connectTarget ||
-    (sync.isPending && !syncingAccountId ? (sync.variables.calendarEntityIds[0] ?? null) : null);
+    (sync.isPending && sync.variables.kind === "calendar" ? sync.variables.calendarEntityId : null);
   const actions: CalendarAccountActions = {
-    onSync: (calendars, accountId) => {
+    onSync: (target) => {
       reset();
-      sync.mutate(
-        { calendarEntityIds: calendars.map((c) => c.entityId), accountId },
-        { onError: showError },
-      );
+      sync.mutate(target, { onError: showError });
     },
     onUpdate: (calendar, change) => {
       reset();
@@ -233,8 +226,7 @@ function CalendarSettingsContent({
                       now={now}
                       pendingCalendarId={pendingCalendarId}
                       syncingAccount={syncingAccountId === account.credentialAccountId}
-                      reconnecting={reconnecting}
-                      reconnect={reconnect}
+                      connectionPhase={connection.phase}
                       actions={actions}
                     />
                   ))}
@@ -262,10 +254,7 @@ function CalendarSettingsContent({
                 credentialAccountId={dialog.account.credentialAccountId}
                 accountName={calendarAccountName(dialog.account)}
                 mutation={connect}
-                reconnecting={reconnecting}
-                reconnectError={
-                  connection.phase === "failed" ? new Error("Couldn’t reconnect. Try again.") : null
-                }
+                connectionPhase={connection.phase}
                 onReconnect={relink}
                 onClose={close}
               />

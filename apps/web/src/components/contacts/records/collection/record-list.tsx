@@ -177,13 +177,11 @@ export function RecordList({
           </section>
         ))}
       </div>
-      <div className="shrink-0 space-y-2 border-t px-2 py-3">
-        <p className="text-center text-xs text-muted-foreground">
-          {rows.length} {rows.length === 1 ? singularLabels[kind] : kind}
-          {pagination ? " on this page" : ""}
-        </p>
-        {pagination && <Pager {...pagination} />}
-      </div>
+      {pagination && (
+        <div className="shrink-0 border-t px-2 py-3">
+          <Pager {...pagination} />
+        </div>
+      )}
     </>
   );
 }

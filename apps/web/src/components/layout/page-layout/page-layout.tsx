@@ -74,6 +74,9 @@ export function PageLayout({
           "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
           // oxlint-disable-next-line shadcn/no-arbitrary-values -- Scope the shared border token to the workspace, not dialogs and menus.
           !parent && "bg-surface [--border:var(--page-border)] md:bg-background lg:p-2",
+          // Only the outer panels have their own borders and a gutter between them.
+          !parent &&
+            "lg:*:*:data-[slot=resizable-handle]:w-2 lg:*:*:data-[slot=resizable-handle]:bg-transparent lg:*:*:data-[slot=resizable-handle]:before:h-full lg:*:*:data-[slot=resizable-handle]:before:w-0.5 lg:*:*:data-[slot=resizable-handle]:hover:before:bg-ring lg:*:*:data-[slot=resizable-handle]:focus-visible:before:bg-ring lg:*:*:data-[slot=resizable-handle]:active:before:bg-ring",
         )}
       >
         <ResizablePanelGroup
