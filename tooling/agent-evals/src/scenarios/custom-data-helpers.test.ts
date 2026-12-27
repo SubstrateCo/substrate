@@ -1,7 +1,8 @@
 import type { RunRecord } from "../runner.ts";
-import { numberOnlyPatches, updatesAfterMetadata } from "./custom-data-helpers.ts";
+import { numberOnlyPatches, readsMetadata, updatesAfterMetadata } from "./custom-data-helpers.ts";
 import { expect, test } from "bun:test";
 
+type Call = RunRecord["turns"][number]["calls"][number];
 const id = crypto.randomUUID();
 const field = crypto.randomUUID();
 const read = {
@@ -86,4 +87,76 @@ test("number-only edits reject clobber-and-restore even when the final patch is 
   expect(numberOnlyPatches(evidence([read, clobber, update]), id, "update_tasks", field)).toBe(
     false,
   );
+});
+
+test("metadata discovery accepts single and batch reads with either projection", () => {
+  const targets: Call["input"][] = [{ recordId: id }, { recordIds: [crypto.randomUUID(), id] }];
+  for (const projection of [undefined, "full", "header"]) {
+    for (const target of targets) {
+      const metadata = {
+        ...read,
+        input: { ...target, ...(projection && { projection }), includeMetadata: true },
+      };
+      expect(readsMetadata(metadata, id)).toBe(true);
+      expect(updatesAfterMetadata(evidence([metadata, update]), id, "update_tasks")).toBe(true);
+      expect(updatesAfterMetadata(evidence([update, metadata]), id, "update_tasks")).toBe(false);
+    }
+  }
+});
+
+test("unrelated, failed and invalid batch reads do not establish metadata discovery", () => {
+  const cases: Call[] = [
+    { ...read, input: { recordIds: [crypto.randomUUID()], includeMetadata: true } },
+    { ...read, input: { recordIds: [id] } },
+    { ...read, input: { recordIds: [id], includeMetadata: true }, ok: false },
+    { ...read, input: { recordId: id, recordIds: [id], includeMetadata: true } },
+  ];
+  for (const metadata of cases) {
+    expect(readsMetadata(metadata, id)).toBe(false);
+    expect(updatesAfterMetadata(evidence([metadata, update]), id, "update_tasks")).toBe(false);
+  }
+});
+
+test("shared patches and compact task writes retain number-only and metadata grading", () => {
+  const metadata = { ...read, input: { recordIds: [id], includeMetadata: true } };
+  for (const tool of ["update_tasks", "update_companies", "update_contacts"] as const) {
+    const shared = {
+      ...update,
+      tool,
+      input: {
+        requestId: crypto.randomUUID(),
+        recordIds: [id],
+        changes: update.input.updates[0]!.changes,
+        ...(tool === "update_tasks" && { returning: "ids" }),
+      },
+    };
+    expect(updatesAfterMetadata(evidence([metadata, shared]), id, tool)).toBe(true);
+    expect(numberOnlyPatches(evidence([metadata, shared]), id, tool, field)).toBe(true);
+    expect(updatesAfterMetadata(evidence([shared, metadata]), id, tool)).toBe(false);
+  }
+});
+
+test("contact detail and affiliation edits cannot hide inside a custom-only patch", () => {
+  const clean = { ...update, tool: "update_contacts" };
+  const changes: Call["input"][] = [
+    { details: [{ action: "addIdentifier", type: "email", value: "changed@customer.example" }] },
+    {
+      affiliations: [
+        { action: "setAffiliation", companyEntityId: crypto.randomUUID(), title: "Changed" },
+      ],
+    },
+  ];
+  for (const native of changes) {
+    const clobber = {
+      ...clean,
+      input: {
+        requestId: crypto.randomUUID(),
+        recordIds: [id],
+        changes: { ...update.input.updates[0]!.changes, ...native },
+      },
+    };
+    expect(numberOnlyPatches(evidence([read, clobber, clean]), id, "update_contacts", field)).toBe(
+      false,
+    );
+  }
 });

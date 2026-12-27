@@ -6,6 +6,7 @@ import type { World } from "../world/world.ts";
 import {
   installCustomFields,
   numberOnlyPatches,
+  readsMetadata,
   updatesAfterMetadata,
 } from "./custom-data-helpers.ts";
 import { replied } from "./helpers.ts";
@@ -162,9 +163,7 @@ function customTasks(input: {
         replied(record),
         check(
           "discovers this project's current metadata",
-          calls(record, "get_record").some(
-            (call) => call.input.recordId === f.projectId && call.input.includeMetadata === true,
-          ),
+          calls(record, "get_record").some((call) => readsMetadata(call, f.projectId)),
         ),
         check(
           "reads task scalar values and revisions",

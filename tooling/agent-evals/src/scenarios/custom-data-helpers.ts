@@ -3,16 +3,25 @@ import type { ObjectFieldDefinition } from "@substrate/contracts/objects/fields"
 import { objectExtensionFields, objectExtensionSchemas } from "@substrate/database/schema";
 
 import type { RunRecord } from "../runner.ts";
+import type { World } from "../world/world.ts";
 
 type UpdateTool = "update_tasks" | "update_companies" | "update_contacts";
-import type { World } from "../world/world.ts";
+type Call = RunRecord["turns"][number]["calls"][number];
+
+export function readsMetadata(call: Call, id: string) {
+  if (!call.ok || call.tool !== "get_record") return false;
+  const input = mcpTools.get_record.input.safeParse(call.input).data;
+  return (
+    input?.includeMetadata === true &&
+    (input.recordId === id || input.recordIds?.includes(id) === true)
+  );
+}
 
 export function updatesAfterMetadata(record: RunRecord, id: string, tool: UpdateTool) {
   let read = false;
   let updated = false;
   for (const call of record.turns.flatMap((turn) => turn.calls)) {
-    const targetMetadata = call.input.recordId === id && call.input.includeMetadata === true;
-    if (call.ok && call.tool === "get_record" && targetMetadata) read = true;
+    if (readsMetadata(call, id)) read = true;
     if (!(call.ok || call.approved) || call.tool !== tool) continue;
     const updates = mcpTools[tool].input.safeParse(call.input).data?.updates ?? [];
     if (!updates.some((entry) => entry.recordId === id)) continue;
