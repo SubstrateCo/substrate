@@ -319,6 +319,64 @@ test("a burst of fragments makes one decision and retains each source with one c
   expect(await claimThreadReply(f.db)).toBeUndefined();
 });
 
+for (const size of [9, 10, 11])
+  for (const outcome of ["admitted", "quiet", "oversized", "withdrawn"] as const)
+    test(`${outcome} consumes all ${size} contiguous pending messages without consuming a separate request`, async () => {
+      const x = await council();
+      const separate = await x.send("Editor 1, review the brief");
+      const messages = [
+        await x.send(
+          outcome === "oversized"
+            ? `Research, review ${"a".repeat(1024)}`
+            : "Research, find the tasks",
+        ),
+      ];
+      for (let i = 1; i < size; i++) messages.push(await x.send(`And include task ${i}`));
+
+      const base = Date.now() - 30_000;
+      await f.db
+        .update(messagingMessages)
+        .set({ createdAt: new Date(base - 10_000) })
+        .where(eq(messagingMessages.conversationId, x.channel.id));
+      for (const [index, message] of [separate, ...messages].entries()) {
+        const at = new Date(base + index * 1_500);
+        await f.db
+          .update(messagingMessages)
+          .set({ createdAt: at, attentionDueAt: at })
+          .where(eq(messagingMessages.id, message.id));
+      }
+
+      if (outcome === "withdrawn") await x.send("Actually, don't.");
+      const separateClaim = await claimThreadReply(f.db);
+      expect(separateClaim?.sourceIds).toEqual([separate.id]);
+      await separateClaim!.complete(separateClaim!.packet!.agents.indexOf("Editor 1"));
+      expect(await ownerMessages(separate.id)).toMatchObject([
+        { agentActorEntityId: x.target.authorActorEntityId },
+      ]);
+
+      if (outcome !== "withdrawn") {
+        const claim = await claimThreadReply(f.db);
+        if (outcome === "oversized") expect(claim?.packet).toBeUndefined();
+        else {
+          expect(claim?.sourceIds).toEqual(messages.map((message) => message.id));
+          expect(claim?.packet?.reply).toBe(messages.map((message) => message.body).join("\n"));
+          if (outcome === "quiet")
+            await f.db
+              .update(userAgents)
+              .set({ proactiveEnabled: false })
+              .where(eq(userAgents.id, x.agent.agentId));
+        }
+        expect(
+          (await claim!.complete(claim?.packet?.agents.indexOf("Research") ?? null)).result,
+        ).toBe(outcome === "admitted" ? "admitted" : "quiet");
+      }
+      expect(await claimThreadReply(f.db)).toBeUndefined();
+      for (const message of messages)
+        expect((await ownerMessages(message.id)).map((item) => item.userAgentId)).toEqual(
+          outcome === "admitted" ? [x.agent.agentId] : [],
+        );
+    });
+
 test("two separately addressed requests from the same person keep their own recipients", async () => {
   const x = await council();
   const research = await x.send("Research, find the tasks");
