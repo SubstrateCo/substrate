@@ -79,6 +79,28 @@
       "outputLogs": "errors-only",
       "outputs": []
     },
+    "//#test:railway": {
+      "inputs": [".railway/**", "deploy/**", "tsconfig.json"],
+      "outputLogs": "errors-only",
+      "outputs": []
+    },
+    "//#test:web-routing": {
+      "inputs": ["deploy/web/**", "apps/server/src/shared/rate-limit/identity.ts", "tsconfig.json"],
+      "passThroughEnv": [
+        "DOCKER_HOST",
+        "DOCKER_CONTEXT",
+        "DOCKER_CONFIG",
+        "DOCKER_TLS_VERIFY",
+        "DOCKER_CERT_PATH"
+      ],
+      "outputLogs": "errors-only",
+      "outputs": []
+    },
+    "test:stripe-sandbox": {
+      "cache": false,
+      "passThroughEnv": ["STRIPE_*", "TEST_DATABASE_URL", "TEST_VALKEY_URL"],
+      "outputs": []
+    },
     "typecheck": {
       "dependsOn": ["^typecheck"],
       "outputLogs": "errors-only",
