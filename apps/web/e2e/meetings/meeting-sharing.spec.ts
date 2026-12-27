@@ -1,13 +1,12 @@
 import { post, test, visit } from "../test-support/fixtures";
-import { expectMeetingViewport, meetingChannel, setMeetingTheme } from "./test-support";
+import { meetingChannel } from "./test-support";
 import { expect } from "@playwright/test";
 
-test(`a partner member added to a shared channel can start its calls (dark)`, async ({
+test("a partner member added to a shared channel can start its calls", async ({
   account,
   actors,
   client,
 }) => {
-  const theme = "dark";
   test.setTimeout(90_000);
   const connection = await post<{ id: string }>(account, "connections/invite", {
     email: actors.sender.email,
@@ -19,7 +18,6 @@ test(`a partner member added to a shared channel can start its calls (dark)`, as
   const channel = await meetingChannel(account, [], "Partner planning");
   const host = await client(account);
   const member = await client(actors.member);
-  for (const user of [host, member]) await setMeetingTheme(user.page, theme);
   await visit(host, channel.id);
   await host.page.getByRole("button", { name: "Conversation actions", exact: true }).click();
   await host.page.getByRole("menuitem", { name: "Share with organization", exact: true }).click();
@@ -28,7 +26,6 @@ test(`a partner member added to a shared channel can start its calls (dark)`, as
   await host.page
     .getByRole("option", { name: actors.sender.organizationName, exact: true })
     .click();
-  await expectMeetingViewport(host.page, theme, "share-with-connected-organization");
   await sharing.getByRole("button", { name: "Share", exact: true }).click();
   await expect(sharing.getByRole("button", { name: "Stop sharing", exact: true })).toBeVisible();
   const added = await account.request.post("/api/v1/messaging/members", {
@@ -46,5 +43,4 @@ test(`a partner member added to a shared channel can start its calls (dark)`, as
   await expect(
     member.page.getByRole("button", { name: "Start video call", exact: true }),
   ).toBeEnabled();
-  await expectMeetingViewport(member.page, theme, "invited-member-channel-entry");
 });

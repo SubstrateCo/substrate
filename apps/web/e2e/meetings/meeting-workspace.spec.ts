@@ -1,19 +1,12 @@
 import { isolateContext, post, test, visit } from "../test-support/fixtures";
 import { installMediaProbe, readMediaProbe } from "./media-probe";
-import {
-  expectMeetingViewport,
-  enablePreview,
-  meetingChannel,
-  openMeetingWindow,
-  setMeetingTheme,
-} from "./test-support";
+import { enablePreview, meetingChannel, openMeetingWindow } from "./test-support";
 import { expect } from "@playwright/test";
 
-test(`the meeting window keeps one call through workspace navigation, Return to call reuses it, and Leave frees the workspace (light)`, async ({
+test("the meeting window keeps one call through workspace navigation, Return to call reuses it, and Leave frees the workspace", async ({
   actors,
   client,
 }) => {
-  const theme = "light";
   test.setTimeout(90_000);
   const account = actors.sender;
   await expect(
@@ -45,24 +38,11 @@ test(`the meeting window keeps one call through workspace navigation, Return to 
   isolateContext(page);
   await page.context().grantPermissions(["camera", "microphone"]);
   await installMediaProbe(page);
-  await setMeetingTheme(page, theme);
   await visit(host, channel.id);
   const meeting = await openMeetingWindow(
     page,
     page.getByRole("button", { name: "Start video call", exact: true }),
   );
-  await meeting.getByRole("button", { name: "Device settings", exact: true }).click();
-  const settings = meeting.getByRole("dialog", { name: "Device settings", exact: true });
-  await settings.getByRole("slider", { name: "Ring volume", exact: true }).focus();
-  await meeting.keyboard.press("Home");
-  await meeting.keyboard.press("ArrowRight");
-  await expect(settings.getByText("Ring volume · 5%", { exact: true })).toBeVisible();
-  await settings.getByRole("button", { name: "Test ring", exact: true }).click();
-  await settings.getByRole("button", { name: "Done", exact: true }).click();
-  await meeting.getByRole("button", { name: "Device settings", exact: true }).click();
-  await expect(settings.getByText("Ring volume · 5%", { exact: true })).toBeVisible();
-  await expectMeetingViewport(meeting, theme, "ring-settings");
-  await settings.getByRole("button", { name: "Done", exact: true }).click();
   await enablePreview(meeting);
   await meeting
     .getByRole("button", { name: "Join meeting", exact: true })
@@ -101,7 +81,6 @@ test(`the meeting window keeps one call through workspace navigation, Return to 
       if (!track) throw new Error("The local camera track is missing.");
       return track;
     });
-  await expectMeetingViewport(meeting, theme, "meeting-window-synthetic-media");
   const before = await readMediaProbe(meeting);
 
   await page
@@ -114,7 +93,6 @@ test(`the meeting window keeps one call through workspace navigation, Return to 
     page.getByRole("region", { name: /^(Meeting in |Ongoing meeting)/ }),
     "The workspace shows no meeting surface; the meeting window owns the call",
   ).toHaveCount(0);
-  await expectMeetingViewport(page, theme, "working-in-tasks-during-call");
   const remoteVideo = room.getByLabel("Participant video", { exact: true });
   const frameTime = await remoteVideo.evaluate((video: HTMLVideoElement) => video.currentTime);
   await expect

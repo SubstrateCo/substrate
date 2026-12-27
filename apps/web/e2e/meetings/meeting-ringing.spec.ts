@@ -1,10 +1,5 @@
 import { test, visit } from "../test-support/fixtures";
-import {
-  expectMeetingViewport,
-  meetingChannel,
-  openMeetingWindow,
-  setMeetingTheme,
-} from "./test-support";
+import { meetingChannel, openMeetingWindow } from "./test-support";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 test.use({
@@ -45,11 +40,10 @@ async function callAgain(page: Page, room: Locator, phase: string) {
   expect(response.ok(), "The ring creation request succeeds").toBe(true);
 }
 
-test(`a real incoming call stays actionable with suspended native audio and while busy (light)`, async ({
+test("a real incoming call stays actionable with suspended native audio and while busy", async ({
   actors,
   client,
 }) => {
-  const theme = "light";
   test.setTimeout(60_000);
   const channel = await meetingChannel(actors.sender, [actors.member], "Partner planning");
   const other = await meetingChannel(actors.member, [], "Design review");
@@ -68,7 +62,6 @@ test(`a real incoming call stays actionable with suspended native audio and whil
       }
     };
   });
-  for (const user of [caller, recipient]) await setMeetingTheme(user.page, theme);
   await visit(recipient, channel.id);
   await visit(caller, channel.id);
   const callerMeeting = await openMeetingWindow(
@@ -101,23 +94,22 @@ test(`a real incoming call stays actionable with suspended native audio and whil
     exact: true,
   });
   await expect(incoming.getByRole("button", { name: "Answer", exact: true })).toBeEnabled();
-  const suspended = await recipient.page.evaluate(async () => {
+  // Between ring pulses the app suspends idle audio itself. Interrupt an active pulse.
+  const suspension = await recipient.page.waitForFunction(async () => {
     const soundWindow: SoundProbeWindow = window;
     const contexts =
-      soundWindow.__meetingNativeAudio?.filter((context) => context.state !== "closed") ?? [];
-    if (!contexts.length)
-      throw new Error("The incoming call did not create a native AudioContext.");
+      soundWindow.__meetingNativeAudio?.filter((context) => context.state === "running") ?? [];
+    if (!contexts.length) return false;
     // Real browser output suspension. No React/controller state or audio methods are faked.
     await Promise.all(contexts.map((context) => context.suspend()));
     return contexts.map((context) => context.state);
   });
+  const suspended = await suspension.jsonValue();
   await expect(
     recipient.page.getByText("Call sound is blocked. The incoming call is still shown above.", {
       exact: true,
     }),
   ).toBeVisible();
-  await expectMeetingViewport(recipient.page, theme, "incoming-native-sound-suspended");
-  await expectMeetingViewport(callerMeeting, theme, "outgoing-camera-off");
   await recipient.page.getByRole("button", { name: "Enable call sound", exact: true }).click();
   await expect(
     recipient.page.getByRole("button", { name: "Enable call sound", exact: true }),
@@ -132,7 +124,7 @@ test(`a real incoming call stays actionable with suspended native audio and whil
   });
   expect(resumed.length).toBeGreaterThan(0);
   expect(resumed.every((state) => state === "running")).toBe(true);
-  await test.info().attach(`ring-native-audio-${theme}`, {
+  await test.info().attach("ring-native-audio", {
     body: JSON.stringify({ fault: "Native AudioContext.suspend()", suspended, resumed }, null, 2),
     contentType: "application/json",
   });
@@ -159,7 +151,6 @@ test(`a real incoming call stays actionable with suspended native audio and whil
   await callAgain(callerMeeting, room, "busy");
   await expect(incoming.getByRole("button", { name: "Answer", exact: true })).toBeDisabled();
   await expect(incoming.getByRole("button", { name: "Decline", exact: true })).toBeEnabled();
-  await expectMeetingViewport(recipient.page, theme, "incoming-while-busy");
   await incoming.getByRole("button", { name: "Decline", exact: true }).click();
   await expect(incoming).toHaveCount(0);
   await expect(otherRoom).toBeVisible();

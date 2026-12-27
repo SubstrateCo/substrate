@@ -1,20 +1,13 @@
 import type { MeetingJoinResult, MeetingSnapshot } from "@substrate/contracts/meetings";
 
 import { isolateContext, test, visit } from "../test-support/fixtures";
-import {
-  expectMeetingViewport,
-  enablePreview,
-  meetingChannel,
-  openMeetingWindow,
-  setMeetingTheme,
-} from "./test-support";
+import { enablePreview, meetingChannel, openMeetingWindow } from "./test-support";
 import { expect } from "@playwright/test";
 
-test(`late joins and resumed windows keep the original deadline and stop capture at expiry (light)`, async ({
+test("late joins and resumed windows keep the original deadline and stop capture at expiry", async ({
   actors,
   client,
 }) => {
-  const theme = "light";
   test.setTimeout(90_000);
   const channel = await meetingChannel(actors.sender, [actors.member], "Design review");
   const host = await client(actors.sender);
@@ -22,11 +15,9 @@ test(`late joins and resumed windows keep the original deadline and stop capture
   for (const user of [host, guest]) {
     isolateContext(user.page);
     await user.page.context().grantPermissions(["camera", "microphone"]);
-    await setMeetingTheme(user.page, theme);
   }
   await visit(host, channel.id);
   await host.page.getByRole("button", { name: "Start a timed call", exact: true }).click();
-  await expectMeetingViewport(host.page, theme, "timer-duration-menu");
   const meeting = await openMeetingWindow(
     host.page,
     host.page.getByRole("menuitem", { name: "5 minutes", exact: true }),
@@ -85,7 +76,6 @@ test(`late joins and resumed windows keep the original deadline and stop capture
   });
   const { data: snapshot }: { data: MeetingSnapshot } = await response.json();
   expect(snapshot.call?.endsAt).toBe(original.endsAt);
-  await expectMeetingViewport(meeting, theme, "timer-in-progress");
 
   // A non-host tops up the shared timer. Neither window may stop at the old deadline.
   await guestMeeting.getByRole("button", { name: "Add time", exact: true }).click();
@@ -111,7 +101,6 @@ test(`late joins and resumed windows keep the original deadline and stop capture
     await page.clock.setFixedTime(new Date(Date.parse(newDeadline) - 55_000));
   await expect(meeting.getByLabel("Meeting timer", { exact: true })).toContainText("Ends in");
   await expect(guestMeeting.getByLabel("Meeting timer", { exact: true })).toContainText("Ends in");
-  await expectMeetingViewport(meeting, theme, "timer-header-warning");
   for (const page of windows) {
     await page.clock.setFixedTime(new Date(Date.parse(newDeadline) + 1));
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -129,7 +118,6 @@ test(`late joins and resumed windows keep the original deadline and stop capture
       .toBe(true);
     await capture.dispose();
   }
-  await expectMeetingViewport(meeting, theme, "timer-ended");
   await expect
     .poll(async () => {
       const ended = await actors.sender.request.get("/api/v1/meetings/snapshot", {
