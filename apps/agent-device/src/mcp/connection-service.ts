@@ -164,16 +164,42 @@ export function createMcpConnectionService(options: {
       resetConnection,
     );
 
+  function resolve(
+    store: ConnectionStore,
+    organizationId: string,
+    id: string,
+    refresh: boolean,
+    owner: ConnectionWork,
+    revision?: number,
+    signal = owner.signal,
+  ) {
+    return owner.locked(`${organizationId}/${id}`, async () => {
+      signal.throwIfAborted();
+      const found = await store.get(organizationId, id);
+      if (!found || (revision !== undefined && found.updatedAt !== revision))
+        throw new McpConnectionError("This connection changed. Reopen the session.");
+      const credentials = await readCredentials(
+        store,
+        organizationId,
+        found.connection,
+        refresh,
+        signal,
+      );
+      signal.throwIfAborted();
+      return { ...found, credentials };
+    });
+  }
+
   /** Secret headers and environment, with a current OAuth token. */
-  async function resolve(
+  async function readCredentials(
     store: ConnectionStore,
     organizationId: string,
     connection: McpConnection,
     refresh: boolean,
-    owner: ConnectionWork,
+    signal: AbortSignal,
   ): Promise<McpCredentials> {
     const secrets = await store.secrets(organizationId, connection.id);
-    owner.signal.throwIfAborted();
+    signal.throwIfAborted();
     const open = (name: string) => {
       const value = Object.hasOwn(secrets, name) ? secrets[name] : undefined;
       return value === undefined ? undefined : options.cipher.decrypt(value);
@@ -189,25 +215,23 @@ export function createMcpConnectionService(options: {
       return { status: "ready", headers: {}, environment: pick(connection.secretEnvironment) };
     const headers = pick(connection.secretHeaders);
     if (connection.auth.type !== "oauth") return { status: "ready", headers, environment: {} };
-    return owner.locked(`${organizationId}/${connection.id}`, async () => {
-      const oauth = await oauthConnection(store, organizationId, connection);
-      const before = JSON.stringify(oauth.state);
-      try {
-        const token = await accessToken(oauth, refresh, owner.signal);
-        owner.signal.throwIfAborted();
-        return {
-          status: "ready" as const,
-          headers: { ...headers, Authorization: `Bearer ${token}` },
-          environment: {},
-        };
-      } catch (error) {
-        if (error instanceof SignInRequired) return { status: "sign-in-required" as const };
-        throw error;
-      } finally {
-        if (!owner.signal.aborted && JSON.stringify(oauth.state) !== before)
-          await saveOAuthState(store, organizationId, connection.id, oauth.state);
-      }
-    });
+    const oauth = await oauthConnection(store, organizationId, connection);
+    const before = JSON.stringify(oauth.state);
+    try {
+      const token = await accessToken(oauth, refresh, signal);
+      signal.throwIfAborted();
+      return {
+        status: "ready" as const,
+        headers: { ...headers, Authorization: `Bearer ${token}` },
+        environment: {},
+      };
+    } catch (error) {
+      if (error instanceof SignInRequired) return { status: "sign-in-required" as const };
+      throw error;
+    } finally {
+      if (!signal.aborted && JSON.stringify(oauth.state) !== before)
+        await saveOAuthState(store, organizationId, connection.id, oauth.state);
+    }
   }
 
   function view(
@@ -238,15 +262,16 @@ export function createMcpConnectionService(options: {
   async function connect(
     store: ConnectionStore,
     organizationId: string,
-    connection: McpConnection,
+    id: string,
     owner: ConnectionWork,
     signal = owner.signal,
+    revision?: number,
   ): Promise<ProbeResult> {
     signal.throwIfAborted();
-    const credentials = await resolve(store, organizationId, connection, false, owner).catch(
+    const resolved = await resolve(store, organizationId, id, false, owner, revision, signal).catch(
       () => undefined,
     );
-    if (!credentials)
+    if (!resolved)
       return {
         test: {
           status: "failed",
@@ -254,6 +279,7 @@ export function createMcpConnectionService(options: {
         },
         icons: [],
       };
+    const { connection, credentials } = resolved;
     if (credentials.status === "sign-in-required")
       return {
         test: { status: "sign-in-required", message: "Sign in to use this connection." },
@@ -287,21 +313,22 @@ export function createMcpConnectionService(options: {
         icons: [],
       };
     if (result.test.status === "connected")
-      await saveIcon(store, organizationId, connection, result, signal);
+      await saveIcon(store, organizationId, id, resolved.updatedAt, result, signal);
     return result;
   }
 
   async function saveIcon(
     store: ConnectionStore,
     organizationId: string,
-    connection: McpConnection,
+    id: string,
+    revision: number,
     result: ProbeResult,
     signal: AbortSignal,
   ) {
     const icon = pickIcon(result.icons);
     const uri = icon && (await iconDataUri(icon, options.fetchIcon, signal));
     signal.throwIfAborted();
-    await store.setIcon(organizationId, connection.id, uri ?? null);
+    await store.setIcon(organizationId, id, revision, uri ?? null);
   }
 
   /** Best effort, and bounded: an icon never holds up a save or a sign-in for long. */
@@ -310,17 +337,24 @@ export function createMcpConnectionService(options: {
     organizationId: string,
     id: string,
     owner: ConnectionWork,
+    saved?: { revision: number; checked?: ProbeResult },
   ) {
     if (owner.signal.aborted) return;
-    const found = await store.get(organizationId, id);
-    if (!found) return;
-    await connect(
-      store,
-      organizationId,
-      found.connection,
-      owner,
-      AbortSignal.any([owner.signal, AbortSignal.timeout(iconWaitMs)]),
-    ).catch(() => undefined);
+    const deadline = new AbortController();
+    const signal = AbortSignal.any([owner.signal, deadline.signal]);
+    const timer = setTimeout(() => deadline.abort(), iconWaitMs);
+    try {
+      const stopped = new Promise<void>((resolve) => {
+        signal.addEventListener("abort", () => resolve(), { once: true });
+      });
+      const lookup = saved?.checked
+        ? saveIcon(store, organizationId, id, saved.revision, saved.checked, signal)
+        : connect(store, organizationId, id, owner, signal, saved?.revision);
+      await Promise.race([stopped, lookup]).catch(() => undefined);
+    } finally {
+      clearTimeout(timer);
+      deadline.abort();
+    }
   }
 
   return {
@@ -423,38 +457,34 @@ export function createMcpConnectionService(options: {
       const create = input.connection.id === undefined;
       const base = input.connection.id ?? connectionId(input.connection.name);
       const draft = mcpConnectionSchema.parse({ ...input.connection, id: base, auth });
-      const connection = await owner.locked(`${organizationId}/${base}`, async () => {
-        const before = create ? undefined : (await store.get(organizationId, base))?.connection;
-        const oauth = remoteOAuth(draft);
-        const previous = before && remoteOAuth(before);
-        if (
-          oauth &&
-          previous &&
-          (oauth.url !== previous.url ||
-            oauth.auth.clientId !== previous.auth.clientId ||
-            JSON.stringify(oauth.auth.scopes ?? []) !== JSON.stringify(previous.auth.scopes ?? []))
-        )
-          changes[oauthStateKey] ??= null;
-        return store.save(organizationId, draft, now(), changes, {
-          create,
-          agentId: input.agentId,
-          replaceSecrets: !!before && mcpSecretScope(before) !== mcpSecretScope(draft),
-          clearIcon: !!before && target(before) !== target(draft),
-        });
-      });
+      const { connection, updatedAt } = await owner.locked(
+        `${organizationId}/${base}`,
+        async () => {
+          const before = create ? undefined : (await store.get(organizationId, base))?.connection;
+          const oauth = remoteOAuth(draft);
+          const previous = before && remoteOAuth(before);
+          if (
+            oauth &&
+            previous &&
+            (oauth.url !== previous.url ||
+              oauth.auth.clientId !== previous.auth.clientId ||
+              JSON.stringify(oauth.auth.scopes ?? []) !==
+                JSON.stringify(previous.auth.scopes ?? []))
+          )
+            changes[oauthStateKey] ??= null;
+          return store.save(organizationId, draft, now(), changes, {
+            create,
+            agentId: input.agentId,
+            replaceSecrets: !!before && mcpSecretScope(before) !== mcpSecretScope(draft),
+            clearIcon: !!before && target(before) !== target(draft),
+          });
+        },
+      );
       const { id } = connection;
       await options.onChange?.({ organizationId, connectionId: id });
       if (checked?.test.status === "sign-in-required") return { id, signInRequired: true };
-      if (checked)
-        await saveIcon(
-          store,
-          organizationId,
-          connection,
-          checked,
-          AbortSignal.any([owner.signal, AbortSignal.timeout(iconWaitMs)]),
-        ).catch(() => undefined);
-      else if (connection.transport !== "stdio")
-        await refreshIcon(store, organizationId, id, owner);
+      if (connection.transport !== "stdio")
+        await refreshIcon(store, organizationId, id, owner, { revision: updatedAt, checked });
       return { id };
     },
     async delete({ id }: Input<"delete">) {
@@ -471,8 +501,7 @@ export function createMcpConnectionService(options: {
     },
     async test({ id }: Input<"test">): Promise<McpConnectionTest> {
       const { organizationId, store, owner } = await scope();
-      const connection = await required(store, organizationId, id);
-      return (await connect(store, organizationId, connection, owner)).test;
+      return (await connect(store, organizationId, id, owner)).test;
     },
     async signIn(
       { id }: Input<"signIn">,
@@ -531,8 +560,15 @@ export function createMcpConnectionService(options: {
       const request = mcpCredentialRequestSchema.parse(raw);
       const owner = work;
       const store = await options.store(request.organizationId);
-      const connection = await required(store, request.organizationId, request.connectionId);
-      return resolve(store, request.organizationId, connection, request.refresh === true, owner);
+      const result = await resolve(
+        store,
+        request.organizationId,
+        request.connectionId,
+        request.refresh === true,
+        owner,
+        request.revision,
+      );
+      return result.credentials;
     },
   };
 }
