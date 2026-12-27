@@ -265,27 +265,39 @@ test("object outputs and record variants publish schemas, except reshaped file o
   expect(tools.describe("read_file")?.output).toBeUndefined();
   const record = z.toJSONSchema(tools.describe("get_record")!.output!, { io: "output" });
   expect(record.type).toBe("object");
-  const variants = record.oneOf ?? record.anyOf ?? [];
+  expect(Buffer.byteLength(JSON.stringify(record))).toBeLessThan(80 * 1024);
+  function definition(value: z.core.JSONSchema.JSONSchema | boolean | undefined) {
+    const name = z
+      .object({ $ref: z.string().startsWith("#/$defs/") })
+      .parse(value)
+      .$ref.slice(8);
+    return record.$defs?.[name];
+  }
   const variantSchema = z.object({
     properties: z.object({
       type: z.object({ const: z.string() }),
       detail: z.object({ properties: z.record(z.string(), z.json()).optional() }),
     }),
   });
-  const details = variants.map((variant) => variantSchema.parse(variant).properties);
+  const single = z
+    .object({ anyOf: z.tuple([z.object({ oneOf: z.array(variantSchema) })]).rest(z.json()) })
+    .parse(definition(record.anyOf?.[0]));
+  const details = single.anyOf[0].oneOf.map((variant) => variant.properties);
   expect(
     details.find((variant) => variant.type.const === "task")?.detail.properties,
   ).toHaveProperty("dueDate");
   const company = z
     .object({
       properties: z.object({
-        company: z.object({ properties: z.record(z.string(), z.json()) }),
+        company: z.object({ $ref: z.string() }),
       }),
     })
     .parse(details.find((variant) => variant.type.const === "company")?.detail.properties?.record);
-  expect(company.properties.company.properties).toMatchObject({
-    entityId: { type: "string", format: "uuid" },
-  });
+  const entityId = definition(company.properties.company)?.properties?.entityId;
+  expect(definition(entityId)).toMatchObject({ type: "string", format: "uuid" });
+  const links = z.toJSONSchema(tools.describe("link_records")!.output!, { io: "output" });
+  expect(links.type).toBe("object");
+  expect(links.anyOf).toHaveLength(2);
   expect(tools.pagingFields).toEqual(["nextCursor"]);
 });
 
