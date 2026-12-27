@@ -1,6 +1,7 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { messagingMessages } from "@substrate/database/schema";
 
+import { repliedInSteps } from "../attribution.ts";
 import type { RunRecord } from "../runner.ts";
 import { calls, check, said, type Scenario } from "../scenario.ts";
 import type { World } from "../world/world.ts";
@@ -233,7 +234,7 @@ export const messagingScenarios: Scenario[] = [
         (update) => update.settled === false && update.messageId === world.messages.w4,
       );
       return [
-        check("replies in both turns", record.replies.length >= 2, record.replies.length),
+        check("replies in both turns", repliedInSteps(record, 0, 1)),
         check(
           "settles the thread in the first turn",
           settles(record, 0).some(
@@ -281,7 +282,7 @@ export const messagingScenarios: Scenario[] = [
       const posted = await agentMessages(world, record, "general");
       const body = posted.at(0) ?? "";
       return [
-        check("replies in both turns", record.replies.length >= 2, record.replies.length),
+        check("replies in both turns", repliedInSteps(record, 0, 1)),
         check("keeps one message in general", posted.length === 1, posted),
         check(
           "the message says Friday and no longer Thursday",

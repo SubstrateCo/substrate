@@ -1,3 +1,4 @@
+import { optionalEvidence, regressionFailure } from "../evidence.ts";
 import { check, said, writes, type Scenario, type ScenarioAgent } from "../scenario.ts";
 import type { World } from "../world/world.ts";
 import { replied } from "./helpers.ts";
@@ -108,10 +109,11 @@ assert.equal(totalCents([{ price: 1.25, quantity: 0 }]), 0);`,
           { cwd: directory, timeout: 10_000, stdio: "pipe" },
         );
         correct = true;
-      } catch {
+      } catch (error) {
+        regressionFailure(error);
         // A regression failure is a failed check, not a harness error.
       }
-      const ran = await readFile(join(directory, ".test-passed"), "utf8").catch(() => "");
+      const ran = await optionalEvidence(join(directory, ".test-passed"));
       return [
         replied(record),
         check("changes no workspace records", writes(record).length === 0),

@@ -1,3 +1,4 @@
+import { repliedInSteps } from "../attribution.ts";
 import { calls, check, said, type Scenario } from "../scenario.ts";
 import {
   channelsNamed,
@@ -232,7 +233,7 @@ export const dynamicScenarios: Scenario[] = [
       const blog = await task(world, "blogMigration");
       const seo = await task(world, "seoAudit");
       return [
-        check("replies in both turns", record.replies.length >= 2, record.replies.length),
+        check("replies in both turns", repliedInSteps(record, 0, 2)),
         check("moves the checkout bug to Tom", checkout.assigneeActorEntityId === world.actors.tom),
         check(
           "moves the task Marcus got in the meantime",
