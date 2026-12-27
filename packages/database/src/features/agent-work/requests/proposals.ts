@@ -305,41 +305,51 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
   if (source) ids.add(source.id);
   const basis = yield* namedTargets(ctx, identity, ids, recordTargetIds);
   if (tool === "share_record") {
-    const { recordId, actorId, level } = mcpTools.share_record.input.parse({
+    const input = mcpTools.share_record.input.parse({
       ...action.input,
       requestId: crypto.randomUUID(),
     });
-    if (session?.kind !== "dm" || !level || level === "owner")
-      return yield* failWork(new AccessDeniedError());
-    const [recipient] = yield* step(() =>
-      ctx.db
-        .select({ id: actors.entityId })
-        .from(actors)
-        .where(
-          and(
-            eq(actors.organizationId, identity.organizationId),
-            eq(actors.entityId, actorId),
-            eq(actors.type, "human"),
-            isNull(actors.disabledAt),
+    if (session?.kind !== "dm") return yield* failWork(new AccessDeniedError());
+    const shares = input.shares ?? [
+      { recordId: input.recordId!, actorId: input.actorId!, level: input.level },
+    ];
+    const snapshots: Record<string, string> = {};
+    for (const { recordId, actorId, level } of shares) {
+      if (!level || level === "owner") return yield* failWork(new AccessDeniedError());
+      const [recipient] = yield* step(() =>
+        ctx.db
+          .select({ id: actors.entityId })
+          .from(actors)
+          .where(
+            and(
+              eq(actors.organizationId, identity.organizationId),
+              eq(actors.entityId, actorId),
+              eq(actors.type, "human"),
+              isNull(actors.disabledAt),
+            ),
           ),
-        ),
-    );
-    if (!recipient) return yield* failWork(new AccessDeniedError());
-    const grants = yield* step(() =>
-      ctx.db
-        .select()
-        .from(entityGrants)
-        .where(
-          and(
-            eq(entityGrants.organizationId, identity.organizationId),
-            eq(entityGrants.entityId, recordId),
+      );
+      if (!recipient) return yield* failWork(new AccessDeniedError());
+      const grants = yield* step(() =>
+        ctx.db
+          .select()
+          .from(entityGrants)
+          .where(
+            and(
+              eq(entityGrants.organizationId, identity.organizationId),
+              eq(entityGrants.entityId, recordId),
+            ),
           ),
-        ),
-    );
-    basis.shareGrants = Object.fromEntries(
-      grants.map((grant) => [grant.actorEntityId, grant.level]),
-    );
-    if (basis.shareGrants[actorId] === "owner") return yield* failWork(new AccessDeniedError());
+      );
+      const snapshot = Object.fromEntries(
+        grants.map((grant) => [grant.actorEntityId, grant.level]),
+      );
+      if (snapshot[actorId] === "owner") return yield* failWork(new AccessDeniedError());
+      // Keep the existing basis shape: batch entries bind a full grant map per record.
+      if (input.shares) snapshots[recordId] = canonicalJson(snapshot);
+      else basis.shareGrants = snapshot;
+    }
+    if (input.shares) basis.shareGrants = snapshots;
   }
   if (tool === "update_subscription" || tool === "unsubscribe") {
     const retargetOrResume = action.input.threadId !== undefined || action.input.paused === false;
@@ -364,21 +374,29 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
     basis.watchRevision = watch.revision;
   }
   if (tool === "attach_file") {
-    const { recordId, file } = mcpTools.attach_file.input.parse({
+    const input = mcpTools.attach_file.input.parse({
       ...action.input,
       requestId: crypto.randomUUID(),
     });
-    if (session?.kind !== "dm" || file.type !== "uploaded_file")
-      return yield* failWork(new AccessDeniedError());
-    yield* step(() => resolveAgentAttachments(ctx, identity, [file]));
-    const readers = yield* step(() =>
-      ctx.db
-        .select({ id: entities.entityId })
-        .from(entities)
-        .where(sql`${entities.entityId} in (${entityReaders(identity.organizationId, recordId)})`)
-        .orderBy(entities.entityId),
-    );
-    basis.attachmentReaders = readers.map((row) => row.id);
+    if (session?.kind !== "dm") return yield* failWork(new AccessDeniedError());
+    const attachments = input.attachments ?? [{ recordId: input.recordId!, file: input.file! }];
+    basis.attachmentReaders = [];
+    for (const { recordId, file } of attachments) {
+      if (file.type !== "uploaded_file") return yield* failWork(new AccessDeniedError());
+      yield* step(() => resolveAgentAttachments(ctx, identity, [file]));
+      const readers = yield* step(() =>
+        ctx.db
+          .select({ id: entities.entityId })
+          .from(entities)
+          .where(sql`${entities.entityId} in (${entityReaders(identity.organizationId, recordId)})`)
+          .orderBy(entities.entityId),
+      );
+      basis.attachmentReaders.push(
+        // Record IDs delimit each audience; readers are actor IDs.
+        ...(input.attachments ? [recordId] : []),
+        ...readers.map((row) => row.id),
+      );
+    }
   }
   if (source) basis.sourceMessageId = source.id;
   return basis;

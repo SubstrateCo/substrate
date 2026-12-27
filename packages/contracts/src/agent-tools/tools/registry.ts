@@ -95,6 +95,8 @@ export const toolBatches: BatchCapabilities = {
   request_access: { field: "requests", limit: maxRecordBatch },
   link_records: { field: "links", limit: maxRecordBatch },
   unlink_records: { field: "links", limit: maxRecordBatch },
+  share_record: { field: "shares", limit: maxRecordBatch },
+  attach_file: { field: "attachments", limit: maxRecordBatch },
   archive_records: byId,
   delete_records: byId,
   mutate_custom_rows: rows,

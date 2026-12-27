@@ -63,6 +63,7 @@ Each app's skill says what its records mean. These rules hold for every record.
 
 - Do these only when your owner asks, and name the exact record first.
 - Use \`archive_records { requestId, recordIds, archived }\` (false restores), \`delete_records { requestId, recordType, recordIds }\` or \`share_record { requestId, recordId, actorId, level }\`. Archive results are \`{ recordIds, archived }\`.
+- For multiple grants or removals, use \`share_record { requestId, shares: [{ recordId, actorId, level }] }\`. For multiple file attachments, use \`attach_file { requestId, attachments: [{ recordId, file }] }\`. Each accepts up to 100 distinct pairs and returns ordered results. Check every sharing review: a blocked review prevents the whole batch.
 - A deletion always waits for your owner's approval. The call returns APPROVAL_PENDING, and the result arrives as a new item in a later turn. Do not retry it or work around it.
 - Grant only the access your owner requested. Confirm access before assigning work. Agents use their owner's access.
 

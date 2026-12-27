@@ -144,6 +144,26 @@ const recordHeader = z
   })
   .omit({ attachments: true });
 const readRecord = z.union([fullRecord, recordHeader]);
+const share = z.strictObject({
+  recordId: id,
+  actorId: id.describe("A person's actor ID."),
+  level: level
+    .nullable()
+    .describe(
+      "view | comment | edit | owner, or null to remove access. Omit comment from new file and folder shares; they have no discussions.",
+    ),
+});
+const shareResult = share.extend({
+  shared: z
+    .boolean()
+    .optional()
+    .describe("False means no grant was changed; resolve the review first."),
+  review: interfaceShareReview
+    .optional()
+    .describe(
+      "Source access review for a saved view. A required missing source blocks sharing; optional missing sources limit the view. No source access is granted.",
+    ),
+});
 
 export const recordTools = {
   request_access: {
@@ -292,35 +312,44 @@ export const recordTools = {
     }),
   },
   share_record: {
-    targets: [{ field: "recordId", access: "owner", type: shareableTypes, replay: false }],
-    shows: [{ field: "review.missing[].tableId", type: "table" }],
+    targets: [
+      { field: "recordId", access: "owner", type: shareableTypes, replay: false },
+      { field: "shares[].recordId", access: "owner", type: shareableTypes, replay: false },
+    ],
+    shows: [
+      { field: "review.missing[].tableId", type: "table" },
+      { field: "results[].review.missing[].tableId", type: "table" },
+    ],
     title: "Share a record or remove access",
-    description: `Give a person view, comment, edit or owner access to a record, change their level, or remove their direct access with level null. Works for ${shareableTypes.join(", ")}; everyone in the workspace already reads contacts and companies. Share only with people, never with agents: agents use their owner's access. Find a person's actor ID with list_assignees. Removing access keeps the last owner, and a person assigned to a task keeps access to its project until reassigned. Needs owner access.`,
+    description: `Give a person view, comment, edit or owner access to a record, change their level, or remove their direct access with level null. Use recordId, actorId and level for one change, or shares (up to 100 record/person/level items) for an atomic batch; do not mix forms. Batch results follow input order. Any failure or blocked required source review changes no grants. Works for ${shareableTypes.join(", ")}; everyone in the workspace already reads contacts and companies. Share only with people, never with agents: agents use their owner's access. Find a person's actor ID with list_assignees. Removing access keeps the last owner, and a person assigned to a task keeps access to its project until reassigned. Needs owner access.`,
     readOnly: false,
     idempotent: true,
-    input: z.strictObject({
-      requestId,
-      recordId: id,
-      actorId: id.describe("A person's actor ID."),
-      level: level
-        .nullable()
-        .describe(
-          "view | comment | edit | owner, or null to remove access. Omit comment from new file and folder shares; they have no discussions.",
-        ),
-    }),
-    output: z.object({
-      recordId: id,
-      actorId: id,
-      level: level.nullable(),
-      shared: z
-        .boolean()
-        .optional()
-        .describe("False means no grant was changed; resolve the review first."),
-      review: interfaceShareReview
-        .optional()
-        .describe(
-          "Source access review for a saved view. A required missing source blocks sharing; optional missing sources limit the view. No source access is granted.",
-        ),
-    }),
+    input: z
+      .strictObject({
+        requestId,
+        recordId: share.shape.recordId.optional(),
+        actorId: share.shape.actorId.optional(),
+        level: share.shape.level.optional(),
+        shares: recordBatch(share)
+          .refine(
+            (items) =>
+              new Set(items.map((item) => `${item.recordId}:${item.actorId}`)).size ===
+              items.length,
+            "Supply each record and person pair only once.",
+          )
+          .optional(),
+      })
+      .refine(
+        (input) =>
+          input.shares
+            ? input.recordId === undefined &&
+              input.actorId === undefined &&
+              input.level === undefined
+            : input.recordId !== undefined &&
+              input.actorId !== undefined &&
+              input.level !== undefined,
+        "Supply shares, or recordId, actorId and level; do not mix the forms.",
+      ),
+    output: z.union([shareResult, z.object({ results: z.array(shareResult) })]),
   },
 } as const;
