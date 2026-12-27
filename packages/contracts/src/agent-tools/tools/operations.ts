@@ -148,8 +148,8 @@ export function operationCatalog(names: readonly string[]): DiscoveryCatalog {
     if (record.responsible) actions.set("assigned", "list_responsible_records");
     if (record.context) {
       actions.set("related", "list_related");
-      actions.set("link", "link_records");
-      actions.set("unlink", "unlink_records");
+      actions.set("link", "update_record_links");
+      actions.set("unlink", "update_record_links");
     }
     if (record.variants) {
       actions.set("configuration", "read_object_configuration");

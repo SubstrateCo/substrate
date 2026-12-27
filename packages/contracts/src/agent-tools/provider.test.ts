@@ -309,9 +309,9 @@ test("object outputs and record variants publish schemas, except reshaped file o
     .parse(details.find((variant) => variant.type.const === "company")?.detail.properties?.record);
   const entityId = definition(company.properties.company)?.properties?.entityId;
   expect(definition(entityId)).toMatchObject({ type: "string", format: "uuid" });
-  const links = z.toJSONSchema(tools.describe("link_records")!.output!, { io: "output" });
+  const links = z.toJSONSchema(tools.describe("update_record_links")!.output!, { io: "output" });
   expect(links.type).toBe("object");
-  expect(links.anyOf).toHaveLength(2);
+  expect(links.properties).toHaveProperty("records");
   expect(tools.pagingFields).toEqual(["nextCursor"]);
 });
 

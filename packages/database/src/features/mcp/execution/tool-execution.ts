@@ -308,8 +308,8 @@ const requireToolReplayEffect = Effect.fn("requireToolReplay")(function* (
   if (tool === "request_access") {
     const saved = mcpTools.request_access.output.parse(result);
     const requested = mcpTools.request_access.input.parse(input);
-    const entries = "requests" in saved ? saved.requests : [saved];
-    const requests = requested.requests ?? [
+    const entries = "records" in saved ? saved.records : [saved];
+    const requests = requested.records ?? [
       {
         recordId: requested.recordId!,
         level: requested.level ?? "view",

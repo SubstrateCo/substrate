@@ -314,7 +314,7 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
       requestId: crypto.randomUUID(),
     });
     if (session?.kind !== "dm") return yield* failWork(new AccessDeniedError());
-    const shares = input.shares ?? [
+    const shares = input.updates ?? [
       { recordId: input.recordId!, actorId: input.actorId!, level: input.level },
     ];
     const snapshots: Record<string, string> = {};
@@ -350,10 +350,10 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
       );
       if (snapshot[actorId] === "owner") return yield* failWork(new AccessDeniedError());
       // Keep the existing basis shape: batch entries bind a full grant map per record.
-      if (input.shares) snapshots[recordId] = canonicalJson(snapshot);
+      if (input.updates) snapshots[recordId] = canonicalJson(snapshot);
       else basis.shareGrants = snapshot;
     }
-    if (input.shares) basis.shareGrants = snapshots;
+    if (input.updates) basis.shareGrants = snapshots;
   }
   if (tool === "update_subscription" || tool === "unsubscribe") {
     const retargetOrResume = action.input.threadId !== undefined || action.input.paused === false;
@@ -383,7 +383,7 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
       requestId: crypto.randomUUID(),
     });
     if (session?.kind !== "dm") return yield* failWork(new AccessDeniedError());
-    const attachments = input.attachments ?? [{ recordId: input.recordId!, file: input.file! }];
+    const attachments = input.records ?? [{ recordId: input.recordId!, file: input.file! }];
     basis.attachmentReaders = [];
     for (const { recordId, file } of attachments) {
       if (file.type !== "uploaded_file") return yield* failWork(new AccessDeniedError());
@@ -397,7 +397,7 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
       );
       basis.attachmentReaders.push(
         // Record IDs delimit each audience; readers are actor IDs.
-        ...(input.attachments ? [recordId] : []),
+        ...(input.records ? [recordId] : []),
         ...readers.map((row) => row.id),
       );
     }

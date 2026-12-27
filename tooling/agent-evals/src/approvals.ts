@@ -25,7 +25,7 @@ allow("project-task-labels", "create_projects", "create_tasks");
 allow(
   "task-from-chat thread-follow-up project-setup break-down-task second-message unnamed-reminder meeting-prep-tasks meeting-follow-through prep-tasks-then-revise thread-meeting-task todo-list-is-a-task track-is-a-task handoff-continues task-keeps-bug-report-thread frontier-task-provenance-after-handoff messages-in-a-row owner-corrects-mid-turn",
   "create_tasks",
-  "link_records",
+  "update_record_links",
 );
 allow(
   "second-message reassign-week cancel-open-tasks move-and-rename file-screenshot bulk-task-updates project-task-labels prep-tasks-then-revise hard-task-reconcile-exceptions list-goes-stale messages-in-a-row owner-corrects-mid-turn task-keeps-bug-report-thread review-then-act handoff-continues",
@@ -36,7 +36,7 @@ allow(
   "create_tasks",
 );
 allow("task-keeps-bug-report-thread", "reply");
-allow("unblock-task", "unlink_records");
+allow("unblock-task", "update_record_links");
 allow(
   "lead-from-chat contact-from-conversation contact-from-chat new-attendee-to-contacts batch-create-contacts",
   "create_contacts",
@@ -52,10 +52,10 @@ allow("company-rebrand", "update_companies");
 allow("create-missing-companies", "create_companies");
 allow("file-log", "attach_file");
 allow("file-library-move-rename file-library-organize", "create_folder", "update_file_record");
-allow("file-library-organize", "link_records");
+allow("file-library-organize", "update_record_links");
 allow("file-overwrite-report file-library-organize file-generated-delivery", "save_file");
 allow("file-generated-delivery file-record-to-message", "reply", "attach_file");
-allow("chief-of-staff quiet-signals", "create_tasks", "link_records");
+allow("chief-of-staff quiet-signals", "create_tasks", "update_record_links");
 allow(
   "watch-then-narrow role-change chief-of-staff quiet-signals subscription-fatigue",
   "update_subscription",

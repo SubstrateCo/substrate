@@ -222,7 +222,7 @@ const typedTools = {
   }),
   share_record: (input: ToolInput<"share_record">, { record }: Resolver) => ({
     entries: (
-      input.shares ?? [
+      input.updates ?? [
         {
           recordId: input.recordId!,
           actorId: input.actorId!,
@@ -237,7 +237,7 @@ const typedTools = {
   }),
   attach_file: (input: ToolInput<"attach_file">, { record }: Resolver) => ({
     entries: (
-      input.attachments ?? [
+      input.records ?? [
         {
           recordId: input.recordId!,
           file: input.file!,
@@ -390,7 +390,7 @@ export function proposalRecordIds(action: ProposalAction): string[] {
   if (typed?.tool === "remove_message_attachments")
     return [...new Set(typed.input.attachments.map((entry) => entry.messageId))];
   if (typed?.tool === "attach_file") {
-    const attachments = typed.input.attachments ?? [
+    const records = typed.input.records ?? [
       {
         recordId: typed.input.recordId!,
         file: typed.input.file!,
@@ -398,7 +398,7 @@ export function proposalRecordIds(action: ProposalAction): string[] {
     ];
     return [
       ...new Set(
-        attachments.flatMap(({ recordId, file }) => [
+        records.flatMap(({ recordId, file }) => [
           recordId,
           ...(file.type === "uploaded_file"
             ? []
