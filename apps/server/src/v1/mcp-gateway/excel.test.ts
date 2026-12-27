@@ -3,29 +3,17 @@ import {
   EXCEL_READ_RANGE_TOOL,
 } from "@substrate/contracts/mcp-connections/excel";
 import { managedMcp } from "@substrate/database";
-import type { Database } from "@substrate/database/trusted";
 
 import * as excel from "../../integrations/mcp/excel";
 import * as oauth from "../../integrations/mcp/oauth";
 import * as transport from "../../integrations/mcp/transport";
-import type { DeviceScope, WorkspaceScope } from "../../shared/scope/types";
 import { createManagedConnectionService } from "../mcp-connections/service";
-import { createManagedGatewayService } from "./service";
+import { gatewayFixture } from "./test-support";
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 
 afterEach(() => mock.restore());
 
 function fixture() {
-  // SAFETY: Repository methods are mocked below; this fixture never accesses a database client.
-  const db = {} as Database;
-  // SAFETY: Gateway dispatch reads only these scope fields; authorization is mocked below.
-  const scope = {
-    organizationId: "org",
-    userId: "user",
-    installationId: "installation",
-  } as DeviceScope;
-  // SAFETY: The probe reads only these workspace fields; resolution and OAuth are mocked below.
-  const workspaceScope = { organizationId: "org", userId: "user" } as WorkspaceScope;
   const preset = createExcelOAuthPreset({
     tenantId: "11111111-1111-4111-8111-111111111111",
     clientId: "22222222-2222-4222-8222-222222222222",
@@ -45,11 +33,7 @@ function fixture() {
     revision: 1,
     grantVersion: 1,
   };
-  spyOn(managedMcp, "authorize").mockImplementation(async () => ({ ...connection }));
-  spyOn(managedMcp, "resolve").mockImplementation(async () => ({ ...connection }));
-  spyOn(managedMcp, "toolSelection").mockResolvedValue({ connection, hasAssignedAgents: true });
-  const reserve = spyOn(managedMcp, "reserve").mockResolvedValue(undefined);
-  const settle = spyOn(managedMcp, "settle").mockResolvedValue(undefined);
+  const base = gatewayFixture(connection);
   const headers = spyOn(oauth, "oauthHeaders").mockResolvedValue({
     headers: { Authorization: "Bearer graph-secret" },
     grantVersion: 1,
@@ -67,30 +51,19 @@ function fixture() {
     values: [[42]],
   });
   const input = {
-    organizationId: "org",
-    installationId: "installation",
-    agentId: "agent",
-    turnId: "turn",
-    attempt: 1,
-    connectionId: "excel",
-    requestId: "request",
+    ...base.input,
     tool: EXCEL_READ_RANGE_TOOL,
     arguments: { workbookId: "book", worksheetId: "sheet", address: "A1" },
   };
   return {
-    db,
-    scope,
-    workspaceScope,
+    ...base,
     connection,
-    reserve,
-    settle,
     headers,
     mcpDiscovery,
     mcpCall,
     graph,
     input,
-    gateway: createManagedGatewayService({ db }),
-    management: createManagedConnectionService({ db, apiURL: "https://app.example.com" }),
+    management: createManagedConnectionService({ db: base.db, apiURL: "https://app.example.com" }),
   };
 }
 
@@ -160,7 +133,7 @@ test("a failed Excel call is settled as failed without a generic MCP fallback", 
 
 test("management Excel probe returns only the reviewed range tool, without MCP discovery", async () => {
   const f = fixture();
-  expect(await f.management.probe(f.workspaceScope, "excel")).toEqual({
+  expect(await f.management.probe(f.workspace, "excel")).toEqual({
     success: true,
     data: {
       tools: [EXCEL_READ_RANGE_TOOL],

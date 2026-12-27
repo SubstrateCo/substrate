@@ -1,4 +1,5 @@
 import { isPublicAddress, safeFetch, validateEndpoint } from "./egress";
+import { failure } from "./test-support";
 import { boundedSchemaValidator, isReadOnlyTool, validateToolArguments } from "./tool-policy";
 import { createRemoteTransport } from "./transport";
 import {
@@ -11,15 +12,6 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
-
-async function failure<T>(operation: Promise<T>): Promise<Error> {
-  return operation.then(
-    () => {
-      throw new Error("Expected the operation to fail.");
-    },
-    (error: Error) => error,
-  );
-}
 
 const endpoint = "https://tools.example.com/mcp";
 const schema = {
