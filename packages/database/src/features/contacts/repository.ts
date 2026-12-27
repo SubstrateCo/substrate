@@ -28,8 +28,8 @@ import { archiveContactRecord } from "./archive";
 import type { RecordListOptions } from "./companies";
 import { mutateContactDetail } from "./contact-detail-actions";
 import { namePage } from "./name-page";
-import { and, asc, eq, exists, gt, inArray, or, sql } from "drizzle-orm";
-import type { SelectedFieldsFlat } from "drizzle-orm/pg-core";
+import { and, asc, eq, exists, gt, inArray, or, sql, type SQL } from "drizzle-orm";
+import type { PgSelect, SelectedFieldsFlat } from "drizzle-orm/pg-core";
 
 export function contactApplicationRepository(context: RepositoryContext) {
   const { db, scope } = context;
@@ -38,6 +38,63 @@ export function contactApplicationRepository(context: RepositoryContext) {
   const definition = contactObject(org);
   const projection = contactProjections(org);
   const companyProjection = companyProjections(org);
+
+  function readableAffiliations<T extends PgSelect>(
+    query: T,
+    contactScope: SQL,
+    ...filters: (SQL | undefined)[]
+  ) {
+    return query
+      .innerJoin(
+        companies,
+        and(
+          eq(companies.organizationId, contactAffiliations.organizationId),
+          eq(companies.entityId, contactAffiliations.companyEntityId),
+        ),
+      )
+      .innerJoin(companyHeader, companyHeaderOn(companies))
+      .where(
+        and(
+          eq(contactAffiliations.organizationId, org),
+          context.readable(companies.entityId, "view", "company"),
+          contactScope,
+          ...filters,
+        ),
+      );
+  }
+
+  function contactSearch({ search, sort }: RecordListOptions) {
+    if (!search) return undefined;
+    const name = containsText(contactHeader.title, search);
+    if (sort !== "name") return name;
+    return or(
+      name,
+      exists(
+        db
+          .select({ id: contactIdentifiers.id })
+          .from(contactIdentifiers)
+          .where(
+            and(
+              eq(contactIdentifiers.organizationId, org),
+              eq(contactIdentifiers.contactEntityId, contacts.entityId),
+              or(
+                containsText(contactIdentifiers.value, search),
+                containsText(contactIdentifiers.normalizedValue, search),
+              ),
+            ),
+          ),
+      ),
+      exists(
+        readableAffiliations(
+          db.select({ id: contactAffiliations.id }).from(contactAffiliations).$dynamic(),
+          eq(contactAffiliations.contactEntityId, contacts.entityId),
+          archiveFilter(companyHeader, "active"),
+          containsText(companyHeader.title, search),
+        ),
+      ),
+    );
+  }
+
   /** Scope and cursor rules are shared by full and directory pages. */
   function listWhere(options: RecordListOptions, page?: ReturnType<typeof namePage>) {
     const afterEntityId = entityCursor(options.afterEntityId);
@@ -46,52 +103,7 @@ export function contactApplicationRepository(context: RepositoryContext) {
       context.readable(contacts.entityId, "view", "contact"),
       page?.after,
       !page && afterEntityId ? gt(contacts.entityId, afterEntityId) : undefined,
-      options.search
-        ? or(
-            containsText(contactHeader.title, options.search),
-            options.sort === "name"
-              ? exists(
-                  db
-                    .select({ id: contactIdentifiers.id })
-                    .from(contactIdentifiers)
-                    .where(
-                      and(
-                        eq(contactIdentifiers.organizationId, org),
-                        eq(contactIdentifiers.contactEntityId, contacts.entityId),
-                        or(
-                          containsText(contactIdentifiers.value, options.search),
-                          containsText(contactIdentifiers.normalizedValue, options.search),
-                        ),
-                      ),
-                    ),
-                )
-              : undefined,
-            options.sort === "name"
-              ? exists(
-                  db
-                    .select({ id: contactAffiliations.id })
-                    .from(contactAffiliations)
-                    .innerJoin(
-                      companies,
-                      and(
-                        eq(companies.organizationId, contactAffiliations.organizationId),
-                        eq(companies.entityId, contactAffiliations.companyEntityId),
-                      ),
-                    )
-                    .innerJoin(companyHeader, companyHeaderOn(companies))
-                    .where(
-                      and(
-                        eq(contactAffiliations.organizationId, org),
-                        eq(contactAffiliations.contactEntityId, contacts.entityId),
-                        context.readable(companies.entityId, "view", "company"),
-                        archiveFilter(companyHeader, "active"),
-                        containsText(companyHeader.title, options.search),
-                      ),
-                    ),
-                )
-              : undefined,
-          )
-        : undefined,
+      contactSearch(options),
       archiveFilter(contactHeader, options.archived),
     );
   }
@@ -177,32 +189,21 @@ export function contactApplicationRepository(context: RepositoryContext) {
         return unchanged;
       }
       const affiliations = page.length
-        ? await db
-            .select({
-              contactEntityId: contactAffiliations.contactEntityId,
-              name: companyHeader.title,
-            })
-            .from(contactAffiliations)
-            .innerJoin(
-              companies,
-              and(
-                eq(companies.organizationId, contactAffiliations.organizationId),
-                eq(companies.entityId, contactAffiliations.companyEntityId),
-              ),
-            )
-            .innerJoin(companyHeader, companyHeaderOn(companies))
-            .where(
-              and(
-                eq(contactAffiliations.organizationId, org),
-                inArray(
-                  contactAffiliations.contactEntityId,
-                  page.map(({ contact }) => contact.entityId),
-                ),
-                eq(contactAffiliations.isPrimary, true),
-                context.readable(companies.entityId, "view", "company"),
-                archiveFilter(companyHeader, "active"),
-              ),
-            )
+        ? await readableAffiliations(
+            db
+              .select({
+                contactEntityId: contactAffiliations.contactEntityId,
+                name: companyHeader.title,
+              })
+              .from(contactAffiliations)
+              .$dynamic(),
+            inArray(
+              contactAffiliations.contactEntityId,
+              page.map(({ contact }) => contact.entityId),
+            ),
+            eq(contactAffiliations.isPrimary, true),
+            archiveFilter(companyHeader, "active"),
+          )
         : [];
       const names = new Map(affiliations.map((row) => [row.contactEntityId, row.name]));
       return page.map((row) => ({
@@ -235,24 +236,13 @@ export function contactApplicationRepository(context: RepositoryContext) {
         rows.identifiers(),
         rows.addresses(),
         rows.urls(),
-        db
-          .select({ affiliation: contactAffiliations, company: companyProjection.full })
-          .from(contactAffiliations)
-          .innerJoin(
-            companies,
-            and(
-              eq(companies.organizationId, contactAffiliations.organizationId),
-              eq(companies.entityId, contactAffiliations.companyEntityId),
-            ),
-          )
-          .innerJoin(companyHeader, companyHeaderOn(companies))
-          .where(
-            and(
-              eq(contactAffiliations.organizationId, org),
-              eq(contactAffiliations.contactEntityId, id),
-              context.readable(companies.entityId, "view", "company"),
-            ),
-          ),
+        readableAffiliations(
+          db
+            .select({ affiliation: contactAffiliations, company: companyProjection.full })
+            .from(contactAffiliations)
+            .$dynamic(),
+          eq(contactAffiliations.contactEntityId, id),
+        ),
       ]);
       return {
         profile: row.profile,
