@@ -44,6 +44,7 @@ export function createPresenceSubscription({
   let disposed = false;
   let queued = false;
   let watched: string[] = [];
+  let failed = false;
   let generation = 0;
   const clear = () => {
     queryClient.setQueryData<PresenceSnapshot>(key, {});
@@ -59,8 +60,9 @@ export function createPresenceSubscription({
         .sort(),
     );
     const next = [...new Set(ranked)].slice(0, presenceWatchLimit).sort();
-    if (!force && next.length === watched.length && next.every((id, i) => id === watched[i]))
-      return;
+    const same = next.length === watched.length && next.every((id, i) => id === watched[i]);
+    if (!force && !failed && same) return;
+    failed = false;
     watched = next;
     const attempt = ++generation;
     if (force) clear();
@@ -72,7 +74,10 @@ export function createPresenceSubscription({
     const request: Parameters<NonNullable<RealtimeAPI["watchPresence"]>>[0] = { actorIds: next };
     if (refresh) request.refresh = true;
     void bridge.watchPresence(request).catch(() => {
-      if (!disposed && attempt === generation) clear();
+      if (!disposed && attempt === generation) {
+        failed = true;
+        clear();
+      }
     });
   }
 
@@ -144,6 +149,7 @@ export function createPresenceSubscription({
         watching() &&
         event.organizationId === organizationId
       ) {
+        if (failed) return;
         const previous = queryClient.getQueryData<PresenceSnapshot>(key);
         let next: Partial<Record<string, PresenceState>> | undefined;
         for (const [actorId, state] of event.entries) {
