@@ -2,7 +2,6 @@ import { Fragment } from "react";
 
 import { paginationPages } from "./pagination-pages";
 import { IconAction } from "@/components/feedback/actions/icon-action";
-import { OptionSelect } from "@/components/forms/option-select";
 import { Button } from "@/components/ui/button";
 import {
   Pagination,
@@ -22,9 +21,6 @@ export type PagerProps = {
   canNext: boolean;
   onPageChange: (pageIndex: number) => void;
   disabled?: boolean;
-  pageSize?: number;
-  pageSizeOptions?: number[];
-  onPageSizeChange?: (pageSize: number) => void;
 };
 
 /** The one pager for tables, boards, and lists. Hide it while there is one page. */
@@ -37,9 +33,6 @@ export function Pager({
   canNext,
   onPageChange,
   disabled = false,
-  pageSize,
-  pageSizeOptions,
-  onPageSizeChange,
 }: PagerProps) {
   const known = pageCount >= 0;
   const pages = known ? paginationPages(pageIndex, pageCount) : [];
@@ -47,18 +40,6 @@ export function Pager({
     <div className="@container flex min-w-0 flex-wrap items-center justify-end gap-3">
       {summary && (
         <span className="mr-auto text-xs text-muted-foreground tabular-nums">{summary}</span>
-      )}
-      {pageSize !== undefined && pageSizeOptions && onPageSizeChange && (
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span>Rows per page</span>
-          <OptionSelect
-            value={String(pageSize)}
-            onChange={(value) => onPageSizeChange(+value)}
-            disabled={disabled}
-            options={pageSizeOptions.map((option) => ({ value: String(option), label: option }))}
-            trigger={{ "aria-label": "Rows per page", size: "sm" }}
-          />
-        </div>
       )}
       <div className="w-auto">
         <Pagination aria-label={`${name} pagination`}>

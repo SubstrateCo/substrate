@@ -170,14 +170,6 @@ export function responsiveXTickConfig(
   const maxLabelChars = maxAxisLabelChars(width);
   const fontSize = narrow ? 10 : 11;
 
-  if (points.length <= 1) {
-    return {
-      values: points.map((point) => point.index),
-      maxLabelChars,
-      fontSize,
-    };
-  }
-
   const maxRenderedChars = Math.max(
     1,
     ...points.map((point) => Math.min(point.label.length, maxLabelChars)),
@@ -195,15 +187,10 @@ export function responsiveXTickConfig(
     };
   }
 
-  const count = Math.min(points.length, capacity);
   const last = points.length - 1;
-  const indices = new Set<number>();
-  for (let i = 0; i < count; i++) {
-    indices.add(Math.round((i * last) / Math.max(1, count - 1)));
-  }
 
   return {
-    values: [...indices].sort((a, b) => a - b),
+    values: Array.from({ length: capacity }, (_, i) => Math.round((i * last) / (capacity - 1))),
     maxLabelChars,
     fontSize,
   };
