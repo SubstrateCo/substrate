@@ -32,11 +32,13 @@ const contentVariants = cva("min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-3", {
 
 export function PageSidebar({
   mobileNavigation,
+  minWidth = width.min,
   "aria-label": label,
   ...props
 }: Omit<ComponentProps<"aside">, "className" | "style"> & {
   "aria-label": string;
   mobileNavigation?: ReactNode;
+  minWidth?: number;
 }) {
   const layout = usePageLayout("PageSidebar");
   const [saved] = useState(() =>
@@ -50,8 +52,8 @@ export function PageSidebar({
       <ResizablePanel
         id={pagePanelId(layout.id, "sidebar")}
         elementRef={(element) => layout.registerPane("sidebar", element)}
-        defaultSize={saved ?? width.default}
-        minSize={width.min}
+        defaultSize={Math.max(saved ?? width.default, minWidth)}
+        minSize={minWidth}
         maxSize={width.max}
         groupResizeBehavior="preserve-pixel-size"
       >
