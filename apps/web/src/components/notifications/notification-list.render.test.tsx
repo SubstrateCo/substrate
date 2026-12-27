@@ -244,7 +244,7 @@ for (const section of ["Focus", "Updates"] as const)
       const through = section === "Focus" ? "original-cursor" : "updates-cursor";
       try {
         if (section === "Updates") {
-          fireEvent.mouseDown(view.getByRole("tab", { name: "Updates", exact: true }), {
+          fireEvent.mouseDown(view.getByRole("tab", { name: "Updates" }), {
             button: 0,
             ctrlKey: false,
           });
