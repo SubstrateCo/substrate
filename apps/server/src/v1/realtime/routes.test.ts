@@ -248,8 +248,10 @@ test("real sockets close on unexpected client data, revocation, oversized payloa
 
   const oversized = f.connect();
   await oversized.next();
-  oversized.socket.send("x".repeat(2048));
+  const message = spyOn(f.hub, "message");
+  oversized.socket.send(JSON.stringify({ type: "viewing", views: [] }).padEnd(8193, " "));
   await oversized.closed;
+  expect(message).not.toHaveBeenCalled();
   expect(f.hub.size).toBe(0);
 
   const revoked = f.connect();

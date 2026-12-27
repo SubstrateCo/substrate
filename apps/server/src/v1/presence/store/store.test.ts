@@ -111,8 +111,10 @@ test("presence crash expiration is swept without keyspace notifications and a lo
   await f.client.send("DEL", [`${f.prefix}connection:crashed`]);
   await f.client.send("ZADD", [`${f.prefix}due`, "1", f.person.userId]);
   await f.store.sweep();
-  expect(await f.mutate("read")).toBe("offline");
+  expect(await f.client.send("HGET", [f.key, "c:crashed"])).toBeNull();
+  expect(await f.client.send("HGET", [f.key, "state"])).toBeNull();
   expect(await f.client.send("ZSCORE", [`${f.prefix}due`, f.person.userId])).toBeNull();
+  expect(await f.mutate("read")).toBe("offline");
   await rejects(f.mutate("renew", "crashed", 2, "active"), /lease expired/);
 });
 
@@ -205,6 +207,10 @@ test("presence stale SQL preferences become offline at the hard deadline despite
   ]);
   await f.client.send("ZADD", [`${f.prefix}due`, "1", f.person.userId]);
   await f.store.sweep();
+  expect(await f.client.send("HGET", [f.key, "state"])).toBe("offline");
+  expect(Number(await f.client.send("ZSCORE", [`${f.prefix}due`, f.person.userId]))).toBeGreaterThan(
+    Date.now(),
+  );
   expect(await f.store.mutate(f.person, "renew", "one", 2, "active")).toBe("offline");
   const stored = z
     .object({ checkedAt: z.number() })

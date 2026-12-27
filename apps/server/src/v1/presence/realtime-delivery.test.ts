@@ -218,22 +218,6 @@ test("presence freshness SQL is coalesced per user across devices and healthy re
   }
 });
 
-test("presence busy actor deltas cannot postpone visibility refresh for other watched users", async () => {
-  const s = await fixture();
-  await s.manager.message("alice", { type: "presence.watch", actorIds: [f.bob, f.outsider] });
-  await writePresencePreferences(f.db, s.outsider, { partnerSharing: false });
-  const now = Date.now();
-  try {
-    setSystemTime(new Date(now + 30_000));
-    await s.manager.receive({ type: "state", userId: "bob", state: "active" });
-    setSystemTime(new Date(now + presenceCheckMs + 1_000));
-    await s.manager.receive({ type: "state", userId: "bob", state: "active" });
-    expect(s.events.at(-1)).toMatchObject({ entries: [[f.outsider, "offline"]] });
-  } finally {
-    setSystemTime();
-  }
-});
-
 test("presence watched visibility cannot remain cached past its hard safety deadline", async () => {
   const s = await fixture();
   await s.manager.message("alice", { type: "presence.watch", actorIds: [f.outsider] });

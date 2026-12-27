@@ -75,6 +75,11 @@ test("a lease held on one instance reads messages sent through any instance; whe
   await runDown();
   // Instance A keeps the lease alive; the client sends nothing.
   await a.tick();
+  const [renewed] = await f.db
+    .select({ until: messagingReadPositions.viewingUntil })
+    .from(messagingReadPositions)
+    .where(eq(messagingReadPositions.actorEntityId, f.bob));
+  expect(renewed!.until!.getTime()).toBeGreaterThan(Date.now() + 10_000);
   // The send runs anywhere (here: no hub at all) and reads the shared lease.
   const watched = await send(dm.id, "while Bob looks");
   expect(watched.hints).not.toContainEqual(bobAlert());
