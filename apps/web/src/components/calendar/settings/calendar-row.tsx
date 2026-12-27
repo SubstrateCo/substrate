@@ -128,7 +128,9 @@ export function CalendarRow({ calendar, now, pending, actions }: CalendarRowProp
                 {allowed.sync && (
                   <DropdownMenuItem
                     disabled={calendar.syncing}
-                    onSelect={() => actions.onSync([calendar], null)}
+                    onSelect={() =>
+                      actions.onSync({ kind: "calendar", calendarEntityId: calendar.entityId })
+                    }
                   >
                     <RefreshCw />
                     Sync now

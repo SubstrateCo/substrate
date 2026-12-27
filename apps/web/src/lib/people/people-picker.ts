@@ -1,11 +1,11 @@
 import { externalProviders } from "@substrate/contracts/external-assistants";
-import type {
-  PickedRecipient,
-  PickerAgent,
-  PickerPerson,
+import {
+  normalizeRecipient,
+  type PickedRecipient,
+  type PickerAgent,
+  type PickerPerson,
 } from "@substrate/contracts/people/picker";
 
-import { normalize } from "./people-list";
 import type { ActorIdentity } from "@/lib/actors/identity";
 import { z } from "zod";
 
@@ -21,7 +21,7 @@ export function recipientFor(
   allowEmail: boolean,
 ): PickedRecipient | undefined {
   return resolveRecipient(text, allowEmail, (email) =>
-    people.find((candidate) => normalize(candidate.email) === email),
+    people.find((candidate) => normalizeRecipient(candidate.email) === email),
   );
 }
 
@@ -30,7 +30,7 @@ function resolveRecipient(
   allowEmail: boolean,
   findPerson: (email: string) => PickerPerson | undefined,
 ): PickedRecipient | undefined {
-  const email = normalize(text);
+  const email = normalizeRecipient(text);
   if (!isEmailAddress(email)) return undefined;
   const person = findPerson(email);
   if (person) return { email, person };
@@ -54,7 +54,7 @@ export function addTypedRecipients(
   function findPerson(email: string) {
     while (!byEmail.has(email) && next < people.length) {
       const person = people[next++]!;
-      const key = normalize(person.email);
+      const key = normalizeRecipient(person.email);
       if (!byEmail.has(key)) byEmail.set(key, person);
     }
     return byEmail.get(email);

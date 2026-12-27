@@ -1,5 +1,6 @@
 import {
   matchPeople,
+  normalizeRecipient,
   type PickedRecipient,
   type PickerAgent,
   type PickerPerson,
@@ -37,7 +38,7 @@ function suggestionsFor(
   selected: readonly PickedRecipient[],
   allowEmail: boolean,
 ): PickedRecipient[] {
-  const needle = query.trim().toLowerCase();
+  const needle = normalizeRecipient(query);
   const options: PickedRecipient[] = [
     ...matchPeople(people, query, selected)
       .toSorted(byName)

@@ -14,7 +14,7 @@ import { ResourceBoundary } from "@/components/feedback/states/resource-boundary
 import { SettingsList, SettingsPanel, SettingsSection } from "@/components/layout/settings";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { workspaceApps } from "@/components/workspace/apps/workspace-apps";
+import { appDetails } from "@/components/workspace/apps/workspace-apps";
 import { resourceState } from "@/lib/resource-state";
 import {
   organizationAppsOptions,
@@ -55,11 +55,6 @@ const catalogEntries: readonly [id: AppId, description: string, skill?: string][
   ["calendar", "Members sync their calendars read-only and link meetings to workspace records."],
 ];
 
-const catalog = catalogEntries.map(([id, description, skill]) => {
-  const app = workspaceApps.find((item) => item.id === id)!;
-  return { id, label: app.label, icon: app.icon, description, skill };
-});
-
 const disableCopy: Record<OptionalAppId, string> = {
   tables:
     "Tables and their rows will be unavailable to everyone in this organization. Existing data is preserved. Enable Tables again to restore access.",
@@ -84,7 +79,7 @@ export function OrganizationApps({
   });
   const disable = useUpdateOrganizationApps(organizationId, userId);
   const pending = enable.isPending || disable.isPending;
-  const [disabling, setDisabling] = useState<{ id: OptionalAppId; label: string } | null>(null);
+  const [disabling, setDisabling] = useState<OptionalAppId | null>(null);
   const canManage = organizationSettingsAccess(organization.data?.role).allowed;
 
   const change = (app: OptionalAppId, enabled: boolean) => {
@@ -105,7 +100,8 @@ export function OrganizationApps({
         {(data) => (
           <SettingsSection title="Workspace apps">
             <SettingsList label="Workspace apps list">
-              {catalog.map(({ id, label, icon: Icon, description, skill }) => {
+              {catalogEntries.map(([id, description, skill]) => {
+                const { label, icon: Icon } = appDetails[id];
                 const controlId = `organization-app-${id}`;
                 const optional = isOptionalApp(id);
                 const enabled = data.enabledApps.includes(id);
@@ -160,7 +156,7 @@ export function OrganizationApps({
                               onCheckedChange={(checked) => {
                                 disable.reset();
                                 if (checked) change(id, true);
-                                else setDisabling({ id, label });
+                                else setDisabling(id);
                               }}
                             />
                           )}
@@ -176,13 +172,13 @@ export function OrganizationApps({
       </ResourceBoundary>
       {disabling && (
         <ConfirmDialog
-          title={`Disable ${disabling.label}?`}
-          description={disableCopy[disabling.id]}
-          confirmLabel={`Disable ${disabling.label}`}
+          title={`Disable ${appDetails[disabling].label}?`}
+          description={disableCopy[disabling]}
+          confirmLabel={`Disable ${appDetails[disabling].label}`}
           pending={disable.isPending}
           error={disable.error}
           errorDescription="Couldn’t disable this app. Please try again."
-          onConfirm={() => change(disabling.id, false)}
+          onConfirm={() => change(disabling, false)}
           onClose={() => {
             setDisabling(null);
             disable.reset();

@@ -75,6 +75,36 @@ const textOf = (updates: AcpUpdate[]) =>
   updates.map((update) => (update.type === "text" ? update.text : "")).join("");
 const open = { cwd: "C:/agent", mcpServers: [] };
 
+test.each([1, 2])("v%i encodes initial and later config values consistently", async (version) => {
+  const f = await connect({ protocolVersions: [version] }, driven().handlers);
+  const signal = AbortSignal.timeout(5000);
+  const values = [
+    { id: "enabled", value: { type: "boolean" as const, value: true } },
+    { id: "disabled", value: { type: "boolean" as const, value: false } },
+    { id: "model", value: { type: "select" as const, value: "large" } },
+  ];
+  const expected = [
+    { configId: "enabled", type: "boolean", value: true },
+    { configId: "disabled", type: "boolean", value: false },
+    version === 2
+      ? { configId: "model", type: "id", value: "large" }
+      : { configId: "model", value: "large" },
+  ];
+  try {
+    const { sessionId } = await runLifecycle(
+      f.connection.newSession({ ...open, configOptions: values }, signal),
+    );
+    for (const { id, value } of values)
+      await runLifecycle(f.connection.setConfigOption(sessionId, id, value, signal));
+    expect(f.calls("session/new")).toEqual([{ ...open, configOptions: expected }]);
+    expect(f.calls("session/set_config_option")).toEqual(
+      expected.map((value) => ({ sessionId, ...value })),
+    );
+  } finally {
+    await f.live.close();
+  }
+});
+
 test.each([1, 2])(
   "v%i retains setup child ownership without authorizing a later turn",
   async (version) => {

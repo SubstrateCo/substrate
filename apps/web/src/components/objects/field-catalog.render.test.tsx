@@ -156,6 +156,46 @@ test("an empty workspace catalog supports new definitions without project settin
   }
 });
 
+test("a new field keeps its opening schema until cancellation and starts fresh when reopened", async () => {
+  const data = { objectKey: "company" as const, schemaVersion: 3, fields: [] };
+  load.mockResolvedValueOnce(data);
+  const { client, view } = mount({ objectKey: data.objectKey });
+  try {
+    fireEvent.click(await view.findByRole("button", { name: "New field" }));
+    fireEvent.change(view.getByLabelText("Field name"), { target: { value: "Old draft" } });
+    load.mockResolvedValueOnce({ ...data, schemaVersion: 4 });
+    await act(async () => {
+      await client.invalidateQueries();
+    });
+    const dialog = within(view.getByRole("dialog"));
+    await waitFor(() => expect(dialog.getByRole("alert").textContent).toContain("Fields changed"));
+    fireEvent.change(dialog.getByLabelText("Field name"), { target: { value: "Edited draft" } });
+    fireEvent.submit(dialog.getByRole("button", { name: "Create field" }).closest("form")!);
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    expect(view.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(view.getByRole("button", { name: "New field" }));
+    const reopened = within(view.getByRole("dialog"));
+    expect(reopened.getByLabelText("Field name")).toHaveProperty("value", "");
+    expect(reopened.queryByRole("alert")).toBeNull();
+    fireEvent.change(reopened.getByLabelText("Field name"), { target: { value: "New draft" } });
+    load.mockResolvedValueOnce({ ...data, schemaVersion: 5 });
+    await act(async () =>
+      fireEvent.submit(reopened.getByRole("button", { name: "Create field" }).closest("form")!),
+    );
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0]![0].data).toMatchObject({
+      expectedSchemaVersion: 4,
+      field: { name: "New draft" },
+    });
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+  } finally {
+    view.unmount();
+    client.clear();
+  }
+});
+
 test("workspace lookups drop unavailable choices and block submission when the source changes", async () => {
   const source = { ...field, id: crypto.randomUUID(), label: "Client" };
   const retired = { ...source, id: crypto.randomUUID(), label: "Former client", retired: true };

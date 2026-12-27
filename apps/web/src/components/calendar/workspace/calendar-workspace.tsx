@@ -10,6 +10,7 @@ import { CalendarColorDot } from "../calendar-color";
 import { CalendarEventPanel } from "../event/calendar-event-panel";
 import { CalendarSettings } from "../settings/calendar-settings";
 import { CalendarAgenda } from "./calendar-agenda";
+import { CalendarDaySchedule } from "./calendar-day-schedule";
 import {
   hiddenCalendarsFrom,
   visibleCalendarsValue,
@@ -17,7 +18,6 @@ import {
 } from "./calendar-filter-value";
 import { CalendarMonth } from "./calendar-month";
 import type { CalendarSection } from "./calendar-sections";
-import { ComingUp } from "./calendar-upcoming";
 import { CalendarWeek } from "./calendar-week";
 import { ScheduleStrip } from "./schedule-strip";
 import { isCalendarAccessRequired } from "@/api/calendar/access";
@@ -348,12 +348,10 @@ function CalendarEvents({
       Today
     </Button>
   );
-  const showUpcoming =
-    !mobile && showsToday && !events.isPlaceholderData && events.isSuccess && hasCalendars;
   return (
     <>
       {!mobile && hasCalendars && (
-        <PageSidebar aria-label="Calendar">
+        <PageSidebar aria-label="Calendar" minWidth={256} data-calendar-sidebar="">
           <PageSidebarHeader title="Calendar" />
           <PageSidebarContent>
             <div className="flex justify-center">
@@ -370,7 +368,28 @@ function CalendarEvents({
                 }}
               />
             </div>
-            {showUpcoming && <ComingUp {...grid} />}
+            <ResourceBoundary
+              state={
+                events.isPlaceholderData
+                  ? { status: "loading", data: undefined, error: null }
+                  : calendarResourceState(settings, events, accessRequired)
+              }
+              name="the day's schedule"
+              variant="inline"
+              loading={<LoadingState label="Loading schedule" rows={3} />}
+              onRetry={() => {
+                void settings.refetch();
+                void events.refetch();
+              }}
+            >
+              {() =>
+                accessRequired ? (
+                  <ContentNotice variant="inline" title="Reconnect your calendar to see events." />
+                ) : (
+                  <CalendarDaySchedule {...grid} anchor={anchor} />
+                )
+              }
+            </ResourceBoundary>
           </PageSidebarContent>
         </PageSidebar>
       )}
