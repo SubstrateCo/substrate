@@ -8,7 +8,12 @@ export interface LocalMcpServers {
 
 export interface LocalWorkspaces {
   get(organizationId: string, agentId: string): Promise<string | null>;
-  set(organizationId: string, agentId: string, path: string | null): Promise<void>;
+  set(
+    organizationId: string,
+    agentId: string,
+    path: string | null,
+    accountKey: string,
+  ): Promise<void>;
 }
 
 export class AgentNotHomedHere extends Error {

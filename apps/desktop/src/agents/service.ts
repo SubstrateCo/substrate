@@ -372,10 +372,11 @@ export function createAgentWorkService(options: {
   };
 
   /** The account's store, for an organization with agents here or the active one. */
-  async function organizationStore(organizationId: string) {
+  async function organizationStore(organizationId: string, accountKey?: string) {
     const current = available(await ensure());
     if (
       !current ||
+      (accountKey !== undefined && current.identity !== accountKey) ||
       (current.organizationId !== organizationId && !current.runtimes.has(organizationId))
     )
       throw new Error("Agent work is unavailable. Sign in and try again.");
@@ -393,9 +394,9 @@ export function createAgentWorkService(options: {
   const workspaces: LocalWorkspaces = {
     get: async (organizationId, agentId) =>
       (await organizationStore(organizationId)).workspaces.get(organizationId, agentId),
-    async set(organizationId, agentId, path) {
+    async set(organizationId, agentId, path, accountKey) {
       await (
-        await organizationStore(organizationId)
+        await organizationStore(organizationId, accountKey)
       ).workspaces.set(organizationId, agentId, path, Date.now());
       runtimeFor(organizationId)?.agentsChanged();
     },

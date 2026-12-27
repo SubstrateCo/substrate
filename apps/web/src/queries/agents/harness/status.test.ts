@@ -39,25 +39,26 @@ test("reading a connected readiness snapshot spends zero configuration synchroni
   expect(synchronizations).toBe(0);
 });
 
-test("a snapshot for another workspace never enters the requested workspace's cache", async () => {
-  Object.defineProperty(globalThis, "window", {
-    configurable: true,
-    value: {
-      substrateHarness: {
-        status: async () => ({
-          connected: true,
-          organizationId: "other",
-          harnesses: [{ harness: "claude", available: true }],
-        }),
-        synchronize: async () => ({ organizationId: "other" }),
+for (const synchronized of ["org", "other"])
+  test(`another workspace's snapshot is rejected after synchronizing ${synchronized}`, async () => {
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: {
+        substrateHarness: {
+          status: async () => ({
+            connected: true,
+            organizationId: "other",
+            harnesses: [{ harness: "claude", available: true }],
+          }),
+          synchronize: async () => ({ organizationId: synchronized }),
+        },
       },
-    },
+    });
+    const client = testQueryClient();
+    const options = harnessStatusQueryOptions("user", "org");
+    await rejects(client.query(options), /Workspace changed\./);
+    expect(client.getQueryData(options.queryKey)).toBeUndefined();
   });
-  const client = testQueryClient();
-  const options = harnessStatusQueryOptions("user", "org");
-  await rejects(client.query(options), /Workspace changed\./);
-  expect(client.getQueryData(options.queryKey)).toBeUndefined();
-});
 
 test("native snapshot reuse does not extend CLI or authentication freshness", () => {
   const client = testQueryClient();
