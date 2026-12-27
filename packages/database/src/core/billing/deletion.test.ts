@@ -102,7 +102,9 @@ describe("persisted deletion scheduling", () => {
       // A trial that ends within the horizon.
       { organizationId: f.orgB, trialEndsAt: at(30 * 60_000) },
     ]);
-    const { result, statements } = await measureDatabaseWork(() => deletionSchedule(f.db, now, hour));
+    const { result, statements } = await measureDatabaseWork(() =>
+      deletionSchedule(f.db, now, hour),
+    );
     expect(statements).toBe(1);
     expect(
       result.map(({ organizationId, step: { kind, at } }) => ({ organizationId, kind, at })),

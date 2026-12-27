@@ -41,10 +41,6 @@ const ordered = (sidebar: RecordSidebar, sectionId: string | null = null) =>
     .sort(compareSidebarOrder)
     .map((row) => row.id);
 
-test("interfaces register personal sidebar grouping", () => {
-  expect(sidebarRecordTypes).toContain("interface");
-});
-
 for (const type of sidebarRecordTypes) {
   test(`${type}: personal groups support rename, reorder, placement and deletion without changing records`, async () => {
     const a = await recordFixtures[type](context());

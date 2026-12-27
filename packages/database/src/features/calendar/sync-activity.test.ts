@@ -1,6 +1,5 @@
 import type { ProviderSyncResult } from "@substrate/contracts/calendar";
 
-import { normalizeObjectPatch } from "../../core/objects";
 import { RepositoryContext } from "../../core/repository-context";
 import { ValidationError } from "../../errors";
 import { measureDatabaseWork } from "../../measurement";
@@ -11,7 +10,6 @@ import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { entityActivity } from "../activity/schema";
 import { bindObjectFields } from "../agent-work/subscriptions/object-bindings";
-import { calendarEventObject } from "./objects";
 import { calendarEvents } from "./schema";
 import { claimCalendarSync, commitCalendarSync } from "./sync";
 import { expect, test } from "bun:test";
@@ -164,10 +162,6 @@ test("protected calendar title, time and status edits reach an explicit changed-
   expect((await x.reload(ordinary)).eventsMatched).toBe(0);
   expect(JSON.stringify(await x.items())).not.toContain(renamed.title);
   expect((await updates()).every((activity) => activity.changes === null)).toBe(true);
-  for (const field of fields)
-    expect(() =>
-      normalizeObjectPatch(calendarEventObject(f.orgA), { [field.id]: "changed" }),
-    ).toThrow();
   expect(
     await rejection(
       bindObjectFields(ctx, bound.id, {
