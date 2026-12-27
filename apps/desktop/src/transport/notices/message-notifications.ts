@@ -123,9 +123,13 @@ export function createMessageNotifications(
       }
       const unread = new Set<string>();
       const arrivals: MessageNotice[] = [];
-      const latestAt = rows.reduce((at, row) => (row.createdAt > at ? row.createdAt : at), newest);
-      const nextSeen = new Set(latestAt === newest ? seen : []);
+      let latestAt = newest;
+      const nextSeen = new Set(seen);
       for (const row of rows) {
+        if (row.createdAt > latestAt) {
+          latestAt = row.createdAt;
+          nextSeen.clear();
+        }
         if (row.createdAt === latestAt) nextSeen.add(row.id);
         if (row.readAt) continue;
         unread.add(row.id);
