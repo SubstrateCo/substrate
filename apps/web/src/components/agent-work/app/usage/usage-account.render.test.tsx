@@ -1,38 +1,37 @@
 import { UsageAccount } from "./usage-account";
+import {
+  clearHarnessDeviceFixture,
+  deviceA,
+  installHarnessDeviceFixture,
+} from "@/api/device/test-support";
 import { appProviders } from "@/components/test-support";
 import { render } from "@testing-library/react";
 import { expect, test } from "bun:test";
 
 test("a cached local sign-in never labels a different desktop's report", async () => {
   const { Providers, client } = await appProviders({
-    scope: { userId: "owner", organizationId: "org" },
+    scope: { userId: "user", organizationId: "org" },
   });
-  Object.defineProperty(window, "substrateAgentWork", {
-    configurable: true,
-    value: { homedAgents: async () => [{ userAgentId: "local", liveTurnIds: [] }] },
+  const deviceClient = installHarnessDeviceFixture({
+    synchronize: async () => ({ organizationId: "org" }),
+    listModels: async () => ({
+      harness: "claude",
+      status: "ready",
+      models: [],
+      auth: {
+        methods: [],
+        signOut: true,
+        accounts: [
+          { label: "Personal", active: false },
+          { label: "Work", email: "owner@example.com", active: true },
+        ],
+      },
+    }),
   });
-  Object.defineProperty(window, "substrateHarness", {
-    configurable: true,
-    value: {
-      synchronize: async () => ({ organizationId: "org" }),
-      listModels: async () => ({
-        harness: "claude",
-        status: "ready",
-        models: [],
-        auth: {
-          methods: [],
-          signOut: true,
-          accounts: [
-            { label: "Personal", active: false },
-            { label: "Work", email: "owner@example.com", active: true },
-          ],
-        },
-      }),
-    },
-  });
+  deviceClient.homedAgents = async () => [{ userAgentId: "local", liveTurnIds: [] }];
   const account = (agentId: string) => (
     <Providers>
-      <UsageAccount harness="claude" agentId={agentId} />
+      <UsageAccount harness="claude" agentId={agentId} deviceId={deviceA} />
     </Providers>
   );
   const view = render(account("local"));
@@ -43,7 +42,6 @@ test("a cached local sign-in never labels a different desktop's report", async (
   } finally {
     view.unmount();
     client.clear();
-    Reflect.deleteProperty(window, "substrateHarness");
-    Reflect.deleteProperty(window, "substrateAgentWork");
+    clearHarnessDeviceFixture();
   }
 });

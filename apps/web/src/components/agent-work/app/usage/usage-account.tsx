@@ -3,20 +3,29 @@ import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 import { useQuery } from "@tanstack/react-query";
 
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { harnessBridge } from "@/lib/desktop/bridges";
 import { homedAgentsOptions } from "@/queries/agent-work/bridge/local";
 import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
+import { useHarnessTarget } from "@/queries/device/harness";
 
 /** Native account details describe the current login only, never historical turns. */
-export function UsageAccount({ harness, agentId }: { harness: HarnessKind; agentId: string }) {
+export function UsageAccount({
+  harness,
+  agentId,
+  deviceId,
+}: {
+  harness: HarnessKind;
+  agentId: string;
+  deviceId?: string;
+}) {
   const { userId, organizationId } = useWorkspaceScope();
-  const home = useQuery(homedAgentsOptions(userId, organizationId));
-  const local = !!harnessBridge() && home.data?.some((agent) => agent.userAgentId === agentId);
+  const target = useHarnessTarget(organizationId, agentId, true, deviceId);
+  const home = useQuery(homedAgentsOptions(userId, organizationId, target.deviceId));
+  const homed = target.available && home.data?.some((agent) => agent.userAgentId === agentId);
   const catalog = useQuery({
-    ...harnessModelsQueryOptions(userId, organizationId, harness),
-    enabled: !!local,
+    ...harnessModelsQueryOptions(userId, organizationId, harness, agentId, target.deviceId),
+    enabled: !!homed,
   });
-  if (!local || catalog.isError || catalog.data?.status !== "ready") return null;
+  if (!homed || catalog.isError || catalog.data?.status !== "ready") return null;
   const accounts = catalog.data.auth?.accounts ?? [];
   const active = accounts.filter((account) => account.active !== false);
   const labels = active
