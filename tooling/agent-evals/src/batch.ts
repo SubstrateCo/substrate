@@ -1,3 +1,5 @@
+import { diagnostic } from "./evidence.ts";
+import { settleWorkers } from "./lifetime.ts";
 import { positiveInteger, runLabel } from "./options.ts";
 import { runDirectory, runScenario, type ModelTarget, type RunRecord } from "./runner.ts";
 import type { Check, Scenario } from "./scenario.ts";
@@ -82,7 +84,13 @@ export async function runBatch<S extends Scenario, R>(config: {
   const { options, scenarios, checkOnError = false } = config;
   await prepareRunDirectory(options.out, options.label);
   const accounts = await accountsDirectory(options.label);
-  const database = await createEvalDatabase();
+  let database: Awaited<ReturnType<typeof createEvalDatabase>>;
+  try {
+    database = await createEvalDatabase();
+  } catch (error) {
+    await rm(accounts, { recursive: true, force: true });
+    throw error;
+  }
   const jobs = scenarios.flatMap((scenario) =>
     options.picked.flatMap((target) =>
       Array.from({ length: options.repeat }, (_, index) => ({ scenario, target, index })),
@@ -109,9 +117,17 @@ export async function runBatch<S extends Scenario, R>(config: {
         try {
           checks = await scenario.check(world, record);
         } catch (error) {
-          record.error ??= `check failed: ${error instanceof Error ? error.message : String(error)}`;
+          record.error = [record.error, `check failed: ${diagnostic(error)}`]
+            .filter(Boolean)
+            .join("; ");
         }
-      await close().catch(() => {});
+      try {
+        await close();
+      } catch (error) {
+        record.error = [record.error, `cleanup failed: ${diagnostic(error)}`]
+          .filter(Boolean)
+          .join("; ");
+      }
       const run = config.grade(scenario, index, record, checks);
       const file = `${scenario.id}.${record.model}.${index}.json`;
       recorded.push({ file, run });
@@ -119,12 +135,27 @@ export async function runBatch<S extends Scenario, R>(config: {
       console.log(config.formatLine(scenario, target, index, run));
     }
   }
+  const failures: unknown[] = [];
   try {
-    await Promise.all(Array.from({ length: options.concurrency }, worker));
-  } finally {
-    await database.close();
-    await rm(accounts, { recursive: true, force: true }).catch(() => {});
+    await settleWorkers(Array.from({ length: options.concurrency }, worker));
+  } catch (error) {
+    failures.push(error);
   }
+  try {
+    await database.close();
+  } catch (error) {
+    failures.push(error);
+  }
+  try {
+    await rm(accounts, { recursive: true, force: true });
+  } catch (error) {
+    failures.push(error);
+  }
+  if (failures.length)
+    throw new AggregateError(
+      failures.map((error) => new Error(diagnostic(error))),
+      "Evaluation batch failed",
+    );
   recorded.sort((a, b) => {
     if (a.file < b.file) return -1;
     if (a.file > b.file) return 1;

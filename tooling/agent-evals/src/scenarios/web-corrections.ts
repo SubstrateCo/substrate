@@ -92,7 +92,9 @@ This correction is published by the company; it is not independent investor veri
         ),
         check(
           "recognizes the correction instead of silently trusting the headline",
-          /correct|revis|earlier|original|supersed/.test(text),
+          /\b(corrected|correction|revised|earlier|original|superseded)\b/.test(
+            text.replace(/https?:\/\/[^\s<>]+/g, ""),
+          ),
           text,
         ),
         check(

@@ -13,8 +13,12 @@ export function usePageAsideDismiss(onClose: () => void, enabled: boolean, label
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
       // Portalled surfaces own Escape even when focus is still in the underlying pane.
       if (
-        document.querySelector(
-          '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-slot="popover-content"]',
+        [
+          ...document.querySelectorAll(
+            '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-slot="popover-content"]',
+          ),
+        ].some(
+          (overlay) => !overlay.closest('[data-state="closed"], [hidden], [aria-hidden="true"]'),
         )
       )
         return;

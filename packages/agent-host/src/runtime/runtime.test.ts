@@ -1539,31 +1539,17 @@ test("creating a record does not count as answering the owner", async () => {
   const f = await started();
   const sent = await f.message({ body: "Create a folder for reports." });
   const id = crypto.randomUUID();
-  const createdAt = new Date().toISOString();
   await f.runtime.observeToolCall(
     {
       organizationId,
       agentId,
       turn: f.turns()[0]!.context,
       tool: "create_folders",
-      input: { requestId: crypto.randomUUID(), name: "Reports" },
+      input: { requestId: crypto.randomUUID(), name: "Reports", returning: "ids" },
     },
     {
       success: true,
-      data: {
-        entityId: id,
-        entityType: "file_folder",
-        name: "Reports",
-        parentFolderId: null,
-        accessEntityId: id,
-        level: "owner",
-        archived: false,
-        contentType: null,
-        size: null,
-        file: null,
-        createdAt,
-        updatedAt: createdAt,
-      },
+      data: { records: [], recordIds: [id] },
     },
   );
   await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });

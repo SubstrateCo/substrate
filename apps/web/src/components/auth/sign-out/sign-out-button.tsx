@@ -1,15 +1,21 @@
+import { useQueryClient } from "@tanstack/react-query";
+
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { useAuthHref } from "@/hooks/navigation/use-auth-href";
 import { confirmDiscardDrafts } from "@/lib/navigation/unsaved-drafts";
 import { useSignOut } from "@/queries/auth/mutations";
+import { sessionQueryOptions } from "@/queries/auth/session";
 import { LogOut } from "lucide-react";
 import { toast } from "sonner";
 
 export function SignOutButton({ destination }: { destination?: string }) {
   const signOut = useSignOut();
   const authHref = useAuthHref();
+  const client = useQueryClient();
   async function leave() {
-    if (!(await confirmDiscardDrafts("sign-out"))) return;
+    const user = client.getQueryData(sessionQueryOptions().queryKey)?.user;
+    const account = user ? `${user.name} (${user.email})` : undefined;
+    if (!(await confirmDiscardDrafts("sign-out", account))) return;
     try {
       const { revocationError } = await signOut.mutateAsync();
       if (revocationError)

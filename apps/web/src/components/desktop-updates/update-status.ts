@@ -12,6 +12,8 @@ type UpdatesSource = Pick<DesktopUpdatesAPI, "get" | "onChange">;
 type DesktopUpdatesStore = {
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => DesktopUpdateStatus | undefined;
+  getReadSnapshot: () => { error: boolean; reading: boolean };
+  retry: () => void;
 };
 
 const stores = new WeakMap<UpdatesSource, DesktopUpdatesStore>();
@@ -22,24 +24,37 @@ export function desktopUpdatesStore(bridge: UpdatesSource): DesktopUpdatesStore 
   let status: DesktopUpdateStatus | undefined;
   const listeners = new Set<() => void>();
   let stop: (() => void) | undefined;
-  const set = (next: DesktopUpdateStatus) => {
-    status = next;
+  let revision = 0;
+  let readState = { error: false, reading: false };
+  const notify = () => {
     for (const listener of listeners) listener();
   };
+  const set = (next: DesktopUpdateStatus) => {
+    status = next;
+    readState = { error: false, reading: false };
+    notify();
+  };
+  const read = async () => {
+    const current = ++revision;
+    readState = { error: false, reading: true };
+    notify();
+    try {
+      const initial = await bridge.get();
+      if (current === revision && stop) set(initial);
+    } catch {
+      if (current !== revision || !stop) return;
+      readState = { error: true, reading: false };
+      notify();
+    }
+  };
   const start = () => {
-    let receivedChange = false;
+    const before = revision;
     const unsubscribe = bridge.onChange((next) => {
-      receivedChange = true;
+      revision++;
       set(next);
     });
     stop = unsubscribe;
-    const isLatestSubscription = () => stop === unsubscribe;
-    bridge
-      .get()
-      .then((initial) => {
-        if (!receivedChange && isLatestSubscription()) set(initial);
-      })
-      .catch(() => {});
+    if (revision === before) void read();
   };
   const store: DesktopUpdatesStore = {
     subscribe(listener) {
@@ -50,19 +65,36 @@ export function desktopUpdatesStore(bridge: UpdatesSource): DesktopUpdatesStore 
         if (listeners.size) return;
         stop?.();
         stop = undefined;
+        revision++;
       };
     },
     getSnapshot: () => status,
+    getReadSnapshot: () => readState,
+    retry: () => {
+      if (stop && !readState.reading) void read();
+    },
   };
   stores.set(bridge, store);
   return store;
 }
 
-const noUpdates: DesktopUpdatesStore = { subscribe: () => () => {}, getSnapshot: () => undefined };
+const idleRead = { error: false, reading: false };
+const noUpdates: DesktopUpdatesStore = {
+  subscribe: () => () => {},
+  getSnapshot: () => undefined,
+  getReadSnapshot: () => idleRead,
+  retry: () => {},
+};
 
 export function useDesktopUpdates(bridge: DesktopUpdatesAPI | undefined) {
   const store = bridge ? desktopUpdatesStore(bridge) : noUpdates;
   return useSyncExternalStore(store.subscribe, store.getSnapshot, () => undefined);
+}
+
+export function useDesktopUpdatesRead(bridge: DesktopUpdatesAPI | undefined) {
+  const store = bridge ? desktopUpdatesStore(bridge) : noUpdates;
+  const state = useSyncExternalStore(store.subscribe, store.getReadSnapshot, () => idleRead);
+  return { ...state, retry: store.retry };
 }
 
 export type UpdateNoticeAction = "install" | "download" | "retry";

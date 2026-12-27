@@ -6,7 +6,7 @@ import {
   prunePrefixFiles,
 } from "./prefix-files.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -34,13 +34,36 @@ test("only day-old prefix files that no open session uses are deleted", async ()
   await prefixFile(folder, name("in use"), 2 * prefixFileMinAgeMs, now);
   await prefixFile(folder, name("old"), 2 * prefixFileMinAgeMs, now);
   await prefixFile(folder, name("fresh"), prefixFileMinAgeMs - 60_000, now);
-  await prefixFile(folder, `${name("old")}.1234.tmp`, 2 * prefixFileMinAgeMs, now);
+  await prefixFile(
+    folder,
+    `${name("old")}.${crypto.randomUUID()}.tmp`,
+    2 * prefixFileMinAgeMs,
+    now,
+  );
+  const unrelated = ["notes.md", "draft.tmp", `${name("old")}.1234.tmp`];
+  for (const file of unrelated) await prefixFile(folder, file, 2 * prefixFileMinAgeMs, now);
   expect(await runLifecycle(prunePrefixFiles(folder, new Set([used]), now))).toBe(2);
   expect((await readdir(join(folder, ".substrate", "prefixes"))).sort()).toEqual(
-    [name("in use"), name("fresh")].sort(),
+    [name("in use"), name("fresh"), ...unrelated].sort(),
   );
   expect(await runLifecycle(prunePrefixFiles(join(root, "missing"), new Set(), now))).toBe(0);
 });
+
+for (const redirected of [".substrate", "prefixes"]) {
+  test(`cleanup does not follow a redirected ${redirected} directory`, async () => {
+    const now = Date.now();
+    const outside = join(root, "outside");
+    const folder = join(root, "agent");
+    const name = prefixFilePath("outside").split("/").at(-1)!;
+    await prefixFile(outside, name, 2 * prefixFileMinAgeMs, now);
+    const parent = redirected === ".substrate" ? folder : join(folder, ".substrate");
+    await mkdir(parent, { recursive: true });
+    const target = join(outside, ".substrate", ...(redirected === "prefixes" ? ["prefixes"] : []));
+    await symlink(target, join(parent, redirected), "junction");
+    expect(await runLifecycle(prunePrefixFiles(folder, new Set(), now))).toBe(0);
+    expect(await readdir(join(outside, ".substrate", "prefixes"))).toEqual([name]);
+  });
+}
 
 test("agent and keeper folders are found under every organization", async () => {
   for (const path of [

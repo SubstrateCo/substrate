@@ -2,7 +2,11 @@ import type { IpcValue } from "@substrate/contracts/desktop/ipc";
 import type { HarnessConfiguration, HarnessErrorCode } from "@substrate/contracts/harness-runtime";
 import type { RuntimeHarnessHost } from "@substrate/harness-runtime";
 
-type HostMethods = Omit<RuntimeHarnessHost, "subscribe">;
+type HostMethods = Omit<RuntimeHarnessHost, "subscribe" | "scanSkillPackages"> & {
+  scanSkillPackages(
+    scope: Parameters<RuntimeHarnessHost["scanSkillPackages"]>[0] & { scheduled?: boolean },
+  ): ReturnType<RuntimeHarnessHost["scanSkillPackages"]>;
+};
 type HarnessWorkerMethod = Exclude<keyof HostMethods, "dispose">;
 
 export type HarnessWorkerCall =

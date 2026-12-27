@@ -66,19 +66,17 @@ export function DirectMessageCreateMenu({
     (!!search && !person.name.toLowerCase().includes(search));
   let emptyText = search ? "No one here matches." : "No one else is in this workspace yet.";
   if (loading) emptyText = "Loading people…";
+  const changeOpen = (next: boolean) => {
+    setOpen(next);
+    onOpenChange(next);
+    if (next) setQuery("");
+  };
   const choose = (choice: Choice) => {
     chosen.current = choice;
-    setOpen(false);
+    changeOpen(false);
   };
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        onOpenChange(next);
-        if (next) setQuery("");
-      }}
-    >
+    <Popover open={open} onOpenChange={changeOpen}>
       <ActionTooltip label="New message">
         <PopoverTrigger asChild>
           <Button
