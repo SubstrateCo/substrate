@@ -70,6 +70,7 @@ test("Interface writes declare source-table replay access even for a metadata-on
   }
   expect(mcpTools.create_interface.creates).toEqual({
     field: "interfaceId",
+    batchField: "records[].recordId",
     compactField: "recordIds[]",
     type: "interface",
   });
