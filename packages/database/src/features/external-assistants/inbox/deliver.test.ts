@@ -228,7 +228,7 @@ test("only the owner making the assistant responsible gives it work; other chang
   ]);
   const context = await asAssistant(f, assistant).getItemContext(initial[0]!.id);
   expect(context.instructions).toContain("Only your owner can change this protected subscription");
-  expect(context.instructions).not.toContain("unsubscribe");
+  expect(context.instructions).not.toContain("delete_subscriptions");
   const [byAlice] = await assign(f.alice);
   // The owner's change is work, once: it does not join the subscription item too.
   const items = await inboxOf(f);

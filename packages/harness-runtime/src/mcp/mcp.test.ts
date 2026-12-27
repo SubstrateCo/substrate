@@ -193,13 +193,8 @@ test("discovery returns previews, then exact schemas, and dispatches only leased
 
 test("the host can explain retired operations without exposing tools outside the lease", async () => {
   const message = "old_read was replaced: use read_private.";
-  const mcp = await connected(
-    undefined,
-    leaseOptions(),
-    discovery,
-    undefined,
-    undefined,
-    (name) => (name === "old_read" ? message : undefined),
+  const mcp = await connected(undefined, leaseOptions(), discovery, undefined, undefined, (name) =>
+    name === "old_read" ? message : undefined,
   );
   const { lease } = mcp;
   try {

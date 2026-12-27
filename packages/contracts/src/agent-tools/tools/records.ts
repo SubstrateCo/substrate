@@ -154,7 +154,7 @@ const shareResult = share.extend({
 });
 
 export const recordTools = {
-  request_access: {
+  request_record_access: {
     title: "Request access for your owner",
     description:
       "Ask a resource's owners to give your human owner access in this workspace. Supply recordId, level (view by default), and reason, or records with 1–100 such entries. The whole batch succeeds or nothing changes; batch results are records in input order. Agents inherit their owner's access. For a child record, this requests access to its sharing container. Owners approve or deny in Inbox Focus; your owner receives the result in Inbox Updates. No access is granted by this call. One pending request per person and container; repeating it does not send another notification. Works for shareable records, not conversations or personal integrations. Do not guess IDs or poll for approval.",
@@ -183,7 +183,7 @@ export const recordTools = {
       z.object({ records: z.array(accessResult.extend({ recordId: id })) }),
     ]),
   },
-  get_record: {
+  get_records: {
     title: "Read a record",
     description:
       "Open recordId, or recordIds with 1–100 distinct IDs. Batch results are records in input order; any inaccessible record fails the call. Returns a common header and the type's full payload in detail. Set projection to header to skip detail and attachments. Links in the detail are previews; page the rest with list_related. Set includeMetadata for definitions, versions and scalar extension values. metadata.relations contains visible people, linked records and read-only lookup lists. Missing references do not imply an empty field. Use only fields accepted by the chosen write tool.",
@@ -277,7 +277,7 @@ export const recordTools = {
       recordIds: z.array(id),
     }),
   },
-  share_record: {
+  share_records: {
     targets: [
       { field: "recordId", access: "owner", type: shareableTypes, replay: false },
       { field: "updates[].recordId", access: "owner", type: shareableTypes, replay: false },

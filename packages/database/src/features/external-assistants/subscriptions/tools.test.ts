@@ -19,7 +19,12 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
-const subscriptionTools = ["subscribe", "update_subscription", "unsubscribe", "list_subscriptions"];
+const subscriptionTools = [
+  "create_subscriptions",
+  "update_subscriptions",
+  "delete_subscriptions",
+  "list_subscriptions",
+];
 
 test("disabled Tasks blocks new and cached watches and stops task delivery", async () => {
   const x = await subscribedAssistant(f);
@@ -35,7 +40,7 @@ test("disabled Tasks blocks new and cached watches and stops task delivery", asy
   expect(await rejection(x.subscribe(watch))).toBeInstanceOf(AppDisabledError);
   expect(
     await rejection(
-      callAs(f, x.assistant, "update_subscription", {
+      callAs(f, x.assistant, "update_subscriptions", {
         requestId: crypto.randomUUID(),
         subscriptionId: record.subscriptionId,
         instructions: "Changed",
@@ -70,8 +75,8 @@ test("subscribe, list, update and unsubscribe round trip; a replay returns the f
     recordId: x.task.entityId,
     instructions: "Tell me when the launch task moves.",
   };
-  const created = await call<ExternalToolOutput<"subscribe">["records"][number]>(
-    "subscribe",
+  const created = await call<ExternalToolOutput<"create_subscriptions">["records"][number]>(
+    "create_subscriptions",
     input,
   );
   expect(created).toMatchObject({
@@ -88,13 +93,16 @@ test("subscribe, list, update and unsubscribe round trip; a replay returns the f
     lastFiredAt: null,
     created: true,
   });
-  expect(await call("subscribe", input)).toEqual(created);
+  expect(await call("create_subscriptions", input)).toEqual(created);
   // A new request for the same target returns the subscription unchanged.
   expect(
-    await call<ExternalToolOutput<"subscribe">["records"][number]>("subscribe", {
-      ...input,
-      requestId: crypto.randomUUID(),
-    }),
+    await call<ExternalToolOutput<"create_subscriptions">["records"][number]>(
+      "create_subscriptions",
+      {
+        ...input,
+        requestId: crypto.randomUUID(),
+      },
+    ),
   ).toMatchObject({ subscriptionId: created.subscriptionId, created: false });
   // The agents' subscription, of an external agent: its events reach the inbox, numbered from 0.
   expect(await f.db.select().from(agentSubscriptions)).toEqual([
@@ -109,8 +117,8 @@ test("subscribe, list, update and unsubscribe round trip; a replay returns the f
   const { created: _, ...view } = created;
   expect(await call("list_subscriptions", {})).toEqual({ items: [view], nextCursor: null });
 
-  const paused = await call<ExternalToolOutput<"update_subscription">["records"][number]>(
-    "update_subscription",
+  const paused = await call<ExternalToolOutput<"update_subscriptions">["records"][number]>(
+    "update_subscriptions",
     {
       requestId: crypto.randomUUID(),
       subscriptionId: created.subscriptionId,
@@ -122,8 +130,8 @@ test("subscribe, list, update and unsubscribe round trip; a replay returns the f
   expect(paused.notDelivered).toHaveLength(eventGroups.length - 1);
   await x.alice.tasks.update(x.task.entityId, { status: "in_progress" });
   expect(await x.items()).toEqual([]);
-  const resumed = await call<ExternalToolOutput<"update_subscription">["records"][number]>(
-    "update_subscription",
+  const resumed = await call<ExternalToolOutput<"update_subscriptions">["records"][number]>(
+    "update_subscriptions",
     {
       requestId: crypto.randomUUID(),
       subscriptionId: created.subscriptionId,
@@ -133,18 +141,24 @@ test("subscribe, list, update and unsubscribe round trip; a replay returns the f
   expect(resumed).toMatchObject({ paused: false, pauseReason: null });
 
   const unsubscribe = { requestId: crypto.randomUUID(), subscriptionId: created.subscriptionId };
-  const deleted = await call("unsubscribe", unsubscribe);
+  const deleted = await call("delete_subscriptions", unsubscribe);
   expect(deleted).toEqual({ subscriptionId: created.subscriptionId, deleted: true });
   // The retry finds its stored result, although the subscription is gone.
-  expect(await call("unsubscribe", unsubscribe)).toEqual(deleted);
+  expect(await call("delete_subscriptions", unsubscribe)).toEqual(deleted);
   expect(await call("list_subscriptions", {})).toEqual({ items: [], nextCursor: null });
   const gone = await rejection(
-    call("unsubscribe", { ...unsubscribe, requestId: crypto.randomUUID() }),
+    call("delete_subscriptions", { ...unsubscribe, requestId: crypto.randomUUID() }),
   );
   expect(gone).toBeInstanceOf(ValidationError);
   expect(gone.message).toContain("list_subscriptions");
   expect((await f.db.select().from(idempotentRequests)).map((row) => row.operation).sort()).toEqual(
-    ["subscribe", "subscribe", "unsubscribe", "update_subscription", "update_subscription"],
+    [
+      "create_subscriptions",
+      "create_subscriptions",
+      "delete_subscriptions",
+      "update_subscriptions",
+      "update_subscriptions",
+    ],
   );
 });
 
@@ -157,18 +171,23 @@ test("external subscription batches are ordered, atomic and replay their complet
       { scope: "container", recordId: x.project.entityId, instructions: "Project." },
     ],
   };
-  const created = await callAs<ExternalToolOutput<"subscribe">>(f, x.assistant, "subscribe", input);
+  const created = await callAs<ExternalToolOutput<"create_subscriptions">>(
+    f,
+    x.assistant,
+    "create_subscriptions",
+    input,
+  );
   expect(created.records.map((watch) => watch.record?.recordId)).toEqual([
     x.task.entityId,
     x.project.entityId,
   ]);
   expect(created.records.map((watch) => watch.destination)).toEqual([null, null]);
-  expect(await callAs(f, x.assistant, "subscribe", input)).toEqual(created);
+  expect(await callAs(f, x.assistant, "create_subscriptions", input)).toEqual(created);
   const ids = created.records.map((watch) => watch.subscriptionId);
   const before = await f.db.select().from(agentSubscriptions);
   expect(
     await rejection(
-      callAs(f, x.assistant, "update_subscription", {
+      callAs(f, x.assistant, "update_subscriptions", {
         requestId: crypto.randomUUID(),
         updates: [
           { recordId: ids[0]!, changes: { paused: true } },
@@ -182,14 +201,14 @@ test("external subscription batches are ordered, atomic and replay their complet
   ).toBeInstanceOf(ValidationError);
   expect(await f.db.select().from(agentSubscriptions)).toEqual(before);
   const removal = { requestId: crypto.randomUUID(), recordIds: ids };
-  const deleted = await callAs<ExternalToolOutput<"unsubscribe">>(
+  const deleted = await callAs<ExternalToolOutput<"delete_subscriptions">>(
     f,
     x.assistant,
-    "unsubscribe",
+    "delete_subscriptions",
     removal,
   );
   expect(deleted.records).toEqual(ids.map((subscriptionId) => ({ subscriptionId, deleted: true })));
-  expect(await callAs(f, x.assistant, "unsubscribe", removal)).toEqual(deleted);
+  expect(await callAs(f, x.assistant, "delete_subscriptions", removal)).toEqual(deleted);
   expect(await f.db.select().from(agentSubscriptions)).toEqual([]);
 });
 
@@ -208,7 +227,7 @@ test("the owner sees, pauses and deletes an assistant's subscriptions as an agen
   const paused = await owner.updateSubscription(subscription.subscriptionId, { paused: true });
   expect(paused.result).toMatchObject({ status: "paused", pauseReason: "owner" });
   const resume = await rejection(
-    callAs(f, x.assistant, "update_subscription", {
+    callAs(f, x.assistant, "update_subscriptions", {
       requestId: crypto.randomUUID(),
       subscriptionId: subscription.subscriptionId,
       paused: false,

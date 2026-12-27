@@ -949,7 +949,7 @@ export function createTurnExecutor(
     );
     if (received.length) input.decidedRequestIds = received;
     const completed = status === "completed" && !state.handoff && state.session.kind !== "memory";
-    if (completed) heldSessions.add(state.sessionId);
+    if (completed || state.handoff) heldSessions.add(state.sessionId);
     const recorded = yield* Effect.gen(function* () {
       const finished = state.released ? null : yield* reportEnd(state, input);
       // Keep the unfinished attempt and its tool evidence for server-authoritative recovery.

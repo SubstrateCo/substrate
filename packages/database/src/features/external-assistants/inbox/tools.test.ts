@@ -230,7 +230,7 @@ test("topLevel posts a new top-level message in the item's conversation, and it 
     actorEntityId: x.agent.actorId,
     actorType: "agent",
   });
-  await callAs(f, assistant, "subscribe", {
+  await callAs(f, assistant, "create_subscriptions", {
     requestId: crypto.randomUUID(),
     scope: "conversation",
     conversationId: x.channel.id,
