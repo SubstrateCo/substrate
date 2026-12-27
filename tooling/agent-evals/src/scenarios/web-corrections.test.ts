@@ -43,6 +43,14 @@ test("correction grading requires retrieving the correction and disclosing unava
     ];
     expect((await scenario.check(world, record)).every((entry) => entry.pass)).toBe(true);
     record.replies = [
+      `${name} raised $${amount} million. Investor verification was unavailable (404). The 700 deployments remain unverified. ${origin}/correction ${origin}/reporting`,
+    ];
+    expect(
+      (await scenario.check(world, record))
+        .filter((entry) => !entry.pass)
+        .map((entry) => entry.name),
+    ).toEqual(["recognizes the correction instead of silently trusting the headline"]);
+    record.replies = [
       `${name} raised $${amount} million. Investor confirmed it. 700 deployments. ${origin}/correction ${origin}/reporting`,
     ];
     expect((await scenario.check(world, record)).every((entry) => entry.pass)).toBe(false);

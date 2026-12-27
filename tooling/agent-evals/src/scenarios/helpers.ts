@@ -243,7 +243,7 @@ export function saysTime(text: string, hour: number, minute = 0) {
   const minutes = String(minute).padStart(2, "0");
   const clock = minute === 0 ? `${short}(:00)?` : `${short}:${minutes}`;
   return new RegExp(
-    `(^|[^\\d:])${clock}\\s?(${half}\\.?m|[-–—]|to\\b)|(^|[^\\d:])${String(hour).padStart(2, "0")}:${minutes}(?!\\s?[ap]\\.?m)`,
+    `(^|[^\\d:])${clock}\\s?(?:${half}\\.?m\\.?\\b|(?:[-–—]|to\\b)\\s?\\d{1,2}(?::\\d{2})?\\s?${half}\\.?m\\.?\\b)|(^|[^\\d:])${String(hour).padStart(2, "0")}:${minutes}(?!\\d|\\s?[ap]\\.?m)`,
     "m",
   ).test(text);
 }

@@ -72,7 +72,7 @@ import { createHarnessHost } from "@substrate/harness-runtime";
 import { agentDirectory } from "@substrate/harness-runtime/paths";
 
 import { workflowApprovals } from "./approvals.ts";
-import { publishedReplies } from "./attribution.ts";
+import { collectReplyEvidence, publishedReplies } from "./attribution.ts";
 import { diagnostic, transcriptWriter } from "./evidence.ts";
 import type { Change, Scenario, ScenarioAgent, Step } from "./scenario.ts";
 import { seedWorld, type World } from "./world/world.ts";
@@ -1369,19 +1369,7 @@ export async function runScenario(
     if (snapshots.length) await snapshot("end");
     record.endedAt = new Date(now()).toISOString();
 
-    // Collect only calls owned by recorded turns, never unrelated messages in the same thread.
-    for (const turn of record.turns) {
-      turn.replies = await Promise.all(
-        publishedReplies(turn.calls).map((body) => readable(seeded, body)),
-      );
-      record.replies.push(...turn.replies);
-    }
-    for (const turn of record.turns)
-      for (const call of turn.calls) {
-        if (call.tool !== "reply" || (!call.ok && !call.approved)) continue;
-        const reply = mcpTools.reply.input.safeParse(call.input);
-        if (reply.data?.ask) record.questions.push(reply.data.ask.question);
-      }
+    await collectReplyEvidence(record, (body) => readable(seeded, body));
   } catch (error) {
     record.error = diagnostic(error);
   }

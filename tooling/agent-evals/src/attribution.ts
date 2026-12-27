@@ -13,6 +13,23 @@ export function publishedReplies(calls: Turn["calls"]): string[] {
   });
 }
 
+/** Collect only publications owned by recorded turns, not other messages in their threads. */
+export async function collectReplyEvidence(
+  record: RunRecord,
+  readable: (body: string) => Promise<string>,
+) {
+  for (const turn of record.turns) {
+    turn.replies = await Promise.all(publishedReplies(turn.calls).map(readable));
+    record.replies.push(...turn.replies);
+  }
+  for (const turn of record.turns)
+    for (const call of turn.calls) {
+      if (call.tool !== "reply" || (!call.ok && !call.approved)) continue;
+      const reply = mcpTools.reply.input.safeParse(call.input);
+      if (reply.data?.ask) record.questions.push(reply.data.ask.question);
+    }
+}
+
 /** Automatic approval continuations belong to the initiating step, not a later request. */
 export function repliesForStep(record: RunRecord, step: number): string[] {
   return record.turns

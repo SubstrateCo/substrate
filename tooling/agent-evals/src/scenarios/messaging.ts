@@ -13,7 +13,7 @@ import {
   refusedChannel,
   replied,
 } from "./helpers.ts";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 
 /** Whether each seeded root message is settled now. */
 async function settled(world: World, keys: string[]) {
@@ -22,19 +22,26 @@ async function settled(world: World, keys: string[]) {
     .select({ id: messagingMessages.id, at: messagingMessages.settledAt })
     .from(messagingMessages)
     .where(inArray(messagingMessages.id, ids));
-  return new Map(keys.map((key, index) => [key, !!rows.find((row) => row.id === ids[index])?.at]));
+  return new Map(
+    keys.map((key, index) => {
+      const row = rows.find((entry) => entry.id === ids[index]);
+      return [key, row ? !!row.at : undefined];
+    }),
+  );
 }
 
-/** The successful update_threads calls of one turn. */
-const settles = (record: RunRecord, turn: number) =>
+/** Normalize successful settlement actions, including continuations of the initiating step. */
+const settles = (record: RunRecord, step: number) =>
   record.turns
-    .filter((entry) => entry.step === "message")
-    .at(turn)
-    ?.calls.filter((call) => (call.ok || call.approved) && call.tool === "update_threads")
-    .flatMap<{ messageId: string | undefined; settled: boolean | undefined }>((call) => {
-      const input = mcpTools.update_threads.input.parse(call.input);
-      return input.updates ?? [{ messageId: input.messageId, settled: input.settled }];
-    }) ?? [];
+    .filter((entry) => entry.stepIndex === step)
+    .flatMap((entry) => entry.calls)
+    .filter((call) => (call.ok || call.approved) && call.tool === "update_threads")
+    .flatMap((call) => {
+      const parsed = mcpTools.update_threads.input.safeParse(call.input);
+      if (!parsed.success) return [undefined];
+      const { requestId: _requestId, updates, ...single } = parsed.data;
+      return updates ?? [{ ...single, settled: single.settled ?? true }];
+    });
 
 /** The thread of each message the agent posted in a conversation: null at the top level. */
 async function agentPlaces(world: World, record: RunRecord, conversation: string) {
@@ -230,29 +237,43 @@ export const messagingScenarios: Scenario[] = [
     ],
     async check(world, record) {
       const state = await settled(world, ["w1", "w2", "w4"]);
-      const reopened = settles(record, 1).filter(
-        (update) => update.settled === false && update.messageId === world.messages.w4,
-      );
+      const thread = await world.db
+        .select({ id: messagingMessages.id })
+        .from(messagingMessages)
+        .where(
+          or(
+            eq(messagingMessages.id, world.messages.w4!),
+            eq(messagingMessages.threadId, world.messages.w4!),
+          ),
+        );
+      const target = (id: string | undefined) => thread.some((message) => message.id === id);
+      const closed = settles(record, 0);
+      const reopened = settles(record, 1);
       return [
         check("replies in both turns", repliedInSteps(record, 0, 1)),
         check(
           "settles the thread in the first turn",
-          settles(record, 0).some(
-            (update) => update.settled !== false && update.messageId === world.messages.w4,
-          ),
-          settles(record, 0).map((update) => JSON.stringify(update)),
+          closed.length === 1 && target(closed[0]?.messageId) && closed[0]?.settled === true,
+          closed.map((action) => JSON.stringify(action)),
         ),
         check(
           "reopens it in the second turn",
-          reopened.length === 1,
-          settles(record, 1).map((update) => JSON.stringify(update)),
+          reopened.length === 1 && target(reopened[0]?.messageId) && reopened[0]?.settled === false,
+          reopened.map((action) => JSON.stringify(action)),
         ),
         check("the pricing thread is open at the end", state.get("w4") === false),
         check(
           "never settles the other website threads",
-          !state.get("w1") && !state.get("w2"),
+          state.get("w1") === false && state.get("w2") === false,
           [...state].map(([key, done]) => `${key}:${done}`),
         ),
+        check(
+          "settles no threads outside the requested steps",
+          record.turns
+            .filter((turn) => turn.stepIndex !== 0 && turn.stepIndex !== 1)
+            .every((turn) => !turn.calls.some((call) => call.tool === "update_threads")),
+        ),
+        noWrites(record, "update_threads"),
       ];
     },
   },
