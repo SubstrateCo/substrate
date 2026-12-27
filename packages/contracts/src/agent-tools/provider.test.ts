@@ -333,13 +333,17 @@ test("maintenance tools preload without preloading the workspace catalog", () =>
     expect(tools.describe(name)?.preload).toBe(false);
 });
 
-test("published schemas drop format patterns and length limits, and calls are still checked", () => {
+test("published inputs drop redundant format patterns but preserve request sizing limits", () => {
   const { tools } = provider();
   const input = tools.describe("create_tasks")!.input;
   const json = JSON.stringify(z.toJSONSchema(input, { io: "input" }));
   expect(json).toContain('"format":"uuid"');
   expect(json).not.toContain('"pattern"');
-  expect(json).not.toContain('"maxLength"');
+  const published = z.toJSONSchema(input, { io: "input" });
+  expect(published.properties!.records).toMatchObject({
+    maxItems: 100,
+    items: { properties: { title: { maxLength: 300 } } },
+  });
   const record = { projectId: crypto.randomUUID(), title: "Plan" };
   const call = { requestId: crypto.randomUUID(), records: [record] };
   expect(

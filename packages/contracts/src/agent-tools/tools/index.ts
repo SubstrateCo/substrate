@@ -2,7 +2,7 @@ export {
   externalDeniedTools,
   externalDerivedTools,
   externalServerTools,
-  isRecordBatch,
+  toolBatches,
   toolApps,
   toolCallPolicy,
   localToolCall,
