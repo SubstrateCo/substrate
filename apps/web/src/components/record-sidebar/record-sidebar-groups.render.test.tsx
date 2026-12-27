@@ -97,14 +97,12 @@ test("an empty sidebar can create a group and retains its draft after a failed s
     fireEvent.submit(view.getByRole("button", { name: "Create group" }).closest("form")!),
   );
   expect(create).toHaveBeenCalledWith("Launch", undefined);
-  expect(input).toBeInstanceOf(HTMLInputElement);
-  if (!(input instanceof HTMLInputElement)) throw new Error("Expected a name input");
-  expect(input.value).toBe("Launch");
+  expect(input).toHaveProperty("value", "Launch");
   expect(view.getByRole("alert")).toBeDefined();
   view.unmount();
 });
 
-test("records stay visible without a group header or an old collapsed preference before grouping", () => {
+test("records stay visible without a group header or an old collapsed preference before grouping", async () => {
   sections = [{ id: null, name: "Ungrouped", itemIds: ["alpha", "beta"] }];
   preferences
     .recordSidebarSections({ userId: "viewer", organizationId: "org", entityType: "project" })
@@ -113,7 +111,8 @@ test("records stay visible without a group header or an old collapsed preference
   expect(view.queryByRole("region", { name: "Ungrouped" })).toBeNull();
   expect(view.getByRole("link", { name: "Alpha" })).toBeDefined();
   expect(view.getByRole("link", { name: "Beta" }).getAttribute("aria-current")).toBe("page");
-  expect(view.queryByRole("button", { name: "New group" })).toBeNull();
+  fireEvent.keyDown(view.getByRole("button", { name: "Sidebar options" }), { key: "Enter" });
+  expect(await view.findByRole("menuitem", { name: "New group…" })).toBeDefined();
   view.unmount();
 });
 
