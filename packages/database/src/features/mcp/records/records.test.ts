@@ -254,19 +254,19 @@ test("update_file_record respects the agent owner's editor boundary", async () =
       },
       turn,
     );
-  const source = await create("Source");
-  const target = await create("Target");
+  const source = (await create("Source")).records[0]!.recordId;
+  const target = (await create("Target")).records[0]!.recordId;
   const moved = await fixture.call(
     "update_file_record",
     {
       requestId: crypto.randomUUID(),
-      recordId: source.entityId,
-      parentFolderId: target.entityId,
+      recordId: source,
+      changes: { parentFolderId: target },
     },
     turn,
   );
-  expect(moved).toMatchObject({
-    parentFolderId: target.entityId,
+  expect(moved.records[0]!.detail).toMatchObject({
+    parentFolderId: target,
     accessEntityId: root.entityId,
     level: "edit",
   });
@@ -276,9 +276,8 @@ test("update_file_record respects the agent owner's editor boundary", async () =
         "update_file_record",
         {
           requestId: crypto.randomUUID(),
-          recordId: source.entityId,
-          parentFolderId: null,
-          confirmAccessChange: true,
+          recordId: source,
+          changes: { parentFolderId: null, confirmAccessChange: true },
         },
         turn,
       ),
@@ -299,7 +298,7 @@ test("a folder deletion refuses non-empty folders before proposing", async () =>
     {
       requestId: crypto.randomUUID(),
       name: "Child",
-      parentFolderId: folder.entityId,
+      parentFolderId: folder.records[0]!.recordId,
     },
     turn,
   );
@@ -310,15 +309,14 @@ test("a folder deletion refuses non-empty folders before proposing", async () =>
         {
           requestId: crypto.randomUUID(),
           recordType: "file_folder",
-          recordIds: [folder.entityId],
+          recordIds: [folder.records[0]!.recordId],
         },
         turn,
       ),
     ),
   ).toBeInstanceOf(ValidationError);
-  expect((await fixture.call("get_record", { recordId: child.entityId }, turn)).recordId).toBe(
-    child.entityId,
-  );
+  const recordId = child.records[0]!.recordId;
+  expect((await fixture.call("get_record", { recordId }, turn)).recordId).toBe(recordId);
 });
 
 for (const type of recordTypesWith("context", true)) {

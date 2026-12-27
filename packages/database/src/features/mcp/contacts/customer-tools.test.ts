@@ -250,7 +250,7 @@ test("archive_records archives and restores companies and contacts, and refuses 
     requestId: crypto.randomUUID(),
     name: "Archive check",
   });
-  const refused = await rejection(archive(String(folder.entityId), true));
+  const refused = await rejection(archive(folder.records[0]!.recordId, true));
   expect(refused).toBeInstanceOf(ValidationError);
   expect(refused.message).toStartWith("archive_records does not work for a file_folder.");
 });
