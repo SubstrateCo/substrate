@@ -53,20 +53,22 @@ for (const operation of ["link", "unlink"] as const) {
           (entry) => entry.id === `batch-${operation}-tasks`,
         )!;
         await scenario.setup!(world, agent);
-        const tool = operation === "link" ? "link_records" : "unlink_records";
+        const tool = "update_record_links";
         const links = [
           {
+            linked: operation === "link",
             recordId: world.tasks.pricingPage!,
             otherRecordId: world.tasks.checkoutBug!,
             relation: "blocked_by",
           },
           {
+            linked: operation === "link",
             recordId: world.tasks.pricingPage!,
             otherRecordId: world.tasks.homepageCopy!,
             relation: "related_to",
           },
         ];
-        const batched = run(tool, [{ requestId: crypto.randomUUID(), links }]);
+        const batched = run(tool, [{ requestId: crypto.randomUUID(), updates: links }]);
         const failures = async (record: RunRecord) =>
           (await scenario.check(world, record))
             .filter((entry) => !entry.pass)
@@ -101,7 +103,7 @@ for (const operation of ["link", "unlink"] as const) {
               tool,
               links.map((link) => ({
                 requestId: crypto.randomUUID(),
-                links: [link],
+                updates: [link],
               })),
             ),
           ),
@@ -111,14 +113,25 @@ for (const operation of ["link", "unlink"] as const) {
             run(tool, [
               {
                 requestId: crypto.randomUUID(),
-                links: [
+                updates: [
                   ...links,
                   {
+                    linked: operation === "link",
                     recordId: world.tasks.pricingPage!,
                     otherRecordId: world.tasks.analytics!,
                     relation: "related_to",
                   },
                 ],
+              },
+            ]),
+          ),
+        ).toContain(`${operation}s exactly both relationships in one batch`);
+        expect(
+          await failures(
+            run(tool, [
+              {
+                requestId: crypto.randomUUID(),
+                updates: links.map((link) => ({ ...link, linked: operation !== "link" })),
               },
             ]),
           ),
