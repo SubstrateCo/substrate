@@ -207,20 +207,8 @@ export function tableRelationshipGraph(tables: RelationshipTable[]) {
     }
     componentTop += componentHeight + returnLane * 30 + gap;
   }
-  const result = [...nodes.values()];
-  const reach = 48;
-  const right = Math.max(
-    relationshipNodeWidth,
-    ...result.map((node) => node.position.x + relationshipNodeWidth),
-  );
-  const bottom = Math.max(
-    0,
-    ...result.map((node) => node.position.y + node.height),
-    ...edges.map((edge) => edge.loopBottom ?? 0),
-  );
   return {
-    nodes: result,
+    nodes: [...nodes.values()],
     edges,
-    bounds: { x: -reach, y: 0, width: right + reach * 2, height: bottom },
   };
 }

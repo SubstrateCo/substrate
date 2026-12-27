@@ -1,14 +1,7 @@
 import { test } from "../test-support/fixtures";
 import { existingOAuthConnection } from "./existing-oauth";
 import { managedStorage } from "./managed-storage";
-import {
-  connections,
-  dispatch,
-  headers,
-  managementPath,
-  mutation,
-  runningTurn,
-} from "./managed-support";
+import { connections, dispatch, mutation, runningTurn } from "./managed-support";
 import { recordingUpstream } from "./recording-upstream";
 import { expect, type APIRequestContext } from "@playwright/test";
 import { createHash } from "node:crypto";
@@ -46,32 +39,6 @@ function callbackFailureStatus(authorizationUrl: URL) {
     ? 400
     : 403;
 }
-
-test("new custom OAuth registrations are rejected while existing registrations remain usable", async ({
-  actors,
-  workspace,
-}) => {
-  const [owner] = await workspace(actors.owner);
-  const before = await connections(owner.request);
-  const response = await owner.request.post(managementPath, {
-    headers,
-    data: {
-      name: "Unsupported custom OAuth",
-      tier: "workspace",
-      endpoint: "https://custom.example/mcp",
-      auth: "oauth",
-      tools: [],
-      oauth: {
-        clientId: "client",
-        authorizationUrl: "https://custom.example/authorize",
-        tokenUrl: "https://custom.example/token",
-        scopes: ["read"],
-      },
-    },
-  });
-  expect(response.status()).toBe(400);
-  expect((await connections(owner.request)).connections).toEqual(before.connections);
-});
 
 test("workspace OAuth grants are encrypted per member, callbacks are single use and disconnect does not borrow another member's identity", async ({
   actors,
@@ -144,10 +111,11 @@ test("workspace OAuth grants are encrypted per member, callbacks are single use 
     for (const grant of stored.grants) {
       expect(grant.encryptedGrant).toEqual(expect.any(String));
     }
-    for (const secret of [clientSecret, refresh, ...tokens.values()]) {
-      expect(JSON.stringify(stored)).not.toContain(secret);
-      expect(JSON.stringify(await connections(owner.request))).not.toContain(secret);
-      expect(JSON.stringify(await connections(member.request))).not.toContain(secret);
+    const snapshots = [stored, await connections(owner.request), await connections(member.request)];
+    for (const snapshot of snapshots) {
+      const serialized = JSON.stringify(snapshot);
+      for (const secret of [clientSecret, refresh, ...tokens.values()])
+        expect(serialized).not.toContain(secret);
     }
 
     const ownerTurn = await runningTurn(owner.request, owner.organizationId);

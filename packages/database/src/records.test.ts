@@ -11,7 +11,6 @@ import { commit } from "./core/effects";
 import { requireUnarchived, setArchived } from "./core/entities/archive";
 import { entities } from "./core/entities/schema";
 import { linkRepository } from "./core/links/repository";
-import { entityGrants } from "./core/permissions/schema";
 import { RepositoryContext } from "./core/repository-context";
 import { storedFiles } from "./core/storage/schema";
 import { AccessDeniedError, ValidationError } from "./errors";
@@ -76,7 +75,6 @@ for (const type of createdTypes) {
   test(`creating a ${type} records a created event by its creator, and a header change hints only its entity audience`, async () => {
     const { entityId } = await recordFixtures[type](context());
 
-    // Creating it records a created event by its creator.
     const events = await f.db
       .select({ action: entityActivity.action, actor: entityActivity.actorEntityId })
       .from(entityActivity)
@@ -85,7 +83,6 @@ for (const type of createdTypes) {
       { action: "created", actor: f.alice },
     ]);
 
-    // A header change hints only its entity audience.
     const { hints } = await commit(f.db, async (tx) => {
       const ctx = new RepositoryContext(tx, context().scope);
       await ctx.updateHeader(entityId, { title: "Updated" });
@@ -145,8 +142,6 @@ test("records whose type does not archive cannot be archived", async () => {
 });
 
 const identity = { userId: "alice", organizationId: f.orgA };
-// Each type builds one record that is searched, then linked, then mentioned. Search and links run
-// before any email is verified; a record is built the same way either way.
 for (const type of contextEntityTypes) {
   test(`a ${type} supports explicit message attachment and detachment`, async () => {
     const ctx = context();
@@ -210,7 +205,6 @@ for (const type of contextEntityTypes) {
       expect(byContent.map((row) => row.id)).toContain(made.entityId);
     }
 
-    // A linked record shows in the related records of both ends.
     const other = await recordFixtures.contact(ctx);
     await linkRepository(ctx).create({ entityId: made.entityId, otherEntityId: other.entityId });
     const links = async (entityId: string) =>
@@ -222,7 +216,6 @@ for (const type of contextEntityTypes) {
       { entityId: made.entityId, entityType: type, relation: "related_to" },
     ]);
 
-    // Mentioning it in a message stores a mention and shows the message on it.
     const chat = createAcceptedMessagingService(f.db, identity);
     const channel = await chat.createConversation({ kind: "channel", name: `${type} talk` });
     const message = await chat.sendMessage(channel.id, `See @[${type}:${made.entityId}]`);
@@ -371,15 +364,6 @@ for (const type of Object.keys(assignResponsible) as ResponsibleType[]) {
   test(`assigning a ${type}'s ${recordTypes[type].responsible.label.toLowerCase()} sets the responsible actor`, async () => {
     const ctx = context();
     const { entityId } = await recordFixtures[type](ctx);
-    await f.db
-      .insert(entityGrants)
-      .values({
-        organizationId: f.orgA,
-        entityId: (await header(entityId)).accessEntityId,
-        actorEntityId: f.bob,
-        level: "edit",
-      })
-      .onConflictDoNothing();
     await assignResponsible[type](ctx, entityId, f.bob);
     expect((await header(entityId)).responsibleActorEntityId).toBe(f.bob);
     const notices = await f.db

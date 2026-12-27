@@ -86,47 +86,37 @@ test("a failed TURN query does not send a partial SFU report or advance the day"
   expect(f.options.send).toHaveBeenCalledTimes(0);
 });
 
+const analyticsEnv = {
+  MEETING_ANALYTICS_DATABASE_URL: "postgres://analytics@private/database",
+  CLOUDFLARE_ACCOUNT_ID: "account",
+  CLOUDFLARE_ANALYTICS_API_TOKEN: "analytics-token",
+  CLOUDFLARE_SFU_APP_ID: "app",
+  POSTHOG_API_KEY: "phc_test",
+};
+
 test("meeting analytics refuses missing, legacy and cross-service credentials", () => {
-  const env = {
-    CLOUDFLARE_ACCOUNT_ID: "account",
-    CLOUDFLARE_ANALYTICS_API_TOKEN: "analytics-token",
-    CLOUDFLARE_SFU_APP_ID: "app",
-    POSTHOG_API_KEY: "phc_test",
-  };
-  expect(() => meetingUsageConfig(env)).toThrow("MEETING_ANALYTICS_DATABASE_URL");
+  const missing = new Error(
+    "Set MEETING_ANALYTICS_DATABASE_URL, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_ANALYTICS_API_TOKEN, CLOUDFLARE_SFU_APP_ID and POSTHOG_API_KEY on the function.",
+  );
+  for (const key of Object.keys(analyticsEnv))
+    expect(() => meetingUsageConfig({ ...analyticsEnv, [key]: undefined })).toThrow(missing);
+  expect(() => meetingUsageConfig({ ...analyticsEnv, POSTHOG_API_KEY: " " })).toThrow(missing);
   for (const value of [" ", "postgres://private/db", "https://analytics@private/db"])
-    expect(() => meetingUsageConfig({ ...env, MEETING_ANALYTICS_DATABASE_URL: value })).toThrow(
-      "MEETING_ANALYTICS_DATABASE_URL",
+    expect(() =>
+      meetingUsageConfig({ ...analyticsEnv, MEETING_ANALYTICS_DATABASE_URL: value }),
+    ).toThrow(
+      new Error("MEETING_ANALYTICS_DATABASE_URL: Set a PostgreSQL URL with the analytics role."),
     );
   for (const key of ["DATABASE_URL", "MIGRATION_DATABASE_URL", "RUNTIME_DATABASE_URL"]) {
-    const mixed = { ...env, [key]: "postgres://other@private/database" };
-    expect(() => meetingUsageConfig(mixed)).toThrow(key);
-    expect(() =>
-      meetingUsageConfig({ ...mixed, MEETING_ANALYTICS_DATABASE_URL: "postgres://a@host/db" }),
-    ).toThrow(key);
+    const mixed = { ...analyticsEnv, [key]: "postgres://other@private/database" };
+    expect(() => meetingUsageConfig(mixed)).toThrow(
+      new Error(`Remove ${key} from meeting analytics.`),
+    );
   }
 });
 
 test("the standalone function needs no SFU or TURN secret", () => {
-  expect(() => meetingUsageConfig({})).toThrow("CLOUDFLARE_ANALYTICS_API_TOKEN");
-  expect(() =>
-    meetingUsageConfig({
-      MEETING_ANALYTICS_DATABASE_URL: "postgres://analytics@private/database",
-      CLOUDFLARE_ACCOUNT_ID: "account",
-      CLOUDFLARE_ANALYTICS_API_TOKEN: "analytics-token",
-      CLOUDFLARE_SFU_APP_ID: "app",
-      POSTHOG_API_KEY: " ",
-    }),
-  ).toThrow("POSTHOG_API_KEY");
-  expect(
-    meetingUsageConfig({
-      MEETING_ANALYTICS_DATABASE_URL: "postgres://analytics@private/database",
-      CLOUDFLARE_ACCOUNT_ID: "account",
-      CLOUDFLARE_ANALYTICS_API_TOKEN: "analytics-token",
-      CLOUDFLARE_SFU_APP_ID: "app",
-      POSTHOG_API_KEY: "phc_test",
-    }),
-  ).toEqual({
+  expect(meetingUsageConfig(analyticsEnv)).toEqual({
     databaseURL: "postgres://analytics@private/database",
     apiToken: "analytics-token",
     posthogApiKey: "phc_test",

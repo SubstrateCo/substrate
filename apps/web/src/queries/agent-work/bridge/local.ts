@@ -14,7 +14,7 @@ export const usageOptions = (userId: string, organizationId: string, days: 1 | 7
   queryOptions({
     queryKey: queryKeys.agentWorkUsage(userId, organizationId, days),
     queryFn: () => agentWorkBridge().usage({ organizationId, days }),
-    ...localRead(userId),
+    retry: false,
     enabled: localWorkEnabled(userId) && !!organizationId,
     // Refresh aggregate history on a timer, not on streaming transcript hints.
     staleTime: 60_000,

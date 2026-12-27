@@ -6,7 +6,7 @@ import { workspaceContacts } from "../../core/contacts/workspace";
 import { requireUnarchived } from "../../core/entities/archive";
 import type { RepositoryContext } from "../../core/repository-context";
 import { recordActivities } from "../activity/activity";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, getTableColumns, ne, sql } from "drizzle-orm";
 
 export type AffiliationInput = {
   contactEntityId: string;
@@ -62,10 +62,6 @@ export function affiliationRepository(context: RepositoryContext) {
           input.companyEntityId,
         ))
           requireUnarchived(access.entity);
-        const [previous] = await ctx.db
-          .select()
-          .from(contactAffiliations)
-          .where(pair(input.contactEntityId, input.companyEntityId));
         if (input.isPrimary) {
           await ctx.touch(input.contactEntityId);
           await ctx.db
@@ -80,7 +76,7 @@ export function affiliationRepository(context: RepositoryContext) {
               ),
             );
         }
-        const [row] = await ctx.db
+        const [result] = await ctx.db
           .insert(contactAffiliations)
           .values({
             organizationId: org,
@@ -97,17 +93,22 @@ export function affiliationRepository(context: RepositoryContext) {
             ],
             set: { title: input.title, isPrimary: input.isPrimary },
           })
-          .returning();
+          .returning({
+            ...getTableColumns(contactAffiliations),
+            inserted: sql<boolean>`old.id is null`,
+            modified: sql<boolean>`(old.title, old.is_primary) is distinct from (new.title, new.is_primary)`,
+          });
+        const { inserted, modified, ...row } = result!;
         changed(ctx, input.contactEntityId, "contact");
         changed(ctx, input.companyEntityId, "company");
-        if (!previous || previous.title !== input.title || previous.isPrimary !== input.isPrimary)
+        if (modified)
           await recordChange(
             ctx,
             input.contactEntityId,
             input.companyEntityId,
-            previous ? "updated" : "context_linked",
+            inserted ? "context_linked" : "updated",
           );
-        return row!;
+        return row;
       });
     },
     async removeAffiliation(contactId: string, companyId: string) {

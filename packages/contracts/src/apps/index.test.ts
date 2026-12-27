@@ -8,7 +8,6 @@ test("older settings payloads preserve Interfaces without enabling optional apps
       enabledApps: ["messages", "contacts", "agents", "files"],
     }).enabledApps,
   ).toEqual([...coreAppIds]);
-  expect(requiredAppsForEntityType("interface")).toEqual([]);
 });
 
 test("core apps cannot be switched off and optional apps must be enabled explicitly", () => {

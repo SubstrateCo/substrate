@@ -67,6 +67,18 @@ const submission = z.object({
   requestId: z.uuid(),
 });
 
+function collectSubmissions(page: Page) {
+  const sends: z.infer<typeof submission>[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/v1/messaging/messages"
+    )
+      sends.push(submission.parse(request.postDataJSON()));
+  });
+  return sends;
+}
+
 test("a suggested recent channel never sends automatically and cannot override a chosen destination", async ({
   account,
   client,
@@ -80,14 +92,7 @@ test("a suggested recent channel never sends automatically and cannot override a
   const { page } = await client(account);
   const body = `Explicit destination ${crypto.randomUUID()}`;
   const draftId = await stageShare(page, body);
-  const sends: z.infer<typeof submission>[] = [];
-  page.on("request", (request) => {
-    if (
-      request.method() === "POST" &&
-      new URL(request.url()).pathname === "/api/v1/messaging/messages"
-    )
-      sends.push(submission.parse(request.postDataJSON()));
-  });
+  const sends = collectSubmissions(page);
   await page.goto(`/share/${draftId}`);
   await expect(page.getByLabel("Conversation", { exact: true })).toContainText(suggested.name);
   await expect(page.getByRole("button", { name: "Send message", exact: true })).toBeEnabled();
@@ -134,14 +139,7 @@ test("switching workspace preserves an incoming share but clears its old convers
   const { page } = await client(account);
   const body = `Shared link ${crypto.randomUUID()}`;
   const draftId = await stageShare(page, body);
-  const sends: z.infer<typeof submission>[] = [];
-  page.on("request", (request) => {
-    if (
-      request.method() === "POST" &&
-      new URL(request.url()).pathname === "/api/v1/messaging/messages"
-    )
-      sends.push(submission.parse(request.postDataJSON()));
-  });
+  const sends = collectSubmissions(page);
   await page.goto(`/share/${draftId}`);
   await expect(page.getByLabel("Message", { exact: true })).toHaveValue(body);
   await page.getByLabel("Conversation", { exact: true }).click();
@@ -250,14 +248,7 @@ test("a recent channel in another workspace stays selected through switching and
   const { page } = await client(account);
   const body = `Recent destination share ${crypto.randomUUID()}`;
   const draftId = await stageShare(page, body);
-  const sends: z.infer<typeof submission>[] = [];
-  page.on("request", (request) => {
-    if (
-      request.method() === "POST" &&
-      new URL(request.url()).pathname === "/api/v1/messaging/messages"
-    )
-      sends.push(submission.parse(request.postDataJSON()));
-  });
+  const sends = collectSubmissions(page);
   await page.goto(`/share/${draftId}`);
   await page
     .getByRole("button", { name: `Choose ${channel.name} in ${secondName}`, exact: true })

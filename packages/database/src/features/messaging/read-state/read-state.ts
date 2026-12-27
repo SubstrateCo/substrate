@@ -181,7 +181,8 @@ export function readOperations(
       replyIncluded,
     };
   }
-  async function unreadRows(conversationId?: string) {
+  /** Every conversation with unread messages, or only the one named. */
+  async function unreadCounts(conversationId?: string): Promise<UnreadCount[]> {
     const conditions = await unreadConditions(conversationId);
     const [timeline, replies] = await Promise.all([
       db
@@ -250,10 +251,7 @@ export function readOperations(
       (SELECT unread_replies.id FROM unread_replies WHERE ${conditions.replyIncluded})`;
   }
   return {
-    /** Every conversation with unread messages, or only the one named. */
-    async unreadCounts(conversationId?: string): Promise<UnreadCount[]> {
-      return unreadRows(conversationId);
-    },
+    unreadCounts,
     unreadMessageQuery,
     async unreadMessageIds() {
       const rows = await db.execute<{ id: string }>(await unreadMessageQuery());

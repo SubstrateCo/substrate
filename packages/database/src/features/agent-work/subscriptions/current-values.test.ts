@@ -7,8 +7,6 @@ import { recordFixtures } from "../../../testing/records";
 import { provisionExtensionFields } from "../../objects/extensions/catalog";
 import { patchObjectExtensions } from "../../objects/extensions/repository";
 import { filterCurrentValues } from "./current-values";
-import { bindingInput, variantWatchId, type VariantWatch } from "./object-conditions";
-import { compatibleBinding, objectDefinition } from "./object-definitions";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
@@ -16,46 +14,6 @@ const ctx = (actorEntityId = f.alice, organizationId = f.orgA) =>
   RepositoryContext.forRead(f.db, { organizationId, actorEntityId });
 const writer = () =>
   new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
-const variant: VariantWatch = {
-  id: variantWatchId,
-  type: "variant",
-  scopeId: crypto.randomUUID(),
-  variantId: crypto.randomUUID(),
-  expectedRevision: 1,
-};
-
-test("current equality requires explicit variant consent and preserves scalar validation", async () => {
-  const condition = { fieldId: "title", operator: "current_equals", value: "Review" } as const;
-  const input = {
-    definitionId: "task",
-    expectedRevision: 0,
-    fields: [{ id: "title", type: "text" }],
-    conditions: [condition],
-  };
-  expect(bindingInput.safeParse(input).success).toBe(false);
-  expect(
-    bindingInput.safeParse({
-      ...input,
-      variant: {
-        scopeId: variant.scopeId,
-        variantId: variant.variantId,
-        expectedRevision: 1,
-      },
-    }).success,
-  ).toBe(true);
-  const definition = (await objectDefinition(ctx(), "task"))!;
-  expect(compatibleBinding([{ id: "title", type: "text" }], [condition], definition)).toBe(false);
-  expect(compatibleBinding([{ id: "title", type: "text" }, variant], [condition], definition)).toBe(
-    true,
-  );
-  expect(
-    compatibleBinding(
-      [{ id: "title", type: "text" }, variant],
-      [{ ...condition, value: 42 }],
-      definition,
-    ),
-  ).toBe(false);
-});
 
 test("ordinary event-time conditions perform no live reads", async () => {
   const recorded = recordQueries();

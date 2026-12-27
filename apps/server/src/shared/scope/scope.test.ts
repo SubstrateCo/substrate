@@ -217,6 +217,8 @@ test("member scope refuses an organization the user is not a member of", async (
 
 test("device scope serves the agent host in an organization that is not the active one", async () => {
   const installationId = crypto.randomUUID();
+  const forSession = mock(async () => scopeFixture().repositories);
+  const forVerifiedOwner = mock(() => scopeFixture().owner);
   const forDeviceSession = mock(
     async () =>
       // SAFETY: This boundary-only test never calls the native repository methods.
@@ -229,25 +231,28 @@ test("device scope serves the agent host in an organization that is not the acti
       getSession: async () => sessionFixture({ organizationId: "active" }),
       getActiveMemberRole: async () => ({ role: "owner" }),
     },
-    repositories: { forDeviceSession },
+    repositories: { forSession, forVerifiedOwner, forDeviceSession },
   });
   const app = new Hono().post(
     "/",
     v("json", z.object({ organizationId: z.string(), installationId: z.uuid() })),
     scopes.device("json"),
-    (c) => c.json({ organizationId: c.var.scope.organizationId }),
+    (c) => c.json({ organizationId: c.var.scope.organizationId, userId: c.var.scope.userId }),
   );
   const response = await app.request("/", {
     method: "POST",
     headers: { "content-type": "application/json", [desktopInstallationHeader]: installationId },
     body: JSON.stringify({ organizationId: "other", installationId }),
   });
-  expect(await response.json()).toEqual({ organizationId: "other" });
+  expect(await response.json()).toEqual({ organizationId: "other", userId: "user-1" });
   expect(forDeviceSession).toHaveBeenCalledWith({
     userId: "user-1",
     organizationId: "other",
     installationId,
   });
+  expect(forDeviceSession).toHaveBeenCalledTimes(1);
+  expect(forSession).not.toHaveBeenCalled();
+  expect(forVerifiedOwner).not.toHaveBeenCalled();
 });
 
 test("settings membership is checked only for verified sessions with an active workspace", async () => {
@@ -268,35 +273,4 @@ test("settings membership is checked only for verified sessions with an active w
     expect(await response.json()).toEqual({ role: expected ? "owner" : null });
     expect(getActiveMemberRole).toHaveBeenCalledTimes(expected ? 1 : 0);
   }
-});
-
-test("device middleware constructs only the registered-device repository", async () => {
-  const installationId = crypto.randomUUID();
-  const forSession = mock(async () => scopeFixture().repositories);
-  const forVerifiedOwner = mock(() => scopeFixture().owner);
-  const forDeviceSession = mock(
-    async () =>
-      // SAFETY: This boundary-only test never calls the native repository methods.
-      ({ agentWork: {} }) as Awaited<
-        ReturnType<ScopeDependencies["repositories"]["forDeviceSession"]>
-      >,
-  );
-  const scopes = createTestScopes({
-    repositories: { forSession, forVerifiedOwner, forDeviceSession },
-  });
-  const app = new Hono().post(
-    "/",
-    v("json", z.object({ organizationId: z.string(), installationId: z.uuid() })),
-    scopes.device("json"),
-    (c) => c.json({ userId: c.var.scope.userId }),
-  );
-  const response = await app.request("/", {
-    method: "POST",
-    headers: { "content-type": "application/json", [desktopInstallationHeader]: installationId },
-    body: JSON.stringify({ organizationId: "org", installationId }),
-  });
-  expect(await response.json()).toEqual({ userId: "user-1" });
-  expect(forDeviceSession).toHaveBeenCalledTimes(1);
-  expect(forSession).not.toHaveBeenCalled();
-  expect(forVerifiedOwner).not.toHaveBeenCalled();
 });

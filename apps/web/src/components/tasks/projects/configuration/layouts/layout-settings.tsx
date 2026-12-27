@@ -153,7 +153,7 @@ export function LayoutBlockSettings({
           onChange={(id) => {
             const target = layout.sections.find((candidate) => candidate.id === id);
             if (target && target.id !== section.id)
-              onChange(placeLayoutItem(layout, item, target.id, target.items.length));
+              onChange(placeLayoutItem(layout, item, target.id));
           }}
           trigger={{ "aria-label": `Section for ${name}`, size: "sm" }}
         />

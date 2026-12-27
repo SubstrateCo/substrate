@@ -5,12 +5,13 @@ import { measureDatabaseWork } from "../../../measurement";
 import { agentSubscriptions, agentWorkItems } from "../../../schema";
 import { conversationSubscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../testing/database/database";
+import { raceCommit } from "../../../testing/locks";
 import { rejection } from "../../../testing/rejection";
 import { claimThreadReply } from "../admission/messages/decision";
 import { finishTurn } from "../host/lifecycle/finish";
 import { ensureThreadFollow, deleteExpiredThreadFollows } from "./automatic";
 import { fireDueReviews } from "./review/review";
-import { updateSubscription } from "./subscriptions";
+import { createSubscription, updateSubscription } from "./subscriptions";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -322,6 +323,36 @@ test("an existing manual thread subscription keeps its instructions and persiste
   });
   expect(await x.follows()).toHaveLength(1);
 });
+
+test.each(["renewal", "creation"])(
+  "explicit follow survives competing automatic %s",
+  async (scenario) => {
+    const x = await fixture();
+    const root = await x.post({ userId: "alice" }, "Investigate");
+    const input = {
+      scope: "conversation" as const,
+      conversationId: x.channel.id,
+      threadId: root.id,
+      instructions: "Watch for updates.",
+    };
+    const expected = { automaticSlot: null, expiresAt: null, instructions: input.instructions };
+    if (scenario === "renewal") {
+      await x.run((db) => ensureThreadFollow(db, x.agentRef, x.channel.id, root.id));
+      const renewed = await raceCommit(
+        (tx) => createSubscription(tx, { ...x.agentRef, kind: "harness" }, input, "owner"),
+        () => x.run((db) => ensureThreadFollow(db, x.agentRef, x.channel.id, root.id)),
+      );
+      expect(renewed).toMatchObject(expected);
+    } else {
+      const manual = await raceCommit(
+        (tx) => ensureThreadFollow(tx, x.agentRef, x.channel.id, root.id),
+        () => x.subscribe(input),
+      );
+      expect(manual).toMatchObject(expected);
+    }
+    expect(await x.follows()).toEqual([expect.objectContaining(expected)]);
+  },
+);
 
 test("explicitly subscribing to an automatic follow makes it persistent without duplicating its target", async () => {
   const x = await fixture();

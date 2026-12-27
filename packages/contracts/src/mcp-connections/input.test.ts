@@ -25,6 +25,16 @@ describe("managed connection input", () => {
     { headerName: "x-api-key" },
     { tools: ["search", "search"] },
     { encryptedSecret: "caller-selected-ciphertext" },
+    { command: "sh", args: ["-c", "env"] },
+    {
+      auth: "oauth",
+      oauth: {
+        clientId: "client",
+        authorizationUrl: "https://custom.example/authorize",
+        tokenUrl: "https://custom.example/token",
+        scopes: ["read"],
+      },
+    },
   ])("rejects an unsafe connection profile: %j", (change) => {
     expect(createManagedConnection.safeParse({ ...connection, ...change }).success).toBe(false);
   });

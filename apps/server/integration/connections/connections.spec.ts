@@ -1,6 +1,7 @@
 import { concurrently } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
+import { connectOrganizations, sharePartnerChannel } from "../test-support/sharing";
 import { expect } from "@playwright/test";
 
 test("global connections enforce admin, origin, membership, and channel-sharing boundaries", async ({
@@ -47,17 +48,7 @@ test("global connections enforce admin, origin, membership, and channel-sharing 
         ).status(),
       ).toBe(403),
   );
-  const sent = await host.request.post("/api/v1/connections/invite", {
-    headers: { origin: appOrigin },
-    data,
-  });
-  expect(sent.ok(), await sent.text()).toBe(true);
-  const invitation: { data: { id: string } } = await sent.json();
-  const accepted = await partner.request.post("/api/v1/messaging/sharing/accept", {
-    headers: { origin: appOrigin },
-    data: { invitationId: invitation.data.id, organizationId: partner.organizationId },
-  });
-  expect(accepted.ok(), await accepted.text()).toBe(true);
+  await connectOrganizations(host, partner);
   const channelResponse = await host.request.post("/api/v1/messaging/conversations", {
     headers: { origin: appOrigin },
     data: {
@@ -70,24 +61,7 @@ test("global connections enforce admin, origin, membership, and channel-sharing 
   const channel: { data: { id: string } } = await channelResponse.json();
   const params = { organizationId: partner.organizationId, conversationId: channel.data.id };
   expect((await partner.request.get("/api/v1/messaging/messages", { params })).status()).toBe(404);
-  const share = await host.request.post("/api/v1/messaging/sharing/organization", {
-    headers: { origin: appOrigin },
-    data: {
-      organizationId: host.organizationId,
-      conversationId: channel.data.id,
-      partnerOrganizationId: partner.organizationId,
-    },
-  });
-  expect(share.ok(), await share.text()).toBe(true);
-  const added = await host.request.post("/api/v1/messaging/members", {
-    headers: { origin: appOrigin },
-    data: {
-      organizationId: host.organizationId,
-      conversationId: channel.data.id,
-      emails: [partner.email],
-    },
-  });
-  expect(added.ok(), await added.text()).toBe(true);
+  await sharePartnerChannel(host, partner, channel.data.id);
   expect((await partner.request.get("/api/v1/messaging/messages", { params })).ok()).toBe(true);
   const list = await host.request.get("/api/v1/connections", {
     params: { organizationId: host.organizationId },

@@ -35,18 +35,19 @@ export function createOrganizationPurgeService(deps: {
    */
   releaseExternalAccounts: (organizationId: string) => Promise<void>;
 }) {
-  /** Releases relay credentials and media sessions. Returns how many could not be released. */
+  /** A successful HTTP response may still leave active tracks. */
   async function release(media: MeetingRelease) {
     const { sfu, ice } = deps;
     const results = await Promise.allSettled([
       ...media.turnUsernames.map((username) => ice.revoke(username)),
       ...media.providerSessionIds.map(async (id) => {
         const result = await cleanupSfuConnection(sfu, id, [], true, false);
-        if (result.sessionGone) await endMeetingUsageSessions(deps.db, [id]);
-        return result;
+        if (!result.sessionGone) throw new Error("Incomplete media release.");
+        await endMeetingUsageSessions(deps.db, [id]);
       }),
     ]);
-    return results.filter((result) => result.status === "rejected").length;
+    if (results.some((result) => result.status === "rejected"))
+      throw new Error("Meeting media of the organization could not be released.");
   }
 
   /**
@@ -81,21 +82,22 @@ export function createOrganizationPurgeService(deps: {
       const meetings = await endOrganizationMeetings(deps.db, organizationId, analyticsRole);
       const ended = meetings ? await deps.publish(meetings) : undefined;
       if (ended) {
-        if (await release(ended))
-          throw new Error("Meeting media of the organization could not be released.");
+        await release(ended);
         await deps.releaseExternalAccounts(organizationId);
       }
-      const purged = await purgeOrganization(deps.db, organizationId, { analyticsRole });
-      for (const committed of purged.committed) await deps.publish(committed);
-      const late = await release({
-        providerSessionIds: purged.media.providerSessionIds.filter(
-          (id) => !ended?.providerSessionIds.includes(id),
-        ),
-        turnUsernames: purged.media.turnUsernames.filter(
-          (username) => !ended?.turnUsernames.includes(username),
-        ),
+      const purged = await purgeOrganization(deps.db, organizationId, {
+        analyticsRole,
+        releaseMedia: (media) =>
+          release({
+            providerSessionIds: media.providerSessionIds.filter(
+              (id) => !ended?.providerSessionIds.includes(id),
+            ),
+            turnUsernames: media.turnUsernames.filter(
+              (username) => !ended?.turnUsernames.includes(username),
+            ),
+          }),
       });
-      if (late) console.error("Meeting media of a purged organization could not be released");
+      for (const committed of purged.committed) await deps.publish(committed);
       try {
         await removeObjects(purged.objects);
         return { objectsRemoved: true };

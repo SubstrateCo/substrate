@@ -1,4 +1,4 @@
-import { toolCallPolicy } from "./registry.ts";
+import { mcpTools, toolCallPolicy, type McpToolName } from "./registry.ts";
 import { expect, test } from "bun:test";
 
 test("agent execution tools remain available to agents", () => {
@@ -16,8 +16,13 @@ test("agent execution tools remain available to agents", () => {
 });
 
 test("only creating an agent and permanent deletions require automatic approval", () => {
-  for (const name of ["create_agent", "delete_records"] as const)
-    expect(toolCallPolicy(name, "agent")).toBe("approval");
+  // SAFETY: Object.keys reads the statically defined registry.
+  const names = Object.keys(mcpTools) as McpToolName[];
+  expect(names.filter((name) => toolCallPolicy(name, "agent") === "approval").toSorted()).toEqual([
+    "create_agent",
+    "delete_custom_rows",
+    "delete_records",
+  ]);
   for (const name of ["update_agent", "move_messages", "remove_message_attachments"] as const)
     expect(toolCallPolicy(name, "agent")).toBe("allow");
 });

@@ -29,8 +29,6 @@ export interface DomainPolicy {
   attention: (event: Change) => boolean;
   /** Whether route loaders read what the change touches. */
   route: boolean;
-  /** Changes of a 
-oute domain that route loaders do not read after all. */
   skipsRoute?: (event: Change) => boolean;
   lane: (event: Change, userId: string) => ChangeLane;
 }

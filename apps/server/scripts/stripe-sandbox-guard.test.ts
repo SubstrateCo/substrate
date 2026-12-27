@@ -14,62 +14,33 @@ const identity = {
   test_mode_key: { available: true },
 };
 
-test.each([undefined, "", "0", "true"])(
-  "without explicit opt-in (%s), even a key cannot start external preflight",
-  async (flag) => {
-    let calls = 0;
-    const error = await authorizeStripeSandbox(
-      { ...environment, STRIPE_SANDBOX_E2E: flag },
-      async () => {
-        calls++;
-        return JSON.stringify(identity);
-      },
-    ).then(
-      () => null,
-      (error: Error) => error,
-    );
-    expect(error?.message).toContain("STRIPE_SANDBOX_E2E=1");
-    expect(calls).toBe(0);
-  },
-);
-
-test.each(["sk_live_guard_fixture", "rk_live_guard_fixture", "", undefined])(
-  "refuses non-test credentials (%s) before any CLI call",
-  async (key) => {
-    let calls = 0;
-    const error = await authorizeStripeSandbox(
-      { ...environment, STRIPE_SECRET_KEY: key },
-      async () => {
-        calls++;
-        return JSON.stringify(identity);
-      },
-    ).then(
-      () => null,
-      (error: Error) => error,
-    );
-    expect(error?.message).toContain("test-mode key");
-    expect(calls).toBe(0);
-  },
-);
-
 test.each([
-  "postgres://localhost:5433/another_test",
-  "postgres://localhost:5432/substrate_stripe_sandbox_test",
-  "postgres://remote:5433/substrate_stripe_sandbox_test",
-  "",
-])("refuses an unsafe database before external preflight (%s)", async (url) => {
+  ...[undefined, "", "0", "true"].map((value) => ({
+    variable: "STRIPE_SANDBOX_E2E",
+    value,
+    message: "STRIPE_SANDBOX_E2E=1",
+  })),
+  ...["sk_live_guard_fixture", "rk_live_guard_fixture", "", undefined].map((value) => ({
+    variable: "STRIPE_SECRET_KEY",
+    value,
+    message: "test-mode key",
+  })),
+  ...[
+    "postgres://localhost:5433/another_test",
+    "postgres://localhost:5432/substrate_stripe_sandbox_test",
+    "postgres://remote:5433/substrate_stripe_sandbox_test",
+    "",
+  ].map((value) => ({ variable: "TEST_DATABASE_URL", value, message: "local PG5433" })),
+])("refuses $variable=$value before external preflight", async ({ variable, value, message }) => {
   let calls = 0;
-  const error = await authorizeStripeSandbox(
-    { ...environment, TEST_DATABASE_URL: url },
-    async () => {
-      calls++;
-      return JSON.stringify(identity);
-    },
-  ).then(
+  const error = await authorizeStripeSandbox({ ...environment, [variable]: value }, async () => {
+    calls++;
+    return JSON.stringify(identity);
+  }).then(
     () => null,
     (error: Error) => error,
   );
-  expect(error?.message).toContain("local PG5433");
+  expect(error?.message).toContain(message);
   expect(calls).toBe(0);
 });
 

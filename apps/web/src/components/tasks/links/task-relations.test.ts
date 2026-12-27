@@ -86,7 +86,6 @@ test("task move choices inspect parents once, even for a deeply nested task tree
   }));
   const descendants = descendantIds(tasks, "task-0");
   expect(descendants).toEqual(new Set(tasks.slice(1).map((task) => task.entityId)));
-  console.log(JSON.stringify({ taskDescendants: { parentsRead } }));
   expect(parentsRead).toBeLessThanOrEqual(tasks.length);
 });
 

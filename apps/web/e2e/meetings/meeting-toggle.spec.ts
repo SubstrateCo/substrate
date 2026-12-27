@@ -1,3 +1,5 @@
+import { partytracksTracks } from "@substrate/contracts/meetings";
+
 import { test, visit, type Client } from "../test-support/fixtures";
 import { injectLocalFault } from "./media-fault";
 import { installMediaProbe, installSyntheticScreen, readMediaDiagnostics } from "./media-probe";
@@ -10,6 +12,7 @@ async function join(
   host: boolean,
   cameraOnly = false,
   receiveOnly = false,
+  beforeJoin?: (page: Page) => Promise<void>,
 ) {
   await user.page.context().grantPermissions(["camera", "microphone"]);
   await installMediaProbe(user.page);
@@ -40,6 +43,7 @@ async function join(
     if (cameraOnly)
       await meeting.getByRole("button", { name: "Mute microphone", exact: true }).click();
   }
+  await beforeJoin?.(meeting);
   await meeting
     .getByRole("button", { name: "Join meeting", exact: true })
     .filter({ hasText: /^Join meeting$/ })
@@ -87,7 +91,10 @@ async function captureTracks(page: Page) {
       const stream = video.srcObject;
       if (!(stream instanceof MediaStream)) throw new Error("Missing camera stream.");
       const w: Window & { __toggleCapture?: MediaStreamTrack[] } = window;
+      if (!stream.getVideoTracks().length) throw new Error("Missing camera capture track.");
       w.__toggleCapture = stream.getTracks();
+      if (w.__toggleCapture.some((track) => track.readyState !== "live"))
+        throw new Error("Camera capture is not live.");
       return w.__toggleCapture.map((track) => track.id);
     });
 }
@@ -129,7 +136,7 @@ async function assertContinuous(
 }
 
 for (const cameraOnly of [false, true]) {
-  test(`muting the ${cameraOnly ? "camera" : "microphone"} transport anchor keeps the same connection beyond SFU expiry`, async ({
+  test(`muting the ${cameraOnly ? "camera" : "microphone"} transport anchor keeps fallback RTP and incoming video on the same connection`, async ({
     actors,
     client,
   }) => {
@@ -150,7 +157,10 @@ for (const cameraOnly of [false, true]) {
         .poll(() =>
           host.evaluate(() => {
             const w: Window & { __toggleCapture?: MediaStreamTrack[] } = window;
-            return w.__toggleCapture?.every((track) => track.readyState === "ended");
+            return (
+              !!w.__toggleCapture?.length &&
+              w.__toggleCapture.every((track) => track.readyState === "ended")
+            );
           }),
         )
         .toBe(true);
@@ -383,22 +393,34 @@ test("muting while the first publication answer is delayed cannot deadlock captu
 }) => {
   test.setTimeout(90_000);
   const channel = await meetingChannel(actors.sender, [actors.member]);
-  const host = await join(await client(actors.sender), channel.id, true);
-  await captureTracks(host);
   const paused = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   let held = false;
-  await host.route("**/partytracks/sessions/*/tracks/new?*", async (route) => {
-    if (held) return route.continue();
-    held = true;
-    // Delay a real backend response; do not substitute SDP or mock a media connection.
-    const response = await route.fetch();
-    paused.resolve();
-    await release.promise;
-    await route.fulfill({ response });
-  });
-  const guest = await join(await client(actors.member), channel.id, false);
+  const host = await join(
+    await client(actors.sender),
+    channel.id,
+    true,
+    false,
+    false,
+    async (meeting) => {
+      await captureTracks(meeting);
+      await meeting.route("**/partytracks/sessions/*/tracks/new?*", async (route) => {
+        const body = partytracksTracks.parse(route.request().postDataJSON());
+        if (held || !body.tracks.some((track) => track.location === "local"))
+          return route.continue();
+        held = true;
+        // Delay the first real publication answer, not a later subscription answer.
+        const response = await route.fetch();
+        expect(response.ok()).toBe(true);
+        paused.resolve();
+        await release.promise;
+        await route.fulfill({ response });
+      });
+    },
+  );
   try {
+    // The guest creates demand for the host's first publication.
+    const guest = await join(await client(actors.member), channel.id, false);
     await paused.promise;
     await host.getByRole("button", { name: "Mute microphone", exact: true }).click();
     await host.getByRole("button", { name: "Turn camera off", exact: true }).click();
@@ -420,7 +442,10 @@ test("muting while the first publication answer is delayed cannot deadlock captu
       .poll(() =>
         host.evaluate(() => {
           const w: Window & { __toggleCapture?: MediaStreamTrack[] } = window;
-          return w.__toggleCapture?.every((track) => track.readyState === "ended");
+          return (
+            !!w.__toggleCapture?.length &&
+            w.__toggleCapture.every((track) => track.readyState === "ended")
+          );
         }),
       )
       .toBe(true);

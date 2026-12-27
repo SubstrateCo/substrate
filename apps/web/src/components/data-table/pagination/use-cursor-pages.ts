@@ -76,26 +76,15 @@ export function useCursorPages<TCursor>(resetKey?: string) {
  * Page-by-page navigation over an infinite query (`useInfiniteQuery`) that fetches the next page
  * on demand when advancing past loaded pages.
  */
-export function useInfinitePager<TPage>(
-  query: {
-    data?: { pages: readonly TPage[] };
-    hasNextPage: boolean;
-    isFetchingNextPage: boolean;
-    fetchNextPage: () => Promise<object>;
-  },
-  resetKey?: string,
-) {
+export function useInfinitePager<TPage>(query: {
+  data?: { pages: readonly TPage[] };
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  fetchNextPage: () => Promise<object>;
+}) {
   const [pageIndex, setPageIndex] = useState(0);
-  const [previousKey, setPreviousKey] = useState(resetKey);
-  if (resetKey !== undefined && resetKey !== previousKey) {
-    setPreviousKey(resetKey);
-    if (pageIndex !== 0) setPageIndex(0);
-  }
   const pages = query.data?.pages ?? [];
-  const activeIndex =
-    resetKey !== undefined && resetKey !== previousKey
-      ? 0
-      : Math.min(pageIndex, Math.max(0, pages.length - 1));
+  const activeIndex = Math.min(pageIndex, Math.max(0, pages.length - 1));
   const hasNextPage = activeIndex + 1 < pages.length || query.hasNextPage;
   const onPageChange = (target: number) => {
     if (target < activeIndex) {
@@ -113,8 +102,6 @@ export function useInfinitePager<TPage>(
   };
   return {
     pageIndex: activeIndex,
-    page: pages.at(activeIndex),
-    hasNextPage,
     pager(name: string): PagerProps | undefined {
       if (activeIndex === 0 && !hasNextPage) return undefined;
       return {
@@ -127,6 +114,5 @@ export function useInfinitePager<TPage>(
         onPageChange,
       };
     },
-    reset: () => setPageIndex(0),
   };
 }

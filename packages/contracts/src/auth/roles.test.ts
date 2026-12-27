@@ -37,11 +37,11 @@ describe("organization roles", () => {
 });
 
 describe("organization settings access", () => {
-  test("owners can open settings and manage invitations", () => {
+  test("owners can open settings and are identified as owners", () => {
     expect(organizationSettingsAccess("owner")).toEqual({ allowed: true, isOwner: true });
   });
 
-  test("admins can open settings but cannot manage invitations", () => {
+  test("admins can open settings but are not identified as owners", () => {
     expect(organizationSettingsAccess("admin")).toEqual({ allowed: true, isOwner: false });
   });
 

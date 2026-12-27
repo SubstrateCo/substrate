@@ -139,7 +139,7 @@ describe("Google event normalization", () => {
     });
   });
 
-  test("Google event types map to contract kinds, and unknown types are other", async () => {
+  test("Google event types map to contract kinds, and unknown types are other", () => {
     const types = [
       "default",
       "focusTime",
@@ -155,12 +155,11 @@ describe("Google event normalization", () => {
       start: { date: "2026-12-01" },
       end: { date: "2026-12-02" },
     }));
-    const { adapter } = provider([{ body: { items, nextSyncToken: "cursor" } }]);
-    const result = await Effect.runPromise(
-      adapter.syncEvents(account, { ...window, syncCursor: null }),
-    );
     const kinds = Object.fromEntries(
-      result.events.map((entry) => [entry.providerEventId, entry.kind]),
+      items.map((item) => {
+        const entry = normalize(item)!;
+        return [entry.providerEventId, entry.kind];
+      }),
     );
     expect(kinds).toEqual({
       default: "default",
@@ -273,6 +272,15 @@ const syncError = (pages: Page[], syncCursor: string | null = "cursor") =>
   providerError(provider(pages).adapter.syncEvents(account, { ...window, syncCursor }));
 
 describe("Google Calendar failures", () => {
+  const malformed: Json[] = [
+    { status: "cancelled" },
+    { id: "broken", start: { dateTime: "invalid" } },
+  ];
+  test.each(malformed)("malformed change %j cannot commit the next sync token", async (item) => {
+    expect(
+      await syncError([{ body: { items: [event("valid"), item], nextSyncToken: "next" } }]),
+    ).toMatchObject({ errorCode: "provider_invalid_response" });
+  });
   test("a malformed provider page is a provider failure, not caller validation", async () => {
     const { adapter } = provider([{ body: { items: "not an array" } }]);
     expect(await providerError(adapter.listCalendars(account))).toEqual({

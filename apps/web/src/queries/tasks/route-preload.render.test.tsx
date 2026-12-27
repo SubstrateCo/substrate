@@ -19,15 +19,22 @@ import { afterEach, expect, mock, test, vi } from "bun:test";
 import { z } from "zod";
 
 const reads: string[] = [];
+const directoryReads: string[] = [];
+const projectReads: string[] = [];
 let pending: Promise<void> | undefined;
 let failed = false;
 let directoryFailed = false;
 const api = { ...(await import("@/api/tasks/requests")) };
 await mock.module("@/api/tasks/requests", () => ({
   ...api,
-  listProjects: async () => {
+  listProjects: async ({ data }: { data: { organizationId: string } }) => {
+    directoryReads.push(data.organizationId);
     if (directoryFailed) throw new Error("Directory unavailable");
     return [];
+  },
+  getProject: async ({ data }: { data: { organizationId: string; projectEntityId: string } }) => {
+    projectReads.push(`${data.organizationId}:${data.projectEntityId}`);
+    return { tasks: [] };
   },
   getTask: async ({ data }: { data: { organizationId: string; taskEntityId: string } }) => {
     reads.push(`${data.organizationId}:${data.taskEntityId}`);
@@ -39,13 +46,14 @@ await mock.module("@/api/tasks/requests", () => ({
 const { projectsQueryOptions, taskQueryOptions } = await import("./options");
 const { loadTasksRoute } = await import("./route");
 const { TaskOpenLink } = await import("@/components/tasks/task-open-link");
-const { Button } = await import("@/components/ui/button");
 const { WorkspaceScopeContext } = await import("@/components/workspace/workspace-scope-context");
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   reads.length = 0;
+  directoryReads.length = 0;
+  projectReads.length = 0;
   pending = undefined;
   failed = false;
   directoryFailed = false;
@@ -71,9 +79,13 @@ async function fixture() {
       layout: z.enum(taskViews).optional(),
       tab: z.enum(["tasks", "archived"]).optional(),
     }),
-    loaderDeps: ({ search }) => ({ taskId: search.taskId, workspaceId: search.workspaceId }),
+    loaderDeps: ({ search }) => ({
+      projectId: search.projectId,
+      taskId: search.taskId,
+      workspaceId: search.workspaceId,
+    }),
     preloadStaleTime: 0,
-    loader: ({ context, deps }) => loadTasksRoute(context, deps.taskId),
+    loader: ({ context, deps }) => loadTasksRoute(context, deps.taskId, deps.projectId),
     component: Page,
   });
   function Detail({ taskId }: { taskId: string }) {
@@ -99,7 +111,6 @@ async function fixture() {
         <TaskOpenLink task={{ entityId: "dragged", projectEntityId: "project" }} dragging>
           Dragged task
         </TaskOpenLink>
-        <Button>Change status</Button>
         {taskId && <Detail taskId={taskId} />}
       </>
     );
@@ -110,7 +121,7 @@ async function fixture() {
       initialEntries: ["/tasks?workspaceId=org&projectId=project&layout=board&tab=archived"],
     }),
     context: { queryClient: client, organizationId: "org" },
-    defaultPreload: "intent",
+    defaultPreload: false,
     defaultPendingMinMs: 0,
   });
   const view = render(
@@ -121,6 +132,8 @@ async function fixture() {
     </QueryClientProvider>,
   );
   await waitFor(() => expect(view.queryByRole("link", { name: "First task" })).not.toBeNull());
+  expect(directoryReads).toEqual(["org"]);
+  expect(projectReads).toEqual(["org:project"]);
   vi.useFakeTimers();
   return {
     client,
@@ -137,25 +150,33 @@ async function fixture() {
   };
 }
 
-test("task route intent budget reads nothing on mount or fast sweeps and shares hover with opening", async () => {
+test("task route intent budget reads only initial project data on mount, nothing on fast sweeps and shares hover with opening", async () => {
   const f = await fixture();
   try {
     await act(() => advanceTimersAsync(1_000));
     expect(reads).toEqual([]);
+    expect(directoryReads).toEqual(["org"]);
+    expect(projectReads).toEqual(["org:project"]);
     for (let index = 0; index < 20; index++) {
       fireEvent.mouseEnter(f.first);
       await act(() => advanceTimersAsync(20));
       fireEvent.mouseLeave(f.first);
     }
     expect(reads).toEqual([]);
+    expect(directoryReads).toEqual(["org"]);
+    expect(projectReads).toEqual(["org:project"]);
     fireEvent.mouseEnter(f.first);
     await act(() => advanceTimersAsync(150));
     expect(reads).toEqual(["org:first"]);
+    expect(directoryReads).toEqual(["org"]);
+    expect(projectReads).toEqual(["org:project"]);
     await act(async () => {
       fireEvent.click(f.first);
       await advanceTimersAsync(1);
     });
     expect(reads).toEqual(["org:first"]);
+    expect(directoryReads).toEqual(["org"]);
+    expect(projectReads).toEqual(["org:project"]);
     expect(f.selected).toHaveBeenCalledTimes(1);
     expect(f.router.state.location.search).toMatchObject({
       workspaceId: "org",
@@ -170,21 +191,23 @@ test("task route intent budget reads nothing on mount or fast sweeps and shares 
   }
 });
 
-test("task route intent keeps status and active drags outside the preload budget", async () => {
+test("task route intent keeps active drags outside the preload budget", async () => {
   const f = await fixture();
   try {
-    fireEvent.mouseEnter(f.view.getByRole("button", { name: "Change status" }));
-    fireEvent.focus(f.view.getByRole("button", { name: "Change status" }));
     const dragged = f.view.getByRole("link", { name: "Dragged task" });
     fireEvent.mouseEnter(dragged);
     fireEvent.focus(dragged);
     await act(() => advanceTimersAsync(150));
     expect(reads).toEqual([]);
+    expect(directoryReads).toEqual(["org"]);
+    expect(projectReads).toEqual(["org:project"]);
     fireEvent.mouseEnter(f.first);
     await act(() => advanceTimersAsync(50));
     act(() => f.startDrag());
     await act(() => advanceTimersAsync(150));
     expect(reads).toEqual([]);
+    expect(directoryReads).toEqual(["org"]);
+    expect(projectReads).toEqual(["org:project"]);
   } finally {
     f.close();
   }

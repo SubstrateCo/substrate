@@ -120,7 +120,6 @@ test("task assignee choices inspect each task once rather than once per workspac
     },
   }));
   expect(taskAssignees(actors, tasks)).toEqual([actors.at(-1)!]);
-  console.log(JSON.stringify({ taskAssignees: { assignmentsRead } }));
   expect(assignmentsRead).toBeLessThanOrEqual(tasks.length);
 });
 
@@ -143,7 +142,8 @@ test("text filter matches titles without regard to case", () => {
 });
 
 test("active scope hides completed and canceled tasks", () => {
-  expect(titles(filterTasks(tasks, { ...defaultTaskFilters, scope: "active" }))).toEqual([
+  const list = [...tasks, task("Canceled", { status: "canceled" })];
+  expect(titles(filterTasks(list, { ...defaultTaskFilters, scope: "active" }))).toEqual([
     "Write launch notes",
     "Plan beta",
   ]);
@@ -218,8 +218,17 @@ test("sorting does not count as filtering", () => {
 test("multiple selected labels scan each task's labels at most once", () => {
   const labelIds = Array.from({ length: 20 }, (_, i) => `label-${i}`);
   let reads = 0;
+  let elementsRead = 0;
   const list = Array.from({ length: 1_000 }, (_, i) => {
     const labels = ["other", i % 100 === 0 ? "label-19" : "unused"];
+    for (const [index, label] of labels.entries()) {
+      Object.defineProperty(labels, index, {
+        get() {
+          elementsRead++;
+          return label;
+        },
+      });
+    }
     return {
       ...task(String(i)),
       get labelIds() {
@@ -232,6 +241,7 @@ test("multiple selected labels scan each task's labels at most once", () => {
     Array.from({ length: 10 }, (_, i) => String(i * 100)),
   );
   expect(reads).toBeLessThanOrEqual(list.length);
+  expect(elementsRead).toBeLessThanOrEqual(list.length * 2);
 });
 
 test("label filtering matches any chosen label and combines with other filters", () => {

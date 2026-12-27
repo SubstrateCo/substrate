@@ -17,23 +17,13 @@ function blocks(a: XYPosition, b: XYPosition, box: Rectangle) {
 
 // A rectilinear visibility grid includes every obstacle boundary. Direction is
 // part of the search state so a shorter zigzag does not beat a legible route.
-function findRoute(
-  start: XYPosition,
-  end: XYPosition,
-  boxes: Rectangle[],
-  lane?: number,
-): XYPosition[] | null {
+function findRoute(start: XYPosition, end: XYPosition, boxes: Rectangle[]): XYPosition[] | null {
   const xs = [...new Set([start.x, end.x, ...boxes.flatMap((box) => [box.left, box.right])])].sort(
     (a, b) => a - b,
   );
-  const ys = [
-    ...new Set([
-      start.y,
-      end.y,
-      ...(lane === undefined ? [] : [lane]),
-      ...boxes.flatMap((box) => [box.top, box.bottom]),
-    ]),
-  ].sort((a, b) => a - b);
+  const ys = [...new Set([start.y, end.y, ...boxes.flatMap((box) => [box.top, box.bottom])])].sort(
+    (a, b) => a - b,
+  );
   const points = ys.flatMap((y) => xs.map((x) => ({ x, y })));
   const available = points.map(
     (point) =>
@@ -193,8 +183,8 @@ export function routeWorkflowEdge({
     if (target.x <= source.x) {
       const lane =
         Math.min(source.y, target.y, ...boxes.map((box) => box.top)) - 32 - laneIndex * 12;
-      const first = findRoute(start, { x: start.x, y: lane }, boxes, lane);
-      const last = findRoute({ x: end.x, y: lane }, end, boxes, lane);
+      const first = findRoute(start, { x: start.x, y: lane }, boxes);
+      const last = findRoute({ x: end.x, y: lane }, end, boxes);
       middle = first && last ? [...first, ...last] : null;
     } else {
       middle = findRoute(start, end, boxes);

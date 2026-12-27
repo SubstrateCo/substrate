@@ -40,16 +40,11 @@ describe("routine draft errors", () => {
   });
 });
 
-test("a duration resolves at save time while an existing deadline stays fixed", () => {
+test("a duration resolves at save time", () => {
   const now = Date.parse("2026-11-30T09:00:00Z");
   expect(routineWriteDraft({ ...valid, expiresInDays: 37 }, now).expiresAt).toBe(
     "2027-01-06T09:00:00.000Z",
   );
-  const expiresAt = "2026-12-31T18:30:00.000Z";
-  expect(routineWriteDraft({ ...valid, expiresAt, maxRuns: 5 }, now)).toMatchObject({
-    expiresAt,
-    maxRuns: 5,
-  });
 });
 
 test("invalid duration, deadline, and run counts have field errors", () => {
@@ -57,5 +52,38 @@ test("invalid duration, deadline, and run counts have field errors", () => {
     expiresAt: "Choose an end date.",
     maxRuns: "Enter a whole run count from 1 to 2,147,483,647.",
     expiresInDays: "Enter a whole number of days from 1 to 365,000.",
+  });
+});
+
+test.each([
+  { ending: "run count", expiresAt: null, maxRuns: 5 },
+  { ending: "date", expiresAt: "2026-12-31T18:30:00.000Z", maxRuns: null },
+  { ending: "date and run count", expiresAt: "2026-12-31T18:30:00.000Z", maxRuns: 5 },
+  { ending: "never", expiresAt: null, maxRuns: null },
+])("$ending writes only the selected routine limits", ({ expiresAt, maxRuns }) => {
+  const draft = { ...valid, expiresInDays: null, expiresAt, maxRuns };
+  expect(routineErrors(draft)).toEqual({});
+  expect(routineWriteDraft(draft)).toEqual({
+    ...valid,
+    expiresAt,
+    maxRuns,
+  });
+});
+
+test("editing a saved duration changes the prompt without recomputing the deadline", () => {
+  const saved = routineWriteDraft(
+    { ...valid, expiresInDays: 37 },
+    Date.parse("2026-11-30T09:00:00Z"),
+  );
+  expect(
+    routineWriteDraft(
+      { ...saved, prompt: "Summarize decisions too." },
+      Date.parse("2026-12-05T09:00:00Z"),
+    ),
+  ).toEqual({
+    ...valid,
+    prompt: "Summarize decisions too.",
+    expiresAt: saved.expiresAt,
+    maxRuns: null,
   });
 });

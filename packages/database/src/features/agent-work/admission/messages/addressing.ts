@@ -103,12 +103,8 @@ export function parseAddressedBody(body: string): ParsedAddressBody {
   return { fullText, text: fullText.slice(0, 1024), mentions, mentionsPerson };
 }
 
-export function mentionedAgents(body: string): Set<string> {
-  return new Set(parseAddressedBody(body).mentions);
-}
-
-export function mentionsPerson(body: string) {
-  return parseAddressedBody(body).mentionsPerson;
+export function mentionedAgents(body: string): ReadonlySet<string> {
+  return parseAddressedBody(body).mentions;
 }
 
 export function namesAgent(text: string, name: string) {
@@ -182,7 +178,6 @@ function threadAgents(
     .orderBy(actors.entityId);
 }
 
-/** Stage 1: Resolve agent-authored messages via live delegation origin and prior speakers. */
 const resolveAgentAuthorAddress = Effect.fn("resolveAgentAuthorAddress")(function* (
   db: DatabaseExecutor,
   trigger: MessageTrigger,
@@ -254,7 +249,6 @@ const resolveAgentAuthorAddress = Effect.fn("resolveAgentAuthorAddress")(functio
   return { kind: "decide", agents, origin };
 });
 
-/** Stage 2: Resolve explicit human mentions or direct replies targeting colleague agents. */
 const resolveExplicitHumanTarget = Effect.fn("resolveExplicitHumanTarget")(function* (
   db: DatabaseExecutor,
   trigger: MessageTrigger,
@@ -279,7 +273,6 @@ interface ThreadAuthorRow {
   hasAgentMember: boolean;
 }
 
-/** Pure rule chain selecting the routing outcome for an unmentioned human message in a thread. */
 function selectHumanThreadAddress(input: {
   authorUserId: string;
   text: string;
@@ -358,7 +351,6 @@ function selectHumanThreadAddress(input: {
     : { kind: "direct", agent: own[0]! };
 }
 
-/** Stage 3: Load thread authors/focus/candidates and apply the pure human thread rule chain. */
 const resolveHumanThreadAddress = Effect.fn("resolveHumanThreadAddress")(function* (
   db: DatabaseExecutor,
   trigger: MessageTrigger,

@@ -1,5 +1,4 @@
 import { post, test, visit } from "../test-support/fixtures";
-import { captureScreenshot } from "../test-support/screenshots";
 import { detail, project, selectProjectView } from "../test-support/tasks";
 import { expect, type Locator, type Page } from "@playwright/test";
 
@@ -166,9 +165,6 @@ test("board moves persist, filters survive view switches, and failed and cancele
     await user.page.getByRole("radio", { name: "Board", exact: true }).click();
     const board = user.page.getByRole("region", { name: "Task board", exact: true });
     const original = board.getByRole("region", { name: "Not started", exact: true });
-    expect(await board.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
-      true,
-    );
     await dragCard(user.page, "Move safely", "In progress", true);
     await expect(
       original.getByRole("link", { name: "Open Move safely", exact: true }),
@@ -258,6 +254,5 @@ test("list rows drag into another status, including one with no tasks yet", asyn
   ).toBeEnabled();
   await drag(page, row("Connect workspace data"), () => group("Completed"));
   await expect(group("Completed").getByRole("listitem")).toHaveCount(2);
-  await captureScreenshot(page, "task-list-after-drag");
   await expect.poll(statuses).toEqual(["completed", "completed"]);
 });

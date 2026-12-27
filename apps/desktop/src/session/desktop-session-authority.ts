@@ -28,7 +28,9 @@ const appSettingsSchema = z.object({
 
 const isAppId = (app: string): app is AppId => appIds.some((known) => known === app);
 
-export class HarnessAccessDenied extends Error {}
+export class HarnessAccessDenied extends Error {
+  invalidatedGeneration?: number;
+}
 
 class SessionReadError extends Data.TaggedError("SessionReadError")<{ cause: unknown }> {}
 
@@ -115,9 +117,7 @@ export class DesktopSessionAuthority {
     this.lifetime = Scope.makeUnsafe();
     this.invalidated = true;
     this.verified = undefined;
-    this.cachedCatalog = undefined;
-    this.cachedOrganizationNames = undefined;
-    this.cachedApps.clear();
+    this.invalidateCatalog();
     this.identity = undefined;
     Effect.runFork(Scope.close(previous, Exit.void));
     for (const listener of this.listeners) listener();
@@ -263,7 +263,10 @@ export class DesktopSessionAuthority {
     this.cachedCatalog = pending;
     pending.catch((error: Error) => {
       if (this.cachedCatalog === pending) this.cachedCatalog = undefined;
-      if (generation === this.generation && error instanceof HarnessAccessDenied) this.invalidate();
+      if (generation === this.generation && error instanceof HarnessAccessDenied) {
+        error.invalidatedGeneration = generation + 1;
+        this.invalidate();
+      }
     });
     return pending;
   }

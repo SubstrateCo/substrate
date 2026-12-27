@@ -74,22 +74,6 @@ export function UsagePage({
   agents: AgentConfiguration[];
   initialAgentId?: string;
 }) {
-  return (
-    <UsagePageContent
-      key={initialAgentId ?? "all"}
-      agents={agents}
-      initialAgentId={initialAgentId}
-    />
-  );
-}
-
-function UsagePageContent({
-  agents,
-  initialAgentId,
-}: {
-  agents: AgentConfiguration[];
-  initialAgentId?: string;
-}) {
   const { userId, organizationId } = useWorkspaceScope();
   const desktop = useMinWidth("md");
   const [days, setDays] = useState<UsageDays>(7);
@@ -170,12 +154,15 @@ function UsagePageContent({
     ...filters,
     range: { operator: "is", values: [`${days}`] },
   };
+  const changeDays = (value: string | undefined) => {
+    const next = Number(value);
+    if (next === 1 || next === 7) setDays(next);
+    if (next === 30 || next === 90) setDays(next);
+  };
   const changeFilters = (value: FilterValue<"agent" | "harness" | "range">) => {
     const { range, ...selection } = value;
     setFilters(selection);
-    const next = Number(range?.values[0]);
-    if (next === 1 || next === 7) setDays(next);
-    if (next === 30 || next === 90) setDays(next);
+    changeDays(range?.values[0]);
   };
   const clearFilters =
     filters.agent?.values.length || filters.harness?.values.length ? (
@@ -272,11 +259,7 @@ function UsagePageContent({
                       aria-label="Usage time range"
                       value={`${days}`}
                       options={ranges}
-                      onValueChange={(value) => {
-                        const next = Number(value);
-                        if (next === 1 || next === 7) setDays(next);
-                        if (next === 30 || next === 90) setDays(next);
-                      }}
+                      onValueChange={changeDays}
                     />
                   </>
                 )

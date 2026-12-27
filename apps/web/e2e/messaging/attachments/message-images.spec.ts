@@ -1,4 +1,5 @@
 import { conversation, test, visit } from "../../test-support/fixtures";
+import { solidPng } from "../seed-messages";
 import { expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
@@ -12,42 +13,13 @@ test("message images open a keyboard-accessible viewer and disappear live on del
   const channel = await conversation(actors.sender, [actors.member.email]);
   const sender = await client(actors.sender);
   const member = await client(actors.member);
-  await member.page.emulateMedia({ colorScheme: "dark" });
   await visit(sender, channel.id);
   await visit(member, channel.id);
-  await expect(member.page.locator("html")).toHaveClass(/dark/);
-  const encoded = await sender.page.evaluate(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 800;
-    canvas.height = 450;
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "#eef2f6";
-    ctx.fillRect(0, 0, 800, 450);
-    ctx.fillStyle = "#172b3a";
-    ctx.fillRect(0, 0, 180, 450);
-    ctx.font = "bold 22px sans-serif";
-    ctx.fillStyle = "#ffffff";
-    ctx.fillText("Launch plan", 24, 48);
-    ctx.font = "16px sans-serif";
-    ["Overview", "Designs", "Tasks", "Team"].forEach((label, i) =>
-      ctx.fillText(label, 24, 112 + i * 44),
-    );
-    ctx.fillStyle = "#172b3a";
-    ctx.font = "bold 30px sans-serif";
-    ctx.fillText("Project overview", 216, 64);
-    ["Design review", "Build prototype", "Share with team"].forEach((label, i) => {
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(216, 104 + i * 96, 544, 72);
-      ctx.fillStyle = "#172b3a";
-      ctx.font = "20px sans-serif";
-      ctx.fillText(label, 240, 148 + i * 96);
-    });
-    return canvas.toDataURL("image/png").split(",")[1]!;
-  });
+  const png = await solidPng(sender.page, 800, 450, "#eef2f6");
   const zone = sender.page.getByRole("region", { name: "Message attachments", exact: true });
   await zone.getByLabel("Choose attachment files").setInputFiles([
-    { name: "launch-dashboard.png", mimeType: "image/png", buffer: Buffer.from(encoded, "base64") },
-    { name: "dashboard-detail.png", mimeType: "image/png", buffer: Buffer.from(encoded, "base64") },
+    { name: "launch-dashboard.png", mimeType: "image/png", buffer: png },
+    { name: "dashboard-detail.png", mimeType: "image/png", buffer: png },
     {
       name: "review-notes.txt",
       mimeType: "text/plain",
@@ -93,7 +65,7 @@ test("message images open a keyboard-accessible viewer and disappear live on del
   await downloadButton.click();
   const download = await downloadEvent;
   expect(download.suggestedFilename()).toBe("launch-dashboard.png");
-  expect(await readFile((await download.path())!)).toEqual(Buffer.from(encoded, "base64"));
+  expect(await readFile((await download.path())!)).toEqual(png);
   await viewedImage.click();
   await member.page.keyboard.press("ArrowRight");
   await expect(

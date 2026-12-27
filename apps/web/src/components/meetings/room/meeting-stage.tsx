@@ -5,7 +5,7 @@ import { useParticipantSpeaking, useSpeakingRosterVersion } from "../media/speak
 import type { CameraQuality } from "../media/types";
 import { useOptionalMeetingSession } from "../session/meeting-session-context";
 import { meetingParticipantAccessibility } from "./meeting-accessibility";
-import { MeetingScreenShares, type MeetingScreenShareView } from "./meeting-screen-shares";
+import { MeetingScreenShares } from "./meeting-screen-shares";
 import { stageLimit, updateStageRoster, type StageRoster } from "./stage-roster";
 import { StageTile } from "./stage-tile";
 import { IconAction } from "@/components/feedback/actions/icon-action";
@@ -130,18 +130,12 @@ function MeetingParticipantTile({
   );
 }
 
-export function MeetingStage(props: {
-  participants?: MeetingParticipantView[];
-  screenShares?: MeetingScreenShareView[];
-  onVisibleSharesChange?: (ids: string[] | undefined) => void;
-  onVisibleParticipantsChange?: (qualities: Record<string, CameraQuality>) => void;
-}) {
+export function MeetingStage(props: { participants?: MeetingParticipantView[] }) {
   const session = useOptionalMeetingSession();
   const allParticipants = props.participants ?? session?.participants ?? [];
-  const screenShares = props.screenShares ?? session?.screenShares;
-  const onVisibleSharesChange = props.onVisibleSharesChange ?? session?.onVisibleSharesChange;
-  const onVisibleParticipantsChange =
-    props.onVisibleParticipantsChange ?? session?.onVisibleParticipantsChange;
+  const screenShares = session?.screenShares;
+  const onVisibleSharesChange = session?.onVisibleSharesChange;
+  const onVisibleParticipantsChange = session?.onVisibleParticipantsChange;
 
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);

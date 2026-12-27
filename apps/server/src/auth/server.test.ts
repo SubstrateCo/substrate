@@ -1,4 +1,5 @@
 import type { RealtimeHint } from "@substrate/contracts/realtime";
+import { organizationApps, organizationBilling } from "@substrate/database/schema";
 import type { Database } from "@substrate/database/trusted";
 
 import { environment } from "../environment";
@@ -18,12 +19,12 @@ async function fixture(
   rateLimiter: RateLimiter = {
     consume: async () => ({ allowed: true, retryAfterSeconds: 0 }),
   },
+  // SAFETY: Most hook tests never execute database operations; write tests provide a database stub.
+  db = {} as Database,
 ) {
   const hints: RealtimeHint[] = [];
   const invitationChanges: { organizationId: string; email: string }[] = [];
   const purged: string[] = [];
-  // SAFETY: Only configured hooks run; this fixture never executes database operations.
-  const db = {} as Database;
   const publish = async <T>(committed: { result: T; hints: RealtimeHint[] }) => {
     hints.push(...committed.hints);
     return committed.result;
@@ -177,6 +178,7 @@ test("an invitation email failure is logged and does not turn the saved invitati
   const { options, context, invitationChanges } = await fixture();
   const plugin = options.plugins.find((plugin) => plugin.id === "organization");
   if (!plugin) throw new Error("Organization plugin missing");
+  expect(plugin.options.organizationHooks).not.toHaveProperty("afterCreateInvitation");
   const request = new Request("https://api.example.test/api/auth/organization/invite-member");
   const invitation = {
     id: "invitation",
@@ -370,15 +372,36 @@ test("completed session and account hooks log safe facts and preserve realtime h
 });
 
 test("a failed trial setup is logged and never fails creating the organization", async () => {
-  const { options } = await fixture();
+  let appsInitialized = false;
+  let billingAttempts = 0;
+  const failure = new Error("controlled billing failure");
+  failure.name = "BillingSetupError";
+  // SAFETY: This hook only inserts app defaults and the billing row.
+  // oxlint-disable-next-line deslop/no-chained-type-assertions -- This hook-only stub implements the two insert builders, not the full Drizzle database.
+  const db = {
+    insert: (table: typeof organizationApps | typeof organizationBilling) => ({
+      values: () => ({
+        onConflictDoNothing: async () => {
+          if (table === organizationApps) appsInitialized = true;
+          else if (table === organizationBilling) {
+            billingAttempts++;
+            throw failure;
+          } else throw new Error("Unexpected insert");
+        },
+      }),
+    }),
+  } as unknown as Database;
+  const { options } = await fixture({}, undefined, db);
   const plugin = options.plugins.find((plugin) => plugin.id === "organization");
   const create = plugin?.options.organizationHooks?.afterCreateOrganization;
+  if (!create) throw new Error("Organization creation hook missing");
   const report = spyOn(console, "error").mockImplementation(() => {});
   try {
-    // The fixture's database runs nothing, so the billing write fails.
     // SAFETY: the hook reads only the organization's and creator's ids.
-    await create?.({ organization: { id: "org-a" }, user: { id: "alice" } } as never);
-    expect(report).toHaveBeenCalledWith("Organization billing setup failed", "TypeError");
+    await create({ organization: { id: "org-a" }, user: { id: "alice" } } as never);
+    expect(appsInitialized).toBe(true);
+    expect(billingAttempts).toBe(1);
+    expect(report.mock.calls).toEqual([["Organization billing setup failed", "BillingSetupError"]]);
   } finally {
     report.mockRestore();
   }
@@ -391,27 +414,6 @@ test("deleting an organization runs the purge before Better Auth's own delete", 
   // SAFETY: the hook reads only the organization's id.
   await before?.({ organization: { id: "org-a" }, user: { id: "alice" } } as never);
   expect(purged).toEqual(["org-a"]);
-});
-
-test("configured invite after hook publishes once without a duplicate creation hook", async () => {
-  const { options, context, invitationChanges } = await fixture();
-  const plugin = options.plugins.find((plugin) => plugin.id === "organization");
-  expect(plugin?.options.organizationHooks).not.toHaveProperty("afterCreateInvitation");
-  const input = {
-    headers: new Headers(),
-    path: "/organization/invite-member",
-    context: {
-      ...context,
-      returned: {
-        id: "invitation",
-        organizationId: "org",
-        email: "alice@example.test",
-        status: "pending",
-      },
-    },
-  };
-  await options.hooks.after(input);
-  expect(invitationChanges).toEqual([{ organizationId: "org", email: "alice@example.test" }]);
 });
 
 test("configured invite after hook does not publish failed or malformed results", async () => {

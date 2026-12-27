@@ -1,5 +1,6 @@
 import {
   mediaAudioConstraints,
+  mediaDeviceChoices,
   mediaDevicePreference,
   mediaInputConstraint,
   mediaVideoConstraints,
@@ -38,9 +39,48 @@ it("persists choices per signed-in user, including when the preference is reopen
     expect(mediaDevicePreference("media-grace").read().microphoneId).toBe("");
     expect(items.get("substrate:media-ada:media-devices")).toContain("private-mic");
     expect(items.has("substrate:media-grace:media-devices")).toBe(false);
+    const saved = mediaDevicePreference("media-ada").read();
+    mediaDevicePreference("media-ada").write({ ...saved, noiseSuppression: false });
+    expect(mediaDevicePreference("media-ada").read()).toEqual({
+      microphoneId: "private-mic",
+      cameraId: "",
+      speakerId: "",
+      noiseSuppression: false,
+    });
+    expect(JSON.parse(items.get("substrate:media-ada:media-devices")!)).toEqual({
+      ...saved,
+      noiseSuppression: false,
+    });
+    expect(mediaDevicePreference("media-grace").read().noiseSuppression).toBe(true);
   } finally {
     if (original) Object.defineProperty(globalThis, "localStorage", original);
     else Reflect.deleteProperty(globalThis, "localStorage");
+  }
+});
+
+it("offers system-default inputs and disables output selection when routing is unsupported", () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "HTMLMediaElement");
+  Object.defineProperty(globalThis, "HTMLMediaElement", {
+    configurable: true,
+    value: { prototype: {} },
+  });
+  try {
+    const preferences = { microphoneId: "", cameraId: "", speakerId: "", noiseSuppression: true };
+    const choices = mediaDeviceChoices(preferences, []);
+    for (const choice of Object.values(choices)) {
+      expect(choice.value).toBe("");
+      expect(choice.missing).toBe(false);
+      expect(choice.options).toEqual([]);
+    }
+    expect(choices.microphone.disabled).toBe(false);
+    expect(choices.camera.disabled).toBe(false);
+    expect(choices.speaker.disabled).toBe(true);
+    const unavailable = mediaDeviceChoices(preferences, [], false);
+    expect(unavailable.microphone.disabled).toBe(true);
+    expect(unavailable.camera.disabled).toBe(true);
+  } finally {
+    if (original) Object.defineProperty(globalThis, "HTMLMediaElement", original);
+    else Reflect.deleteProperty(globalThis, "HTMLMediaElement");
   }
 });
 

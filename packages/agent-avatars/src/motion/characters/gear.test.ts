@@ -1,6 +1,7 @@
 import type { Mood } from "../../config/presets.ts";
 import { bodyRadii } from "../../geometry/bodies.ts";
 import { AvatarController } from "../controller.ts";
+import { INPUT } from "../test-support.ts";
 import { describeCharacterContract } from "./contract.ts";
 import { gear, TICK_SECONDS } from "./gear.ts";
 import { describe, expect, test } from "bun:test";
@@ -17,16 +18,11 @@ function outlinesIn(mood: Mood): number {
   const avatar = new AvatarController(
     3,
     {
+      ...INPUT,
       body: "gear",
-      eyes: "round",
-      world: "floor",
       mood,
       // Off would stop every body's clock; subtle keeps it and adds no gestures here.
       ambient: "subtle",
-      sleepAfter: 0,
-      drowsyFor: 0,
-      speaking: false,
-      level: null,
     },
     0,
   );

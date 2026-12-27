@@ -111,7 +111,6 @@ export async function requireRelatedAnchor(ctx: RepositoryContext, entityId: str
 /** A query of the IDs that a record's structure edges reach, in a column named `id`. */
 function structureIds(organizationId: string, type: ContextEntityType, entityId: string) {
   const edges = recordAdapter(type).structure;
-  if (!edges.length) return undefined;
   return sql.join(
     edges.map((edge) =>
       "details" in edge
@@ -139,7 +138,7 @@ export function relatedIds(organizationId: string, type: ContextEntityType, enti
   const links = sql`SELECT ${linkedId(entityId)} FROM ${entityLinks}
     WHERE ${entityLinks.organizationId} = ${organizationId}
       AND (${entityLinks.sourceEntityId} = ${entityId} OR ${entityLinks.targetEntityId} = ${entityId})`;
-  return structure ? sql`SELECT structure.id FROM (${structure}) structure UNION ${links}` : links;
+  return sql`SELECT structure.id FROM (${structure}) structure UNION ${links}`;
 }
 
 type RecordRow = Omit<RelatedRecord, "direction"> & { direction?: RelationDirection };
@@ -153,7 +152,6 @@ async function structurePage(
   fieldId?: string,
 ): Promise<Page<RelatedRecord>> {
   const structure = structureIds(ctx.scope.organizationId, type, entityId);
-  if (!structure) return { items: [], nextCursor: null };
   const after = cursorParts(cursor, structureCursor);
   const rows = await ctx.db.execute<
     Omit<RelatedRecord, "fieldId" | "label" | "description" | "note"> & {

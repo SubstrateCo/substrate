@@ -22,7 +22,7 @@ export interface MeetingRelease {
 export interface OrganizationPurge {
   /** Changes other organizations see: ended calls and partner conversations. Publish them. */
   committed: Committed<unknown>[];
-  /** Release these at the provider. The rows that named them are gone. */
+  /** Media named by the deleted rows. Release it if no releaseMedia callback was supplied. */
   media: MeetingRelease;
   /**
    * Delete these objects and everything under these prefixes. `keys` are also recorded as
@@ -86,7 +86,7 @@ async function meetingRelease(db: DatabaseExecutor, organizationId: string) {
 /**
  * Ends the organization's live calls and its people's participation in other calls, and returns
  * what the provider still holds for every call row the purge deletes. Release it before the purge
- * deletes the rows; the purge ends calls again and returns what started meanwhile.
+ * deletes the rows; the purge ends calls again to catch what started meanwhile.
  */
 export async function endOrganizationMeetings(
   db: DatabaseExecutor,
@@ -171,14 +171,7 @@ async function recordObjects(db: DatabaseExecutor, organizationId: string) {
  * with their threads, its reactions, its participants, and sharing events that name it. A thread
  * goes with its root, so replies from other organizations under the organization's root go too.
  */
-async function purgePartnerMessaging(db: DatabaseExecutor, organizationId: string, limit: number) {
-  const partnerConversations = (
-    await db.execute<{ id: string }>(sql`
-      SELECT DISTINCT p.conversation_id AS id FROM messaging_participants p
-      JOIN messaging_conversations c ON c.id = p.conversation_id
-      WHERE p.actor_entity_id IN (${purgedActors(organizationId)})
-        AND c.organization_id <> ${organizationId}`)
-  ).map((row) => row.id);
+async function purgePartnerMessaging({ db, organizationId, batchSize: limit, result }: PurgeRun) {
   const authored = sql`
     SELECT m.conversation_id, m.id, m.thread_id FROM messaging_messages m
     JOIN messaging_conversations c ON c.id = m.conversation_id
@@ -249,37 +242,37 @@ async function purgePartnerMessaging(db: DatabaseExecutor, organizationId: strin
       AND c.organization_id <> ${organizationId}
       AND m.conversation_id = p.conversation_id
       AND m.settled_by_actor_entity_id = p.actor_entity_id`);
-  await drain(
-    () =>
-      count(
-        db,
-        sql`DELETE FROM messaging_participants WHERE (conversation_id, actor_entity_id) IN (
-        SELECT p.conversation_id, p.actor_entity_id FROM messaging_participants p
-        JOIN messaging_conversations c ON c.id = p.conversation_id
-        WHERE p.actor_entity_id IN (${purgedActors(organizationId)})
-          AND c.organization_id <> ${organizationId}
-        LIMIT ${limit})`,
-      ),
-    limit,
-  );
+  // Each batch commits the outbox hints with the last evidence of participation.
+  await drain(async () => {
+    const batch = await commit(db, async (tx) => {
+      const deleted = await tx.execute<{ id: string }>(sql`
+        DELETE FROM messaging_participants WHERE (conversation_id, actor_entity_id) IN (
+          SELECT p.conversation_id, p.actor_entity_id FROM messaging_participants p
+          JOIN messaging_conversations c ON c.id = p.conversation_id
+          WHERE p.actor_entity_id IN (${purgedActors(organizationId)})
+            AND c.organization_id <> ${organizationId}
+          LIMIT ${limit}) RETURNING conversation_id AS id`);
+      for (const { id } of deleted)
+        effectsFor(tx).hint({ audience: realtimeKeys.conversation(id), domain: "messaging" });
+      return deleted.length;
+    });
+    if (batch.result) result.committed.push(batch);
+    return batch.result;
+  }, limit);
   await db.execute(sql`
     DELETE FROM messaging_sharing_events
     WHERE organization_id = ${organizationId} OR target_organization_id = ${organizationId}`);
-  return commit(db, async (tx) => {
-    for (const id of partnerConversations)
-      effectsFor(tx).hint({ audience: realtimeKeys.conversation(id), domain: "messaging" });
-  });
 }
 
 /**
  * Deletes the purged calls and the organization's endpoints in other calls, children first, and
  * returns the provider media that the deleted rows named.
  */
-async function purgeMeetings(db: DatabaseExecutor, organizationId: string, limit: number) {
+async function purgeMeetings({ db, organizationId, batchSize: limit, confirmed }: PurgeRun) {
   const media: MeetingRelease = { providerSessionIds: [], turnUsernames: [] };
   /** Runs one batch; `deleted` is the statement's last step, which deletes the batch's parents. */
   const batch = async (statement: SQL) => {
-    const [row] = await db.execute<{ n: number; sessions: string[]; usernames: string[] }>(sql`
+    const query = sql`
       ${statement},
       released AS (
         DELETE FROM meeting_connections
@@ -293,10 +286,21 @@ async function purgeMeetings(db: DatabaseExecutor, organizationId: string, limit
       SELECT (SELECT count(*)::int FROM deleted) AS n,
         ARRAY(SELECT provider_session_id FROM released WHERE provider_session_id IS NOT NULL)
           AS sessions,
-        ARRAY(SELECT turn_username FROM ended WHERE turn_username IS NOT NULL) AS usernames`);
-    media.providerSessionIds.push(...row!.sessions);
-    media.turnUsernames.push(...row!.usernames);
-    return row!.n;
+        ARRAY(SELECT turn_username FROM ended WHERE turn_username IS NOT NULL) AS usernames`;
+    const remove = async (tx: DatabaseExecutor) => {
+      const [row] = await tx.execute<{ n: number; sessions: string[]; usernames: string[] }>(query);
+      // Roll back if media appeared after the provider release. Retry from its saved references.
+      if (
+        confirmed &&
+        (row!.sessions.some((id) => !confirmed.sessions.has(id)) ||
+          row!.usernames.some((name) => !confirmed.usernames.has(name)))
+      )
+        throw new Error("Meeting media changed during organization purge.");
+      media.providerSessionIds.push(...row!.sessions);
+      media.turnUsernames.push(...row!.usernames);
+      return row!.n;
+    };
+    return confirmed ? db.transaction(remove) : remove(db);
   };
   await drain(
     () =>
@@ -396,9 +400,16 @@ const leafEntities = (organizationId: string, limit: number, workspace: SQL) => 
       WHERE ev.organization_id = e.organization_id AND ev.calendar_entity_id = e.entity_id)
   LIMIT ${limit}`;
 
-interface PurgeRun {
-  db: DatabaseExecutor;
+interface PurgeOptions {
+  batchSize?: number;
   analyticsRole?: string | null;
+  /** Runs outside transactions before deletion. Reject if any media remains unconfirmed. */
+  releaseMedia?: (media: MeetingRelease) => Promise<void>;
+}
+
+interface PurgeRun extends PurgeOptions {
+  db: DatabaseExecutor;
+  confirmed?: { sessions: Set<string>; usernames: Set<string> };
   organizationId: string;
   batchSize: number;
   result: OrganizationPurge;
@@ -406,19 +417,24 @@ interface PurgeRun {
 
 /** The purge in order. Each step deletes by predicate, so any step may run again. */
 export const purgeSteps: ((run: PurgeRun) => Promise<void | "absent">)[] = [
-  async ({ db, organizationId, result, analyticsRole }) => {
-    const ended = await endOrganizationMeetings(db, organizationId, analyticsRole);
+  async (run) => {
+    const ended = await endOrganizationMeetings(run.db, run.organizationId, run.analyticsRole);
     if (!ended) return "absent";
-    result.committed.push(ended);
+    run.result.committed.push(ended);
+    if (run.releaseMedia) {
+      await run.releaseMedia(ended.result);
+      run.confirmed = {
+        sessions: new Set(ended.result.providerSessionIds),
+        usernames: new Set(ended.result.turnUsernames),
+      };
+    }
   },
   async ({ db, organizationId, result }) => {
     result.objects.keys = await recordObjects(db, organizationId);
   },
-  async ({ db, organizationId, batchSize, result }) => {
-    result.committed.push(await purgePartnerMessaging(db, organizationId, batchSize));
-  },
-  async ({ db, organizationId, batchSize, result }) => {
-    result.media = await purgeMeetings(db, organizationId, batchSize);
+  purgePartnerMessaging,
+  async (run) => {
+    run.result.media = await purgeMeetings(run);
   },
   async ({ db, organizationId, batchSize }) => {
     for (const [table, where] of leafTables(organizationId))
@@ -530,11 +546,14 @@ export const purgeSteps: ((run: PurgeRun) => Promise<void | "absent">)[] = [
 export async function purgeOrganization(
   db: DatabaseExecutor,
   organizationId: string,
-  { batchSize = 500, analyticsRole }: { batchSize?: number; analyticsRole?: string | null } = {},
+  { batchSize = 500, analyticsRole, releaseMedia }: PurgeOptions = {},
 ): Promise<OrganizationPurge> {
+  if (!Number.isSafeInteger(batchSize) || batchSize <= 0)
+    throw new RangeError("Organization purge batch size must be a positive safe integer.");
   const run: PurgeRun = {
     db,
     analyticsRole,
+    releaseMedia,
     organizationId,
     batchSize,
     result: {

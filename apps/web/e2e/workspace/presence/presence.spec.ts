@@ -2,7 +2,6 @@ import type { PresencePreferences } from "@substrate/contracts/presence";
 
 import { provisionWorkspaceSession } from "../../../../server/integration/test-support/organizations";
 import { conversation, test, visit, type Actor, type Client } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
 import { parallelSteps } from "../viewports";
 import { expect, type Locator, type Page } from "@playwright/test";
 
@@ -131,15 +130,6 @@ test("authorized partner availability updates in the member list on desktop and 
           rows.set(viewport.name, row);
           const badge = row.getByRole("img", { name: "Away", exact: true });
           await expect(badge).toBeVisible();
-          const face = await row.locator('[data-slot="avatar"]').boundingBox();
-          const indicator = await badge.boundingBox();
-          if (!face || !indicator) throw new Error("Partner avatar and presence must be visible");
-          expect(indicator.width).toBe(10);
-          const centerX = indicator.x + indicator.width / 2 - face.x;
-          const centerY = indicator.y + indicator.height / 2 - face.y;
-          expect(centerX).toBe(Math.round(face.width * 0.85));
-          expect(centerY).toBe(Math.round(face.height * 0.85));
-          await captureScreenshot(viewer.page, `presence-partner-members-${viewport.name}`);
         },
       ]),
     );

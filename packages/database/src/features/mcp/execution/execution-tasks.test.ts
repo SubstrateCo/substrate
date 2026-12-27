@@ -282,11 +282,9 @@ test("task tools use the owner's access, attribute writes and keep the source me
       (item) => item.id,
     ),
   ).toEqual([created.id]);
-  expect(
-    (await call("list_activity", { recordId: created.id })).items.every(
-      (item) => item.actor.type === "agent",
-    ),
-  ).toBe(true);
+  const activity = await call("list_activity", { recordId: created.id });
+  expect(activity.items).toHaveLength(3);
+  expect(activity.items.every((item) => item.actor.type === "agent")).toBe(true);
   const link = () => ({
     requestId: crypto.randomUUID(),
     messageId: message.id,

@@ -191,6 +191,29 @@ describe("interface chart data parsing and responsive helpers", () => {
 
     expect(desktop.values.length).toBeGreaterThanOrEqual(phone390.values.length);
   });
+
+  test.each([
+    [0, []],
+    [1, [0]],
+    [2, [0, 1]],
+    [3, [0, 2]],
+    [8, [0, 7]],
+  ])(
+    "keeps short series and both endpoints at minimum tick capacity for %i points",
+    (count, ticks) => {
+      const points = extractChartPoints(
+        chartNode(
+          "BarChart",
+          {},
+          Array.from({ length: count }, (_, index) => metric("Long category label", index)),
+        ),
+        "root",
+        "var(--chart-1)",
+        false,
+      );
+      expect(responsiveXTickConfig(points, 120).values).toEqual(ticks);
+    },
+  );
 });
 
 describe("interfaceBarChartDefinition", () => {

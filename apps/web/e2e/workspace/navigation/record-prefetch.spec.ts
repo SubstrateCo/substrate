@@ -93,7 +93,13 @@ for (const intent of [false, true]) {
         resolver,
       ]);
     }
-    expect(beforeClick.length + afterClick.length).toBe(10);
+    const companyFields = "GET /api/v1/objects/field-availability?objectKey=company";
+    expect(afterClick.filter((path) => path.includes("/field-availability"))).toEqual([
+      companyFields,
+    ]);
+    expect(beforeClick.length + afterClick.filter((path) => path !== companyFields).length).toBe(
+      10,
+    );
     // Opening must still load section data; prefetch never mounts hidden detail views.
     expect(afterClick).toContain("GET /api/v1/context/related");
     await sheet.getByRole("button", { name: "Close company", exact: true }).click();
@@ -105,6 +111,10 @@ for (const intent of [false, true]) {
     await expect(
       sheet.getByRole("heading", { name: "Prefetch company", exact: true }),
     ).toBeVisible();
-    expect(await measured.take("warm-revisit")).toEqual([]);
+    // Private field access and relations are rechecked after the sheet unmounts.
+    expect(await measured.take("warm-revisit")).toEqual([
+      companyFields,
+      "GET /api/v1/objects/relations",
+    ]);
   });
 }

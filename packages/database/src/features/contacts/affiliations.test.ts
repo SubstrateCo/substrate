@@ -4,9 +4,12 @@ import { workspaceContacts } from "../../core/contacts/workspace";
 import { ActorRepositories } from "../../repositories";
 import { actors } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
+import { raceCommit } from "../../testing/locks";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { entityActivity } from "../activity/schema";
+import { gen, property } from "@anomaly/tear/pbt";
+import { propTest } from "@anomaly/tear/pbt/bun";
 import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
@@ -29,6 +32,45 @@ async function records() {
     },
   };
 }
+
+propTest(
+  "overlapping affiliation writes emit one activity per side for each real transition",
+  { seed: 443, maxRuns: 6 },
+  property(gen.bool(), gen.bool(), gen.bool(), async (isPrimary, changeTitle, changePrimary) => {
+    const { a, input } = await records();
+    const values = { ...input, isPrimary };
+    const next = {
+      ...values,
+      title: changeTitle ? "Manager" : values.title,
+      isPrimary: changePrimary ? !isPrimary : isPrimary,
+    };
+    const race = (second: typeof values) =>
+      raceCommit(
+        (tx) =>
+          new ActorRepositories(tx, {
+            organizationId: f.orgA,
+            actorEntityId: f.alice,
+          }).contacts.setAffiliation(values),
+        () => a.contacts.setAffiliation(second),
+      );
+    await race(values);
+    await race(next);
+    expect(
+      await f.db
+        .select()
+        .from(contactAffiliations)
+        .where(eq(contactAffiliations.contactEntityId, input.contactEntityId)),
+    ).toEqual([expect.objectContaining(next)]);
+    for (const id of [input.contactEntityId, input.companyEntityId]) {
+      const events = (await a.activity.list(id)).items.filter((row) =>
+        row.changedFields.includes("affiliation"),
+      );
+      expect(events.map((row) => row.action)).toEqual(
+        changeTitle || changePrimary ? ["updated", "context_linked"] : ["context_linked"],
+      );
+    }
+  }),
+);
 
 test("affiliation writes batch guards and retain paired activities and hints", async () => {
   const { a, input } = await records();
@@ -81,7 +123,7 @@ test("affiliation writes batch guards and retain paired activities and hints", a
       aspects: ["detail", "activity", "related"],
     });
   expect(result.result).toMatchObject(input);
-  expect(counts).toEqual([8, 6, 5, 3]);
+  expect(counts).toEqual([7, 5, 5, 3]);
 });
 
 test("primary selection resets the old primary without rewriting false rows", async () => {

@@ -134,14 +134,16 @@ function copySkill(source: string, target: string) {
 
 /** Keep the last selection on disk so a switch made while the desktop was offline also transfers. */
 export function transferLocalSkills(folder: string, agent: HarnessAgent, log?: AcpDiagnosticLog) {
+  let failed = false;
   const warn = (relativePath: string) =>
-    Effect.sync(() =>
+    Effect.sync(() => {
+      failed = true;
       diagnosticLog(log)("harness.agent.skill-transfer-skipped", {
         level: "warn",
         agentId: agent.id,
         relativePath,
-      }),
-    );
+      });
+    });
   const copy = Effect.fnUntraced(function* (source: string, destination: string) {
     const from = yield* managedPath(folder, source);
     const files = yield* nativeCall(() => entries(from));
@@ -167,7 +169,7 @@ export function transferLocalSkills(folder: string, agent: HarnessAgent, log?: A
     const destination = harnessSkillFolders[agent.harness];
     if (source !== destination)
       yield* copy(source, destination).pipe(Effect.catch(() => warn(source)));
-    yield* writeAtomic(file, agent.harness);
+    if (!failed) yield* writeAtomic(file, agent.harness);
   }).pipe(
     layoutLock.withPermits(1),
     Effect.catch(() => warn(marker)),

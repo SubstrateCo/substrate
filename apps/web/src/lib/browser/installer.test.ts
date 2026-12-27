@@ -19,6 +19,7 @@ describe("browser installer platform", () => {
     ["mac", agents.mac, 0, "mac"],
     ["iPad, which reports a Mac user agent", agents.mac, 5, undefined],
     ["iPhone", agents.iphone, 5, undefined],
+    ["Android", agents.android, 5, undefined],
     ["linux", agents.linux, 0, undefined],
   ] as const)("detects %s", (_, userAgent, maxTouchPoints, expected) => {
     expect(browserInstallerPlatform({ userAgent, maxTouchPoints })).toBe(expected);

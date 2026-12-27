@@ -8,9 +8,14 @@ import {
   attachmentTypes,
   containerSharing,
   discussionTypes,
+  sidebarRecordTypes,
   variantObjectKeys,
 } from "./registry.ts";
 import { expect, test } from "bun:test";
+
+test("interfaces register personal sidebar grouping", () => {
+  expect(sidebarRecordTypes).toContain("interface");
+});
 
 test("records with a discussion or attachments are linkable, so every client can open them", () => {
   const linkable: readonly string[] = contextEntityTypes;

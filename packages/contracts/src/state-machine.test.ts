@@ -24,3 +24,34 @@ test("a terminal state accepts no event", () => {
   for (const event of ["close", "lock", "open"] as const)
     expect(door.next("broken", event)).toBeNull();
 });
+
+test.each([
+  {
+    name: "unknown terminal state",
+    terminal: ["missing"] as const,
+    event: { from: ["open"], to: "broken" },
+    error: "Unknown terminal state: missing",
+  },
+  {
+    name: "unknown destination state",
+    terminal: ["broken"] as const,
+    event: { from: ["open"], to: "missing" },
+    error: "Event close moves to an unknown state.",
+  },
+  {
+    name: "unknown source state",
+    terminal: ["broken"] as const,
+    event: { from: ["missing"], to: "open" },
+    error: "Event close fires from missing, which is unknown or terminal.",
+  },
+  {
+    name: "terminal source state",
+    terminal: ["broken"] as const,
+    event: { from: ["broken"], to: "open" },
+    error: "Event close fires from broken, which is unknown or terminal.",
+  },
+])("rejects an invalid machine definition: $name", ({ terminal, event, error }) => {
+  // Widen the state names to exercise runtime guards, not the type-level checks.
+  const states: string[] = ["open", "broken"];
+  expect(() => defineMachine({ states, terminal, events: { close: event } })).toThrow(error);
+});

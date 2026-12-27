@@ -1,13 +1,14 @@
 import { AgentWorkStore, oauthStateKey } from "@substrate/client-storage/agent-work";
 import { defaultExecutionLimits, type HarnessCatalog } from "@substrate/contracts/agents";
 import {
+  maxHarnessMcpServers,
   mcpCatalog,
   mcpCatalogEntry,
   oauthClientSecretKey,
 } from "@substrate/contracts/harness-runtime";
 
 import type { ProbeResult, ProbeTarget } from "./connection-probe.ts";
-import { connectionId, createMcpConnectionService } from "./connection-service.ts";
+import { createMcpConnectionService } from "./connection-service.ts";
 import type { SecretCipher } from "./vault.ts";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
@@ -132,16 +133,13 @@ test("an unreadable local OAuth vault entry does not hide other connections", as
     2,
   );
   await store.mcpConnections.setOAuthState("org-1", "oauth", "unreadable", 2);
-  const mcp = createMcpConnectionService({
-    organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
-    store: async () => store.mcpConnections,
+  const mcp = service([], connected, undefined, {
     cipher: {
       encrypt: (plaintext) => cipher.encrypt(plaintext),
       decrypt: () => {
         throw new Error("private vault data");
       },
     },
-    openBrowser: () => {},
   });
   expect(
     (await mcp.list()).map(({ connection, signIn }) => ({ id: connection.id, signIn })),
@@ -165,19 +163,12 @@ test("unreadable saved local credentials never start an uncredentialed connectio
     { Authorization: "unreadable" },
   );
   const probes: ProbeTarget[] = [];
-  const mcp = createMcpConnectionService({
-    organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
-    store: async () => store.mcpConnections,
+  const mcp = service(probes, connected, undefined, {
     cipher: {
       encrypt: (plaintext) => cipher.encrypt(plaintext),
       decrypt: () => {
         throw new Error("vault unavailable");
       },
-    },
-    openBrowser: () => {},
-    probe: async (target) => {
-      probes.push(target);
-      return connected;
     },
   });
   await rejects(
@@ -568,18 +559,61 @@ test("secret values are stored sealed, listed by name only, and given only to th
 });
 
 test("a new connection gets a free ID from its name, and only home agents can use it", async () => {
-  expect(connectionId("Linear", new Set(["linear", "linear-2"]))).toBe("linear-3");
-  expect(connectionId("Substrate", new Set())).toBe("substrate-2");
   const mcp = service();
   const stdio = { name: "Files", transport: "stdio", command: "files-mcp" } as const;
   await mcp.save({ connection: stdio });
-  expect(await mcp.save({ connection: stdio })).toMatchObject({ id: "files-2" });
+  const second = await mcp.save({ connection: stdio });
+  const third = await mcp.save({ connection: stdio });
+  expect([second.id, third.id]).toEqual(["files-2", "files-3"]);
+  expect(await mcp.save({ connection: { ...stdio, name: "Substrate!" } })).toEqual({
+    id: "substrate-2",
+  });
   await rejects(mcp.save({ connection: stdio, agentId: "agent-2" }), { name: "AgentNotHomedHere" });
   await rejects(mcp.setAgent({ agentId: "agent-2", connectionId: "files", enabled: true }));
   await mcp.setAgent({ agentId: "agent-1", connectionId: "files", enabled: true });
   expect((await store.mcpConnections.forAgent("org-1", "agent-1")).map((s) => s.id)).toEqual([
     "files",
   ]);
+});
+
+test("concurrent creates with the same normalized name keep both connections", async () => {
+  const mcp = service();
+  const [first, second] = await Promise.all([
+    mcp.save({ connection: { name: "Files", transport: "stdio", command: "first" } }),
+    mcp.save({ connection: { name: "FILES", transport: "stdio", command: "second" } }),
+  ]);
+  expect(new Set([first.id, second.id])).toEqual(new Set(["files", "files-2"]));
+  const saved = await mcp.list();
+  expect(saved.find(({ connection }) => connection.id === first.id)?.connection).toMatchObject({
+    command: "first",
+  });
+  expect(saved.find(({ connection }) => connection.id === second.id)?.connection).toMatchObject({
+    command: "second",
+  });
+});
+
+test("save and attach rolls back at the agent limit and a retry commits once", async () => {
+  const changes: string[] = [];
+  const mcp = service([], connected, undefined, {
+    onChange: async ({ connectionId }) => {
+      changes.push(connectionId);
+    },
+  });
+  const agentId = "agent-1";
+  const connection = { name: "Files", transport: "stdio", command: "files" } as const;
+  for (let i = 0; i < maxHarnessMcpServers; i++)
+    await mcp.save({ connection: { ...connection, id: `existing-${i}` }, agentId });
+  changes.length = 0;
+  await rejects(mcp.save({ connection, agentId }), /An agent can use at most/);
+  expect(changes).toEqual([]);
+  expect(await store.mcpConnections.get("org-1", "files")).toBeUndefined();
+  await mcp.setAgent({ agentId, connectionId: "existing-0", enabled: false });
+  changes.length = 0;
+  expect(await mcp.save({ connection, agentId })).toEqual({ id: "files" });
+  expect(changes).toEqual(["files"]);
+  const saved = await mcp.list();
+  expect(saved).toHaveLength(maxHarnessMcpServers + 1);
+  expect(saved.find((entry) => entry.connection.id === "files")?.agentIds).toEqual([agentId]);
 });
 
 test("a secret left out of a save is kept, and null deletes it", async () => {
@@ -953,11 +987,7 @@ test("catalog logos are downloaded once as data URIs, and a failed one is tried 
   const requested: string[] = [];
   let linearUp = false;
   const linearLogo = mcpCatalogEntry("linear")!.logoUrl;
-  const mcp = createMcpConnectionService({
-    organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
-    store: async () => store.mcpConnections,
-    cipher,
-    openBrowser: () => {},
+  const mcp = service([], connected, undefined, {
     fetchIcon: async (url) => {
       requested.push(url);
       if (url === linearLogo && !linearUp) return new Response("down", { status: 503 });
@@ -987,11 +1017,7 @@ test("a remote server is asked for its icon when it is saved", async () => {
 
 test("a remote server's icon can come from its provider's CDN", async () => {
   const requested: string[] = [];
-  const mcp = createMcpConnectionService({
-    organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
-    store: async () => store.mcpConnections,
-    cipher,
-    openBrowser: () => {},
+  const mcp = service([], connected, undefined, {
     probe: async () => ({
       test: { status: "connected", tools: [] },
       icons: [{ src: "https://cdn.example/icon.png" }],

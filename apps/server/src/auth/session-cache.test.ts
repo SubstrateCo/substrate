@@ -14,9 +14,12 @@ test("operator session reads bypass a warmed cache and observe revocation immedi
   const getSession = mock(async () => (revoked ? null : sessionFixture()));
   const sessions = cacheSessions(
     { getSession, getActiveMemberRole: async () => ({ role: "owner" }) },
-    { ttlMs: 60_000 },
+    { ttlMs: 60_000, now: () => Date.parse("2026-01-01T00:00:00Z") },
   );
-  expect(await sessions.api.getSession({ headers: headers(), query })).not.toBeNull();
+  const first = await sessions.api.getSession({ headers: headers(), query });
+  expect(first).not.toBeNull();
+  expect(await sessions.api.getSession({ headers: headers(), query })).toBe(first);
+  expect(getSession).toHaveBeenCalledTimes(1);
   revoked = true;
   expect(
     await sessions.api.getSession({
@@ -24,6 +27,7 @@ test("operator session reads bypass a warmed cache and observe revocation immedi
       query: { disableRefresh: true, disableCookieCache: true },
     }),
   ).toBeNull();
+  expect(getSession).toHaveBeenCalledTimes(2);
 });
 
 function setup(session = sessionFixture()) {

@@ -1,4 +1,4 @@
-import { conversation, test, visit } from "../../test-support/fixtures";
+import { conversation, grantClipboard, test, visit } from "../../test-support/fixtures";
 import { expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
@@ -46,7 +46,7 @@ test("a pasted screenshot sends as an image that can be copied and downloaded fr
   test.setTimeout(60_000);
   const channel = await conversation(actors.sender, [actors.member.email]);
   const sender = await client(actors.sender);
-  await sender.page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await grantClipboard(sender.page);
   await visit(sender, channel.id);
   const zone = sender.page.getByRole("region", { name: "Message attachments", exact: true });
   const editor = zone.getByRole("textbox");

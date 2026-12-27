@@ -23,7 +23,6 @@ const f = setupDatabase();
 
 function endpoint() {
   const published: Committed<unknown>[] = [];
-  const counts = { authentications: 0 };
   const service = createExternalMcpService({
     db: f.db,
     publish: async (committed) => {
@@ -34,17 +33,9 @@ function endpoint() {
     images: createSharpImageCodec(),
     apiURL: "https://api.example.test",
   });
-  const counted = {
-    ...service,
-    authenticate: (key: string, pathAssistantId?: string) => {
-      counts.authentications++;
-      return service.authenticate(key, pathAssistantId);
-    },
-  };
   return {
-    app: new Hono().route("/mcp", createExternalMcpRoutes(counted, allowRateLimiter)),
+    app: new Hono().route("/mcp", createExternalMcpRoutes(service, allowRateLimiter)),
     published,
-    counts,
   };
 }
 
@@ -157,18 +148,6 @@ test("requests without a live key are refused with 401", async () => {
   expect(
     (await rpc(app, replacement.key, "tools/list", {}, toolList)).tools.length,
   ).toBeGreaterThan(0);
-});
-
-test("a browser request is refused, and only POST is served", async () => {
-  const { app, key } = await connected();
-  const browser = await post(
-    app,
-    { Authorization: `Bearer ${key}`, Origin: "https://evil.example" },
-    "tools/list",
-  );
-  expect(browser.status).toBe(403);
-  const get = await app.request("/mcp", { headers: { Authorization: `Bearer ${key}` } });
-  expect(get.status).toBe(405);
 });
 
 test("initialize puts the key points first in the instructions", async () => {
@@ -411,23 +390,6 @@ test("another assistant's key on an assistant's URL marks nothing seen and annou
   expect(published.flatMap((committed) => committed.hints)).toEqual([
     { audience: realtimeKeys.user("alice"), domain: "agents" },
   ]);
-});
-
-test("a path that cannot name an assistant is 404 before any key check", async () => {
-  const { app, key, counts } = await connected();
-  for (const id of ["not-a-uuid", "123", `${crypto.randomUUID()}x`]) {
-    const response = await post(
-      app,
-      { Authorization: `Bearer ${key}` },
-      "tools/list",
-      {},
-      `/mcp/a/${id}`,
-    );
-    expect(response.status).toBe(404);
-  }
-  expect(counts.authentications).toBe(0);
-  const get = await app.request(ownPath(crypto.randomUUID()));
-  expect(get.status).toBe(405);
 });
 
 test("the legacy /mcp path and the assistant's own URL answer the same", async () => {

@@ -11,7 +11,7 @@ import { BODY_RADIUS, type Frame } from "../frame/frame.ts";
 import { MOOD_TARGETS } from "../moods.ts";
 import { createNoise } from "../noise.ts";
 import { POSE_KEYS, type Pose, type PoseDelta } from "../pose.ts";
-import { frameMatrix, pathExtent, Violations } from "../test-support.ts";
+import { INPUT, frameMatrix, pathExtent, Violations } from "../test-support.ts";
 import { CHARACTERS } from "./registry.ts";
 import { describe, expect, test } from "bun:test";
 
@@ -48,46 +48,49 @@ export function describeCharacterContract(body: AvatarBody): void {
   const reach = Math.max(OUTLINE_LIMIT, Math.max(...geometry.radii) + OUTLINE_GROWTH);
 
   describe(`${body} keeps the character contract`, () => {
-    test("the outline stays finite, covers the face, and moves without jumps", () => {
-      const outline = character.outline;
-      if (!outline) return;
-      const violations = new Violations();
-      for (const flex of [-1, -0.5, 0, 0.5, 1]) {
-        let previous: readonly number[] | null = null;
-        for (let clock = 0; clock <= 24; clock += FRAME) {
-          const base = bodyRadii(body, clock);
-          const radii = outline(base, { clock, flex });
-          violations.check(radii.length === base.length, () => `flex ${flex}: wrong sample count`);
-          for (let i = 0; i < radii.length; i++) {
-            const r = radii[i] ?? Number.NaN;
-            // The eyes of a body with a face core stay in that core; the eyes of the other
-            // bodies sit under the rest outline.
-            const least = geometry.faceRadius ?? (base[i] ?? 0) * 0.9;
+    const outline = character.outline;
+    if (outline)
+      test("the outline stays finite, covers the face, and moves without jumps", () => {
+        const violations = new Violations();
+        for (const flex of [-1, -0.5, 0, 0.5, 1]) {
+          let previous: readonly number[] | null = null;
+          for (let clock = 0; clock <= 24; clock += FRAME) {
+            const base = bodyRadii(body, clock);
+            const radii = outline(base, { clock, flex });
             violations.check(
-              r >= least && r <= reach,
-              () => `flex ${flex}, clock ${clock.toFixed(2)}, sample ${i}: radius ${r}`,
+              radii.length === base.length,
+              () => `flex ${flex}: wrong sample count`,
             );
-            const step = Math.abs(r - (previous?.[i] ?? r));
-            violations.check(
-              step <= OUTLINE_STEP,
-              () => `flex ${flex}, clock ${clock.toFixed(2)}, sample ${i}: jumps ${step}`,
-            );
+            for (let i = 0; i < radii.length; i++) {
+              const r = radii[i] ?? Number.NaN;
+              // The eyes of a body with a face core stay in that core; the eyes of the other
+              // bodies sit under the rest outline.
+              const least = geometry.faceRadius ?? (base[i] ?? 0) * 0.9;
+              violations.check(
+                r >= least && r <= reach,
+                () => `flex ${flex}, clock ${clock.toFixed(2)}, sample ${i}: radius ${r}`,
+              );
+              const step = Math.abs(r - (previous?.[i] ?? r));
+              violations.check(
+                step <= OUTLINE_STEP,
+                () => `flex ${flex}, clock ${clock.toFixed(2)}, sample ${i}: jumps ${step}`,
+              );
+            }
+            previous = radii.slice();
           }
-          previous = radii;
         }
-      }
-      // Flex is a spring value, so the outline must follow it smoothly too.
-      for (let flex = -1; flex < 1; flex += 0.02) {
-        const base = bodyRadii(body, 0);
-        const from = outline(base, { clock: 3, flex });
-        const to = outline(base, { clock: 3, flex: flex + 0.02 });
-        for (let i = 0; i < from.length; i++) {
-          const step = Math.abs((to[i] ?? 0) - (from[i] ?? 0));
-          violations.check(step <= 0.01, () => `flex ${flex.toFixed(2)}, sample ${i}: ${step}`);
+        // Flex is a spring value, so the outline must follow it smoothly too.
+        for (let flex = -1; flex < 1; flex += 0.02) {
+          const base = bodyRadii(body, 0);
+          const from = outline(base, { clock: 3, flex }).slice();
+          const to = outline(base, { clock: 3, flex: flex + 0.02 });
+          for (let i = 0; i < from.length; i++) {
+            const step = Math.abs((to[i] ?? 0) - (from[i] ?? 0));
+            violations.check(step <= 0.01, () => `flex ${flex.toFixed(2)}, sample ${i}: ${step}`);
+          }
         }
-      }
-      expect(violations.list.slice(0, 12)).toEqual([]);
-    });
+        expect(violations.list.slice(0, 12)).toEqual([]);
+      });
 
     test("its own motions stay in range and end at rest", () => {
       const violations = new Violations();
@@ -178,17 +181,7 @@ export function describeCharacterContract(body: AvatarBody): void {
     });
 
     test("a quiet avatar that waits stays in its place", () => {
-      const input: ControllerInput = {
-        body,
-        world: "floor",
-        mood: "waiting",
-        eyes: "round",
-        ambient: "subtle",
-        sleepAfter: 0,
-        drowsyFor: 0,
-        speaking: false,
-        level: null,
-      };
+      const input: ControllerInput = { ...INPUT, body, mood: "waiting", ambient: "subtle" };
       // Long enough for several unprompted picks.
       for (const seed of [3, 21, 77]) {
         const avatar = new AvatarController(seed, input, 0);
@@ -213,17 +206,7 @@ export function describeCharacterContract(body: AvatarBody): void {
       const violations = new Violations();
       for (const world of WORLDS) {
         MOODS.forEach((mood, index) => {
-          const input: ControllerInput = {
-            body,
-            world,
-            mood,
-            eyes: "round",
-            ambient: "lively",
-            sleepAfter: 0,
-            drowsyFor: 0,
-            speaking: false,
-            level: null,
-          };
+          const input: ControllerInput = { ...INPUT, body, world, mood, ambient: "lively" };
           const avatar = new AvatarController(21, input, 0);
           let previous: Frame | null = null;
           for (let now = 0; now <= 9000; now += 16) {

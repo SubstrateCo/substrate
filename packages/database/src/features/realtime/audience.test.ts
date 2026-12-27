@@ -17,12 +17,11 @@ import { approveFixtureParticipants, channelFixtureValues } from "../../testing/
 import { recordQueries } from "../../testing/queries";
 import { receivesChange } from "../../testing/realtime";
 import { audienceRecipients, resolveReceiver, resolveReceivers } from "./audience";
-import { beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 
 const fixture = setupDatabase();
-beforeEach(async () => {});
 const alice = { userId: "alice", organizationId: "org-a" };
 const bob = { userId: "bob", organizationId: "org-a" };
 const external = { userId: "outsider", organizationId: "org-b" };

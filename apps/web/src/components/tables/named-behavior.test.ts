@@ -73,7 +73,9 @@ test("named reference rules offer only empty and non-empty conditions and keep n
     multiple: false,
   };
   const columns = [actor, record];
-  for (const field of namedRuleFields(columns)) {
+  const fields = namedRuleFields(columns);
+  expect(fields.map((field) => field.id)).toEqual([actor.id, record.id]);
+  for (const field of fields) {
     if (field.kind !== "option") throw new Error("Expected a presence picker");
     expect(field.options.map((option) => option.value)).toEqual(["is_empty", "is_not_empty"]);
   }

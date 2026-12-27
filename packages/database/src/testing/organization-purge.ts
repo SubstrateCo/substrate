@@ -245,32 +245,30 @@ async function fillRecordDetails(
   const [taskScope] = await db.execute<{ id: string }>(sql`
     SELECT access_entity_id AS id FROM entities
     WHERE organization_id = ${org} AND entity_id = ${task}`);
-  for (const [objectKey, scopeId, entityId] of [["task", taskScope!.id, task]] as const) {
-    const variantId = crypto.randomUUID();
-    await db
-      .insert(objectVariantCatalogs)
-      .values({
-        organizationId: org,
-        objectKey,
-        scopeId,
-        catalog: {
-          variants: [{ id: variantId, name: "Purge variant", fields: [] }],
-          lifecycles: [],
-        },
-      })
-      .onConflictDoNothing();
-    await db
-      .insert(objectVariantRecords)
-      .values({
-        organizationId: org,
-        objectKey,
-        scopeId,
-        entityId,
-        variantId,
-        revision: 1,
-      })
-      .onConflictDoNothing();
-  }
+  const variantId = crypto.randomUUID();
+  await db
+    .insert(objectVariantCatalogs)
+    .values({
+      organizationId: org,
+      objectKey: "task",
+      scopeId: taskScope!.id,
+      catalog: {
+        variants: [{ id: variantId, name: "Purge variant", fields: [] }],
+        lifecycles: [],
+      },
+    })
+    .onConflictDoNothing();
+  await db
+    .insert(objectVariantRecords)
+    .values({
+      organizationId: org,
+      objectKey: "task",
+      scopeId: taskScope!.id,
+      entityId: task,
+      variantId,
+      revision: 1,
+    })
+    .onConflictDoNothing();
   await db.insert(accessRequests).values({
     organizationId: org,
     resourceEntityId: project,

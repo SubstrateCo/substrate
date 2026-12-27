@@ -1,7 +1,7 @@
 import { allowRateLimiter } from "../shared/rate-limit/test-support";
 import { createExternalMcpRoutes } from "./endpoint";
 import type { ExternalMcpService } from "./service";
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 import { Hono } from "hono";
 
 const assistantId = crypto.randomUUID();
@@ -40,4 +40,51 @@ test("a refused token gets 401 with invalid_token and the resource metadata", as
   expect(response.headers.get("WWW-Authenticate")).toBe(
     `Bearer resource_metadata="${metadata}", error="invalid_token"`,
   );
+});
+
+function guardedRoutes() {
+  const service = refusing("invalid_token");
+  const authenticate = mock(service.authenticate.bind(service));
+  const authenticateToken = mock(service.authenticateToken.bind(service));
+  const app = new Hono().route(
+    "/mcp",
+    createExternalMcpRoutes({ ...service, authenticate, authenticateToken }, allowRateLimiter),
+  );
+  return { app, authenticate, authenticateToken };
+}
+
+test("browser requests and unsupported methods stop before authentication", async () => {
+  const { app, authenticate, authenticateToken } = guardedRoutes();
+  for (const path of ["/mcp", `/mcp/a/${assistantId}`]) {
+    const browser = await app.request(path, {
+      method: "POST",
+      headers: { Authorization: `Bearer sbx_${"A".repeat(64)}`, Origin: "https://evil.example" },
+    });
+    expect(browser.status).toBe(403);
+    for (const method of ["GET", "DELETE"]) {
+      const response = await app.request(path, {
+        method,
+        headers: { Authorization: "Bearer header.payload.sig" },
+      });
+      expect(response.status).toBe(405);
+      expect(response.headers.get("Allow")).toBe("POST");
+    }
+  }
+  expect(authenticate).not.toHaveBeenCalled();
+  expect(authenticateToken).not.toHaveBeenCalled();
+});
+
+test("a path that cannot name an assistant is 404 before any credential check", async () => {
+  const { app, authenticate, authenticateToken } = guardedRoutes();
+  for (const id of ["not-a-uuid", "123", `${crypto.randomUUID()}x`]) {
+    for (const credential of [`sbx_${"A".repeat(64)}`, "header.payload.sig"]) {
+      const response = await app.request(`/mcp/a/${id}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${credential}` },
+      });
+      expect(response.status).toBe(404);
+    }
+  }
+  expect(authenticate).not.toHaveBeenCalled();
+  expect(authenticateToken).not.toHaveBeenCalled();
 });

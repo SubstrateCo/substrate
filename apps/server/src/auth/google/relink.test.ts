@@ -5,11 +5,9 @@ import { calendars } from "@substrate/database/schema";
 import { connectCalendar } from "../../../../../packages/database/src/testing/calendar";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import type { CommittedPublisher } from "../../shared/committed";
-import { createAuthPublisher } from "../realtime/publisher";
-import { createAuth } from "../server";
+import { testAuth } from "../test-auth";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { Effect } from "effect";
 
 const f = setupDatabase();
 
@@ -19,24 +17,10 @@ test("linking a Google account again resumes its stopped calendars and starts a 
     hints.push(...committed.hints);
     return committed.result;
   };
-  const noMail = () => Effect.die(new Error("Unexpected email"));
   let syncs = 0;
-  const auth = createAuth({
-    blockedEmailDomains: [],
-    rateLimiter: { consume: async () => ({ allowed: true, retryAfterSeconds: 0 }) },
-    analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
-    db: f.db,
-    mail: {
-      resetPassword: noMail,
-      passwordChanged: noMail,
-      verifyEmail: noMail,
-      organizationInvitation: noMail,
-      sharingInvitation: noMail,
-    },
+  const auth = testAuth(f.db, {
     publish,
-    realtime: createAuthPublisher(f.db, publish),
     calendarSync: { trigger: () => syncs++ },
-    organizationPurge: { purge: () => Promise.reject(new Error("Unexpected purge")) },
   });
   const { calendar, credentialAccountId } = await connectCalendar(f.db, {
     userId: "alice",

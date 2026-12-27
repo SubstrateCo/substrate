@@ -160,7 +160,7 @@ test("a disabled app hides a record alike from reads, access levels, readers, li
   }
 });
 
-test("each access check names organization_apps once, in text that does not depend on the data", () => {
+test("access predicates bound organization_apps references and parameterize the scope", () => {
   const scope = { organizationId: f.orgA, actorEntityId: crypto.randomUUID() };
   const other = { organizationId: f.orgB, actorEntityId: crypto.randomUUID() };
   const statement = (fragment: SQL) => dialect.sqlToQuery(sql`SELECT ${fragment}`);

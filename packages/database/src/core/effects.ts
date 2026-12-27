@@ -153,15 +153,12 @@ export async function commit<T>(
   work: (tx: DatabaseExecutor) => Promise<T>,
 ): Promise<Committed<T>> {
   const effects = new RepositoryEffects();
-  let outbox: OutboxBatch | undefined;
-  const result = await db.transaction(async (tx) => {
-    const value = await work(effectExecutor(tx, effects));
-    outbox = await recordOutbox(tx, effects.committed(value).hints);
-    return value;
+  return db.transaction(async (tx) => {
+    const committed = effects.committed(await work(effectExecutor(tx, effects)));
+    const outbox = await recordOutbox(tx, committed.hints);
+    if (outbox) committed.outbox = outbox;
+    return committed;
   });
-  const committed = effects.committed(result);
-  if (outbox) committed.outbox = outbox;
-  return committed;
 }
 
 export function committedWrite<A extends unknown[], R>(

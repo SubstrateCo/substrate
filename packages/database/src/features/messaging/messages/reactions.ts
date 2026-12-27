@@ -7,7 +7,6 @@ import {
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { user } from "../../../core/authentication/schema";
-import type { DatabaseExecutor } from "../../../core/executor";
 import { member } from "../../../core/organizations/schema";
 import type { SessionIdentity } from "../../../core/session/identity";
 import type { MessagingReader, MessagingSessionResolver } from "../../../core/session/messaging";
@@ -17,7 +16,6 @@ import { messagingConversations, messagingMessages, messagingReactions } from ".
 import { and, asc, eq, gt, isNotNull, sql } from "drizzle-orm";
 
 export function reactionOperations(
-  db: DatabaseExecutor,
   scope: Readonly<SessionIdentity>,
   authenticate: MessagingSessionResolver,
   read: MessagingReader,
