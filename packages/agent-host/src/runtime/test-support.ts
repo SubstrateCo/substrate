@@ -592,6 +592,7 @@ export async function runtimeFixture(
   const messages = new Map<string, AgentSourceMessage>();
   const control = fakeControlPlane(() => now);
   const requestPosts: { method: string; body: unknown }[] = [];
+  let requestSequence = 0;
   let answers: AgentRequestDelivery[] = [];
   const commands: HarnessCommand[] = [];
   const changes: AgentWorkChange[] = [];
@@ -664,17 +665,16 @@ export async function runtimeFixture(
       requestPosts.push({ method: "openRequest", body });
       if (outage.openRequest) throw new TypeError("fetch failed");
       if (hooks.openRequest) return hooks.openRequest();
-      return { id: crypto.randomUUID(), status: "pending" };
+      return { id: `server-${++requestSequence}`, status: "pending" };
     },
     async closeRequest(_organization, requestId, status) {
       requestPosts.push({ method: "closeRequest", body: { requestId, status } });
       closedRequests.push(status);
+      answers = answers.filter((answer) => answer.requestId !== requestId);
     },
     async requestAnswers() {
       requestPosts.push({ method: "requestAnswers", body: null });
-      const result = answers;
-      answers = [];
-      return result;
+      return answers.slice();
     },
     requestStatus: async () => ({ status: "pending", outcome: null }),
   };

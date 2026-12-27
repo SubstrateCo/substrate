@@ -1076,7 +1076,7 @@ test("shutdown waits for a settings refresh before the local store can close", a
   expect(f.closedOrganizations).toEqual([organizationId]);
 });
 
-test("shutdown drains an answer delivery before closing its native session", async () => {
+async function holdAnswerDelivery() {
   const f = await started();
   const sent = await f.message();
   await f.emit(sent.turnId, {
@@ -1101,6 +1101,26 @@ test("shutdown drains an answer delivery before closing its native session", asy
   };
   await f.hint();
   await entered.promise;
+  return { f, sent, release };
+}
+
+test("a sync during native delivery does not orphan the answer", async () => {
+  const { f, sent, release } = await holdAnswerDelivery();
+  const sync = f.runtime.sync();
+  try {
+    await f.settle();
+    expect(f.closedRequests).toEqual([]);
+  } finally {
+    release.resolve();
+    await sync;
+  }
+  expect(f.closedRequests).toEqual(["delivered"]);
+  expect(f.commands.filter((command) => command.type === "respond")).toHaveLength(1);
+  expect(f.status(sent.turnId)).toBe("running");
+});
+
+test("shutdown drains an answer delivery before closing its native session", async () => {
+  const { f, sent, release } = await holdAnswerDelivery();
   let stopped = false;
   const shutdown = f.runtime.shutdown().then(() => {
     stopped = true;
