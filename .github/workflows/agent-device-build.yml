@@ -1,70 +1,111 @@
-name: Agent Device
+name: Agent Device build
+
 on:
-  push:
-    paths:
-      [
-        "apps/agent-device/**",
-        "packages/agent-host/**",
-        "packages/harness-runtime/**",
-        "packages/client-storage/**",
-        "packages/contracts/**",
-        "bun.lock",
-        ".github/workflows/agent-device-build.yml",
-      ]
-  pull_request:
-    paths:
-      [
-        "apps/agent-device/**",
-        "packages/agent-host/**",
-        "packages/harness-runtime/**",
-        "packages/client-storage/**",
-        "packages/contracts/**",
-        "bun.lock",
-        ".github/workflows/agent-device-build.yml",
-      ]
   workflow_dispatch:
+    inputs:
+      smoke:
+        description: Run native binary smoke tests on macOS and Windows
+        required: false
+        default: true
+        type: boolean
+  workflow_call:
+    inputs:
+      smoke:
+        description: Run native binary smoke tests on macOS and Windows
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-device-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUN_VERSION: "1.5.0"
+
 jobs:
-  verify-and-compile:
+  validate:
+    name: Validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - name: Lint and typecheck
+        run: bun run lint && bun run typecheck --filter=@substrate/agent-device
+      - name: Test agent-device
+        run: bun run test:agent-device
+
+  compile-linux-and-cross:
+    name: Compile (Linux x64/arm64 + macOS x64)
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - uses: ./.github/actions/compile-agent-device
+        with:
+          target: linux-x64
+          smoke: "true"
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: ./.github/actions/compile-agent-device
+        with:
+          target: linux-arm64
+          smoke: "false"
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: ./.github/actions/compile-agent-device
+        with:
+          target: darwin-x64
+          smoke: "false"
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: substrate-device-linux-and-darwin-x64
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            apps/agent-device/release/linux-x64/substrate-device
+            apps/agent-device/release/linux-arm64/substrate-device
+            apps/agent-device/release/darwin-x64/substrate-device
+
+  compile-native:
+    name: Compile (${{ matrix.target }})
+    needs: validate
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            target: linux-x64
-            executable: substrate-device
-          - os: macos-latest
+          - os: macos-15
             target: darwin-arm64
-            executable: substrate-device
           - os: windows-latest
             target: win32-x64
-            executable: substrate-device.exe
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.5.0"
+          bun-version: ${{ env.BUN_VERSION }}
       - run: bun install --frozen-lockfile
-      - run: bun run lint
-      - run: bun run typecheck --filter=@substrate/agent-device
-      - run: bun run test:agent-device
-      - run: bun run compile:agent-device ${{ matrix.target }}
-      - run: ./apps/agent-device/release/${{ matrix.target }}/${{ matrix.executable }} __smoke-test
-      - uses: actions/upload-artifact@v4
+      - id: compile
+        uses: ./.github/actions/compile-agent-device
+        with:
+          target: ${{ matrix.target }}
+          smoke: ${{ inputs.smoke != false && 'true' || 'false' }}
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/upload-artifact@v7
         with:
           name: substrate-device-${{ matrix.target }}
-          path: apps/agent-device/release/${{ matrix.target }}/${{ matrix.executable }}
-  cross-compile:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.5.0"
-      - run: bun install --frozen-lockfile
-      - run: bun run compile:agent-device darwin-x64
-      - run: bun run compile:agent-device linux-arm64
-      - uses: actions/upload-artifact@v4
-        with:
-          name: substrate-device-cross-compiled
-          path: apps/agent-device/release/**/substrate-device
+          if-no-files-found: error
+          retention-days: 7
+          path: ${{ steps.compile.outputs.binary-path }}
