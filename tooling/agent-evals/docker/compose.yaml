@@ -19,7 +19,7 @@ services:
       retries: 30
     networks: [trial]
   evals:
-    image: substrate-agent-evals:1.4.4
+    image: ${EVALS_IMAGE:-substrate-agent-evals:1.4.4}
     pull_policy: never
     init: true
     read_only: true

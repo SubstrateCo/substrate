@@ -1,4 +1,5 @@
 import { positiveInteger } from "../options.ts";
+import { pickTargets } from "../targets.ts";
 import { runExperiment } from "./controller.ts";
 import { trialGrade } from "./grade.ts";
 import { type ExperimentConfig } from "./plan.ts";
@@ -27,11 +28,14 @@ const help = {
   options: {
     selection:
       "--kind tools|evolution --suite NAME --scenarios IDS --areas NAMES --core --careers IDS",
-    configuration: "--models sonnet --repeat 1 --seed 1 --concurrency 1 --max-trials 20 --amnesia",
+    configuration:
+      "--models sonnet --harness claude|opencode|codex --repeat 1 --seed 1 --concurrency 1 --max-trials 20 --amnesia",
     store: "--store PATH (default: .runtime/evals/experiments/ledger.sqlite)",
   },
   notes: [
     "All output is JSON. Plans are durable and do not execute trials.",
+    "--harness codex --models terra selects codex-terra; without --harness, terra selects OpenCode.",
+    "Results, trace and compare accept --harness with --model to resolve the same target labels.",
     "Tools default to the five-scenario dev suite. Evolution defaults to its first career.",
     "Run needs a new label. Resume keeps the original source, configuration and seeds.",
     "Each invocation attempts each unfinished trial once. Infra failures can be retried by resume.",
@@ -56,6 +60,7 @@ async function main() {
       core: { type: "boolean" },
       careers: { type: "string" },
       models: { type: "string" },
+      harness: { type: "string" },
       repeat: { type: "string" },
       seed: { type: "string" },
       concurrency: { type: "string" },
@@ -93,6 +98,7 @@ async function main() {
     "core",
     "careers",
     "models",
+    "harness",
     "repeat",
     "seed",
     "concurrency",
@@ -105,9 +111,9 @@ async function main() {
     resume: ["label"],
     list: [],
     status: ["label", "trials", "artifacts"],
-    results: ["label", "trial", "scenario", "model", "raw", "artifacts"],
-    trace: ["label", "trial", "scenario", "model", "raw"],
-    compare: ["scenario", "model"],
+    results: ["label", "trial", "scenario", "model", "harness", "raw", "artifacts"],
+    trace: ["label", "trial", "scenario", "model", "harness", "raw"],
+    compare: ["scenario", "model", "harness"],
   };
   const allowed = new Set(["help", "json", "store", "kind", ...commandOptions[command]!]);
   for (const key of Object.keys(values))
@@ -154,10 +160,14 @@ async function main() {
       };
     }
     if (command === "results" || command === "compare" || command === "trace") {
+      if (values.harness && !values.model)
+        throw new Error("--harness requires --model for results, trace and compare.");
+      const model = values.model ? pickTargets(values.model, values.harness) : undefined;
+      if (model && model.length !== 1) throw new Error("--model requires one target label.");
       const filters = {
         trial: values.trial ? positiveInteger(values.trial, "trial") : undefined,
         scenario: values.scenario,
-        model: values.model,
+        model: model?.[0]!.label,
       };
       if (command === "trace") {
         const attempts = store.attempts(label!).filter((attempt) => {
@@ -223,13 +233,14 @@ async function main() {
           if (!careers.some((career) => career.id === id)) throw new Error(`Unknown career ${id}.`);
         scenarioIds = wanted;
       }
-      const { pickTargets } = await import("../targets.ts");
       if (values.seed !== undefined && !/^\d+$/.test(values.seed))
         throw new Error("Seed must be an unsigned 32-bit integer.");
       const config: ExperimentConfig = {
         kind,
         scenarios: scenarioIds,
-        models: pickTargets(values.models ?? "sonnet").map((target) => target.label),
+        models: pickTargets(values.models ?? "sonnet", values.harness).map(
+          (target) => target.label,
+        ),
         repeat: positiveInteger(values.repeat ?? "1", "repeat"),
         seed: Number(values.seed ?? "1"),
         amnesia: values.amnesia ?? false,

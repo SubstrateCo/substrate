@@ -42,8 +42,7 @@ export function trialArguments(input: IsolatedTrialInput): string[] {
   z.enum(["tools", "evolution"]).parse(input.kind);
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(input.scenario))
     throw new Error("Choose exactly one scenario.");
-  if (!["opus", "sonnet", "sol", "terra"].includes(input.model))
-    throw new Error("Choose exactly one known model.");
+  if (pickTargets(input.model).length !== 1) throw new Error("Choose exactly one known model.");
   if (!Number.isSafeInteger(input.seed)) throw new Error("Seed must be a safe integer.");
   z.boolean().parse(input.amnesia);
   if (input.amnesia && input.kind !== "evolution")
@@ -136,15 +135,57 @@ async function snapshot(directory: string) {
   for (const result of copied) if (result.status === "rejected") throw result.reason;
 }
 
-async function credentials(family: "claude" | "openai", directory: string, env: NodeJS.ProcessEnv) {
-  const claude = family === "claude";
-  const source = env[claude ? "EVALS_CLAUDE_CREDENTIALS" : "EVALS_OPENCODE_AUTH"];
+const authVariables = {
+  claude: "EVALS_CLAUDE_CREDENTIALS",
+  opencode: "EVALS_OPENCODE_AUTH",
+  codex: "EVALS_CODEX_AUTH",
+};
+
+export async function credentials(
+  family: keyof typeof authVariables,
+  directory: string,
+  env: NodeJS.ProcessEnv,
+) {
+  const variable = authVariables[family];
+  const source = env[variable];
   if (!source || !isAbsolute(source))
-    throw new Error(
-      `Set ${claude ? "EVALS_CLAUDE_CREDENTIALS" : "EVALS_OPENCODE_AUTH"} to an absolute credential JSON path.`,
-    );
+    throw new Error(`Set ${variable} to an absolute credential JSON path.`);
   const raw: unknown = JSON.parse(await readFile(source, "utf8"));
-  if (claude) {
+  if (family === "codex") {
+    const auth = z
+      .object({
+        auth_mode: z.literal("chatgpt"),
+        tokens: z.object({
+          access_token: z.string().min(1),
+          id_token: z.string().min(1),
+          account_id: z.string().min(1),
+        }),
+        last_refresh: z.string().optional(),
+      })
+      .safeParse(raw);
+    if (!auth.success) throw new Error("Expected a Codex ChatGPT sign-in.");
+    const { tokens } = auth.data;
+    let expires: number;
+    try {
+      const payload = tokens.access_token.split(".")[1]!;
+      expires = z
+        .object({ exp: z.number() })
+        .parse(JSON.parse(Buffer.from(payload, "base64url").toString())).exp;
+    } catch {
+      throw new Error("Cannot check Codex sign-in expiry.");
+    }
+    if (expires * 1000 < Date.now() + 90 * 60_000)
+      throw new Error("Renew the Codex sign-in before starting a trial.");
+    // The disposable worker must never rotate the desktop's refresh token.
+    await writeFile(
+      join(directory, "codex-auth.json"),
+      JSON.stringify({
+        ...auth.data,
+        tokens: { ...tokens, refresh_token: "" },
+      }),
+      { mode: 0o644 },
+    );
+  } else if (family === "claude") {
     const parsed = z
       .object({
         claudeAiOauth: z.object({
@@ -353,6 +394,7 @@ export function createIsolatedTrialRunner(dependencies: RunnerDependencies) {
     const secrets = join(temporary, "secrets");
     const { env, compose } = dockerContext(location, dependencies.env, input.seed);
     const target = pickTargets(input.model)[0]!;
+    if (target.harness === "codex") env.EVALS_IMAGE = "substrate-agent-evals:codex-0.180.0";
     env.EVALS_HARNESS = target.harness;
     env.EVALS_MODEL_ID = target.model;
     let started = false;
@@ -361,11 +403,10 @@ export function createIsolatedTrialRunner(dependencies: RunnerDependencies) {
       await mkdir(secrets, { mode: 0o755 });
       await mkdir(join(temporary, "docker"));
       await dependencies.snapshot(source);
-      await dependencies.credentials(
-        input.model === "opus" || input.model === "sonnet" ? "claude" : "openai",
-        secrets,
-        dependencies.env,
-      );
+      const harness = target.harness;
+      if (harness !== "claude" && harness !== "opencode" && harness !== "codex")
+        throw new Error(`Unsupported eval harness: ${harness}`);
+      await dependencies.credentials(harness, secrets, dependencies.env);
       started = true;
       const ready = await dependencies.command(
         [...compose, "up", "-d", "--wait", "evals-db"],
@@ -392,11 +433,9 @@ export function createIsolatedTrialRunner(dependencies: RunnerDependencies) {
         throw new Error("Unsafe graded result.");
       const grade = gradeSchema.parse(JSON.parse(await readFile(file, "utf8")));
       const model = input.amnesia ? `${input.model}-amnesia` : input.model;
-      if (
-        grade.scenario !== input.scenario ||
-        grade.model !== model ||
-        (code === 1 && grade.success)
-      )
+      const matchesTarget =
+        grade.model === model && grade.harness === target.harness && grade.modelId === target.model;
+      if (grade.scenario !== input.scenario || !matchesTarget || (code === 1 && grade.success))
         throw new Error("Graded result does not match the trial.");
       return grade;
     } finally {

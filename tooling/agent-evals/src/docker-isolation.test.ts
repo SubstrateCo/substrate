@@ -1,6 +1,7 @@
 import {
   createIsolatedTrialRunner,
   createInterruptedTrialCleanup,
+  credentials,
   snapshotPathAllowed,
   trialArguments,
   type IsolatedTrialInput,
@@ -59,6 +60,8 @@ async function fixture(
             join(out, "trial", "runs", "grade.json"),
             JSON.stringify({
               scenario: options.scenario ?? input.scenario,
+              harness: env.EVALS_HARNESS,
+              modelId: env.EVALS_MODEL_ID,
               model: input.amnesia ? `${input.model}-amnesia` : input.model,
               success: options.exit !== 1,
               checks: [{ name: "task saved", pass: options.exit !== 1 }],
@@ -90,6 +93,43 @@ async function fixture(
 }
 
 describe("isolated Docker trials", () => {
+  test("Codex workers cannot rotate the host refresh token or access unrelated keys", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "codex-auth-test-"));
+    try {
+      const source = join(dir, "source.json");
+      const payload = Buffer.from(
+        JSON.stringify({ exp: Math.ceil(Date.now() / 1000) + 86400 }),
+      ).toString("base64url");
+      const tokens = { access_token: `a.${payload}.b`, id_token: "id", account_id: "account" };
+      await writeFile(
+        source,
+        JSON.stringify({
+          auth_mode: "chatgpt",
+          tokens: { ...tokens, refresh_token: "private" },
+          OPENAI_API_KEY: "other",
+        }),
+      );
+      await credentials("codex", dir, { EVALS_CODEX_AUTH: source });
+      expect(JSON.parse(await readFile(join(dir, "codex-auth.json"), "utf8"))).toEqual({
+        auth_mode: "chatgpt",
+        tokens: { ...tokens, refresh_token: "" },
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+  test("Codex Terra runs with its native model ID and dedicated image", async () => {
+    await fixture(async ({ input, execute, commands }) => {
+      input.model = "codex-terra";
+      await execute(input);
+      const run = commands.find((entry) => entry.args.includes("run"))!;
+      expect(run.env).toMatchObject({
+        EVALS_IMAGE: "substrate-agent-evals:codex-0.180.0",
+        EVALS_HARNESS: "codex",
+        EVALS_MODEL_ID: "gpt-6.1-terra",
+      });
+    });
+  });
   test("invokes one seeded trial without inheriting host settings and removes its volumes", async () => {
     await fixture(async ({ input, execute, commands, sources }) => {
       const result = await execute(input);

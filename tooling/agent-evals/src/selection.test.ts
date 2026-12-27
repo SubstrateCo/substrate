@@ -1,6 +1,27 @@
 import { scenarios } from "./scenarios.ts";
 import { devScenarios, selectScenarios } from "./selection.ts";
+import { pickTargets } from "./targets.ts";
 import { expect, test } from "bun:test";
+
+test("Codex aliases resolve to canonical targets without changing OpenCode defaults", () => {
+  expect(pickTargets("terra,sol").map(({ label, harness }) => ({ label, harness }))).toEqual([
+    { label: "terra", harness: "opencode" },
+    { label: "sol", harness: "opencode" },
+  ]);
+  expect(pickTargets(" terra,sol ", "codex")).toEqual([
+    { label: "codex-terra", harness: "codex", model: "gpt-6.1-terra" },
+    { label: "codex-sol", harness: "codex", model: "gpt-6.1-sol" },
+  ]);
+  expect(pickTargets("codex-terra,codex-sol")).toEqual(pickTargets("terra,sol", "codex"));
+});
+
+test("model selection rejects unknown targets, harnesses and conflicting harnesses", () => {
+  expect(() => pickTargets("terra", "missing")).toThrow("Unknown harness missing");
+  expect(() => pickTargets("missing", "codex")).toThrow("Unknown model missing");
+  expect(() => pickTargets("sonnet", "codex")).toThrow("not available with harness codex");
+  expect(() => pickTargets("codex-terra", "opencode")).toThrow("uses harness codex, not opencode");
+  expect(() => pickTargets("terra", "claude")).toThrow("uses harness opencode, not claude");
+});
 
 test("default work budget is five hard goal and composition scenarios", () => {
   const selected = selectScenarios({});

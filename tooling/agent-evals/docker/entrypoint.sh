@@ -9,6 +9,12 @@ rsync -a --delete \
   /src/ /work/
 
 mkdir -p "$HOME/.claude" "$HOME/.local/share/opencode"
+if [ "$EVALS_HARNESS" = codex ]; then
+  export CODEX_HOME="$HOME/.codex"
+  mkdir -p "$CODEX_HOME"
+  cp /run/secrets/evals/codex-auth.json "$CODEX_HOME/auth.json"
+  chmod 600 "$CODEX_HOME/auth.json"
+fi
 if [ -f /run/secrets/evals/claude-credentials.json ]; then
   cp /run/secrets/evals/claude-credentials.json "$HOME/.claude/.credentials.json"
   chmod 600 "$HOME/.claude/.credentials.json"
