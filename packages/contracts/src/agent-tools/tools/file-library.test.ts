@@ -5,11 +5,11 @@ const requestId = "10000000-0000-4000-8000-000000000001";
 const recordId = "10000000-0000-4000-8000-000000000002";
 
 test("file writes reject mixed single and batch intents instead of dropping supplied fields", () => {
-  const folder = fileLibraryTools.create_folder.input;
+  const folder = fileLibraryTools.create_folders.input;
   expect(
     folder.safeParse({ requestId, name: "Single", records: [{ name: "Batch" }] }).success,
   ).toBe(false);
-  const save = fileLibraryTools.save_file.input;
+  const save = fileLibraryTools.create_files.input;
   expect(
     save.safeParse({
       requestId,
@@ -17,7 +17,7 @@ test("file writes reject mixed single and batch intents instead of dropping supp
       records: [{ file: { type: "file_record", recordId } }],
     }).success,
   ).toBe(false);
-  const update = fileLibraryTools.update_file_record.input;
+  const update = fileLibraryTools.update_file_records.input;
   expect(
     update.safeParse({
       requestId,
@@ -28,7 +28,7 @@ test("file writes reject mixed single and batch intents instead of dropping supp
 });
 
 test("every rename or move item must supply a change, while moves to root remain explicit", () => {
-  const update = fileLibraryTools.update_file_record.input;
+  const update = fileLibraryTools.update_file_records.input;
   const invalid = update.safeParse({
     requestId,
     updates: [
@@ -54,7 +54,7 @@ test("every rename or move item must supply a change, while moves to root remain
 });
 
 test("shared file changes require a distinct target list and cannot mix update modes", () => {
-  const update = fileLibraryTools.update_file_record.input;
+  const update = fileLibraryTools.update_file_records.input;
   expect(
     update.safeParse({ requestId, recordIds: [recordId], changes: { parentFolderId: null } })
       .success,

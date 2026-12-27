@@ -68,7 +68,7 @@ async function fixture() {
 test("approved cleanup keeps the final, body, replies and shared references, with a durable receipt and read-back", async () => {
   const x = await fixture();
   const saved = await x.call(
-    "save_file",
+    "create_files",
     {
       requestId: crypto.randomUUID(),
       file: {
@@ -141,7 +141,7 @@ test("approved cleanup keeps the final, body, replies and shared references, wit
     { id: x.reply.id, body: x.reply.body },
   ]);
   const recordId = saved.records[0]!.recordId;
-  expect((await x.call("get_record", { recordId }, x.turn)).recordId).toBe(recordId);
+  expect((await x.call("get_records", { recordId }, x.turn)).recordId).toBe(recordId);
   expect(
     (await x.call("read_thread", { messageId: shared.messageId }, x.turn)).root.attachments,
   ).toHaveLength(1);

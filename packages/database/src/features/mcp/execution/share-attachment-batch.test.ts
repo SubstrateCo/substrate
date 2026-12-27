@@ -27,21 +27,25 @@ test("a blocked interface source review leaves every grant in a share batch unch
     name: "Private source",
     columns: [{ id: columnId, name: "Name", type: "text", multiline: false }],
   });
-  const created = await x.call("create_interface", {
+  const created = await x.call("create_interfaces", {
     requestId: crypto.randomUUID(),
-    records: [{
-      name: "View",
-      definition: {
-        sources: [{ key: "source", tableId: table.entityId, columns: [columnId], optional: false }],
-        root: { type: "Text", props: { text: "Plan" } },
+    records: [
+      {
+        name: "View",
+        definition: {
+          sources: [
+            { key: "source", tableId: table.entityId, columns: [columnId], optional: false },
+          ],
+          root: { type: "Text", props: { text: "Plan" } },
+        },
       },
-    }],
+    ],
   });
   if (!("records" in created)) throw new Error("Expected batch interfaces");
   const view = created.records[0]!.detail;
   const project = await alice.projects.create({ name: "First" });
   expect(
-    await x.call("share_record", {
+    await x.call("share_records", {
       requestId: crypto.randomUUID(),
       updates: [project.entityId, view.interfaceId!].map((recordId) => ({
         recordId,
@@ -80,7 +84,7 @@ test("share batches roll back earlier grants on failure and replay ordered resul
   expect(
     await rejection(
       x.call(
-        "share_record",
+        "share_records",
         {
           ...input,
           updates: [input.updates[0]!, { ...input.updates[1]!, actorId: x.agent.actorId }],
@@ -90,9 +94,9 @@ test("share batches roll back earlier grants on failure and replay ordered resul
     ),
   ).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(f.accessLevel(f.bob, first.entityId))).toBeInstanceOf(AccessDeniedError);
-  const result = await x.call("share_record", input, turn);
+  const result = await x.call("share_records", input, turn);
   expect(result).toEqual({ records: input.updates });
-  expect(await x.call("share_record", input, turn)).toEqual(result);
+  expect(await x.call("share_records", input, turn)).toEqual(result);
   expect(await f.accessLevel(f.bob, second.entityId)).toBe("view");
 });
 
@@ -109,12 +113,12 @@ test("share proposals snapshot every batch member's grants", async () => {
       level: "edit",
     })),
   };
-  const pending = await x.propose("share_record", input, dmTurn(x.dm.id));
+  const pending = await x.propose("share_records", input, dmTurn(x.dm.id));
   await alice.projects.share(second.entityId, f.bob, "view");
   const owner = await ownerAgentWork(f.db, x.owner);
   expect((await owner.approveProposal(pending)).result.outcome.status).toBe("failed");
   expect(await rejection(f.accessLevel(f.bob, first.entityId))).toBeInstanceOf(AccessDeniedError);
-  const fresh = await x.propose("share_record", input, dmTurn(x.dm.id));
+  const fresh = await x.propose("share_records", input, dmTurn(x.dm.id));
   expect((await owner.approveProposal(fresh)).result.outcome.status).toBe("executed");
   expect(await f.accessLevel(f.bob, first.entityId)).toBe("edit");
   expect(await f.accessLevel(f.bob, second.entityId)).toBe("edit");
@@ -152,7 +156,7 @@ test("attachment batches roll back on a later source failure and bind every dest
   expect(
     await rejection(
       x.call(
-        "attach_file",
+        "attach_files",
         {
           ...input,
           records: [
@@ -168,18 +172,18 @@ test("attachment batches roll back on a later source failure and bind every dest
     ),
   ).toBeInstanceOf(AccessDeniedError);
   expect(await f.db.select().from(entityAttachments)).toHaveLength(0);
-  const pending = await x.propose("attach_file", input, dmTurn(x.dm.id));
+  const pending = await x.propose("attach_files", input, dmTurn(x.dm.id));
   await alice.projects.share(projects[1]!.entityId, f.bob, "view");
   const owner = await ownerAgentWork(f.db, x.owner);
   expect((await owner.approveProposal(pending)).result.outcome.status).toBe("failed");
   expect(await f.db.select().from(entityAttachments)).toHaveLength(0);
-  const result = await x.call("attach_file", input, dmTurn(x.dm.id, "unattended"));
+  const result = await x.call("attach_files", input, dmTurn(x.dm.id, "unattended"));
   expect(result).toMatchObject({
     records: [
       { file: { recordId: tasks[0]!.entityId }, changed: true },
       { file: { recordId: tasks[1]!.entityId }, changed: true },
     ],
   });
-  expect(await x.call("attach_file", input, dmTurn(x.dm.id, "unattended"))).toEqual(result);
+  expect(await x.call("attach_files", input, dmTurn(x.dm.id, "unattended"))).toEqual(result);
   expect(await f.db.select().from(entityAttachments)).toHaveLength(2);
 });

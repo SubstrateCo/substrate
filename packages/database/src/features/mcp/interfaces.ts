@@ -63,7 +63,7 @@ export function mcpInterfaceTools(ctx: RepositoryContext, prepare?: PreparePrevi
     async get(interfaceId: string) {
       return requireInterfaceSourceAccess(ctx, await interfaces.get(interfaceId));
     },
-    async create(input: McpInput<"create_interface">) {
+    async create(input: McpInput<"create_interfaces">) {
       if (!input.records) {
         const { records: _, returning, ...single } = input;
         const detail = await interfaces.create(createInterface.parse(single));
@@ -96,7 +96,7 @@ export function mcpInterfaceTools(ctx: RepositoryContext, prepare?: PreparePrevi
           : { records };
       });
     },
-    async update(input: McpInput<"update_interface">) {
+    async update(input: McpInput<"update_interfaces">) {
       if (!input.updates) {
         const { updates: _, returning, ...single } = input;
         const detail = await interfaces.update(updateInterface.parse(single));

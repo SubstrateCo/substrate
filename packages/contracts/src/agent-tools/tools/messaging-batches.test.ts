@@ -7,16 +7,16 @@ test("messaging batches reject mixed single and batch intent before execution", 
   const conversationId = crypto.randomUUID();
   const messageId = crypto.randomUUID();
   const cases = [
-    [messagingTools.create_channel.input, { name: "One", records: [{ name: "Two" }] }],
+    [messagingTools.create_channels.input, { name: "One", records: [{ name: "Two" }] }],
     [
-      messagingTools.update_channel.input,
+      messagingTools.update_channels.input,
       { conversationId, name: "One", updates: [{ conversationId, name: "Two" }] },
     ],
     [
-      messagingTools.edit_message.input,
+      messagingTools.update_messages.input,
       { messageId, body: "One", updates: [{ messageId, body: "Two" }] },
     ],
-    [messagingTools.settle_thread.input, { settled: false, updates: [{ messageId }] }],
+    [messagingTools.update_threads.input, { settled: false, updates: [{ messageId }] }],
   ] as const;
   for (const [schema, input] of cases) {
     const [field, items] = Object.entries(input).find(([, value]) => Array.isArray(value))!;
@@ -37,11 +37,11 @@ test("messaging batches retain every nested replay target and created channel", 
       { conversationId: second, name: "Two" },
     ],
   };
-  const renameIds = messagingTools.update_channel.targets.flatMap((target) =>
+  const renameIds = messagingTools.update_channels.targets.flatMap((target) =>
     fieldValues(rename, target.field),
   );
   expect(renameIds).toEqual([first, second]);
-  for (const tool of [messagingTools.edit_message, messagingTools.settle_thread]) {
+  for (const tool of [messagingTools.update_messages, messagingTools.update_threads]) {
     const input = {
       updates: [{ messageId: first }, { messageId: second }],
     };
@@ -66,7 +66,7 @@ test("messaging batches retain every nested replay target and created channel", 
   };
   expect(
     new Set(
-      messagingTools.create_channel.shows.flatMap((shown) => fieldValues(output, shown.field)),
+      messagingTools.create_channels.shows.flatMap((shown) => fieldValues(output, shown.field)),
     ),
   ).toEqual(new Set([first, second]));
 });

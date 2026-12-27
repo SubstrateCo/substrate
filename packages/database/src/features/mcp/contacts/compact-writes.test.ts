@@ -54,7 +54,7 @@ for (const { kind, create, update } of [
     expect(created).toEqual({ records: [], recordIds: [expect.any(String), expect.any(String)] });
     expect(new Set(ids).size).toBe(2);
     for (const [index, recordId] of ids.entries()) {
-      const read = await call("get_record", { recordId, includeMetadata: true });
+      const read = await call("get_records", { recordId, includeMetadata: true });
       expect(read.metadata?.extensions?.values).toEqual({
         [field.id]: index === 0 ? "First" : "Second",
       });
@@ -186,7 +186,7 @@ test("compact contact updates keep ordered nested edits and replay without dupli
   const updated = await call("update_contacts", input);
   expect(updated).toEqual({ records: [], recordIds: [recordId] });
   expect(await call("update_contacts", input)).toEqual(updated);
-  expect(detail("contact", await call("get_record", { recordId })).record).toMatchObject({
+  expect(detail("contact", await call("get_records", { recordId })).record).toMatchObject({
     profile: { notes: "Keep" },
     identifiers: [{ value: "ada@example.test" }],
     urls: [{ url: "https://example.test" }],

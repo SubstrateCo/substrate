@@ -40,7 +40,7 @@ test("device bearer MCP calls skip browser sessions and reach the tool", async (
     method: "POST",
     headers: { "content-type": "application/json", ...deviceAuthHeaders },
     body: JSON.stringify({
-      tool: "get_record",
+      tool: "get_records",
       input: {},
       organizationId: "org",
       agentId: crypto.randomUUID(),

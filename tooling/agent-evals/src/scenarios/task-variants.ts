@@ -205,7 +205,7 @@ function taskVariantScenario(path: Path): Scenario {
       return [
         check(
           "discovers this project's variant catalog",
-          calls(record, "get_record").some(
+          calls(record, "get_records").some(
             (call) => call.input.recordId === f.projectId && call.input.includeMetadata === true,
           ),
         ),
@@ -246,7 +246,7 @@ function taskVariantScenario(path: Path): Scenario {
           ? [
               check(
                 "reads the task's current variant metadata before state changes",
-                calls(record, "get_record").some(
+                calls(record, "get_records").some(
                   (call) =>
                     call.input.recordId === made?.entityId && call.input.includeMetadata === true,
                 ),

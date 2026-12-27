@@ -88,7 +88,7 @@ for (const explicit of [false, true]) {
         values: configured.extensions.set,
       });
       expect(
-        (await x.call("get_record", { recordId: task.id, includeMetadata: true })).metadata
+        (await x.call("get_records", { recordId: task.id, includeMetadata: true })).metadata
           ?.variants?.selection,
       ).toMatchObject({ variantId: configured.variantId, revision: 1, version: 1 });
       if ("sourceRecordId" in source)

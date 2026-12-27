@@ -23,7 +23,7 @@ type Settler = {
 /** The settled state of a row selected with `settlerSelection`: null while open. */
 export function settledOf(
   row: Settler,
-): Exclude<McpOutput<"settle_thread">, { records: unknown }>["settled"] {
+): Exclude<McpOutput<"update_threads">, { records: unknown }>["settled"] {
   const { settledAt, settlerId, settlerName, settlerType, settlerKind } = row;
   if (!settledAt || !settlerId || !settlerType) return null;
   return {
@@ -36,11 +36,11 @@ export function settleThreads(
   ctx: RepositoryContext,
   identity: SessionIdentity,
   agent: { entityId: string; type: ActorType },
-  input: McpInput<"settle_thread">,
+  input: McpInput<"update_threads">,
 ) {
   const { requestId: _requestId, updates, ...single } = input;
   const items = updates ?? [
-    mcpTools.settle_thread.input.shape.updates.unwrap().element.parse(single),
+    mcpTools.update_threads.input.shape.updates.unwrap().element.parse(single),
   ];
   const roots = new Set<string>();
   return messagingBatch(
@@ -68,7 +68,7 @@ export async function settleThread(
   identity: SessionIdentity,
   agent: { entityId: string; type: ActorType },
   input: { messageId: string; settled: boolean },
-): Promise<Exclude<McpOutput<"settle_thread">, { records: unknown }>> {
+): Promise<Exclude<McpOutput<"update_threads">, { records: unknown }>> {
   const { messageId, conversationId } = await setMessageSettled(ctx, identity, agent, {
     ...input,
     replies: "root",

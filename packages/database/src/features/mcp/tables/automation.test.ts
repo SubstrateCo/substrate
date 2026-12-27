@@ -20,7 +20,7 @@ test("executable table edits propose, stale approvals fail, and routine actions 
   const turn = dmTurn(fixture.dm.id);
   const field = uuid();
   const table = await fixture.call(
-    "create_custom_table",
+    "create_custom_tables",
     {
       requestId: uuid(),
       name: "Business actions",
@@ -42,17 +42,17 @@ test("executable table edits propose, stale approvals fail, and routine actions 
     actions: [action],
   };
   const work = await ownerAgentWork(f.db, fixture.owner);
-  const pending = await fixture.pending("configure_custom_table", input, turn);
-  expect(await fixture.pending("configure_custom_table", input, turn)).toBe(pending);
+  const pending = await fixture.pending("update_custom_tables", input, turn);
+  expect(await fixture.pending("update_custom_tables", input, turn)).toBe(pending);
   expect(
-    detail("table", await fixture.call("get_record", { recordId: table.entityId }, turn)).table
+    detail("table", await fixture.call("get_records", { recordId: table.entityId }, turn)).table
       .actions,
   ).toEqual([]);
   const approved = await work.approveProposal(pending);
   expect(approved.result.outcome.status).toBe("executed");
   expect(await rejection(work.approveProposal(pending))).toBeInstanceOf(ConflictError);
   const renamed = await fixture.call(
-    "configure_custom_table",
+    "update_custom_tables",
     {
       requestId: uuid(),
       tableId: table.entityId,
@@ -69,9 +69,9 @@ test("executable table edits propose, stale approvals fail, and routine actions 
     expectedSchemaVersion: 3,
     actions: [{ ...action, set: { [field]: 10 } }],
   };
-  const stale = await fixture.pending("configure_custom_table", changed, turn);
+  const stale = await fixture.pending("update_custom_tables", changed, turn);
   await fixture.call(
-    "configure_custom_table",
+    "update_custom_tables",
     {
       requestId: uuid(),
       tableId: table.entityId,
@@ -85,7 +85,7 @@ test("executable table edits propose, stale approvals fail, and routine actions 
     error: staleProposalError,
   });
   const rows = await fixture.call(
-    "mutate_custom_rows",
+    "update_custom_rows",
     {
       requestId: uuid(),
       tableId: table.entityId,
@@ -107,12 +107,12 @@ test("executable table edits propose, stale approvals fail, and routine actions 
       },
     ],
   };
-  const applied = await fixture.call("mutate_custom_rows", write, turn);
+  const applied = await fixture.call("update_custom_rows", write, turn);
   expect(applied.records[0]!.detail.values[field]).toBe(0);
   expect(applied.records[0]!.detail.version).toBe(2);
-  expect(await fixture.call("mutate_custom_rows", write, turn)).toEqual(applied);
+  expect(await fixture.call("update_custom_rows", write, turn)).toEqual(applied);
   const removal = await fixture.pending(
-    "configure_custom_table",
+    "update_custom_tables",
     {
       requestId: uuid(),
       tableId: table.entityId,
@@ -123,7 +123,7 @@ test("executable table edits propose, stale approvals fail, and routine actions 
   );
   expect((await work.approveProposal(removal)).result.outcome.status).toBe("executed");
   expect(
-    detail("table", await fixture.call("get_record", { recordId: table.entityId }, turn)).table
+    detail("table", await fixture.call("get_records", { recordId: table.entityId }, turn)).table
       .actions,
   ).toEqual([]);
 });

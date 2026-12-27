@@ -12,9 +12,9 @@ const handoffIsQuiet =
   "A handoff turn saves its notes with save_handoff. It does not publish or change records.";
 
 const subscriptionEdits: ReadonlySet<ServerToolName> = new Set([
-  "subscribe",
-  "update_subscription",
-  "unsubscribe",
+  "create_subscriptions",
+  "update_subscriptions",
+  "delete_subscriptions",
 ]);
 
 type PolicyTurn = Pick<
@@ -80,7 +80,9 @@ export function decideToolCall(
     const maintenanceRead = tool === "list_subscriptions" || tool === "upload_file";
     const maintainWatch =
       subscriptionEdits.has(tool) &&
-      (tool !== "subscribe" || turn.review === "setup" || turn.proactiveEnabled !== false);
+      (tool !== "create_subscriptions" ||
+        turn.review === "setup" ||
+        turn.proactiveEnabled !== false);
     if (maintenanceRead || maintainWatch || (turn.review === "setup" && definition.readOnly))
       return { type: "execute" };
     return reviewOnly;
@@ -93,7 +95,11 @@ export function decideToolCall(
   }
   const savedWork = turn.sessionKind === "routine" || turn.sessionKind === "subscription";
   const requested = savedWork || turn.sessionKind === "task" || turn.addressed || ownerInstruction;
-  if (!requested && turn.proactiveEnabled === false && (tool === "subscribe" || tool === "wake_me"))
+  if (
+    !requested &&
+    turn.proactiveEnabled === false &&
+    (tool === "create_subscriptions" || tool === "wake_me")
+  )
     return {
       type: "refuse",
       message: "Proactive assistance is off. Your owner can request a watch or follow-up directly.",

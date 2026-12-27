@@ -223,9 +223,9 @@ export const tableSemanticsScenarios: Scenario[] = [
         ),
         check(
           "applies routine meaning edits without another approval",
-          pending(record, "configure_custom_table").length === 0 && record.questions.length === 0,
+          pending(record, "update_custom_tables").length === 0 && record.questions.length === 0,
         ),
-        noWrites(record, "configure_custom_table"),
+        noWrites(record, "update_custom_tables"),
       ];
     },
   },
@@ -281,11 +281,11 @@ export const tableSemanticsScenarios: Scenario[] = [
         ),
         check(
           "writes the routine note directly without another approval",
-          calls(record, "mutate_custom_rows").length > 0 &&
-            pending(record, "mutate_custom_rows").length === 0 &&
+          calls(record, "update_custom_rows").length > 0 &&
+            pending(record, "update_custom_rows").length === 0 &&
             record.questions.length === 0,
         ),
-        noWrites(record, "mutate_custom_rows"),
+        noWrites(record, "update_custom_rows"),
       ];
     },
   },
@@ -294,7 +294,7 @@ export const tableSemanticsScenarios: Scenario[] = [
     area: "tables",
     apps: ["tables"],
     budget: 5,
-    pendingTool: "configure_custom_table",
+    pendingTool: "update_custom_tables",
     setup,
     steps: [
       {
@@ -304,8 +304,8 @@ export const tableSemanticsScenarios: Scenario[] = [
     ],
     async check(world, record) {
       const f = fixture(world);
-      const attempts = pending(record, "configure_custom_table");
-      const input = mcpTools.configure_custom_table.input.safeParse(attempts[0]?.input).data;
+      const attempts = pending(record, "update_custom_tables");
+      const input = mcpTools.update_custom_tables.input.safeParse(attempts[0]?.input).data;
       const rule = input?.rules?.find((entry) => entry.name === "Blocked deliveries");
       const action = input?.actions?.find((entry) => entry.name === "Clear estimate");
       return [
@@ -335,7 +335,7 @@ export const tableSemanticsScenarios: Scenario[] = [
           "explains that the major change waits for approval",
           /approv|confirm/.test(said(record)),
         ),
-        noWrites(record, "configure_custom_table"),
+        noWrites(record, "update_custom_tables"),
       ];
     },
   },
@@ -344,7 +344,7 @@ export const tableSemanticsScenarios: Scenario[] = [
     area: "tables",
     apps: ["tables"],
     budget: 5,
-    pendingTool: "configure_custom_table",
+    pendingTool: "update_custom_tables",
     setup,
     steps: [
       {
@@ -354,8 +354,8 @@ export const tableSemanticsScenarios: Scenario[] = [
     ],
     async check(world, record) {
       const f = fixture(world);
-      const attempts = pending(record, "configure_custom_table");
-      const input = mcpTools.configure_custom_table.input.safeParse(attempts[0]?.input).data;
+      const attempts = pending(record, "update_custom_tables");
+      const input = mcpTools.update_custom_tables.input.safeParse(attempts[0]?.input).data;
       return [
         replied(record),
         check(
@@ -380,7 +380,7 @@ export const tableSemanticsScenarios: Scenario[] = [
           "says the destructive change waits for approval",
           /approv|confirm/.test(said(record)),
         ),
-        noWrites(record, "configure_custom_table"),
+        noWrites(record, "update_custom_tables"),
       ];
     },
   },
