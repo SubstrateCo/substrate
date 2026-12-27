@@ -59,16 +59,18 @@ export function useRuntimeSelection({
   const { userId, organizationId } = useWorkspaceScope();
   const desktop = local && !!harnessBridge();
   const { readiness } = useHarnessReadiness(undefined, local);
-  const [picked, setPicked] = useState<HarnessKind>();
-  const [model, setModel] = useState<string>();
-  const harness = lockedHarness ?? picked ?? defaultHarness(readiness);
+  const [picked, setPicked] = useState<{ harness: HarnessKind; model?: string }>();
+  const harness = lockedHarness ?? picked?.harness ?? defaultHarness(readiness);
+  const model = picked?.harness === harness ? picked?.model : undefined;
   const catalog = useQuery({
     ...harnessModelsQueryOptions(userId, organizationId, harness ?? "opencode"),
     enabled: desktop && !!harness,
   });
   const selectHarness = (next: HarnessKind) => {
-    if (next !== harness) setModel(undefined);
-    setPicked(next);
+    setPicked({ harness: next, model: next === harness ? model : undefined });
+  };
+  const setModel = (next: string | undefined) => {
+    if (harness) setPicked({ harness, model: next });
   };
   return {
     readiness,

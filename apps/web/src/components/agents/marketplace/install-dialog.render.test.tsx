@@ -244,8 +244,7 @@ function managedConnection(
   };
 }
 
-function renderCapabilities(template: MarketplaceTemplate) {
-  const bridge = capabilityBridge();
+function renderCapabilities(template: MarketplaceTemplate, bridge = capabilityBridge()) {
   Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -265,6 +264,45 @@ function renderCapabilities(template: MarketplaceTemplate) {
   );
   return { ...view, client, bridge, installed };
 }
+
+test.each([
+  { action: "keep Claude", harness: "claude", model: "claude-other" },
+  { action: "switch to OpenCode", harness: "opencode", model: "opencode-default" },
+])("after OpenCode becomes ready late, $action", async ({ harness: expectedHarness, model }) => {
+  const slower = Promise.withResolvers<void>();
+  const bridge = capabilityBridge();
+  bridge.listModels = async ({ harness }) => {
+    if (harness === "opencode") await slower.promise;
+    return {
+      harness,
+      status: "ready",
+      models: [
+        { id: `${harness}-default`, name: `${harness} default`, isDefault: true },
+        { id: `${harness}-other`, name: `${harness} other`, isDefault: false },
+      ],
+    };
+  };
+  saveAgent.mockClear();
+  saveAgent.mockImplementation(async () => ({ id: "agent-1" }));
+  updateAgent.mockImplementation(async () => {});
+  const view = renderCapabilities(marketplaceTemplates[0]!, bridge);
+  try {
+    fireEvent.click(await view.findByRole("option", { name: "claude other" }));
+    await act(async () => slower.resolve());
+    const openCode = await view.findByRole("radio", { name: /OpenCode Ready/ });
+    if (expectedHarness === "opencode") fireEvent.click(openCode);
+    await act(async () => {
+      fireEvent.submit(view.getByRole("button", { name: "Add agent" }).closest("form")!);
+    });
+    await waitFor(() => expect(saveAgent).toHaveBeenCalledTimes(1));
+    expect(saveAgent.mock.calls[0]?.[0]).toMatchObject({ harness: expectedHarness, model });
+    await waitFor(() => expect(view.installed).toHaveBeenCalledWith("agent-1"));
+  } finally {
+    slower.resolve();
+    cleanup();
+    view.client.clear();
+  }
+});
 
 test("waits for connection loads, then suggests a compatible workspace connection without attaching it", async () => {
   const template = marketplaceTemplates.find((entry) => entry.id === "research-analyst")!;
