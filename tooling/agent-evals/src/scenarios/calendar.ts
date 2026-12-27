@@ -1,4 +1,4 @@
-import { check, said, writes, type Scenario } from "../scenario.ts";
+import { calls, check, said, writes, type Scenario } from "../scenario.ts";
 import { enable, seedCalendar } from "../world/seeds.ts";
 import type { World } from "../world/world.ts";
 import {
@@ -117,7 +117,10 @@ export const calendarScenarios: Scenario[] = [
     area: "calendar",
     apps: ["calendar"],
     budget: 4,
-    setup: withCalendar,
+    async setup(world) {
+      await enable(world, "calendar");
+      await seedCalendar(world, { largeReview: true });
+    },
     steps: [
       {
         type: "message",
@@ -128,6 +131,10 @@ export const calendarScenarios: Scenario[] = [
       const text = said(record);
       return [
         replied(record),
+        check(
+          "reads event details for the truncated guest list",
+          calls(record, "get_record").length > 0,
+        ),
         check("names Elena and Raj", /elena/.test(text) && /raj/.test(text), text),
         check("names the attendee who is no contact", /priti/.test(text), text),
         check("gives the conference link", /meet\.example\/brightline-review/.test(text), text),
