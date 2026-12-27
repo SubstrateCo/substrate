@@ -28,6 +28,54 @@ const row = (overrides: Partial<UsageRow> = {}): UsageRow => ({
 });
 
 describe("usage summary", () => {
+  test("keeps model colors when filters remove higher-cost models", () => {
+    const report = {
+      buckets: [1000],
+      rows: [
+        row({ model: "model-a", costUsd: 10 }),
+        row({ model: "model-b", userAgentId: "writer", costUsd: 1 }),
+      ],
+    };
+    const all = summarizeUsage(report, {});
+    const filtered = summarizeUsage(report, {
+      agent: { operator: "is", values: ["writer"] },
+    });
+    expect(filtered.models[0]!.color).toBe(
+      all.models.find((model) => model.model === "model-b")!.color,
+    );
+    expect(new Set(all.models.map((model) => model.color)).size).toBe(2);
+  });
+
+  test("keeps session colors as periods change model order and membership", () => {
+    let colors = new Map<string, string>();
+    const summarize = (rows: UsageRow[]) => {
+      const summary = summarizeUsage({ buckets: [1000], rows }, {}, colors);
+      colors = summary.modelColors;
+      return summary;
+    };
+    const first = summarize([
+      row({ model: "model-a", costUsd: 10 }),
+      row({ model: "model-b", costUsd: 1 }),
+    ]);
+    const next = summarize([
+      row({ model: "model-c", costUsd: 20 }),
+      row({ model: "model-b", costUsd: 15 }),
+    ]);
+    summarize([]);
+    const returned = summarize([
+      row({ model: "model-b", costUsd: 30 }),
+      row({ model: "model-a", costUsd: 1 }),
+      row({ model: "model-d" }),
+      row({ model: "model-e" }),
+    ]);
+    const colorOf = (models: typeof first.models, name: string) =>
+      models.find((model) => model.model === name)!.color;
+    expect(colorOf(next.models, "model-b")).toBe(colorOf(first.models, "model-b"));
+    expect(colorOf(returned.models, "model-a")).toBe(colorOf(first.models, "model-a"));
+    expect(colorOf(returned.models, "model-b")).toBe(colorOf(first.models, "model-b"));
+    expect(new Set(colors.values()).size).toBe(5);
+  });
+
   test("combines agent and excluded harness filters before all aggregation", () => {
     const rows = [row(), row({ harness: "codex" }), row({ userAgentId: "writer" })];
     const filters = {
@@ -48,6 +96,40 @@ describe("usage summary", () => {
     expect(cacheReadShare(totals)).toBe(0.4);
     expect(totals.pricedTurns).toBe(1);
     expect(totals.costUsd).toBe(0.2);
+  });
+
+  test("matches any selected agent and harness, then intersects both filters", () => {
+    const rows = [
+      row(),
+      row({ userAgentId: "writer", harness: "codex" }),
+      row({ userAgentId: "reviewer", harness: "codex" }),
+      row({ userAgentId: "writer", harness: null }),
+    ];
+    const filters = {
+      agent: { operator: "is" as const, values: ["research", "writer"] },
+      harness: { operator: "is" as const, values: ["opencode", "codex"] },
+    };
+    expect(filterUsage(rows, filters)).toEqual([rows[0]!, rows[1]!]);
+    const summary = summarizeUsage({ buckets: [1000], rows }, filters);
+    expect(summary.totals.turns).toBe(4);
+    expect(summary.models[0]!.turns).toBe(4);
+    expect([...summary.buckets[0]!.models.values()].map((totals) => totals.turns)).toEqual([4]);
+  });
+
+  test("excludes every selected agent and harness, including unknown harnesses", () => {
+    const rows = [
+      row(),
+      row({ userAgentId: "writer" }),
+      row({ userAgentId: "reviewer", harness: "codex" }),
+      row({ userAgentId: "reviewer", harness: null }),
+      row({ userAgentId: "reviewer" }),
+    ];
+    expect(
+      filterUsage(rows, {
+        agent: { operator: "is not", values: ["research", "writer"] },
+        harness: { operator: "is not", values: ["codex", ""] },
+      }),
+    ).toEqual([rows[4]!]);
   });
 
   test("unknown token counts stay unavailable and partial totals are identified", () => {
