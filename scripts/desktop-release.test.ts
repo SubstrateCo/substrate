@@ -27,10 +27,12 @@ function fixture(pulls: ReturnType<typeof pull>[]) {
       state,
       merged_at: merged ? "2026-12-27T00:00:00Z" : null,
     }));
+    let response: ReturnType<typeof pull> | typeof summaries | undefined;
+    if (fields) response = pull(42);
+    else if (number) response = pulls.find((p) => p.number === Number(number));
+    else response = summaries;
     // SAFETY: Each endpoint receives its documented list, detail or creation response.
-    return (
-      fields ? pull(42) : number ? pulls.find((p) => p.number === Number(number)) : summaries
-    ) as T;
+    return response as T;
   };
   return { request, created };
 }

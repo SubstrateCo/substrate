@@ -290,7 +290,7 @@ export async function thirdPartyNotices(
       if (
         await inspect(nested).then(
           (info) => info.isDirectory(),
-          (error: unknown) => {
+          (error) => {
             if (missingFile.safeParse(error).success) return false;
             throw error;
           },
