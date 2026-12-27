@@ -74,6 +74,7 @@ import { agentDirectory } from "@substrate/harness-runtime/paths";
 import { workflowApprovals } from "./approvals.ts";
 import { collectReplyEvidence, publishedReplies } from "./attribution.ts";
 import { diagnostic, transcriptWriter } from "./evidence.ts";
+import { executionEvidence } from "./execution.ts";
 import type { Change, Scenario, ScenarioAgent, Step } from "./scenario.ts";
 import { seedWorld, type World } from "./world/world.ts";
 import { and, eq, inArray } from "drizzle-orm";
@@ -148,6 +149,8 @@ interface TurnRecord {
   calls: ToolCallRecord[];
   nativeItems: { type: string; title: string }[];
   nativeFailed: string[];
+  /** Minimal result of the isolated fixture's opt-in native invocation matcher. */
+  executionObserved?: boolean;
   /** Canonical native progress, retained to diagnose shell checks and failed edits. */
   nativeUpdates?: {
     itemId: string;
@@ -505,9 +508,15 @@ export async function runScenario(
       workspace,
       local: (request) => record_(request.tool, request.input, () => localTools(request)),
     });
+    const executions = executionEvidence();
     const host = await createHarnessHost<ToolBinding>({
       accountDirectory: directory,
       tools: provider,
+      executionProbe: scenario.execution && {
+        command: scenario.execution,
+        cwd: scenarioAgent.directory,
+        observe: executions.observe,
+      },
     });
     close = async () => {
       await host.dispose();
@@ -870,6 +879,7 @@ export async function runScenario(
           items: loaded.batch,
         };
         live.set(turn.id, localTurn);
+        if (scenario.execution) executions.begin(turn, turnRecord);
         const { during } = around;
         midTurn = during
           ? () => arrive(hostTurn, turnRecord, opened.capabilities.steer, during)
@@ -940,6 +950,7 @@ export async function runScenario(
         clearTimeout(timeout);
         unsubscribe();
         live.delete(turn.id);
+        executions.end(turn.id);
         midTurn = null;
         turnRecord.ms = Date.now() - started;
       }
