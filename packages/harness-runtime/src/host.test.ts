@@ -1622,6 +1622,38 @@ test("configure closes changed idle sessions at once and live ones after their t
   }
 });
 
+test("configure retires all changed sessions when one disconnect fails", async () => {
+  const native = fakeNative();
+  let first = true;
+  const f = await host({
+    connect: async (...args) => {
+      const adapter = await native.connect(...args);
+      if (!first) return adapter;
+      first = false;
+      return {
+        ...adapter,
+        disconnect: async () => {
+          throw new Error("disconnect failed");
+        },
+      };
+    },
+  });
+  try {
+    await f.host.execute(open);
+    await f.host.execute({ ...open, sessionId: "session-b" });
+    await rejects(
+      f.host.configure({ organizationId: "org-a", agents: [agent({ instructions: "Changed" })] }),
+      /disconnect failed/,
+    );
+    const closed = closedEvents(f.events);
+    expect(closed).toContainEqual(["session-a", "configuration"]);
+    expect(closed).toContainEqual(["session-b", "configuration"]);
+    await rejects(f.host.execute({ ...turn, sessionId: "session-b" }), { code: "not-connected" });
+  } finally {
+    await f.host.dispose();
+  }
+});
+
 test("a configuration the host rejects leaves the open sessions running", async () => {
   const f = await host();
   try {
