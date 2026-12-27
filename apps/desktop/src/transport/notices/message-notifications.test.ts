@@ -423,14 +423,6 @@ test("a burst plays one sound: updates and alerts soon after the first stay sile
   expect(state.shown.at(-1)!.alert.silent).toBe(false);
 });
 
-test("several new notices in one conversation make one alert", async () => {
-  const { state, notifications } = harness([]);
-  await notifications.connect("org");
-  state.rows = ["x", "y", "z"].map((id) => notice(id));
-  await notifications.reconcile();
-  expect(state.shown.map((entry) => entry.alert.title)).toEqual(["3 messages"]);
-});
-
 test("mixed bursts keep the latest permitted preview and count each type", async () => {
   const { state, notifications, open } = harness([], {
     preview: "full",

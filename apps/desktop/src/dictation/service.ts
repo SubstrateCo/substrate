@@ -104,7 +104,6 @@ export function createDictationService(options: {
       try {
         const text = await current.client.finish(current.recording);
         if (active !== current) throw new HexError("Dictation was cancelled.");
-        clearInterval(current.heartbeat);
         active = undefined;
         update({ phase: "idle", operation: null });
         return text;

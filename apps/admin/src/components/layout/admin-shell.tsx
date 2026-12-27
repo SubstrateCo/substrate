@@ -22,7 +22,7 @@ export function AdminShell({
   children: ReactNode;
 }) {
   return (
-    <ControlTarget asChild mode="mobile">
+    <ControlTarget mode="mobile">
       <div className="flex h-dvh flex-col bg-background text-foreground">
         <header className="grid shrink-0 grid-cols-2 items-center gap-x-4 gap-y-1 border-b bg-surface px-4 py-3 sm:flex sm:gap-4 sm:px-6">
           <Button asChild variant="ghost">
