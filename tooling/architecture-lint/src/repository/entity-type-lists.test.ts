@@ -1,7 +1,9 @@
 import { entityTypes } from "@substrate/contracts/records";
 
 import { repositoryRoot } from "../workspace.ts";
+import { stringLists } from "./string-lists.ts";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { test } from "node:test";
@@ -40,80 +42,6 @@ function sourceFiles(directory: string): string[] {
   });
 }
 
-interface StringList {
-  line: number;
-  values: string[];
-}
-
-/**
- * Runs of string literals joined by `,` or `|`: array items, union members and argument lists.
- * Comments and template literals end a run.
- */
-function stringLists(source: string): StringList[] {
-  const lists: StringList[] = [];
-  let list: StringList | undefined;
-  let joined = false;
-  let line = 1;
-  const end = () => {
-    if (list && list.values.length > 1) lists.push(list);
-    list = undefined;
-    joined = false;
-  };
-  for (let index = 0; index < source.length;) {
-    const char = source[index]!;
-    if (char === "\n") line++;
-    if (/\s/.test(char)) {
-      index++;
-      continue;
-    }
-    if (source.startsWith("//", index)) {
-      index = source.indexOf("\n", index);
-      if (index < 0) break;
-      continue;
-    }
-    if (source.startsWith("/*", index)) {
-      const close = source.indexOf("*/", index + 2);
-      line += source.slice(index, close).split("\n").length - 1;
-      index = close + 2;
-      continue;
-    }
-    if (char === '"' || char === "'") {
-      let value = "";
-      let cursor = index + 1;
-      while (cursor < source.length && source[cursor] !== char) {
-        if (source[cursor] === "\\") cursor++;
-        value += source[cursor++];
-      }
-      if (list && joined) list.values.push(value);
-      else {
-        end();
-        list = { line, values: [value] };
-      }
-      joined = false;
-      index = cursor + 1;
-      continue;
-    }
-    if ((char === "," || char === "|") && list && !joined) {
-      joined = true;
-      index++;
-      continue;
-    }
-    end();
-    if (char === "`") {
-      let cursor = index + 1;
-      while (cursor < source.length && source[cursor] !== "`") {
-        if (source[cursor] === "\n") line++;
-        cursor += source[cursor] === "\\" ? 2 : 1;
-      }
-      index = cursor + 1;
-      continue;
-    }
-    index++;
-  }
-  end();
-  return lists;
-}
-
 const types = new Set<string>(entityTypes);
 
 function entityTypeLists(source: string) {
@@ -135,6 +63,21 @@ void test("finds entity types in arrays, unions and arguments, not in cases or c
   assert.deepEqual(found(`case "company":\ncase "task":`), []);
   assert.deepEqual(found(`// "company" | "task"\n/* ["task", "project"] */`), []);
   assert.deepEqual(found("const text = `${'company'} | task`;"), []);
+  assert.deepEqual(found(`"task", /* boundary */ "project"`), []);
+  assert.deepEqual(found(`"task", // boundary\n "project"`), []);
+  assert.deepEqual(entityTypeLists(`/* first\nsecond */\n["task", "project"]`), [
+    { line: 3, types: ["task", "project"] },
+  ]);
+});
+
+void test("unterminated block comments stop within a bounded process", () => {
+  const result = spawnSync("bun", ["-e", `const { stringLists } = await import(${JSON.stringify(new URL("./string-lists.ts", import.meta.url).href)}); console.log(JSON.stringify(stringLists('x /* never closes')));`], {
+    encoding: "utf8",
+    timeout: 5000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), []);
 });
 
 void test("source code derives entity type lists from the record registry", () => {
