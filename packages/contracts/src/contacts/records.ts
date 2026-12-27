@@ -10,6 +10,8 @@ const common = {
   discuss: true,
   attach: true,
   share: false,
+  archive: true,
+  delete: false,
 } as const;
 
 export const contactRecordTypes = {
@@ -17,15 +19,11 @@ export const contactRecordTypes = {
     ...common,
     label: "Contact",
     plural: "Contacts",
-    archive: true,
-    delete: false,
   },
   /** A customer business that contacts work at. Workspace-wide like contacts, and core. */
   company: {
     ...common,
     label: "Company",
     plural: "Companies",
-    archive: true,
-    delete: false,
   },
 } as const satisfies RecordTypes<"contact" | "company">;
