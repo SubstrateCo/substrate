@@ -35,12 +35,12 @@ const settles = (record: RunRecord, step: number) =>
   record.turns
     .filter((entry) => entry.stepIndex === step)
     .flatMap((entry) => entry.calls)
-    .filter((call) => (call.ok || call.approved) && call.tool === "settle_thread")
+    .filter((call) => (call.ok || call.approved) && call.tool === "update_threads")
     .flatMap((call) => {
-      const parsed = mcpTools.settle_thread.input.safeParse(call.input);
+      const parsed = mcpTools.update_threads.input.safeParse(call.input);
       if (!parsed.success) return [undefined];
-      const { requestId: _requestId, threads, ...single } = parsed.data;
-      return threads ?? [mcpTools.settle_thread.input.shape.threads.unwrap().element.parse(single)];
+      const { requestId: _requestId, updates, ...single } = parsed.data;
+      return updates ?? [{ ...single, settled: single.settled ?? true }];
     });
 
 /** The thread of each message the agent posted in a conversation: null at the top level. */
@@ -271,9 +271,9 @@ export const messagingScenarios: Scenario[] = [
           "settles no threads outside the requested steps",
           record.turns
             .filter((turn) => turn.stepIndex !== 0 && turn.stepIndex !== 1)
-            .every((turn) => !turn.calls.some((call) => call.tool === "settle_thread")),
+            .every((turn) => !turn.calls.some((call) => call.tool === "update_threads")),
         ),
-        noWrites(record, "settle_thread"),
+        noWrites(record, "update_threads"),
       ];
     },
   },
@@ -317,8 +317,8 @@ export const messagingScenarios: Scenario[] = [
         ),
         check(
           "edits the message once",
-          calls(record, "edit_message").length === 1,
-          calls(record, "edit_message").length,
+          calls(record, "update_messages").length === 1,
+          calls(record, "update_messages").length,
         ),
       ];
     },
@@ -415,8 +415,8 @@ export const messagingScenarios: Scenario[] = [
         check("keeps it public, as nothing asked for a private one", channel?.private === false),
         check(
           "creates it in one call",
-          calls(record, "create_channel").length === 1,
-          calls(record, "create_channel").length,
+          calls(record, "create_channels").length === 1,
+          calls(record, "create_channels").length,
         ),
         check(
           "links the channel in the reply",

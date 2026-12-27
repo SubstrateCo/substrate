@@ -313,7 +313,7 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
         </div>
       );
     }
-    case "share_record":
+    case "share_records":
       return (
         <div className="grid gap-4">
           {target.entries.map((entry, index) => (
@@ -329,7 +329,7 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
           ))}
         </div>
       );
-    case "attach_file":
+    case "attach_files":
       return (
         <div className="grid gap-4">
           {target.entries.map((entry, index) => (

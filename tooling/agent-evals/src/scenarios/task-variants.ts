@@ -205,7 +205,7 @@ function taskVariantScenario(path: Path): Scenario {
       return [
         check(
           "discovers this project's variant catalog",
-          calls(record, "get_record").some((call) => readsMetadata(call, f.projectId)),
+          calls(record, "get_records").some((call) => readsMetadata(call, f.projectId)),
         ),
         check(
           "creates exactly the requested task and preserves native details",

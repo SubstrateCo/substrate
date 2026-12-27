@@ -6,7 +6,7 @@ type Call = RunRecord["turns"][number]["calls"][number];
 const id = crypto.randomUUID();
 const field = crypto.randomUUID();
 const read = {
-  tool: "get_record",
+  tool: "get_records",
   input: { recordId: id, includeMetadata: true },
   ok: true,
   bytes: 0,
@@ -106,6 +106,7 @@ test("metadata discovery accepts single and batch reads with either projection",
 
 test("unrelated, failed and invalid batch reads do not establish metadata discovery", () => {
   const cases: Call[] = [
+    { ...read, tool: "get_record" },
     { ...read, input: { recordIds: [crypto.randomUUID()], includeMetadata: true } },
     { ...read, input: { recordIds: [id] } },
     { ...read, input: { recordIds: [id], includeMetadata: true }, ok: false },

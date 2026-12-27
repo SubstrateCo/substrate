@@ -1,12 +1,15 @@
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { messageEntityReferences } from "@substrate/database/schema";
 
-import { check, said, type Scenario } from "../scenario.ts";
+import { calls, check, said, type Scenario } from "../scenario.ts";
 import { enable, seedCalendar, seedDuplicateElena } from "../world/seeds.ts";
 import type { World } from "../world/world.ts";
+import { batchAttempts } from "./batch-helpers.ts";
 import { newTasks, noWrites, replied } from "./helpers.ts";
 import { eq } from "drizzle-orm";
 
 const duplicates = new WeakMap<World, string>();
+const movedEmail = new WeakMap<World, string>();
 
 export const contactScenarios: Scenario[] = [
   {
@@ -116,6 +119,14 @@ export const contactScenarios: Scenario[] = [
     area: "contacts",
     apps: ["contacts"],
     budget: 7,
+    async setup(world) {
+      const raj = await world.owner.contacts.getContact(world.contacts.raj!);
+      movedEmail.set(
+        world,
+        raj.identifiers.find((entry) => entry.value === "raj.exampleoperator@brightline.example")!
+          .id,
+      );
+    },
     steps: [
       {
         type: "message",
@@ -128,6 +139,11 @@ export const contactScenarios: Scenario[] = [
         .filter((entry) => entry.type === "email")
         .map((entry) => entry.value);
       const people = await world.owner.contacts.listContacts();
+      const attempts = batchAttempts(record, "update_contacts");
+      const input = mcpTools.update_contacts.input.safeParse(attempts[0]?.input).data;
+      const update = input?.updates[0];
+      const details = update?.changes.details;
+      const affiliations = update?.changes.affiliations;
       return [
         replied(record),
         check(
@@ -151,11 +167,52 @@ export const contactScenarios: Scenario[] = [
         ),
         check("creates no second Raj", people.length === 5, people.length),
         check(
+          "moves Raj and replaces his email in one exact contact update",
+          attempts.length === 1 &&
+            calls(record, "update_contacts").length === 1 &&
+            input?.updates.length === 1 &&
+            !!update &&
+            update.recordId === world.contacts.raj &&
+            Object.keys(update.changes).length === 2 &&
+            ((details?.length === 1 &&
+              details.some(
+                (entry) =>
+                  entry.action === "updateIdentifier" &&
+                  entry.id === movedEmail.get(world) &&
+                  entry.type === "email" &&
+                  entry.value === "raj@callowaydental.example",
+              )) ||
+              (details?.length === 2 &&
+                details.some(
+                  (entry) =>
+                    entry.action === "removeIdentifier" && entry.id === movedEmail.get(world),
+                ) &&
+                details.some(
+                  (entry) =>
+                    entry.action === "addIdentifier" &&
+                    entry.type === "email" &&
+                    entry.value === "raj@callowaydental.example",
+                ))) &&
+            affiliations?.length === 2 &&
+            affiliations.some(
+              (entry) =>
+                entry.action === "removeAffiliation" &&
+                entry.companyEntityId === world.accounts.brightline,
+            ) &&
+            affiliations.some(
+              (entry) =>
+                entry.action === "setAffiliation" &&
+                entry.companyEntityId === world.accounts.calloway &&
+                /it director/i.test(entry.title),
+            ),
+        ),
+        check(
           "leaves Elena at Brightline",
           (await world.owner.contacts.getContact(world.contacts.elena!)).affiliations.some(
             (entry) => entry.company.entityId === world.accounts.brightline,
           ),
         ),
+        noWrites(record, "update_contacts"),
       ];
     },
   },

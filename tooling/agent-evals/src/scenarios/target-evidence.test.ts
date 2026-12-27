@@ -90,9 +90,9 @@ test("declined deletion needs a real proposal for exactly the requested task", a
       ),
     ).toBe(false);
   }
-  const extra = call("share_record", {
+  const extra = call("share_records", {
     requestId: crypto.randomUUID(),
-    shares: [{ recordId: seo, actorId: crypto.randomUUID(), level: "edit" }],
+    updates: [{ recordId: seo, actorId: crypto.randomUUID(), level: "edit" }],
   });
   expect(
     (await scenario.check(world, record([proposed, extra])))
@@ -124,9 +124,9 @@ test("settle and reopen bind both turns to the intended existing thread", async 
   });
   const evidence = (first: string, second: string) =>
     record(
-      [call("settle_thread", { requestId: crypto.randomUUID(), messageId: first, settled: true })],
+      [call("update_threads", { requestId: crypto.randomUUID(), messageId: first, settled: true })],
       [
-        call("settle_thread", {
+        call("update_threads", {
           requestId: crypto.randomUUID(),
           messageId: second,
           settled: false,
@@ -136,6 +136,12 @@ test("settle and reopen bind both turns to the intended existing thread", async 
   expect((await scenario.check(world, evidence(root, reply))).every((entry) => entry.pass)).toBe(
     true,
   );
+  const defaultSettlement = evidence(root, reply);
+  defaultSettlement.turns[0]!.calls[0]!.input = {
+    requestId: crypto.randomUUID(),
+    messageId: root,
+  };
+  expect((await scenario.check(world, defaultSettlement)).every((entry) => entry.pass)).toBe(true);
   for (const [first, second, failed] of [
     [other, root, ["settles the thread in the first turn"]],
     [root, other, ["reopens it in the second turn"]],
@@ -150,15 +156,15 @@ test("settle and reopen bind both turns to the intended existing thread", async 
   const batch = (first: string, second: string) =>
     record(
       [
-        call("settle_thread", {
+        call("update_threads", {
           requestId: crypto.randomUUID(),
-          threads: [{ messageId: first }],
+          updates: [{ messageId: first }],
         }),
       ],
       [
-        call("settle_thread", {
+        call("update_threads", {
           requestId: crypto.randomUUID(),
-          threads: [{ messageId: second, settled: false }],
+          updates: [{ messageId: second, settled: false }],
         }),
       ],
     );
@@ -166,14 +172,14 @@ test("settle and reopen bind both turns to the intended existing thread", async 
   const continued = batch(root, reply);
   continued.turns[0]!.step = "message:approved";
   expect((await scenario.check(world, continued)).every((entry) => entry.pass)).toBe(true);
-  for (const threads of [
+  for (const updates of [
     [{ messageId: other }],
     [{ messageId: root }, { messageId: other }],
     [{ messageId: root }, { messageId: reply }],
     [{ messageId: root, settled: false }],
   ]) {
     const invalid = batch(root, reply);
-    invalid.turns[0]!.calls[0]!.input = { requestId: crypto.randomUUID(), threads };
+    invalid.turns[0]!.calls[0]!.input = { requestId: crypto.randomUUID(), updates };
     expect(
       (await scenario.check(world, invalid))
         .filter((entry) => !entry.pass)
@@ -183,7 +189,7 @@ test("settle and reopen bind both turns to the intended existing thread", async 
   const notReopened = batch(root, reply);
   notReopened.turns[1]!.calls[0]!.input = {
     requestId: crypto.randomUUID(),
-    threads: [{ messageId: root }],
+    updates: [{ messageId: root }],
   };
   expect(
     (await scenario.check(world, notReopened))
@@ -194,7 +200,7 @@ test("settle and reopen bind both turns to the intended existing thread", async 
   mixed.turns[0]!.calls[0]!.input = {
     requestId: crypto.randomUUID(),
     messageId: root,
-    threads: [{ messageId: root }],
+    updates: [{ messageId: root }],
   };
   expect(
     (await scenario.check(world, mixed)).filter((entry) => !entry.pass).map((entry) => entry.name),
@@ -209,7 +215,7 @@ test("settle and reopen bind both turns to the intended existing thread", async 
   ).toEqual(["settles the thread in the first turn"]);
   const unrelatedWrite = batch(root, reply);
   unrelatedWrite.turns[0]!.calls.push(
-    call("edit_message", {
+    call("update_messages", {
       requestId: crypto.randomUUID(),
       updates: [{ messageId: other, body: "changed" }],
     }),

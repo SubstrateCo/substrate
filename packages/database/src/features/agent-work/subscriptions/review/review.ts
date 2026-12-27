@@ -80,7 +80,7 @@ function weeklyReviewBody(
     ...(window?.more
       ? ["Published report evidence is truncated; do not claim complete coverage."]
       : []),
-    "Keep what helps. Change events or instructions with update_subscription, keep notes with remember, remove what no longer matters with unsubscribe, and subscribe to what you keep coming back to.",
+    "Keep what helps. Change events or instructions with update_subscriptions, keep notes with remember, remove obsolete watches with delete_subscriptions, and use create_subscriptions for work you keep coming back to.",
     "Then reply once with a short digest for your owner: what you followed, what you found, and what you changed.",
   ].join("\n");
 }

@@ -416,7 +416,7 @@ test("update_tasks requires a requestId and replays the same change", async () =
   const updated = (await call("update_tasks", input, turn)).records[0]!.detail;
   await f.forActor(f.alice).tasks.update(task.id, { priority: "low" });
   expect((await call("update_tasks", input, turn)).records[0]!.detail).toEqual(updated);
-  expect(detail("task", await call("get_record", { recordId: task.id }, turn)).priority).toBe(
+  expect(detail("task", await call("get_records", { recordId: task.id }, turn)).priority).toBe(
     "low",
   );
   expect(
