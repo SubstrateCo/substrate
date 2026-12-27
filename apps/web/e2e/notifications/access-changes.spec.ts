@@ -24,7 +24,7 @@ test("removing channel access clears an open Inbox Zero settings draft and the t
   const { page } = user;
   await visit(user, undefined, "/notifications", { tab: "zero" });
   await expect(page.getByRole("link", { name: body })).toBeVisible();
-  await page.getByRole("button", { name: "Configure" }).click();
+  await page.getByRole("button", { name: "Configure Inbox Zero" }).click();
   await expect(page.getByRole("dialog").getByText(name)).toBeVisible();
   const members = await sender.request.get("/api/v1/messaging/conversations/members", {
     params: { organizationId, conversationId },

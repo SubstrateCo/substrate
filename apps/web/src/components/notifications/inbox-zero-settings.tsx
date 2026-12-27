@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 
 import { addInboxSource, inboxSourceErrors, moveInboxSource } from "./inbox-zero-settings-model";
 import { InboxChannelPicker, InboxProjectPicker } from "./inbox-zero-settings-pickers";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SegmentedControl } from "@/components/forms/segmented-control";
@@ -378,10 +379,9 @@ export function InboxZeroSettings({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <IconAction label="Configure Inbox Zero" onClick={() => setOpen(true)}>
         <Settings aria-hidden="true" />
-        Configure
-      </Button>
+      </IconAction>
       {open && <SettingsDialog config={config} onSave={onSave} onClose={() => setOpen(false)} />}
     </>
   );

@@ -100,10 +100,6 @@ export function NotificationList({
   useFirstPageOnLeave(queryKeys.inboxZero(organizationId));
   const zeroState = resourceState(zero);
   const zeroPage = zeroState.data?.pages[0];
-  let zeroDescription = "Choose which work appears here.";
-  if (zeroPage?.total) zeroDescription = "Completing tasks and settling threads affects everyone.";
-  else if (zeroPage?.config.sources.some((source) => source.enabled))
-    zeroDescription = "You’re all caught up.";
   const configureZero = useConfigureInboxZero(organizationId);
   const section = tab ?? chosenSection ?? (zeroPage?.config.defaultView ? "zero" : "focus");
   const setSection = (next: InboxSection) => {
@@ -257,7 +253,23 @@ export function NotificationList({
       label="Inbox queue"
       header={
         <>
-          <PageHeader variant="pane" title="Inbox" mobileSearch />
+          <PageHeader
+            variant="pane"
+            title="Inbox"
+            mobileSearch={section !== "zero"}
+            actions={
+              section === "zero" &&
+              zeroPage && (
+                <InboxZeroSettings
+                  key={`${organizationId}:${zeroPage.config.sources.map((source) => source.id).join(",")}`}
+                  config={zeroPage.config}
+                  onSave={async (config) => {
+                    await configureZero.mutateAsync(config);
+                  }}
+                />
+              )
+            }
+          />
           {!desktop ? (
             <div role="group" aria-label="Inbox views" className="grid grid-cols-3 gap-1 px-3 py-1">
               {(
@@ -359,22 +371,6 @@ export function NotificationList({
                   <span className="sm:hidden">Read all</span>
                 </PendingButton>
               </div>
-            </PageToolbar>
-          )}
-          {section === "zero" && zeroPage && (
-            <PageToolbar
-              variant="pane"
-              actions={
-                <InboxZeroSettings
-                  key={`${organizationId}:${zeroPage.config.sources.map((source) => source.id).join(",")}`}
-                  config={zeroPage.config}
-                  onSave={async (config) => {
-                    await configureZero.mutateAsync(config);
-                  }}
-                />
-              }
-            >
-              <p className="text-xs text-muted-foreground">{zeroDescription}</p>
             </PageToolbar>
           )}
         </>

@@ -25,7 +25,7 @@ test("failed saves retain order, enabled state, default view and revision for re
     </Providers>,
   );
   try {
-    fireEvent.click(view.getByRole("button", { name: "Configure" }));
+    fireEvent.click(view.getByRole("button", { name: "Configure Inbox Zero" }));
     fireEvent.click(await view.findByRole("button", { name: "Move Support up" }));
     fireEvent.click(view.getByRole("switch", { name: "Enable Support" }));
     fireEvent.click(view.getByRole("switch", { name: "Open Inbox Zero by default" }));

@@ -10,13 +10,13 @@ import { useInfinitePager } from "@/components/data-table/pagination/use-cursor-
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
-import { RecordSection } from "@/components/layout/record-section";
 import { IntentLink } from "@/components/links/intent-link";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { useTaskPreviewFields } from "@/components/tasks/task-preview-fields";
 import { DueDate } from "@/components/time/due-date";
 import { Timestamp } from "@/components/time/timestamp";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia } from "@/components/ui/item";
+import { Heading } from "@/components/ui/heading";
+import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
 import { Pressable } from "@/components/ui/pressable";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -24,7 +24,7 @@ import { messageLink, recordLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useInboxZero } from "@/queries/inbox-zero";
 import { useMessageMutations } from "@/queries/messaging/messages/mutations";
-import { CheckCheck, CircleCheck, ListTodo, MessagesSquare } from "lucide-react";
+import { CheckCheck, CircleCheck, Hash, ListTodo, MessagesSquare } from "lucide-react";
 
 type InboxQuery = ReturnType<typeof useInboxZero>;
 
@@ -35,7 +35,6 @@ export function InboxZero({ query }: { query: InboxQuery }) {
   const pager = paging.pager("Inbox Zero");
   return (
     <InboxSectionFrame
-      width="reading"
       loading={query.isPending}
       loadingLabel="Loading Inbox Zero"
       failed={state.status === "unavailable" || state.status === "error"}
@@ -72,41 +71,46 @@ export function InboxZeroPage({ page, onChanged }: { page: InboxPage; onChanged:
   return (
     <section
       aria-label="Inbox Zero sources"
-      className="grid min-w-0 gap-6"
+      className="grid min-w-0 gap-3"
       onKeyDown={navigateInboxRows}
     >
       {sources.map((source) => {
         const items = page.items.filter((item) => item.sourceId === source.id);
         const count = page.counts[source.id] ?? 0;
-        let content;
-        if (count === 0) {
-          content = (
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <CheckCheck aria-hidden="true" className="size-4 shrink-0" />
-              <span>Clear</span>
-            </div>
-          );
-        } else if (items.length) {
-          content = (
-            <ul aria-label={source.name} className="grid min-w-0 gap-px">
-              {items.map((item) => (
-                <InboxZeroRow
-                  key={item.kind === "task" ? item.entityId : item.messageId}
-                  item={item}
-                  onChanged={onChanged}
-                />
-              ))}
-            </ul>
-          );
-        } else {
-          content = (
-            <p className="text-xs text-muted-foreground">Open items are on another page.</p>
-          );
-        }
+        const Icon = source.kind === "channel" ? Hash : ListTodo;
         return (
-          <RecordSection key={source.id} title={source.name} count={count}>
-            {content}
-          </RecordSection>
+          <section key={source.id} className="min-w-0">
+            <div className="flex min-h-8 items-center gap-2 rounded-md bg-muted/60 px-2.5 py-1">
+              <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              <Heading level={3}>
+                <span className="wrap-anywhere">{source.name}</span>
+              </Heading>
+              {count ? (
+                <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+              ) : (
+                <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
+                  <CheckCheck aria-hidden="true" className="size-4" />
+                  Clear
+                </span>
+              )}
+            </div>
+            {items.length > 0 && (
+              <ul aria-label={source.name} className="grid min-w-0 divide-y divide-border/60">
+                {items.map((item) => (
+                  <InboxZeroRow
+                    key={item.kind === "task" ? item.entityId : item.messageId}
+                    item={item}
+                    onChanged={onChanged}
+                  />
+                ))}
+              </ul>
+            )}
+            {count > 0 && !items.length && (
+              <p className="px-2.5 py-2 text-xs text-muted-foreground">
+                Open items are on another page.
+              </p>
+            )}
+          </section>
         );
       })}
     </section>
@@ -134,38 +138,44 @@ function InboxZeroRow({ item, onChanged }: { item: InboxItem; onChanged: () => v
         })
       : messageLink(organizationId, item.conversationId, item.messageId, undefined, "auto");
   return (
-    <li className="relative min-w-0 rounded-lg hover:bg-row-hover">
+    <li className="relative min-w-0 hover:bg-row-hover">
       <Item size="xs" wrap="never">
         <ItemMedia>{media}</ItemMedia>
         <ItemContent>
-          <div className="min-w-0 text-sm leading-snug font-medium">
-            <Pressable asChild focus="stretched">
-              <IntentLink
-                {...link}
-                data-inbox-row
-                intent={task ? { organizationId, kind: "record", id: task.entityId } : undefined}
-              >
-                <span className="line-clamp-3 wrap-anywhere">
-                  {item.kind === "task" ? item.title : item.excerpt || "Open thread"}
+          <div className="flex min-w-0 flex-col gap-x-4 @3xl/work:flex-row @3xl/work:items-center">
+            <div className="min-w-0 flex-1">
+              <Pressable asChild focus="stretched">
+                <IntentLink
+                  {...link}
+                  data-inbox-row
+                  intent={task ? { organizationId, kind: "record", id: task.entityId } : undefined}
+                >
+                  <span className="line-clamp-3 text-sm leading-snug font-medium wrap-anywhere">
+                    {item.kind === "task" ? item.title : item.excerpt || "Open thread"}
+                  </span>
+                </IntentLink>
+              </Pressable>
+            </div>
+            <div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground @3xl/work:gap-4">
+              <span className="truncate @3xl/work:w-48">
+                {item.kind === "task" ? display.project && item.projectName : item.authorName}
+              </span>
+              {(!task || (display.project && display.dueDate)) && (
+                <span aria-hidden="true" className="@3xl/work:hidden">
+                  ·
                 </span>
-              </IntentLink>
-            </Pressable>
+              )}
+              <span className="shrink-0 @3xl/work:w-28">
+                {item.kind === "task" ? (
+                  display.dueDate && <DueDate value={item.dueDate} empty="No due date" />
+                ) : (
+                  <Timestamp value={item.createdAt} format="relative" />
+                )}
+              </span>
+            </div>
           </div>
-          <ItemDescription>
-            {item.kind === "task" ? (
-              <>
-                {display.project && item.projectName}
-                {display.project && display.dueDate && " · "}
-                {display.dueDate && <DueDate value={item.dueDate} empty="No due date" />}
-              </>
-            ) : (
-              <>
-                {item.authorName} · <Timestamp value={item.createdAt} format="relative" />
-              </>
-            )}
-          </ItemDescription>
         </ItemContent>
-        <div className="relative z-10 shrink-0">
+        <div className="relative z-10 flex shrink-0 justify-end @3xl/work:w-28">
           <ItemActions>
             {item.kind === "task" ? (
               item.completion && (
