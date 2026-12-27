@@ -104,19 +104,20 @@ export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function
     summary = summaries.join("; ").slice(0, 2000);
   }
   if (action.tool === "subscribe") {
-    const watch = mcpTools.subscribe.input.parse({
+    const { records } = mcpTools.subscribe.input.parse({
       ...action.input,
       requestId: crypto.randomUUID(),
     });
-    const target = watch.recordId ?? watch.conversationId ?? watch.recordTypes?.join(", ");
-    const duration = watch.stopOnCompletion
-      ? " until the completion report (no reopening alerts)"
-      : "";
-    summary =
-      `Watch ${watch.scope} ${target}${duration} and report privately: ${watch.instructions}`.slice(
-        0,
-        2000,
-      );
+    summary = records
+      .map((watch) => {
+        const target = watch.recordId ?? watch.conversationId ?? watch.recordTypes?.join(", ");
+        const duration = watch.stopOnCompletion
+          ? " until the completion report (no reopening alerts)"
+          : "";
+        return `Watch ${watch.scope} ${target}${duration} and report privately: ${watch.instructions}`;
+      })
+      .join("; ")
+      .slice(0, 2000);
   }
   if (action.tool === "update_subscription" || action.tool === "unsubscribe") {
     summary = `${summary}: ${JSON.stringify(action.input)}`.slice(0, 2000);

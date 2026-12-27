@@ -248,7 +248,7 @@ export const externalStaticTools = {
   subscribe: {
     title: "Subscribe",
     description:
-      "Hear about changes to records, or new messages in a channel or group: matching events reach you later as inbox items with reason subscription, which carry your instructions. Use it when your owner asks you to keep an eye on, watch or follow something. scope record: one record. container: the record and every record inside it. type: every record of recordTypes that your owner can open. conversation: every new message in the channel or group conversationId, or just one thread with threadId. Changes you make yourself never reach you. A message that already reaches you as your owner's mention or direct message does not come again. Events that arrive while the subscription's newest item is still unhandled join that item. It is active at once. Subscribing again to the same target returns the existing subscription unchanged; change it with update_subscription.",
+      "Hear about changes to records, or new messages in a channel or group: matching events reach you later as inbox items with reason subscription, which carry your instructions. Use it when your owner asks you to keep an eye on, watch or follow something. Supply requestId and records (1–50 watches), with scope and instructions on each record. scope record: one record, named by recordId. container: the recordId and every record inside its container. type: every record of recordTypes that your owner can open. conversation: every new message in the channel or group conversationId, or just one thread with threadId. All watch fields go inside records, not at the top level. Changes you make yourself never reach you. A message that already reaches you as your owner's mention or direct message does not come again. Events that arrive while the subscription's newest item is still unhandled join that item. It is active at once. Subscribing again to the same target returns the existing subscription unchanged; change it with update_subscription. The batch is atomic and returns records in input order. Do not repeat a target. Omit destination: events go to your inbox.",
     readOnly: false,
     idempotent: true,
     input: agentWorkTools.subscribe.input,
@@ -257,7 +257,7 @@ export const externalStaticTools = {
   update_subscription: {
     title: "Update subscription",
     description:
-      "Change one of your subscriptions. Only the fields you supply change, at once. When your owner says which updates they do not want, leave those kinds out of events, or limit changedFields, and put the rule in instructions. A conversation subscription has no events or changedFields: put what to skip in instructions. paused true stops its events; false resumes it, unless your owner paused it.",
+      "Change subscriptions with requestId and updates (1–50), each with recordId (the subscriptionId, not the watched record ID) and changes. Put events, changedFields, instructions and paused inside changes; only supplied fields change. The batch is atomic and returns records in input order. Supply each subscription once. When your owner says which updates they do not want, leave those kinds out of events, or limit changedFields, and put the rule in instructions. A conversation subscription has no events or changedFields: put what to skip in instructions. paused true stops its events; false resumes it, unless your owner paused it. Do not set destination: external subscriptions deliver to your inbox.",
     readOnly: false,
     idempotent: true,
     input: agentWorkTools.update_subscription.input,
@@ -266,7 +266,7 @@ export const externalStaticTools = {
   unsubscribe: {
     title: "Unsubscribe",
     description:
-      "Delete one of your subscriptions when your owner no longer wants its updates, or when what it watches is finished or archived. Items it already created stay in your inbox.",
+      "Delete subscriptions with requestId and recordIds (1–50 subscription IDs, not watched record IDs, each once) when your owner no longer wants their updates, or when what they watch is finished or archived. The batch is atomic and returns records in input order. Items already created stay in your inbox. An owner-paused watch can only be removed by its owner.",
     readOnly: false,
     destructive: true,
     idempotent: true,
