@@ -18,10 +18,11 @@ import type { useRecordCollectionState } from "./use-record-collection-state";
 import { contactsExportUrl } from "@/api/exports";
 import { DownloadMenu } from "@/components/exports/download-menu";
 import { FilterBar, type FilterField } from "@/components/filters";
-import { PageBody, PageSection, PageToolbar } from "@/components/layout/page-layout";
+import { PageBody, PageSection, PageTabBar, PageToolbar } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { RecordResourceBoundary } from "@/components/records/record-resource-state";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { directoryLink } from "@/lib/navigation/record-links";
 import type { ResourceState } from "@/lib/resource-state";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
@@ -120,25 +121,27 @@ export function RecordCollection({
         }
       >
         <PageSection>
-          <nav
-            aria-label="Contacts sections"
-            className="mx-4 mt-3 hidden grid-cols-2 gap-1 rounded-lg bg-muted p-1 md:grid"
-          >
-            {(["people", "companies"] as const).map((section) => {
-              const active = (kind === "companies") === (section === "companies");
-              return (
-                <Button key={section} asChild size="sm" variant={active ? "outline" : "ghost"}>
-                  <Link
-                    to="/contacts"
-                    search={{ workspaceId: organizationId, section }}
-                    aria-current={active ? "page" : undefined}
-                  >
-                    {section === "people" ? "People" : "Companies"}
-                  </Link>
-                </Button>
-              );
-            })}
-          </nav>
+          <div className="hidden md:block">
+            <Tabs value={kind === "companies" ? "companies" : "people"} variant="line">
+              <PageTabBar>
+                <TabsList aria-label="Contacts sections">
+                  {(["people", "companies"] as const).map((section) => (
+                    <TabsTrigger key={section} value={section} asChild>
+                      <Link
+                        to="/contacts"
+                        search={{ workspaceId: organizationId, section }}
+                        aria-current={
+                          (kind === "companies") === (section === "companies") ? "page" : undefined
+                        }
+                      >
+                        {section === "people" ? "People" : "Companies"}
+                      </Link>
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </PageTabBar>
+            </Tabs>
+          </div>
           <PageToolbar
             variant="pane"
             search={{

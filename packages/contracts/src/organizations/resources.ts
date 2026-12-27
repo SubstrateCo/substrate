@@ -32,7 +32,6 @@ export function managedResourceActions(
   switch (resource.type) {
     case "interface":
     case "table":
-      return [resource.archived ? "restore" : "archive", "delete"];
     case "channel":
       return [resource.archived ? "restore" : "archive", "delete"];
     case "project":

@@ -51,6 +51,7 @@ import {
   type ClientCapabilities,
   type ClientConnection,
   type InitializeResponse,
+  type InitialSessionConfigOption,
   type NewSessionRequest,
   type ResumeSessionResponse,
   type PromptRequest,
@@ -116,6 +117,15 @@ function authMethodsV2(methods: AuthMethod[] | undefined): AcpAuthMethod[] {
   return mapped;
 }
 
+function configValueV2({
+  id: configId,
+  value,
+}: NonNullable<AcpSessionSetup["configOptions"]>[number]): InitialSessionConfigOption {
+  return value.type === "boolean"
+    ? { configId, type: "boolean", value: value.value }
+    : { configId, type: "id", value: value.value };
+}
+
 function setupV2(setup: AcpSessionSetup): NewSessionRequest {
   const request: NewSessionRequest = {
     ...sessionParameters(setup),
@@ -125,12 +135,7 @@ function setupV2(setup: AcpSessionSetup): NewSessionRequest {
     }),
   };
   // InitialSessionConfigOption: dist/v2/unstable/schema/types.gen.d.ts:6792.
-  if (setup.configOptions)
-    request.configOptions = setup.configOptions.map(({ id, value }) =>
-      value.type === "boolean"
-        ? { configId: id, type: "boolean", value: value.value }
-        : { configId: id, type: "id", value: value.value },
-    );
+  if (setup.configOptions) request.configOptions = setup.configOptions.map(configValueV2);
   return request;
 }
 
@@ -465,9 +470,7 @@ function connectionV2(
       call(async () => {
         const updated = await agent.request(
           "session/set_config_option",
-          value.type === "boolean"
-            ? { sessionId, configId, type: "boolean", value: value.value }
-            : { sessionId, configId, type: "id", value: value.value },
+          { sessionId, ...configValueV2({ id: configId, value }) },
           bounded(signal),
         );
         return configOptionsV2(updated.configOptions);

@@ -1,26 +1,29 @@
-import { defaultShortcuts, type ShortcutId } from "@substrate/contracts/desktop/shortcuts";
+import {
+  defaultShortcuts,
+  shortcutIds,
+  type ShortcutId,
+} from "@substrate/contracts/desktop/shortcuts";
 
-import { defineAppHotkeys, type AppHotkey } from "@tanstack/react-hotkeys";
+import { defineAppHotkeys } from "@tanstack/react-hotkeys";
 
-const shortcut = <const Id extends ShortcutId>(id: Id, name: string) => ({
-  hotkey: defaultShortcuts[id],
-  meta: { name },
-});
+import { workspaceApps } from "@/components/workspace/apps/workspace-apps";
 
-export const appHotkeys = defineAppHotkeys({
-  "app.messages": shortcut("app.messages", "Go to Messages"),
-  "app.tasks": shortcut("app.tasks", "Go to Tasks"),
-  "app.tables": shortcut("app.tables", "Go to Tables"),
-  "app.files": shortcut("app.files", "Go to Files"),
-  "app.interfaces": shortcut("app.interfaces", "Go to Interfaces"),
-  "app.calendar": shortcut("app.calendar", "Go to Calendar"),
-  "app.contacts": shortcut("app.contacts", "Go to Contacts"),
-  "app.agents": shortcut("app.agents", "Go to Agents"),
-  "app.notifications": shortcut("app.notifications", "Go to Notifications"),
-  "search.open": shortcut("search.open", "Search workspace"),
-});
+// SAFETY: Each rail app contributes its own shortcut name.
+const navigationNames = Object.fromEntries(
+  workspaceApps.map((app) => [app.shortcut, `Go to ${app.label}`]),
+) as Record<(typeof workspaceApps)[number]["shortcut"], string>;
+const names = {
+  ...navigationNames,
+  "app.notifications": "Go to Notifications",
+  "search.open": "Search workspace",
+} satisfies Record<ShortcutId, string>;
 
-appHotkeys satisfies Record<ShortcutId, AppHotkey>;
+// SAFETY: Build every entry from its own default, in settings order.
+export const appHotkeys = defineAppHotkeys(
+  Object.fromEntries(
+    shortcutIds.map((id) => [id, { hotkey: defaultShortcuts[id], meta: { name: names[id] } }]),
+  ) as { [Id in ShortcutId]: { hotkey: (typeof defaultShortcuts)[Id]; meta: { name: string } } },
+);
 
 declare module "@tanstack/react-hotkeys" {
   interface Register {

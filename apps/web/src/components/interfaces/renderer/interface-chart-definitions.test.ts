@@ -49,6 +49,32 @@ function flattenNodes(nodes: readonly SceneNode[]): SceneNode[] {
 
 const noopSelect = () => undefined;
 
+describe("shared interface chart rules", () => {
+  test.each([interfaceBarChartDefinition, interfaceLineChartDefinition])(
+    "uses fewer vertical ticks below 360px",
+    (define) => {
+      const points = extractChartPoints(
+        chartNode("LineChart", {}, [metric("A long category name", 5), metric("Other", 10)]),
+        "root",
+        "var(--chart-1)",
+        false,
+      );
+      const definition = define(points, {
+        lineColor: "var(--chart-1)",
+        selectedId: null,
+        onSelect: noopSelect,
+      });
+      for (const [width, count] of [
+        [359, 3],
+        [360, 4],
+      ] as const) {
+        const spec = definition.chart({ width, height: 220, defaultTheme: defaultChartTheme });
+        expect(spec.scales.y.axis.ticks.count).toBe(count);
+      }
+    },
+  );
+});
+
 describe("interface chart data parsing and responsive helpers", () => {
   test("parses signed numbers, currency, percentages, unicode minus, and accounting negatives", () => {
     expect(parseSignedMetricValue(metric("A", 42))).toBe(42);
