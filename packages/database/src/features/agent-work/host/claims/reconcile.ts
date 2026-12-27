@@ -21,7 +21,7 @@ import { expiredLease, turnAgent } from "../leases/lease";
 import { steerTurnsWithChangesEffect } from "../steering/steer";
 import { hostTurnsWhere } from "../views";
 import { claimableItem, claimTurnIdsEffect, homelessWithWork } from "./claim";
-import { and, eq, exists, gt, isNull, or, sql } from "drizzle-orm";
+import { and, eq, exists, gt, isNull, ne, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 function leasedToDevice(identity: ResolvedDeviceIdentity) {
@@ -66,6 +66,7 @@ function nextAvailableMs(db: DatabaseExecutor, identity: ResolvedDeviceIdentity,
     .where(
       and(
         deviceQueue(identity),
+        ne(agentWorkItems.source, "epoch"),
         sql`(${attentionHold(db, "claim")}) is null`,
         gt(ready, now.toISOString()),
       ),
@@ -103,7 +104,7 @@ const probeHostEffect = Effect.fn("probeHost")(function* (
     .select({ id: agentWorkItems.id })
     .from(agentWorkItems)
     .innerJoin(userAgents, eq(userAgents.id, agentWorkItems.userAgentId))
-    .where(deviceQueue(identity));
+    .where(and(deviceQueue(identity), ne(agentWorkItems.source, "epoch")));
   const homeless = db
     .select({ id: userAgents.id })
     .from(userAgents)

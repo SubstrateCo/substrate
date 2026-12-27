@@ -11,7 +11,7 @@ const share = { recordId, actorId, level: "view" };
 const attachment = { recordId, file: { type: "uploaded_file", fileId: crypto.randomUUID() } };
 
 test("sharing accepts exactly one input form and rejects duplicate record-person pairs", () => {
-  const schema = recordTools.share_record.input;
+  const schema = recordTools.share_records.input;
   expect(schema.safeParse({ requestId, ...share, updates: [share] }).success).toBe(false);
   expect(schema.safeParse({ requestId, recordId, actorId }).success).toBe(false);
   expect(
@@ -24,7 +24,7 @@ test("sharing accepts exactly one input form and rejects duplicate record-person
 });
 
 test("attachments accept exactly one input form and reject duplicate destination-source pairs", () => {
-  const schema = fileTools.attach_file.input;
+  const schema = fileTools.attach_files.input;
   expect(schema.safeParse({ requestId, ...attachment, records: [attachment] }).success).toBe(false);
   expect(schema.safeParse({ requestId, recordId }).success).toBe(false);
   expect(schema.safeParse({ requestId, records: [attachment, attachment] }).success).toBe(false);
@@ -49,11 +49,13 @@ test("batch replay metadata checks every attachment source and saved-view review
       { recordId, file: { type: "file_record", recordId: sourceRecordId } },
     ],
   };
-  const named = fileTools.attach_file.targets.flatMap((target) => fieldValues(input, target.field));
+  const named = fileTools.attach_files.targets.flatMap((target) =>
+    fieldValues(input, target.field),
+  );
   expect(named).toEqual([recordId, recordId, recordId, messageId, sourceRecordId]);
   const tableId = crypto.randomUUID();
   expect(
-    recordTools.share_record.shows.flatMap((shown) =>
+    recordTools.share_records.shows.flatMap((shown) =>
       fieldValues(
         {
           records: [{ review: { missing: [{ tableId }] } }],

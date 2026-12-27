@@ -5,7 +5,6 @@ import type { McpToolName } from "./scenario.ts";
 import { z } from "zod";
 
 const sharedRowTargets = z.object({ rows: z.array(z.unknown()) });
-const conversationMoves = z.array(z.object({ conversationIds: z.array(z.unknown()) }));
 
 export interface BatchObservation {
   tool: string;
@@ -30,15 +29,10 @@ export function observeBatches(record: RunRecord): BatchObservation[] {
       const items = [
         call.input[batch.field],
         ...(batch.field === "updates" ? [call.input.recordIds] : []),
-        ...(batch.field === "mutations" ? [sharedRows] : []),
+        ...(batch.field === "updates" ? [sharedRows] : []),
       ].find(Array.isArray);
-      let requestedItems =
+      const requestedItems =
         items?.length ?? (mcpTools[name].input.safeParse(call.input).success ? 1 : null);
-      if (!items && batch.field === "conversationIds") {
-        const moves = conversationMoves.safeParse(call.input.moves).data;
-        if (moves)
-          requestedItems = moves.reduce((sum, move) => sum + move.conversationIds.length, 0);
-      }
       const observation: BatchObservation = {
         tool: call.tool,
         requestedItems,

@@ -94,7 +94,7 @@ export const fileLibraryTools = {
     input: listLibrary,
     output: page(libraryRecord),
   },
-  create_folder: {
+  create_folders: {
     title: "Create folder",
     description:
       "Create a folder at the root or inside parentFolderId. For several folders, use records (1–100) instead of single-item fields; all succeed or none do. Results are records with recordId and detail in input order. Set returning to ids for recordIds without final detail reads. Contents inherit the top-level folder's access. A new root folder is private to your owner.",
@@ -106,7 +106,7 @@ export const fileLibraryTools = {
     input: folderInput,
     output: writeOutput,
   },
-  save_file: {
+  create_files: {
     title: "Save file",
     description:
       "Save an uploaded file or a readable attachment as a durable file record, optionally in a folder. Use records (1–100) instead of single-item fields to save several files atomically; results are ordered records with recordId and detail. Set returning to ids for recordIds without final detail reads. Uses the same bytes. Folder readers can open it: save into a shared folder only when your owner asks for this sharing. Upload first with upload_file; a temporary upload is not a saved record. To update a file that is already saved, such as a report you keep current, set overwrite true with the same name and parentFolderId: that file takes the new content and keeps its ID, links and access. This needs edit access to the file, and its old content is gone. Without overwrite, each save makes another file, also when the name exists.",
@@ -126,7 +126,7 @@ export const fileLibraryTools = {
     input: fileInput,
     output: writeOutput,
   },
-  update_file_record: {
+  update_file_records: {
     title: "Rename or move file or folder",
     description:
       "Rename or move with recordId and changes, recordIds and shared changes, or updates [{recordId, changes}] (1–100). All succeed or none do. Results are ordered records with recordId and final detail; returning ids skips final detail reads and returns recordIds. Editors can rename and move within the same accessEntityId. Any destination folder needs edit access. Moving to a different accessEntityId or to the root (null) requires ownership of the item and confirmAccessChange true in changes. Set it only for a requested access change. A folder moves with its contents. Cycles are refused.",

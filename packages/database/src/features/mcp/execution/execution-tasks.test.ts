@@ -87,7 +87,7 @@ test("bulk task updates preserve omitted fields and replay without repeating wri
   });
   expect(await call("update_tasks", input)).toEqual(result);
   expect(await activity()).toEqual(before);
-  expect(detail("task", await call("get_record", { recordId: second.id })).status).toBe(
+  expect(detail("task", await call("get_records", { recordId: second.id })).status).toBe(
     "in_progress",
   );
   expect(
@@ -120,7 +120,7 @@ test("bulk task updates roll back earlier writes and activity when a later task 
       }),
     ),
   ).toBeInstanceOf(AccessDeniedError);
-  expect(detail("task", await call("get_record", { recordId: first.id })).status).toBe(
+  expect(detail("task", await call("get_records", { recordId: first.id })).status).toBe(
     "not_started",
   );
   expect(await call("list_activity", { recordId: first.id })).toEqual(before);
@@ -170,10 +170,10 @@ test("bulk task updates roll back a move when a later task is archived", async (
       }),
     ),
   ).toBeInstanceOf(ValidationError);
-  expect(detail("task", await call("get_record", { recordId: first.id })).project.id).toBe(
+  expect(detail("task", await call("get_records", { recordId: first.id })).project.id).toBe(
     project.entityId,
   );
-  expect(detail("task", await call("get_record", { recordId: archived.id })).status).toBe(
+  expect(detail("task", await call("get_records", { recordId: archived.id })).status).toBe(
     "not_started",
   );
 });
@@ -210,7 +210,7 @@ test("task tools use the owner's access, attribute writes and keep the source me
   const { actor, human, call } = await fixture();
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
   const project = await f.forActor(f.bob).projects.create({ name: "Shared" });
-  expect(await rejection(call("get_record", { recordId: project.entityId }))).toBeInstanceOf(
+  expect(await rejection(call("get_records", { recordId: project.entityId }))).toBeInstanceOf(
     AccessDeniedError,
   );
   await f.forActor(f.bob).permissions.grant({
@@ -272,7 +272,7 @@ test("task tools use the owner's access, attribute writes and keep the source me
     linked: { messageCount: 1 },
   });
   expect(
-    detail("project", await call("get_record", { recordId: project.entityId })).taskCounts,
+    detail("project", await call("get_records", { recordId: project.entityId })).taskCounts,
   ).toMatchObject({
     completed: 1,
     not_started: 0,
@@ -304,7 +304,7 @@ test("task tools use the owner's access, attribute writes and keep the source me
     records: [{ ...result, linked: false }],
   });
   expect(
-    detail("task", await call("get_record", { recordId: created.id })).linked.messages.map(
+    detail("task", await call("get_records", { recordId: created.id })).linked.messages.map(
       (item) => item.kind,
     ),
   ).toEqual(["origin"]);
@@ -327,7 +327,7 @@ test("a task created from a thread reply links to a message that read_thread can
   const first = await human.sendMessage(channel.id, "We need a checklist", root.id);
   await human.sendMessage(channel.id, "Agreed", root.id);
   const task = await createTask({ title: "Write checklist", sourceMessageId: first.id });
-  const [linked] = detail("task", await call("get_record", { recordId: task.id })).linked.messages;
+  const [linked] = detail("task", await call("get_records", { recordId: task.id })).linked.messages;
   expect(linked).toMatchObject({
     id: first.id,
     threadId: root.id,
@@ -351,7 +351,7 @@ test("task counts and links leave out messages in conversations the caller canno
   await bob.sendMessage(hidden.id, `See @[task:${task.id}]`);
   const visible = await human.createConversation({ kind: "channel", name: "general" });
   const mention = await human.sendMessage(visible.id, `Working on @[task:${task.id}]`);
-  const { linked } = detail("task", await call("get_record", { recordId: task.id }));
+  const { linked } = detail("task", await call("get_records", { recordId: task.id }));
   expect(linked.messageCount).toBe(1);
   expect(linked.messages.map((item) => [item.kind, item.id])).toEqual([["mention", mention.id]]);
   expect(
@@ -361,7 +361,7 @@ test("task counts and links leave out messages in conversations the caller canno
   ).toEqual([mention.id]);
 });
 
-test("get_record returns the parent and counts only live subtasks", async () => {
+test("get_records returns the parent and counts only live subtasks", async () => {
   const { call, createTask } = await fixture();
   const parent = await createTask({ title: "Launch" });
   const kept = await createTask({ title: "Checklist", parentTaskId: parent.id });
@@ -370,12 +370,12 @@ test("get_record returns the parent and counts only live subtasks", async () => 
     .update(entities)
     .set({ deletedAt: new Date() })
     .where(eq(entities.entityId, removed.id));
-  expect(detail("task", await call("get_record", { recordId: parent.id }))).toMatchObject({
+  expect(detail("task", await call("get_records", { recordId: parent.id }))).toMatchObject({
     parent: null,
     subtaskCount: 1,
     discussionConversationId: null,
   });
-  expect(detail("task", await call("get_record", { recordId: kept.id })).parent).toEqual({
+  expect(detail("task", await call("get_records", { recordId: kept.id })).parent).toEqual({
     id: parent.id,
     title: "Launch",
   });

@@ -98,8 +98,8 @@ test("compact project/task receipts preserve input order, final moves, and repla
   const to = projects.recordIds![1]!;
   expect(projects).toEqual({ records: [], recordIds: [from, to] });
   expect(from).not.toBe(to);
-  expect(detail("project", await call("get_record", { recordId: from! })).name).toBe("From");
-  expect(detail("project", await call("get_record", { recordId: to! })).name).toBe("To");
+  expect(detail("project", await call("get_records", { recordId: from! })).name).toBe("From");
+  expect(detail("project", await call("get_records", { recordId: to! })).name).toBe("To");
   expect(await call("create_projects", projectInput)).toEqual(projects);
   const projectUpdate: WorkspaceApiRequest["input"] = {
     requestId: crypto.randomUUID(),
@@ -124,8 +124,8 @@ test("compact project/task receipts preserve input order, final moves, and repla
   const parent = tasks.recordIds![0]!;
   const child = tasks.recordIds![1]!;
   expect(tasks).toEqual({ records: [], recordIds: [parent, child] });
-  expect(detail("task", await call("get_record", { recordId: parent! })).title).toBe("Parent");
-  expect(detail("task", await call("get_record", { recordId: child! })).title).toBe("Child");
+  expect(detail("task", await call("get_records", { recordId: parent! })).title).toBe("Parent");
+  expect(detail("task", await call("get_records", { recordId: child! })).title).toBe("Child");
   expect(await call("create_tasks", taskInput)).toEqual(tasks);
   await call("update_tasks", {
     requestId: crypto.randomUUID(),
@@ -143,11 +143,11 @@ test("compact project/task receipts preserve input order, final moves, and repla
   const moved = await call("update_tasks", move);
   expect(moved).toEqual({ records: [], recordIds: [parent, child] });
   expect(await call("update_tasks", move)).toEqual(moved);
-  expect(detail("task", await call("get_record", { recordId: parent! }))).toMatchObject({
+  expect(detail("task", await call("get_records", { recordId: parent! }))).toMatchObject({
     project: { id: to },
     subtaskCount: 0,
   });
-  expect(detail("task", await call("get_record", { recordId: child! }))).toMatchObject({
+  expect(detail("task", await call("get_records", { recordId: child! }))).toMatchObject({
     project: { id: to },
     parent: null,
   });
@@ -186,7 +186,7 @@ test("compact task writes roll back a later failure and proposals retain their c
       }),
     ),
   ).toBeInstanceOf(ValidationError);
-  expect(detail("task", await call("get_record", { recordId: first! })).title).toBe("First");
+  expect(detail("task", await call("get_records", { recordId: first! })).title).toBe("First");
   const input = {
     requestId: crypto.randomUUID(),
     returning: "ids",
@@ -203,7 +203,7 @@ test("compact task writes roll back a later failure and proposals retain their c
     result: { records: [], recordIds: [second, first] },
   });
   expect(await rejection(work.approveProposal(proposal))).toBeInstanceOf(Error);
-  expect(detail("task", await call("get_record", { recordId: first! })).title).toBe(
+  expect(detail("task", await call("get_records", { recordId: first! })).title).toBe(
     "First approved",
   );
 });
@@ -231,7 +231,7 @@ test("compact create approvals name the created record, not a task's destination
       entityId: result.recordIds![0]!,
     });
     expect(result.recordIds![0]).not.toBe(project.entityId);
-    expect((await fixture.call("get_record", { recordId: result.recordIds![0]! })).type).toBe(
+    expect((await fixture.call("get_records", { recordId: result.recordIds![0]! })).type).toBe(
       entityType,
     );
   }

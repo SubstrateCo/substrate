@@ -8,11 +8,11 @@ import { libraryRepository } from "../files/library/library";
 export function mcpFileLibraryTools(ctx: RepositoryContext) {
   const read = (tx: RepositoryContext, id: string) => libraryRepository(tx).get(id);
   return {
-    create(input: McpInput<"create_folder">) {
+    create(input: McpInput<"create_folders">) {
       const { returning, records, ...single } = input;
       return writeLibraryBatch(
         ctx,
-        "create_folder",
+        "create_folders",
         input.requestId,
         records ?? [createFolder.parse(single)],
         (tx, item, requestId) =>
@@ -21,11 +21,11 @@ export function mcpFileLibraryTools(ctx: RepositoryContext) {
         returning,
       );
     },
-    save(input: McpInput<"save_file">) {
+    save(input: McpInput<"create_files">) {
       const { returning, records, ...single } = input;
       return writeLibraryBatch(
         ctx,
-        "save_file",
+        "create_files",
         input.requestId,
         records ?? [saveFile.parse(single)],
         (tx, item, requestId) => libraryRepository(tx).save(saveFile.parse({ ...item, requestId })),
@@ -33,7 +33,7 @@ export function mcpFileLibraryTools(ctx: RepositoryContext) {
         returning,
       );
     },
-    update(input: McpInput<"update_file_record">) {
+    update(input: McpInput<"update_file_records">) {
       const updates =
         input.updates ??
         (input.recordIds ?? [input.recordId!]).map((recordId) => ({
@@ -42,7 +42,7 @@ export function mcpFileLibraryTools(ctx: RepositoryContext) {
         }));
       return writeLibraryBatch(
         ctx,
-        "update_file_record",
+        "update_file_records",
         input.requestId,
         updates,
         (tx, item, requestId) =>

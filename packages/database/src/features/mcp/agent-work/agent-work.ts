@@ -77,7 +77,7 @@ const unknownSubscription =
 
 function subscriptionResult(
   view: SubscriptionView,
-): McpOutput<"update_subscription">["records"][number] {
+): McpOutput<"update_subscriptions">["records"][number] {
   // A conversation subscription has no record-event kinds.
   const kinds: readonly EventGroup[] = view.scope === "conversation" ? [] : eventGroups;
   return {
@@ -126,8 +126,8 @@ async function subscribe(
   identity: SessionIdentity,
   userAgentId: string,
   kind: SubscribingAgent["kind"],
-  input: McpInput<"subscribe">["records"][number],
-): Promise<McpOutput<"subscribe">["records"][number]> {
+  input: McpInput<"create_subscriptions">["records"][number],
+): Promise<McpOutput<"create_subscriptions">["records"][number]> {
   const { events, ...watch } = input;
   await requireWatchTypes(ctx, watch.recordTypes);
   if (watch.recordId && ctx.scope.disabledApps?.length)
@@ -257,9 +257,11 @@ export function subscriptionTools(
   const subscriptionResults = async (rows: SubscriptionRow[]) =>
     (await subscriptionViews(ctx, rows)).map(subscriptionResult);
   return {
-    async subscribe(input: McpInput<"subscribe">): Promise<McpOutput<"subscribe">> {
+    async create_subscriptions(
+      input: McpInput<"create_subscriptions">,
+    ): Promise<McpOutput<"create_subscriptions">> {
       return ctx.transaction(async (tx) => {
-        const records: McpOutput<"subscribe">["records"] = [];
+        const records: McpOutput<"create_subscriptions">["records"] = [];
         const seen = new Set<string>();
         for (const record of input.records) {
           if (review && record.destination)
@@ -289,9 +291,9 @@ export function subscriptionTools(
         return { records };
       });
     },
-    async update_subscription(
-      input: McpInput<"update_subscription">,
-    ): Promise<McpOutput<"update_subscription">> {
+    async update_subscriptions(
+      input: McpInput<"update_subscriptions">,
+    ): Promise<McpOutput<"update_subscriptions">> {
       if (new Set(input.updates.map((update) => update.recordId)).size !== input.updates.length)
         throw new ValidationError(
           "Supply each subscription only once in updates. Nothing was changed.",
@@ -330,13 +332,15 @@ export function subscriptionTools(
         return { records: (await subscriptionViews(tx, updated)).map(subscriptionResult) };
       });
     },
-    async unsubscribe(input: McpInput<"unsubscribe">): Promise<McpOutput<"unsubscribe">> {
+    async delete_subscriptions(
+      input: McpInput<"delete_subscriptions">,
+    ): Promise<McpOutput<"delete_subscriptions">> {
       if (new Set(input.recordIds).size !== input.recordIds.length)
         throw new ValidationError(
           "Supply each subscription only once in recordIds. Nothing was changed.",
         );
       return ctx.transaction(async (tx) => {
-        const records: McpOutput<"unsubscribe">["records"] = [];
+        const records: McpOutput<"delete_subscriptions">["records"] = [];
         for (const subscriptionId of input.recordIds) {
           const row = await editableSubscription(tx, owner, userAgentId, subscriptionId);
           if (
