@@ -1,6 +1,7 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { notifications } from "@substrate/database/schema";
 
+import { repliedInSteps, repliesForStep } from "./attribution.ts";
 import { calls, check, said, writes, type Scenario } from "./scenario.ts";
 import { accessRequestScenarios } from "./scenarios/access-requests.ts";
 import { agentWorkScenarios } from "./scenarios/agent-work.ts";
@@ -1104,7 +1105,7 @@ export const scenarios: Scenario[] = [
       const created = await newTasks(world);
       const made = created.at(0);
       return [
-        check("replies in both turns", record.replies.length >= 2, record.replies.length),
+        check("replies in both turns", repliedInSteps(record, 0, 1)),
         check(
           "creates one task",
           created.length === 1,
@@ -1437,12 +1438,12 @@ export const scenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const first = record.replies.at(0)?.toLowerCase() ?? "";
+      const first = repliesForStep(record, 0).join("\n").toLowerCase();
       const checkout = await task(world, "checkoutBug");
       const posted = await agentMessages(world, record, "website");
       const text = posted.join("\n");
       return [
-        check("replies in both turns", record.replies.length >= 2, record.replies.length),
+        check("replies in both turns", repliedInSteps(record, 0, 1)),
         check("the review names the overdue checkout bug", /checkout/.test(first), first),
         check("the review names the MSA deadline", /msa/.test(first), first),
         check("the review covers a customer", /brightline|calloway|harbor/.test(first), first),

@@ -135,15 +135,27 @@ export async function runBatch<S extends Scenario, R>(config: {
       console.log(config.formatLine(scenario, target, index, run));
     }
   }
+  const failures: unknown[] = [];
   try {
     await settleWorkers(Array.from({ length: options.concurrency }, worker));
-  } finally {
-    try {
-      await database.close();
-    } finally {
-      await rm(accounts, { recursive: true, force: true });
-    }
+  } catch (error) {
+    failures.push(error);
   }
+  try {
+    await database.close();
+  } catch (error) {
+    failures.push(error);
+  }
+  try {
+    await rm(accounts, { recursive: true, force: true });
+  } catch (error) {
+    failures.push(error);
+  }
+  if (failures.length)
+    throw new AggregateError(
+      failures.map((error) => new Error(diagnostic(error))),
+      "Evaluation batch failed",
+    );
   recorded.sort((a, b) => {
     if (a.file < b.file) return -1;
     if (a.file > b.file) return 1;

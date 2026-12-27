@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
+import { z } from "zod";
 
 /** Keep collecting after an append fails, but never grade the transcript as complete. */
-export function transcriptWriter<T>(append: (event: T) => Promise<unknown>) {
+export function transcriptWriter<T>(append: (event: T) => Promise<void>) {
   let pending = Promise.resolve();
   const errors: unknown[] = [];
   return {
@@ -22,13 +23,17 @@ export function transcriptWriter<T>(append: (event: T) => Promise<unknown>) {
   };
 }
 
+// A catch boundary must accept arbitrary thrown values, including nested native causes.
+// oxlint-disable-next-line deslop/no-unknown-parameters
 export function diagnostic(error: unknown): string {
-  const text =
-    error instanceof AggregateError
-      ? `${error.message}: ${error.errors.map(diagnostic).join("; ")}`
-      : error instanceof Error
-        ? `${error.name}${"code" in error ? ` [${String(error.code)}]` : ""}: ${error.message}${error.cause ? `; caused by ${diagnostic(error.cause)}` : ""}`
-        : String(error);
+  const parsed = z.instanceof(Error).safeParse(error);
+  let text = String(error);
+  if (parsed.success) {
+    const failure = parsed.data;
+    text = `${failure.name}${"code" in failure ? ` [${String(failure.code)}]` : ""}: ${failure.message}`;
+    if (failure instanceof AggregateError) text += `: ${failure.errors.map(diagnostic).join("; ")}`;
+    else if (failure.cause) text += `; caused by ${diagnostic(failure.cause)}`;
+  }
   return text
     .replace(/([a-z][a-z0-9+.-]*:\/\/)[^@\s/]+@/gi, "$1[redacted]@")
     .replace(/\bBearer\s+\S+/gi, "Bearer [redacted]")
@@ -44,22 +49,26 @@ export async function optionalEvidence(path: string): Promise<string> {
   try {
     return await readFile(path, "utf8");
   } catch (error) {
-    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") return "";
+    const parsed = z.object({ code: z.string() }).safeParse(error);
+    if (parsed.success && parsed.data.code === "ENOENT") return "";
     throw error;
   }
 }
 
 /** Only an ordinary nonzero child exit is an agent regression, not a harness failure. */
+// Native process exceptions enter here; only a parsed ordinary exit is downgraded.
+// oxlint-disable-next-line deslop/no-unknown-parameters
 export function regressionFailure(error: unknown): void {
-  if (
-    error &&
-    typeof error === "object" &&
-    "status" in error &&
-    typeof error.status === "number" &&
-    error.status !== 0 &&
-    !("code" in error && error.code) &&
-    !("signal" in error && error.signal)
-  )
-    return;
+  const parsed = z
+    .object({
+      status: z.number().nullable(),
+      code: z.string().optional(),
+      signal: z.string().nullable().optional(),
+    })
+    .safeParse(error);
+  if (!parsed.success) throw error;
+  const failure = parsed.data;
+  const ordinaryExit = failure.status !== null && failure.status !== 0;
+  if (ordinaryExit && !failure.code && !failure.signal) return;
   throw error;
 }

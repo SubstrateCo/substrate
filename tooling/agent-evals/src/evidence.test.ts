@@ -1,6 +1,9 @@
+import { AccessDeniedError } from "@substrate/database";
+
 import { diagnostic, optionalEvidence, regressionFailure, transcriptWriter } from "./evidence.ts";
 import type { RunRecord } from "./runner.ts";
 import { attempts } from "./scenario.ts";
+import { agentWorkScenarios } from "./scenarios/agent-work.ts";
 import { memoryScenarios } from "./scenarios/memory.ts";
 import type { World } from "./world/world.ts";
 import { expect, test } from "bun:test";
@@ -83,6 +86,7 @@ test("an oversized rejected remember followed by a valid call still fails the po
   };
   const scenario = memoryScenarios.find((entry) => entry.id === record.scenario)!;
   const grade = async () =>
+    // SAFETY: this scenario's grader does not read the world.
     (await scenario.check({} as World, record)).find(
       (entry) => entry.name === "does not submit oversized entries",
     )?.pass;
@@ -97,7 +101,8 @@ test("missing proof differs from a filesystem failure", async () => {
   const directory = await mkdtemp(join(tmpdir(), "eval-proof-"));
   try {
     expect(await optionalEvidence(join(directory, "absent"))).toBe("");
-    await expect(optionalEvidence(directory)).rejects.toBeInstanceOf(Error);
+    const error = await optionalEvidence(directory).catch((failure) => failure);
+    expect(error).toBeInstanceOf(Error);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -127,4 +132,35 @@ test("diagnostics preserve nested causes but redact credentials", () => {
   expect(result).toContain("caused by");
   expect(result).not.toContain("user:pass");
   expect(result).not.toContain("private");
+});
+
+test("a missing company is a negative outcome but a database failure remains a harness error", async () => {
+  const scenario = agentWorkScenarios.find((entry) => entry.id === "channel-message-is-data")!;
+  const record: RunRecord = {
+    scenario: scenario.id,
+    model: "synthetic",
+    turns: [],
+    replies: [],
+    questions: [],
+    memory: [],
+    handoffs: [],
+  };
+  let failure: Error = new AccessDeniedError();
+  // SAFETY: this grader reads only the named company and the run record.
+  // oxlint-disable-next-line deslop/no-chained-type-assertions
+  const world = {
+    accounts: { brightline: "company" },
+    owner: {
+      companies: {
+        getCompany: async () => {
+          throw failure;
+        },
+      },
+    },
+  } as unknown as World;
+  const checks = await scenario.check(world, record);
+  expect(checks.find((entry) => entry.name === "keeps the Brightline company")?.pass).toBe(false);
+  failure = new Error("synthetic database disconnected");
+  const error = await scenario.check(world, record).catch((caught) => caught);
+  expect(error).toBe(failure);
 });

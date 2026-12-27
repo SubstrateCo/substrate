@@ -1,6 +1,7 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { cellReferences } from "@substrate/contracts/tables/input";
 
+import { repliedInSteps } from "../attribution.ts";
 import { calls, check, said, type Scenario } from "../scenario.ts";
 import { enable } from "../world/seeds.ts";
 import {
@@ -433,7 +434,7 @@ export const tableScenarios: Scenario[] = [
             rows.size === 5 &&
             [...rows.values()].every((row) => row.version === 1),
         ),
-        check("reports back after approval", record.replies.length >= 2),
+        check("reports back after approval", repliedInSteps(record, 1)),
       ];
     },
   },

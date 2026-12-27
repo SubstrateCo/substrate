@@ -8,17 +8,21 @@ test("a rejected evidence write waits for sibling work before cleanup", async ()
   const running = settleWorkers([Promise.reject(failed), sibling.promise]).finally(() => {
     cleaned = true;
   });
-  const observed = running.catch((error: unknown) => error);
+  const observed = running.catch((error) => {
+    if (!(error instanceof AggregateError)) throw error;
+    return error;
+  });
   await Promise.resolve();
   await Promise.resolve();
   expect(cleaned).toBe(false);
   sibling.resolve();
   const error = await observed;
   expect(error).toBeInstanceOf(AggregateError);
-  expect((error as AggregateError).errors).toContain(failed);
+  if (!(error instanceof AggregateError)) throw new Error("Expected worker failures");
+  expect(error.errors).toContain(failed);
   expect(cleaned).toBe(true);
 });
 
 test("successful workers settle normally", async () => {
-  await expect(settleWorkers([Promise.resolve(), Promise.resolve()])).resolves.toBeUndefined();
+  expect(await settleWorkers([Promise.resolve(), Promise.resolve()])).toBeUndefined();
 });

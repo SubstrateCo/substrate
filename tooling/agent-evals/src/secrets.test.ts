@@ -13,8 +13,15 @@ for (const fail of [false, true]) {
       if (fail) throw new Error("synthetic spawn failure");
       return 17;
     });
-    if (fail) await expect(running).rejects.toThrow("synthetic spawn failure");
-    else expect(await running).toBe(17);
-    await expect(access(directory)).rejects.toMatchObject({ code: "ENOENT" });
+    if (fail) {
+      const error = await running.catch((failure) => failure);
+      expect(error).toBeInstanceOf(Error);
+      expect(error.message).toBe("synthetic spawn failure");
+    } else expect(await running).toBe(17);
+    const exists = await access(directory).then(
+      () => true,
+      () => false,
+    );
+    expect(exists).toBe(false);
   });
 }
