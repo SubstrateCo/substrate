@@ -187,10 +187,8 @@ port.on(
         if (data.method === "initialize") {
           const write = createDiagnosticLog(join(data.value, "logs", "acp.log"));
           const outcomes = createToolOutcomeDiagnostics(write);
-          log = (event, fields) => {
-            outcomes.record(event, fields);
-            write(event, { ...diagnosticContext.getStore(), ...fields });
-          };
+          log = (event, fields) =>
+            outcomes.record(event, { ...diagnosticContext.getStore(), ...fields });
           const initialized = await createHarnessHost({
             accountDirectory: data.value,
             resumeConfigurations: data.resume,
