@@ -1,11 +1,13 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { ValidationError } from "../../../errors";
-import { agentSubscriptions, messagingMessages } from "../../../schema";
+import { agentSessions, agentSubscriptions, agentTurns, messagingMessages } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
+import { committedResult, executeTurnTool } from "../../../testing/agent-work/tool-execution";
 import { dmTurn, routineTurn, threadTurn, type TurnSpec } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
+import { raceCommit } from "../../../testing/locks";
 import { rejection } from "../../../testing/rejection";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -173,14 +175,50 @@ test("a subscription's reports stay in the thread its first report started", asy
     origin: null,
     destination: { conversationId: x.dm.id, threadId: null },
   };
-  const report = await x.call("reply", { requestId: crypto.randomUUID(), body: "Changed" }, first);
-  expect(report).toMatchObject({ conversationId: x.dm.id, threadId: null });
+  const turn = await x.turn(first);
+  const more = { requestId: crypto.randomUUID(), body: "Detail" };
+  const detail = await raceCommit(
+    async (tx) => {
+      const execution = await executeTurnTool(
+        tx,
+        { ...x.agentIdentity, installationId: x.agent.identity.installationId },
+        "reply",
+        { requestId: crypto.randomUUID(), body: "Changed" },
+        turn,
+        first.kind,
+      );
+      expect(committedResult("reply", execution.result).output.threadId).toBeNull();
+    },
+    () => x.call("reply", more, first),
+  );
+  expect(await x.call("reply", more, first)).toEqual(detail);
+  const [charged] = await f.db
+    .select({ calls: agentTurns.goalToolCalls })
+    .from(agentTurns)
+    .where(eq(agentTurns.id, turn.turnId));
+  expect(charged?.calls).toBe(2);
+  const [report] = await f.db
+    .select()
+    .from(messagingMessages)
+    .where(eq(messagingMessages.body, "Changed"));
+  expect(detail.threadId).toBe(report!.id);
+  expect(await places(x.dm.id)).toEqual([
+    ["Changed", null],
+    ["Detail", report!.id],
+  ]);
+  const [session] = await f.db.select().from(agentSessions).where(eq(agentSessions.key, first.key));
+  expect(session?.destinationThreadId).toBe(report!.id);
+  const [saved] = await f.db
+    .select()
+    .from(agentSubscriptions)
+    .where(eq(agentSubscriptions.id, source!.id));
+  expect(saved?.destinationThreadId).toBe(report!.id);
   const next = await x.call(
     "reply",
     { requestId: crypto.randomUUID(), body: "Changed again" },
     { ...first },
   );
-  expect(next).toMatchObject({ conversationId: x.dm.id, threadId: report.messageId });
+  expect(next).toMatchObject({ conversationId: x.dm.id, threadId: report!.id });
 });
 
 test("an approved stored post can be a new top-level message", async () => {
