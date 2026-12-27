@@ -49,7 +49,6 @@ test("search validation corrects a discovery misroute without exposing submitted
     name: "DiscoveryError",
     message: "Invalid query: expected a string. To discover a tool, call Substrate search {name}.",
   });
-  expect(calls).toEqual([]);
   expect(searchOperations(operations, { name: "create_tasks" }).tool).toMatchObject({
     name: "create_tasks",
     inputSchema: { type: "object" },

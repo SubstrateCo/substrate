@@ -459,13 +459,23 @@ test("a write that no subscription covers costs no extra query", async () => {
   const other = await x.alice.tasks.create({ projectEntityId: x.project.entityId, title: "Other" });
   const tracked = recordQueries();
   const ctx = new RepositoryContext(tracked.db, { organizationId: f.orgA, actorEntityId: f.alice });
-  await recordActivities(ctx, [{ entityId: other.entityId, action: "updated" }]);
+  const rename = (entityId: string) =>
+    recordActivities(ctx, [{ entityId, action: "updated", changedFields: ["title"] }]);
+  await rename(other.entityId);
   const unsubscribed = tracked.queries.length;
-  await x.subscribe({ scope: "record", recordId: x.task.entityId, instructions: "Watch." });
+  const subscription = await x.subscribe({
+    scope: "record",
+    recordId: x.task.entityId,
+    instructions: "Watch.",
+  });
   tracked.queries.length = 0;
-  await recordActivities(ctx, [{ entityId: other.entityId, action: "updated" }]);
+  await rename(other.entityId);
   expect(tracked.queries.length).toBe(unsubscribed);
   expect(await x.items()).toEqual([]);
+  await rename(x.task.entityId);
+  expect((await x.items()).map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ source: "subscription_event", subscriptionId: subscription.id }),
+  ]);
 });
 
 test("a changed-field filter matches a task field change, whose event stores no changed fields", async () => {

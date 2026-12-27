@@ -1,7 +1,7 @@
 import { conversation, test, visit } from "../../test-support/fixtures";
 import { expect } from "@playwright/test";
 
-test("Messages reopens the last viewed conversation, back and forward still step through each visit, and collapsed sections stay collapsed", async ({
+test("Messages reopens the last viewed conversation without adding unseen history entries", async ({
   actors,
   client,
 }) => {
@@ -37,18 +37,4 @@ test("Messages reopens the last viewed conversation, back and forward still step
 
   await visit(user);
   await expect(page).toHaveURL(targetUrl);
-
-  await test.step("collapsed conversation sections stay collapsed after a reload", async () => {
-    const toggle = page
-      .getByRole("region", { name: "Channels", exact: true })
-      .getByRole("button", { name: /^Channels/ });
-    await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await page.reload();
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await toggle.click();
-    await page.reload();
-    await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  });
 });

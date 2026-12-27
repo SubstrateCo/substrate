@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import { afterEach, expect, mock, test } from "bun:test";
 
 const eligibilityReads: string[] = [];
-const text = "x".repeat(100_000);
+const text = "Text supplied by the authorized preview endpoint.";
 const previews = new Map([
   ["text", { text, truncated: true, image: false }],
   ["image", { text: null, truncated: false, image: true }],
@@ -143,14 +143,14 @@ test("overwriting an open image changes its URL instead of reusing cached bytes"
   }
 });
 
-test("file-preview budget still reads and shows a bounded text preview with its truncation notice", async () => {
+test("file-preview reads and shows the server text with its truncation notice", async () => {
   const s = open("text", "text/plain");
   try {
     await waitFor(() =>
       expect(s.view.getByText("Preview truncated. Download the full file.")).toBeTruthy(),
     );
     expect(eligibilityReads).toEqual(["org:text"]);
-    expect(s.view.getByText(text).textContent.length).toBe(100_000);
+    expect(s.view.getByText(text).textContent).toBe(text);
     expect(s.view.queryByRole("img")).toBeNull();
   } finally {
     s.close();

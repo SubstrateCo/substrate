@@ -18,10 +18,16 @@ export function createDesktopCompatibility(options: {
   let state: DesktopCompatibilityState = { status: "unknown" };
   let generation = 0;
   let stopping: Promise<void> | undefined;
+  let suspensionRequired = false;
   let checking: Promise<DesktopCompatibilityState> | undefined;
   function suspend() {
-    stopping ??= options.suspend();
-    void stopping.catch(console.error);
+    if (stopping) return;
+    suspensionRequired = true;
+    stopping = options.suspend();
+    void stopping.catch((error) => {
+      stopping = undefined;
+      console.error(error);
+    });
   }
   function block(next: CompatibilityPolicy) {
     generation++;
@@ -54,9 +60,11 @@ export function createDesktopCompatibility(options: {
           const next = compatibilityPolicySchema.parse(await response.json());
           if (!supportsApiProtocol(next, apiProtocol)) block(next);
           else {
+            if (suspensionRequired) suspend();
             await stopping;
             if (began !== generation) return state;
             stopping = undefined;
+            suspensionRequired = false;
             if (state.status === "compatible" && sameCompatibilityPolicy(state.policy, next))
               return state;
             state = { status: "compatible", policy: next };

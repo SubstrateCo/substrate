@@ -40,12 +40,13 @@ describe("development seed", () => {
       const tasks = await fixture.db.select().from(schema.workspaceTasks(organizationId));
       expect(tasks.every((task) => task.organizationId === organizationId)).toBe(true);
       const isTask = (entityId: string) => tasks.some((task) => task.entityId === entityId);
-      const links = (
-        await fixture.db
-          .select()
-          .from(schema.entityLinks)
-          .where(eq(schema.entityLinks.organizationId, organizationId))
-      ).filter((link) => isTask(link.sourceEntityId) && isTask(link.targetEntityId));
+      const contextLinks = await fixture.db
+        .select()
+        .from(schema.entityLinks)
+        .where(eq(schema.entityLinks.organizationId, organizationId));
+      const links = contextLinks.filter(
+        (link) => isTask(link.sourceEntityId) && isTask(link.targetEntityId),
+      );
       expect(new Set(links.map((link) => link.relationType))).toEqual(
         new Set(["blocks", "duplicates", "related_to"]),
       );
@@ -117,10 +118,6 @@ describe("development seed", () => {
       expect(new Set(identifiers.map((identifier) => identifier.contactEntityId))).toEqual(
         new Set(contacts.map((contact) => contact.entityId)),
       );
-      const contextLinks = await fixture.db
-        .select()
-        .from(schema.entityLinks)
-        .where(eq(schema.entityLinks.organizationId, organizationId));
       for (const contact of contacts) {
         expect(
           contextLinks.some(
@@ -213,7 +210,8 @@ describe("development seed", () => {
       userId: "dev-dana",
       organizationId: "dev-orbit",
     });
-    const shared = (await alice.listConversations()).find((row) => row.name === "Partner launch");
+    const conversations = await alice.listConversations();
+    const shared = conversations.find((row) => row.name === "Partner launch");
     expect(shared).toBeDefined();
     expect((await dana.listConversations()).some((row) => row.id === shared!.id)).toBe(true);
     const participants = await fixture.db
@@ -225,11 +223,9 @@ describe("development seed", () => {
     );
     const messages = await dana.listMessages(shared!.id);
     expect(shared!.partner).toBe(true);
-    expect(
-      (await alice.listConversations()).find((row) => row.name === "team-updates")!.partner,
-    ).toBe(false);
+    const updates = conversations.find((row) => row.name === "team-updates")!;
+    expect(updates.partner).toBe(false);
     expect(messages.length).toBeGreaterThanOrEqual(3);
-    const updates = (await alice.listConversations()).find((row) => row.name === "team-updates")!;
     const teamMessages = await alice.listMessages(updates.id);
     expect(teamMessages.length).toBeGreaterThanOrEqual(10);
     expect(teamMessages.some((message) => message.body.includes("@[task:"))).toBe(true);
@@ -306,7 +302,7 @@ describe("development seed conflicts", () => {
     });
     expect(
       await seedDevelopmentDatabase(fixture.db, "hash").catch((error: Error) => error),
-    ).toBeInstanceOf(Error);
+    ).toMatchObject({ cause: { code: "23505" } });
     expect(
       await fixture.db
         .select()

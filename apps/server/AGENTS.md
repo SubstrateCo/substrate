@@ -30,5 +30,6 @@ See [Data access and new systems](../../docs/data-layer.md) for authorized HTTP/
 
 ## Integration tests
 
+- Test input variants, policy decisions, and error mapping beside the schema or function without a database. Use `bun run test:unit` for shared contracts and web tests. Keep an HTTP example when request parsing, session scope, or the response itself matters.
 - Put request-only HTTP integration cases in `integration`, using API fixtures without browser pages or viewport matrices. Cover HTTP permission, origin, and isolation boundaries here; keep repository and transaction edge cases in database tests.
 - Manually check native transport, visible permission controls, and removal of cached private content in Electron. Do not repeat the full API policy matrix through the UI.

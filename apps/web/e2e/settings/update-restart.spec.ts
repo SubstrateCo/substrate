@@ -43,6 +43,9 @@ test("restart feedback blocks repeat actions during shutdown and recovers from f
         checkForUpdates: async () => status,
         openDownloadPage: async () => {},
         installNow: async () => {
+          document.documentElement.dataset.updateAttempts = String(
+            Number(document.documentElement.dataset.updateAttempts ?? 0) + 1,
+          );
           if (installing || !prepare) return;
           installing = true;
           if (!(await prepare())) {
@@ -89,6 +92,7 @@ test("restart feedback blocks repeat actions during shutdown and recovers from f
   await user.page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button")).toHaveCount(0);
+  await expect(user.page.locator("html")).toHaveAttribute("data-update-attempts", "1");
   await expect(user.page.locator("html")).toHaveAttribute("data-update-installs", "1");
   await user.page.evaluate(() => window.dispatchEvent(new Event("test-install-failed")));
   await expect(dialog).toHaveCount(0);

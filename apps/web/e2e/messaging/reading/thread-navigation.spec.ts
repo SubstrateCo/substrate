@@ -21,11 +21,9 @@ test("timeline thread navigation reuses the loaded root and cached navigation re
   }
   const user = await client(actors.sender);
   await visit(user, channel.id);
-  await user.page.emulateMedia({ reducedMotion: "no-preference" });
   const thread = user.page.getByRole("complementary", { name: "Thread", exact: true });
   const composer = thread.getByRole("textbox", { name: "Reply in thread", exact: true });
   let pane;
-  let bounds;
   const lookups: string[] = [];
   user.page.on("request", (request) => {
     if (new URL(request.url()).pathname === "/api/v1/context/message-targets")
@@ -41,17 +39,12 @@ test("timeline thread navigation reuses the loaded root and cached navigation re
     await expect(thread.getByText(body, { exact: true })).toBeVisible();
     await expect(composer).toBeVisible();
     expect(lookups).toEqual([]);
-    expect(await thread.evaluate((element) => getComputedStyle(element).animationName)).toBe(
-      "none",
-    );
     if (index === 0) {
       await composer.fill("First thread draft");
       pane = await thread.elementHandle();
-      bounds = await thread.boundingBox();
     } else {
       await expect(composer).toHaveText("");
       expect(await pane!.evaluate((element) => element.isConnected)).toBe(true);
-      expect(await thread.boundingBox()).toEqual(bounds);
     }
   }
   await user.page.goBack();

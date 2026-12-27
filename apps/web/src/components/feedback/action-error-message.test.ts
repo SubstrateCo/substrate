@@ -4,12 +4,9 @@ import { actionErrorMessage } from "./action-error-message";
 import { expect, test } from "bun:test";
 
 test("unknown errors use safe action copy instead of server details", () => {
-  expect(
-    actionErrorMessage(
-      new Error("SQL connection failed: secret-host"),
-      "Couldn’t send invitation.",
-    ),
-  ).toBe("Couldn’t send invitation.");
+  const error = new Error("SQL connection failed: secret-host");
+  expect(actionErrorMessage(error)).toBe("We couldn’t complete this action. Please try again.");
+  expect(actionErrorMessage(error, "Couldn’t send invitation.")).toBe("Couldn’t send invitation.");
 });
 
 test("offline, rate-limited, and ended-session failures say what to do next", () => {

@@ -12,6 +12,19 @@ const participant = new URLSearchParams({
   participantId: "33333333-3333-4333-8333-333333333333",
 });
 
+function sessionRequest(dependencies: ReturnType<typeof appFixture>) {
+  return createApp(dependencies).request(
+    `/api/v1/meetings/partytracks/sessions/new?${participant}`,
+    {
+      method: "POST",
+      headers: {
+        Origin: "http://localhost:3000",
+        [apiProtocolHeader]: String(apiProtocol),
+      },
+    },
+  );
+}
+
 describe("/api/v1 PartyTracks transport", () => {
   test.each([
     ["compatibility", 409, "CLIENT_INCOMPATIBLE"],
@@ -22,7 +35,9 @@ describe("/api/v1 PartyTracks transport", () => {
   ] as const)("%s rejections use the SDK error shape", async (gate, status, code) => {
     const dependencies = appFixture();
     const session = mock(async () => failure("NOT_FOUND", "Missing meeting."));
+    const tracks = mock(async () => failure("INVALID_INPUT", "Invalid tracks."));
     dependencies.services.meetings.partytracks.session = session;
+    dependencies.services.meetings.partytracks.tracks = tracks;
     const headers = new Headers({
       Origin: "http://localhost:3000",
       [apiProtocolHeader]: String(apiProtocol),
@@ -47,6 +62,7 @@ describe("/api/v1 PartyTracks transport", () => {
       errorDescription: expect.any(String),
     });
     expect(session).not.toHaveBeenCalled();
+    expect(tracks).not.toHaveBeenCalled();
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe(
       gate === "origin" ? null : "http://localhost:3000",
     );
@@ -57,16 +73,7 @@ describe("/api/v1 PartyTracks transport", () => {
     const dependencies = appFixture();
     dependencies.services.meetings.partytracks.session = async () =>
       failure("NOT_FOUND", "Missing meeting.");
-    const response = await createApp(dependencies).request(
-      `/api/v1/meetings/partytracks/sessions/new?${participant}`,
-      {
-        method: "POST",
-        headers: {
-          Origin: "http://localhost:3000",
-          [apiProtocolHeader]: String(apiProtocol),
-        },
-      },
-    );
+    const response = await sessionRequest(dependencies);
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({
       errorCode: "NOT_FOUND",
@@ -80,16 +87,7 @@ describe("/api/v1 PartyTracks transport", () => {
     dependencies.services.meetings.partytracks.session = async () => {
       throw new Error("Internal provider details.");
     };
-    const response = await createApp(dependencies).request(
-      `/api/v1/meetings/partytracks/sessions/new?${participant}`,
-      {
-        method: "POST",
-        headers: {
-          Origin: "http://localhost:3000",
-          [apiProtocolHeader]: String(apiProtocol),
-        },
-      },
-    );
+    const response = await sessionRequest(dependencies);
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({
       errorCode: "INTERNAL_ERROR",
@@ -101,16 +99,7 @@ describe("/api/v1 PartyTracks transport", () => {
     const dependencies = appFixture();
     dependencies.services.meetings.partytracks.session = async () =>
       success({ sessionId: "session" });
-    const response = await createApp(dependencies).request(
-      `/api/v1/meetings/partytracks/sessions/new?${participant}`,
-      {
-        method: "POST",
-        headers: {
-          Origin: "http://localhost:3000",
-          [apiProtocolHeader]: String(apiProtocol),
-        },
-      },
-    );
+    const response = await sessionRequest(dependencies);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ sessionId: "session" });
   });

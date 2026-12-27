@@ -53,7 +53,6 @@ test("an external agent's actor reads with its owner's access and no more", asyn
   expect(await rejection(resolved.context.requireAccess(other.entityId, "view"))).toBeInstanceOf(
     AccessDeniedError,
   );
-  // Another member cannot act as alice's assistant.
   expect(await rejection(workspace(actor.entityId, f.orgA, "bob"))).toBeInstanceOf(
     AccessDeniedError,
   );

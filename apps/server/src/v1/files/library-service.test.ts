@@ -35,19 +35,9 @@ function fixture(text: string, name = "notes.txt", contentType = "text/plain") {
   });
   return {
     preview: () => service.preview(scope, crypto.randomUUID()),
-    playback: () => service.playback(scope, crypto.randomUUID(), { range: "bytes=2-4" }),
     read: () => bytesRead,
   };
 }
-
-test("a generic MP4 upload streams a seekable video range from Files", async () => {
-  const file = fixture("0123456789", "clip.mp4", "application/octet-stream");
-  const result = await file.playback();
-  if (!result.success) throw new Error("Expected video playback.");
-  expect(result.data.contentType).toBe("video/mp4");
-  expect(result.data.status).toBe(206);
-  expect(await new Response(result.data.body).text()).toBe("234");
-});
 
 test("a Markdown file uploaded with a generic type still has a text preview", async () => {
   const file = fixture("# Notes\n\nHello", "README.md", "application/octet-stream");

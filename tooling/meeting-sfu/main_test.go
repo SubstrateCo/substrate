@@ -315,6 +315,53 @@ func TestForceCloseReportsMissingMidAndClosesOthers(t *testing.T) {
 }
 
 // Cloudflare reports per-track failures in a 200 response.
+func TestSilentTracksShareDeadlineBeforeHTTPWriteTimeout(t *testing.T) {
+	r := newRelay(webrtc.NewAPI(), "test", "secret")
+	s, err := r.create()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.remove(s)
+	var input exchange
+	for _, name := range []string{"camera", "screen", "audio"} {
+		r.publications[s.id+"/"+name] = &publication{name: name, owner: s, ready: make(chan struct{})}
+		input.Tracks = append(input.Tracks, trackRequest{Location: "remote", SessionID: s.id, TrackName: name})
+	}
+	body, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Scale the relay's 8s media and 20s HTTP timeouts by the same factor.
+	defer func(previous time.Duration) { mediaTimeout = previous }(mediaTimeout)
+	mediaTimeout = 100 * time.Millisecond
+	server := httptest.NewUnstartedServer(r)
+	server.Config.WriteTimeout = 250 * time.Millisecond
+	server.Start()
+	defer server.Close()
+	req, err := http.NewRequest(http.MethodPost, server.URL+"/v1/apps/test/sessions/"+s.id+"/tracks/new", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer secret")
+	resp, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var result exchange
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK || len(result.Tracks) != len(input.Tracks) {
+		t.Fatalf("HTTP %d: %+v", resp.StatusCode, result)
+	}
+	for i, track := range result.Tracks {
+		if track.TrackName != input.Tracks[i].TrackName || track.ErrorCode != "empty_track_error" {
+			t.Fatalf("unexpected result at %d: %+v", i, track)
+		}
+	}
+}
+
 func TestRemoteTracksReportPartialFailurePerTrack(t *testing.T) {
 	r := newRelay(webrtc.NewAPI(), "test", "secret")
 	owner, err := r.create()
@@ -360,15 +407,15 @@ func TestRemoteTracksReportPartialFailurePerTrack(t *testing.T) {
 		}
 		return recorder, raw, result
 	}
-	recorder, raw, result := request("camera", "missing", "screen", "silent")
+	recorder, raw, result := request("silent", "missing", "screen", "camera")
 	if recorder.Code != 200 || len(result.Tracks) != 4 || result.SessionDescription == nil || raw["requiresImmediateRenegotiation"] != true {
 		t.Fatalf("partial batch: HTTP %d %s", recorder.Code, recorder.Body.String())
 	}
-	if result.Tracks[0].Mid == "" || result.Tracks[0].ErrorCode != "" {
-		t.Fatalf("available track failed: %+v", result.Tracks[0])
+	if result.Tracks[3].Mid == "" || result.Tracks[3].ErrorCode != "" {
+		t.Fatalf("available track failed: %+v", result.Tracks[3])
 	}
-	for i, code := range []string{"not_found_track_error", "not_found_track_error", "empty_track_error"} {
-		track := result.Tracks[i+1]
+	for i, code := range []string{"empty_track_error", "not_found_track_error", "not_found_track_error"} {
+		track := result.Tracks[i]
 		if track.ErrorCode != code || track.ErrorDescription == "" || track.Mid != "" || track.SessionID != owner.id || track.TrackName == "" {
 			t.Fatalf("unavailable track was not reported as %s: %+v", code, track)
 		}

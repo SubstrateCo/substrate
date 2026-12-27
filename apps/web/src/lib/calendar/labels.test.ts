@@ -125,7 +125,7 @@ test("last synced reads as elapsed time, then as a date", () => {
   expect(lastSyncedLabel(new Date(2026, 10, 2).toISOString(), now)).toBe("Last synced Nov 2");
 });
 
-test("a paused calendar resumes, and a disconnected one only reconnects while its account is linked", () => {
+test("a paused calendar resumes and a detached calendar has no sync actions", () => {
   expect(calendarActions({ syncStatus: "paused", credentialAccountId: "a" })).toMatchObject({
     pause: false,
     resume: true,
@@ -134,17 +134,12 @@ test("a paused calendar resumes, and a disconnected one only reconnects while it
   expect(calendarActions({ syncStatus: "active", credentialAccountId: "a" })).toMatchObject({
     pause: true,
     resume: false,
-    reconnect: false,
   });
-  expect(calendarActions({ syncStatus: "disconnected", credentialAccountId: "a" })).toEqual({
+  expect(calendarActions({ syncStatus: "disconnected", credentialAccountId: null })).toEqual({
     pause: false,
     resume: false,
     backfill: false,
     disconnect: false,
-    reconnect: true,
     sync: false,
   });
-  expect(calendarActions({ syncStatus: "disconnected", credentialAccountId: null }).reconnect).toBe(
-    false,
-  );
 });

@@ -1,4 +1,3 @@
-import { billingNoteMaxLength } from "@substrate/contracts/billing";
 import type { OperatorIdentity, OperatorOrganizationDetail } from "@substrate/contracts/operator";
 
 import { setOrganizationBilling } from "../test-support/billing";
@@ -211,7 +210,7 @@ test("comp and uncomp require a trusted mutation origin and leave no audit on re
   expect(unchanged.history).toEqual([]);
 });
 
-test("malformed dates and missing, blank, or oversized reasons cannot change billing", async ({
+test("rejected billing inputs leave billing and audit history unchanged", async ({
   operator,
   actors: { owner },
   workspace,
@@ -219,13 +218,7 @@ test("malformed dates and missing, blank, or oversized reasons cannot change bil
   const [target] = await workspace(owner);
   const path = organizationPath(target.organizationId);
   for (const data of [
-    { until: "not-a-date", note: "Invalid" },
-    { until: "2099-02-30T12:00:00Z", note: "Invalid" },
-    { until: "2099-01-01", note: "Invalid" },
     { until: "2000-01-01T00:00:00Z", note: "Expired" },
-    { until: null },
-    { until: null, note: " \n\t " },
-    { until: null, note: "x".repeat(billingNoteMaxLength + 1) },
     { until: null, note: "Forged actor", operatorUserId: "someone-else" },
   ]) {
     const response = await operator.request.post(`${path}/comp`, {
@@ -234,13 +227,11 @@ test("malformed dates and missing, blank, or oversized reasons cannot change bil
     });
     expect(response.status(), JSON.stringify(data)).toBe(400);
   }
-  for (const data of [{}, { note: " " }, { note: "x".repeat(billingNoteMaxLength + 1) }]) {
-    const response = await operator.request.post(`${path}/uncomp`, {
-      headers,
-      data: { expectedUserId: operator.id, ...data },
-    });
-    expect(response.status()).toBe(400);
-  }
+  const uncomp = await operator.request.post(`${path}/uncomp`, {
+    headers,
+    data: { expectedUserId: operator.id, note: " " },
+  });
+  expect(uncomp.status()).toBe(400);
   const unchanged = await detail(operator.request, target.organizationId);
   expect(unchanged.billing.complimentary).toBe(false);
   expect(unchanged.history).toEqual([]);

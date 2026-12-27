@@ -161,17 +161,9 @@ test("reset replaces only managed content with the current agent", async () => {
   expect(await runLifecycle(scanNativeSkills(directory, "claude"))).toContainEqual(userSkill);
 });
 
-test("the managed prefix starts the managed block", async () => {
-  const directory = await agentDirectory(root, "org-a", "agent-a");
-  await runLifecycle(
-    prepareAgentFiles(directory, agent("opencode"), { managedPrefix: "# Policy\n" }),
-  );
-  expect(await read(directory, "AGENTS.md")).toBe(block("# Policy\n\n# Host\n\nReview only.\n"));
-});
-
 test("rewriting unchanged instructions leaves the file byte-identical", async () => {
   const directory = await agentDirectory(root, "org-a", "agent-a");
-  const options = { managedPrefix: "# Policy\n", replaceInstructions: true };
+  const options = { replaceInstructions: true };
   await runLifecycle(prepareAgentFiles(directory, agent("opencode"), options));
   await writeFile(
     join(directory, "AGENTS.md"),

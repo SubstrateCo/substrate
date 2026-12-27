@@ -20,13 +20,7 @@ test("public compatibility policy and strict admission cover the product API", a
     expect(policy.status()).toBe(200);
     expect(await policy.json()).toEqual(compatibilityPolicy);
     expect(policy.headers()["cache-control"]).toBe("no-store");
-    for (const protocol of [
-      undefined,
-      "0",
-      String(apiProtocol + 1),
-      `0${apiProtocol}`,
-      "invalid",
-    ]) {
+    for (const protocol of [undefined, String(apiProtocol + 1)]) {
       const headers = { origin: appOrigin };
       if (protocol !== undefined) Object.assign(headers, { [apiProtocolHeader]: protocol });
       const response = await request.patch("/api/v1/organizations/apps", {

@@ -4,21 +4,10 @@ import { radialPath, fmt } from "../geometry/path.ts";
 import { AvatarController, type ControllerInput } from "./controller.ts";
 import { BODY_RADIUS, buildFrame, type FrameInput } from "./frame/frame.ts";
 import { NEUTRAL_POSE } from "./pose.ts";
-import { eyeStyleFrames, frameMatrix, Violations } from "./test-support.ts";
+import { ENV, INPUT, eyeStyleFrames, frameMatrix, Violations } from "./test-support.ts";
 import { expect, spyOn, test } from "bun:test";
 
-const INPUT: ControllerInput = {
-  mood: "listening",
-  body: "circle",
-  eyes: "tall",
-  world: "floor",
-  ambient: "off",
-  sleepAfter: 0,
-  drowsyFor: 0,
-  speaking: false,
-  level: null,
-};
-const ENV = { lastActivity: 0, look: null };
+const baseInput: ControllerInput = { ...INPUT, eyes: "tall" };
 const fixture = (body: ControllerInput["body"]): FrameInput => ({
   body: radialPath(bodyGeometry(body).radii, BODY_RADIUS),
   geometry: bodyGeometry(body),
@@ -54,7 +43,7 @@ test("30 moving frames project both eyes within four cosines per frame", () => {
 });
 
 test("breathing at 240px has fine scale steps instead of long holds and pixel-sized jumps", () => {
-  const avatar = new AvatarController(1, { ...INPUT, body: "circle" }, 0);
+  const avatar = new AvatarController(1, { ...baseInput, body: "circle" }, 0);
   const pairs = new Set<string>();
   const holds: number[] = [];
   let previous = "";
@@ -107,7 +96,6 @@ test("emitted SVG transforms preserve the floor pivot and scale precision", () =
   }
 });
 
-// One test per body keeps each test well inside the timeout.
 test.each(AVAILABLE_BODIES)(
   "every %s variant keeps every eye path finite during held attention, an orbit and return",
   (body) => {
@@ -115,7 +103,11 @@ test.each(AVAILABLE_BODIES)(
     const rendered = eyeStyleFrames();
     try {
       for (const world of WORLDS) {
-        const avatar = new AvatarController(1, { ...INPUT, body, eyes: EYE_STYLES[0], world }, 0);
+        const avatar = new AvatarController(
+          1,
+          { ...baseInput, body, eyes: EYE_STYLES[0], world },
+          0,
+        );
         const env = { ...ENV, look: { x: 1, y: 1 } };
         for (let now = 0; now <= 4800; now += 16) {
           if (now === 1024) avatar.play("orbit", now);

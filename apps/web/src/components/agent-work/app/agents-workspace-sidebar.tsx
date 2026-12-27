@@ -159,24 +159,7 @@ export function AgentsWorkspaceSidebar({
                   />
                 </div>
               }
-              empty={
-                <div className="px-2 max-md:py-6">
-                  <ContentNotice
-                    variant={desktop ? "inline" : "compact"}
-                    icon={Bot}
-                    title="No agents yet"
-                    description="Create an agent here, then connect it to a desktop to start working."
-                    action={
-                      !desktop && (
-                        <Button size="selection" onClick={onCreate}>
-                          <Plus aria-hidden="true" />
-                          Create agent
-                        </Button>
-                      )
-                    }
-                  />
-                </div>
-              }
+              empty={null}
             >
               {(rows) =>
                 rows.map((agent) => {

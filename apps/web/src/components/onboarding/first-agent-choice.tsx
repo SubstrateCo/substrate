@@ -14,7 +14,6 @@ export type FirstAgentPath = "agent" | "assistant";
 
 const paths: readonly FirstAgentPath[] = ["agent", "assistant"];
 
-/** The products behind an option, decorative, on one line. */
 function Marks({ children }: { children: ReactNode }) {
   return (
     <span aria-hidden="true" className="flex h-5 shrink-0 items-center gap-2">
@@ -23,7 +22,6 @@ function Marks({ children }: { children: ReactNode }) {
   );
 }
 
-/** One mark in the same box as the others, so marks of any shape share a line and gaps. */
 function MarkBox({ children }: { children: ReactNode }) {
   return <span className="grid size-4 place-items-center">{children}</span>;
 }

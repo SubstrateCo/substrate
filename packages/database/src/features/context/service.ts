@@ -159,8 +159,6 @@ export async function detachReference(
 
 export function createContextRepository(context: RepositoryContext, scope: SessionIdentity) {
   const { db } = context;
-  const transaction = <T>(work: (ctx: RepositoryContext) => Promise<T>) =>
-    context.transaction(work);
   async function messageTargets(targets: { conversationId: string; messageId: string }[]) {
     if (targets.length > 50) throw new ValidationError("At most 50 messages are allowed.");
     const ids = [...new Set(targets.map((target) => target.messageId))];
@@ -221,7 +219,7 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
         useSourceThreadAsDiscussion?: boolean;
       },
     ) {
-      return transaction(async (ctx) => {
+      return context.transaction(async (ctx) => {
         const { conversation, message } = await requireMessage(ctx.db, scope, input.messageId);
         if (message.deletedAt) throw new AccessDeniedError();
         if (conversation.organizationId !== scope.organizationId) throw new AccessDeniedError();
@@ -264,14 +262,14 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
       });
     },
     async attach(messageId: string, entityId: string) {
-      return transaction(async (ctx) => {
-        return attachReference(ctx, scope, { messageId }, { id: entityId });
-      });
+      return context.transaction((ctx) =>
+        attachReference(ctx, scope, { messageId }, { id: entityId }),
+      );
     },
     async detach(messageId: string, entityId: string) {
-      return transaction(async (ctx) => {
-        return detachReference(ctx, scope, { messageId }, { id: entityId });
-      });
+      return context.transaction((ctx) =>
+        detachReference(ctx, scope, { messageId }, { id: entityId }),
+      );
     },
     related: (entityId: string, options?: RelatedOptions) =>
       related(context, scope, entityId, options),

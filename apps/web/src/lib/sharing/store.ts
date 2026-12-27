@@ -28,8 +28,12 @@ const lifetime = 60 * 60 * 1000;
 /** The same lock covers the worker and all tabs, including an in-flight send and sign-out cleanup. */
 export function createShareDraftStore(storage: ShareStorage, exclusive: Exclusive, now = Date.now) {
   async function prune() {
-    for (const draft of await storage.list())
+    let pending = 0;
+    for (const draft of await storage.list()) {
       if (draft.expiresAt <= now()) await storage.remove(draft.id);
+      else if (!draft.receipt) pending++;
+    }
+    return pending;
   }
 
   async function owned(id: string, userId: string, allowUnclaimed = false) {
@@ -48,8 +52,7 @@ export function createShareDraftStore(storage: ShareStorage, exclusive: Exclusiv
       exclusive(async () => {
         validateShareFiles(files);
         validateBody(body, files);
-        await prune();
-        if ((await storage.list()).filter((draft) => !draft.receipt).length >= 8)
+        if ((await prune()) >= 8)
           throw new Error("Finish or cancel a pending share before sharing another item.");
         const draft: ShareDraft = {
           id: crypto.randomUUID(),

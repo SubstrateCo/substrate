@@ -69,10 +69,11 @@ function taskRow(organizationId: string) {
 }
 
 /** The viewer's open tasks in readable projects, soonest due first and undated last. */
-async function openAssignedTasks(ctx: RepositoryContext, limit: number, condition?: SQL) {
+export async function assignedTasks(ctx: RepositoryContext) {
+  const limit = 100;
   const tasks = workspaceTasks(ctx.scope.organizationId);
   const fields = taskRow(ctx.scope.organizationId);
-  const rows = await openAssigned(ctx, fields, condition)
+  const rows = await openAssigned(ctx, fields)
     .orderBy(asc(fields.dueDate), asc(tasks.entityId))
     .limit(limit + 1);
   return { items: rows.slice(0, limit), hasMore: rows.length > limit };
@@ -84,8 +85,4 @@ export function listDueTasks(ctx: RepositoryContext, today: SQL, limit: number) 
   return dueTasks(ctx, today, taskRow(ctx.scope.organizationId))
     .orderBy(asc(tasks.dueDate), asc(tasks.entityId))
     .limit(limit);
-}
-
-export function assignedTasks(ctx: RepositoryContext) {
-  return openAssignedTasks(ctx, 100);
 }

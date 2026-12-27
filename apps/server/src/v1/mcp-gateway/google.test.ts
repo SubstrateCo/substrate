@@ -1,28 +1,16 @@
 import { googleWorkspaceConnection } from "@substrate/contracts/mcp-connections/google";
 import { managedMcp } from "@substrate/database";
-import type { Database } from "@substrate/database/trusted";
 
 import * as google from "../../integrations/mcp/google";
 import * as oauth from "../../integrations/mcp/oauth";
 import * as transport from "../../integrations/mcp/transport";
-import type { DeviceScope, WorkspaceScope } from "../../shared/scope/types";
 import { createManagedConnectionService } from "../mcp-connections/service";
-import { createManagedGatewayService } from "./service";
+import { gatewayFixture } from "./test-support";
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 
 afterEach(() => mock.restore());
 
 function fixture() {
-  // SAFETY: All repository calls used here are mocked; no database client is accessed.
-  const db = {} as Database;
-  // SAFETY: Dispatch only reads these fields; the repository owns authorization.
-  const scope = {
-    organizationId: "org",
-    userId: "user",
-    installationId: "installation",
-  } as DeviceScope;
-  // SAFETY: Management only reads these scope fields in the tested operations.
-  const workspace = { organizationId: "org", userId: "user" } as WorkspaceScope;
   const preset = googleWorkspaceConnection({
     tier: "workspace",
     clientId: "client",
@@ -43,11 +31,7 @@ function fixture() {
     grantVersion: 1,
     tools: ["gmail.get_message", "sheets.get_values"],
   };
-  spyOn(managedMcp, "authorize").mockImplementation(async () => ({ ...connection }));
-  spyOn(managedMcp, "resolve").mockImplementation(async () => ({ ...connection }));
-  spyOn(managedMcp, "toolSelection").mockResolvedValue({ connection, hasAssignedAgents: true });
-  const reserve = spyOn(managedMcp, "reserve").mockResolvedValue(undefined);
-  spyOn(managedMcp, "settle").mockResolvedValue(undefined);
+  const base = gatewayFixture(connection);
   const headers = spyOn(oauth, "oauthHeaders").mockResolvedValue({
     headers: { Authorization: "Bearer google-secret" },
     grantVersion: 1,
@@ -64,30 +48,20 @@ function fixture() {
     return { content: [{ type: "text", text: "read result" }] };
   });
   const input = {
-    organizationId: "org",
-    installationId: "installation",
-    agentId: "agent",
-    turnId: "turn",
-    attempt: 1,
-    connectionId: "google",
-    requestId: "request",
+    ...base.input,
     tool: "gmail.get_message",
     arguments: {},
   };
   return {
-    db,
-    scope,
-    workspace,
+    ...base,
     connection,
     headers,
     generic,
     discover,
     call,
-    reserve,
     input,
-    gateway: createManagedGatewayService({ db }),
     management: createManagedConnectionService({
-      db,
+      db: base.db,
       apiURL: "https://api.example.com/base",
       mcpBrowserHandoff: {
         create: async () => ({ url: "https://api.example.com/start" }),
@@ -125,6 +99,35 @@ test("Google gateway list, describe, call, and management probe share the review
   );
   expect(f.reserve).toHaveBeenCalledTimes(1);
   expect(f.generic).not.toHaveBeenCalled();
+});
+
+test("lost settlement acknowledgement preserves the completed Google read", async () => {
+  const f = fixture();
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  f.settle.mockRejectedValue(new Error("private database error"));
+  expect(await f.gateway.call(f.scope, f.input)).toMatchObject({
+    success: true,
+    data: { result: { content: [{ text: "read result" }] } },
+  });
+  expect(f.call).toHaveBeenCalledTimes(1);
+  expect(f.settle.mock.calls.map(([, input]) => input.outcome)).toEqual(["succeeded"]);
+  expect(warn.mock.calls).toEqual([["Managed MCP settlement unconfirmed.", "succeeded"]]);
+});
+
+test("failed settlement cannot mask a revision conflict at dispatch", async () => {
+  const f = fixture();
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  f.call.mockImplementation(async (input) => {
+    f.connection.revision++;
+    await input.beforeDispatch?.();
+    throw new Error("Unexpected provider dispatch");
+  });
+  f.settle.mockRejectedValue(new Error("private database error"));
+  expect(await f.gateway.call(f.scope, f.input)).toMatchObject({
+    success: false,
+    error: { code: "CONFLICT" },
+  });
+  expect(warn.mock.calls).toEqual([["Managed MCP settlement unconfirmed.", "failed"]]);
 });
 
 test("a substituted Google destination is rejected before loading or sending the grant", async () => {

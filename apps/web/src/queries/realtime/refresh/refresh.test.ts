@@ -1,11 +1,10 @@
-import type { RealtimeEvent } from "@substrate/contracts/realtime";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
 import { MutationObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { messagePageCache } from "../../context/links";
 import { queryKeys } from "../../keys";
-import { testRealtimeCache } from "../test-support";
+import { testChange, testRealtimeCache } from "../test-support";
 import { createOptimisticHolds } from "./optimistic-holds";
 import { createRefresh, everything, type RefreshOptions } from "./refresh";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
@@ -54,25 +53,21 @@ test("a task change without a pending optimistic write reads each cached page's 
 /** Counts full passes over the query cache. */
 function countScans(client: QueryClient) {
   const cache = client.getQueryCache();
-  const findAll = cache.findAll.bind(cache);
+  const getAll = cache.getAll.bind(cache);
   let scans = 0;
-  cache.findAll = (filters) => {
+  cache.getAll = () => {
     scans++;
-    return findAll(filters);
+    return getAll();
   };
   return () => scans;
 }
 
 const taskChange = () =>
-  ({
-    version: 1,
-    type: "change",
-    id: crypto.randomUUID(),
-    organizationId: "org",
+  testChange({
     domain: "tasks",
     projectId: "project",
     taskIds: ["task"],
-  }) satisfies RealtimeEvent;
+  });
 
 test("a burst of 20 realtime targets refreshes active matches in at most four cache passes", async () => {
   const client = new QueryClient();

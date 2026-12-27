@@ -17,15 +17,6 @@ export const SPEAKING_ENTER_THRESHOLD = 0.04;
 export const SPEAKING_EXIT_THRESHOLD = 0.015;
 export const SPEAKING_HANGOVER_MS = 450;
 
-export interface SpeakingTrackerOptions {
-  enterThreshold?: number;
-  exitThreshold?: number;
-  hangoverMs?: number;
-}
-export interface SpeakingStoreOptions extends SpeakingTrackerOptions {
-  intervalMs?: number;
-  now?: () => number;
-}
 export interface SpeakingSyncConfig {
   active: boolean;
   localParticipantId?: string;
@@ -42,30 +33,19 @@ export interface MeetingSpeakingStore {
 
 /** Hysteresis + hangover state machine for a single audio source. */
 export class SpeakingActivityTracker {
-  private readonly enter: number;
-  private readonly exit: number;
-  private readonly hangover: number;
   private isSpeaking = false;
   private silentSince: number | null = null;
-  constructor(opts: SpeakingTrackerOptions = {}) {
-    this.enter = opts.enterThreshold ?? SPEAKING_ENTER_THRESHOLD;
-    this.exit = opts.exitThreshold ?? SPEAKING_EXIT_THRESHOLD;
-    this.hangover = opts.hangoverMs ?? SPEAKING_HANGOVER_MS;
-  }
-  get speaking() {
-    return this.isSpeaking;
-  }
   sample(level: number, now: number): boolean {
     const amp = Number.isFinite(level) && level > 0 ? level : 0;
     if (!this.isSpeaking) {
-      if (amp >= this.enter) {
+      if (amp >= SPEAKING_ENTER_THRESHOLD) {
         this.isSpeaking = true;
         this.silentSince = null;
       }
       return this.isSpeaking;
     }
-    if (amp >= this.exit) this.silentSince = null;
-    else if (now - (this.silentSince ??= now) >= this.hangover) this.reset();
+    if (amp >= SPEAKING_EXIT_THRESHOLD) this.silentSince = null;
+    else if (now - (this.silentSince ??= now) >= SPEAKING_HANGOVER_MS) this.reset();
     return this.isSpeaking;
   }
   reset() {
@@ -85,10 +65,7 @@ interface ParticipantEntry {
 /** Polls active, unmuted audio transceivers via WebRTC stats and notifies only changed participants. */
 export function createSpeakingStore(
   source: Pick<MeetingMediaController, "sampleSpeakingSources">,
-  options: SpeakingStoreOptions = {},
 ): MeetingSpeakingStore {
-  const intervalMs = options.intervalMs ?? SPEAKING_SAMPLE_INTERVAL_MS;
-  const now = options.now ?? Date.now;
   const entries = new Map<string, ParticipantEntry>();
   const participantListeners = new Map<string, Set<() => void>>();
   const anyListeners = new Set<() => void>();
@@ -142,7 +119,7 @@ export function createSpeakingStore(
           trackId: r.trackId,
           energy: r.energy,
           duration: r.duration,
-          tracker: new SpeakingActivityTracker(options),
+          tracker: new SpeakingActivityTracker(),
           value: next,
         };
         entries.set(id, entry);
@@ -175,7 +152,7 @@ export function createSpeakingStore(
     const runEpoch = epoch;
     try {
       const readings = await source.sampleSpeakingSources();
-      if (runEpoch === epoch) applyReadings(readings, now());
+      if (runEpoch === epoch) applyReadings(readings, Date.now());
     } finally {
       busy = false;
     }
@@ -196,7 +173,7 @@ export function createSpeakingStore(
         return;
       }
       if (!timer) {
-        timer = setInterval(() => void tick(), intervalMs);
+        timer = setInterval(() => void tick(), SPEAKING_SAMPLE_INTERVAL_MS);
         void tick();
       }
     },
@@ -230,9 +207,8 @@ const noop = () => () => {};
 export function useMeetingSpeakingStore(
   controller: Pick<MeetingMediaController, "sampleSpeakingSources">,
   config: SpeakingSyncConfig,
-  options?: SpeakingStoreOptions,
 ): MeetingSpeakingStore {
-  const [store] = useState(() => createSpeakingStore(controller, options));
+  const [store] = useState(() => createSpeakingStore(controller));
   useDisposeOnUnmount(store, (value) => value.dispose());
   const unmutedKey = config.unmutedParticipantIds.join(",");
   useEffect(() => {

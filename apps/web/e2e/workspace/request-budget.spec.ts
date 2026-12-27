@@ -28,6 +28,8 @@ const shell = [
   "GET /api/v1/calendar/settings",
   "GET /api/v1/meetings/rings/inbox",
   "GET /api/v1/messaging/unread",
+  // Task previews use workspace-wide field permissions.
+  "GET /api/v1/objects/field-availability?objectKey=task",
   // It carries the app settings too.
   "GET /api/v1/organizations/current",
   "GET /api/v1/organizations/feature-flags",
@@ -175,6 +177,8 @@ test("tasks read each list once", async ({ account, client }) => {
   expect(await requests.take("tasks-cold-load")).toEqual(
     [
       ...shell,
+      "GET /api/v1/objects/field-availability?objectKey=project",
+      "GET /api/v1/objects/field-availability?objectKey=task&projectEntityId=:id",
       "GET /api/v1/record-sidebar",
       "GET /api/v1/tasks/project",
       "GET /api/v1/tasks/projects",

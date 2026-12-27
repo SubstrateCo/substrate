@@ -62,7 +62,8 @@ test("a proposed project watch starts only after approval and reports privately"
       userAgentId: x.agent.agentId,
       destinationConversationId: x.dm.id,
       instructions: "Report blockers",
-      standing: false,
+      mode: "observation",
+      status: "active",
     },
   ]);
   const subscriptionId = (await watches())[0]!.id;

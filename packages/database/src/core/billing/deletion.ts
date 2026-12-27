@@ -80,9 +80,8 @@ export function deletionStep(row: DeletionRow, now: Date): DeletionStep | null {
 }
 
 /**
- * Read-only probe: the organizations that have a deletion step by `now + horizonMs`, earliest
- * first. Only rows that no grant keeps open can have one: locked rows, and trials that end within
- * the horizon. One statement, outside a transaction.
+ * One read selects locked organizations and trials ending by `now + horizonMs`.
+ * Steps are sorted by deadline, which can fall after the horizon.
  */
 export async function deletionSchedule(db: DatabaseExecutor, now: Date, horizonMs: number) {
   const rows = await db

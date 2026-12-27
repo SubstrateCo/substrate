@@ -21,7 +21,12 @@ import { toast } from "sonner";
 
 export type StartUpdate = (harness: HarnessKind) => void;
 
-type ActiveUpdate = { harness: HarnessKind; jobId?: string; deviceId?: string };
+type ActiveUpdate = {
+  harness: HarnessKind;
+  attempt: AbortController;
+  jobId?: string;
+  deviceId?: string;
+};
 
 /**
  * Updates a harness CLI on this desktop with its own update command, after the owner confirms
@@ -73,23 +78,29 @@ export function HarnessUpdater({
   const begin = (harness: HarnessKind) => {
     start.reset();
     cancel.reset();
-    setActive({ harness, deviceId: target.deviceId });
+    const next = { harness, attempt: new AbortController(), deviceId: target.deviceId };
+    setActive(next);
+    return next;
   };
   const confirm = () => {
     if (!active) return;
     const { harness } = active;
-    begin(harness);
+    const next = begin(harness);
     start.mutate(
       { harness, action: "update" },
       {
-        onSuccess: (state) =>
+        onSuccess: (state) => {
+          if (next.attempt.signal.aborted) cancel.mutate(state.jobId);
           setActive((current) =>
-            current?.harness === harness ? { ...current, jobId: state.jobId } : current,
-          ),
+            current?.attempt === next.attempt ? { ...current, jobId: state.jobId } : current,
+          );
+        },
       },
     );
   };
   const stop = () => {
+    active?.attempt.abort();
+    if (active) setActive({ ...active });
     if (active?.jobId && !cancel.isPending) cancel.mutate(active.jobId);
   };
   const close = () => {
@@ -102,6 +113,7 @@ export function HarnessUpdater({
   const inspection = status.data?.find((entry) => entry.harness === active?.harness);
   const command = inspection?.update?.command;
   const state = job?.status ?? "starting";
+  const stopping = cancel.isPending || (start.isPending && active?.attempt.signal.aborted);
 
   return (
     <>
@@ -112,10 +124,10 @@ export function HarnessUpdater({
             title={`Update ${label}`}
             description="Keep Substrate open until this finishes."
             status={state}
-            displayStatus={cancel.isPending ? "running" : state}
+            displayStatus={stopping ? "running" : state}
             messages={{
               starting: `Updating ${label}`,
-              running: cancel.isPending ? `Stopping ${label} update` : `Updating ${label}`,
+              running: stopping ? `Stopping ${label} update` : `Updating ${label}`,
               succeeded: `${ready}.`,
               failed: job?.error ?? "It didn't finish. Check the output and try again.",
             }}
@@ -141,7 +153,6 @@ export function HarnessUpdater({
             description={`Substrate runs ${label}’s own update command on this desktop.`}
             confirmLabel="Update"
             confirmDisabled={!command}
-            pending={start.isPending}
             error={error}
             errorDescription={errorDescription}
             onConfirm={confirm}

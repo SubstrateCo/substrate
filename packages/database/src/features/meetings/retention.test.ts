@@ -20,7 +20,6 @@ const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60_000);
 async function endedCall(name: string, hours: number, providerSessionId: string | null = null) {
   const channel = await f.messaging("alice").createConversation({ kind: "channel", name });
   const meetings = createMeetingRepository(f.db, { userId: "alice", organizationId: f.orgA });
-  await meetings.enable(channel.id);
   const joined = await meetings.join(channel.id);
   const callId = joined.snapshot.call!.id;
   const endpointId = joined.participantId;

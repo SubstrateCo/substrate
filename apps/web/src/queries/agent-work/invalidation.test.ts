@@ -2,6 +2,7 @@ import { ApiError } from "@substrate/contracts/http-result";
 
 import { MutationObserver, QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query";
 
+import { runBulkMutation } from "../invalidation";
 import { queryKeys } from "../keys";
 import { queryTargetFilter, type QueryTarget } from "../targets";
 import { countRead } from "../test-support";
@@ -148,6 +149,37 @@ describe("agent-work mutation invalidation", () => {
       expect(client.getQueryState(key)?.isInvalidated).toBe(true);
       expect(client.getQueryState(otherOwner)?.isInvalidated).toBe(false);
     } finally {
+      client.clear();
+    }
+  });
+
+  test("a failed bulk command refreshes after the last successful sibling commits", async () => {
+    const client = new QueryClient();
+    const key = queryKeys.attention("user");
+    client.setQueryData(key, 0);
+    const slow = Promise.withResolvers<void>();
+    const failed = new Error("conflict");
+    const action = new MutationObserver(
+      client,
+      workMutationOptions(client, "user", "org", () =>
+        runBulkMutation([
+          Promise.reject(failed),
+          slow.promise.then(() => {
+            client.setQueryData(key, 1);
+          }),
+        ]),
+      ),
+    );
+    try {
+      const result = action.mutate(undefined).catch((error: Error) => error);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+      slow.resolve();
+      expect(await result).toBe(failed);
+      expect(client.getQueryData(key)).toBe(1);
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    } finally {
+      slow.resolve();
       client.clear();
     }
   });

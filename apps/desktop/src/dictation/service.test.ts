@@ -1,7 +1,7 @@
 import type { DictationStatus } from "@substrate/contracts/desktop/dictation-ipc";
 
 import { createDictationService } from "./service.ts";
-import { expect, jest, test } from "bun:test";
+import { expect, jest, spyOn, test } from "bun:test";
 
 function fixture() {
   let installed = true;
@@ -126,5 +126,111 @@ test("a heartbeat rejected after finish consumes the lease does not discard the 
   } finally {
     await f.service.cancel();
     jest.useRealTimers();
+  }
+});
+
+for (const cancellationFails of [false, true]) {
+  test(`an old heartbeat cancellation ${cancellationFails ? "failure" : "completion"} leaves the next recording intact`, async () => {
+    const f = fixture();
+    const cancelling = Promise.withResolvers<void>();
+    const cancelled = Promise.withResolvers<void>();
+    const warning = spyOn(console, "warn").mockImplementation(() => {});
+    f.client.heartbeat = async () => {
+      throw new Error("connection lost");
+    };
+    f.client.cancel = () => {
+      cancelling.resolve();
+      return cancelled.promise;
+    };
+    jest.useFakeTimers();
+    try {
+      await f.service.start("message");
+      jest.advanceTimersByTime(3_000);
+      await cancelling.promise;
+      expect(f.status()).toMatchObject({
+        phase: "idle",
+        operation: null,
+      });
+      await f.service.start("message");
+      if (cancellationFails) cancelled.reject(new Error("private transcript and owner token"));
+      else cancelled.resolve();
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(f.status()).toMatchObject({
+        phase: "recording",
+        operation: "message",
+        error: null,
+      });
+      expect(warning.mock.calls).toEqual(
+        cancellationFails ? [["Could not cancel the Hex recording.", { recordingId: 7 }]] : [],
+      );
+      expect(await f.service.finish("message")).toBe("Hello");
+    } finally {
+      cancelled.resolve();
+      await f.service.cancel();
+      warning.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+}
+
+test("failed explicit cancellation is reported without exposing the external error", async () => {
+  const f = fixture();
+  const warning = spyOn(console, "warn").mockImplementation(() => {});
+  f.client.cancel = async () => {
+    throw new Error("private transcript and owner token");
+  };
+  try {
+    await f.service.start("message");
+    await f.service.cancel("message");
+    expect(f.status()).toMatchObject({ phase: "idle", operation: null });
+    expect(warning.mock.calls).toEqual([
+      ["Could not cancel the Hex recording.", { recordingId: 7 }],
+    ]);
+  } finally {
+    await f.service.cancel();
+    warning.mockRestore();
+  }
+});
+
+test("heartbeat loss reports the stopped recording when cancellation succeeds", async () => {
+  const f = fixture();
+  const cancelling = Promise.withResolvers<void>();
+  f.client.heartbeat = async () => {
+    throw new Error("connection lost");
+  };
+  f.client.cancel = async (recording) => {
+    f.cancelled.push(recording.id);
+    cancelling.resolve();
+  };
+  jest.useFakeTimers();
+  try {
+    await f.service.start("message");
+    jest.advanceTimersByTime(3_000);
+    await cancelling.promise;
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(f.status()).toMatchObject({
+      phase: "idle",
+      operation: null,
+      error: "The connection to Hex was lost. Please try again.",
+    });
+    expect(f.cancelled).toEqual([7]);
+  } finally {
+    await f.service.cancel();
+    jest.useRealTimers();
+  }
+});
+
+test("successful explicit cancellation releases the recording without a warning", async () => {
+  const f = fixture();
+  const warning = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    await f.service.start("message");
+    await f.service.cancel("message");
+    expect(f.status()).toMatchObject({ phase: "idle", operation: null, error: null });
+    expect(f.cancelled).toEqual([7]);
+    expect(warning.mock.calls).toEqual([]);
+  } finally {
+    await f.service.cancel();
+    warning.mockRestore();
   }
 });

@@ -19,7 +19,6 @@ test("0108 keeps lookup and record fields virtual under the designated 0107 role
         after: "0107_workspace_runtime_privileges",
         async run() {
           await create(db);
-          await grantRepository(db, role);
           await db.execute(
             sql`GRANT EXECUTE ON FUNCTION public.workspace_runtime_role() TO ${role}`,
           );
@@ -36,6 +35,7 @@ test("0108 keeps lookup and record fields virtual under the designated 0107 role
           expect((await rejection(startup())).message).toContain("unsafe");
         },
       });
+      await grantRepository(db, role);
       await db.execute(sql`SET ROLE ${role}`);
       const ns = workspaceSchemaName({ organizationId: org });
       await db.execute(sql`INSERT INTO public.object_extension_schemas (organization_id,object_key)

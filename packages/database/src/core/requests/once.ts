@@ -156,7 +156,6 @@ export async function previousRequest(
   return previous.entityId;
 }
 
-/** Records the record that a claimed domain write wrote. */
 export async function recordRequest(
   ctx: RepositoryContext,
   operation: RequestOperation,

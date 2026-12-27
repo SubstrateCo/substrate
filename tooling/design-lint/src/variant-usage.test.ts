@@ -238,10 +238,11 @@ void test("supports relative imports and a separate variants factory module", ()
   ]);
 });
 
-void test("invalid source or ambiguous ownership is unknown, not unused", () => {
+void test("ambiguous ownership stays unknown and invalid sources fail the scan", () => {
   const ambiguous = { ...definition, text: `${definition.text} const otherVariants = cva("");` };
   assert.ok(variantUsage([variant], [ambiguous])[0]!.unknown.length > 0);
-  assert.ok(scan(consumer(`export const broken = <`)).unknown.length > 0);
+  const broken = consumer(`export const broken = <`);
+  assert.throws(() => scan(broken), { message: `Cannot parse ${broken.path}` });
 });
 
 void test("reads only actual CVA variant keys with the matching defaults", () => {

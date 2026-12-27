@@ -29,7 +29,14 @@ export function lookupDependencies(
   rows: { values: RowCells }[],
   columnIds?: string[],
 ): LookupDependency[] {
-  return lookupReferences(columns, columnIds).map((reference) => ({
+  return lookupDependenciesFromReferences(lookupReferences(columns, columnIds), rows);
+}
+
+export function lookupDependenciesFromReferences(
+  references: ReturnType<typeof lookupReferences>,
+  rows: { values: RowCells }[],
+): LookupDependency[] {
+  return references.map((reference) => ({
     tableId: reference.targetTableId,
     entityTypes: reference.targetTableId ? ["table_row"] : reference.types,
     // Keep unavailable references too: access or app changes may make their values visible again.

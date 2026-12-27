@@ -219,7 +219,7 @@ test("replaying a merged reply after debounce adds no passive context or follow-
   expect((await x.items()).filter((item) => item.source === "subscription_event")).toEqual([]);
 });
 
-test("an owner's ordinary reply joins active work and starts a followed-thread turn after it ends", async () => {
+test("an owner's ordinary reply joins active work and starts a new turn after it ends", async () => {
   const x = await liveThreadTurn();
   const reply = await x.alice.sendMessage(x.channel.id, "Thanks, Bob", x.root.id);
   const passive = await x.passive();
@@ -230,6 +230,7 @@ test("an owner's ordinary reply joins active work and starts a followed-thread t
     targetTurnId: x.claimed.turn.id,
   });
   expect((await x.items()).filter((item) => item.source === "owner_message")).toHaveLength(1);
+  await createMessagingService(f.db, x.agentIdentity).sendMessage(x.channel.id, "Draft", x.root.id);
   await x.host.finish(x.claimed.turn.id, {
     attempt: 1,
     status: "completed",
@@ -241,14 +242,10 @@ test("an owner's ordinary reply joins active work and starts a followed-thread t
     stillQueuedItemIds: [],
     usage: null,
   });
-  const later = await x.alice.sendMessage(x.channel.id, "One more thing for Bob", x.root.id);
-  expect((await x.items()).filter((item) => item.source === "subscription_event")).toEqual([
-    expect.objectContaining({ sourceRef: expect.objectContaining({ messageIds: [later.id] }) }),
-  ]);
-  expect(await x.claim()).toEqual([]);
-  const [followUp] = await x.claim({}, new Date(Date.now() + 70_000));
+  const later = await x.alice.sendMessage(x.channel.id, "Please revise the draft", x.root.id);
+  const [followUp] = await x.claim();
   expect(followUp!.items.map((item) => item.sourceRef)).toEqual([
-    expect.objectContaining({ source: "subscription_event", messageIds: [later.id] }),
+    expect.objectContaining({ source: "owner_message", messageId: later.id, threadId: x.root.id }),
   ]);
 });
 

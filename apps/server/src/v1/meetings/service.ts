@@ -451,15 +451,9 @@ export function createMeetingService({
     async sweep(this: void) {
       for await (const committed of sweepMeetingState(db)) await publish(committed);
     },
-    async cleanup(this: void) {
-      await cleanup();
-    },
-    async cleanupSfu(this: void) {
-      await cleanupSfu();
-    },
-    async cleanupTurn(this: void) {
-      await cleanupTurn();
-    },
+    cleanup: () => cleanup(),
+    cleanupSfu: () => cleanupSfu(),
+    cleanupTurn: () => cleanupTurn(),
   };
 }
 export type MeetingService = ReturnType<typeof createMeetingService>;

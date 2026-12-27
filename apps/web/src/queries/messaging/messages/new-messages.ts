@@ -42,16 +42,14 @@ export function canAppendNewMessages(client: QueryClient, location: MessageLocat
 function rootPages(
   client: QueryClient,
   { organizationId, conversationId, threadId }: MessageLocation,
-  { unloaded = false, below }: { unloaded?: boolean; below?: number } = {},
+  { unloaded = false }: { unloaded?: boolean } = {},
 ) {
   return client
     .getQueryCache()
     .findAll({ queryKey: queryKeys.messages(organizationId, conversationId) })
     .filter((query) => {
       const rows = messageHistoryCache.read(query);
-      return rows
-        ? rows.some((row) => row.id === threadId && (below === undefined || row.replyCount < below))
-        : unloaded;
+      return rows ? rows.some((row) => row.id === threadId) : unloaded;
     });
 }
 

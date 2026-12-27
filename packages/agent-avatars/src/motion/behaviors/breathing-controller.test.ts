@@ -132,7 +132,6 @@ test("irregular frame gaps resume the current breathing phase instead of accumul
   }
 });
 
-// One test per body keeps each test well inside the timeout.
 test.each(AVAILABLE_BODIES)(
   "every eye style and world of %s breathes without changing its body path",
   (body) => {

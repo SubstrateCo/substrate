@@ -108,8 +108,10 @@ test("existing agent and human actors resolve in one statement that checks membe
   const created = await userAgentActor(f.db, { ...input, userAgentId: agent!.id });
   const { db, queries } = recordQueries();
   expect(await userAgentActor(db, { ...input, userAgentId: agent!.id })).toEqual(created);
+  expect(queries).toHaveLength(1);
+  queries.length = 0;
   expect((await workspaceContext(db, input)).actor.entityId).toBe(f.alice);
-  expect(queries).toHaveLength(2);
+  expect(queries).toHaveLength(1);
   await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, agent!.id));
   expect(
     await rejection(userAgentActor(f.db, { ...input, userAgentId: agent!.id })),

@@ -1,6 +1,5 @@
 import { conversation, post, test, visit } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
-import { numbered, postAll } from "../seed-messages";
+import { numbered, postAll, solidPng } from "../seed-messages";
 import { expect, type Locator } from "@playwright/test";
 
 async function expectBottom(log: Locator, last: Locator) {
@@ -96,20 +95,12 @@ for (const location of ["channel", "thread"] as const) {
       await route.continue();
     });
     try {
-      const encoded = await page.evaluate(() => {
-        const canvas = document.createElement("canvas");
-        canvas.width = 200;
-        canvas.height = 800;
-        const context = canvas.getContext("2d")!;
-        context.fillStyle = "#3056a0";
-        context.fillRect(0, 0, canvas.width, canvas.height);
-        return canvas.toDataURL("image/png").split(",")[1]!;
-      });
+      const png = await solidPng(page, 200, 800, "#3056a0");
       const zone = pane.getByRole("region", { name: "Message attachments", exact: true });
       await zone.getByLabel("Choose attachment files").setInputFiles({
         name: "bottom-follow.png",
         mimeType: "image/png",
-        buffer: Buffer.from(encoded, "base64"),
+        buffer: png,
       });
       await expect(zone.getByText("Ready to attach", { exact: true })).toBeVisible();
       await zone.getByRole("textbox").fill("A sent image that loads later");
@@ -131,7 +122,6 @@ for (const location of ["channel", "thread"] as const) {
       await expectBottom(log, log.getByRole("article").last());
       await page.setViewportSize(viewport);
       await expectBottom(log, log.getByRole("article").last());
-      await captureScreenshot(page, `messaging-${location}-bottom-follow-image`);
     } finally {
       releaseImage.resolve();
       await page.unroute(previewUrl);

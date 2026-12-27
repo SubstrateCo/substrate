@@ -8,15 +8,11 @@ const emojiByCharacter = new Map(
   emojiCategories.flatMap((category) => category.emojis).map((item) => [item.emoji, item]),
 );
 
-function findEmoji(emoji: string): Emoji | undefined {
-  return emojiByCharacter.get(emoji);
-}
-
 const recentLimit = 8;
 
 export function recentEmojis(): Emoji[] {
   return preferences.recentEmojis.read().flatMap((emoji) => {
-    const item = findEmoji(emoji);
+    const item = emojiByCharacter.get(emoji);
     return item ? [item] : [];
   });
 }
@@ -34,7 +30,9 @@ export const defaultQuickReactions = preferences.quickReactions.fallback;
 export function normalizeQuickReactions(values: string[]): string[] {
   return values
     .slice(0, quickReactionLimit)
-    .map((emoji, index) => (findEmoji(emoji) && values.indexOf(emoji) === index ? emoji : ""));
+    .map((emoji, index) =>
+      emojiByCharacter.get(emoji) && values.indexOf(emoji) === index ? emoji : "",
+    );
 }
 
 export function replaceQuickReaction(current: string[], slot: number, emoji: string): string[] {
@@ -54,7 +52,9 @@ export function setQuickReactions(next: string[]) {
 export function useQuickReactionSlots(): (Emoji | undefined)[] {
   const stored = usePreference(preferences.quickReactions);
   const normalized = normalizeQuickReactions(stored);
-  return Array.from({ length: quickReactionLimit }, (_, slot) => findEmoji(normalized[slot] ?? ""));
+  return Array.from({ length: quickReactionLimit }, (_, slot) =>
+    emojiByCharacter.get(normalized[slot] ?? ""),
+  );
 }
 
 export const QuickReactions = createContext<Emoji[]>([]);

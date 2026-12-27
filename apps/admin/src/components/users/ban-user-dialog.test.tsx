@@ -117,14 +117,11 @@ test("a ban needs no typed fields and binds the selected account and operator id
   expect(banned).toHaveBeenCalledTimes(1);
 });
 
-test("ownership blockers still prevent a ban without typed confirmation", async () => {
+test("ownership blockers disable the ban action without typed confirmation", async () => {
   blockers = ["Transfer organization ownership first: Acme."];
-  const banned = mock(() => {});
-  const view = render(wrap(<BanUserDialog user={person} onClose={() => {}} onBanned={banned} />));
+  const view = render(wrap(<BanUserDialog user={person} onClose={() => {}} onBanned={() => {}} />));
   await view.findByText(blockers[0]!);
   expect(view.getByRole("button", { name: "Ban user" }).hasAttribute("disabled")).toBe(true);
-  expect(bans).toEqual([]);
-  expect(banned).not.toHaveBeenCalled();
 });
 
 test("bulk bans bind each selected account and skip ownership blockers", async () => {

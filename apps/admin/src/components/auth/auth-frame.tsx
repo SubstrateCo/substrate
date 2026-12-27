@@ -16,7 +16,7 @@ export function AuthFrame({
   children: ReactNode;
 }) {
   return (
-    <ControlTarget asChild mode="auth">
+    <ControlTarget mode="auth">
       <main className="fixed inset-0 overflow-y-auto bg-background">
         <div className="mx-auto w-full max-w-md px-4 pt-16 pb-12 sm:px-6 sm:pt-24">
           <div className="mb-5 flex min-h-8 flex-wrap items-center justify-between gap-2">

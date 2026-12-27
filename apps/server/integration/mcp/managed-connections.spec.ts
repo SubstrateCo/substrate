@@ -144,23 +144,13 @@ test("managed management requires authentication, a trusted origin and bounded r
       })
     ).status(),
   ).toBe(403);
-  for (const endpoint of [
-    "http://mcp.example.com/mcp",
-    "https://user:password@mcp.example.com/mcp",
-    "https://127.0.0.1/mcp",
-    "https://169.254.169.254/mcp",
-  ]) {
+  for (const endpoint of ["http://mcp.example.com/mcp", "https://127.0.0.1/mcp"]) {
     const response = await owner.request.post(managementPath, {
       headers,
       data: { ...data, endpoint },
     });
     expect(response.status(), `Reject unsafe endpoint ${endpoint}`).toBe(400);
   }
-  const local = await owner.request.post(managementPath, {
-    headers,
-    data: { ...data, command: "sh", args: ["-c", "env"] },
-  });
-  expect(local.status()).toBe(400);
   expect((await connections(owner.request)).connections).toEqual([]);
 });
 

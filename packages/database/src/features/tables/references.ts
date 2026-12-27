@@ -196,13 +196,12 @@ export async function writeReferences(
         .from(tableRowReferences)
         .where(replacedCells)
     : [];
-  const kept = new Set(current.map((item) => `${item.rowId}:${item.columnId}:${item.entityId}`));
   const notes = new Map(
     current.map((item) => [`${item.rowId}:${item.columnId}:${item.entityId}`, item.note]),
   );
   const added = cells.flatMap((cell) =>
     cell.selected
-      .filter((entityId) => !kept.has(`${cell.rowId}:${cell.columnId}:${entityId}`))
+      .filter((entityId) => !notes.has(`${cell.rowId}:${cell.columnId}:${entityId}`))
       .map((entityId) => ({ column: cell.column, entityId })),
   );
   if (added.length) {

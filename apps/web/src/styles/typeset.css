@@ -73,14 +73,12 @@
     &:where(h5) {
       font-size: 0.875em;
       line-height: 1.5;
-      font-weight: 500;
       color: var(--typeset-muted);
       margin-block-start: calc(var(--typeset-flow) / 0.875);
     }
     &:where(h6) {
       font-size: 0.8125em;
       line-height: 1.5;
-      font-weight: 500;
       color: var(--typeset-muted);
       margin-block-start: calc(var(--typeset-flow) / 0.8125);
     }

@@ -144,7 +144,7 @@ test("bodies and reactions must not be blank or too long", () => {
   expect(() => validateBody(" ")).toThrow(ValidationError);
   expect(() => validateBody("x".repeat(messagingLimits.body + 1))).toThrow(ValidationError);
   expect(() => validateBody("x".repeat(messagingLimits.body))).not.toThrow();
-  expect(() => validateEmoji("")).toThrow(ValidationError);
-  expect(() => validateEmoji("x".repeat(messagingLimits.emoji + 1))).toThrow(ValidationError);
+  for (const emoji of ["", "  ", "x".repeat(messagingLimits.emoji + 1)])
+    expect(() => validateEmoji(emoji)).toThrow(ValidationError);
   expect(() => validateEmoji("x".repeat(messagingLimits.emoji))).not.toThrow();
 });

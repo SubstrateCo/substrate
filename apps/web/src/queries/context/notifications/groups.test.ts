@@ -126,6 +126,20 @@ test("an older read cutoff does not clear a group that has received a newer even
   client.clear();
 });
 
+test("rolling back mark-all removes a newly created dot and preserves a newer read", () => {
+  const client = new QueryClient();
+  const key = notificationUnreadOptions("org").queryKey;
+  const rollback = markNotificationGroupsRead(client, "org", null);
+  expect(client.getQueryData(key)).toEqual({ unread: false });
+  rollback();
+  expect(client.getQueryState(key)).toBeUndefined();
+  const retry = markNotificationGroupsRead(client, "org", null);
+  client.setQueryData(key, { unread: true });
+  retry();
+  expect(client.getQueryData(key)).toEqual({ unread: true });
+  client.clear();
+});
+
 test("bulk reads clear all type-filtered pages without changing another workspace", () => {
   const client = new QueryClient();
   const all = notificationGroupsOptions("org", "all", "reply").queryKey;

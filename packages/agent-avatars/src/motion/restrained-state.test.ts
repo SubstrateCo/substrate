@@ -4,29 +4,18 @@ import { AvatarController, type ControllerInput } from "./controller.ts";
 import type { Frame } from "./frame/frame.ts";
 import { MOOD_TARGETS } from "./moods.ts";
 import { createNoise } from "./noise.ts";
-import { eyeBounds, eyeStyleFrames, frameMatrix, Violations } from "./test-support.ts";
+import { ENV, INPUT, eyeBounds, eyeStyleFrames, frameMatrix, Violations } from "./test-support.ts";
 import { expect, test } from "bun:test";
 
-const INPUT: ControllerInput = {
-  mood: "waiting",
-  body: "circle",
-  eyes: "round",
-  world: "floor",
-  ambient: "off",
-  sleepAfter: 0,
-  drowsyFor: 0,
-  speaking: false,
-  level: null,
-};
-const ENV = { lastActivity: 0, look: null };
+const baseInput: ControllerInput = { ...INPUT, mood: "waiting" };
 const height = (frame: Frame) => Number(/translate\([-\d.]+ ([-\d.]+)/.exec(frame.transform)?.[1]);
 
 test("subtle/off happy and love entries never turn away after their eye-kind swap", () => {
   for (const ambient of ["subtle", "off"] as const) {
     for (const mood of ["happy", "love"] as const) {
-      const avatar = new AvatarController(3, { ...INPUT, ambient }, 0);
+      const avatar = new AvatarController(3, { ...baseInput, ambient }, 0);
       avatar.frame(0, ENV);
-      avatar.update({ ...INPUT, ambient, mood }, 100);
+      avatar.update({ ...baseInput, ambient, mood }, 100);
       for (let now = 100; now <= 1800; now += 16) {
         const frame = avatar.frame(now, ENV);
         if (now > 400)
@@ -77,7 +66,7 @@ test("quiet working holds task focus with sparse small shifts instead of orbitin
 
 test("working visibly blinks at every ambient setting", () => {
   for (const ambient of ["subtle", "off", "lively"] as const) {
-    const variantInput: ControllerInput = { ...INPUT, ambient, mood: "working" };
+    const variantInput: ControllerInput = { ...baseInput, ambient, mood: "working" };
     const full = eyeBounds(new AvatarController(3, variantInput, 0).still(0, ENV).eyes[0]).height;
     const avatar = new AvatarController(3, variantInput, 0);
     let blink = false;
@@ -98,7 +87,7 @@ test("working visibly blinks at every ambient setting", () => {
 test("off omits optional listening nods while subtle keeps sparse acknowledgements", () => {
   const ranges: number[] = [];
   for (const ambient of ["off", "subtle"] as const) {
-    const avatar = new AvatarController(3, { ...INPUT, mood: "listening", ambient }, 0);
+    const avatar = new AvatarController(3, { ...baseInput, mood: "listening", ambient }, 0);
     const ys: number[] = [];
     for (let now = 0; now <= 20000; now += 16) {
       const frame = avatar.frame(now, ENV);
@@ -113,7 +102,7 @@ test("off omits optional listening nods while subtle keeps sparse acknowledgemen
 test("explicit spins, flips and jumps still work at all ambient settings", () => {
   for (const ambient of ["subtle", "off", "lively"] as const) {
     for (const motion of ["spin", "flip", "jump"] as const) {
-      const avatar = new AvatarController(3, { ...INPUT, mood: "listening", ambient }, 0);
+      const avatar = new AvatarController(3, { ...baseInput, mood: "listening", ambient }, 0);
       const initial = avatar.frame(0, ENV);
       avatar.play(motion, 0);
       let minimum = 1;
@@ -165,7 +154,6 @@ test("lively love and working retain their existing expressive target motion", (
   expect(Math.max(...workingHops)).toBeGreaterThan(1);
 });
 
-// One test per body, world, ambient level and mood keeps each test well inside the timeout.
 for (const body of AVAILABLE_BODIES)
   for (const world of WORLDS)
     for (const ambient of ["subtle", "off"] as const)
@@ -175,7 +163,7 @@ for (const body of AVAILABLE_BODIES)
           const rendered = eyeStyleFrames();
           try {
             const input: ControllerInput = {
-              ...INPUT,
+              ...baseInput,
               body,
               eyes: EYE_STYLES[0],
               world,

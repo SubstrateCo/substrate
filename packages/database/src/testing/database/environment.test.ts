@@ -7,6 +7,18 @@ test("test database setup requires a dedicated test URL", () => {
     "must end in _test",
   );
   const url = "postgres://localhost/workspace_test";
+  expect(() =>
+    testDatabaseURL({
+      TEST_DATABASE_URL: url,
+      DATABASE_URL: "postgresql://owner@LOCALHOST:5432/%77orkspace_test?sslmode=require",
+    }),
+  ).toThrow("must not use DATABASE_URL");
+  expect(
+    testDatabaseURL({
+      TEST_DATABASE_URL: url,
+      DATABASE_URL: "postgres://localhost:5433/workspace_test",
+    }).pathname,
+  ).toBe("/workspace_test");
   expect(() => testDatabaseURL({ TEST_DATABASE_URL: url, DATABASE_URL: url })).toThrow(
     "must not use DATABASE_URL",
   );

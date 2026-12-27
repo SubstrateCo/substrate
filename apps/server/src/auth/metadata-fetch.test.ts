@@ -1,9 +1,50 @@
 import { createMetadataFetch, requestMetadata } from "./metadata-fetch";
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { createServer, type IncomingHttpHeaders } from "node:http";
+import * as https from "node:https";
 import { isIP } from "node:net";
 
 const documentUrl = "https://client.example.com/oauth/client.json";
+
+test.each(["deadline", "inherited cancellation"] as const)(
+  "metadata %s stops pending DNS without a late request",
+  async (source) => {
+    const controller = new AbortController();
+    const timeout = spyOn(AbortSignal, "timeout").mockReturnValue(
+      source === "deadline" ? controller.signal : new AbortController().signal,
+    );
+    const outgoing = spyOn(https, "request");
+    const addresses = Promise.withResolvers<{ address: string; family: number }[]>();
+    const fetch = createMetadataFetch(() => addresses.promise);
+    const input =
+      source === "inherited cancellation"
+        ? new Request(documentUrl, { signal: controller.signal })
+        : documentUrl;
+    const result = Promise.resolve(fetch(input));
+    const reason = new Error("cancel pending metadata DNS");
+    try {
+      controller.abort(reason);
+      // The caller must settle before the resolver does.
+      const settled = await Promise.race([
+        result.then(
+          () => "response",
+          (error: Error) => error,
+        ),
+        new Promise((resolve) => setImmediate(() => resolve("still pending"))),
+      ]);
+      expect(settled).toBe(reason);
+      expect(timeout).toHaveBeenCalledWith(5000);
+      addresses.resolve([{ address: "93.184.216.34", family: 4 }]);
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(outgoing).not.toHaveBeenCalled();
+    } finally {
+      addresses.resolve([]);
+      await result.catch(() => {});
+      timeout.mockRestore();
+      outgoing.mockRestore();
+    }
+  },
+);
 
 describe("address checks", () => {
   const resolvingTo =

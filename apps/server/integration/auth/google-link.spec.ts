@@ -51,7 +51,13 @@ test("a ticket opens Google's consent screen once, in a browser without a Substr
     headers: { origin },
     data: { provider: "google", callbackURL: "/", disableRedirect: true },
   });
-  test.skip(!probe.ok(), "The server under test has no Google client.");
+  test.skip(
+    !process.env.INTEGRATION_API_URLS &&
+      probe.status() === 404 &&
+      (await probe.json()).code === "PROVIDER_NOT_FOUND",
+    "The external stack has no Google client configured.",
+  );
+  expect(probe.status()).toBe(200);
 
   const { ticket } = await result<{ ticket: string }>(
     await owner.request.post(tickets, { headers: { origin }, data: { product: "calendar" } }),

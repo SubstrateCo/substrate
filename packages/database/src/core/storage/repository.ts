@@ -85,8 +85,10 @@ export async function createFileUpload(
 ) {
   let pendingBytes = 0;
   if (input.purpose === "file") {
+    // Serialize admissions across this uploader's organizations before taking the count snapshot.
+    await tx.update(user).set({ updatedAt: user.updatedAt }).where(eq(user.id, scope.userId));
     const outstanding = await tx
-      .select({ size: fileUploads.size })
+      .select({ size: fileUploads.size, organizationId: fileUploads.organizationId })
       .from(fileUploads)
       .where(
         and(
@@ -105,7 +107,10 @@ export async function createFileUpload(
       .limit(20);
     if (outstanding.length >= 20)
       throw new ConflictError("Too many uploads are in progress. Finish them or try again later.");
-    pendingBytes = outstanding.reduce((sum, upload) => sum + upload.size, 0);
+    pendingBytes = outstanding.reduce(
+      (sum, upload) => (upload.organizationId === scope.organizationId ? sum + upload.size : sum),
+      0,
+    );
   }
   await requireScope(tx, scope, input.purpose, true, input.size);
   if (input.purpose !== "avatar")

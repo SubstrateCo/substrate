@@ -6,6 +6,8 @@ export const sharedTables = {
   "SELECT, INSERT": [
     "actors",
     "agent_turn_source_messages",
+    "interface_versions",
+    "interfaces",
     "jwks",
     "messaging_channels",
     "oauth_client_resource",
@@ -134,6 +136,7 @@ export const sharedColumns = [
       "responsible_actor_entity_id",
     ],
   ],
+  ["interfaces", "UPDATE", ["description", "current_version"]],
   ["object_extension_schemas", "UPDATE", ["revision", "write_revision", "retired_field_ids"]],
   ["object_extension_fields", "UPDATE", ["definition"]],
   ["object_extension_values", "UPDATE", ["values", "version"]],

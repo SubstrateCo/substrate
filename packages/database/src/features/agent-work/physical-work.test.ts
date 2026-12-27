@@ -10,12 +10,13 @@ import { subscriptionFixture } from "../../testing/agent-work/subscriptions";
 import { insertTurn, threadTurn } from "../../testing/agent-work/turns";
 import { setupDatabase } from "../../testing/database/database";
 import { backendOf, untilBlockedBy } from "../../testing/locks";
-import { explainAnalyze, planNodes, rowsVisited } from "../../testing/plans";
-import { queryWrites, recordQueries } from "../../testing/queries";
+import { explainAnalyze, planNodes, rowsVisited, type PlanNode } from "../../testing/plans";
+import { queryWrites, recordQueries, selectsFrom } from "../../testing/queries";
 import { probeHost, reconcileHost } from "./host/claims/reconcile";
 import { createHostRepository } from "./host/repository";
 import { agentActivity, conversationWork } from "./owner/views";
 import { ensureSession } from "./queue/sessions";
+import { cancelWake, setWake } from "./queue/wakes";
 import { subscriptionEventBodies } from "./subscriptions/events/delivery";
 import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
@@ -126,22 +127,19 @@ test("host, wake, memory review and subscription review checks do not scan an ag
   for (let start = 0; start < rows.length; start += 1_000)
     await f.db.insert(agentWorkItems).values(rows.slice(start, start + 1_000));
   await f.db.execute(sql`ANALYZE agent_work_items`);
-  const agent = seed!.userAgentId;
-  const org = seed!.organizationId;
   const since = new Date(now.getTime() - 7 * 86_400_000);
   const checks = [
-    sql`SELECT id FROM agent_work_items WHERE user_agent_id = ${agent} AND source = 'self_wake'
-      AND source_ref->>'setInTurnId' = ${crypto.randomUUID()} LIMIT 1`,
-    sql`SELECT id FROM agent_work_items WHERE organization_id = ${org} AND user_agent_id = ${agent}
-      AND source = 'reflect'`,
-    sql`SELECT 1 FROM agent_work_items WHERE organization_id = ${org} AND user_agent_id = ${agent}
-      AND source = 'subscription_review' AND created_at >= ${since.toISOString()}::timestamptz`,
+    sql`SELECT id FROM agent_work_items WHERE organization_id = ${seed!.organizationId}
+      AND user_agent_id = ${seed!.userAgentId} AND source = 'reflect'`,
+    sql`SELECT 1 FROM agent_work_items WHERE organization_id = ${seed!.organizationId}
+      AND user_agent_id = ${seed!.userAgentId} AND source = 'subscription_review'
+      AND created_at >= ${since.toISOString()}::timestamptz`,
   ];
   for (const check of checks) {
-    const [row] = await f.db.execute<{ "QUERY PLAN": [{ Plan: ExplainNode }] }>(
+    const [row] = await f.db.execute<{ "QUERY PLAN": [{ Plan: PlanNode }] }>(
       sql`EXPLAIN (ANALYZE, FORMAT JSON) ${check}`,
     );
-    expect(visitedRows(row!["QUERY PLAN"][0].Plan)).toBeLessThan(10);
+    expect(rowsVisited(row!["QUERY PLAN"][0].Plan)).toBeLessThan(10);
   }
   await f.db
     .update(agentWorkItems)
@@ -154,23 +152,70 @@ test("host, wake, memory review and subscription review checks do not scan an ag
   expect(rowsVisited(plan, (node) => node["Relation Name"] === "agent_work_items")).toBeLessThan(
     10,
   );
+
+  const [wakeSession] = await f.db
+    .select()
+    .from(agentSessions)
+    .where(eq(agentSessions.id, seed!.sessionId));
+  const root = await insertTurn(f.db, x.agent, {
+    key: wakeSession!.key,
+    kind: "interactive",
+    origin: { conversationId: x.dm.id, threadId: null },
+  });
+  const host = createHostRepository(f.db, x.identity);
+  const input = {
+    requestId: crypto.randomUUID(),
+    at: new Date(Date.now() + 5 * 60_000),
+    note: "Check again",
+  };
+  const wake = await x.run((tx) => setWake(tx, wakeSession!, root.id, input));
+  // Replay a cancelled wake to skip the pending-wake fast path and exercise deduplication.
+  expect(await cancelWake(f.db, eq(agentWorkItems.id, wake.id))).toBe(true);
+  const replay = recordQueries();
+  expect(await setWake(replay.db, wakeSession!, root.id, input)).toMatchObject({
+    id: wake.id,
+    status: "dropped",
+    parentTurnId: root.id,
+  });
+  await expectHistoryBudget(replay, '"parent_turn_id" =');
+
+  const timer = await x.run((tx) =>
+    setWake(tx, wakeSession!, root.id, { ...input, requestId: crypto.randomUUID() }),
+  );
+  await host.finish(root.id, finishInput());
+  const [check] = await x.claim({}, new Date(timer.availableAt.getTime() + 1000));
+  expect(check!.items.map((item) => item.id)).toEqual([timer.id]);
+  await host.start(check!.turn.id, { attempt: 1, droppedItemIds: [] });
+  const followup = recordQueries();
+  const next = await setWake(followup.db, wakeSession!, check!.turn.id, {
+    requestId: crypto.randomUUID(),
+    at: new Date(Date.now() + 15 * 60_000),
+    note: "One follow-up",
+  });
+  expect(next).toMatchObject({
+    source: "self_wake",
+    parentTurnId: check!.turn.id,
+    status: "pending",
+  });
+  await expectHistoryBudget(followup, '"parent_turn_id" in', "with recursive ancestors");
+  await expectHistoryBudget(followup, "group by", "with recursive ancestors");
 });
 
-interface ExplainNode {
-  "Actual Rows": number;
-  "Actual Loops": number;
-  "Rows Removed by Filter"?: number;
-  "Rows Removed by Index Recheck"?: number;
-  Plans?: ExplainNode[];
-}
-
-function visitedRows(node: ExplainNode): number {
-  const own =
-    (node["Actual Rows"] +
-      (node["Rows Removed by Filter"] ?? 0) +
-      (node["Rows Removed by Index Recheck"] ?? 0)) *
-    node["Actual Loops"];
-  return Math.max(own, ...(node.Plans ?? []).map(visitedRows));
+async function expectHistoryBudget(
+  recorded: ReturnType<typeof recordQueries>,
+  ...fragments: string[]
+) {
+  const index = recorded.queries.findIndex(
+    (query) =>
+      selectsFrom(query, "agent_work_items") && fragments.every((part) => query.includes(part)),
+  );
+  expect(index).toBeGreaterThanOrEqual(0);
+  const query = recorded.queries[index]!;
+  expect(queryWrites(query)).toEqual([]);
+  const plan = await explainAnalyze(query, recorded.parameters[index]!);
+  const queue = (node: PlanNode) => node["Relation Name"] === "agent_work_items";
+  expect(planNodes(plan).some(queue)).toBe(true);
+  expect(rowsVisited(plan, queue)).toBeLessThan(10);
 }
 
 test("an existing agent session is read once, and a new one is written once", async () => {

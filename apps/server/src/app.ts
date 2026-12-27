@@ -112,12 +112,9 @@ export function createApp({
     if (await ready().catch(() => false)) return c.json({ status: "ok" });
     return c.json({ status: "unavailable" }, 503);
   });
-  // External assistants authenticate with an API key, never a cookie, so their MCP endpoint is
-  // outside /api and its CORS, cookie and trusted-origin middleware. The renderer never calls it,
-  // so it stays out of AppType.
+  // MCP uses bearer credentials (API key or OAuth token) and stays outside the renderer's AppType.
   app.route("/mcp", createExternalMcpRoutes(services.externalMcp, rateLimiter));
-  // OAuth discovery is public: registered before the /api middleware, so it gets `*` CORS without
-  // credentials and keeps its own short cache lifetime.
+  // Public discovery handles its own CORS and caching. The issuer path still has /api ingress limits.
   app.route("/.well-known", createDiscoveryRoutes(auth));
   app.route(`${authBasePath}/.well-known`, createIssuerDiscoveryRoutes(auth));
   // Where the OAuth provider sends the browser to sign in or consent; they forward to the web app.

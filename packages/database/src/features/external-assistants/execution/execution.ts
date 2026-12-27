@@ -77,10 +77,6 @@ export interface ExternalToolOptions {
   receiving?: ReceivingTools;
   /** Object storage for the file tools. Without it, they refuse. */
   files?: ExternalFileStorage;
-  /**
-   * Checks of a server tool's input that need server capabilities. Runs after the app check, so
-   * an assistant without the tool's app learns that first.
-   */
 }
 
 type DirectHandlers = {

@@ -2,10 +2,12 @@ import { openWorkspaceCache } from "./store.ts";
 import { openTestCache } from "./test-support.ts";
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { execFileSync } from "node:child_process";
+import { rejects } from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 const fixtures: Awaited<ReturnType<typeof openTestCache>>[] = [];
 afterEach(async () => {
@@ -105,33 +107,36 @@ describe("workspace response cache", () => {
 
   test("rejects invalid input and remains usable after a failed transaction", async () => {
     const { store } = await fixture();
-    expect(store.put("", "org", "messaging", value)).rejects.toThrow();
-    expect(store.put("a", "org", "messaging", { ...value, etag: "" })).rejects.toThrow();
+    await rejects(store.put("", "org", "messaging", value));
+    await rejects(store.put("a", "org", "messaging", { ...value, etag: "" }));
     await store.put("a", "org", "messaging", value);
     await store.put("a", "org", "projects", { ...value, body: "" });
     expect(await store.get("a")).toEqual({ ...value, body: "" });
     expect((await store.stats("org")).messaging).toBe(0);
     await store.close();
-    expect(store.get("a")).rejects.toThrow("closed");
+    await rejects(store.get("a"), /closed/);
   });
 
-  test.each(["key", "etag", "body", "organization_id", "bytes", "expires_at"])(
-    "discards a response with corrupted %s",
-    async (column) => {
-      const { store, path } = await fixture();
-      await store.put("a", "org", "messaging", value);
-      const db = new Database(path);
-      try {
-        db.run(`UPDATE workspace_responses SET ${column} = ?`, [
-          column === "bytes" || column === "expires_at" ? 9999999999999 : "tampered",
-        ]);
-      } finally {
-        db.close();
-      }
-      expect(await store.get(column === "key" ? "tampered" : "a")).toBeUndefined();
-      expect(await store.stats("org")).toEqual({ messaging: 0, projects: 0 });
-    },
-  );
+  test.each([
+    ["key", "tampered"],
+    ["etag", "tampered"],
+    ["body", "tampered"],
+    ["organization_id", "tampered"],
+    ["domain", "projects"],
+    ["bytes", 9999999999999],
+    ["expires_at", 9999999999999],
+  ] as const)("discards a response with corrupted %s", async (column, replacement) => {
+    const { store, path } = await fixture();
+    await store.put("a", "org", "messaging", value);
+    const db = new Database(path);
+    try {
+      db.run(`UPDATE workspace_responses SET ${column} = ?`, [replacement]);
+    } finally {
+      db.close();
+    }
+    expect(await store.get(column === "key" ? "tampered" : "a")).toBeUndefined();
+    expect(await store.stats("org")).toEqual({ messaging: 0, projects: 0 });
+  });
 
   test("enforces organization LRU quota and counts UTF-8 storage bytes", async () => {
     const { store } = await fixture();
@@ -155,6 +160,7 @@ describe("workspace response cache", () => {
     const body = "x".repeat(18 * 1024 * 1024);
     for (let i = 0; i < 8; i++) await store.put(`k${i}`, `o${i}`, "messaging", { etag: "e", body });
     expect(await store.get("k0")).toBeUndefined();
+    expect((await store.get("k1"))?.etag).toBe("e");
     expect(await store.get("k7")).toBeDefined();
     let bytes = 0;
     for (let i = 0; i < 8; i++) bytes += (await store.stats(`o${i}`)).messaging;
@@ -186,11 +192,12 @@ describe("workspace response cache", () => {
     } finally {
       await recovered.close();
     }
-    expect(openWorkspaceCache(join(path, "missing", "cache.sqlite"))).rejects.toThrow();
+    await rejects(openWorkspaceCache(join(path, "missing", "cache.sqlite")));
   });
 
   test("uses the Node SQLite driver used by Electron main", async () => {
     const { store, path } = await fixture();
+    await store.put("bun", "org", "messaging", value);
     await store.close();
     const module = fileURLToPath(new URL("./store.ts", import.meta.url));
     const script = `
@@ -199,14 +206,18 @@ describe("workspace response cache", () => {
       const { openWorkspaceCache } = await import(pathToFileURL(${JSON.stringify(module)}));
       const cache = await openWorkspaceCache(${JSON.stringify(path)});
       try {
+        assert.deepEqual(await cache.get("bun"), ${JSON.stringify(value)});
         await cache.put("node", "org", "projects", {etag: "e", body: "node body"});
         assert.deepEqual(await cache.get("node"), {etag: "e", body: "node body"});
         assert.ok((await cache.stats("org")).projects > 0);
       } finally { await cache.close(); }
     `;
-    execFileSync("node", ["--experimental-strip-types", "--input-type=module", "-e", script], {
-      stdio: "pipe",
-    });
+    // Bound cold Node startup and TypeScript loading separately from fixture cleanup.
+    await promisify(execFile)(
+      "node",
+      ["--experimental-strip-types", "--input-type=module", "-e", script],
+      { timeout: 20_000 },
+    );
     const reopened = await openWorkspaceCache(path);
     try {
       expect(await reopened.get("node")).toEqual({ etag: "e", body: "node body" });
@@ -215,5 +226,5 @@ describe("workspace response cache", () => {
     } finally {
       await reopened.close();
     }
-  });
+  }, 30_000);
 });

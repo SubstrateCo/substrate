@@ -107,14 +107,14 @@ test("unmarking starts a fresh 14-day trial, and does nothing to an organization
 test("a complimentary note longer than 500 characters is refused", async () => {
   expect(
     await rejection(markComplimentary(f.db, f.orgA, { until: null, note: "x".repeat(501) })),
-  ).toBeInstanceOf(Error);
+  ).toMatchObject({ cause: { code: "23514" } });
   expect(await readOrganizationBilling(f.db, f.orgA)).toBeNull();
 });
 
 test("a row that is neither complimentary nor in a trial is refused", async () => {
   expect(
     await rejection(f.db.insert(organizationBilling).values({ organizationId: f.orgA })),
-  ).toBeInstanceOf(Error);
+  ).toMatchObject({ cause: { code: "23514" } });
 });
 
 test("only organizations past their lock period are due for deletion, oldest first", async () => {

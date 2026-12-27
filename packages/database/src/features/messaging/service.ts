@@ -34,7 +34,7 @@ function messagingOperations(
     ...messageOperations(db, scope, authenticate, read),
     ...linkOperations(scope, authenticate, read),
     ...messageMutationOperations(db, scope, authenticate),
-    ...reactionOperations(db, scope, authenticate, read),
+    ...reactionOperations(scope, authenticate, read),
     ...readOperations(db, scope, authenticate),
     ...threadFollowingOperations(db, scope, authenticate),
     ...sidebarOperations(db, scope, authenticate),

@@ -71,7 +71,6 @@ import {
   authAccountChanged,
   authIdentity,
   authLibraryLog,
-  authMfaVerified,
   authMembershipChanged,
   authOperationFailure,
   authPasswordChanged,
@@ -152,12 +151,13 @@ export function createAuth(deps: {
     await publishMembershipChange(input);
   };
 
+  const membershipDeleted = async (userId: string, organizationId: string) => {
+    await publishCommitted(
+      await processMembershipChange(db, "membership.deleted", userId, organizationId),
+    );
+  };
   const handleOrganizationLifecycle = createOrganizationLifecycle({
-    membershipDeleted: async (userId, organizationId) => {
-      await publishCommitted(
-        await processMembershipChange(db, "membership.deleted", userId, organizationId),
-      );
-    },
+    membershipDeleted,
     publishMembershipChange,
     publishInvitationChange,
   });
@@ -328,7 +328,6 @@ export function createAuth(deps: {
         authIdentity(ctx.context.newSession ?? ctx.context.session);
         authOperationFailure(ctx.path, ctx.context.returned);
         authRequestAccepted(ctx.path, ctx.context.returned);
-        authMfaVerified(ctx.path, ctx.context.returned);
         authSignInCompleted(ctx.path, ctx.context.returned);
         if (ctx.path === "/change-password") {
           const changed = passwordChangeResult.safeParse(ctx.context.returned);
@@ -421,14 +420,7 @@ export function createAuth(deps: {
           },
           afterRemoveMember: async (input) => {
             authMembershipChanged("member_removed", input);
-            await publishCommitted(
-              await processMembershipChange(
-                db,
-                "membership.deleted",
-                input.user.id,
-                input.organization.id,
-              ),
-            );
+            await membershipDeleted(input.user.id, input.organization.id);
             await publishMembershipChange(input);
           },
           afterUpdateMemberRole: async (input) => {

@@ -11,23 +11,19 @@ import { useMinWidth } from "@/hooks/media/use-media-query";
 export function ResponsiveAction({
   label,
   icon,
-  collapseBelow = "md",
   variant = "outline",
   size = "sm",
-  mobileVariant = "ghost",
   ...props
 }: Omit<ComponentProps<typeof Button>, "children" | "variant" | "size"> & {
   label: string;
   icon: ReactNode;
-  collapseBelow?: "sm" | "md" | "lg";
   variant?: ComponentProps<typeof Button>["variant"];
   size?: ComponentProps<typeof Button>["size"];
-  mobileVariant?: ComponentProps<typeof IconAction>["variant"];
 }) {
-  const expanded = useMinWidth(collapseBelow);
+  const expanded = useMinWidth("md");
   if (!expanded) {
     return (
-      <IconAction label={label} variant={mobileVariant} {...props}>
+      <IconAction label={label} variant="ghost" {...props}>
         {icon}
       </IconAction>
     );

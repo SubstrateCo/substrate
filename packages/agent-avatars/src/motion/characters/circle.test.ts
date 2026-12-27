@@ -1,23 +1,13 @@
 import { AvatarController, type ControllerInput } from "../controller.ts";
 import { BODY_RADIUS, type Frame } from "../frame/frame.ts";
+import { ENV, INPUT } from "../test-support.ts";
 import { circle } from "./circle.ts";
 import { describeCharacterContract } from "./contract.ts";
 import { expect, test } from "bun:test";
 
 describeCharacterContract("circle");
 
-const INPUT: ControllerInput = {
-  mood: "dizzy",
-  body: "circle",
-  eyes: "round",
-  world: "floor",
-  ambient: "lively",
-  sleepAfter: 0,
-  drowsyFor: 0,
-  speaking: false,
-  level: null,
-};
-const ENV = { lastActivity: 0, look: null };
+const input: ControllerInput = { ...INPUT, mood: "dizzy", ambient: "lively" };
 const placement = (frame: Frame) => {
   const [, x, degrees] = /translate\(([-\d.]+) [-\d.]+\) rotate\(([-\d.]+)\)/.exec(
     frame.transform,
@@ -45,7 +35,7 @@ test("every motion of its own that turns the ball also rolls it the arc it turns
 test("a lively sway stays a roll on screen while the springs carry it", () => {
   // Happy is left out: its ambient wink keeps the shared head tilt.
   for (const mood of ["dizzy", "love"] as const) {
-    const avatar = new AvatarController(5, { ...INPUT, mood }, 0);
+    const avatar = new AvatarController(5, { ...input, mood }, 0);
     let travel = 0;
     for (let now = 0; now <= 6000; now += 16) {
       const { x, roll } = placement(avatar.frame(now, ENV));

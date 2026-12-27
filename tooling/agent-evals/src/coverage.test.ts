@@ -9,6 +9,8 @@ import { expect, test } from "bun:test";
 
 // Intended opportunities, not a claim that every model uses every tool.
 const coverage = {
+  "interface-launch-card":
+    "describe_interface_components preview_interface list_interfaces create_interface update_interface",
   "create-and-revise-specialist": "create_agent update_agent",
   "bounded-peer-handoff": "list_agents",
   "request-private-project-access": "request_access",

@@ -429,6 +429,26 @@ test("old desktop bridges without presence capability leave actors unknown", () 
   f.queryClient.clear();
 });
 
+test("a rejected presence watch retries unchanged identities once on registration", async () => {
+  const f = fixture();
+  let attempts = 0;
+  f.subscription.attach({
+    watchPresence: async () => {
+      if (++attempts === 1) throw new Error("offline");
+    },
+  });
+  f.subscription.register(["alice"]);
+  f.subscription.receive({ type: "ready", version: 1 });
+  f.flush();
+  await Promise.resolve();
+  for (let i = 0; i < 2; i++) {
+    f.subscription.register(["alice"]);
+    f.flush();
+  }
+  expect(attempts).toBe(2);
+  f.queryClient.clear();
+});
+
 test("a late rejected watch cannot clear a newer successful subscription", async () => {
   const f = fixture();
   let reject!: (reason: Error) => void;

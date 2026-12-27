@@ -9,6 +9,15 @@ import { invalidateTargets, type QueryTarget } from "./targets";
 
 type InvalidationResult = Promise<void | readonly void[]> | void;
 
+/** Settlement invalidates the batch, so even a failed batch must wait for every commit. */
+export async function runBulkMutation<T extends Promise<unknown>>(writes: T[]) {
+  const results = await Promise.allSettled(writes);
+  return results.map((result) => {
+    if (result.status === "rejected") throw result.reason;
+    return result.value;
+  });
+}
+
 type InvalidationTarget<TArgs extends unknown[]> =
   | QueryTarget[]
   | ((client: QueryClient, ...args: TArgs) => InvalidationResult);

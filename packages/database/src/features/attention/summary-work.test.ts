@@ -68,21 +68,6 @@ test("account attention counts a large unread backlog without transferring its k
   expect(rows).toBeLessThanOrEqual(3);
 });
 
-test("account attention reads any number of workspaces in the same statements", async () => {
-  const one = recordQueries();
-  expect((await accountAttention(one.db, "bob")).organizations).toHaveLength(1);
-  await f.db.insert(organization).values({ id: "org-c", name: "C", slug: "c" });
-  await f.db.insert(member).values([
-    { id: "bob-b", userId: "bob", organizationId: f.orgB, role: "member" },
-    { id: "bob-c", userId: "bob", organizationId: "org-c", role: "admin" },
-  ]);
-  for (const organizationId of [f.orgB, "org-c"])
-    await ensureHumanActor(f.db, { userId: "bob", organizationId });
-  const three = recordQueries();
-  expect((await accountAttention(three.db, "bob")).organizations).toHaveLength(3);
-  expect(three.queries.length).toBeLessThanOrEqual(one.queries.length);
-});
-
 test("more pending agent requests do not add attention queries", async () => {
   const fixture = await agentWorkFixture(f);
   const device = await deviceAgentWork(f.db, fixture.agent.identity);
@@ -139,9 +124,12 @@ test("account attention stays constant-size and avoids JIT across many workspace
 
   // DELETE resets retain statistics and index pages from large task and inbox fixtures.
   // Compact the worker's tables and collect statistics for the seven-workspace fixture.
-  await f.db.$client`VACUUM (FULL, ANALYZE) entities, notifications, messaging_messages`;
+  await f.db.$client`VACUUM (FULL, ANALYZE) entities, notifications, messaging_messages,
+    messaging_participants, messaging_conversations, agent_work_items, agent_requests,
+    agent_turns, agent_routines, user_agents, actors, member, organization, entity_grants`;
   const seven = recordQueries();
   expect((await accountAttention(seven.db, "bob")).organizations).toHaveLength(7);
+  expect(seven.queries.length).toBeLessThanOrEqual(one.queries.length);
   const sevenMain = seven.queries.reduce((a, b) => (a.length >= b.length ? a : b));
   const sevenMainIndex = seven.queries.indexOf(sevenMain);
 
