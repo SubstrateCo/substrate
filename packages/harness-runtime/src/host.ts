@@ -72,6 +72,7 @@ export function createHarnessHost<Binding = unknown>(
         credentials: options.credentials,
         connect: options.connect,
         detectionEnvironment: options.detectionEnvironment,
+        executionProbe: options.executionProbe,
         log: options.log,
         onAuthChange: authChanged,
         keepAliveMs: options.keepAliveMs,

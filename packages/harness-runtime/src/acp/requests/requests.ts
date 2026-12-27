@@ -205,8 +205,13 @@ function secretField(key: string, property: AcpProperty) {
 }
 
 export function asksForSecret(data: AcpRequestData) {
-  return Object.entries(data.requestedSchema?.properties ?? {}).some(([key, property]) =>
-    secretField(key, property),
+  return (
+    [data.message, data.title, data.description, data.requestedSchema?.title].some((text) =>
+      credential.test(text ?? ""),
+    ) ||
+    Object.entries(data.requestedSchema?.properties ?? {}).some(([key, property]) =>
+      secretField(key, property),
+    )
   );
 }
 
@@ -247,10 +252,11 @@ function formChoices(
           ? [{ label: clip(value, choiceLabelMaxCharacters), value, description: null }]
           : [],
       );
-  return choices.slice(0, choiceLimit);
+  return distinguishChoices(choices.slice(0, choiceLimit));
 }
 
 function formFields(data: AcpRequestData, strategy: AcpRequestStrategy): FormField[] | null {
+  if (asksForSecret(data)) return null;
   if (data.mode && data.mode !== "form") return null;
   const schema = data.requestedSchema;
   if (!schema) return null;
@@ -416,7 +422,8 @@ export function acpRequestResponse(
   if (response.type === "approval")
     return kind === "permission" ? response.optionId : { action: response.optionId };
   if (kind === "permission") return null;
-  const fields = formFields(data, strategy) ?? [];
+  const fields = formFields(data, strategy);
+  if (!fields) return { action: "decline" };
   if (!Object.keys(response.answers).length) return { action: "decline" };
   const content: Record<string, ElicitationValue> = {};
   for (const field of fields) {

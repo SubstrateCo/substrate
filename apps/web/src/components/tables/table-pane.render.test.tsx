@@ -1,5 +1,5 @@
 import "@/components/test-support";
-import type { TableColumn, TablesWrite } from "@substrate/contracts/tables/input";
+import type { TableColumn, TableView, TablesWrite } from "@substrate/contracts/tables/input";
 
 import type { ReactNode } from "react";
 
@@ -159,12 +159,15 @@ function mount(rowCount = 0, options: PaneOptions = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
-  const tree = (version: number) => (
+  const tree = (version: number, change: Partial<TableDetail["table"]> = {}) => (
     <QueryClientProvider client={client}>
       <TooltipProvider>
         <TablePane
           organizationId="org"
-          detail={detail(version, rowCount, options)}
+          detail={{
+            ...detail(version, rowCount, options),
+            table: { ...detail(version, rowCount, options).table, ...change },
+          }}
           viewId={viewId}
           pageSize={10}
           onOpenRow={() => {}}
@@ -175,7 +178,8 @@ function mount(rowCount = 0, options: PaneOptions = {}) {
   const ui = render(tree(1));
   return {
     ui,
-    refresh: (version: number) => ui.rerender(tree(version)),
+    refresh: (version: number, change?: Partial<TableDetail["table"]>) =>
+      ui.rerender(tree(version, change)),
     close: () => {
       ui.unmount();
       client.clear();
@@ -183,6 +187,31 @@ function mount(rowCount = 0, options: PaneOptions = {}) {
   };
 }
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+test("renaming an open view preserves settings refreshed after the dialog opened", async () => {
+  const f = mount();
+  try {
+    fireEvent.click(f.ui.getByRole("button", { name: "Rename view" }));
+    fireEvent.change(f.ui.getByLabelText("View name"), { target: { value: "Renamed" } });
+    const remote: TableView = {
+      ...detail(7, 0).table.views[0]!,
+      sort: { fieldId: column.id, direction: "desc" },
+      filters: [{ fieldId: column.id, operator: "eq", value: "Remote" }],
+    };
+    f.refresh(7, { views: [remote] });
+    await act(async () => {
+      fireEvent.submit(f.ui.getByRole("form", { name: "Rename view" }));
+      await settle();
+    });
+    expect(writes[0]).toMatchObject({
+      action: "updateTable",
+      expectedSchemaVersion: 7,
+      views: [{ ...remote, name: "Renamed" }],
+    });
+  } finally {
+    f.close();
+  }
+});
 
 test("new rows can be added after a table exceeds 10,000 rows", async () => {
   const f = mount(10_001);

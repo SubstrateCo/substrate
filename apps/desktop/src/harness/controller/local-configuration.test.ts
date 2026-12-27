@@ -1,4 +1,4 @@
-import type { HarnessMcpServer } from "@substrate/contracts/harness-runtime";
+import type { HarnessMcpServer, SkillPackages } from "@substrate/contracts/harness-runtime";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
 import { homedAgents } from "./local-configuration.ts";
@@ -186,6 +186,36 @@ describe("desktop harness local configuration", () => {
     }
   });
 
+  test("an explicit scan replaces the next maintenance scan but not the external-edit backstop", async () => {
+    jest.useFakeTimers();
+    let frequency: "manual" | "daily" = "manual";
+    const f = fixture(undefined, [], {
+      agents: [agent],
+      skillPackages: () => ({
+        skills: [{ name: "review", description: "", source: "owner/repository" }],
+        updates: { frequency, lastAttemptAt: null, lastSuccessAt: null, error: null },
+      }),
+    });
+    const scans = () => f.calls.filter((call) => call.method === "scanSkillPackages");
+    const updates = () => f.calls.filter((call) => call.method === "updateSkillPackages");
+    try {
+      await f.controller.run("synchronize");
+      await f.controller.run("scanSkillPackages", { agentId: agent.id, harness: agent.harness });
+      await advanceTimersAsync(59 * 60_000, 60_000);
+      expect(scans()).toHaveLength(1);
+      expect(updates()).toHaveLength(0);
+      // A user changes updates.json outside the app. The hourly read must still see it.
+      frequency = "daily";
+      await advanceTimersAsync(60_000, 1_000);
+      expect(scans()).toHaveLength(2);
+      expect(scans()[1]?.value).toMatchObject({ scheduled: true });
+      expect(updates()).toHaveLength(1);
+    } finally {
+      f.controller.disconnect();
+      jest.useRealTimers();
+    }
+  });
+
   test("a skill change reads the skill files again on the next tick", async () => {
     jest.useFakeTimers();
     let skills: { name: string; description: string; source: string }[] = [];
@@ -214,6 +244,75 @@ describe("desktop harness local configuration", () => {
         { organizationId: "org-1", agentId: agent.id },
         { organizationId: "org-1", agentId: agent.id },
       ]);
+    } finally {
+      f.controller.disconnect();
+      jest.useRealTimers();
+    }
+  });
+
+  test("a stalled maintenance scan cannot postpone a skill change completed while it was reading", async () => {
+    jest.useFakeTimers();
+    const stale = Promise.withResolvers<SkillPackages>();
+    let scans = 0;
+    const f = fixture(undefined, [], {
+      agents: [agent],
+      skillPackages: () => {
+        if (++scans === 1) return stale.promise;
+        return {
+          skills: [{ name: "review", description: "", source: "owner/repository" }],
+          updates: { frequency: "daily", lastAttemptAt: null, lastSuccessAt: null, error: null },
+        };
+      },
+    });
+    try {
+      await f.controller.run("synchronize");
+      await advanceTimersAsync(60_000, 1_000);
+      expect(scans).toBe(1);
+      await f.controller.run("setSkillUpdateFrequency", {
+        agentId: agent.id,
+        harness: agent.harness,
+        frequency: "daily",
+      });
+      stale.resolve({
+        skills: [],
+        updates: { frequency: "manual", lastAttemptAt: null, lastSuccessAt: null, error: null },
+      });
+      await advanceTimersAsync(60_000, 1_000);
+      expect(scans).toBe(2);
+      expect(f.calls.filter((call) => call.method === "updateSkillPackages")).toHaveLength(1);
+    } finally {
+      f.controller.disconnect();
+      jest.useRealTimers();
+    }
+  });
+
+  test("a retired worker's late maintenance scan cannot postpone its replacement's read", async () => {
+    jest.useFakeTimers();
+    const stale = Promise.withResolvers<SkillPackages>();
+    let scans = 0;
+    const f = fixture(undefined, [], {
+      agents: [agent],
+      skillPackages: () => {
+        if (++scans === 1) return stale.promise;
+        return {
+          skills: [{ name: "review", description: "", source: "owner/repository" }],
+          updates: { frequency: "daily", lastAttemptAt: null, lastSuccessAt: null, error: null },
+        };
+      },
+    });
+    try {
+      await f.controller.run("synchronize");
+      await advanceTimersAsync(60_000, 1_000);
+      expect(scans).toBe(1);
+      f.controller.disconnect();
+      await f.controller.run("synchronize");
+      stale.resolve({
+        skills: [],
+        updates: { frequency: "manual", lastAttemptAt: null, lastSuccessAt: null, error: null },
+      });
+      await advanceTimersAsync(60_000, 1_000);
+      expect(scans).toBe(2);
+      expect(f.calls.filter((call) => call.method === "updateSkillPackages")).toHaveLength(1);
     } finally {
       f.controller.disconnect();
       jest.useRealTimers();

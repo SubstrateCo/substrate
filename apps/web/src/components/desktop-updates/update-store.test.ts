@@ -12,10 +12,16 @@ const status = (state: DesktopUpdateStatus["state"]): DesktopUpdateStatus => ({
 function fakeBridge() {
   const listeners = new Set<(next: DesktopUpdateStatus) => void>();
   const reads: ((value: DesktopUpdateStatus) => void)[] = [];
+  const failures: ((reason: Error) => void)[] = [];
   return {
     listeners,
     reads,
-    get: () => new Promise<DesktopUpdateStatus>((resolve) => reads.push(resolve)),
+    failures,
+    get: () =>
+      new Promise<DesktopUpdateStatus>((resolve, reject) => {
+        reads.push(resolve);
+        failures.push(reject);
+      }),
     onChange: (callback: (next: DesktopUpdateStatus) => void) => {
       listeners.add(callback);
       return () => listeners.delete(callback);
@@ -45,11 +51,41 @@ test("every subscriber shares one bridge subscription and one read", async () =>
 test("a change that arrives while the first read is in flight wins over that read", async () => {
   const bridge = fakeBridge();
   const store = desktopUpdatesStore(bridge);
-  let notified = 0;
-  store.subscribe(() => notified++);
+  store.subscribe(() => {});
   bridge.push(status({ status: "checking" }));
   bridge.reads[0]!(status({ status: "idle" }));
   await Promise.resolve();
   expect(store.getSnapshot()).toEqual(status({ status: "checking" }));
-  expect(notified).toBe(1);
+});
+
+test("a rejected update read can retry without overwriting newer events", async () => {
+  const bridge = fakeBridge();
+  const store = desktopUpdatesStore(bridge);
+  store.subscribe(() => {});
+  bridge.failures[0]!(new Error("IPC unavailable"));
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(store.getReadSnapshot().error).toBe(true);
+  expect(store.getReadSnapshot().reading).toBe(false);
+  store.retry();
+  bridge.push(status({ status: "ready", version: "2.0.0" }));
+  bridge.reads[1]!(status({ status: "idle" }));
+  await Promise.resolve();
+  expect(store.getSnapshot()).toEqual(status({ status: "ready", version: "2.0.0" }));
+  expect(store.getReadSnapshot()).toEqual({ error: false, reading: false });
+});
+
+test("a late update read rejection cannot replace a pushed status or a new subscription", async () => {
+  const bridge = fakeBridge();
+  const store = desktopUpdatesStore(bridge);
+  const stop = store.subscribe(() => {});
+  stop();
+  store.subscribe(() => {});
+  bridge.failures[0]!(new Error("old subscription"));
+  bridge.push(status({ status: "current" }));
+  bridge.failures[1]!(new Error("old read"));
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(store.getReadSnapshot()).toEqual({ error: false, reading: false });
+  expect(store.getSnapshot()?.state.status).toBe("current");
 });

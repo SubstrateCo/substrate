@@ -16,6 +16,7 @@ import { SettingsDetail, SettingsFormCard } from "@/components/layout/settings";
 import { PictureSettings } from "@/components/settings/profile/picture-settings";
 import { pictureMutationProps } from "@/components/upload/picture-mutation-props";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { usePictureMutations } from "@/queries/files/mutations";
 import { useFieldAvailability } from "@/queries/objects/availability";
 import { useTasksMutation } from "@/queries/tasks/mutations";
@@ -41,6 +42,7 @@ export function ProjectForm({
   onRestoreFocus?: () => void;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
+  const desktop = useMinWidth("md");
   const fields = useFieldAvailability({ userId, organizationId, objectKey: "project" });
   const editDescription = fields.status === "ready" && fields.supports("description", "write");
   const editName = fields.status === "ready" && fields.supports("name", "write");
@@ -170,8 +172,8 @@ export function ProjectForm({
             const tasksRoute = "/_authenticated/_frame/_workspace/tasks/";
             if (next.routeId !== tasksRoute || current.routeId !== tasksRoute) return true;
             return (
-              (next.search.projectId ?? current.search.projectId) !== project.entityId ||
-              next.search.workspaceId !== current.search.workspaceId
+              (next.search.projectId ?? (desktop ? current.search.projectId : undefined)) !==
+                project.entityId || next.search.workspaceId !== current.search.workspaceId
             );
           }}
           onSubmit={() => void submit()}

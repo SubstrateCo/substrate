@@ -1,5 +1,6 @@
 import type { HarnessEventBody } from "@substrate/contracts/harness-runtime";
 
+import { executionInput, matchesExecution } from "../adapters/execution-probe.ts";
 import { callsHostTool, toolCallLabel, toolInput, type ToolCall } from "../adapters/tool-label.ts";
 import type { AdapterContext, EventScope } from "../adapters/types.ts";
 import type { AcpOutput } from "./driver.ts";
@@ -9,6 +10,7 @@ interface ToolState {
   target?: string | null;
   shown?: string;
   finished?: boolean;
+  executionMatched?: boolean;
 }
 
 /** Maps normalized ACP output to the harness's append-only transcript. */
@@ -18,7 +20,10 @@ export class AcpTranscript {
   private messageId: string | undefined;
 
   constructor(
-    private readonly context: Pick<AdapterContext, "emit" | "mcpServers" | "hostTools">,
+    private readonly context: Pick<
+      AdapterContext,
+      "emit" | "mcpServers" | "hostTools" | "executionProbe"
+    >,
     private readonly scope: () => EventScope,
   ) {}
 
@@ -61,7 +66,14 @@ export class AcpTranscript {
     const created = !this.toolCalls.has(update.toolCallId);
     const state: ToolState = this.toolCalls.get(update.toolCallId) ?? { call: { input: {} } };
     const { call } = state;
-    if (update.rawInput !== undefined) call.input = toolInput.parse(update.rawInput);
+    if (update.rawInput !== undefined) {
+      call.input = toolInput.parse(update.rawInput);
+      if (this.context.executionProbe) {
+        const parsed = executionInput.safeParse(update.rawInput);
+        state.executionMatched =
+          parsed.success && matchesExecution(parsed.data, this.context.executionProbe);
+      }
+    }
     if (update.target !== undefined) state.target = update.target;
     if (update.name !== undefined) call.name = update.name ?? undefined;
     if (update.title !== undefined) call.title = update.title ?? undefined;
@@ -90,6 +102,14 @@ export class AcpTranscript {
     };
     if (update.status) progress.status = update.status;
     if (update.summary !== undefined) progress.summary = update.summary;
+    this.context.executionProbe?.observe(
+      {
+        itemId: update.toolCallId,
+        matched: call.kind === "execute" && state.executionMatched === true,
+        status: update.status,
+      },
+      this.scope(),
+    );
     const shown = JSON.stringify(progress);
     if (shown !== state.shown) {
       state.shown = shown;

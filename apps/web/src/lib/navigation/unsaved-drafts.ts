@@ -57,7 +57,7 @@ export function unsavedDraftNames() {
   ];
 }
 
-export async function confirmDiscardDrafts(reason?: "sign-out") {
+export async function confirmDiscardDrafts(reason?: "sign-out", accountName?: string) {
   await Promise.all([...sources].map(async (source) => source.flush?.()));
   const first = [...drafts].at(0);
   const purge =
@@ -66,7 +66,11 @@ export async function confirmDiscardDrafts(reason?: "sign-out") {
   if (!purge && !hasUnsavedDrafts()) return true;
   const ask = fallbackAsk ?? first?.ask;
   const names = unsavedDraftNames();
-  if (purge) names.push("Saved message drafts in all workspaces on this device");
+  if (reason === "sign-out" && accountName) names.push(`Sign out ${accountName}`);
+  if (purge)
+    names.push(
+      "Saved message drafts for all accounts in all workspaces on this device, including drafts not open here",
+    );
   return ask ? ask(names) : false;
 }
 

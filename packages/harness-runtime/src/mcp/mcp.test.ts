@@ -631,7 +631,7 @@ test("the provider reads files from the session's working folder too", async () 
   }
 });
 
-test("failed calls are logged with the tool, the cause and the session", async () => {
+test("failed calls are logged with redacted codes and session identity", async () => {
   const entries: { event: string; fields: Record<string, string | number | boolean | null> }[] = [];
   const tools = testToolProvider(async (call) => {
     if (call.tool === "list_projects") throw new Error("Workspace API answered HTTP 502.");
@@ -663,7 +663,7 @@ test("failed calls are logged with the tool, the cause and the session", async (
           tool: "list_projects",
           turnId: binding.turnId,
           ms: expect.any(Number),
-          error: "Workspace API answered HTTP 502.",
+          code: "unknown",
           ...session,
         },
       },
@@ -681,6 +681,75 @@ test("failed calls are logged with the tool, the cause and the session", async (
     ]);
   } finally {
     await client.close();
+    await runLifecycle(host.close());
+  }
+});
+
+test("diagnostics count operations once behind execute and keep successful payloads private", async () => {
+  const entries: { event: string; fields: Record<string, string | number | boolean | null> }[] = [];
+  const tools = testToolProvider(async () => ({
+    success: true,
+    data: { private: "synthetic-output-secret" },
+  }));
+  const host = await runLifecycle(
+    createStartupMcp(
+      { ...tools.provider, discovery },
+      { log: (event, fields) => entries.push({ event, fields }) },
+    ),
+  );
+  const lease = host.issue(leaseOptions());
+  try {
+    lease.bind(turn);
+    await lease.endpoint!.call("run", { name: "list_projects", input: {} });
+    expect(entries).toEqual([
+      {
+        event: "mcp.tool.succeeded",
+        fields: {
+          level: "info",
+          tool: "list_projects",
+          turnId: binding.turnId,
+          sessionId: "session-a",
+          organizationId: "org-a",
+          agentId,
+          ms: expect.any(Number),
+        },
+      },
+    ]);
+    expect(JSON.stringify(entries)).not.toContain("synthetic-output-secret");
+  } finally {
+    await runLifecycle(host.close());
+  }
+});
+
+test("diagnostics count application success once when output handling fails", async () => {
+  const entries: { event: string; fields: Record<string, string | number | boolean | null> }[] = [];
+  const tools = testToolProvider(async () => ({
+    success: true,
+    data: { filename: "synthetic-output.txt" },
+    download: {
+      id: "../invalid-output-id",
+      filename: "synthetic-output.txt",
+      base64: Buffer.from("synthetic-private-content").toString("base64"),
+    },
+  }));
+  const host = await runLifecycle(
+    createStartupMcp(tools.provider, {
+      log: (event, fields) => entries.push({ event, fields }),
+    }),
+  );
+  const lease = host.issue(leaseOptions());
+  try {
+    lease.bind(turn);
+    const result = await lease.endpoint!.call("download_file", { file: "synthetic-output" });
+    expect(result.isError).toBe(true);
+    expect(tools.calls).toHaveLength(1);
+    expect(entries.map((entry) => entry.event)).toEqual([
+      "mcp.tool.succeeded",
+      "mcp.tool.output-failed",
+    ]);
+    expect(JSON.stringify(entries)).not.toContain("synthetic-private-content");
+    expect(entries.every((entry) => entry.fields.turnId === binding.turnId)).toBe(true);
+  } finally {
     await runLifecycle(host.close());
   }
 });

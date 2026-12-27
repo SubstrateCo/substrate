@@ -113,6 +113,7 @@ function taskRows(fields: TaskChanges, assignee: ProposalRecord | null): Propert
       fields.assigneeActorId === null || !assignee ? "No one" : rec(assignee, "person"),
     ],
     fields.dueDate !== undefined && ["Due", fields.dueDate ?? "No due date"],
+    fields.labelIds !== undefined && ["Labels", fields.labelIds.join(", ") || "None"],
     fields.description !== undefined && [
       "Description",
       fields.description ? <MessageMarkdown body={fields.description} /> : "Empty",
@@ -249,10 +250,16 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
             <PropertyRows
               key={entry.input.recordId}
               rows={[
-                ["Action", entry.destination ? "Move a task" : "Change a task"],
+                ["Action", entry.parentChanged ? "Move a task" : "Change a task"],
                 ["Task", rec(entry.task, "task")],
                 ["Project", rec(entry.project, "project")],
-                entry.parentTask && ["Parent task", rec(entry.parentTask, "task")],
+                entry.parentTask && ["Current parent task", rec(entry.parentTask, "task")],
+                entry.parentChanged && [
+                  "New parent task",
+                  entry.proposedParentTask
+                    ? rec(entry.proposedParentTask, "task")
+                    : "None (top level)",
+                ],
                 entry.destination && ["Move to", rec(entry.destination, "project")],
                 ...taskRows(entry.input.changes, entry.assignee),
               ]}
