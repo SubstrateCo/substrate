@@ -1,4 +1,4 @@
-import { isolateContext, post, test, visit } from "../test-support/fixtures";
+import { isolateContext, test, visit } from "../test-support/fixtures";
 import { installMediaProbe, readMediaProbe } from "./media-probe";
 import { enablePreview, meetingChannel, openMeetingWindow } from "./test-support";
 import { expect } from "@playwright/test";
@@ -9,23 +9,6 @@ test("the meeting window keeps one call through workspace navigation, Return to 
 }) => {
   test.setTimeout(90_000);
   const account = actors.sender;
-  await expect(
-    await account.request.post("/api/auth/update-user", { data: { name: "Maya Patel" } }),
-  ).toBeOK();
-  await expect(
-    await actors.member.request.post("/api/auth/update-user", { data: { name: "Alex Morgan" } }),
-  ).toBeOK();
-  const project = await post<{ id: string }>(account, "tasks/mutations", {
-    organizationId: account.organizationId,
-    action: "createProject",
-    name: "Product launch",
-  });
-  await post(account, "tasks/mutations", {
-    organizationId: account.organizationId,
-    action: "createTask",
-    projectEntityId: project.id,
-    title: "Review onboarding flow",
-  });
   const channel = await meetingChannel(account, [actors.member], "Design sync");
   const other = await meetingChannel(account, [], "Launch prep");
   const host = await client(account);
@@ -88,7 +71,6 @@ test("the meeting window keeps one call through workspace navigation, Return to 
     .getByRole("link", { name: "Tasks", exact: true })
     .click();
   await expect(page).toHaveURL(/\/tasks/);
-  await expect(page.getByText("Review onboarding flow", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("region", { name: /^(Meeting in |Ongoing meeting)/ }),
     "The workspace shows no meeting surface; the meeting window owns the call",

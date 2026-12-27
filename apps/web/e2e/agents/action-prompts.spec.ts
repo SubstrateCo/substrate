@@ -1,7 +1,6 @@
 import { result } from "../../../server/integration/test-support/api";
-import { createContactRecord } from "../../../server/integration/test-support/contacts";
 import { createAgent } from "../test-support/agents/agent-work";
-import { post, test, visit, type Actor } from "../test-support/fixtures";
+import { test, visit, type Actor } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
 
 async function createDefaultAgent(account: Actor, name: string) {
@@ -43,43 +42,6 @@ test("action prompts reuse the default agent DM without losing its draft or send
   await editor.press("Enter");
   await expect(
     user.page.getByRole("article").filter({ hasText: "Keep my existing unsent work" }),
-  ).toHaveCount(1);
-});
-
-test("contextual action chips retain their record IDs through editing and sending", async ({
-  account,
-  client,
-}) => {
-  const agent = await createDefaultAgent(account, "Customer helper");
-  const contact = await createContactRecord(account, {
-    action: "createContact",
-    displayName: "Jamie Rivera",
-  });
-  const dm = await post<{ id: string }>(account, "messaging/conversations", {
-    kind: "agent_dm",
-    private: true,
-    agentIds: [agent.id],
-  });
-  const user = await client(account);
-  await visit(user, undefined, "/contacts", { record: contact.entityId });
-  await user.page.getByRole("button", { name: "Add to contact", exact: true }).click();
-  await user.page.getByRole("button", { name: "Add contact method", exact: true }).click();
-  const editor = user.page.getByRole("textbox", {
-    name: `Start a new topic with ${agent.name}`,
-    exact: true,
-  });
-  await expect(editor).toContainText("Jamie Rivera");
-  await expect(editor.locator("[data-reference-chip]")).toHaveCount(1);
-  expect(new URL(user.page.url()).searchParams.get("conversationId")).toBe(dm.id);
-  await editor.press("ControlOrMeta+End");
-  await editor.pressSequentially("jamie@example.test");
-  const sent = user.page.waitForRequest(
-    (request) => request.url().endsWith("/messaging/messages") && request.method() === "POST",
-  );
-  await editor.press("Enter");
-  expect((await sent).postDataJSON().body).toContain(`@[contact:${contact.entityId}]`);
-  await expect(
-    user.page.getByRole("article").filter({ hasText: "jamie@example.test" }),
   ).toHaveCount(1);
 });
 

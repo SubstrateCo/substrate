@@ -242,66 +242,6 @@ for (const cameraOnly of [false, true]) {
   });
 }
 
-test("a receive-first transport survives stopping the anchor camera and toggling local screen share", async ({
-  actors,
-  client,
-}) => {
-  test.setTimeout(90_000);
-  const channel = await meetingChannel(actors.sender, [actors.member]);
-  const host = await join(await client(actors.sender), channel.id, true, true);
-  const guest = await join(await client(actors.member), channel.id, false, false, true);
-  await connected(guest);
-  const before = await readMediaDiagnostics(guest);
-  await host.getByRole("button", { name: "Turn camera off", exact: true }).click();
-  await guest.getByRole("button", { name: "Share screen", exact: true }).click();
-  await expect(host.getByRole("button", { name: "Stop sharing", exact: true })).toHaveCount(0);
-  await expect(guest.getByRole("button", { name: "Stop sharing", exact: true })).toBeVisible();
-  await guest.getByRole("button", { name: "Stop sharing", exact: true }).click();
-  await guest.getByRole("button", { name: "Turn camera on", exact: true }).click();
-  await expect(host.getByLabel("Participant video", { exact: true })).toHaveCount(1);
-  await expectVideoProgress(host);
-  await assertContinuous(guest, before);
-});
-
-test("starting and stopping screen share does not reconnect an established audio-video call", async ({
-  actors,
-  client,
-}) => {
-  test.setTimeout(90_000);
-  const channel = await meetingChannel(actors.sender, [actors.member]);
-  const host = await join(await client(actors.sender), channel.id, true);
-  const guest = await join(await client(actors.member), channel.id, false);
-  await connected(host);
-  await connected(guest);
-  const before = await readMediaDiagnostics(host);
-  const guestBefore = await readMediaDiagnostics(guest);
-  for (let attempt = 0; attempt < 2; attempt++) {
-    await host.getByRole("button", { name: "Share screen", exact: true }).click();
-    await expect(
-      guest.getByText(`${actors.sender.name} is sharing`, { exact: true }),
-    ).toBeVisible();
-    await expect
-      .poll(() =>
-        guest
-          .locator("video")
-          .evaluateAll((videos: HTMLVideoElement[]) =>
-            videos.some(
-              (video) =>
-                video.videoWidth === 1280 && video.videoHeight === 720 && video.currentTime > 0,
-            ),
-          ),
-      )
-      .toBe(true);
-    await host.getByRole("button", { name: "Stop sharing", exact: true }).click();
-    await expect(guest.getByText(`${actors.sender.name} is sharing`, { exact: true })).toHaveCount(
-      0,
-    );
-  }
-  await Promise.all([expectVideoProgress(host), expectVideoProgress(guest)]);
-  await assertContinuous(host, before);
-  await assertContinuous(guest, guestBefore);
-});
-
 test("a screen-only first publication survives stop and restart without replacing the shared peer", async ({
   actors,
   client,

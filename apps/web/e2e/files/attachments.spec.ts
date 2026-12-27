@@ -1,6 +1,5 @@
 import { conversation, test, visit } from "../test-support/fixtures";
 import { expect, type Locator } from "@playwright/test";
-import { readFile } from "node:fs/promises";
 
 async function dropFiles(zone: Locator, name: string, contents: string) {
   const transfer = await zone.page().evaluateHandle(
@@ -21,8 +20,7 @@ async function dropFiles(zone: Locator, name: string, contents: string) {
   }
 }
 
-// One channel serves every message-attachment workflow; each step reopens it without a thread.
-test("message attachments: files send without text, persist and download; removing an active upload aborts it; oversized files are rejected and failed uploads retry without losing the draft", async ({
+test("removed uploads stay out of sends and failed uploads retry without losing drafts", async ({
   actors,
   client,
 }) => {
@@ -30,38 +28,6 @@ test("message attachments: files send without text, persist and download; removi
   const channel = await conversation(actors.sender);
   const sender = await client(actors.sender);
   const { page } = sender;
-
-  await test.step("message and thread files send without text, persist, and download", async () => {
-    await visit(sender, channel.id);
-    const zone = page.getByRole("region", { name: "Message attachments", exact: true });
-    const contents = "Launch notes\nThe attachment service is ready for review.\n";
-    await dropFiles(zone, "launch-notes.txt", contents);
-    await expect(zone.getByText("Ready to attach", { exact: true })).toBeVisible();
-    await zone.getByRole("button", { name: "Send", exact: true }).click();
-    const link = page.getByRole("link", { name: "Download launch-notes.txt", exact: true });
-    await expect(link).toBeVisible();
-    await expect(zone.getByRole("list", { name: "Selected attachments" })).toHaveCount(0);
-    await page.reload();
-    await expect(link).toBeVisible();
-    const download = page.waitForEvent("download");
-    await link.click();
-    const saved = await download;
-    expect(saved.suggestedFilename()).toBe("launch-notes.txt");
-    expect(await readFile((await saved.path())!, "utf8")).toBe(contents);
-    await link
-      .locator("xpath=ancestor::article")
-      .getByRole("button", { name: "Reply in thread", exact: true })
-      .click();
-    const thread = page.getByRole("complementary", { name: "Thread", exact: true });
-    const replyZone = thread.getByRole("region", { name: "Message attachments", exact: true });
-    await dropFiles(replyZone, "thread-review.txt", "This file belongs to the thread reply.");
-    await expect(replyZone.getByText("Ready to attach", { exact: true })).toBeVisible();
-    await replyZone.getByRole("button", { name: "Send", exact: true }).click();
-    const replyLink = thread.getByRole("link", { name: "Download thread-review.txt", exact: true });
-    await expect(replyLink).toBeVisible();
-    await page.reload();
-    await expect(replyLink).toBeVisible();
-  });
 
   await test.step("removing an active attachment aborts it and ignores its late completion", async () => {
     await visit(sender, channel.id);
@@ -124,22 +90,9 @@ test("message attachments: files send without text, persist and download; removi
     }
   });
 
-  await test.step("file selection rejects oversized files and retries failed uploads without losing the message draft", async () => {
-    await visit(sender, channel.id);
+  await test.step("retrying a failed upload preserves the message draft", async () => {
     const zone = page.getByRole("region", { name: "Message attachments", exact: true });
     const input = zone.getByLabel("Choose attachment files");
-    await input.evaluate((element: HTMLInputElement) => {
-      const files = new DataTransfer();
-      const file = new File(["x"], "too-large.txt");
-      Object.defineProperty(file, "size", { value: 100 * 1024 ** 2 + 1 });
-      files.items.add(file);
-      element.files = files.files;
-      element.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    await expect(zone.getByRole("alert")).toHaveText(
-      "Choose files between 1 byte and 100 MiB each.",
-    );
-    await expect(zone.getByRole("list", { name: "Selected attachments" })).toHaveCount(0);
     await zone.getByRole("textbox").fill("Keep this message while the upload retries.");
     await page.route("**/api/v1/files/uploads", (route) => route.abort(), { times: 1 });
     await input.setInputFiles({

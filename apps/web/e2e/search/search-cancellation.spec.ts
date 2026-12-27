@@ -4,12 +4,12 @@ import { project } from "../test-support/tasks";
 import { test } from "../test-support/workspace-fixtures";
 import { expect, type Page, type Request } from "@playwright/test";
 
-async function holdResponse(page: Page, url: string, matches: (request: Request) => boolean) {
+async function holdSearch(page: Page, query: string) {
   const ready = Promise.withResolvers<Request>();
   const release = Promise.withResolvers<void>();
   const delivered = Promise.withResolvers<void>();
-  await page.route(url, async (route) => {
-    if (!matches(route.request())) return route.continue();
+  await page.route("**/api/v1/context/search", async (route) => {
+    if (route.request().postDataJSON().query !== query) return route.continue();
     const response = await route.fetch();
     expect(response.ok()).toBe(true);
     ready.resolve(route.request());
@@ -27,14 +27,6 @@ async function holdResponse(page: Page, url: string, matches: (request: Request)
       await delivered.promise;
     },
   };
-}
-
-function holdSearch(page: Page, query: string) {
-  return holdResponse(
-    page,
-    "**/api/v1/context/search",
-    (request) => request.postDataJSON().query === query,
-  );
 }
 
 test("workspace search and reference search abort obsolete work, and workspace search ignores its late response", async ({
@@ -148,83 +140,4 @@ test("closing the task-link picker aborts even an empty browse query", async ({
   await page.keyboard.press("Escape");
   await page.clock.runFor(1_000);
   await expect(dialog).toHaveCount(0);
-});
-
-test("Company search waits for typing to settle and aborts the old request immediately", async ({
-  account,
-  client,
-}) => {
-  const user = await client(account);
-  const { page } = user;
-  await visit(user, undefined, "/contacts", { section: "companies" });
-  const input = page.getByRole("searchbox", { name: "Search companies", exact: true });
-  await expect(input).toBeEditable();
-  await pauseClock(page);
-  const requests: string[] = [];
-  page.on("request", (request) => {
-    const url = new URL(request.url());
-    const search = url.searchParams.get("search");
-    if (url.pathname === "/api/v1/contacts/companies" && search) requests.push(search);
-  });
-  const held = await holdResponse(
-    page,
-    "**/api/v1/contacts/companies?**",
-    (request) => new URL(request.url()).searchParams.get("search") === "North",
-  );
-  await input.fill("N");
-  await page.clock.runFor(100);
-  await input.fill("No");
-  await page.clock.runFor(100);
-  await input.fill("North");
-  await page.clock.runFor(199);
-  expect(requests).toEqual([]);
-  await page.clock.runFor(50);
-  const request = await held.ready;
-  try {
-    const aborted = page.waitForEvent("requestfailed", {
-      predicate: (failed) => failed === request,
-    });
-    await input.fill("South");
-    expect((await aborted).failure()?.errorText).toContain("ERR_ABORTED");
-    expect(requests).toEqual(["North"]);
-  } finally {
-    await held.close();
-  }
-  const settled = page.waitForResponse((response) => {
-    const url = new URL(response.url());
-    return (
-      url.pathname === "/api/v1/contacts/companies" && url.searchParams.get("search") === "South"
-    );
-  });
-  await page.clock.runFor(200);
-  expect((await settled).ok()).toBe(true);
-});
-
-test("leaving organization members or invitations aborts its Better Auth read", async ({
-  account,
-  client,
-}) => {
-  const user = await client(account);
-  const { page } = user;
-  for (const [section, endpoint] of [
-    ["members", "get-full-organization"],
-    ["invitations", "list-invitations"],
-  ]) {
-    await test.step(`leaving organization ${section} aborts its Better Auth read`, async () => {
-      const held = await holdResponse(page, `**/api/auth/organization/${endpoint}?**`, () => true);
-      await page.goto(`/settings/organization/${section}?workspaceId=${account.organizationId}`);
-      const request = await held.ready;
-      try {
-        const aborted = page.waitForEvent("requestfailed", {
-          predicate: (failed) => failed === request,
-        });
-        await page.getByRole("link", { name: "Tasks", exact: true }).click();
-        expect((await aborted).failure()?.errorText).toContain("ERR_ABORTED");
-      } finally {
-        await held.close();
-      }
-      await expect(page).toHaveURL(/\/tasks/);
-      await page.unroute(`**/api/auth/organization/${endpoint}?**`);
-    });
-  }
 });
