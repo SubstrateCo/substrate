@@ -136,7 +136,7 @@ function fixture(joined = true) {
       getSenders(): RTCRtpSender[];
     };
     /** Emits a replacement peer, as the SDK does after an ICE failure. */
-    renew?: () => void;
+    renew?: (replacement?: Pick<RTCPeerConnection, "getSenders" | "getStats">) => void;
     /** Changes the peer's connection state and fires its event, as browsers do. */
     setState: (state: string) => void;
     /** Completes a negotiation, as the SDK does when its close is answered. */
@@ -222,10 +222,10 @@ function fixture(joined = true) {
             });
           if (options.asyncSessions) void Promise.resolve().then(emit);
           else emit();
-          instance.renew = () =>
+          instance.renew = (replacement) =>
             // SAFETY: The SDK test seam supplies the peer lifecycle and event methods used by the controller.
             subscriber.next({
-              peerConnection: peer as RTCPeerConnection,
+              peerConnection: (replacement ?? peer) as RTCPeerConnection,
               sessionId: `session-${number}-renewed`,
             });
           return () => {
@@ -440,6 +440,67 @@ test("a failed camera switch does not reset healthy media or stop the current ca
   expect(f.controller.getSnapshot().connection).toBe("connected");
   expect(f.controller.getSnapshot().local.camera.track).toBe(f.captures[0]!.asTrack());
   expect(f.captures[0]!.stops).toBe(0);
+});
+
+for (const source of ["microphone", "camera"] as const)
+  test(`an ended ${source} reports failed replacement, turns off intent, and permits retry`, async () => {
+    const f = fixture();
+    await f.controller.setIntent(source, true);
+    await f.controller.updateDemand({ ...noDemand, [source]: true });
+    f.instances[0]!.pushes[0]!.output.next({ trackName: "pub" });
+    f.devices.getUserMedia.mockRejectedValueOnce(new DOMException("Denied", "NotAllowedError"));
+    const track = f.captures[0]!;
+    track.stop();
+    track.dispatchEvent(new Event("ended"));
+    await settle();
+    expect(f.controller.getSnapshot().local[source]).toMatchObject({
+      intended: false,
+      track: null,
+    });
+    expect(f.controller.getSnapshot().error).toContain("access was denied");
+    expect(f.controller.getSnapshot().connection).toBe("connected");
+    expect(f.instances[0]!.pushes[0]!.tracks.at(-1)).toBe(f.fallbacks[0]!.asTrack());
+    await f.controller.setIntent(source, true);
+    expect(f.controller.getSnapshot().local[source]).toMatchObject({
+      intended: true,
+      track: f.captures[1]!.asTrack(),
+    });
+    expect(f.controller.getSnapshot().error).toBeNull();
+  });
+
+test("an obsolete ended-device rejection cannot disable a later successful acquisition", async () => {
+  const f = fixture();
+  await f.controller.setDevice("camera", "camera-a");
+  await publishCamera(f);
+  const replacement = Promise.withResolvers<MediaStream>();
+  f.devices.getUserMedia
+    .mockRejectedValueOnce(new DOMException("Gone", "NotFoundError"))
+    .mockImplementationOnce(() => replacement.promise);
+  f.captures[0]!.stop();
+  f.captures[0]!.dispatchEvent(new Event("ended"));
+  await settle();
+  await f.controller.setDevice("camera", "camera-b");
+  replacement.reject(new DOMException("Denied", "NotAllowedError"));
+  await settle();
+  expect(f.controller.getSnapshot().local.camera).toMatchObject({
+    intended: true,
+    track: f.captures[1]!.asTrack(),
+  });
+  expect(f.controller.getSnapshot().error).toBeNull();
+});
+
+test("an ended camera normally replaces capture in the existing publication", async () => {
+  const f = fixture();
+  await publishCamera(f);
+  f.captures[0]!.stop();
+  f.captures[0]!.dispatchEvent(new Event("ended"));
+  await settle();
+  expect(f.controller.getSnapshot().local.camera).toMatchObject({
+    intended: true,
+    track: f.captures[1]!.asTrack(),
+  });
+  expect(f.instances[0]!.pushes[0]!.tracks.at(-1)).toBe(f.captures[1]!.asTrack());
+  expect(f.controller.getSnapshot().error).toBeNull();
 });
 
 test("turning an established camera off releases capture without closing its publication", async () => {
@@ -1246,6 +1307,46 @@ test("a hung stats read cannot block sampling or overwrite metrics on a replacem
   expect(getStats).toHaveBeenCalledTimes(2);
   expect(f.controller.getSnapshot().metrics).toMatchObject({ tracks: [] });
 });
+
+test("peer replacement releases a serial stats consumer before the obsolete read settles", async () => {
+  const f = fixture();
+  await publishCamera(f);
+  const old = Promise.withResolvers<RTCStatsReport>();
+  const getStats = mock(async () => new Map<string, never>());
+  const pc = f.instances[0]!.pc;
+  const replacement = { ...pc, getStats };
+  Object.assign(pc, { getStats: () => old.promise });
+  let sampled = false;
+  const consumer = (async () => {
+    await f.controller.sampleAudioEnergy();
+    await f.controller.sampleAudioEnergy();
+    sampled = true;
+  })();
+  f.instances[0]!.renew!(replacement);
+  await settle();
+  expect(sampled).toBe(true);
+  expect(getStats).toHaveBeenCalledTimes(1);
+  old.resolve(new Map<string, never>());
+  await consumer;
+});
+
+for (const action of ["reconnect", "leave"] as const)
+  test(`${action} releases consumers waiting on a stalled stats read`, async () => {
+    const f = fixture();
+    await publishCamera(f);
+    const old = Promise.withResolvers<RTCStatsReport>();
+    Object.assign(f.instances[0]!.pc, { getStats: () => old.promise });
+    let result: Awaited<ReturnType<MeetingMediaController["sampleAudioEnergy"]>> | undefined;
+    const pending = f.controller.sampleAudioEnergy().then((samples) => {
+      result = samples;
+    });
+    await f.controller[action]();
+    await settle();
+    expect(result).toEqual([]);
+    expect(f.controller.getSnapshot().metrics).toBeUndefined();
+    old.resolve(new Map<string, never>());
+    await pending;
+  });
 
 for (const action of ["reconnect", "leave"] as const)
   test(`stats returned after ${action} cannot restore old metrics or audio energy`, async () => {

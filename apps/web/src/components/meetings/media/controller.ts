@@ -1,7 +1,7 @@
 import type { DesktopMediaAPI } from "@substrate/contracts/desktop/media-ipc";
 
 import { sourceKinds } from "./demand";
-import { screenCaptureError } from "./errors";
+import { meetingMediaError, screenCaptureError } from "./errors";
 import { createMeetingFallback, type MeetingFallback } from "./fallback";
 import { normalizeOfferExtensions } from "./offer";
 import { collectAudioEnergy, MeetingMediaStats, type MediaStatsBinding } from "./stats";
@@ -125,6 +125,7 @@ interface Connection {
   deferredReceptions: Map<string, Reception>;
   stats: MeetingMediaStats;
   statsRead?: Promise<AudioEnergySample[]>;
+  cancelStatsRead?: () => void;
 }
 const releasePublication = (slot: Publication) => {
   slot.subscription.unsubscribe();
@@ -146,6 +147,7 @@ export class MeetingMediaController {
   private readonly devices: Partial<Record<MediaSource, string>> = {};
   private readonly resolvedDevices: Partial<Record<MediaSource, string>> = {};
   private readonly pendingCaptures = new Set<MediaSource>();
+  private readonly captureErrors: Partial<Record<DeviceSource, string>> = {};
   private deviceScan = 0;
   private noiseSuppression = true;
   private demand: Record<MediaSource, boolean> = {
@@ -370,6 +372,8 @@ export class MeetingMediaController {
   }
   async setIntent(source: DeviceSource, enabled: boolean) {
     if (this.isLeft()) return;
+    if (this.state.error === this.captureErrors[source]) this.state.error = null;
+    delete this.captureErrors[source];
     this.setLocal(source, { intended: enabled });
     if (enabled) await this.capture(source);
     else {
@@ -488,6 +492,18 @@ export class MeetingMediaController {
           return await get("");
         }
       });
+    } catch (error) {
+      if (
+        !this.isLeft() &&
+        rev === this.captures[source] &&
+        this.state.local[source].track?.readyState !== "live"
+      ) {
+        this.captureErrors[source] = this.state.error = meetingMediaError(error, source);
+        this.setLocal(source, { intended: false });
+        this.stopCapture(source);
+        await this.schedule();
+      }
+      throw error;
     } finally {
       if (rev === this.captures[source]) this.pendingCaptures.delete(source);
     }
@@ -506,6 +522,10 @@ export class MeetingMediaController {
       }
     }
     const old = this.state.local[source].track;
+    if (source !== "screen") {
+      if (this.state.error === this.captureErrors[source]) this.state.error = null;
+      delete this.captureErrors[source];
+    }
     this.setLocal(source, { intended: true, track });
     old?.stop();
     if (!track.muted) this.connection?.timers.cancel(source);
@@ -725,6 +745,7 @@ export class MeetingMediaController {
       }
     }
     connection.detachPeer?.();
+    connection.cancelStatsRead?.();
     connection.timers.cancel("connect");
     connection.timers.cancel("close");
     Object.assign(connection, {
@@ -733,6 +754,7 @@ export class MeetingMediaController {
       closing: [],
       stats: new MeetingMediaStats(),
       statsRead: undefined,
+      cancelStatsRead: undefined,
     });
     this.state.metrics = undefined;
     const createOffer: (options?: RTCOfferOptions) => Promise<RTCSessionDescriptionInit> =
@@ -805,7 +827,7 @@ export class MeetingMediaController {
     if (this.state.connection === "connected")
       this.state.error = this.state.receptionErrors.length
         ? "Some meeting media could not be received. Reconnect to try again."
-        : null;
+        : (Object.values(this.captureErrors)[0] ?? null);
     if (connection) {
       if (transport === "connected") connection.timers.cancel("connect");
       else
@@ -901,6 +923,7 @@ export class MeetingMediaController {
     for (const source of sources) this.setLocal(source, { published: false });
     for (const [key, slot] of this.receiving) this.removeReception(key, slot);
     if (!connection) return;
+    connection.cancelStatsRead?.();
     connection.deferredReceptions.forEach((slot) => this.disposeReception(slot, false));
     connection.deferredReceptions.clear();
     connection.timers.clear();
@@ -1095,9 +1118,19 @@ export class MeetingMediaController {
     const connection = this.connection;
     if (!connection?.pc || this.isLeft()) return [];
     const stats = connection.stats;
-    connection.statsRead ??= this.sampleConnectionStats(connection, stats).finally(() => {
-      if (connection.stats === stats) connection.statsRead = undefined;
-    });
+    if (!connection.statsRead) {
+      const cancelled = Promise.withResolvers<AudioEnergySample[]>();
+      connection.cancelStatsRead = () => cancelled.resolve([]);
+      connection.statsRead = Promise.race([
+        this.sampleConnectionStats(connection, stats),
+        cancelled.promise,
+      ]).finally(() => {
+        if (connection.stats === stats) {
+          connection.statsRead = undefined;
+          connection.cancelStatsRead = undefined;
+        }
+      });
+    }
     return connection.statsRead;
   }
   async sampleSpeakingSources(): Promise<SpeakingAudioReading[]> {
