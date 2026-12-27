@@ -191,7 +191,7 @@ export function ConfiguredTaskList({
     const onChange = canEdit && display.status && taskState(task) ? changeState : undefined;
     const dragDisabled = groupBy !== "state" || update.isPending;
     const assignee = detail.actors.find((actor) => actor.entityId === task.assigneeActorEntityId);
-    const pending = update.isPending && update.variables.taskEntityId === task.entityId;
+    const pending = update.isPending;
     if (!board)
       return (
         <TaskListItem
