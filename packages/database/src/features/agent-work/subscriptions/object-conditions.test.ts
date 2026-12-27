@@ -2,7 +2,15 @@ import type { ObjectFieldDefinition } from "@substrate/contracts/objects/fields"
 
 import { extensionDefinition } from "../../../core/objects/extensions/definition";
 import { objectCandidate } from "../../objects/events/normalize";
-import { matchesObjectChange, validCondition, type FieldWatch } from "./object-conditions";
+import { taskObject } from "../../tasks/object";
+import {
+  bindingInput,
+  matchesObjectChange,
+  validCondition,
+  variantWatchId,
+  type FieldWatch,
+  type VariantWatch,
+} from "./object-conditions";
 import {
   compatibleBinding,
   matchesDefinedChange,
@@ -24,6 +32,46 @@ const definitionFor = (columns: ObjectFieldDefinition[]) =>
       fields: columns.map((definition) => ({ owner: "workspace", definition })),
     }),
   );
+
+test("current equality requires explicit variant consent and preserves scalar validation", () => {
+  const variant: VariantWatch = {
+    id: variantWatchId,
+    type: "variant",
+    scopeId: crypto.randomUUID(),
+    variantId: crypto.randomUUID(),
+    expectedRevision: 1,
+  };
+  const condition = { fieldId: "title", operator: "current_equals", value: "Review" } as const;
+  const input = {
+    definitionId: "task",
+    expectedRevision: 0,
+    fields: [{ id: "title", type: "text" }],
+    conditions: [condition],
+  };
+  expect(bindingInput.safeParse(input).success).toBe(false);
+  expect(
+    bindingInput.safeParse({
+      ...input,
+      variant: {
+        scopeId: variant.scopeId,
+        variantId: variant.variantId,
+        expectedRevision: 1,
+      },
+    }).success,
+  ).toBe(true);
+  const definition = workflowDefinition(taskObject("org"));
+  expect(compatibleBinding([{ id: "title", type: "text" }], [condition], definition)).toBe(false);
+  expect(compatibleBinding([{ id: "title", type: "text" }, variant], [condition], definition)).toBe(
+    true,
+  );
+  expect(
+    compatibleBinding(
+      [{ id: "title", type: "text" }, variant],
+      [{ ...condition, value: 42 }],
+      definition,
+    ),
+  ).toBe(false);
+});
 
 test("a stable field and option ID matches a transition, not another field or an empty diff", () => {
   expect(
