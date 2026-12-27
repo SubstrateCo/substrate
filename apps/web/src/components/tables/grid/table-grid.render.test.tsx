@@ -166,26 +166,24 @@ test.each(["select", "multi_select", "actor", "record"] as const)(
   (type) => {
     const optionId = crypto.randomUUID();
     const chosenId = crypto.randomUUID();
-    const column: TableColumn =
-      type === "select" || type === "multi_select"
-        ? {
-            id: "value",
-            name: "Value",
-            type,
-            options: [
-              { id: optionId, name: "Not set" },
-              { id: chosenId, name: "Chosen" },
-            ],
-          }
-        : type === "actor"
-          ? { id: "value", name: "Value", type, multiple: true }
-          : { id: "value", name: "Value", type, types: ["project"], multiple: true };
-    const value =
-      type === "select"
-        ? optionId
-        : type === "record"
-          ? [{ entityId: optionId, entityType: "project" as const, title: "Not set" }]
-          : [optionId];
+    const base = { id: "value", name: "Value" };
+    let column: TableColumn;
+    if (type === "actor") column = { ...base, type, multiple: true };
+    else if (type === "record") column = { ...base, type, types: ["project"], multiple: true };
+    else
+      column = {
+        ...base,
+        type,
+        options: [
+          { id: optionId, name: "Not set" },
+          { id: chosenId, name: "Chosen" },
+        ],
+      };
+    function value(entityId: string, title: string) {
+      if (type === "select") return entityId;
+      if (type === "record") return [{ entityId, entityType: "project" as const, title }];
+      return [entityId];
+    }
     const rows: DataRow[] = [
       { entityId: "absent", tableEntityId: "table", title: "Absent", version: 1, values: {} },
       {
@@ -193,21 +191,14 @@ test.each(["select", "multi_select", "actor", "record"] as const)(
         tableEntityId: "table",
         title: "Literal",
         version: 1,
-        values: { value },
+        values: { value: value(optionId, "Not set") },
       },
       {
         entityId: "chosen",
         tableEntityId: "table",
         title: "Chosen",
         version: 1,
-        values: {
-          value:
-            type === "select"
-              ? chosenId
-              : type === "record"
-                ? [{ entityId: chosenId, entityType: "project", title: "Chosen" }]
-                : [chosenId],
-        },
+        values: { value: value(chosenId, "Chosen") },
       },
     ];
     if (type !== "select")

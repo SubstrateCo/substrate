@@ -32,8 +32,7 @@ const ringFetch = async (_input: RequestInfo | URL, init?: RequestInit) => {
       data: { rings: declined ? [] : [ring], serverNow: new Date().toISOString() },
     });
   }
-  if (typeof init?.body !== "string") throw new Error("Expected a JSON response request");
-  requests.push(JSON.parse(init.body));
+  requests.push(await new Response(init?.body).json());
   if (failDecline)
     return Response.json(
       { success: false, error: { code: "INTERNAL_ERROR", message: "Internal failure" } },
