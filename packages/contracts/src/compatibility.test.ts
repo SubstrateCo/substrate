@@ -25,6 +25,7 @@ test("admission accepts only an explicitly supported protocol, not missing or co
     `${apiProtocol}.0`,
     `${apiProtocol}, ${apiProtocol}`,
     ` ${apiProtocol}`,
+    "invalid",
   ]) {
     expect(isSupportedApiProtocol(value)).toBe(false);
   }

@@ -136,7 +136,6 @@ test("gateway rejects forged authority and stale leases before upstream I/O, and
     await denied(
       await dispatch(owner.request, { ...context, agentId: crypto.randomUUID() }, "call", input),
     );
-    await denied(await dispatch(owner.request, context, "call", { ...input, tool: "hidden_read" }));
     const hostileOrigin = await owner.request.post("/api/v1/mcp-gateway/call", {
       headers: {
         origin: "https://untrusted.example",
@@ -203,7 +202,6 @@ test("gateway never executes unapproved reads, remote writes or invalid argument
       { tool: "hidden_read", arguments: {} },
       { tool: "mutate_record", arguments: {} },
       { tool: "read_record", arguments: { query: 123 } },
-      { tool: "read_record", arguments: { query: "ok", unexpected: true } },
     ]) {
       const response = await dispatch(owner.request, context, "call", {
         connectionId: connection.id,

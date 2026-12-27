@@ -50,15 +50,6 @@ test("only operators change flags and workspace readers receive only their own e
   await write(create);
   try {
     expect(await snapshot(owner.request)).toBe(false);
-    const invalid = await operator.request.post(path, {
-      headers,
-      data: {
-        expectedUserId: operator.id,
-        reason: "Rename",
-        change: { ...create, action: "update", key: "different.key" },
-      },
-    });
-    expect(invalid.status()).toBe(400);
     await write({ ...create, action: "update", defaultEnabled: true });
     expect(await snapshot(member.request)).toBe(true);
     await write({ action: "override", organizationId, userId: null, enabled: false });

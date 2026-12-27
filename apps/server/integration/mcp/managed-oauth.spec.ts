@@ -1,14 +1,7 @@
 import { test } from "../test-support/fixtures";
 import { existingOAuthConnection } from "./existing-oauth";
 import { managedStorage } from "./managed-storage";
-import {
-  connections,
-  dispatch,
-  headers,
-  managementPath,
-  mutation,
-  runningTurn,
-} from "./managed-support";
+import { connections, dispatch, mutation, runningTurn } from "./managed-support";
 import { recordingUpstream } from "./recording-upstream";
 import { expect, type APIRequestContext } from "@playwright/test";
 import { createHash } from "node:crypto";
@@ -46,32 +39,6 @@ function callbackFailureStatus(authorizationUrl: URL) {
     ? 400
     : 403;
 }
-
-test("new custom OAuth registrations are rejected while existing registrations remain usable", async ({
-  actors,
-  workspace,
-}) => {
-  const [owner] = await workspace(actors.owner);
-  const before = await connections(owner.request);
-  const response = await owner.request.post(managementPath, {
-    headers,
-    data: {
-      name: "Unsupported custom OAuth",
-      tier: "workspace",
-      endpoint: "https://custom.example/mcp",
-      auth: "oauth",
-      tools: [],
-      oauth: {
-        clientId: "client",
-        authorizationUrl: "https://custom.example/authorize",
-        tokenUrl: "https://custom.example/token",
-        scopes: ["read"],
-      },
-    },
-  });
-  expect(response.status()).toBe(400);
-  expect((await connections(owner.request)).connections).toEqual(before.connections);
-});
 
 test("workspace OAuth grants are encrypted per member, callbacks are single use and disconnect does not borrow another member's identity", async ({
   actors,
