@@ -204,10 +204,6 @@ const launchManifestSchema = z.object({
   type: z.string().optional(),
   bin: z.union([z.string(), z.record(z.string(), z.string())]),
 });
-const launchScriptsSchema = z.union([
-  z.string().transform((path) => [path]),
-  z.record(z.string(), z.string()).transform((paths) => Object.values(paths)),
-]);
 const licenseFile = /^(licen[cs]e|notice|copying|thirdpartynotice)/i;
 
 async function licenseFiles(directory: string) {
@@ -226,7 +222,9 @@ export async function bundleLaunchPackage(source: string, destination: string) {
   const manifest = launchManifestSchema.parse(
     JSON.parse(await readFile(join(source, "package.json"), "utf8")),
   );
-  const scripts = new Set(launchScriptsSchema.parse(manifest.bin));
+  const scripts = new Set(
+    typeof manifest.bin === "string" ? [manifest.bin] : Object.values(manifest.bin),
+  );
   for (const script of scripts) {
     const path = normalize(script);
     if (!(path.endsWith(".mjs") || (manifest.type === "module" && path.endsWith(".js"))))

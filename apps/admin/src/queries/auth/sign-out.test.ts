@@ -7,13 +7,8 @@ test("sign-out clears organization data even when the auth request fails", async
   const client = new QueryClient();
   client.setQueryData(["operator", "alice", "organizations", "private"], { name: "Private" });
 
-  let failed = false;
-  try {
-    await signOutAndClear(client, () => Promise.reject(new Error("Offline")));
-  } catch {
-    failed = true;
-  }
-  expect(failed).toBe(true);
+  const failure = new Error("Offline");
+  await expect(signOutAndClear(client, () => Promise.reject(failure))).rejects.toBe(failure);
 
   expect(client.getQueryData(["operator", "alice", "organizations", "private"])).toBeUndefined();
   expect(client.getQueryCache().getAll()).toHaveLength(0);
