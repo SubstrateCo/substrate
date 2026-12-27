@@ -273,6 +273,15 @@ const syncError = (pages: Page[], syncCursor: string | null = "cursor") =>
   providerError(provider(pages).adapter.syncEvents(account, { ...window, syncCursor }));
 
 describe("Google Calendar failures", () => {
+  const malformed: Json[] = [
+    { status: "cancelled" },
+    { id: "broken", start: { dateTime: "invalid" } },
+  ];
+  test.each(malformed)("malformed change %j cannot commit the next sync token", async (item) => {
+    expect(
+      await syncError([{ body: { items: [event("valid"), item], nextSyncToken: "next" } }]),
+    ).toMatchObject({ errorCode: "provider_invalid_response" });
+  });
   test("a malformed provider page is a provider failure, not caller validation", async () => {
     const { adapter } = provider([{ body: { items: "not an array" } }]);
     expect(await providerError(adapter.listCalendars(account))).toEqual({
