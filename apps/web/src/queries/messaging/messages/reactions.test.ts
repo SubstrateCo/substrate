@@ -4,13 +4,54 @@ import { MutationObserver, QueryClient, QueryObserver } from "@tanstack/react-qu
 
 import { queryKeys } from "../../keys";
 import { testRealtimeCache } from "../../realtime/test-support";
-import { reactionMutationOptions } from "./reactions";
+import { reactionTargets } from "../../targets";
+import { patchMessageReactions, reactionMutationOptions } from "./reactions";
 import { afterEach, beforeEach, expect, test, vi } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 const toggled = { active: true, reactions: [{ emoji: "👍", count: 1, reacted: true }] };
+
+test("a summary started before a toggle cannot undo the reconciled timeline", async () => {
+  const client = new QueryClient();
+  const key = queryKeys.messages("org", "conversation");
+  const fresh = [{ id: "root", reactions: toggled.reactions }];
+  const unsubscribe = new QueryObserver(client, {
+    queryKey: key,
+    initialData: [{ id: "root", reactions: [] as typeof toggled.reactions }],
+    staleTime: Infinity,
+    queryFn: async () => fresh,
+  }).subscribe(() => {});
+  const pending = Promise.withResolvers<void>();
+  try {
+    const summary = patchMessageReactions(
+      client,
+      {
+        organizationId: "org",
+        conversationId: "conversation",
+        messageId: "root",
+      },
+      reactionTargets("org", "conversation", { messageId: "root" }).filter(
+        (t) => t.withReactionMessage,
+      ),
+      {
+        load: async () => {
+          await pending.promise;
+          return { reactions: [], replyCount: 0, hasLiveReplies: false };
+        },
+      },
+    );
+    await reactionMutationOptions(client, "org", "conversation", "root").onSuccess(toggled);
+    expect(client.getQueryData(key)).toEqual(fresh);
+    pending.resolve();
+    await summary;
+    expect(client.getQueryData(key)).toEqual(fresh);
+  } finally {
+    unsubscribe();
+    client.clear();
+  }
+});
 
 test("a settled toggle locates history once and checks the remaining targets once", async () => {
   const client = new QueryClient();
