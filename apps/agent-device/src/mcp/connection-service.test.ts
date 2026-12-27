@@ -324,7 +324,7 @@ async function heldRefresh() {
     code_challenge_methods_supported: ["S256"],
   };
   const mcp = service([], connected, async (input, init) => {
-    const request = new Request(input, init);
+    const request = new Request(input instanceof URL ? input.toString() : input, init);
     const url = new URL(request.url);
     if (url.pathname === "/token") {
       tokenRequests.push(new URLSearchParams(await request.text()));
