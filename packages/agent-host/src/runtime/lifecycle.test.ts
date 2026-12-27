@@ -849,6 +849,8 @@ test("an explicit epoch handoff saves notes and the next epoch starts with them"
     body: handoffInstruction,
   });
   await f.hint();
+  expect(f.turns()).toHaveLength(1);
+  const waiting = await f.message({ dmReplyTo: sent });
 
   const handoff = f.turns().at(-1)!;
   expect(handoff).toMatchObject({ sessionId: sent.sessionId, mode: "unattended" });
@@ -862,10 +864,9 @@ test("an explicit epoch handoff saves notes and the next epoch starts with them"
   });
   expect(saved.success).toBe(true);
   await f.emit(handoff.turnId, { type: "turn.completed", result: { status: "completed" } });
-  expect(f.nativeSessions()).not.toContain(sent.sessionId);
-
-  await f.message({ dmReplyTo: sent });
+  await f.hint();
   const next = f.turns().at(-1)!;
+  expect(next.turnId).toBe(waiting.turnId);
   expect(opens(f).at(-1)).toMatchObject({ epoch: 1 });
   expect(next.input.text).toContain("Objectives: Finish the report.");
   expect(next.input.text).toContain("References: doc-1");
@@ -901,6 +902,8 @@ test("a workspace rotation omits the workspace from the handoff and opens the ne
       workspace: before,
     });
     await f.hint();
+    expect(f.turns()).toHaveLength(1);
+    await f.message({ dmReplyTo: sent });
     const handoff = f.turns().at(-1)!;
     expect(f.control.turns.get(handoff.turnId)!.turn.handoff).toBe(true);
     const handoffOpen = opens(f).at(-1)!;
@@ -909,7 +912,7 @@ test("a workspace rotation omits the workspace from the handoff and opens the ne
     expect(handoffOpen.nativeSessionId).toBeUndefined();
     await f.emit(handoff.turnId, { type: "turn.completed", result: { status: "completed" } });
 
-    await f.message({ dmReplyTo: sent });
+    await f.hint();
     expect(opens(f).at(-1)).toMatchObject({ epoch: 1, workspace: after });
   } finally {
     await rm(before, { recursive: true, force: true });
@@ -950,6 +953,82 @@ test("app changes rotate the epoch without changing its frozen managed prefix", 
   const after = await f.store.nativeSessions.get(organizationId, sent.sessionId);
   expect(after).toMatchObject({ prefix: before?.prefix, rotation: "policy" });
   expect(f.hostCalls("submitEpoch")).toHaveLength(1);
+});
+
+test("idle app changes and restarts start no handoff until new work arrives", async () => {
+  const f = await started();
+  const sent = await f.message();
+  await f.completeWithReply(sent.turnId);
+  f.apps.enabledApps = ["messages", "agents", "tasks"];
+  await f.runtime.sync();
+  f.apps.enabledApps = ["messages", "agents", "tasks", "calendar"];
+  await f.runtime.sync();
+  await f.restart();
+  await f.runtime.sync();
+  // Work budget: settings changes and reconnects alone start zero additional model turns.
+  expect(f.turns()).toHaveLength(1);
+  expect(f.hostCalls("submitEpoch")).toHaveLength(1);
+  expect(await f.store.nativeSessions.get(organizationId, sent.sessionId)).toMatchObject({
+    epoch: 0,
+    rotation: "policy",
+  });
+
+  const waiting = await f.message({ dmReplyTo: sent });
+  const handoff = f.turns().at(-1)!;
+  expect(f.control.turns.get(handoff.turnId)!.turn.handoff).toBe(true);
+  await f.emit(handoff.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.hint();
+  expect(f.turns().at(-1)!.turnId).toBe(waiting.turnId);
+  expect(opens(f).at(-1)).toMatchObject({ epoch: 1 });
+  expect(opens(f).at(-1)!.prefix).toContain(
+    "Enabled workspace apps: messages, contacts, agents, files, interfaces, tasks, calendar.",
+  );
+});
+
+test("waiting work cannot start between server handoff completion and local epoch rotation", async () => {
+  const f = await started();
+  const sent = await f.message();
+  await f.completeWithReply(sent.turnId);
+  f.apps.enabledApps = ["messages", "agents", "tasks"];
+  await f.runtime.sync();
+  const waiting = await f.message({ dmReplyTo: sent });
+  const handoff = f.turns().at(-1)!;
+  const saved = await f.runtime.handleLocalTool({
+    tool: "save_handoff",
+    organizationId,
+    agentId,
+    sessionId: sent.sessionId,
+    turn: handoff.context,
+    input: { objectives: "Preserve this objective.", openWork: "", references: [] },
+  });
+  expect(saved.success).toBe(true);
+  const entered = deferred<void>();
+  const release = deferred<void>();
+  const finish = f.control.api.finish.bind(f.control.api);
+  f.control.api.finish = async (...args) => {
+    const result = await finish(...args);
+    entered.resolve();
+    await release.promise;
+    return result;
+  };
+  await f.emit(handoff.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await entered.promise;
+  try {
+    await f.runtime.sync();
+    expect(f.turns()).toHaveLength(2);
+    expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({
+      busySessionIds: [sent.sessionId],
+    });
+  } finally {
+    release.resolve();
+    await f.settle();
+  }
+  await f.hint();
+  expect(f.turns().at(-1)!.turnId).toBe(waiting.turnId);
+  expect(opens(f).at(-1)).toMatchObject({ epoch: 1 });
+  expect(f.turnCommand(waiting.turnId).input.text).toContain(
+    "Objectives: Preserve this objective.",
+  );
 });
 
 test("a failed handoff submission retries once after a desktop restart", async () => {
