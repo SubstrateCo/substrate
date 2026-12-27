@@ -8,6 +8,8 @@ export const retiredTools = {
   remove_contact_affiliation: "update_contacts with updates[].changes.affiliations",
   list_wakes: "list_scheduled_work with kind wake",
   list_routines: "list_scheduled_work with kind routine",
+  move_to_sidebar_section: "update_sidebar_sections with updates",
+  update_sidebar_section: "update_sidebar_sections with updates",
   archive_project: "archive_records",
   restore_project: "archive_records with archived false",
   archive_contact: "archive_records",

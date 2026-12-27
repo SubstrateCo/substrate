@@ -118,8 +118,9 @@ export function operationCatalog(names: readonly string[]): DiscoveryCatalog {
     ["sidebar section", "sidebar sections"],
     new Map<string, McpToolName>([
       ["list", "list_sidebar_sections"],
-      ["move", "move_to_sidebar_section"],
-      ["update", "update_sidebar_section"],
+      ["move", "update_sidebar_sections"],
+      ["update", "update_sidebar_sections"],
+      ["delete", "update_sidebar_sections"],
     ]),
   );
   register(

@@ -82,6 +82,8 @@ const creates = { field: "records", limit: maxRecordBatch } as const;
 const updates = { field: "updates", limit: maxRecordBatch } as const;
 const byId = { field: "recordIds", limit: maxRecordBatch } as const;
 const rows = { field: "mutations", limit: maxRecordBatch } as const;
+const smallCreates = { field: "records", limit: 20 } as const;
+const smallUpdates = { field: "updates", limit: 50 } as const;
 export const toolBatches: BatchCapabilities = {
   create_tasks: creates,
   update_tasks: updates,
@@ -100,20 +102,19 @@ export const toolBatches: BatchCapabilities = {
   create_folder: creates,
   save_file: creates,
   update_file_record: updates,
-  create_interface: { field: "records", limit: 20 },
+  create_interface: smallCreates,
   update_interface: { field: "updates", limit: 20 },
-  create_custom_table: { field: "records", limit: 20 },
-  create_channel: { field: "channels", limit: 20 },
-  update_channel: { field: "updates", limit: 50 },
-  edit_message: { field: "updates", limit: 50 },
-  settle_thread: { field: "threads", limit: 50 },
-  update_sidebar_section: { field: "updates", limit: 50 },
+  create_custom_table: smallCreates,
+  create_channel: smallCreates,
+  update_channel: smallUpdates,
+  edit_message: smallUpdates,
+  settle_thread: smallUpdates,
+  update_sidebar_sections: smallUpdates,
   archive_records: byId,
   delete_records: byId,
   mutate_custom_rows: rows,
   delete_custom_rows: rows,
   move_messages: { field: "messageIds", limit: 100 },
-  move_to_sidebar_section: { field: "conversationIds", limit: 50 },
   remove_message_attachments: { field: "attachments", limit: 100 },
 };
 
