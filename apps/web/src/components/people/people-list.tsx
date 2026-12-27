@@ -1,8 +1,10 @@
+import { personFilter } from "@substrate/contracts/people/picker";
+
 import { Fragment, useState, type ReactNode } from "react";
 
 import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { matchesPerson, peopleFilterThreshold } from "@/lib/people/people-list";
+import { peopleFilterThreshold } from "@/lib/people/people-list";
 import { cn } from "cn";
 
 type Searchable = { name: string; email?: string | null };
@@ -50,7 +52,8 @@ export function PeopleList<T>({
 }) {
   const [query, setQuery] = useState("");
   const long = items.length > peopleFilterThreshold;
-  const shown = long ? items.filter((item) => matchesPerson(searchable(item), query)) : items;
+  const matches = personFilter(query);
+  const shown = long ? items.filter((item) => matches(searchable(item))) : items;
   return (
     <div className={cn("min-w-0 gap-2", fill ? "flex min-h-0 flex-1 flex-col" : "grid")}>
       {long && (

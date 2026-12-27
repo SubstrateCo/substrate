@@ -6,8 +6,7 @@ import { useState, type ReactNode } from "react";
 import { afterEach, describe, expect, test } from "bun:test";
 
 const { cleanup, fireEvent, render } = await import("@testing-library/react");
-const { InterfaceBarChart, InterfaceLineChart, InterfaceSparkline } =
-  await import("./interface-charts");
+const { InterfaceChart } = await import("./interface-charts");
 const { InterfaceRendererContext } = await import("./renderer-context");
 
 afterEach(cleanup);
@@ -45,6 +44,39 @@ function Harness({ children }: { children: ReactNode }) {
 }
 
 describe("InterfaceCharts", () => {
+  test.each([
+    ["BarChart", "Bar chart", "var(--success)", "var(--chart-3)"],
+    ["LineChart", "Line chart", "var(--chart-2)", "var(--chart-2)"],
+    ["Sparkline", "Sparkline", "var(--chart-2)", "var(--chart-2)"],
+  ] as const)(
+    "%s preserves color precedence, child color policy, and default accessible label",
+    (type, label, firstColor, secondColor) => {
+      const chartNode = node(type, { color: "chart-3", fill: "chart-4", stroke: "chart-2" }, [
+        node("Metric", { label: "First", value: 5, fill: "success" }, [], "first"),
+        node("Metric", { label: "Second", value: 10 }, [], "second"),
+      ]);
+      const view = render(
+        <Harness>
+          <InterfaceChart variant={type} node={chartNode} path="root/chart" />
+        </Harness>,
+      );
+      const chartSvg = view.getByRole("img", { name: label });
+      if (type === "BarChart") {
+        expect(chartSvg.querySelector(`[fill="${firstColor}"]`)).not.toBeNull();
+        expect(chartSvg.querySelector(`[fill="${secondColor}"]`)).not.toBeNull();
+      } else {
+        expect(chartSvg.querySelector(`[stroke="${firstColor}"]`)).not.toBeNull();
+        expect(chartSvg.querySelector('[stroke="var(--success)"]')).toBeNull();
+      }
+      fireEvent.focus(chartSvg);
+      fireEvent.keyDown(chartSvg, { key: "End" });
+      fireEvent.keyDown(chartSvg, { key: "Enter" });
+      expect(view.getByTestId("selection").textContent).toBe("second|Second|10");
+      fireEvent.keyDown(chartSvg, { key: "Escape" });
+      expect(view.getByTestId("selection").textContent).toBe("none");
+    },
+  );
+
   test("renders BarChart with TanStack Charts, signed values, and full keyboard selection", () => {
     const barNode = node("BarChart", { title: "Cash flow", color: "chart-2" }, [
       node("Metric", { label: "Jan", value: -120, fill: "destructive" }, [], "m-jan"),
@@ -54,7 +86,7 @@ describe("InterfaceCharts", () => {
 
     const view = render(
       <Harness>
-        <InterfaceBarChart node={barNode} path="root/bar" />
+        <InterfaceChart variant="BarChart" node={barNode} path="root/bar" />
       </Harness>,
     );
 
@@ -97,7 +129,7 @@ describe("InterfaceCharts", () => {
 
     const view = render(
       <Harness>
-        <InterfaceLineChart node={lineNode} path="root/line" />
+        <InterfaceChart variant="LineChart" node={lineNode} path="root/line" />
       </Harness>,
     );
 
@@ -121,10 +153,10 @@ describe("InterfaceCharts", () => {
     const view = render(
       <Harness>
         <div data-testid="bar-slot">
-          <InterfaceBarChart node={barNode} path="root/emb-bar" embedded />
+          <InterfaceChart variant="BarChart" node={barNode} path="root/emb-bar" embedded />
         </div>
         <div data-testid="empty-slot">
-          <InterfaceLineChart node={emptyLineNode} path="root/emb-empty" embedded />
+          <InterfaceChart variant="LineChart" node={emptyLineNode} path="root/emb-empty" embedded />
         </div>
       </Harness>,
     );
@@ -153,10 +185,10 @@ describe("InterfaceCharts", () => {
     const view = render(
       <Harness>
         <div data-testid="spark-slot">
-          <InterfaceSparkline node={sparkNode} path="root/spark" />
+          <InterfaceChart variant="Sparkline" node={sparkNode} path="root/spark" />
         </div>
         <div data-testid="empty-spark-slot">
-          <InterfaceSparkline node={emptySparkNode} path="root/empty-spark" />
+          <InterfaceChart variant="Sparkline" node={emptySparkNode} path="root/empty-spark" />
         </div>
       </Harness>,
     );

@@ -13,6 +13,7 @@ import { LoadingState } from "@/components/feedback/states/loading-state";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
+import type { CalendarConnectionState } from "@/lib/calendar/connection-machine";
 import { resourceState } from "@/lib/resource-state";
 import type { useConnectCalendars } from "@/queries/calendar/mutations";
 import { providerCalendarsOptions } from "@/queries/calendar/options";
@@ -23,8 +24,7 @@ export function ChooseCalendars({
   credentialAccountId,
   accountName,
   mutation,
-  reconnecting,
-  reconnectError,
+  connectionPhase,
   onReconnect,
   onClose,
 }: {
@@ -32,12 +32,14 @@ export function ChooseCalendars({
   credentialAccountId: string;
   accountName: string;
   mutation: ReturnType<typeof useConnectCalendars>;
-  reconnecting: boolean;
-  reconnectError: Error | null;
+  connectionPhase: CalendarConnectionState["phase"];
   onReconnect: () => void;
   onClose: () => void;
 }) {
   const id = useId();
+  const reconnecting = connectionPhase === "opening";
+  const reconnectError =
+    connectionPhase === "failed" ? new Error("Couldn’t reconnect. Try again.") : null;
   const query = useQuery(providerCalendarsOptions(organizationId, credentialAccountId));
   const accessRequired =
     isCalendarAccessRequired(query.error) || isCalendarAccessRequired(mutation.error);

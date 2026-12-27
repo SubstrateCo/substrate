@@ -13,9 +13,13 @@ const verifyTotp = mock(async (_input: { code: string }) => ({
   data: null,
   error: { message: "Invalid verification code", status: 400, statusText: "Bad Request" },
 }));
+const verifyBackupCode = mock(async (_input: { code: string }) => ({
+  data: null,
+  error: { message: "Invalid backup code", status: 400, statusText: "Bad Request" },
+}));
 
 await mock.module("@/api/auth/client", () => ({
-  authClient: { twoFactor: { enable, verifyTotp } },
+  authClient: { twoFactor: { enable, verifyTotp, verifyBackupCode } },
 }));
 await mock.module("react-qr-code", () => ({
   default: ({ value }: { value: string }) => <svg data-testid="setup-qr" data-value={value} />,
@@ -27,6 +31,7 @@ afterEach(() => {
   cleanup();
   enable.mockClear();
   verifyTotp.mockClear();
+  verifyBackupCode.mockClear();
 });
 
 async function enroll() {
@@ -88,4 +93,24 @@ test("failed verification keeps the QR and backup codes available for another at
   expect(view.getByRole("link", { name: "Download backup codes" }).getAttribute("href")).toContain(
     encodeURIComponent(setup.backupCodes.join("\n")),
   );
+});
+
+test("sign-in verification switches from authenticator to backup codes without enrolling", async () => {
+  const view = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SecondFactor onCancel={() => {}} cancelLabel="Back to sign in" />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(view.getByLabelText("Authenticator code"), { target: { value: "123456" } });
+  fireEvent.click(view.getByRole("button", { name: "Verify" }));
+  await view.findByRole("alert");
+  expect(verifyTotp).toHaveBeenCalledWith({ code: "123456" });
+  fireEvent.click(view.getByRole("button", { name: "Use a backup code" }));
+  expect(view.queryByRole("alert")).toBeNull();
+  expect(view.getByLabelText("Backup code")).toHaveProperty("value", "");
+  fireEvent.change(view.getByLabelText("Backup code"), { target: { value: "backup-one" } });
+  fireEvent.click(view.getByRole("button", { name: "Verify" }));
+  await view.findByRole("alert");
+  expect(verifyBackupCode).toHaveBeenCalledWith({ code: "backup-one" });
+  expect(enable).not.toHaveBeenCalled();
 });
