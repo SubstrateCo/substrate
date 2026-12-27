@@ -5,7 +5,6 @@ import { and, eq } from "drizzle-orm";
 type MemoryReflectionRow = typeof memoryReflections.$inferSelect;
 
 export function memoryReflectionRepository(run: RunTransaction) {
-  /** Each agent's row once read: only completed changes it. */
   const known = new Map<string, MemoryReflectionRow | undefined>();
   const key = (organizationId: string, userAgentId: string) =>
     JSON.stringify([organizationId, userAgentId]);

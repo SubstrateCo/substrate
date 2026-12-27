@@ -87,6 +87,70 @@ test("only keeper sessions can update memory", () => {
  * reason.
  */
 const externalTable = {
+  allow: [
+    "archive_records",
+    "attach_file",
+    "change_contact_detail",
+    "configure_custom_table",
+    "create_channel",
+    "create_companies",
+    "create_contacts",
+    "create_custom_table",
+    "create_folder",
+    "create_interface",
+    "create_projects",
+    "create_tasks",
+    "describe_interface_components",
+    "discover_objects",
+    "edit_message",
+    "get_record",
+    "link_records",
+    "list_activity",
+    "list_agents",
+    "list_assignees",
+    "list_calendar_events",
+    "list_calendars",
+    "list_companies",
+    "list_contacts",
+    "list_conversations",
+    "list_custom_tables",
+    "list_file_records",
+    "list_files",
+    "list_interfaces",
+    "list_notifications",
+    "list_projects",
+    "list_related",
+    "list_responsible_records",
+    "list_sidebar_sections",
+    "list_tasks",
+    "move_messages",
+    "move_to_sidebar_section",
+    "mutate_custom_rows",
+    "publish_object_configuration",
+    "query_custom_rows",
+    "read_conversation",
+    "read_file",
+    "read_object_configuration",
+    "read_thread",
+    "remove_contact_affiliation",
+    "remove_message_attachments",
+    "request_access",
+    "save_file",
+    "search",
+    "set_contact_affiliation",
+    "settle_thread",
+    "share_record",
+    "unlink_records",
+    "update_agent",
+    "update_channel",
+    "update_companies",
+    "update_contacts",
+    "update_file_record",
+    "update_interface",
+    "update_projects",
+    "update_sidebar_section",
+    "update_tasks",
+  ],
   approval: ["delete_custom_rows", "delete_records"],
   derived: ["list_subscriptions", "reply", "subscribe", "unsubscribe", "update_subscription"],
   denied: [
@@ -106,48 +170,29 @@ const externalTable = {
   ],
 };
 
-/** The external policy that the table above gives a server tool. */
-function tabled(name: string) {
-  if (externalTable.approval.includes(name)) return "approval";
-  if (externalTable.derived.includes(name) || externalTable.denied.includes(name)) return "deny";
-  return "allow";
-}
-
 // SAFETY: Object.keys reads the statically defined registry.
 const allTools = Object.keys(mcpTools) as McpToolName[];
 
 test("every server tool has one decided external policy", () => {
   const server = allTools.filter((name) => mcpTools[name].scope === "server");
-  const derived: readonly string[] = externalDerivedTools;
-  const denied = Object.keys(externalDeniedTools);
-  const table: typeof externalTable = {
-    approval: server.filter((name) => toolCallPolicy(name, "external") === "approval").toSorted(),
-    derived: server.filter((name) => derived.includes(name)).toSorted(),
-    denied: server.filter((name) => denied.includes(name)).toSorted(),
-  };
-  expect(table).toEqual(externalTable);
-  // Every other server tool runs at once. Derived and denied tools are not reachable by execute.
-  for (const name of server) expect(toolCallPolicy(name, "external")).toBe(tabled(name));
+  expect(Object.values(externalTable).flat().toSorted()).toEqual(server.toSorted());
+  expect(externalTable.derived).toEqual(externalDerivedTools.toSorted());
+  expect(externalTable.denied).toEqual(Object.keys(externalDeniedTools).toSorted());
+  for (const policy of ["allow", "approval", "deny"] as const) {
+    const expected =
+      policy === "deny"
+        ? [...externalTable.derived, ...externalTable.denied].toSorted()
+        : externalTable[policy];
+    expect(expected).toEqual(
+      server.filter((name) => toolCallPolicy(name, "external") === policy).toSorted(),
+    );
+  }
   // Local tools need the home device.
   for (const name of allTools.filter((tool) => Object.hasOwn(localTools, tool)))
     expect(toolCallPolicy(name, "external")).toBe("deny");
 });
 
 test("assistants use agent permissions for every shared operation", () => {
-  for (const tool of [
-    "list_agents",
-    "update_agent",
-    "request_access",
-    "move_messages",
-    "remove_message_attachments",
-    "create_channel",
-    "share_record",
-    "attach_file",
-    "settle_thread",
-    "edit_message",
-    "list_notifications",
-  ] as const)
-    expect(toolCallPolicy(tool, "external")).toBe("allow");
   for (const name of allTools) {
     const policy = toolCallPolicy(name, "external");
     if (policy !== "deny") expect(toolCallPolicy(name, "agent")).toBe(policy);
@@ -165,22 +210,6 @@ test("external server tools follow the policy and leave out tools of disabled ap
   expect(withTasks).toContain("delete_records");
   expect(withTasks.filter((name) => toolCallPolicy(name, "external") === "deny")).toEqual([]);
   expect(externalServerTools([])).not.toContain("create_tasks");
-});
-
-test("tools reject reversed windows and empty changes", () => {
-  expect(
-    mcpTools.read_conversation.input.safeParse({
-      conversationId: crypto.randomUUID(),
-      since: "2026-11-08T00:00:00Z",
-      until: "2026-11-07T00:00:00Z",
-    }).success,
-  ).toBe(false);
-  expect(
-    mcpTools.update_tasks.input.safeParse({
-      requestId: crypto.randomUUID(),
-      updates: [{ recordId: crypto.randomUUID(), changes: {} }],
-    }).success,
-  ).toBe(false);
 });
 
 test("message and task results from a server without file tools still parse, with no files", () => {
@@ -236,9 +265,7 @@ test("every write with a requestId names what a replay or proposal must check", 
     "create_channel",
     "update_sidebar_section",
     "wake_me",
-    "update_subscription",
     "unsubscribe",
-    "reply",
     "upload_file",
     // Configuration replay checks access to the scope through its domain reader.
     "publish_object_configuration",

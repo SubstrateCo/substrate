@@ -7,8 +7,6 @@ import {
 import { expect, test } from "bun:test";
 
 test("every activity action has an event group entry, and no other key does", () => {
-  const missing = activityActions.filter((action) => !Object.hasOwn(activityEventGroup, action));
-  expect(missing).toEqual([]);
   expect(Object.keys(activityEventGroup).sort()).toEqual([...new Set(activityActions)].sort());
 });
 

@@ -143,14 +143,15 @@ const internalOnly = [
 /** Phrases that use a term as an ordinary word, not as an internal tool. */
 const allowed = ["to do or remember"];
 
+const texts = {
+  policy: externalPolicy,
+  instructions: externalInstructions({ ...input, enabledApps: allApps }),
+  ...Object.fromEntries(
+    externalSkills(allApps).map((skill) => [skill.name, skill.description + skill.content]),
+  ),
+};
+
 test("no external text uses terms that exist only for internal agents", () => {
-  const texts = {
-    policy: externalPolicy,
-    instructions: externalInstructions({ ...input, enabledApps: allApps }),
-    ...Object.fromEntries(
-      externalSkills(allApps).map((skill) => [skill.name, skill.description + skill.content]),
-    ),
-  };
   const found = Object.entries(texts).flatMap(([source, text]) => {
     const checked = allowed.reduce((rest, phrase) => rest.split(phrase).join(""), text);
     return internalOnly.flatMap((term) =>
@@ -189,13 +190,6 @@ test("no external text teaches a tool that external callers cannot call", () => 
   // Shared tools use agent permissions; derived tools are direct.
   expect(deniedTools).not.toContain("share_record");
   expect(deniedTools).not.toContain("subscribe");
-  const texts = {
-    policy: externalPolicy,
-    instructions: externalInstructions({ ...input, enabledApps: allApps }),
-    ...Object.fromEntries(
-      externalSkills(allApps).map((skill) => [skill.name, skill.description + skill.content]),
-    ),
-  };
   const found = Object.entries(texts).flatMap(([source, text]) =>
     deniedTools.filter((name) => namesTool(text, name)).map((name) => `${source} names ${name}`),
   );

@@ -46,13 +46,13 @@ for (const [catalog, toolsFor] of [
     });
   }
 
-  for (const apps of [["tasks"], ["tasks", "calendar"]] as const) {
+  for (const apps of [["tasks"], ["tasks", "calendar"], ["tables"], ["tasks", "tables"]] as const) {
     test(`${catalog} catalogs retain configuration tools with ${apps.join(",")}`, () => {
       const tools = toolsFor(apps);
       expect(tools).toContain("read_object_configuration");
       expect(tools).toContain("publish_object_configuration");
       expect(tools.includes("create_tasks")).toBe(apps.some((app) => app === "tasks"));
-      expect(tools).not.toContain("create_table");
+      expect(tools.includes("create_custom_table")).toBe(apps.some((app) => app === "tables"));
     });
   }
 }

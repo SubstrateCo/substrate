@@ -2,6 +2,7 @@ import { openWorkspaceCache } from "./store.ts";
 import { openTestCache } from "./test-support.ts";
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { rejects } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -105,33 +106,36 @@ describe("workspace response cache", () => {
 
   test("rejects invalid input and remains usable after a failed transaction", async () => {
     const { store } = await fixture();
-    expect(store.put("", "org", "messaging", value)).rejects.toThrow();
-    expect(store.put("a", "org", "messaging", { ...value, etag: "" })).rejects.toThrow();
+    await rejects(store.put("", "org", "messaging", value));
+    await rejects(store.put("a", "org", "messaging", { ...value, etag: "" }));
     await store.put("a", "org", "messaging", value);
     await store.put("a", "org", "projects", { ...value, body: "" });
     expect(await store.get("a")).toEqual({ ...value, body: "" });
     expect((await store.stats("org")).messaging).toBe(0);
     await store.close();
-    expect(store.get("a")).rejects.toThrow("closed");
+    await rejects(store.get("a"), /closed/);
   });
 
-  test.each(["key", "etag", "body", "organization_id", "bytes", "expires_at"])(
-    "discards a response with corrupted %s",
-    async (column) => {
-      const { store, path } = await fixture();
-      await store.put("a", "org", "messaging", value);
-      const db = new Database(path);
-      try {
-        db.run(`UPDATE workspace_responses SET ${column} = ?`, [
-          column === "bytes" || column === "expires_at" ? 9999999999999 : "tampered",
-        ]);
-      } finally {
-        db.close();
-      }
-      expect(await store.get(column === "key" ? "tampered" : "a")).toBeUndefined();
-      expect(await store.stats("org")).toEqual({ messaging: 0, projects: 0 });
-    },
-  );
+  test.each([
+    ["key", "tampered"],
+    ["etag", "tampered"],
+    ["body", "tampered"],
+    ["organization_id", "tampered"],
+    ["domain", "projects"],
+    ["bytes", 9999999999999],
+    ["expires_at", 9999999999999],
+  ] as const)("discards a response with corrupted %s", async (column, replacement) => {
+    const { store, path } = await fixture();
+    await store.put("a", "org", "messaging", value);
+    const db = new Database(path);
+    try {
+      db.run(`UPDATE workspace_responses SET ${column} = ?`, [replacement]);
+    } finally {
+      db.close();
+    }
+    expect(await store.get(column === "key" ? "tampered" : "a")).toBeUndefined();
+    expect(await store.stats("org")).toEqual({ messaging: 0, projects: 0 });
+  });
 
   test("enforces organization LRU quota and counts UTF-8 storage bytes", async () => {
     const { store } = await fixture();
@@ -187,7 +191,7 @@ describe("workspace response cache", () => {
     } finally {
       await recovered.close();
     }
-    expect(openWorkspaceCache(join(path, "missing", "cache.sqlite"))).rejects.toThrow();
+    await rejects(openWorkspaceCache(join(path, "missing", "cache.sqlite")));
   });
 
   test("uses the Node SQLite driver used by Electron main", async () => {

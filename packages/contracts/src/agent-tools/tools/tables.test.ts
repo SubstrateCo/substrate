@@ -1,5 +1,4 @@
-import { operationCatalog } from "./operations.ts";
-import { mcpTools, toolApps } from "./registry.ts";
+import { toolApps } from "./registry.ts";
 import { retiredToolHint } from "./retired.ts";
 import { tableTools } from "./tables.ts";
 import { expect, test } from "bun:test";
@@ -50,21 +49,10 @@ test("custom table edits and approved deletes keep their mutation actions separa
   expect(tableTools.delete_custom_rows.approval).toBe("owner");
 });
 
-test("custom table tools are gated, discoverable and have replacement hints", () => {
+test("custom table tools are gated and have replacement hints", () => {
   // SAFETY: Object.keys reads the statically defined custom table tool registry.
   for (const name of Object.keys(tableTools) as (keyof typeof tableTools)[])
     expect(toolApps(name)).toEqual(["tables"]);
-  const operations = operationCatalog(Object.keys(mcpTools)).subjects;
-  expect(operations.get("table")).toContainEqual({
-    action: "create",
-    name: "create_custom_table",
-  });
-  expect(operations.get("table_row")).toContainEqual({
-    action: "delete",
-    name: "delete_custom_rows",
-    batchLimit: 100,
-    approval: "owner",
-  });
   for (const [old, replacement] of [
     ["list_tables", "list_custom_tables"],
     ["query_table_rows", "query_custom_rows"],

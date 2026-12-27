@@ -240,6 +240,11 @@ test("epoch bookkeeping fails for a session of another organization and returns 
 test("policy acknowledgments advance without rewriting the prefix or older and equal versions", async () => {
   const id = await session();
   const { nativeSessions } = fixture.store;
+  await nativeSessions.readPolicyChanges("org-1", id, 3, 1);
+  expect(await nativeSessions.get("org-1", id)).toMatchObject({
+    policyVersion: null,
+    updatedAt: 0,
+  });
   await open(id);
   await nativeSessions.readPolicyChanges("org-1", id, 3, 2);
   expect(await nativeSessions.get("org-1", id)).toMatchObject({

@@ -80,7 +80,9 @@ test("minute polls reuse history despite transcript writes and read only the ind
   const future = turnRun();
   await store.turnRuns.begin("org-1", future, 0);
   await store.events.append("org-1", future, [finished({ totalTokens: 20 })], 120_000);
-  const initial = await store.events.usage("org-1", 0, 60_000);
+  const first = await measure(() => store.events.usage("org-1", 0, 60_000));
+  expect(first.statements).toHaveLength(3);
+  const initial = first.result;
   const same = await measure(() => store.events.usage("org-1", 0, 60_000));
   expect(same.result).toEqual(initial);
   expect(same.statements.filter((query) => /from "turn_events"/i.test(query))).toEqual([]);
@@ -94,6 +96,7 @@ test("minute polls reuse history despite transcript writes and read only the ind
   expect(next.result.map((row) => row.usage?.totalTokens)).toEqual([10, 20]);
   const queries = next.statements.filter((query) => /from "turn_events"/i.test(query));
   expect(queries).toHaveLength(1);
+  expect(queries).toEqual(first.statements.filter((query) => /^select /i.test(query)));
   const database = new Database(path, { readonly: true });
   try {
     // SAFETY: SQLite EXPLAIN QUERY PLAN always returns a text detail column.
@@ -211,25 +214,6 @@ test("a later-created session still refreshes a backdated finish of a future-dat
   expect(await store.events.usage("org-1", 0, 10)).toEqual([
     { createdAt: 1, userAgentId: run.userAgentId, harness: "claude" },
   ]);
-});
-
-test("usage reads the existing finished-event time index in one transaction", async () => {
-  const { store, measure, path } = fixture;
-  const { statements } = await measure(() => store.events.usage("org-1", 1_000, 2_000));
-  expect(statements).toHaveLength(3);
-  const query = statements.find((statement) => /^select /i.test(statement))!;
-  const database = new Database(path, { readonly: true });
-  try {
-    // SAFETY: SQLite EXPLAIN QUERY PLAN always returns a text detail column.
-    const plan = database
-      .query(`EXPLAIN QUERY PLAN ${query}`)
-      .all("org-1", 1_000, 2_000, "turn_finished") as Array<{ detail: string }>;
-    expect(plan.map((row) => row.detail).join("\n")).toMatch(
-      /USING INDEX turn_events_finished \(created_at>\? AND created_at<\?\)/,
-    );
-  } finally {
-    database.close();
-  }
 });
 
 test("usage labels only matching session epochs and agents, never a replacement harness", async () => {
