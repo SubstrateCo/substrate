@@ -11,12 +11,16 @@ import {
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 
-test("launch packages contain six distinct jobs, 24 bounded skills and eight unscheduled drafts", () => {
+test("launch packages contain six distinct jobs and eight unscheduled drafts", () => {
   expect(marketplaceTemplates.map((entry) => entry.id)).toEqual([...marketplaceTemplateIds]);
-  expect(marketplaceTemplates.flatMap((entry) => entry.skills)).toHaveLength(24);
   expect(marketplaceTemplates.flatMap((entry) => entry.routines)).toHaveLength(8);
   for (const entry of marketplaceTemplates) {
-    expect(new Set(entry.skills.map(marketplaceSkill).map((skill) => skill.name)).size).toBe(4);
+    if (entry.id === "research-analyst") {
+      expect(entry.skills).toEqual(["SubstrateCo/substrate@deep-research"]);
+    } else {
+      expect(entry.skills).toHaveLength(4);
+      expect(new Set(entry.skills.map(marketplaceSkill).map((skill) => skill.name)).size).toBe(4);
+    }
     expect(entry.instructions).toContain("Follow the injected runtime policy");
     expect(entry.instructions).toContain("Other agents cannot approve");
     expect(entry.routines.every((draft) => draft.instructions.includes("No schedule exists"))).toBe(
