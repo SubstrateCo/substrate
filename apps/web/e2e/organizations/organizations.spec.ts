@@ -1,10 +1,8 @@
-import { Mailpit } from "../../../server/integration/test-support/mailpit";
 import { provisionWorkspaceSession } from "../../../server/integration/test-support/organizations";
 import { conversation, conversationButton, post, test, visit } from "../test-support/fixtures";
 import { requestsOf } from "../test-support/measurement/request-measurement";
 import { protocolRequest } from "../test-support/protocol-request";
 import { searches } from "../test-support/search";
-import { project } from "../test-support/tasks";
 import { expect } from "@playwright/test";
 
 test("an old-workspace request during a switch cannot send the selected workspace back to the picker", async ({
@@ -329,81 +327,4 @@ test("returning to a workspace cannot restore a private conversation revoked whi
   await expect(user.page.getByRole("textbox", { name: /^Message / })).toHaveCount(0);
   expect(new URL(user.page.url()).searchParams.get("conversationId")).not.toBe(channel.id);
   expect(await user.page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
-});
-
-test("an owner invites a teammate, who accepts without receiving project access or owner controls", async ({
-  account,
-  actors,
-  client,
-}) => {
-  const [owner, invitee] = await Promise.all([client(actors.sender), client(account)]);
-  const privateProject = await project(actors.sender);
-  await visit(owner, undefined, "/settings/organization/invitations");
-  await owner.page.getByRole("button", { name: "Send invitation", exact: true }).click();
-  await expect(owner.page.getByText("Enter an email address to invite.")).toBeVisible();
-  await owner.page.getByLabel("Email", { exact: true }).fill(account.email);
-  await owner.page.getByRole("combobox", { name: "Role" }).click();
-  await owner.page.getByRole("option", { name: "Owner", exact: true }).click();
-  const invitations = async () => {
-    const response = await owner.page.request.get("/api/auth/organization/list-invitations", {
-      params: { organizationId: actors.sender.organizationId },
-    });
-    expect(response.ok()).toBe(true);
-    return response.json();
-  };
-  const before = await invitations();
-  await owner.page.getByRole("button", { name: "Send invitation", exact: true }).click();
-  await owner.page
-    .getByRole("dialog", { name: "Invite an owner?" })
-    .getByRole("button", { name: "Cancel", exact: true })
-    .click();
-  expect(await invitations()).toEqual(before);
-  await owner.page.getByRole("combobox", { name: "Role" }).click();
-  await owner.page.getByRole("option", { name: "Member", exact: true }).click();
-  await owner.page.getByLabel("Email", { exact: true }).fill(account.email);
-  await owner.page.getByRole("button", { name: "Send invitation", exact: true }).click();
-  const link = await new Mailpit(account.request).link(
-    account.email,
-    `Join ${actors.sender.organizationName} on Substrate`,
-    "/accept-invitation/",
-  );
-  await invitee.page.goto(link);
-  await expect(
-    invitee.page.getByText(`Invited email: ${account.email}`, { exact: true }),
-  ).toBeVisible();
-  await invitee.page.getByRole("button", { name: "Accept invitation", exact: true }).click();
-  await expect(
-    invitee.page.getByRole("heading", { name: "Your workspace is ready", exact: true }),
-  ).toBeVisible();
-  await invitee.page.goto("/messages");
-  await expect(
-    invitee.page.getByRole("button", {
-      name: `Switch workspace, current: ${actors.sender.organizationName}`,
-      exact: true,
-    }),
-  ).toBeVisible();
-  await invitee.page
-    .getByRole("button", { name: `Signed in as ${account.name}`, exact: true })
-    .click();
-  await invitee.page.getByRole("link", { name: "Organization settings", exact: true }).click();
-  await expect(invitee.page).toHaveURL(/\/settings\/organization\/apps$/);
-  await expect(invitee.page.getByRole("heading", { name: "Apps", exact: true })).toBeVisible();
-  const settings = invitee.page.getByRole("navigation", { name: "Settings sections", exact: true });
-  await expect(settings.getByRole("link", { name: "Apps", exact: true })).toBeVisible();
-  await expect(
-    settings.getByRole("link", {
-      name: /^(General|Members|Invitations|Conversations|External collaboration)$/,
-    }),
-  ).toHaveCount(0);
-  await invitee.page.getByRole("link", { name: "Tasks", exact: true }).click();
-  await expect(
-    invitee.page.getByRole("heading", { name: "No projects yet", exact: true }),
-  ).toBeVisible();
-  await invitee.page.goto(
-    `/tasks?workspaceId=${actors.sender.organizationId}&projectId=${privateProject.entityId}`,
-  );
-  await expect(
-    invitee.page.getByRole("heading", { name: "Project unavailable", exact: true }),
-  ).toBeVisible();
-  await expect(invitee.page.getByText(privateProject.name, { exact: true })).toHaveCount(0);
 });

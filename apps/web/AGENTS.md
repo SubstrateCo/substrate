@@ -27,12 +27,16 @@
 - Start with a colocated unit test. Run web and contract tests without services with `bun run test:unit`. Cover input variations, state transitions, and cache updates there. Keep only the examples that need a browser in Playwright.
 - Skip TanStack Query set/get round trips and default fetch states. Compare scoped keys directly or trigger a product change and check which records refresh.
 - Skip Markdown tag checks and lists of domains that Linkify recognizes by default. Cover preview controls, safe links, and exceptions such as filenames.
-- Use Playwright in `e2e` only when a real browser and backend are needed to guard:
-  - A bug, race, recovery path, or edge case with non-obvious logic, such as stale caches, lost drafts, out-of-order responses, duplicate sends, or broken history.
-  - A UI access boundary: permissions, organization isolation, sharing/revocation, sign-out, or removal of private content.
-  - A critical flow: sign-in, onboarding, invitations, or persistence/sync between users.
-  - A work budget, measured with `e2e/test-support/measurement`.
-- Do not add E2E tests for plain CRUD, filter, or settings-save happy paths; render/text checks; screen tours; duplicate coverage; or viewport, theme, and layout audits. Check accessibility, layout, and desktop rendering manually in Electron. A layout regression belongs in E2E only if it loses the user's place or work.
+- Before adding a Playwright case in `e2e`, identify the specific failure, why it needs both a real browser and backend, and what existing tests miss. If any answer is unclear, skip the E2E case. A feature's importance, complexity, or use by multiple people is insufficient on its own.
+- Keep E2E coverage for:
+  - Regressions, races, and recovery paths such as a late response erasing a newer draft, a retry sending twice, or a call failing to release capture.
+  - Private data that can remain visible or reappear after revocation, sign-out, Back, or a workspace switch.
+  - Non-obvious failures in critical flows, such as retrying activation after an invitation was already accepted.
+  - A specific work budget measured with `e2e/test-support/measurement`.
+- Skip routine sign-in, onboarding, invitation, CRUD, filter, settings, navigation, and cross-user success paths. Skip checks that a role sees a button, a label renders, or a saved value survives reload unless they expose a specific browser regression.
+- Use one representative case per failure. Add another device, role, record type, or entry point only when it exercises a distinct failure. Check existing coverage first. Narrow an existing test when it already reaches the failure.
+- Seed prerequisites through fixtures or the API. Use the UI for the interactions that cause or reveal the failure. For a bug fix, reproduce the failure before the fix where practical.
+- Check accessibility, layout, and desktop rendering manually in Electron. Skip viewport and theme audits. A layout regression belongs in E2E only if it loses the user's place or work.
 - Name each E2E test after the failure it prevents and keep one concern per test. Do not attach unrelated render or layout assertions.
 - Keep screenshot capture out of committed E2E tests. For temporary debugging or requested screenshots, use an untracked spec and remove it after capture.
 - Do not assert against rendered HTML strings or HTML snapshots, including markup substring checks.

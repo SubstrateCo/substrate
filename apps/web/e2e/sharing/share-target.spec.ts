@@ -2,7 +2,7 @@ import { provisionVerifiedAccount } from "../../../server/integration/test-suppo
 import { Mailpit } from "../../../server/integration/test-support/mailpit";
 import { provisionWorkspaceSession } from "../../../server/integration/test-support/organizations";
 import { signIn } from "../test-support/auth";
-import { conversation, isolateContext, post } from "../test-support/fixtures";
+import { conversation, isolateContext } from "../test-support/fixtures";
 import { protocolRequest } from "../test-support/protocol-request";
 import { test } from "../test-support/workspace-fixtures";
 import { expect, type Page } from "@playwright/test";
@@ -78,42 +78,6 @@ function collectSubmissions(page: Page) {
   });
   return sends;
 }
-
-test("a suggested recent channel never sends automatically and cannot override a chosen destination", async ({
-  account,
-  client,
-}) => {
-  const suggested = await conversation(account);
-  const chosen = await conversation(account);
-  await post(account, "messaging/messages", {
-    conversationId: suggested.id,
-    body: "Previous message",
-  });
-  const { page } = await client(account);
-  const body = `Explicit destination ${crypto.randomUUID()}`;
-  const draftId = await stageShare(page, body);
-  const sends = collectSubmissions(page);
-  await page.goto(`/share/${draftId}`);
-  await expect(page.getByLabel("Conversation", { exact: true })).toContainText(suggested.name);
-  await expect(page.getByRole("button", { name: "Send message", exact: true })).toBeEnabled();
-  expect(sends).toHaveLength(0);
-  await page.getByLabel("Conversation", { exact: true }).click();
-  await page.getByRole("option", { name: chosen.name, exact: true }).click();
-  await page.getByRole("button", { name: "Send message", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Message sent", exact: true })).toBeVisible();
-  expect(sends).toEqual([
-    {
-      organizationId: account.organizationId,
-      conversationId: chosen.id,
-      body,
-      requestId: draftId,
-    },
-  ]);
-  expect(await sharedMessages(page, account.organizationId, chosen.id)).toContainEqual({ body });
-  expect(await sharedMessages(page, account.organizationId, suggested.id)).not.toContainEqual({
-    body,
-  });
-});
 
 test("switching workspace preserves an incoming share but clears its old conversation", async ({
   account,
@@ -220,76 +184,6 @@ test("reloading after a lost send response retries the original message without 
       draftId,
     ),
   ).toBe(false);
-});
-
-test("a recent channel in another workspace stays selected through switching and requires an explicit send", async ({
-  account,
-  client,
-}) => {
-  const firstId = account.organizationId;
-  const secondName = `Recent workspace ${crypto.randomUUID()}`;
-  const second = await provisionWorkspaceSession(
-    account.request,
-    secondName,
-    `recent-${crypto.randomUUID()}`,
-  );
-  account.organizationId = second.id;
-  const channel = await conversation(account);
-  await post(account, "messaging/messages", {
-    conversationId: channel.id,
-    body: "Previous message",
-  });
-  const activated = await account.request.post("/api/auth/organization/set-active", {
-    data: { organizationId: firstId },
-  });
-  expect(activated.ok()).toBe(true);
-  account.organizationId = firstId;
-  account.state = await account.request.storageState();
-  const { page } = await client(account);
-  const body = `Recent destination share ${crypto.randomUUID()}`;
-  const draftId = await stageShare(page, body);
-  const sends = collectSubmissions(page);
-  await page.goto(`/share/${draftId}`);
-  await page
-    .getByRole("button", { name: `Choose ${channel.name} in ${secondName}`, exact: true })
-    .click();
-  await expect(page.getByLabel("Workspace", { exact: true })).toContainText(secondName);
-  await expect(page.getByLabel("Conversation", { exact: true })).toHaveCount(0);
-  expect(sends).toHaveLength(0);
-  await page.getByRole("button", { name: "Switch workspace to continue", exact: true }).click();
-  await expect(page.getByLabel("Conversation", { exact: true })).toContainText(channel.name);
-  await expect(page.getByLabel("Message", { exact: true })).toHaveValue(body);
-  await page.reload();
-  await expect(page.getByLabel("Conversation", { exact: true })).toContainText(channel.name);
-  expect(sends).toHaveLength(0);
-  await page.getByRole("button", { name: "Send message", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Message sent", exact: true })).toBeVisible();
-  expect(sends).toEqual([
-    {
-      organizationId: second.id,
-      conversationId: channel.id,
-      body,
-      requestId: draftId,
-    },
-  ]);
-  expect(await sharedMessages(page, second.id, channel.id)).toContainEqual({ body });
-});
-
-test("sign-in returns to the staged share without putting its content in the URL", async ({
-  account,
-  client,
-}) => {
-  const { page } = await client(account);
-  const body = `Preserve through sign-in ${crypto.randomUUID()}`;
-  const draftId = await stageShare(page, body);
-  await page.context().clearCookies();
-  await page.goto(`/share/${draftId}`);
-  await expect(page).toHaveURL(/\/login/);
-  await signIn(page, account.email, account.password);
-  await expect(page).toHaveURL(new RegExp(`/share/${draftId}$`));
-  await expect(page.getByLabel("Message", { exact: true })).toHaveValue(body);
-  await page.reload();
-  await expect(page.getByLabel("Message", { exact: true })).toHaveValue(body);
 });
 
 test("sign-out removes incoming share content before another account can open its URL", async ({
