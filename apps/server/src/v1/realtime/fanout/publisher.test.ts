@@ -2,7 +2,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { createOutboxFinisher, createRedisTransport, createRefreshPublisher } from "./publisher";
 import { expect, test } from "bun:test";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 
 test("delivery failure does not turn a committed operation into an error", async () => {
   let failures = 0;
@@ -46,6 +46,39 @@ function outboxFixture(available: boolean) {
 const hint = { audience: realtimeKeys.organization("org"), domain: "tasks" as const };
 const stored = { id: "row", changes: [{ ...hint, id: "event" }] };
 
+for (const recovered of [true, false]) {
+  test(`failed outbox persistence retries only the same fanout once (recovered: ${recovered})`, async () => {
+    const attempts: string[] = [];
+    const warnings: string[] = [];
+    let retries = 0;
+    let writes = 0;
+    const publish = createRefreshPublisher(
+      async (message) => {
+        attempts.push(message);
+        if (!recovered || attempts.length === 1) throw new Error(message);
+      },
+      (message) => warnings.push(message),
+      {
+        record: async () => {
+          writes++;
+          throw new Error("private database error");
+        },
+        finish: () => {},
+        retry: () => retries++,
+      },
+    );
+    await publish([hint]);
+    expect(retries).toBe(0);
+    expect(writes).toBe(1);
+    expect(attempts).toEqual([expect.any(String), attempts[0]]);
+    expect(warnings).toEqual([
+      "Realtime publish failed.",
+      "Realtime outbox write failed; relay retry is unconfirmed.",
+      ...(recovered ? [] : ["Realtime delivery could not be confirmed."]),
+    ]);
+  });
+}
+
 test("a stored batch publishes with its stored event IDs, then leaves the outbox", async () => {
   const fixture = outboxFixture(true);
   await fixture.publish([hint], stored);
@@ -86,6 +119,27 @@ test("concurrently published batches leave the outbox in one delete, and only on
       expect(deletes).toEqual([["first", "second", "third"]]);
       yield* finisher.flush;
       expect(deletes).toHaveLength(1);
+    }).pipe(Effect.scoped),
+  );
+});
+
+test("a flush after an empty flush waits for the intervening delete", async () => {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const finisher = yield* createOutboxFinisher(async () => {
+        started.resolve();
+        await release.promise;
+      }, 60_000);
+      yield* finisher.flush;
+      finisher.finish("queued");
+      const second = yield* Effect.forkChild(finisher.flush);
+      yield* Effect.promise(() => started.promise);
+      const early = second.pollUnsafe();
+      release.resolve();
+      expect(early).toBeUndefined();
+      yield* Fiber.join(second);
     }).pipe(Effect.scoped),
   );
 });
