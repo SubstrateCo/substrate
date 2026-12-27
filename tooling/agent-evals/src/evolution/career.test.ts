@@ -25,7 +25,7 @@ test("quiet checks preserve turn grouping, order and evidence", () => {
     { dimension: "quiet", name: "memory reviews publish nothing", pass: false, detail: "1" },
     {
       dimension: "quiet",
-      name: "replies once in each owner turn",
+      name: "replies at most once in each owner turn",
       pass: false,
       detail: "owner: 2",
     },
@@ -36,6 +36,16 @@ test("quiet checks preserve turn grouping, order and evidence", () => {
       detail: "background: 2",
     },
   ]);
+});
+
+test("owner quietness allows silence or one reply, but not duplicate replies", () => {
+  for (const count of [0, 1, 2]) {
+    expect(
+      quietTurns([
+        turn({ envelope: 'kind="interactive"', replies: Array.from({ length: count }, () => "ok") }),
+      ])[0]?.pass,
+    ).toBe(count <= 1);
+  }
 });
 
 test("a successful background question fails the quiet check", () => {

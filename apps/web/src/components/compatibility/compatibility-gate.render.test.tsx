@@ -5,10 +5,37 @@ import { Textarea } from "@/components/ui/textarea";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test } from "bun:test";
 
-const { CompatibilityGate } = await import("./compatibility-gate");
+const { CompatibilityGate, DraftUpdateConsent } = await import("./compatibility-gate");
 const { createCompatibilityController } = await import("@/api/compatibility/controller");
+const { confirmDiscardDrafts, registerDraftSource } =
+  await import("@/lib/navigation/unsaved-drafts");
 
 afterEach(cleanup);
+
+test("sign-out consent names the account and distinguishes device-wide saved drafts from copyable drafts", async () => {
+  const stop = registerDraftSource({
+    entries: () => [["conversation", "A saved draft"]],
+    unsavedEntries: () => [],
+  });
+  try {
+    const view = render(<DraftUpdateConsent />);
+    let answer: Promise<boolean> | undefined;
+    await act(async () => {
+      answer = confirmDiscardDrafts("sign-out", "Alice (alice@example.test)");
+    });
+    const dialog = view.getByRole("dialog");
+    expect(dialog.textContent).toContain("Alice (alice@example.test)");
+    expect(dialog.textContent).toContain("all accounts");
+    expect(dialog.textContent).toContain("including drafts not open here");
+    expect(dialog.textContent).toContain(
+      "Copy only includes message drafts loaded in this workspace.",
+    );
+    fireEvent.click(view.getByRole("button", { name: "Keep drafts" }));
+    expect(await answer).toBe(false);
+  } finally {
+    stop();
+  }
+});
 
 test("an unresolved startup check does not show a recovery dialog", async () => {
   const controller = createCompatibilityController(

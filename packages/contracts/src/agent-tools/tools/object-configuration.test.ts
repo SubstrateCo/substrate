@@ -1,5 +1,9 @@
 import { standardTaskConfiguration } from "../../tasks/configuration.ts";
-import { publishObjectConfiguration, readObjectConfiguration } from "./object-configuration.ts";
+import {
+  objectConfigurationTools,
+  publishObjectConfiguration,
+  readObjectConfiguration,
+} from "./object-configuration.ts";
 import { toolCallPolicy } from "./registry.ts";
 import { expect, test } from "bun:test";
 
@@ -9,6 +13,25 @@ const catalog = { variants: [], lifecycles: [] };
 const { canEdit, revision, catalogRevision, extensionSchemaVersion, ...taskConfiguration } =
   standardTaskConfiguration(scopeId);
 const nativeConfiguration = { ...taskConfiguration, expectedRevision: 0 };
+
+test("configuration results reject a payload for the other object kind", () => {
+  const task = standardTaskConfiguration(scopeId);
+  const table = { catalog, revision: 0 };
+  for (const tool of Object.values(objectConfigurationTools)) {
+    expect(tool.output.safeParse({ objectKey: "task", scopeId, configuration: task }).success).toBe(
+      true,
+    );
+    expect(
+      tool.output.safeParse({ objectKey: "table_row", scopeId, configuration: table }).success,
+    ).toBe(true);
+    expect(
+      tool.output.safeParse({ objectKey: "task", scopeId, configuration: table }).success,
+    ).toBe(false);
+    expect(
+      tool.output.safeParse({ objectKey: "table_row", scopeId, configuration: task }).success,
+    ).toBe(false);
+  }
+});
 
 test("configuration tools remain available to agents and assistants", () => {
   for (const name of ["read_object_configuration", "publish_object_configuration"] as const) {

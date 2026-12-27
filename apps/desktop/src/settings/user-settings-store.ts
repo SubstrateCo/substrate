@@ -35,25 +35,25 @@ export function createUserSettingsStore(path: string) {
   const loaded = fillShortcuts(file?.shortcuts ?? {});
   let shortcuts = loaded.shortcuts;
 
-  function write() {
-    file = { ...file, shortcuts };
+  function write(next: z.infer<typeof settingsFile>) {
     mkdirSync(dirname(path), { recursive: true });
     const temporary = `${path}.${process.pid}.tmp`;
-    writeFileSync(temporary, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600 });
+    writeFileSync(temporary, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
     renameSync(temporary, path);
+    file = next;
   }
 
-  if (file && loaded.filled) write();
+  if (file && loaded.filled) write({ ...file, shortcuts });
   return {
     dictationEnabled: () => file?.dictationEnabled,
     setDictationEnabled(this: void, value: boolean) {
-      file = { ...file, shortcuts, dictationEnabled: z.boolean().parse(value) };
-      write();
+      write({ ...file, shortcuts, dictationEnabled: z.boolean().parse(value) });
     },
     shortcuts: (): ShortcutSettings => shortcuts,
     setShortcuts(value: ShortcutSettings) {
-      shortcuts = shortcutSettings.parse(value);
-      write();
+      const next = shortcutSettings.parse(value);
+      write({ ...file, shortcuts: next });
+      shortcuts = next;
       return shortcuts;
     },
   };
