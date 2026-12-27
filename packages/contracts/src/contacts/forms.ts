@@ -73,8 +73,16 @@ export const contactIdentifierFormSchema = z
 
 export type ContactIdentifierFormValues = z.input<typeof contactIdentifierFormSchema>;
 
-export function toContactIdentifierFields(values: ContactIdentifierFormValues) {
-  return { type: values.type, value: values.value.trim(), label: values.label.trim() || null };
+export function toContactIdentifierFields(
+  values: ContactIdentifierFormValues,
+  extension: string | null,
+) {
+  return {
+    type: values.type,
+    value: values.value.trim(),
+    label: values.label.trim() || null,
+    extension: values.type === "phone" ? extension : null,
+  };
 }
 
 export const affiliationFormSchema = z.object({
