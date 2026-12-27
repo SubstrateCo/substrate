@@ -17,7 +17,7 @@ export function useWorkflowHistory(
   }>({
     past: [],
     future: [],
-    last: JSON.stringify(workflowSnapshot(value)),
+    last: current,
     revision: value.revision,
   });
   if (history.last !== current || history.revision !== value.revision) {
@@ -27,22 +27,16 @@ export function useWorkflowHistory(
     next: ProjectTaskConfiguration,
     past: WorkflowSnapshot[],
     future: WorkflowSnapshot[],
+    last = JSON.stringify(workflowSnapshot(next)),
   ) => {
-    setHistory({
-      past,
-      future,
-      last: JSON.stringify(workflowSnapshot(next)),
-      revision: value.revision,
-    });
+    setHistory({ past, future, last, revision: value.revision });
     onChange(next);
   };
   const commit = (next: ProjectTaskConfiguration) => {
-    if (
-      !value.canEdit ||
-      JSON.stringify(workflowSnapshot(next)) === JSON.stringify(workflowSnapshot(value))
-    )
-      return;
-    emit(next, [...history.past.slice(-99), workflowSnapshot(value)], []);
+    if (!value.canEdit) return;
+    const last = JSON.stringify(workflowSnapshot(next));
+    if (last === current) return;
+    emit(next, [...history.past.slice(-99), workflowSnapshot(value)], [], last);
   };
   const undo = () => {
     if (!value.canEdit) return;

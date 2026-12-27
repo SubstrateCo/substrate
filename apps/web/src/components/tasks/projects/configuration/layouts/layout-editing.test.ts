@@ -32,27 +32,17 @@ describe("task layout editing", () => {
 
   test("moving an item to another section preserves its neighbors and removes the old placement", () => {
     const layout = fixture();
-    const next = placeLayoutItem(layout, "assignee", "work", 0);
+    const next = placeLayoutItem(layout, "assignee", "work");
     expect(next.sections.map((section) => section.items)).toEqual([
       ["status", "dueDate"],
-      ["assignee", "description"],
+      ["description", "assignee"],
     ]);
     expect(layout.sections[0]!.items).toEqual(["status", "assignee", "dueDate"]);
   });
 
-  test("reordering within a section accounts for removing the original item", () => {
+  test("placing an existing item appends it once", () => {
     const layout = fixture();
-    expect(placeLayoutItem(layout, "status", "properties", 2).sections[0]!.items).toEqual([
-      "assignee",
-      "status",
-      "dueDate",
-    ]);
-    expect(placeLayoutItem(layout, "dueDate", "properties", 0).sections[0]!.items).toEqual([
-      "dueDate",
-      "status",
-      "assignee",
-    ]);
-    expect(placeLayoutItem(layout, "status", "properties", 3).sections[0]!.items).toEqual([
+    expect(placeLayoutItem(layout, "status", "properties").sections[0]!.items).toEqual([
       "assignee",
       "dueDate",
       "status",
@@ -60,7 +50,7 @@ describe("task layout editing", () => {
   });
 
   test("adding a palette item appends without losing existing section settings", () => {
-    const next = placeLayoutItem(fixture(), "priority", "work", 1);
+    const next = placeLayoutItem(fixture(), "priority", "work");
     expect(next.sections[1]).toEqual({
       id: "work",
       name: "Work",
@@ -72,7 +62,7 @@ describe("task layout editing", () => {
 
   test("a missing destination does not remove an existing item", () => {
     const layout = fixture();
-    expect(placeLayoutItem(layout, "status", "removed", 0)).toEqual(layout);
+    expect(placeLayoutItem(layout, "status", "removed")).toEqual(layout);
   });
 
   test("section reordering keeps its properties and item grouping", () => {
@@ -105,7 +95,7 @@ describe("task layout editing", () => {
       assignee: { x: 6, y: 0, w: 6, h: 2 },
     };
     layout.sections[1]!.placements = { description: { x: 0, y: 0, w: 12, h: 4 } };
-    const next = placeLayoutItem(layout, "assignee", "work", 1);
+    const next = placeLayoutItem(layout, "assignee", "work");
     expect(next.sections[0]!.placements).toEqual({ status: { x: 0, y: 0, w: 6, h: 2 } });
     expect(next.sections[1]!.placements).toEqual({
       description: { x: 0, y: 0, w: 12, h: 4 },
@@ -116,12 +106,12 @@ describe("task layout editing", () => {
 
   test("cross-section moves preserve the effective standard block size without changing palette defaults", () => {
     const layout = fixture();
-    const moved = placeLayoutItem(layout, "status", "work", 1);
+    const moved = placeLayoutItem(layout, "status", "work");
     expect(moved.sections[1]!.placements).toEqual({
       description: { x: 0, y: 0, w: 12, h: 1 },
       status: { x: 0, y: 1, w: 6, h: 1 },
     });
-    const added = placeLayoutItem(layout, "priority", "work", 1);
+    const added = placeLayoutItem(layout, "priority", "work");
     expect(added.sections[1]!.placements).toBeUndefined();
     expect(layout.sections[0]!.placements).toBeUndefined();
   });
@@ -129,7 +119,7 @@ describe("task layout editing", () => {
   test("reordering a positioned block within the same section keeps its geometry", () => {
     const layout = fixture();
     layout.sections[0]!.placements = { status: { x: 0, y: 0, w: 6, h: 2 } };
-    const next = placeLayoutItem(layout, "status", "properties", 3);
+    const next = placeLayoutItem(layout, "status", "properties");
     expect(next.sections[0]!.placements).toEqual(layout.sections[0]!.placements);
   });
 
@@ -139,7 +129,7 @@ describe("task layout editing", () => {
     const hidden = removeLayoutItem(layout, "status");
     expect(hidden.sections[0]!.items).toEqual(["assignee", "dueDate"]);
     expect(hidden.sections[0]!.placements).toEqual({});
-    const restored = placeLayoutItem(hidden, "status", "work", 1);
+    const restored = placeLayoutItem(hidden, "status", "work");
     expect(restored.sections[1]!.placements).toBeUndefined();
   });
 
@@ -157,7 +147,7 @@ describe("task layout editing", () => {
     const layout = fixture();
     layout.sections[0]!.placements = { status: { x: 0, y: 0, w: 6, h: 2 } };
     const initial: LayoutHistory = { past: [], present: layout, future: [] };
-    const moved = recordLayoutEdit(initial, placeLayoutItem(layout, "status", "work", 1));
+    const moved = recordLayoutEdit(initial, placeLayoutItem(layout, "status", "work"));
     const renamed = recordLayoutEdit(moved, { ...moved.present, name: "Release" });
     const undoRename = undoLayoutEdit(renamed);
     expect(undoRename.present).toEqual(moved.present);

@@ -130,9 +130,10 @@ test("validation detects unreachable statuses through cycles without treating re
   expect(workflowIssues(workflow, [{ id: "estimate", name: "Estimate", type: "number" }])).toEqual(
     [],
   );
+  workflow.states[2] = { ...workflow.states[2]!, terminal: false };
   workflow.transitions = [
     { from: "doing", to: "done" },
-    { from: "doing", to: "todo" },
+    { from: "done", to: "doing" },
   ];
   expect(workflowIssues(workflow, [])).toEqual([
     "“Doing” cannot be reached from the initial status.",

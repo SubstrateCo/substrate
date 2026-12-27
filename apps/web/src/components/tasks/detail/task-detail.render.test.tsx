@@ -91,8 +91,14 @@ await mock.module("./task-properties", () => ({
 await mock.module("./actions/task-actions", () => ({ TaskActions: () => null }));
 await mock.module("./task-blockers", () => ({ TaskBlockers: () => null }));
 await mock.module("./task-subtasks", () => ({ TaskSubtasks: () => null }));
-await mock.module("@/components/tasks/detail/task-context", () => ({
-  TaskContext: () => null,
+await mock.module("@/components/discussions/work-discussions", () => ({
+  WorkDiscussions: () => null,
+}));
+await mock.module("@/components/records/activity/record-activity", () => ({
+  RecordActivity: () => null,
+}));
+await mock.module("@/components/records/related/related-panel", () => ({
+  RelatedPanel: () => null,
 }));
 await mock.module("@/components/discussions/record-discussion", () => ({
   RecordDiscussion: () => null,

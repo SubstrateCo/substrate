@@ -22,7 +22,6 @@ import {
   type TaskConfigurationMetadata,
   type TaskConfigurationPatch,
 } from "./task-configuration-properties";
-import { TaskContext } from "./task-context";
 import { TaskDescription } from "./task-description";
 import { TaskConfiguredLayout } from "./task-layout";
 import { TaskProperties } from "./task-properties";
@@ -36,6 +35,7 @@ import {
 } from "@/api/files/attachments";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { RecordDiscussion } from "@/components/discussions/record-discussion";
+import { WorkDiscussions } from "@/components/discussions/work-discussions";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { CopyButton } from "@/components/feedback/actions/copy-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -46,6 +46,7 @@ import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { MessageAttachments } from "@/components/messaging/messages/attachments/message-attachments";
 import { isScalarTaskField } from "@/components/objects/field-types";
 import { useRecordFieldValues } from "@/components/objects/use-record-field-values";
+import { RecordActivity } from "@/components/records/activity/record-activity";
 import {
   RecordDetailLayout,
   RecordDetailLoading,
@@ -332,14 +333,16 @@ export function TaskDetailContent({
       />
     ),
     context: (
-      <TaskContext visible={visible} taskEntityId={task.entityId}>
+      <>
+        <WorkDiscussions entityId={task.entityId} visible={visible} omitOwnDiscussion />
         <RelatedPanel
           entityId={task.entityId}
           canEdit={canEdit}
           show="links"
           excludeRelations={["blocks", "duplicates"]}
         />
-      </TaskContext>
+        <RecordActivity entityId={task.entityId} label="Task activity" visible={visible} />
+      </>
     ),
   };
   const mentionedFields = new Set(
