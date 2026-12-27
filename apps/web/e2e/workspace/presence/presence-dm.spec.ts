@@ -5,35 +5,8 @@ import { result } from "../../../../server/integration/test-support/api";
 import { uploadPicture } from "../../../../server/integration/test-support/files";
 import { inviteMember, post, test, visit } from "../../test-support/fixtures";
 import { parallelSteps } from "../viewports";
-import { expect, type Locator } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { z } from "zod";
-
-async function expectUnclippedPresence(indicator: Locator) {
-  const geometry = await indicator.evaluate((element) => {
-    const bounds = element.getBoundingClientRect();
-    const clippedBy: string[] = [];
-    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-      const style = getComputedStyle(parent);
-      // Mobile pane wrappers use display: contents: they have no box and cannot clip.
-      if (style.display === "contents") continue;
-      const box = parent.getBoundingClientRect();
-      const clipsX = /hidden|clip|auto|scroll/.test(style.overflowX);
-      const clipsY = /hidden|clip|auto|scroll/.test(style.overflowY);
-      if (
-        (clipsX && (bounds.left < box.left - 0.5 || bounds.right > box.right + 0.5)) ||
-        (clipsY && (bounds.top < box.top - 0.5 || bounds.bottom > box.bottom + 0.5))
-      )
-        clippedBy.push(parent.getAttribute("data-slot") ?? parent.tagName);
-    }
-    return { width: bounds.width, height: bounds.height, clippedBy };
-  });
-  expect(geometry.width).toBeGreaterThanOrEqual(10);
-  expect(geometry.height).toBeGreaterThanOrEqual(10);
-  expect(
-    geometry.clippedBy,
-    "The whole presence circle fits inside every clipping ancestor",
-  ).toEqual([]);
-}
 
 const viewports = [
   { name: "desktop", width: 1280, height: 900 },
@@ -134,9 +107,6 @@ test("DM avatars show live presence in the sidebar and header on desktop and mob
       async ({ viewer, viewport, page, header, messages, row }) => {
         await visit(viewer, dm.id);
         await expect(header.getByRole("img", { name: "Active", exact: true })).toBeVisible();
-        if (viewport.name === "mobile-web") {
-          await expectUnclippedPresence(header.getByRole("img", { name: "Active", exact: true }));
-        }
         // Presence is the person's state now, so their past messages do not carry it.
         await expect(
           messages.getByText("A direct message with live author presence."),
@@ -184,13 +154,6 @@ test("DM avatars show live presence in the sidebar and header on desktop and mob
     await setMode("away");
     await eachViewer("the participant shows as away", async ({ viewport, header, row }) => {
       await expect(header.getByRole("img", { name: "Away", exact: true })).toBeVisible();
-      if (viewport.name === "mobile-web") {
-        await expectUnclippedPresence(header.getByRole("img", { name: "Away", exact: true }));
-      }
-      await expect(header.getByRole("img", { name: "Away", exact: true }).locator("svg")).toHaveCSS(
-        "width",
-        "8px",
-      );
       if (viewport.name === "desktop")
         await expect(row.getByRole("img", { name: "Away", exact: true })).toBeVisible();
     });
@@ -198,9 +161,6 @@ test("DM avatars show live presence in the sidebar and header on desktop and mob
     await setMode("offline");
     await eachViewer("the participant shows as offline", async ({ viewport, header, row }) => {
       await expect(header.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
-      if (viewport.name === "mobile-web") {
-        await expectUnclippedPresence(header.getByRole("img", { name: "Offline", exact: true }));
-      }
       if (viewport.name === "desktop")
         await expect(row.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
     });

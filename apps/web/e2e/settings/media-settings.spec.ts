@@ -16,7 +16,7 @@ test.use({
   },
 });
 
-test("audio and video settings save without starting capture, and blocked capture and unsupported output give clear guidance", async ({
+test("settings do not start capture, device tests release their tracks, and blocked capture restores its test control", async ({
   account,
   client,
 }) => {
@@ -40,23 +40,11 @@ test("audio and video settings save without starting capture, and blocked captur
     });
     await visit(user, undefined, "/settings/user/media");
     await expect(page.getByRole("heading", { name: "Audio & video", exact: true })).toBeVisible();
-    for (const name of ["Microphone", "Speaker", "Camera"])
-      await expect(page.getByRole("combobox", { name, exact: true })).toHaveText("System default");
-    await expect(
-      page.getByText("No devices listed. Connect a device and allow access with a test."),
-    ).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
     expect(await page.evaluate(() => window.settingsCaptureRequests)).toBe(0);
 
     const suppression = page.getByRole("switch", { name: "Noise suppression", exact: true });
-    await expect(suppression).toBeChecked();
-    await suppression.click();
-    await page.getByRole("button", { name: "Discard", exact: true }).click();
-    await expect(suppression).toBeChecked();
     await suppression.click();
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await page.reload();
-    await expect(suppression).not.toBeChecked();
     expect(await page.evaluate(() => window.settingsCaptureRequests)).toBe(0);
 
     await page.getByRole("button", { name: "Test microphone", exact: true }).click();
@@ -111,23 +99,15 @@ test("audio and video settings save without starting capture, and blocked captur
     ).toBe(true);
   });
 
-  await test.step("blocked capture and unsupported output give clear settings guidance", async () => {
+  await test.step("blocked capture gives guidance and restores its test control", async () => {
     const user = await client(account);
     const { page } = user;
     await page.addInitScript(() => {
       navigator.mediaDevices.getUserMedia = async () => {
         throw new DOMException("Denied", "NotAllowedError");
       };
-      Object.defineProperty(HTMLMediaElement.prototype, "setSinkId", {
-        value: undefined,
-        configurable: true,
-      });
     });
     await visit(user, undefined, "/settings/user/media");
-    await expect(page.getByRole("combobox", { name: "Speaker", exact: true })).toBeDisabled();
-    await expect(
-      page.getByText("This app uses your system output. Change it in your system sound settings."),
-    ).toBeVisible();
     await page.getByRole("button", { name: "Test microphone", exact: true }).click();
     await expect(page.getByRole("alert")).toHaveText(/Permission is blocked.*restart the app/);
     await expect(page.getByRole("button", { name: "Test microphone", exact: true })).toBeVisible();

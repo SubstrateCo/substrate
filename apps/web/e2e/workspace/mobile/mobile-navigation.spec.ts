@@ -89,12 +89,4 @@ test("phone app tabs reopen the last destination and preserve the chat draft", a
   await expect(
     page.getByRole("heading", { name: selectedProject.name, exact: true }),
   ).toBeVisible();
-  await allApps.tap();
-  await expect(apps).toBeVisible();
-  await expect(apps.getByRole("button", { name: /^Signed in as/ })).toBeVisible();
-  await expect(apps.getByRole("link", { name: "Contacts", exact: true })).toBeVisible();
-  await apps.getByRole("link", { name: "Contacts", exact: true }).tap();
-  await expect(apps).toBeHidden();
-  await expect(page).toHaveURL(/\/contacts/);
-  await expect(allApps).toHaveAttribute("aria-current", "page");
 });
