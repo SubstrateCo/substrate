@@ -191,8 +191,13 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
   const stored = existing && pendingReceipt.safeParse(existing.result);
   if (stored?.success) {
     yield* step(() => requirePendingRecordAccess(ctx, tool, input));
-    if ("subscriptionId" in input && (tool === "update_subscription" || tool === "unsubscribe"))
-      yield* step(() => editableSubscription(ctx, identity, userAgentId, input.subscriptionId));
+    if (tool === "update_subscription" || tool === "unsubscribe") {
+      const ids =
+        tool === "update_subscription"
+          ? mcpTools.update_subscription.input.parse(input).updates.map((update) => update.recordId)
+          : mcpTools.unsubscribe.input.parse(input).recordIds;
+      for (const id of ids) yield* step(() => editableSubscription(ctx, identity, userAgentId, id));
+    }
     if (tool === "publish_object_configuration") {
       const configuration = mcpTools.publish_object_configuration.input.parse(input);
       yield* step(() => readAgentObjectConfiguration(ctx, configuration));

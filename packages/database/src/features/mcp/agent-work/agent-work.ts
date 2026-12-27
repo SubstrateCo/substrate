@@ -75,7 +75,9 @@ function routineResult(row: RoutineRow): McpOutput<"create_routine"> {
 const unknownSubscription =
   "You have no subscription with this ID. list_subscriptions shows your subscriptions.";
 
-function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscription"> {
+function subscriptionResult(
+  view: SubscriptionView,
+): McpOutput<"update_subscription">["records"][number] {
   // A conversation subscription has no record-event kinds.
   const kinds: readonly EventGroup[] = view.scope === "conversation" ? [] : eventGroups;
   return {
@@ -124,9 +126,9 @@ async function subscribe(
   identity: SessionIdentity,
   userAgentId: string,
   kind: SubscribingAgent["kind"],
-  input: McpInput<"subscribe">,
-): Promise<McpOutput<"subscribe">> {
-  const { requestId: _, events, ...watch } = input;
+  input: McpInput<"subscribe">["records"][number],
+): Promise<McpOutput<"subscribe">["records"][number]> {
+  const { events, ...watch } = input;
   await requireWatchTypes(ctx, watch.recordTypes);
   if (watch.recordId && ctx.scope.disabledApps?.length)
     await ctx.requireAccess(watch.recordId, "view");
@@ -252,56 +254,101 @@ export function subscriptionTools(
   const external = source === "external";
   const turn = external ? undefined : source;
   const review = !external && (!turn || turn.review);
-  const ownSubscription = (id: string) => editableSubscription(ctx, owner, userAgentId, id);
   const subscriptionResults = async (rows: SubscriptionRow[]) =>
     (await subscriptionViews(ctx, rows)).map(subscriptionResult);
   return {
     async subscribe(input: McpInput<"subscribe">): Promise<McpOutput<"subscribe">> {
-      if (review && input.destination)
-        throw new ValidationError(
-          "A review can only create watches that report privately to your owner. Leave destination out.",
-        );
-      // A subscription made in the owner's direct conversation reports in the thread where the
-      // owner asked: its reports continue that request.
-      const asked = turn?.sessionKind === "dm" && turn.origin?.threadId ? turn.origin : undefined;
-      return subscribe(ctx, owner, userAgentId, external ? "external" : "harness", {
-        ...input,
-        destination: input.destination ?? asked,
+      return ctx.transaction(async (tx) => {
+        const records: McpOutput<"subscribe">["records"] = [];
+        const seen = new Set<string>();
+        for (const record of input.records) {
+          if (review && record.destination)
+            throw new ValidationError(
+              "A review can only create watches that report privately to your owner. Leave destination out.",
+            );
+          // Continue the owner's request thread unless the owner chose another destination.
+          const asked =
+            turn?.sessionKind === "dm" && turn.origin?.threadId ? turn.origin : undefined;
+          const result = await subscribe(
+            tx,
+            owner,
+            userAgentId,
+            external ? "external" : "harness",
+            {
+              ...record,
+              destination: record.destination ?? asked,
+            },
+          );
+          if (seen.has(result.subscriptionId))
+            throw new ValidationError(
+              "Supply each watch target only once in records, including records in the same container. Nothing was changed.",
+            );
+          seen.add(result.subscriptionId);
+          records.push(result);
+        }
+        return { records };
       });
     },
-    async update_subscription(input: McpInput<"update_subscription">) {
-      if (
-        review &&
-        (input.threadId !== undefined || input.destination !== undefined || input.paused === false)
-      )
-        throw new ValidationError("A review cannot retarget or resume a subscription.");
-      const { requestId: _, subscriptionId, events, ...rest } = input;
-      const changes = { ...rest, groups: events };
-      if (Object.values(changes).every((value) => value === undefined))
+    async update_subscription(
+      input: McpInput<"update_subscription">,
+    ): Promise<McpOutput<"update_subscription">> {
+      if (new Set(input.updates.map((update) => update.recordId)).size !== input.updates.length)
         throw new ValidationError(
-          "Supply at least one of instructions, events, actions, changedFields, taskStatus, destination, threadId, rootMessagesOnly and paused.",
+          "Supply each subscription only once in updates. Nothing was changed.",
         );
-      const row = await ownSubscription(subscriptionId);
-      const authorized =
-        !!turn &&
-        (await hasOwnerRequest(
-          db,
-          owner,
-          turn,
-          input.paused === false && row.pauseReason === "owner" ? row.pausedAt : undefined,
-        ));
-      const updated = await updateSubscription(db, row, changes, "agent", new Date(), authorized);
-      return (await subscriptionResults([updated]))[0]!;
+      return ctx.transaction(async (tx) => {
+        const updated: SubscriptionRow[] = [];
+        for (const { recordId, changes: inputChanges } of input.updates) {
+          if (
+            review &&
+            (inputChanges.threadId !== undefined ||
+              inputChanges.destination !== undefined ||
+              inputChanges.paused === false)
+          )
+            throw new ValidationError("A review cannot retarget or resume a subscription.");
+          const { events, ...rest } = inputChanges;
+          const changes = { ...rest, groups: events };
+          if (Object.values(changes).every((value) => value === undefined))
+            throw new ValidationError(
+              "Supply at least one of instructions, events, actions, changedFields, taskStatus, destination, threadId, rootMessagesOnly and paused.",
+            );
+          const row = await editableSubscription(tx, owner, userAgentId, recordId);
+          const authorized =
+            !!turn &&
+            (await hasOwnerRequest(
+              tx.db,
+              owner,
+              turn,
+              inputChanges.paused === false && row.pauseReason === "owner"
+                ? row.pausedAt
+                : undefined,
+            ));
+          updated.push(
+            await updateSubscription(tx.db, row, changes, "agent", new Date(), authorized),
+          );
+        }
+        return { records: (await subscriptionViews(tx, updated)).map(subscriptionResult) };
+      });
     },
-    async unsubscribe(input: McpInput<"unsubscribe">) {
-      const row = await ownSubscription(input.subscriptionId);
-      if (
-        row.pauseReason === "owner" &&
-        (!turn || !(await hasOwnerRequest(db, owner, turn, row.pausedAt)))
-      )
-        throw new ValidationError("Only your owner can remove an owner-paused subscription.");
-      await deleteSubscription(db, row);
-      return { deleted: true as const };
+    async unsubscribe(input: McpInput<"unsubscribe">): Promise<McpOutput<"unsubscribe">> {
+      if (new Set(input.recordIds).size !== input.recordIds.length)
+        throw new ValidationError(
+          "Supply each subscription only once in recordIds. Nothing was changed.",
+        );
+      return ctx.transaction(async (tx) => {
+        const records: McpOutput<"unsubscribe">["records"] = [];
+        for (const subscriptionId of input.recordIds) {
+          const row = await editableSubscription(tx, owner, userAgentId, subscriptionId);
+          if (
+            row.pauseReason === "owner" &&
+            (!turn || !(await hasOwnerRequest(tx.db, owner, turn, row.pausedAt)))
+          )
+            throw new ValidationError("Only your owner can remove an owner-paused subscription.");
+          await deleteSubscription(tx.db, row);
+          records.push({ subscriptionId, deleted: true });
+        }
+        return { records };
+      });
     },
     async list_subscriptions(input: McpInput<"list_subscriptions">) {
       const p = newestFirstPagination(ctx.scope, "list_subscriptions", input);

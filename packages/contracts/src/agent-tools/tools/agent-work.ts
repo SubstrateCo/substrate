@@ -161,7 +161,7 @@ const subscriptionFilter = {
  * Tools that manage the agent's own routines and wakes. They change only the agent's own
  * work, so authorized changes do not wait for a separate approval.
  */
-export const agentWorkTools = {
+const singleAgentWorkTools = {
   list_my_work: {
     title: "List my work",
     description:
@@ -425,5 +425,63 @@ export const agentWorkTools = {
     readOnly: true,
     input: z.object(pageInput).strict(),
     output: page(subscription),
+  },
+} as const;
+
+export const agentWorkTools = {
+  ...singleAgentWorkTools,
+  subscribe: {
+    ...singleAgentWorkTools.subscribe,
+    description: `${singleAgentWorkTools.subscribe.description} Supply records (1–50). The batch is atomic and returns records in input order. Do not repeat a target in the batch.`,
+    input: z
+      .object({
+        requestId,
+        records: z
+          .array(singleAgentWorkTools.subscribe.input.omit({ requestId: true }))
+          .min(1)
+          .max(50),
+      })
+      .strict(),
+    output: z.object({ records: z.array(singleAgentWorkTools.subscribe.output) }),
+    targets: singleAgentWorkTools.subscribe.targets.map((target) => ({
+      ...target,
+      field: `records[].${target.field}`,
+    })),
+  },
+  update_subscription: {
+    ...singleAgentWorkTools.update_subscription,
+    description: `${singleAgentWorkTools.update_subscription.description} Supply updates (1–50), each with recordId (the subscription ID) and changes. The batch is atomic and returns records in input order. Supply each subscription once.`,
+    input: z
+      .object({
+        requestId,
+        updates: z
+          .array(
+            z
+              .object({
+                recordId: id.describe("The subscriptionId from list_subscriptions."),
+                changes: singleAgentWorkTools.update_subscription.input.omit({
+                  requestId: true,
+                  subscriptionId: true,
+                }),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(50),
+      })
+      .strict(),
+    output: z.object({ records: z.array(singleAgentWorkTools.update_subscription.output) }),
+    targets: singleAgentWorkTools.update_subscription.targets.map((target) => ({
+      ...target,
+      field: `updates[].changes.${target.field}`,
+    })),
+  },
+  unsubscribe: {
+    ...singleAgentWorkTools.unsubscribe,
+    description: `${singleAgentWorkTools.unsubscribe.description} Supply recordIds (1–50 subscription IDs), each once. The batch is atomic and returns records in input order.`,
+    input: z.object({ requestId, recordIds: z.array(id).min(1).max(50) }).strict(),
+    output: z.object({
+      records: z.array(z.object({ subscriptionId: id, deleted: z.literal(true) })),
+    }),
   },
 } as const;
