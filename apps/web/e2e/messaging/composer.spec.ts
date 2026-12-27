@@ -22,32 +22,28 @@ test("drafts survive navigation, stay isolated per destination, and outlive a co
 
   await test.step("text drafts survive app and settings navigation", async () => {
     await editor.fill("Keep this draft across apps");
-    for (const app of ["Tasks"]) {
-      await page
-        .getByRole("navigation", { name: "Apps", exact: true })
-        .getByRole("link", { name: new RegExp(`^${app}(?:,|$)`) })
-        .click();
-      await expect(editor).toHaveCount(0);
-      await page
-        .getByRole("navigation", { name: "Apps", exact: true })
-        .getByRole("link", { name: /^Messages(?:,|$)/ })
-        .click();
-      await conversationButton(page, navigation.name).click();
-      await expect(editor).toHaveText("Keep this draft across apps");
-    }
-    for (const settings of ["User settings"]) {
-      await page
-        .getByRole("button", { name: `Signed in as ${actors.sender.name}`, exact: true })
-        .click();
-      await page.getByRole("link", { name: settings, exact: true }).click();
-      await expect(editor).toHaveCount(0);
-      await page
-        .getByRole("navigation", { name: "Apps", exact: true })
-        .getByRole("link", { name: /^Messages(?:,|$)/ })
-        .click();
-      await conversationButton(page, navigation.name).click();
-      await expect(editor).toHaveText("Keep this draft across apps");
-    }
+    await page
+      .getByRole("navigation", { name: "Apps", exact: true })
+      .getByRole("link", { name: /^Tasks(?:,|$)/ })
+      .click();
+    await expect(editor).toHaveCount(0);
+    await page
+      .getByRole("navigation", { name: "Apps", exact: true })
+      .getByRole("link", { name: /^Messages(?:,|$)/ })
+      .click();
+    await conversationButton(page, navigation.name).click();
+    await expect(editor).toHaveText("Keep this draft across apps");
+    await page
+      .getByRole("button", { name: `Signed in as ${actors.sender.name}`, exact: true })
+      .click();
+    await page.getByRole("link", { name: "User settings", exact: true }).click();
+    await expect(editor).toHaveCount(0);
+    await page
+      .getByRole("navigation", { name: "Apps", exact: true })
+      .getByRole("link", { name: /^Messages(?:,|$)/ })
+      .click();
+    await conversationButton(page, navigation.name).click();
+    await expect(editor).toHaveText("Keep this draft across apps");
   });
 
   await test.step("channel and thread drafts stay isolated and restore reference labels", async () => {
@@ -85,26 +81,20 @@ test("drafts survive navigation, stay isolated per destination, and outlive a co
     // A channel no earlier step touched, so its composer starts without a draft.
     await conversationButton(page, pending.name).click();
     await expect(editor).toBeEmpty();
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let requested!: () => void;
-    const started = new Promise<void>((resolve) => {
-      requested = resolve;
-    });
+    const held = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
     await page.route("**/api/v1/messaging/messages", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
       const response = await route.fetch();
-      requested();
-      await held;
+      started.resolve();
+      await held.promise;
       await route.fulfill({ response });
     });
     const sent = `Pending message ${pending.id}`;
     try {
       await editor.fill(sent);
       await editor.press("Enter");
-      await started;
+      await started.promise;
       await expect(editor).toHaveAttribute("contenteditable", "true");
       await conversationButton(page, other.name).click();
       await expect(editor).toBeEmpty();
@@ -117,7 +107,7 @@ test("drafts survive navigation, stay isolated per destination, and outlive a co
           response.url().endsWith("/api/v1/messaging/messages") &&
           response.request().method() === "POST",
       );
-      release();
+      held.resolve();
       await completed;
       await expect(page.getByRole("article").filter({ hasText: sent })).toBeVisible();
       await expect(editor).toHaveAttribute("contenteditable", "true");
@@ -125,7 +115,7 @@ test("drafts survive navigation, stay isolated per destination, and outlive a co
       await conversationButton(page, other.name).click();
       await expect(editor).toHaveText("other destination");
     } finally {
-      release();
+      held.resolve();
     }
   });
 });

@@ -23,7 +23,6 @@ async function joinFrom(page: Page, button: Locator) {
     button.click(),
   ]);
   const result: ServiceResult<MeetingJoinResult> = await response.json();
-  expect(result.success, "The call starts through the real server").toBe(true);
   if (!result.success) throw new Error(result.error.message);
   expect(
     result.data.snapshot.call?.threadId,

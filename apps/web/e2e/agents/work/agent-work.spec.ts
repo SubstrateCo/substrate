@@ -59,20 +59,47 @@ test("agent answers, messages and task activity keep their state, attribution an
     await visit(user, channel.id);
     await user.page.locator("[data-workspace-attention-dock]").click();
     const card = user.page.getByRole("region", { name: "Allow reading files?", exact: true });
+    const held = Promise.withResolvers<void>();
+    const answered = Promise.withResolvers<void>();
+    const respondPath = `/api/v1/agent-work/requests/${opened.id}/respond`;
+    await user.page.route(`**${respondPath}`, async (route) => {
+      const response = await route.fetch();
+      expect(response.ok()).toBe(true);
+      answered.resolve();
+      await held.promise;
+      await route.fulfill({ response });
+    });
     await user.page
       .getByRole("dialog", { name: "Needs you", exact: true })
       .getByRole("button", { name: "Allow once", exact: true })
       .click();
-    await expect(card).toHaveCount(0);
-    const closed = await owner.request.post("/api/v1/agent-work/device/requests/close", {
+    try {
+      await answered.promise;
+      const closed = await owner.request.post("/api/v1/agent-work/device/requests/close", {
+        headers,
+        data: {
+          ...device,
+          requestId: opened.id,
+          status: "orphaned",
+        },
+      });
+      expect(closed.ok(), await closed.text()).toBe(true);
+      const delivered = user.page.waitForResponse(
+        (response) => new URL(response.url()).pathname === respondPath,
+      );
+      held.resolve();
+      const response = await delivered;
+      expect(response.ok()).toBe(true);
+      await response.finished();
+    } finally {
+      held.resolve();
+    }
+    const status = await owner.request.get(`/api/v1/agent-work/device/requests/${opened.id}`, {
       headers,
-      data: {
-        ...device,
-        requestId: opened.id,
-        status: "orphaned",
-      },
+      params: device,
     });
-    expect(closed.ok(), await closed.text()).toBe(true);
+    expect(status.ok(), await status.text()).toBe(true);
+    expect((await status.json()).data).toMatchObject({ status: "undelivered" });
     await expect(card).toHaveCount(0);
     await expect(user.page.getByRole("link", { name: "Agents, needs you" })).toHaveCount(0);
   });

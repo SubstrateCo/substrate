@@ -81,6 +81,11 @@ test("archive, open read-only, restore and delete projects from their settings a
       .click();
     await expect(page.getByRole("link", { name: removed.name, exact: true })).toHaveCount(0);
     await page.reload();
+    await expect(
+      page
+        .getByRole("complementary", { name: "Projects", exact: true })
+        .getByRole("link", { name: kept.name, exact: true }),
+    ).toBeVisible();
     await expect(page.getByRole("link", { name: removed.name, exact: true })).toHaveCount(0);
   });
 });

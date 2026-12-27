@@ -2,7 +2,6 @@ import type { ServiceResult } from "@substrate/contracts/result";
 import type { RowValues, TableColumn, TablesWrite } from "@substrate/contracts/tables/input";
 
 import type { Actor, Client } from "../test-support/fixtures";
-import { expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
 export type Table = {
@@ -19,7 +18,6 @@ export async function write<T>(actor: Actor, data: TableWrite): Promise<T> {
     data: { organizationId: actor.organizationId, ...data },
   });
   const result: ServiceResult<T> = await response.json();
-  expect(result.success, JSON.stringify(result)).toBe(true);
   if (!result.success) throw new Error(result.error.message);
   return result.data;
 }

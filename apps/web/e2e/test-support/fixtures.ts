@@ -17,6 +17,7 @@ import {
   type APIRequestContext,
   type BrowserContext,
   type Page,
+  type APIRequest,
   type ViewportSize,
 } from "@playwright/test";
 import { randomUUID } from "node:crypto";
@@ -67,6 +68,15 @@ const trustedOrigin = () => ({
   origin: process.env.PLAYWRIGHT_BASE_URL!,
   ...testClientHeaders(),
 });
+
+async function newProtocolRequest({ request }: { request: APIRequest }) {
+  return protocolRequest(
+    await request.newContext({
+      baseURL: process.env.PLAYWRIGHT_API_URL,
+      extraHTTPHeaders: trustedOrigin(),
+    }),
+  );
+}
 
 export async function inviteMember(
   actor: Actor,
@@ -159,12 +169,7 @@ export const test = base.extend<
     async ({ playwright }, use, workerInfo) => {
       const requests: APIRequestContext[] = [];
       const newRequest = async () => {
-        const request = protocolRequest(
-          await playwright.request.newContext({
-            baseURL: process.env.PLAYWRIGHT_API_URL,
-            extraHTTPHeaders: trustedOrigin(),
-          }),
-        );
+        const request = await newProtocolRequest(playwright);
         requests.push(request);
         return request;
       };
@@ -194,12 +199,7 @@ export const test = base.extend<
 
   // Only cross-workspace tests need another owner, with cookies independent of `account`.
   partnerAccount: async ({ playwright }, use, testInfo) => {
-    const request = protocolRequest(
-      await playwright.request.newContext({
-        baseURL: process.env.PLAYWRIGHT_API_URL,
-        extraHTTPHeaders: trustedOrigin(),
-      }),
-    );
+    const request = await newProtocolRequest(playwright);
     try {
       await use(await provisionActor(request, `E2E partner ${testInfo.parallelIndex}`));
     } finally {
@@ -209,12 +209,7 @@ export const test = base.extend<
 
   workspaceIdentity: [
     async ({ playwright }, use, workerInfo) => {
-      const request = protocolRequest(
-        await playwright.request.newContext({
-          baseURL: process.env.PLAYWRIGHT_API_URL,
-          extraHTTPHeaders: trustedOrigin(),
-        }),
-      );
+      const request = await newProtocolRequest(playwright);
       try {
         await use(
           await provisionActor(request, `Workspace owner ${workerInfo.parallelIndex}`, {
@@ -229,12 +224,7 @@ export const test = base.extend<
   ],
 
   request: async ({ playwright }, use) => {
-    const request = protocolRequest(
-      await playwright.request.newContext({
-        baseURL: process.env.PLAYWRIGHT_API_URL,
-        extraHTTPHeaders: trustedOrigin(),
-      }),
-    );
+    const request = await newProtocolRequest(playwright);
     await use(request);
     await request.dispose();
   },
@@ -245,12 +235,7 @@ export const test = base.extend<
 
   // Long histories need two independent writers and must not exhaust the shared worker's budget.
   historyActors: async ({ account, playwright }, use) => {
-    const request = protocolRequest(
-      await playwright.request.newContext({
-        baseURL: process.env.PLAYWRIGHT_API_URL,
-        extraHTTPHeaders: trustedOrigin(),
-      }),
-    );
+    const request = await newProtocolRequest(playwright);
     try {
       const member = await provisionActor(request, "History member", {
         workspace: false,
@@ -267,12 +252,7 @@ export const test = base.extend<
     const requests: APIRequestContext[] = [];
     try {
       await use(async (actor) => {
-        const request = protocolRequest(
-          await playwright.request.newContext({
-            baseURL: process.env.PLAYWRIGHT_API_URL,
-            extraHTTPHeaders: trustedOrigin(),
-          }),
-        );
+        const request = await newProtocolRequest(playwright);
         requests.push(request);
         const signedIn = await provisionAuthRequest(() =>
           request.post("/api/auth/sign-in/email", {

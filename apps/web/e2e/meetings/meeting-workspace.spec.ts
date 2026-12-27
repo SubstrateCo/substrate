@@ -9,12 +9,6 @@ import {
 } from "./test-support";
 import { expect } from "@playwright/test";
 
-// Later specs in this worker find the shared actors by their fixture names.
-test.afterEach(async ({ actors }) => {
-  for (const actor of [actors.sender, actors.member])
-    await actor.request.post("/api/auth/update-user", { data: { name: actor.name } });
-});
-
 test(`the meeting window keeps one call through workspace navigation, Return to call reuses it, and Leave frees the workspace (light)`, async ({
   actors,
   client,
@@ -22,8 +16,12 @@ test(`the meeting window keeps one call through workspace navigation, Return to 
   const theme = "light";
   test.setTimeout(90_000);
   const account = actors.sender;
-  await account.request.post("/api/auth/update-user", { data: { name: "Maya Patel" } });
-  await actors.member.request.post("/api/auth/update-user", { data: { name: "Alex Morgan" } });
+  await expect(
+    await account.request.post("/api/auth/update-user", { data: { name: "Maya Patel" } }),
+  ).toBeOK();
+  await expect(
+    await actors.member.request.post("/api/auth/update-user", { data: { name: "Alex Morgan" } }),
+  ).toBeOK();
   const project = await post<{ id: string }>(account, "tasks/mutations", {
     organizationId: account.organizationId,
     action: "createProject",

@@ -32,7 +32,6 @@ test("action prompts reuse the default agent DM without losing its draft or send
   expect(dm).toBeTruthy();
   await editor.fill("Keep my existing unsent work");
 
-  // Use app navigation so this also tests the in-memory draft shared by the two apps.
   await user.page.getByRole("link", { name: "Tasks", exact: true }).click();
   await user.page.reload();
   await user.page.getByRole("button", { name: "New project", exact: true }).first().click();

@@ -16,7 +16,6 @@ async function hold(page: Page, row: Locator) {
   };
 }
 
-/** Posts the filler in any order, then each body in order. */
 async function phoneChannel(
   browser: Browser,
   actor: Actor,

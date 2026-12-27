@@ -154,9 +154,15 @@ test("retrying activation opens the organization that was already created", asyn
     user.page.getByRole("heading", { name: "Your workspace is ready", exact: true }),
   ).toBeVisible();
   const organizations = await user.page.request.get("/api/auth/organization/list");
-  expect(
-    (await organizations.json()).filter((org: { slug: string }) => org.slug === `retry-${id}`),
-  ).toHaveLength(1);
+  const created = (await organizations.json()).filter(
+    (org: { slug: string }) => org.slug === `retry-${id}`,
+  );
+  expect(created).toHaveLength(1);
+  const session = await user.page.request.get("/api/auth/get-session");
+  expect((await session.json()).session.activeOrganizationId).toBe(created[0].id);
+  await expect(
+    user.page.getByRole("link", { name: "Open Substrate", exact: true }),
+  ).toHaveAttribute("href", `substrate-dev://open/messages?workspaceId=${created[0].id}`);
 });
 
 test("switching accounts keeps the intended invitation", async ({

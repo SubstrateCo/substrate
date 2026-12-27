@@ -14,20 +14,15 @@ async function enable(actor: Actor) {
   expect(response.ok()).toBe(true);
 }
 
-async function create(actor: Actor, kind: "folder") {
+async function create(actor: Actor) {
   await enable(actor);
-  const names = { folder: "Launch files" };
-  const name = `${names[kind]} ${crypto.randomUUID().slice(-6)}`;
-  const path = "file-library/folders";
-  const inputs = {
-    folder: { name },
-  };
+  const name = `Launch files ${crypto.randomUUID().slice(-6)}`;
   const record = await result<{ entityId: string }>(
-    await actor.request.post(`/api/v1/${path}`, {
+    await actor.request.post("/api/v1/file-library/folders", {
       data: {
         organizationId: actor.organizationId,
         requestId: crypto.randomUUID(),
-        ...inputs[kind],
+        name,
       },
     }),
   );
@@ -58,104 +53,96 @@ async function chooseAfterUnfinishedSearch(page: Page, person: Actor) {
   ).toBeVisible();
 }
 
-for (const kind of ["folder"] as const) {
-  test(`consistent sharing: ${kind} shows access, confirms changes, and supports read-only viewers`, async ({
-    actors,
-    client,
-  }) => {
-    const record = await create(actors.sender, kind);
-    const owner = await client(actors.sender);
-    const locations = {
-      folder: { pathname: "/files", params: { record: record.entityId } },
-    };
-    const { pathname, params } = locations[kind];
-    await visit(owner, undefined, pathname, params);
-    await owner.page.getByRole("button", { name: "View access", exact: true }).click();
-    const sharing = owner.page.getByRole("dialog", { name: `Share ${record.name}`, exact: true });
-    const list = sharing.getByRole("list", { name: "People with access", exact: true });
-    await expect(list.getByText(actors.sender.name, { exact: true })).toBeVisible();
-    await expect(list.getByText("Only owner", { exact: false })).toBeVisible();
-    await expect(
-      list.getByRole("button", { name: `Remove ${actors.sender.name}’s access`, exact: true }),
-    ).toHaveCount(0);
-    await test.step("unfinished searches cannot grant access or invite an external email", () =>
-      chooseAfterUnfinishedSearch(owner.page, actors.member));
-    await sharing.getByRole("button", { name: "Review access", exact: true }).click();
-    const confirm = owner.page.getByRole("dialog", { name: "Change access?", exact: true });
-    await expect(confirm).toContainText(actors.member.name);
-    await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
-    await expect(list.getByText(actors.member.name, { exact: true })).toHaveCount(0);
-    await sharing.getByRole("button", { name: "Review access", exact: true }).click();
-    await confirm.getByRole("button", { name: "Share", exact: true }).click();
-    const row = list.getByRole("listitem").filter({ hasText: actors.member.name });
-    await expect(row).toContainText("Can view");
-    await expect(sharing).toBeVisible();
-    await expect(
-      sharing.getByRole("button", { name: `Remove ${actors.member.name}`, exact: true }),
-    ).toHaveCount(0);
-    await sharing.getByRole("button", { name: "Close", exact: true }).click();
+test("consistent sharing: folder shows access, confirms changes, and supports read-only viewers", async ({
+  actors,
+  client,
+}) => {
+  const record = await create(actors.sender);
+  const owner = await client(actors.sender);
+  await visit(owner, undefined, "/files", { record: record.entityId });
+  await owner.page.getByRole("button", { name: "View access", exact: true }).click();
+  const sharing = owner.page.getByRole("dialog", { name: `Share ${record.name}`, exact: true });
+  const list = sharing.getByRole("list", { name: "People with access", exact: true });
+  await expect(list.getByText(actors.sender.name, { exact: true })).toBeVisible();
+  await expect(list.getByText("Only owner", { exact: false })).toBeVisible();
+  await expect(
+    list.getByRole("button", { name: `Remove ${actors.sender.name}’s access`, exact: true }),
+  ).toHaveCount(0);
+  await test.step("unfinished searches cannot grant access or invite an external email", () =>
+    chooseAfterUnfinishedSearch(owner.page, actors.member));
+  await sharing.getByRole("button", { name: "Review access", exact: true }).click();
+  const confirm = owner.page.getByRole("dialog", { name: "Change access?", exact: true });
+  await expect(confirm).toContainText(actors.member.name);
+  await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(list.getByText(actors.member.name, { exact: true })).toHaveCount(0);
+  await sharing.getByRole("button", { name: "Review access", exact: true }).click();
+  await confirm.getByRole("button", { name: "Share", exact: true }).click();
+  const row = list.getByRole("listitem").filter({ hasText: actors.member.name });
+  await expect(row).toContainText("Can view");
+  await expect(sharing).toBeVisible();
+  await expect(
+    sharing.getByRole("button", { name: `Remove ${actors.member.name}`, exact: true }),
+  ).toHaveCount(0);
+  await sharing.getByRole("button", { name: "Close", exact: true }).click();
 
-    const viewer = await client(actors.member);
-    await visit(viewer, undefined, pathname, params);
-    await viewer.page.getByRole("button", { name: "View access", exact: true }).click();
-    const readOnly = viewer.page.getByRole("dialog", {
-      name: `${record.name} access`,
+  const viewer = await client(actors.member);
+  await visit(viewer, undefined, "/files", { record: record.entityId });
+  await viewer.page.getByRole("button", { name: "View access", exact: true }).click();
+  const readOnly = viewer.page.getByRole("dialog", {
+    name: `${record.name} access`,
+    exact: true,
+  });
+  await expect(readOnly.getByRole("list", { name: "People with access" })).toContainText(
+    actors.sender.name,
+  );
+  await expect(readOnly.getByRole("combobox")).toHaveCount(0);
+  await expect(readOnly.getByRole("button", { name: /Remove .*access/ })).toHaveCount(0);
+  await readOnly.getByRole("button", { name: "Close", exact: true }).click();
+
+  await owner.page.getByRole("button", { name: "View access", exact: true }).click();
+  await row
+    .getByRole("combobox", { name: `${actors.member.name} permission`, exact: true })
+    .click();
+  await owner.page.getByRole("option", { name: "Can edit", exact: true }).click();
+  await confirm.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(row).toContainText("Can edit");
+  await row.hover();
+  await row
+    .getByRole("button", { name: `Remove ${actors.member.name}’s access`, exact: true })
+    .click();
+  const removal = owner.page.getByRole("dialog", { name: "Remove direct access?", exact: true });
+  await removal.getByRole("button", { name: "Remove access", exact: true }).click();
+  // The open confirmation hides the access list, so wait for the removal to finish first.
+  await expect(sharing.getByRole("status")).toHaveText("Direct access removed.");
+  await expect(removal).toHaveCount(0);
+  await expect(row).toHaveCount(0);
+
+  await test.step("inherited folder access points to its access owner", async () => {
+    const child = await result<{ entityId: string; name: string }>(
+      await actors.sender.request.post("/api/v1/file-library/folders", {
+        data: {
+          organizationId: actors.sender.organizationId,
+          requestId: crypto.randomUUID(),
+          name: "Research notes",
+          parentFolderId: record.entityId,
+        },
+      }),
+    );
+    await visit(owner, undefined, "/files", { record: child.entityId });
+    await owner.page.getByRole("button", { name: "View access", exact: true }).click();
+    const access = owner.page.getByRole("dialog", {
+      name: "Research notes access",
       exact: true,
     });
-    await expect(readOnly.getByRole("list", { name: "People with access" })).toContainText(
+    await expect(access.getByRole("list", { name: "People with access" })).toContainText(
       actors.sender.name,
     );
-    await expect(readOnly.getByRole("combobox")).toHaveCount(0);
-    await expect(readOnly.getByRole("button", { name: /Remove .*access/ })).toHaveCount(0);
-    await readOnly.getByRole("button", { name: "Close", exact: true }).click();
-
-    await owner.page.getByRole("button", { name: "View access", exact: true }).click();
-    await row
-      .getByRole("combobox", { name: `${actors.member.name} permission`, exact: true })
-      .click();
-    await owner.page.getByRole("option", { name: "Can edit", exact: true }).click();
-    await confirm.getByRole("button", { name: "Share", exact: true }).click();
-    await expect(row).toContainText("Can edit");
-    await row.hover();
-    await row
-      .getByRole("button", { name: `Remove ${actors.member.name}’s access`, exact: true })
-      .click();
-    const removal = owner.page.getByRole("dialog", { name: "Remove direct access?", exact: true });
-    await removal.getByRole("button", { name: "Remove access", exact: true }).click();
-    // The open confirmation hides the access list, so wait for the removal to finish first.
-    await expect(sharing.getByRole("status")).toHaveText("Direct access removed.");
-    await expect(removal).toHaveCount(0);
-    await expect(row).toHaveCount(0);
-
-    await test.step("inherited folder access points to its access owner", async () => {
-      const child = await result<{ entityId: string; name: string }>(
-        await actors.sender.request.post("/api/v1/file-library/folders", {
-          data: {
-            organizationId: actors.sender.organizationId,
-            requestId: crypto.randomUUID(),
-            name: "Research notes",
-            parentFolderId: record.entityId,
-          },
-        }),
-      );
-      await visit(owner, undefined, "/files", { record: child.entityId });
-      await owner.page.getByRole("button", { name: "View access", exact: true }).click();
-      const access = owner.page.getByRole("dialog", {
-        name: "Research notes access",
-        exact: true,
-      });
-      await expect(access.getByRole("list", { name: "People with access" })).toContainText(
-        actors.sender.name,
-      );
-      await expect(access.getByRole("combobox")).toHaveCount(0);
-      await access.getByRole("link", { name: /Open folder to manage access/ }).click();
-      await expect(
-        owner.page.getByRole("heading", { name: record.name, exact: true }),
-      ).toBeVisible();
-      await expect(access).toHaveCount(0);
-    });
+    await expect(access.getByRole("combobox")).toHaveCount(0);
+    await access.getByRole("link", { name: /Open folder to manage access/ }).click();
+    await expect(owner.page.getByRole("heading", { name: record.name, exact: true })).toBeVisible();
+    await expect(access).toHaveCount(0);
   });
-}
+});
 
 test("consistent sharing: multi-person partial failure keeps only unfinished people for retry", async ({
   actors,
@@ -171,19 +158,17 @@ test("consistent sharing: multi-person partial failure keeps only unfinished peo
       })
     ).ok(),
   ).toBe(true);
-  const record = await create(actors.sender, "folder");
+  const record = await create(actors.sender);
   const owner = await client(actors.sender);
   await visit(owner, undefined, "/files", { record: record.entityId });
   await owner.page.getByRole("button", { name: "View access", exact: true }).click();
   await choose(owner.page, actors.member.name);
   await choose(owner.page, account.name);
   const requests: string[] = [];
-  let fail = true;
   await owner.page.route("**/api/v1/file-library/share", async (route) => {
     const data = route.request().postDataJSON();
     requests.push(data.actorEntityId);
-    if (requests.length === 2 && fail) {
-      fail = false;
+    if (requests.length === 2) {
       await route.abort("failed");
     } else await route.continue();
   });

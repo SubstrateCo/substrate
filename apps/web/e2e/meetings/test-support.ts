@@ -66,24 +66,27 @@ export async function expectStagedVideo(page: Page, portrait: boolean) {
   await expect
     .poll(
       () =>
-        page.evaluate(
-          (isPortrait) =>
-            [...document.querySelectorAll("video")].some((video) => {
-              if (!video.videoWidth || !video.videoHeight) return false;
-              const bounds = video.getBoundingClientRect();
-              return (
-                video.videoHeight > video.videoWidth === isPortrait &&
-                getComputedStyle(video).objectFit === "contain" &&
-                bounds.width > 0 &&
-                bounds.height > 0 &&
-                bounds.left >= 0 &&
-                bounds.top >= 0 &&
-                bounds.right <= window.innerWidth &&
-                bounds.bottom <= window.innerHeight
-              );
-            }),
-          portrait,
-        ),
+        page
+          .getByRole("group", { name: /'s shared screen$/ })
+          .locator("video")
+          .evaluateAll(
+            (videos: HTMLVideoElement[], isPortrait) =>
+              videos.some((video) => {
+                if (!video.videoWidth || !video.videoHeight) return false;
+                const bounds = video.getBoundingClientRect();
+                return (
+                  video.videoHeight > video.videoWidth === isPortrait &&
+                  getComputedStyle(video).objectFit === "contain" &&
+                  bounds.width > 0 &&
+                  bounds.height > 0 &&
+                  bounds.left >= 0 &&
+                  bounds.top >= 0 &&
+                  bounds.right <= window.innerWidth &&
+                  bounds.bottom <= window.innerHeight
+                );
+              }),
+            portrait,
+          ),
       {
         message: `${portrait ? "Portrait" : "Widescreen"} screen video fits the stage without cropping`,
         timeout: 30_000,

@@ -170,10 +170,7 @@ export async function callTool<K extends ServerToolName>(
   tool: K,
   input: Omit<z.input<(typeof mcpTools)[K]["input"]>, "requestId">,
 ): Promise<McpOutput<K>> {
-  const response = await mcpCall(owner, turn, tool, withRequestId(tool, input));
-  expect(response.ok(), await response.text()).toBe(true);
-  // SAFETY: the schema parsed is the named tool's own output schema.
-  return mcpTools[tool].output.parse((await response.json()).data) as McpOutput<K>;
+  return readTool(owner, turn, tool, withRequestId(tool, input));
 }
 
 export async function readTool<K extends ServerToolName>(
