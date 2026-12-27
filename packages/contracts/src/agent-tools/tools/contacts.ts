@@ -68,7 +68,7 @@ export const contactTools = {
   list_contacts: {
     title: "List and search contacts",
     description:
-      "List or search customer contacts by part of their name, ignoring case, or find the contacts with an exact email address or phone number. Phone numbers match in any format; set countryCode for a number without a country prefix. A match is a candidate, not proof of identity. With email or phone, items carry only contact.entityId and contact.displayName, on one page. Set includeMetadata only for shared field definitions and scalar extension schema before creation, even when no records match.",
+      "List or search customer contacts by part of their name, ignoring case, or find the contacts with an exact email address or phone number. Phone numbers match in any format; set countryCode for a number without a country prefix. Never infer identity from a search match alone. If the owner explicitly identifies duplicates and requests a merge, resolve the pair and survivor from their criteria. Ask if ambiguous. With email or phone, items carry only contact.entityId and contact.displayName, on one page. Set includeMetadata only for shared field definitions and scalar extension schema before creation, even when no records match.",
     readOnly: true,
     input: contactsList
       .omit({ organizationId: true, afterEntityId: true, search: true })
