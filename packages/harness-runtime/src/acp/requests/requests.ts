@@ -252,7 +252,7 @@ function formChoices(
           ? [{ label: clip(value, choiceLabelMaxCharacters), value, description: null }]
           : [],
       );
-  return choices.slice(0, choiceLimit);
+  return distinguishChoices(choices.slice(0, choiceLimit));
 }
 
 function formFields(data: AcpRequestData, strategy: AcpRequestStrategy): FormField[] | null {
