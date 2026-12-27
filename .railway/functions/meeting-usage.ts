@@ -142,11 +142,13 @@ export function createCloudflareMeetingAnalytics(
       day: string,
       keyId: string,
       organizationIds: string[],
+      keepLease?: () => Promise<void>,
     ): Promise<MeetingUsageSnapshot> {
       const filters = { ...meetingUsageDay(day), keyId };
       const samples: MeetingUsageSnapshot["samples"] = [];
       // Cloudflare recommends separate per-customer aggregates to reduce adaptive sampling errors.
       for (const subjectId of ["", ...new Set(organizationIds.map((id) => `org:${id}`))]) {
+        await keepLease?.();
         const customerFilters: TurnUsageFilter = { ...filters };
         if (subjectId) customerFilters.customIdentifier = subjectId;
         const result = await query(
@@ -191,6 +193,7 @@ export interface MeetingUsageStore {
     sessions: { sessionId: string; organizationId: string }[];
     organizationIds: string[];
   }>;
+  renew(this: void, claim: MeetingUsageClaim, now: Date): Promise<void>;
   finish(this: void, claim: MeetingUsageClaim, now: Date): Promise<void>;
   release(this: void, claim: MeetingUsageClaim): Promise<void>;
 }
@@ -237,6 +240,15 @@ export function createMeetingUsageStore(sql: SQL): MeetingUsageStore {
       if (sessions.length > rowLimit) throw new Error("Meeting usage attribution limit reached.");
       const organizations = await sql<{ id: string }[]>`SELECT id FROM organization`;
       return { sessions, organizationIds: organizations.map((o) => o.id) };
+    },
+    async renew(claim, now) {
+      const renewed = await sql`
+        UPDATE meeting_usage_sources SET lease_until = ${new Date(now.getTime() + 15 * 60_000)}
+        WHERE account_id = ${claim.accountId} AND app_id = ${claim.appId}
+          AND turn_key_id = ${claim.turnKeyId} AND next_day = ${claim.day}::date
+          AND lease_id = ${claim.leaseId}::uuid AND lease_until > ${now}
+        RETURNING next_day`;
+      if (!renewed.length) throw new Error("Meeting usage lease expired.");
     },
     async finish(claim, now) {
       const end = new Date(meetingUsageDay(claim.day).datetime_lt);
@@ -437,9 +449,10 @@ export function createPostHogMeetingPublisher(
   config: { apiKey: string; accountId: string },
   request: MeetingFetch = fetch,
 ) {
-  return async (report: ReturnType<typeof meetingUsageReport>) => {
+  return async (report: ReturnType<typeof meetingUsageReport>, keepLease?: () => Promise<void>) => {
     const events = postHogMeetingEvents(report, config.accountId);
     for (let offset = 0; offset < events.length; offset += 500) {
+      await keepLease?.();
       const batch = events.slice(offset, offset + 500);
       const now = new Date().toISOString();
       const response = await request("https://us.i.posthog.com/i/v1/analytics/events", {
@@ -479,7 +492,7 @@ export async function runMeetingUsage(
   analytics: ReturnType<typeof createCloudflareMeetingAnalytics>,
   options: {
     now?: () => number;
-    send: (report: ReturnType<typeof meetingUsageReport>) => Promise<void>;
+    send: ReturnType<typeof createPostHogMeetingPublisher>;
   },
 ) {
   const now = options.now ?? Date.now;
@@ -489,8 +502,16 @@ export async function runMeetingUsage(
   let reports = 0;
   // Bound catch-up after downtime; the durable cursor resumes on the next execution.
   for (; reports < 7; reports++) {
-    const claim = await store.claim(source, throughDay, new Date(now()));
+    const started = now();
+    const claim = await store.claim(source, throughDay, new Date(started));
     if (!claim) break;
+    let renewAt = started + 5 * 60_000;
+    const keepLease = async (force = false) => {
+      const at = now();
+      if (!force && at < renewAt) return;
+      await store.renew(claim, new Date(at));
+      renewAt = at + 5 * 60_000;
+    };
     try {
       const range = meetingUsageDay(claim.day);
       const context = await store.context(
@@ -500,10 +521,11 @@ export async function runMeetingUsage(
       );
       const sfu = await analytics.sfu(claim.day, source.appId);
       const turn = source.turnKeyId
-        ? await analytics.turn(claim.day, source.turnKeyId, context.organizationIds)
+        ? await analytics.turn(claim.day, source.turnKeyId, context.organizationIds, keepLease)
         : undefined;
       // Checkpoint only after every event is acknowledged. Stable UUIDs cover a crash before finish.
-      await options.send(meetingUsageReport(sfu, turn, context.sessions));
+      await keepLease(true);
+      await options.send(meetingUsageReport(sfu, turn, context.sessions), keepLease);
       await store.finish(claim, new Date(now()));
     } catch (error) {
       await store.release(claim).catch(() => undefined);

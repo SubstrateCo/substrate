@@ -1,4 +1,5 @@
 import {
+  createCloudflareMeetingAnalytics,
   meetingUsageConfig,
   runMeetingUsage,
   type MeetingUsageClaim,
@@ -14,6 +15,7 @@ function fixture() {
   let pending = true;
   const store: MeetingUsageStore = {
     claim: mock(async () => (pending ? claim : undefined)),
+    renew: mock(async () => {}),
     context: mock(async () => ({
       sessions: [{ sessionId: "session", organizationId: "org" }],
       organizationIds: ["org"],
@@ -53,6 +55,49 @@ test("one cron execution reports settled usage then returns without a scheduling
   expect(f.analytics.turn).toHaveBeenCalledTimes(0);
   expect(await runMeetingUsage(f.source, f.store, f.analytics, f.options)).toEqual({ reports: 0 });
   expect(f.analytics.sfu).toHaveBeenCalledTimes(1);
+});
+
+test("long TURN collection keeps the day leased through publication", async () => {
+  const f = fixture();
+  let now = f.options.now();
+  let expiry = now + 900_000;
+  f.store.renew = async (_, at) => {
+    expect(at.getTime()).toBeLessThan(expiry);
+    expiry = at.getTime() + 900_000;
+  };
+  f.store.context = async () => ({
+    sessions: [],
+    organizationIds: Array.from({ length: 100 }, (_, i) => String(i)),
+  });
+  const { turn } = createCloudflareMeetingAnalytics(
+    { accountId: "account", apiToken: "test" },
+    async () => {
+      now += 10_000;
+      return Response.json({ data: { viewer: { accounts: [{ usage: [] }] } } });
+    },
+  );
+  await runMeetingUsage(
+    { ...f.source, turnKeyId: "key" },
+    f.store,
+    { ...f.analytics, turn },
+    {
+      now: () => now,
+      send: async () => {
+        expect(now).toBeLessThan(expiry);
+      },
+    },
+  );
+  expect(f.pending()).toBe(false);
+});
+
+test("lost analytics ownership prevents publication", async () => {
+  const f = fixture();
+  f.store.renew = async () => {
+    throw new Error("lease expired");
+  };
+  await rejects(runMeetingUsage(f.source, f.store, f.analytics, f.options), /lease expired/);
+  expect(f.options.send).not.toHaveBeenCalled();
+  expect(f.pending()).toBe(true);
 });
 
 test("a failed provider request keeps attribution and propagates failure for Railway retries", async () => {
