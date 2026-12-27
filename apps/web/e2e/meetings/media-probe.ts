@@ -230,7 +230,6 @@ export async function installMediaProbe(page: Page) {
           this.addEventListener(event, () => {
             record.current = state(this, record.current);
             record.events.push({ event, state: record.current });
-            if (record.events.length > 200) record.events.shift();
             if (this.connectionState !== "closed") void sample(this, record);
           });
         }
@@ -325,7 +324,13 @@ export async function installSyntheticScreen(page: Page) {
       draw();
       const stream = canvas.captureStream(10);
       const timer = window.setInterval(draw, 100);
-      stream.getVideoTracks()[0]!.addEventListener("ended", () => window.clearInterval(timer));
+      const track = stream.getVideoTracks()[0]!;
+      const stop = track.stop.bind(track);
+      track.stop = () => {
+        window.clearInterval(timer);
+        stop();
+      };
+      track.addEventListener("ended", () => window.clearInterval(timer), { once: true });
       return stream;
     };
   });

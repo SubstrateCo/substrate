@@ -47,8 +47,12 @@ test("task and company discussions add and remove an owned agent without human m
       const dialog = user.page.getByRole("dialog");
       const picker = dialog.getByRole("combobox", { name: "People and agents", exact: true });
       await expect(picker).toHaveAttribute("placeholder", "Search your agents");
+      await picker.fill(actors.member.name);
+      await expect(dialog.getByText("No one here matches.", { exact: true })).toBeVisible();
+      await expect(dialog.getByRole("option").filter({ hasText: actors.member.name })).toHaveCount(
+        0,
+      );
       await picker.fill(agent.name);
-      await expect(dialog.getByRole("option").filter({ hasText: owner.name })).toHaveCount(0);
       await dialog.getByRole("option").filter({ hasText: agent.name }).click();
       await dialog.getByRole("button", { name: "Add 1 agent", exact: true }).click();
       await expect(dialog).toHaveCount(0);

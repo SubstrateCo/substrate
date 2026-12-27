@@ -22,11 +22,6 @@ type SetupLineKey = "connected" | "instant" | "test";
  */
 export type SetupLineState = "done" | "pending" | "attention" | "before";
 
-/**
- * What the owner can do on the line now. copy_prompt: copy the setup prompt. copy_url: copy the
- * server URL for a connector. create_key: create
- * a key. webhook: enter the webhook. send_test: send the test message. Null: nothing here.
- */
 type SetupAction = "copy_prompt" | "copy_url" | "create_key" | "webhook" | "send_test" | null;
 
 export type SetupLine = {
@@ -104,8 +99,7 @@ function connectedFact(connection: Connection, app: string): Fact {
     problem: null,
     done: copy.connected,
     pending: copy.nextStep(app, !!connection.keyPrefix),
-    // The first line has nothing above it.
-    before: copy.connectedBefore,
+    before: copy.connected,
     action: connectAction(connection),
   };
 }

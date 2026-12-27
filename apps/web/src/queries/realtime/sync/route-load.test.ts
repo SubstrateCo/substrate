@@ -166,11 +166,11 @@ test("refresh preserves genuine loader failure rather than hiding it", async () 
   const client = new QueryClient();
   const initial = Promise.withResolvers<string[]>();
   const failure = new Error("Session request failed");
-  const read = () => initial.promise;
+  const queryFn = () => initial.promise;
   const routeLoad = client.query({
     queryKey: queryKeys.session,
     retry: false,
-    queryFn: () => read(),
+    queryFn,
   });
   const outcome = routeLoad.catch((error: Error) => error);
   const cache = testRealtimeCache(client);

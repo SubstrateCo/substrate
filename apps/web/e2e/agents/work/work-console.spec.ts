@@ -39,7 +39,6 @@ test("queued work follows its claim, is removed from details or the list, and ru
     conversationId: stopped.dm.id,
     body: "Prepare the support checklist",
   });
-  // Each step opens its own page, as each of these was its own test at HEAD.
   const open = async () => {
     const user = await client(owner);
     const work = user.page.getByRole("region", { name: "Agent work", exact: true });

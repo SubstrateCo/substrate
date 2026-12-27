@@ -14,7 +14,10 @@ import { recordAspectKey, recordListKey } from "./keys";
 export function recordTargets(organizationId: string, record: RecordDetail): QueryTarget[] {
   const { entityType, entityId, aspects, location } = record;
   const targets: QueryTarget[] = aspects
-    .filter((aspect) => aspect !== "rows" && !(entityType === "table" && aspect === "count"))
+    .filter(
+      (aspect): aspect is Exclude<typeof aspect, "rows"> =>
+        aspect !== "rows" && !(entityType === "table" && aspect === "count"),
+    )
     .map((aspect) => {
       const queryKey = recordAspectKey(organizationId, entityType, entityId, aspect, location);
       return entityType === "calendar" && aspect === "detail"

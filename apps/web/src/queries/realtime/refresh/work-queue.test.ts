@@ -1,24 +1,15 @@
-import type { RealtimeEvent } from "@substrate/contracts/realtime";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../../keys";
-import { coveredReady, testRealtimeCache } from "../test-support";
+import { coveredReady, testChange, testRealtimeCache } from "../test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-function change(domain: Extract<RealtimeEvent, { type: "change" }>["domain"]) {
-  return {
-    version: 1,
-    type: "change",
-    id: crypto.randomUUID(),
-    organizationId: "org",
-    domain,
-  } as const;
-}
+const change = (domain: Parameters<typeof testChange>[0]["domain"]) => testChange({ domain });
 
 /** An observed account query whose first read after `start` never settles unless resolved. */
 function slowAgents(client: QueryClient) {

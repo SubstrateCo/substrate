@@ -7,7 +7,7 @@ import { recordTargets } from "../records/targets";
 import { invalidateTargets } from "../targets";
 import { invalidateRowWrite } from "./invalidation";
 import { tableRowsQueryOptions } from "./options";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
 test("row hints stale pages that can show a changed row and leave other tables and pages alone", async () => {
   const client = new QueryClient();
@@ -108,11 +108,46 @@ test("a live cell write updates cached rows without adding hidden cells to a pro
       live: true,
       written: [{ ...before, title: "New", version: 2, values: { name: "New", notes: "Hidden" } }],
     });
-    expect(client.getQueryData(key)).toMatchObject({
-      rows: [{ title: "New", version: 2, values: { name: "New" } }],
+    expect(client.getQueryData(key)).toEqual({
+      rows: [{ ...before, title: "New", version: 2, values: { name: "New" } }],
+      nextCursor: null,
+      schemaVersion: 1,
     });
     expect(client.getQueryState(key)?.isInvalidated).toBe(false);
   } finally {
     client.clear();
   }
 });
+
+test.each([
+  { live: false, countChanged: false, hasWritten: true },
+  { live: true, countChanged: true, hasWritten: true },
+  { live: true, countChanged: false, hasWritten: false },
+])(
+  "row writes skip the fast-path lookup scan for %j",
+  async ({ live, countChanged, hasWritten }) => {
+    const client = new QueryClient();
+    const key = tableRowsQueryOptions("org", {
+      tableId: "table",
+      filters: [],
+      sort: null,
+      limit: 20,
+    }).queryKey;
+    const row = { entityId: "row", tableEntityId: "table", title: "Old", version: 1, values: {} };
+    client.setQueryData(key, { rows: [row], nextCursor: null, schemaVersion: 1 });
+    const scans = spyOn(client.getQueryCache(), "findAll");
+    try {
+      await invalidateRowWrite(client, "org", "table", {
+        rowIds: ["row"],
+        countChanged,
+        live,
+        written: hasWritten ? [row] : undefined,
+      });
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+      expect(scans).not.toHaveBeenCalledWith({ queryKey: queryKeys.tables("org") });
+    } finally {
+      scans.mockRestore();
+      client.clear();
+    }
+  },
+);

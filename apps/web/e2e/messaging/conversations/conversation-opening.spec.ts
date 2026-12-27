@@ -20,7 +20,6 @@ test("conversation opening follows the device preference and keeps unread naviga
   }
   const say = (conversationId: string, body: string) =>
     post<{ id: string }>(sender, "messaging/messages", { conversationId, body });
-  // The first and last unread messages keep their places; the ones between land in any order.
   const unread = async (conversationId: string, prefix: string) => {
     await say(conversationId, `${prefix} 1`);
     await postAll(sender, { conversationId }, numbered(prefix, 2, 32));

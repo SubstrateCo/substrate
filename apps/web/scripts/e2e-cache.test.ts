@@ -80,7 +80,6 @@ test("per-spec chunk and API route tracing isolates single-domain edits and reta
       coreHash: "core-v1",
       domainHashes: new Map([
         ["contacts", "contacts-be-v1"],
-        ["contacts", "contacts-be-v1"],
         ["context", "context-be-v1"],
         ["meetings", "meetings-be-v1"],
         ["messaging", "messaging-be-v1"],

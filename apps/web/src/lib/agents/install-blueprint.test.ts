@@ -266,26 +266,41 @@ test("managed install revalidates visible approved tools and uses only the submi
   expect(state.connections).toEqual([]);
 });
 
-test("explicit local setup creates a keyless connection and probes before granting it", async () => {
-  const state = desktop();
-  const existing = desktop({ exa: [] });
-  let created = false;
-  state.mcp.list = async () => (created ? existing.mcp.list() : []);
-  state.mcp.save = async (input) => {
-    state.connections.push(input);
-    created = true;
-    return { id: "exa" };
-  };
-  await setUpBlueprint(analyst, agentId, state.local, state.mcp, {
-    selections: { "public-web": { kind: "local" } },
-  });
-  expect(state.connections).toEqual([
-    {
-      connection: { name: "Exa", transport: "http", url: marketplaceExaUrl },
-    },
-  ]);
-  expect(state.given).toEqual([`exa/${agentId}`]);
-});
+test.each([false, true])(
+  "explicit local setup probes before granting a new connection (rejected: %s)",
+  async (rejected) => {
+    const state = desktop();
+    const existing = desktop({ exa: [] });
+    let created = false;
+    state.mcp.list = async () => (created ? existing.mcp.list() : []);
+    state.mcp.save = async (input) => {
+      state.connections.push(input);
+      created = true;
+      return { id: "exa" };
+    };
+    const probes: string[] = [];
+    const mcp = {
+      ...state.mcp,
+      test: async (connectionId: string) => {
+        probes.push(connectionId);
+        if (rejected) throw new Error("Probe unavailable.");
+        return state.mcp.test();
+      },
+    };
+    const result = setUpBlueprint(analyst, agentId, state.local, mcp, {
+      selections: { "public-web": { kind: "local" } },
+    });
+    if (rejected) expect(await failureMessage(result)).toBe("Probe unavailable.");
+    else await result;
+    expect(probes).toEqual(["exa"]);
+    expect(state.connections).toEqual([
+      {
+        connection: { name: "Exa", transport: "http", url: marketplaceExaUrl },
+      },
+    ]);
+    expect(state.given).toEqual(rejected ? [] : [`exa/${agentId}`]);
+  },
+);
 
 test("signed-out or missing-secret local connections are not recommended or granted", async () => {
   const state = desktop({ exa: [] });

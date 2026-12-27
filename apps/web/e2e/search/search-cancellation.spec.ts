@@ -4,12 +4,12 @@ import { project } from "../test-support/tasks";
 import { test } from "../test-support/workspace-fixtures";
 import { expect, type Page, type Request } from "@playwright/test";
 
-async function holdSearch(page: Page, query: string) {
+async function holdResponse(page: Page, url: string, matches: (request: Request) => boolean) {
   const ready = Promise.withResolvers<Request>();
   const release = Promise.withResolvers<void>();
   const delivered = Promise.withResolvers<void>();
-  await page.route("**/api/v1/context/search", async (route) => {
-    if (route.request().postDataJSON().query !== query) return route.continue();
+  await page.route(url, async (route) => {
+    if (!matches(route.request())) return route.continue();
     const response = await route.fetch();
     expect(response.ok()).toBe(true);
     ready.resolve(route.request());
@@ -27,6 +27,14 @@ async function holdSearch(page: Page, query: string) {
       await delivered.promise;
     },
   };
+}
+
+function holdSearch(page: Page, query: string) {
+  return holdResponse(
+    page,
+    "**/api/v1/context/search",
+    (request) => request.postDataJSON().query === query,
+  );
 }
 
 test("workspace search and reference search abort obsolete work, and workspace search ignores its late response", async ({
@@ -158,22 +166,11 @@ test("Company search waits for typing to settle and aborts the old request immed
     const search = url.searchParams.get("search");
     if (url.pathname === "/api/v1/contacts/companies" && search) requests.push(search);
   });
-  const release = Promise.withResolvers<void>();
-  const ready = Promise.withResolvers<Request>();
-  const delivered = Promise.withResolvers<void>();
-  await page.route("**/api/v1/contacts/companies?**", async (route) => {
-    if (new URL(route.request().url()).searchParams.get("search") !== "North")
-      return route.continue();
-    const response = await route.fetch();
-    expect(response.ok()).toBe(true);
-    ready.resolve(route.request());
-    await release.promise;
-    try {
-      await route.fulfill({ response });
-    } finally {
-      delivered.resolve();
-    }
-  });
+  const held = await holdResponse(
+    page,
+    "**/api/v1/contacts/companies?**",
+    (request) => new URL(request.url()).searchParams.get("search") === "North",
+  );
   await input.fill("N");
   await page.clock.runFor(100);
   await input.fill("No");
@@ -182,7 +179,7 @@ test("Company search waits for typing to settle and aborts the old request immed
   await page.clock.runFor(199);
   expect(requests).toEqual([]);
   await page.clock.runFor(50);
-  const request = await ready.promise;
+  const request = await held.ready;
   try {
     const aborted = page.waitForEvent("requestfailed", {
       predicate: (failed) => failed === request,
@@ -191,8 +188,7 @@ test("Company search waits for typing to settle and aborts the old request immed
     expect((await aborted).failure()?.errorText).toContain("ERR_ABORTED");
     expect(requests).toEqual(["North"]);
   } finally {
-    release.resolve();
-    await delivered.promise;
+    await held.close();
   }
   const settled = page.waitForResponse((response) => {
     const url = new URL(response.url());
@@ -215,22 +211,9 @@ test("leaving organization members or invitations aborts its Better Auth read", 
     ["invitations", "list-invitations"],
   ]) {
     await test.step(`leaving organization ${section} aborts its Better Auth read`, async () => {
-      const ready = Promise.withResolvers<Request>();
-      const release = Promise.withResolvers<void>();
-      const delivered = Promise.withResolvers<void>();
-      await page.route(`**/api/auth/organization/${endpoint}?**`, async (route) => {
-        const response = await route.fetch();
-        expect(response.ok()).toBe(true);
-        ready.resolve(route.request());
-        await release.promise;
-        try {
-          await route.fulfill({ response });
-        } finally {
-          delivered.resolve();
-        }
-      });
+      const held = await holdResponse(page, `**/api/auth/organization/${endpoint}?**`, () => true);
       await page.goto(`/settings/organization/${section}?workspaceId=${account.organizationId}`);
-      const request = await ready.promise;
+      const request = await held.ready;
       try {
         const aborted = page.waitForEvent("requestfailed", {
           predicate: (failed) => failed === request,
@@ -238,8 +221,7 @@ test("leaving organization members or invitations aborts its Better Auth read", 
         await page.getByRole("link", { name: "Tasks", exact: true }).click();
         expect((await aborted).failure()?.errorText).toContain("ERR_ABORTED");
       } finally {
-        release.resolve();
-        await delivered.promise;
+        await held.close();
       }
       await expect(page).toHaveURL(/\/tasks/);
       await page.unroute(`**/api/auth/organization/${endpoint}?**`);

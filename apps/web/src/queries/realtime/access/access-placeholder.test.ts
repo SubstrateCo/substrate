@@ -4,20 +4,13 @@ import { QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query
 
 import { messagePageOptions } from "../../context/links";
 import { queryKeys } from "../../keys";
-import { testRealtimeCache } from "../test-support";
+import { testChange, testRealtimeCache } from "../test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-const access = () =>
-  ({
-    version: 1,
-    type: "change",
-    id: crypto.randomUUID(),
-    organizationId: "org",
-    domain: "access",
-  }) as const;
+const access = () => testChange({ domain: "access" });
 
 const forbidden = () => Object.assign(new Error("Forbidden"), { status: 403 });
 

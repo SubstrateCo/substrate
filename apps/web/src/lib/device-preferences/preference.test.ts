@@ -85,7 +85,14 @@ describe("device preferences", () => {
 
   it("reads back a written value and removes the key when the fallback is written", () => {
     const preference = collapsed();
-    preference.write({ done: true });
+    let encodings = 0;
+    preference.write({
+      get done() {
+        encodings++;
+        return true;
+      },
+    });
+    expect(encodings).toBe(1);
     expect(preference.read()).toEqual({ done: true });
     preference.write({});
     expect(storage.items.has("test:collapsed")).toBe(false);
@@ -95,7 +102,7 @@ describe("device preferences", () => {
     const preference = definePreference("test:blocked", { schema: z.boolean(), fallback: false });
     storage.failing = true;
     expect(preference.read()).toBe(false);
-    expect(() => preference.write(true)).not.toThrow();
+    preference.write(true);
     expect(preference.read()).toBe(true);
   });
 

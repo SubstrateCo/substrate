@@ -1,7 +1,7 @@
 import type { CompletedUpload, UploadTicket } from "@substrate/contracts/files/input";
 import type { ServiceResult } from "@substrate/contracts/result";
 
-import { post, type Actor } from "../test-support/fixtures";
+import type { Actor } from "../test-support/fixtures";
 import { expect, type APIResponse, type Page } from "@playwright/test";
 
 async function responseData<T>(response: APIResponse) {
@@ -55,43 +55,27 @@ export async function solidPng(page: Page, width: number, height: number, color 
   return Buffer.from(encoded, "base64");
 }
 
-/** Requests in flight at once. More only queue on a busy test server and can time out. */
-const concurrency = 6;
-
-/**
- * Inserts filler history messages in exact array order using a single bulk E2E database seed.
- * Falls back to the public API when any body carries structured `@[...]` mentions/references.
- */
+/** Inserts plain filler history messages in exact array order using a single bulk E2E seed. */
 export async function postAll(
   actor: Actor,
   target: { conversationId: string; threadId?: string },
   bodies: string[],
 ) {
   if (!bodies.length) return [];
-  if (!bodies.some((body) => body.includes("@["))) {
-    const response = await actor.request.post("/api/e2e/seed/messages", {
-      data: { organizationId: actor.organizationId, ...target, bodies },
-    });
-    expect(
-      response.ok(),
-      `seed/messages fixture succeeds (HTTP ${response.status()}): ${await response.text()}`,
-    ).toBe(true);
-    const result: ServiceResult<{ ids: string[] }> = await response.json();
-    if (!result.success) throw new Error(result.error.message);
-    return result.data.ids;
-  }
-  const ids: string[] = [];
-  let next = 0;
-  const worker = async () => {
-    while (next < bodies.length) {
-      const index = next++;
-      ids[index] = (
-        await post<{ id: string }>(actor, "messaging/messages", { ...target, body: bodies[index]! })
-      ).id;
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(concurrency, bodies.length) }, worker));
-  return ids;
+  if (bodies.some((body) => body.includes("@[")))
+    throw new Error(
+      "postAll only accepts plain filler; use the messaging API for structured bodies",
+    );
+  const response = await actor.request.post("/api/e2e/seed/messages", {
+    data: { organizationId: actor.organizationId, ...target, bodies },
+  });
+  expect(
+    response.ok(),
+    `seed/messages fixture succeeds (HTTP ${response.status()}): ${await response.text()}`,
+  ).toBe(true);
+  const result: ServiceResult<{ ids: string[] }> = await response.json();
+  if (!result.success) throw new Error(result.error.message);
+  return result.data.ids;
 }
 
 /** Numbered bodies, such as `Earlier update 0` to `Earlier update 34`. */

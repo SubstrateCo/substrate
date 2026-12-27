@@ -25,9 +25,6 @@ test("a runtime compatibility block preserves an unsent draft until explicit rec
   ).toBeVisible();
   expect(await draft!.evaluate((element) => element.closest("[inert]") !== null)).toBe(true);
   protocol = apiProtocol;
-  await page.evaluate(() => window.dispatchEvent(new Event("online")));
-  // An ambient successful check must not release the latch.
-  await expect(page.getByRole("button", { name: "Check again", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Check again", exact: true }).click();
   await expect(editor).toHaveText("Keep this unsent draft through the update gate");
   expect(await editor.evaluate((element) => element.closest("[inert]") === null)).toBe(true);

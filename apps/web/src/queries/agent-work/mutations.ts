@@ -132,10 +132,8 @@ function useWorkAction<TInput, TResult>(
   mutationFn: (input: TInput) => Promise<TResult>,
   options?: { errorMessage?: string },
 ) {
-  return useSettlingMutation(
-    mutationFn,
-    agentWorkInvalidations(userId, organizationId, { kind: "agent-work" }),
-    options,
+  return useMutation(
+    workMutationOptions(useQueryClient(), userId, organizationId, mutationFn, options),
   );
 }
 

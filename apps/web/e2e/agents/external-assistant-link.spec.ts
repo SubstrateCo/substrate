@@ -56,14 +56,11 @@ test("one agents list fills both sidebar groups, and each kind's settings show o
   const assistants = sidebar(user.page).getByRole("region", { name: "External assistants" });
   await expect(yours.getByRole("link", { name: agent.name })).toBeVisible();
   await expect(assistants.getByRole("link", { name: new RegExp(assistant.name) })).toBeVisible();
-  // Each kind shows in its own group only.
   await expect(yours.getByRole("link", { name: new RegExp(assistant.name) })).toHaveCount(0);
   await expect(assistants.getByRole("link", { name: agent.name })).toHaveCount(0);
-  // Both groups come from the agents' one list; no request reads a second one.
   expect(lists.filter((path) => path.startsWith("/api/v1/external-assistants/"))).toEqual([]);
   expect(lists.filter((path) => path.endsWith("/agents/list")).length).toBeGreaterThan(0);
 
-  // An assistant's settings show its connection and no harness settings.
   await assistants.getByRole("link", { name: new RegExp(assistant.name) }).click();
   const external = user.page.getByRole("region", { name: "External assistant", exact: true });
   await expect(external.getByRole("tab", { name: "Subscriptions" })).toBeVisible();
@@ -73,7 +70,6 @@ test("one agents list fills both sidebar groups, and each kind's settings show o
   for (const harnessSetting of ["Model", "Memory model", "Running", "Routines", "Memory"])
     await expect(external.getByText(harnessSetting, { exact: true })).toHaveCount(0);
 
-  // An agent's settings show no connection settings.
   await visit(user, undefined, "/agents", { agentId: agent.id, settings: "overview" });
   const settings = user.page.getByRole("region", { name: "Agent settings", exact: true });
   await expect(settings.getByText("Model", { exact: true }).first()).toBeVisible();
@@ -118,7 +114,6 @@ test("renaming either kind saves through the same agents route", async ({ accoun
     user.page.getByRole("heading", { level: 1, name: new RegExp(`${assistant.name} renamed`) }),
   ).toBeVisible();
 
-  // One write for the fields every agent has, whatever its kind.
   expect(assistantRoute).toBe(agentRoute);
   expect(agentRoute).toBe("/api/v1/agents/actors/update");
 });

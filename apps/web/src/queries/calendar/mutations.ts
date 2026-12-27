@@ -42,7 +42,6 @@ export type CalendarSyncTarget =
   | { kind: "calendar"; calendarEntityId: string }
   | { kind: "account"; accountId: string; calendarEntityIds: string[] };
 
-/** Asks every given calendar to sync now. */
 export function useSyncCalendars(organizationId: string) {
   return useSettlingMutation(
     (target: CalendarSyncTarget) =>

@@ -1,11 +1,11 @@
 import { createCompatibilityController } from "./controller";
-import { readDesktopPolicy, reportDesktopIncompatibility } from "./native";
+import { readDesktopPolicy } from "./native";
 import { compatibilityBridge } from "@/lib/desktop/bridges";
 
 // Keep bootstrap outside the business transport: it must work while that transport is blocked.
 const native = typeof window === "undefined" ? undefined : compatibilityBridge();
-const report = (policy: Parameters<typeof reportDesktopIncompatibility>[1]) => {
-  if (native) void reportDesktopIncompatibility(native, policy).catch(() => {});
+const report = (policy: Parameters<typeof controller.block>[0]) => {
+  if (native) void native.reportIncompatible(policy).catch(() => {});
 };
 const controller = createCompatibilityController((input, init) => fetch(input, init), {
   readPolicy: native
