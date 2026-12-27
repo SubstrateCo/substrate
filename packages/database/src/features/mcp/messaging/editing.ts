@@ -15,7 +15,7 @@ export async function editOwnMessage(
   identity: SessionIdentity,
   agent: { entityId: string; type: ActorType },
   input: { messageId: string; body: string },
-): Promise<McpOutput<"edit_message">> {
+): Promise<Exclude<McpOutput<"edit_message">, { records: unknown }>> {
   const { message } = await requireMessage(ctx.db, identity, input.messageId);
   if (message.authorActorEntityId !== agent.entityId)
     throw new ValidationError(

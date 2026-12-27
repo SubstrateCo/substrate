@@ -254,19 +254,19 @@ test("update_file_record respects the agent owner's editor boundary", async () =
       },
       turn,
     );
-  const source = await create("Source");
-  const target = await create("Target");
+  const source = (await create("Source")).records[0]!.recordId;
+  const target = (await create("Target")).records[0]!.recordId;
   const moved = await fixture.call(
     "update_file_record",
     {
       requestId: crypto.randomUUID(),
-      recordId: source.entityId,
-      parentFolderId: target.entityId,
+      recordId: source,
+      changes: { parentFolderId: target },
     },
     turn,
   );
-  expect(moved).toMatchObject({
-    parentFolderId: target.entityId,
+  expect(moved.records[0]!.detail).toMatchObject({
+    parentFolderId: target,
     accessEntityId: root.entityId,
     level: "edit",
   });
@@ -276,9 +276,8 @@ test("update_file_record respects the agent owner's editor boundary", async () =
         "update_file_record",
         {
           requestId: crypto.randomUUID(),
-          recordId: source.entityId,
-          parentFolderId: null,
-          confirmAccessChange: true,
+          recordId: source,
+          changes: { parentFolderId: null, confirmAccessChange: true },
         },
         turn,
       ),
@@ -299,7 +298,7 @@ test("a folder deletion refuses non-empty folders before proposing", async () =>
     {
       requestId: crypto.randomUUID(),
       name: "Child",
-      parentFolderId: folder.entityId,
+      parentFolderId: folder.records[0]!.recordId,
     },
     turn,
   );
@@ -310,15 +309,14 @@ test("a folder deletion refuses non-empty folders before proposing", async () =>
         {
           requestId: crypto.randomUUID(),
           recordType: "file_folder",
-          recordIds: [folder.entityId],
+          recordIds: [folder.records[0]!.recordId],
         },
         turn,
       ),
     ),
   ).toBeInstanceOf(ValidationError);
-  expect((await fixture.call("get_record", { recordId: child.entityId }, turn)).recordId).toBe(
-    child.entityId,
-  );
+  const recordId = child.records[0]!.recordId;
+  expect((await fixture.call("get_record", { recordId }, turn)).recordId).toBe(recordId);
 });
 
 for (const type of recordTypesWith("context", true)) {
@@ -402,13 +400,20 @@ test("related links need edit on the anchor, view on the other end, and grant no
   });
   const turn = dmTurn(fixture.dm.id);
   const pair = {
-    recordId: left.entityId,
-    otherRecordId: right.entityId,
+    updates: [
+      {
+        recordId: left.entityId,
+        otherRecordId: right.entityId,
+        linked: true,
+      },
+    ],
     requestId: crypto.randomUUID(),
   };
-  const linked = await fixture.call("link_records", pair, turn);
-  const replayed = await fixture.call("link_records", pair, turn);
-  expect(linked).toEqual({ linked: true });
+  const linked = await fixture.call("update_record_links", pair, turn);
+  const replayed = await fixture.call("update_record_links", pair, turn);
+  expect(linked).toEqual({
+    records: pair.updates.map((item) => ({ ...item, relation: "related_to" })),
+  });
   expect(replayed).toEqual(linked);
   const page = await fixture.call(
     "list_related",
@@ -425,12 +430,11 @@ test("related links need edit on the anchor, view on the other end, and grant no
   expect(
     await rejection(
       fixture.call(
-        "link_records",
+        "update_record_links",
         {
           ...pair,
           requestId: crypto.randomUUID(),
-          recordId: right.entityId,
-          otherRecordId: left.entityId,
+          updates: [{ recordId: right.entityId, otherRecordId: left.entityId, linked: true }],
         },
         turn,
       ),
@@ -439,11 +443,11 @@ test("related links need edit on the anchor, view on the other end, and grant no
   expect(
     await rejection(
       fixture.call(
-        "link_records",
+        "update_record_links",
         {
           ...pair,
           requestId: crypto.randomUUID(),
-          otherRecordId: hidden.entityId,
+          updates: [{ ...pair.updates[0], otherRecordId: hidden.entityId }],
         },
         turn,
       ),
@@ -453,8 +457,15 @@ test("related links need edit on the anchor, view on the other end, and grant no
     await rejection(fixture.call("get_record", { recordId: hidden.entityId }, turn)),
   ).toBeInstanceOf(AccessDeniedError);
   expect(
-    await fixture.call("unlink_records", { ...pair, requestId: crypto.randomUUID() }, turn),
-  ).toEqual({ linked: false });
+    await fixture.call(
+      "update_record_links",
+      {
+        requestId: crypto.randomUUID(),
+        updates: pair.updates.map((item) => ({ ...item, linked: false })),
+      },
+      turn,
+    ),
+  ).toEqual({ records: linked.records.map((item) => ({ ...item, linked: false })) });
   expect(
     (await fixture.call("list_related", { recordId: left.entityId, group: "links" }, turn)).links
       ?.items,
@@ -630,8 +641,11 @@ test("blocks links two tasks only", async () => {
     expect(
       await rejection(
         fixture.call(
-          "link_records",
-          { requestId: crypto.randomUUID(), recordId, otherRecordId, relation: "blocks" },
+          "update_record_links",
+          {
+            requestId: crypto.randomUUID(),
+            updates: [{ recordId, otherRecordId, relation: "blocks", linked: true }],
+          },
           turn,
         ),
       ),

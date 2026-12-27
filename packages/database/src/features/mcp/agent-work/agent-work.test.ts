@@ -73,9 +73,9 @@ test("a wake waits until its time, then starts a background turn in the session 
   expect(at - Date.now()).toBeGreaterThan(119 * 60_000);
   expect(at - Date.now()).toBeLessThanOrEqual(120 * 60_000);
   expect((await x.call("wake_me", input, x.main.context)).wakeId).toBe(wake.wakeId);
-  expect((await x.call("list_wakes", {}, x.main.context)).items).toMatchObject([
-    { wakeId: wake.wakeId, at: wake.at, note: input.note },
-  ]);
+  expect(
+    (await x.call("list_scheduled_work", { kind: "wake" }, x.main.context)).wakes,
+  ).toMatchObject([{ wakeId: wake.wakeId, at: wake.at, note: input.note }]);
   await x.host.finish(x.main.claimed.turn.id, finished);
 
   const owner = await ownerAgentWork(f.db, x.owner);
@@ -107,7 +107,7 @@ test("a wake must be a minute to 30 days ahead, by exactly one of a delay and an
     { at: new Date(Date.now() + 31 * 86_400_000).toISOString() },
   ])
     expect(await wake(input)).toBeInstanceOf(ValidationError);
-  expect((await x.call("list_wakes", {}, x.main.context)).items).toEqual([]);
+  expect((await x.call("list_scheduled_work", { kind: "wake" }, x.main.context)).wakes).toEqual([]);
 });
 
 test("at most ten wakes wait per agent, and a turn that a wake started sets one more", async () => {
@@ -187,6 +187,44 @@ test("the agent and its owner cancel a waiting wake; another person cannot", asy
   );
 });
 
+test("scheduled work lists the requested kinds and keeps waiting wakes in time order", async () => {
+  const x = await liveAgent();
+  expect(await x.call("list_scheduled_work", {}, x.main.context)).toEqual({
+    routines: [],
+    wakes: [],
+  });
+  const routine = await x.call(
+    "create_routine",
+    { name: "Digest", prompt: "Summarize.", cron: "0 9 * * 1-5", timezone: "UTC" },
+    x.main.context,
+  );
+  const wake = (afterMinutes: number) =>
+    x.call(
+      "wake_me",
+      { requestId: crypto.randomUUID(), afterMinutes, note: "Check progress." },
+      x.main.context,
+    );
+  const later = await wake(60);
+  const sooner = await wake(30);
+  const cancelled = await wake(15);
+  await x.call("cancel_wake", { wakeId: cancelled.wakeId }, x.main.context);
+
+  expect(await x.call("list_scheduled_work", { kind: "routine" }, x.main.context)).toEqual({
+    routines: [routine],
+  });
+  const wakes = await x.call("list_scheduled_work", { kind: "wake" }, x.main.context);
+  expect(wakes.routines).toBeUndefined();
+  expect(wakes.wakes).toMatchObject([sooner, later]);
+  expect(await x.call("list_scheduled_work", {}, x.main.context)).toEqual({
+    routines: [routine],
+    wakes: wakes.wakes,
+  });
+  expect(await x.call("list_scheduled_work", { kind: "all" }, x.main.context)).toEqual({
+    routines: [routine],
+    wakes: wakes.wakes,
+  });
+});
+
 test("background turns create and revise authorized routines without another approval", async () => {
   const x = await liveAgent();
   const created = await x.call(
@@ -200,7 +238,9 @@ test("background turns create and revise authorized routines without another app
     destination: { conversationId: x.dm.id, threadId: null },
   });
   expect(created.approval).toEqual({ status: "approved", revision: 1 });
-  expect((await x.call("list_routines", {}, x.main.context)).items).toEqual([created]);
+  expect(
+    (await x.call("list_scheduled_work", { kind: "routine" }, x.main.context)).routines,
+  ).toEqual([created]);
   const updated = await x.call(
     "update_routine",
     { routineId: created.routineId, changes: { prompt: "Summarize decisions too." } },
@@ -210,7 +250,9 @@ test("background turns create and revise authorized routines without another app
   const background = await x.turn({
     ...routineTurn({ conversationId: x.dm.id, threadId: null }),
   });
-  expect((await x.call("list_routines", {}, background)).items).toContainEqual(updated);
+  expect(
+    (await x.call("list_scheduled_work", { kind: "routine" }, background)).routines,
+  ).toContainEqual(updated);
   const revised = await x.call(
     "update_routine",
     { routineId: created.routineId, changes: { prompt: "Include open questions." } },
@@ -265,9 +307,9 @@ test("MCP routines create, preserve and clear ending limits without resetting ru
     .update(agentRoutines)
     .set({ runsStarted: 2 })
     .where(eq(agentRoutines.id, created.routineId));
-  expect((await x.call("list_routines", {}, x.main.context)).items).toEqual([
-    { ...created, runsStarted: 2 },
-  ]);
+  expect(
+    (await x.call("list_scheduled_work", { kind: "routine" }, x.main.context)).routines,
+  ).toEqual([{ ...created, runsStarted: 2 }]);
   const renamed = await x.call(
     "update_routine",
     {
@@ -286,5 +328,7 @@ test("MCP routines create, preserve and clear ending limits without resetting ru
     x.main.context,
   );
   expect(cleared).toMatchObject({ expiresAt: null, maxRuns: null, runsStarted: 2 });
-  expect((await x.call("list_routines", {}, x.main.context)).items).toEqual([cleared]);
+  expect(
+    (await x.call("list_scheduled_work", { kind: "routine" }, x.main.context)).routines,
+  ).toEqual([cleared]);
 });

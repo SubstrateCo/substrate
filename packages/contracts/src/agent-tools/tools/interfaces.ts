@@ -4,8 +4,8 @@ import {
   updateInterface,
 } from "../../interfaces/definition.ts";
 import { previewReport } from "../../interfaces/preview.ts";
-import { recordBatch } from "./record-batch.ts";
-import { id, page, queryInput, singleOrBatch, type ToolDefinition } from "./shared.ts";
+import { compactRecordBatchResult, recordBatch, recordBatchReturning } from "./record-batch.ts";
+import { id, page, pageInput, queryInput, singleOrBatch, type ToolDefinition } from "./shared.ts";
 import { z } from "zod";
 
 const summary = z.object({
@@ -30,20 +30,31 @@ const createInput = createInterface
   .extend({
     requestId: createInterface.shape.requestId,
     description: createInterface.shape.description.unwrap().optional(),
+    returning: recordBatchReturning,
     records: recordBatch(createItem).max(20).optional(),
   })
-  .superRefine(singleOrBatch(createInterface, "records"));
+  .superRefine((input, ctx) => {
+    const { returning: _, ...single } = input;
+    singleOrBatch(createInterface, "records")(single, ctx);
+  });
 const updateInput = z
   .strictObject(updateInterface.shape)
   .partial()
   .extend({
     requestId: updateInterface.shape.requestId,
+    returning: recordBatchReturning,
     updates: recordBatch(updateItem, "interfaceId").max(20).optional(),
   })
-  .superRefine(singleOrBatch(updateInterface, "updates"));
-const writeResult = interfaceRecordDetail.extend({
-  records: z.array(interfaceRecordDetail).optional(),
-});
+  .superRefine((input, ctx) => {
+    const { returning: _, ...single } = input;
+    singleOrBatch(updateInterface, "updates")(single, ctx);
+  });
+const writeResult = z.union([
+  interfaceRecordDetail,
+  compactRecordBatchResult(interfaceRecordDetail).safeExtend({
+    versions: z.array(z.object({ recordId: id, version: summary.shape.version })).optional(),
+  }),
+]);
 
 export const interfaceShareReview = z.object({
   ready: z.boolean(),
@@ -98,9 +109,9 @@ export const interfaceTools = {
   list_interfaces: {
     title: "List interfaces",
     description:
-      "Find readable saved Interfaces by name or description. Returns interfaceId, name, description and version. Open get_record with recordId = interfaceId for the definition before revising it. A saved Interface is a read-only view, rendered with each viewer's current source access.",
+      "Find readable saved Interfaces by name or description, ordered by name then ID. Returns interfaceId, name, description and version. Follow nextCursor with the same query and limit; null ends the list. Open get_record with recordId = interfaceId for the definition before revising it. A saved Interface is a read-only view, rendered with each viewer's current source access.",
     readOnly: true,
-    input: z.strictObject(queryInput),
+    input: z.strictObject({ ...queryInput, ...pageInput }),
     output: page(summary),
   },
   create_interface: {
@@ -110,15 +121,19 @@ export const interfaceTools = {
       { field: "records[].sourceMessageId", access: "message" },
       { field: "records[].definition.sources[].tableId", access: "view", type: "table" },
     ],
-    creates: { field: "interfaceId", type: "interface" },
+    creates: {
+      field: "interfaceId",
+      batchField: "records[].recordId",
+      compactField: "recordIds[]",
+      type: "interface",
+    },
     shows: [
       { field: "definition.sources[].tableId", type: "table" },
-      { field: "records[].interfaceId", type: "interface" },
-      { field: "records[].definition.sources[].tableId", type: "table" },
+      { field: "records[].detail.definition.sources[].tableId", type: "table" },
     ],
     title: "Create interface",
     description:
-      "Save a private read-only Interface, or atomically create 1–20 with { requestId, records: [{ name, description?, definition, sourceMessageId? }] }. Do not mix records with single fields. Batch results add ordered records; top-level fields describe the first record. Definitions have sources and exactly one of root or script. Use the Interfaces guide for nodes, graphics and bundled icons. For static content use sources: []. Declare readable table IDs and column IDs; scripts have no network, tools or writes. Keep live values out of saved source and static text. Pass sourceMessageId for provenance. Failed validation saves nothing. Mention a saved result as @[interface:<interfaceId>].",
+      "Save a private read-only Interface, or atomically create 1–20 with { requestId, records: [{ name, description?, definition, sourceMessageId? }] }. Do not mix records with single fields. Batch results are { records: [{ recordId, detail }] }; single forms return one detail. returning: 'ids' returns recordIds and versions, with records: []. Definitions have sources and exactly one of root or script. Use the Interfaces guide for nodes, graphics and bundled icons. For static content use sources: []. Declare readable table IDs and column IDs; scripts have no network, tools or writes. Keep live values out of saved source and static text. Pass sourceMessageId for provenance. Failed validation saves nothing. Mention a saved result as @[interface:<interfaceId>].",
     readOnly: false,
     idempotent: true,
     input: createInput,
@@ -133,12 +148,13 @@ export const interfaceTools = {
     ],
     shows: [
       { field: "definition.sources[].tableId", type: "table" },
-      { field: "records[].interfaceId", type: "interface" },
-      { field: "records[].definition.sources[].tableId", type: "table" },
+      { field: "records[].recordId", type: "interface" },
+      { field: "recordIds[]", type: "interface" },
+      { field: "records[].detail.definition.sources[].tableId", type: "table" },
     ],
     title: "Update interface",
     description:
-      "Revise an Interface, or atomically update 1–20 with { requestId, updates: [{ interfaceId, expectedVersion, name?, description?, definition? }] }. Use each interfaceId once; do not mix updates with single fields. Batch results add ordered records; top-level fields describe the first record. Supply expectedVersion from get_record or the last write. Omitted fields stay unchanged. A definition replaces the whole definition, including sources. Any stale version rejects the whole batch; reread and reconcile. This changes the design, never underlying records.",
+      "Revise an Interface, or atomically update 1–20 with { requestId, updates: [{ interfaceId, expectedVersion, name?, description?, definition? }] }. Use each interfaceId once; do not mix updates with single fields. Batch results are { records: [{ recordId, detail }] }; single forms return one detail. returning: 'ids' returns recordIds and versions, with records: []. Supply expectedVersion from get_record or the last write. Omitted fields stay unchanged. A definition replaces the whole definition, including sources. Any stale version rejects the whole batch; reread and reconcile. This changes the design, never underlying records.",
     readOnly: false,
     idempotent: true,
     input: updateInput,

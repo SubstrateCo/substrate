@@ -1,18 +1,21 @@
-import { companyChanges, companyWrite, contactsList, contactWrite } from "../../contacts/input.ts";
-import { companyRecord, contactDetail } from "./customer-results.ts";
+import { companyChanges, companyWrite, contactsList } from "../../contacts/input.ts";
+import { companyRecord } from "./customer-results.ts";
 import { scalarExtensionResult, scalarExtensionWrite } from "./extensions.ts";
 import { creationMetadata, creationMetadataInput } from "./object-metadata.ts";
-import { batchTargets, recordBatch, recordBatchResult, recordUpdates } from "./record-batch.ts";
+import {
+  batchTargets,
+  compactRecordBatchResult,
+  recordBatch,
+  recordBatchReturning,
+  recordUpdates,
+} from "./record-batch.ts";
 import { byAction, id, page, pageInput, queryInput, requestId } from "./shared.ts";
 import { z } from "zod";
 
-const contactResult = z.object({
-  record: contactDetail.describe("The full contact record after the affiliation change."),
-});
-const companyBatchResult = recordBatchResult(
+const companyBatchResult = compactRecordBatchResult(
   z.object({ record: companyRecord, extensions: scalarExtensionResult.optional() }),
 );
-const mutations = byAction([...companyWrite.options, ...contactWrite.options]);
+const mutations = byAction([...companyWrite.options]);
 
 /** Companies and which company a contact works at. They are core: every workspace has them. */
 export const companyTools = {
@@ -33,7 +36,7 @@ export const companyTools = {
   },
   create_companies: {
     targets: batchTargets("records", [{ field: "sourceMessageId", access: "message" }]),
-    creates: { field: "records[].recordId", type: "company" },
+    creates: { field: "records[].recordId", compactField: "recordIds[]", type: "company" },
     title: "Create companies",
     description:
       "Create 1–100 customer businesses in one atomic call, not workspace organizations. Everyone in the workspace can read and edit companies. When a company comes from a message, set its sourceMessageId to keep that message as its source; your owner's request in this turn to add it is the approval. Search with list_companies first. Results follow input order, with each full result in detail.",
@@ -42,6 +45,7 @@ export const companyTools = {
     input: z
       .object({
         requestId,
+        returning: recordBatchReturning,
         records: recordBatch(
           mutations.createCompany
             .omit({ organizationId: true, action: true, requestId: true })
@@ -74,40 +78,8 @@ export const companyTools = {
         ...companyChanges.shape,
         extensions: scalarExtensionWrite.optional(),
       }),
+      { returning: recordBatchReturning },
     ),
     output: companyBatchResult,
-  },
-  set_contact_affiliation: {
-    targets: [
-      { field: "contactEntityId", access: "edit", type: "contact" },
-      { field: "companyEntityId", access: "edit", type: "company" },
-    ],
-    title: "Link a contact to a company",
-    description:
-      "Record that a contact works at or represents a company, with an optional job title. Prefer update_contacts with changes.affiliations for several links or contacts in one atomic call. isPrimary true makes this the contact's primary company. Repeating it with a new title or isPrimary updates the link. Neither record may be archived. Returns the contact.",
-    readOnly: false,
-    idempotent: true,
-    input: mutations.setAffiliation
-      .omit({ organizationId: true, action: true })
-      .extend({ requestId })
-      .strict(),
-    output: contactResult,
-  },
-  remove_contact_affiliation: {
-    targets: [
-      { field: "contactEntityId", access: "edit", type: "contact" },
-      { field: "companyEntityId", access: "edit", type: "company" },
-    ],
-    title: "Unlink a contact from a company",
-    description:
-      "Remove the link between a contact and a company. Prefer update_contacts with changes.affiliations for several links or contacts in one atomic call. Returns the contact.",
-    readOnly: false,
-    idempotent: true,
-    destructive: true,
-    input: mutations.removeAffiliation
-      .omit({ organizationId: true, action: true })
-      .extend({ requestId })
-      .strict(),
-    output: contactResult,
   },
 } as const;
