@@ -113,16 +113,8 @@ for (const repaired of [false, true]) {
           ]);
         });
       } finally {
-<<<<<<< HEAD
-        // oxlint-disable-next-line typescript/no-unnecessary-condition -- The awaited migration callback sets this flag only after creating the role.
-        if (created) {
-          await sql`DROP OWNED BY ${role}`;
-          await sql`DROP ROLE ${role}`;
-        }
-=======
         await sql`DROP OWNED BY ${role}`;
         await sql`DROP ROLE ${role}`;
->>>>>>> feat/agent-device-architecture
       }
     });
   }, 60_000);
