@@ -10,9 +10,8 @@ import { agentTools } from "./agents.ts";
 import { contextTools } from "./context.ts";
 import { objectConfigurationTools } from "./object-configuration.ts";
 import { objectTools } from "./objects.ts";
-import { maxRecordBatch } from "./record-batch.ts";
 import { recordTools } from "./records.ts";
-import { isRecordBatch, mcpTools, toolApps, type McpToolName } from "./registry.ts";
+import { mcpTools, toolApps, toolBatches, type McpToolName } from "./registry.ts";
 import type { ToolDefinition } from "./shared.ts";
 
 /** Only domain-specific entry points belong here. Lifecycle support comes from the record registry. */
@@ -24,9 +23,9 @@ const commands = {
     list: "list_contacts",
     create: "create_contacts",
     update: "update_contacts",
-    detail: "change_contact_detail",
-    affiliate: "set_contact_affiliation",
-    disaffiliate: "remove_contact_affiliation",
+    detail: "update_contacts",
+    affiliate: "update_contacts",
+    disaffiliate: "update_contacts",
   },
   table: {
     list: "list_custom_tables",
@@ -37,6 +36,7 @@ const commands = {
     list: "query_custom_rows",
     create: "mutate_custom_rows",
     update: "mutate_custom_rows",
+    apply: "mutate_custom_rows",
     delete: "delete_custom_rows",
   },
   file: { list: "list_file_records", create: "save_file", update: "update_file_record" },
@@ -83,6 +83,56 @@ export function operationCatalog(names: readonly string[]): DiscoveryCatalog {
     for (const app of toolApps(key)) apps.add(app);
   }
   const subjects = new Map<string, Operation[]>();
+  function register(labels: string[], actions: ReadonlyMap<string, McpToolName>) {
+    const operations = [...actions].flatMap(([action, name]) => {
+      if (!available.has(name)) return [];
+      const tool: ToolDefinition = mcpTools[name];
+      const batch = toolBatches[name];
+      return [
+        {
+          action,
+          name,
+          ...(batch && { batchLimit: batch.limit }),
+          ...(tool.approval && { approval: tool.approval }),
+        },
+      ];
+    });
+    for (const label of labels) subjects.set(label.toLowerCase(), operations);
+  }
+  register(
+    ["message", "messages"],
+    new Map<string, McpToolName>([
+      ["search", "search"],
+      ["update", "edit_message"],
+      ["move", "move_messages"],
+    ]),
+  );
+  register(
+    ["thread", "threads"],
+    new Map<string, McpToolName>([
+      ["get", "read_thread"],
+      ["settle", "settle_thread"],
+    ]),
+  );
+  register(
+    ["sidebar section", "sidebar sections"],
+    new Map<string, McpToolName>([
+      ["list", "list_sidebar_sections"],
+      ["move", "move_to_sidebar_section"],
+      ["update", "update_sidebar_section"],
+    ]),
+  );
+  register(
+    ["message attachment", "message attachments"],
+    new Map<string, McpToolName>([
+      ["list", "list_files"],
+      ["delete", "remove_message_attachments"],
+    ]),
+  );
+  register(
+    ["table action", "table actions"],
+    new Map<string, McpToolName>([["apply", "mutate_custom_rows"]]),
+  );
   for (const type of entityTypes) {
     if (type === "actor") continue;
     const record: RecordType = recordTypes[type];
@@ -105,22 +155,9 @@ export function operationCatalog(names: readonly string[]): DiscoveryCatalog {
       actions.set("configure", "publish_object_configuration");
     }
     const enabled = record.apps.every((app) => apps.has(app));
-    const operations = [...actions].flatMap(([action, name]) => {
-      if (!enabled || !available.has(name)) return [];
-      const tool: ToolDefinition = mcpTools[name];
-      const batch =
-        isRecordBatch(name) || name === "mutate_custom_rows" || name === "delete_custom_rows";
-      return [
-        {
-          action,
-          name,
-          ...(batch && { batchLimit: maxRecordBatch }),
-          ...(tool.approval && { approval: tool.approval }),
-        },
-      ];
-    });
-    for (const label of [type, type.replaceAll("_", " "), record.label, record.plural])
-      subjects.set(label.toLowerCase(), operations);
+    const labels = [type, type.replaceAll("_", " "), record.label, record.plural];
+    if (type === "table_row") labels.push("row", "rows", "custom rows", "custom table rows");
+    register(labels, enabled ? actions : new Map<string, McpToolName>());
   }
   return {
     categories,

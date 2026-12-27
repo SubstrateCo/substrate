@@ -36,6 +36,13 @@ for (const [catalog, toolsFor] of [
   ["native", (apps: readonly AppId[]) => leaseTools("main", apps)],
   ["external", externalServerTools],
 ] as const) {
+  test(`${catalog} offers one contact editor for profiles, details and affiliations`, () => {
+    const names = toolsFor([]);
+    expect(names).toContain("update_contacts");
+    expect(names).not.toContain("change_contact_detail");
+    expect(names).not.toContain("set_contact_affiliation");
+    expect(names).not.toContain("remove_contact_affiliation");
+  });
   for (const apps of [[], ["calendar"]] as const) {
     test(`${catalog} catalogs omit configuration tools without a variant app (${apps.join(",")})`, () => {
       const tools = toolsFor(apps);

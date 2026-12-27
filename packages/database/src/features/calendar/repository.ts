@@ -360,7 +360,11 @@ export function calendarRepository(context: RepositoryContext) {
           if (current) {
             const change: CalendarChange = { ...details };
             const status = effectiveSyncStatus(current);
-            if (status === "disconnected" || status === "reauth_required")
+            if (
+              current.credentialAccountId !== input.credentialAccountId ||
+              status === "disconnected" ||
+              status === "reauth_required"
+            )
               Object.assign(change, {
                 ...clearedLease,
                 syncStatus: "pending",

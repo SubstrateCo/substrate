@@ -237,6 +237,28 @@ test("a stopped turn releases its deadline as soon as it completes", async () =>
   expect(f.hostCalls("finish").filter((call) => call.turnId === sent.turnId)).toHaveLength(1);
 });
 
+test("only the replacement attempt submits after recovery during native open", async () => {
+  const f = await started();
+  const gate = deferred<void>();
+  f.hooks.command = (command, next) =>
+    command.type === "open" ? gate.promise.then(next) : undefined;
+  const { turnId } = await f.message();
+  try {
+    expect(
+      await f.control.api.recover(organizationId, turnId, {
+        attempt: 1,
+        unfinishedTool: false,
+      }),
+    ).toEqual({ action: "continue" });
+    await f.hint();
+  } finally {
+    gate.resolve();
+  }
+  await f.settle();
+  await f.hint();
+  expect(f.turns().map((command) => command.context.attempt)).toEqual([2]);
+});
+
 test("a stop while the session opens sends no turn and cancels it", async () => {
   const f = await started();
   const gate = deferred<void>();

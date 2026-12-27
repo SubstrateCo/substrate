@@ -21,7 +21,7 @@ import { step, runWorkflow, failWork, type WorkFailure } from "../../workflow";
 import type { TurnRow } from "../held-turn";
 import { leaseUntil } from "../leases/lease-time";
 import { finishTurnEffect, noLease, type FinishTurnInput } from "./finish";
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { Effect } from "effect";
 
 /** How often a turn whose host died continues by itself before it needs the owner. */
@@ -44,13 +44,20 @@ export const requeueTurnEffect = Effect.fn("AgentWork.requeueTurn")(function* (
       .where(
         and(
           eq(agentTurns.id, turn.id),
+          eq(agentTurns.attempt, turn.attempt),
+          turn.leaseDeviceId === null
+            ? isNull(agentTurns.leaseDeviceId)
+            : eq(agentTurns.leaseDeviceId, turn.leaseDeviceId),
           eq(agentTurns.status, "assigned"),
           inStates(agentTurns.status, turnMachine.from("cancel")),
         ),
       )
       .returning({ id: agentTurns.id }),
   );
-  if (!cancelled.length) return false;
+  if (!cancelled.length) {
+    if (reason === "invalidated") return false;
+    return yield* failWork(new ConflictError("This device no longer runs this turn."));
+  }
   yield* step(() =>
     db
       .update(agentWorkItems)

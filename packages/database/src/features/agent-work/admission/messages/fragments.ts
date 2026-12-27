@@ -6,7 +6,6 @@ import { sql, type SQLWrapper } from "drizzle-orm";
 const fragmentWindowSeconds = 2;
 const fragmentWindowMs = fragmentWindowSeconds * 1_000;
 const fragmentWindowSql = sql`interval '2 seconds'`;
-const fragmentHistoryLimit = 9;
 
 /**
  * Shared by the SQL lease, withdrawal, and evidence collection. Time alone cannot tell whether
@@ -15,9 +14,22 @@ const fragmentHistoryLimit = 9;
 export const fragmentPattern =
   /^(also|and|only|including|include|group|except|plus|with|without|specifically|especially|focus on|but|using)([ ,:]|$)/i;
 
-const recursiveFragmentLinkSql = sql`
-  c.body ~* ${fragmentPattern.source}
+// Select the immediate predecessor before testing eligibility. A gap ends the chain.
+const precedingFragmentsSql = sql`
+  union all
+  select r.id, c.conversation_id, r.thread_id, r.author_actor_entity_id, r.origin_turn_id, r.created_at, r.body
+  from chain c
+  cross join lateral (
+    select id, thread_id, author_actor_entity_id, origin_turn_id, created_at, body,
+           attention_due_at, edited_at
+    from ${messagingMessages}
+    where conversation_id = c.conversation_id and thread_id = c.thread_id and deleted_at is null
+      and (created_at, id) < (c.created_at, c.id)
+    order by created_at desc, id desc limit 1
+  ) r
+  where c.body ~* ${fragmentPattern.source}
   and r.attention_due_at is not null
+  and r.edited_at is null
   and r.author_actor_entity_id = c.author_actor_entity_id
   and r.origin_turn_id is not distinct from c.origin_turn_id
   and c.created_at <= r.created_at + ${fragmentWindowSql}
@@ -88,29 +100,14 @@ export function collectPendingFragments(
  */
 export async function clearPriorPendingFragments(db: DatabaseExecutor, messageId: string) {
   await db.execute(sql`
-    with recursive anchor as (
+    with recursive chain as (
       select id, conversation_id, thread_id, author_actor_entity_id, origin_turn_id, created_at, body
       from ${messagingMessages}
       where id = ${messageId} and thread_id is not null
-    ), recent as (
-      select m.id, m.author_actor_entity_id, m.origin_turn_id, m.attention_due_at, m.created_at, m.body,
-             row_number() over (order by m.created_at desc, m.id desc) as rn
-      from ${messagingMessages} m
-      join anchor a on m.conversation_id = a.conversation_id and m.thread_id = a.thread_id
-      where m.deleted_at is null
-        and (m.created_at, m.id) < (a.created_at, a.id)
-      order by m.created_at desc, m.id desc limit ${fragmentHistoryLimit}
-    ), chain as (
-      select id, author_actor_entity_id, origin_turn_id, created_at, body, 0::bigint as rn
-      from anchor
-      union all
-      select r.id, r.author_actor_entity_id, r.origin_turn_id, r.created_at, r.body, r.rn
-      from recent r
-      join chain c on r.rn = c.rn + 1
-      where ${recursiveFragmentLinkSql}
+      ${precedingFragmentsSql}
     )
     update ${messagingMessages} m set attention_due_at = null
-    where m.id in (select id from chain where rn > 0)`);
+    where m.id in (select id from chain where id <> ${messageId})`);
 }
 
 /**
@@ -120,25 +117,18 @@ export async function clearPriorPendingFragments(db: DatabaseExecutor, messageId
 export async function withdrawPendingFragments(db: DatabaseExecutor, message: RoutedMessageRow) {
   const rows = await db.execute(sql`
     with recursive recent as (
-      select id, thread_id, author_actor_entity_id, origin_turn_id, attention_due_at, created_at, body,
-             row_number() over (order by created_at desc, id desc) as rn
+      select id, conversation_id, thread_id, author_actor_entity_id, origin_turn_id, attention_due_at, created_at, body
       from ${messagingMessages}
       where conversation_id = ${message.conversationId} and deleted_at is null
         and (thread_id = ${message.threadId} or id = ${message.threadId})
         and (created_at, id) < (select created_at, id from ${messagingMessages} where id = ${message.id})
-      order by created_at desc, id desc limit ${fragmentHistoryLimit}
+      order by created_at desc, id desc limit 1
     ), chain as (
-      select id, thread_id, author_actor_entity_id, origin_turn_id, created_at, body, rn
+      select id, conversation_id, thread_id, author_actor_entity_id, origin_turn_id, created_at, body
       from recent
-      where rn = 1
-        and attention_due_at is not null
+      where attention_due_at is not null
         and author_actor_entity_id = ${message.authorActorEntityId}
-      union all
-      select r.id, r.thread_id, r.author_actor_entity_id, r.origin_turn_id, r.created_at, r.body, r.rn
-      from recent r
-      join chain c on r.rn = c.rn + 1
-      where ${recursiveFragmentLinkSql}
-        and r.thread_id is not distinct from c.thread_id
+      ${precedingFragmentsSql}
     )
     update ${messagingMessages} m set attention_due_at = null
     where m.id in (select id from chain)

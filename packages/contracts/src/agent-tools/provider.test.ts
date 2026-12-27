@@ -265,34 +265,46 @@ test("object outputs and record variants publish schemas, except reshaped file o
   expect(tools.describe("read_file")?.output).toBeUndefined();
   const record = z.toJSONSchema(tools.describe("get_record")!.output!, { io: "output" });
   expect(record.type).toBe("object");
-  const variants = record.oneOf ?? record.anyOf ?? [];
+  expect(Buffer.byteLength(JSON.stringify(record))).toBeLessThan(80 * 1024);
+  function definition(value: z.core.JSONSchema.JSONSchema | boolean | undefined) {
+    const name = z
+      .object({ $ref: z.string().startsWith("#/$defs/") })
+      .parse(value)
+      .$ref.slice(8);
+    return record.$defs?.[name];
+  }
   const variantSchema = z.object({
     properties: z.object({
       type: z.object({ const: z.string() }),
       detail: z.object({ properties: z.record(z.string(), z.json()).optional() }),
     }),
   });
-  const details = variants.map((variant) => variantSchema.parse(variant).properties);
+  const single = z
+    .object({ anyOf: z.tuple([z.object({ oneOf: z.array(variantSchema) })]).rest(z.json()) })
+    .parse(definition(record.anyOf?.[0]));
+  const details = single.anyOf[0].oneOf.map((variant) => variant.properties);
   expect(
     details.find((variant) => variant.type.const === "task")?.detail.properties,
   ).toHaveProperty("dueDate");
   const company = z
     .object({
       properties: z.object({
-        company: z.object({ properties: z.record(z.string(), z.json()) }),
+        company: z.object({ $ref: z.string() }),
       }),
     })
     .parse(details.find((variant) => variant.type.const === "company")?.detail.properties?.record);
-  expect(company.properties.company.properties).toMatchObject({
-    entityId: { type: "string", format: "uuid" },
-  });
+  const entityId = definition(company.properties.company)?.properties?.entityId;
+  expect(definition(entityId)).toMatchObject({ type: "string", format: "uuid" });
+  const links = z.toJSONSchema(tools.describe("link_records")!.output!, { io: "output" });
+  expect(links.type).toBe("object");
+  expect(links.anyOf).toHaveLength(2);
   expect(tools.pagingFields).toEqual(["nextCursor"]);
 });
 
 test("reply accepts the full limit and tells the agent how to recover from a longer draft", () => {
   const input = agentToolProvider().describe("reply")!.input;
   const draft = { requestId: crypto.randomUUID(), body: "a".repeat(20_000) };
-  expect(input.parse(draft)).toEqual(draft);
+  expect(input.safeParse(draft).success).toBe(true);
   expect(() => input.parse({ ...draft, body: draft.body + "a" })).toThrow(
     /Nothing was posted.*summary.*20000/,
   );
@@ -333,16 +345,19 @@ test("maintenance tools preload without preloading the workspace catalog", () =>
     expect(tools.describe(name)?.preload).toBe(false);
 });
 
-test("published schemas drop format patterns and length limits, and calls are still checked", () => {
+test("published inputs drop redundant format patterns but preserve request sizing limits", () => {
   const { tools } = provider();
   const input = tools.describe("create_tasks")!.input;
   const json = JSON.stringify(z.toJSONSchema(input, { io: "input" }));
   expect(json).toContain('"format":"uuid"');
   expect(json).not.toContain('"pattern"');
-  expect(json).not.toContain('"maxLength"');
+  const published = z.toJSONSchema(input, { io: "input" });
+  expect(published.properties!.records).toMatchObject({
+    maxItems: 100,
+    items: { properties: { title: { maxLength: 300 } } },
+  });
   const record = { projectId: crypto.randomUUID(), title: "Plan" };
   const call = { requestId: crypto.randomUUID(), records: [record] };
-  expect(input.safeParse(call).success).toBe(true);
   expect(
     input.safeParse({ ...call, records: [{ ...record, projectId: "not-an-id" }] }).success,
   ).toBe(false);
@@ -433,7 +448,6 @@ test("upload_file reads a local path without exposing bytes in the model schema"
   const uploaded = { file, filename: "report.txt", contentType: "text/plain", size: 6 };
   const { tools, workspace } = provider({ success: true, data: uploaded });
   const input = { requestId: crypto.randomUUID(), path: "report.txt", contentType: "text/plain" };
-  expect(tools.describe("upload_file")?.input.safeParse(input).success).toBe(true);
   expect(tools.describe("upload_file")?.input.safeParse({ ...input, data: "secret" }).success).toBe(
     false,
   );

@@ -86,7 +86,8 @@ export const userAgents = pgTable(
     // runs on a desktop: no harness, home device or models.
     check(
       "user_agents_kind_check",
-      sql`(${table.kind} = 'harness') = (${table.harness} IS NOT NULL)
+      sql`(${table.harness} IS NOT NULL OR ${table.provider} IS NOT NULL)
+        AND (${table.kind} = 'harness') = (${table.harness} IS NOT NULL)
         AND (${table.kind} = 'external') = (${table.provider} IS NOT NULL)
         AND (${table.kind} = 'harness' OR (NOT ${table.isDefault} AND ${table.homeDeviceId} IS NULL
           AND ${table.model} IS NULL AND ${table.memoryModel} IS NULL))`,

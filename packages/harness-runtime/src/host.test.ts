@@ -1336,6 +1336,7 @@ test("connection secrets reach a local server's environment, and a remote server
       command: "tools",
       environment: { LOG: "1" },
       credentials: true as const,
+      revision: 1,
     },
     {
       id: "remote",
@@ -1343,6 +1344,7 @@ test("connection secrets reach a local server's environment, and a remote server
       transport: "http" as const,
       url: "https://tools.example/mcp",
       credentials: true as const,
+      revision: 1,
     },
   ];
   try {
@@ -1364,7 +1366,7 @@ test("connection secrets reach a local server's environment, and a remote server
       headers: { Authorization: expect.stringMatching(/^Bearer [a-f0-9]{64}$/) },
     });
     expect(JSON.stringify(remote)).not.toContain("vault-token");
-    expect(requests).toEqual([{ organizationId: "org-a", connectionId: "local" }]);
+    expect(requests).toEqual([{ organizationId: "org-a", connectionId: "local", revision: 1 }]);
     await f.host.execute({ type: "close", organizationId: "org-a", sessionId: "session-a" });
     const after = await fetch(route.url, { method: "POST", headers: route.headers, body: "{}" });
     expect(after.status).toBe(404);
@@ -1385,6 +1387,7 @@ test("a connection that needs credentials is left out when the host has none", a
           transport: "http",
           url: "https://tools.example/mcp",
           credentials: true,
+          revision: 1,
         },
       ],
     });
@@ -1441,6 +1444,7 @@ test("an MCP reset revokes cached credentials and reconnects only affected sessi
     transport: "http" as const,
     url: new URL("/mcp", remote.url).href,
     credentials: true as const,
+    revision: 1,
   };
   const post = (route: { url: string; headers: Record<string, string> }) =>
     fetch(route.url, { method: "POST", headers: route.headers, body: "{}" });
@@ -1489,6 +1493,7 @@ test("an MCP reset revokes remote access during a turn without interrupting its 
           transport: "http",
           url: "https://tools.example/mcp",
           credentials: true,
+          revision: 1,
         },
       ],
     });
@@ -1612,6 +1617,38 @@ test("configure closes changed idle sessions at once and live ones after their t
     const completed = f.events.findIndex((event) => event.type === "turn.completed");
     expect(f.events[completed]).toMatchObject({ result: { status: "completed" } });
     expect(completed).toBeLessThan(f.events.length - 1);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("configure retires all changed sessions when one disconnect fails", async () => {
+  const native = fakeNative();
+  let first = true;
+  const f = await host({
+    connect: async (...args) => {
+      const adapter = await native.connect(...args);
+      if (!first) return adapter;
+      first = false;
+      return {
+        ...adapter,
+        disconnect: async () => {
+          throw new Error("disconnect failed");
+        },
+      };
+    },
+  });
+  try {
+    await f.host.execute(open);
+    await f.host.execute({ ...open, sessionId: "session-b" });
+    await rejects(
+      f.host.configure({ organizationId: "org-a", agents: [agent({ instructions: "Changed" })] }),
+      /disconnect failed/,
+    );
+    const closed = closedEvents(f.events);
+    expect(closed).toContainEqual(["session-a", "configuration"]);
+    expect(closed).toContainEqual(["session-b", "configuration"]);
+    await rejects(f.host.execute({ ...turn, sessionId: "session-b" }), { code: "not-connected" });
   } finally {
     await f.host.dispose();
   }

@@ -100,7 +100,12 @@ async function sync(world: World, calendarEntityId: string, events: ProviderCale
  */
 export async function seedCalendar(
   world: World,
-  options: { stalePersonal?: boolean; busyMonth?: boolean; injected?: boolean } = {},
+  options: {
+    stalePersonal?: boolean;
+    busyMonth?: boolean;
+    injected?: boolean;
+    largeReview?: boolean;
+  } = {},
 ) {
   const { db, users } = world;
   const credentialAccountId = crypto.randomUUID();
@@ -177,6 +182,9 @@ export async function seedCalendar(
       attendees: [
         self(),
         elena,
+        ...Array.from({ length: options.largeReview ? 9 : 0 }, (_, i) =>
+          attendee(`guest${i}@brightline.example`, { displayName: `Guest ${i}` }),
+        ),
         attendee("raj.exampleoperator@brightline.example", { displayName: "Raj Exampleoperator" }),
         attendee("priti.exampleguest@brightline.example", {
           displayName: "Priti Exampleguest",

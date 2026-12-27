@@ -599,12 +599,15 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
       configuration: HarnessConfiguration,
       conflicts: ReadonlySet<string>,
     ) {
+      const closing: Lifecycle<void>[] = [];
       for (const live of sessions.values()) {
         if (live.ref.organizationId !== configuration.organizationId) continue;
         if (!conflicts.has(live.ref.agentId) && !configurationChanged(live, configuration))
           continue;
-        yield* closeWhenIdle(live, "configuration") ?? Effect.void;
+        const close = closeWhenIdle(live, "configuration");
+        if (close) closing.push(close);
       }
+      yield* closeResult(yield* closeFailures(closing), "Changed sessions failed to close.");
     }),
     execute: Effect.fn("harness.execute")(function* (
       command: HarnessCommand,

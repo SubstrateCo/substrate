@@ -465,6 +465,28 @@ test("a late call keeps earlier files but cannot disclose or offload into the ne
   }
 });
 
+test("changing the binding during offload suppresses the result", async () => {
+  const data = { items, nextCursor: null };
+  const mcp = await connected(answer({ success: true, data }));
+  Object.defineProperty(data, "toJSON", {
+    value() {
+      queueMicrotask(() => mcp.lease.unbind());
+      return { items, nextCursor: null };
+    },
+  });
+  try {
+    mcp.lease.bind(turn);
+    const result = await mcp.client.callTool({ name: "list_projects", arguments: { limit: 1 } });
+    expect(await readdir(join(folder, ".substrate", "outputs", binding.turnId))).toContain(
+      "list_projects-1.json",
+    );
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).toBeUndefined();
+  } finally {
+    await mcp.close();
+  }
+});
+
 test("an inline result stays in the turn however large it is", async () => {
   const data = { items, nextCursor: null };
   const mcp = await connected(answer({ success: true, data }));

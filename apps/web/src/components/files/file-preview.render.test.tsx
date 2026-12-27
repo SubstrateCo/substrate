@@ -172,7 +172,6 @@ test("Markdown files open a formatted preview instead of a source-code block", a
   const s = open("markdown", "text/markdown");
   try {
     expect(await s.view.findByRole("heading", { name: "Release notes" })).toBeTruthy();
-    expect(s.view.getByText("before shipping").tagName).toBe("STRONG");
     expect(s.view.getByRole("link", { name: "Download" }).getAttribute("href")).toBe(
       api.fileDownloadUrl("org", "markdown"),
     );

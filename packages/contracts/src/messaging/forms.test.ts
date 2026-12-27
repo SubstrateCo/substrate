@@ -1,5 +1,5 @@
 import type { PickedRecipient } from "../people/picker";
-import { createConversationFormSchema } from "./forms";
+import { addMembersFormSchema, createConversationFormSchema } from "./forms";
 import type { StartableConversationKind } from "./input";
 import { expect, test } from "bun:test";
 
@@ -33,4 +33,35 @@ test("an agent DM requires one agent and no people", () => {
   expect(messages("agent_dm", { recipients: [agent] })).toEqual([]);
   for (const recipients of [[], [person("a@x.test")], [agent, person("a@x.test")], [agent, agent]])
     expect(messages("agent_dm", { recipients })).toEqual(["Choose one of your agents."]);
+});
+
+test("recipient validation rejects malformed picker values without throwing", () => {
+  for (const recipients of [
+    null,
+    "x",
+    [{}],
+    [{ email: "bad" }],
+    [{ agent: {} }],
+    [{ email: "a@x.test", agent: { id: "agent", name: "Research", avatar: "100000" } }],
+  ]) {
+    expect(
+      createConversationFormSchema("dm").safeParse({ name: "", isPrivate: false, recipients })
+        .success,
+    ).toBe(false);
+    expect(addMembersFormSchema.safeParse({ recipients }).success).toBe(false);
+  }
+});
+
+test("direct-message selection and member additions keep support for both people and agents", () => {
+  const agent = { agent: { id: "agent", name: "Research", avatar: "100000" } };
+  // The DM mutation derives dm vs agent_dm from the chosen recipient.
+  expect(messages("dm", { recipients: [agent] })).toEqual([]);
+  expect(
+    addMembersFormSchema.parse({ recipients: [agent, person("a@x.test")] }).recipients,
+  ).toEqual([agent, person("a@x.test")]);
+  const member = {
+    email: "member@x.test",
+    person: { id: "user", name: "Member", email: "member@x.test", image: null },
+  };
+  expect(messages("dm", { recipients: [member] })).toEqual([]);
 });

@@ -1,4 +1,4 @@
-import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
+import { mcpTools, type McpInput, type McpOutput } from "@substrate/contracts/agent-tools/tools";
 
 import { actors } from "../../../core/actors/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
@@ -20,6 +20,7 @@ import {
   sectionNamed,
   type SidebarOwner,
 } from "../../messaging/sidebar/sidebar-store";
+import { messagingBatch } from "./batch";
 import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 
 /** The person whose sidebar the caller organizes: the agent's owner, or the person themselves. */
@@ -91,9 +92,25 @@ export function mcpSidebarTools(ctx: RepositoryContext, identity: SessionIdentit
       };
     },
 
-    async move(
-      input: McpInput<"move_to_sidebar_section">,
-    ): Promise<McpOutput<"move_to_sidebar_section">> {
+    async move(input: McpInput<"move_to_sidebar_section">) {
+      const { requestId: _requestId, moves, ...single } = input;
+      const items = moves ?? [
+        mcpTools.move_to_sidebar_section.input.shape.moves.unwrap().element.parse(single),
+      ];
+      const ids = items.flatMap((item) => item.conversationIds);
+      if (moves && (ids.length > 50 || new Set(ids).size !== ids.length))
+        throw new ValidationError(
+          "Move at most 50 conversations in total, with each conversation in only one move.",
+        );
+      return messagingBatch(ctx, items, !!moves, (tx, item) =>
+        mcpSidebarTools(tx, identity).moveOne(item),
+      );
+    },
+
+    async moveOne(input: {
+      conversationIds: string[];
+      section: string | null;
+    }): Promise<McpOutput<"move_to_sidebar_section">> {
       const conversationIds = [...new Set(input.conversationIds)];
       return ctx.transaction(async (tx) => {
         const owner = await sidebarOwner(tx.db, identity);
@@ -117,9 +134,38 @@ export function mcpSidebarTools(ctx: RepositoryContext, identity: SessionIdentit
       });
     },
 
-    async update(
-      input: McpInput<"update_sidebar_section">,
-    ): Promise<McpOutput<"update_sidebar_section">> {
+    async update(input: McpInput<"update_sidebar_section">) {
+      const { requestId: _requestId, updates, ...single } = input;
+      const items = updates ?? [
+        mcpTools.update_sidebar_section.input.shape.updates.unwrap().element.parse(single),
+      ];
+      const sectionIds = new Set<string>();
+      return messagingBatch(
+        ctx,
+        items,
+        !!updates,
+        async (tx, item) => {
+          if (updates) {
+            const owner = await sidebarOwner(tx.db, identity);
+            const section = await sectionNamed(tx.db, owner, item.section);
+            if (section && sectionIds.has(section.id))
+              throw new ValidationError(
+                "Supply each sidebar group only once, even after renaming it. Nothing was changed.",
+              );
+            if (section) sectionIds.add(section.id);
+          }
+          return mcpSidebarTools(tx, identity).updateOne(item);
+        },
+        (item) => item.section.toLowerCase(),
+      );
+    },
+
+    async updateOne(input: {
+      section: string;
+      name?: string;
+      position?: number;
+      delete?: boolean;
+    }): Promise<McpOutput<"update_sidebar_section">> {
       const changes = input.name !== undefined || input.position !== undefined;
       if (input.delete && changes)
         throw new ValidationError("To delete a group, leave name and position out.");
@@ -146,7 +192,7 @@ export function mcpSidebarTools(ctx: RepositoryContext, identity: SessionIdentit
           await orderSections(tx.db, owner, others);
         }
         sidebarChanged(tx.db, owner.organizationId, owner.actorEntityId);
-        return { deleted: input.delete, sections: await listSections(tx.db, owner) };
+        return { deleted: input.delete ?? false, sections: await listSections(tx.db, owner) };
       });
     },
   };
