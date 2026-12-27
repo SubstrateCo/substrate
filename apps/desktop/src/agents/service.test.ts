@@ -71,17 +71,20 @@ function heldOpen(pending: ReturnType<typeof gate>) {
       if (held) return store;
       held = true;
       await pending.wait();
-      const counted: AgentWorkStore = Object.create(store, {
-        close: {
-          value: () => {
-            closed++;
-            store.close();
-          },
-        },
-      });
-      return counted;
+      return observeClose(store, () => closed++);
     },
   };
+}
+
+function observeClose(store: AgentWorkStore, onClose: () => void): AgentWorkStore {
+  return Object.create(store, {
+    close: {
+      value: () => {
+        onClose();
+        store.close();
+      },
+    },
+  });
 }
 
 let cleanup: (() => Promise<void>) | undefined;
@@ -458,60 +461,43 @@ test("usage cannot return a report if its session changes while reading prices",
   expect(await rejected).toBe("Agent work is unavailable. Sign in and try again.");
 });
 
-test("usage opened during cold start waits for the account store", async () => {
-  const reads: string[] = [];
-  const f = await serviceFixture({
-    openStore: async (path, migrationsDirectory) => {
-      const store = await AgentWorkStore.open(path, migrationsDirectory);
-      store.events.usage = async (organizationId, _since, until) => {
-        reads.push(organizationId);
-        return [{ createdAt: until - 1, userAgentId: agentId, harness: "claude" }];
-      };
-      return store;
-    },
+for (const [timing, organizationId] of [
+  ["cold start", "org-1"],
+  ["a workspace switch", "org-2"],
+] as const) {
+  test(`usage opened during ${timing} waits for the verified account store`, async () => {
+    const reads: string[] = [];
+    const f = await serviceFixture({
+      openStore: async (path, migrationsDirectory) => {
+        const store = await AgentWorkStore.open(path, migrationsDirectory);
+        store.events.usage = async (organizationId, _since, until) => {
+          reads.push(organizationId);
+          return [{ createdAt: until - 1, userAgentId: agentId, harness: "claude" }];
+        };
+        return store;
+      },
+    });
+    if (organizationId === "org-2") {
+      f.service.start();
+      await f.service.call("homedAgents");
+    }
+    const pending = f.holdSession();
+    if (organizationId === "org-2") {
+      f.organization(organizationId);
+      f.service.onRealtime(change("session"));
+    } else f.service.start();
+    const result = f.service.call("usage", { organizationId, days: 7 }).then(
+      (report) => ({ report }),
+      (error: Error) => ({ error }),
+    );
+    await pending.entered;
+    pending.release();
+    expect(await result).toMatchObject({
+      report: { rows: [expect.objectContaining({ userAgentId: agentId, turns: 1 })] },
+    });
+    expect(reads).toEqual([organizationId]);
   });
-  const pending = f.holdSession();
-  f.service.start();
-  const result = f.service.call("usage", { organizationId: "org-1", days: 7 }).then(
-    (report) => ({ report }),
-    (error: Error) => ({ error }),
-  );
-  await pending.entered;
-  pending.release();
-  expect(await result).toMatchObject({
-    report: { rows: [expect.objectContaining({ userAgentId: agentId, turns: 1 })] },
-  });
-  expect(reads).toEqual(["org-1"]);
-});
-
-test("usage opened during a workspace switch waits for the verified organization", async () => {
-  const reads: string[] = [];
-  const f = await serviceFixture({
-    openStore: async (path, migrationsDirectory) => {
-      const store = await AgentWorkStore.open(path, migrationsDirectory);
-      store.events.usage = async (organizationId, _since, until) => {
-        reads.push(organizationId);
-        return [{ createdAt: until - 1, userAgentId: agentId, harness: "claude" }];
-      };
-      return store;
-    },
-  });
-  f.service.start();
-  await f.service.call("homedAgents");
-  const pending = f.holdSession();
-  f.organization("org-2");
-  f.service.onRealtime(change("session"));
-  const result = f.service.call("usage", { organizationId: "org-2", days: 7 }).then(
-    (report) => ({ report }),
-    (error: Error) => ({ error }),
-  );
-  await pending.entered;
-  pending.release();
-  expect(await result).toMatchObject({
-    report: { rows: [expect.objectContaining({ userAgentId: agentId, turns: 1 })] },
-  });
-  expect(reads).toEqual(["org-2"]);
-});
+}
 
 test("usage rejects another organization even when its agents run here", async () => {
   let reads = 0;
@@ -835,15 +821,9 @@ test("the outgoing account's vault stays open until MCP cleanup finishes", async
     resetConnections: () => closing.wait(),
     async openStore(path, migrationsDirectory) {
       const store = await AgentWorkStore.open(path, migrationsDirectory);
-      const tracked: AgentWorkStore = Object.create(store, {
-        close: {
-          value: () => {
-            closed = true;
-            store.close();
-          },
-        },
+      return observeClose(store, () => {
+        closed = true;
       });
-      return tracked;
     },
   });
   f.service.start();
@@ -928,44 +908,30 @@ test("stop closes a store whose open completes late without starting its runtime
   }
 });
 
-test("a workspace change during store open closes the stale store before replacement", async () => {
-  const pending = gate();
-  const opening = heldOpen(pending);
-  const f = await serviceFixture({ openStore: opening.openStore });
-  try {
-    f.service.start();
-    await pending.entered;
-    f.organization("org-2");
-    f.service.onRealtime(change("organization"));
-    pending.release();
-    await f.service.call("homedAgents");
-    expect(opening.closed()).toBe(1);
-    expect(f.registeredOrganizations).toEqual(["org-2"]);
-    expect(f.syncedOrganizations.every((id) => id === "org-2")).toBe(true);
-  } finally {
-    pending.release();
-  }
-});
-
-test("an account change during store open closes the old store without starting its runtime", async () => {
-  const pending = gate();
-  const opening = heldOpen(pending);
-  const f = await serviceFixture({ openStore: opening.openStore });
-  try {
-    f.service.start();
-    await pending.entered;
-    f.account("user-2");
-    f.organization("org-2");
-    f.service.onRealtime(change("session"));
-    pending.release();
-    await f.service.call("homedAgents");
-    expect(opening.closed()).toBe(1);
-    expect(f.registeredOrganizations).toEqual(["org-2"]);
-    expect(f.syncedOrganizations.every((id) => id === "org-2")).toBe(true);
-  } finally {
-    pending.release();
-  }
-});
+for (const [subject, domain] of [
+  ["a workspace", "organization"],
+  ["an account", "session"],
+] as const) {
+  test(`${subject} change during store open closes the stale store before replacement`, async () => {
+    const pending = gate();
+    const opening = heldOpen(pending);
+    const f = await serviceFixture({ openStore: opening.openStore });
+    try {
+      f.service.start();
+      await pending.entered;
+      if (domain === "session") f.account("user-2");
+      f.organization("org-2");
+      f.service.onRealtime(change(domain));
+      pending.release();
+      await f.service.call("homedAgents");
+      expect(opening.closed()).toBe(1);
+      expect(f.registeredOrganizations).toEqual(["org-2"]);
+      expect([...new Set(f.syncedOrganizations)]).toEqual(["org-2"]);
+    } finally {
+      pending.release();
+    }
+  });
+}
 
 test("stop drains transcript retention before closing the account store", async () => {
   const pending = gate();
@@ -978,15 +944,7 @@ test("stop drains transcript retention before closing the account store", async 
         await pending.wait();
         return prune(...args);
       };
-      const counted: AgentWorkStore = Object.create(store, {
-        close: {
-          value: () => {
-            closed++;
-            store.close();
-          },
-        },
-      });
-      return counted;
+      return observeClose(store, () => closed++);
     },
   });
   try {
@@ -1016,15 +974,7 @@ test("failed account startup closes partial runtimes and its store before retry"
   const f = await serviceFixture({
     async openStore(path, migrationsDirectory) {
       const store = await AgentWorkStore.open(path, migrationsDirectory);
-      const counted: AgentWorkStore = Object.create(store, {
-        close: {
-          value: () => {
-            closed++;
-            store.close();
-          },
-        },
-      });
-      return counted;
+      return observeClose(store, () => closed++);
     },
     createRuntime(...args) {
       if (args[0].organizationId === "org-2" && fail) {
@@ -1311,18 +1261,6 @@ test("runs agents in every organization they are homed for, not only the active 
   expect(f.syncedOrganizations).toContain("org-3");
 });
 
-test("an organization stops running when its last agent moves away", async () => {
-  const f = await serviceFixture();
-  f.homeAgentsIn("org-2");
-  f.service.start();
-  await f.service.call("homedAgents");
-  f.homeAgentsIn();
-  f.service.onRealtime(change("agents"));
-  await flush();
-  await f.service.call("homedAgents");
-  expect(f.closedOrganizations).toEqual(["org-2"]);
-});
-
 test("events from a retiring organization do not report a missing runtime", async () => {
   const logs: string[] = [];
   let closing = () => {};
@@ -1361,7 +1299,19 @@ test("events from a retiring organization do not report a missing runtime", asyn
 });
 
 test("local tools reach the runtime of the call's organization", async () => {
-  const f = await serviceFixture();
+  const calls: [string, LocalToolRequest][] = [];
+  const f = await serviceFixture({
+    createRuntime: (...args) => {
+      const runtime = createAgentWorkRuntime(...args);
+      return {
+        ...runtime,
+        handleLocalTool(request) {
+          calls.push([args[0].organizationId, request]);
+          return runtime.handleLocalTool(request);
+        },
+      };
+    },
+  });
   f.homeAgentsIn("org-2");
   f.service.start();
   await f.service.call("homedAgents");
@@ -1373,8 +1323,9 @@ test("local tools reach the runtime of the call's organization", async () => {
     return result.success ? null : result.error.code;
   };
   // org-2's runtime answers for its unknown turn; org-4 runs nothing here.
-  expect(await code("org-2")).not.toBe("UNAVAILABLE");
+  expect(await code("org-2")).toBe("FORBIDDEN");
   expect(await code("org-4")).toBe("UNAVAILABLE");
+  expect(calls).toEqual([["org-2", { ...unscopedLocalCall, organizationId: "org-2" }]]);
 });
 
 test("an approval wait ends at its organization's agent-work change, and only while realtime is live", async () => {

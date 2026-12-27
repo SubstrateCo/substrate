@@ -155,7 +155,6 @@ export function createDesktopUpdater(options: {
     return false;
   }
 
-  /** A found update needs no more checks, unless it fails. */
   const found = () => state.status === "available" || state.status === "downloading";
 
   function schedule() {

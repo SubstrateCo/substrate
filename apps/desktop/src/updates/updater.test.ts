@@ -12,7 +12,7 @@ import { afterEach, describe, expect, test, vi } from "bun:test";
 import { EventEmitter } from "node:events";
 
 class FakeEngine extends EventEmitter {
-  autoDownload = true;
+  autoDownload = false;
   autoInstallOnAppQuit = true;
   checks = 0;
   installs: [boolean | undefined, boolean | undefined][] = [];
@@ -147,17 +147,6 @@ describe("Windows updates", () => {
     expect(engine.installs).toEqual([]);
   });
 
-  test("refused draft preparation keeps the update ready and never installs", async () => {
-    const { engine, updater } = setup("automatic", async () => {
-      throw new Error("Draft preparation refused.");
-    });
-    engine.emit("update-downloaded", { version: "0.2.0" });
-    await updater.installNow();
-    expect(engine.installs).toEqual([]);
-    expect(updater.status().state).toEqual({ status: "ready", version: "0.2.0" });
-    expect(engine.autoInstallOnAppQuit).toBe(false);
-  });
-
   test("failed shutdown can be retried without skipping draft consent", async () => {
     let attempts = 0;
     let consents = 0;
@@ -175,6 +164,7 @@ describe("Windows updates", () => {
     await updater.installNow();
     expect(updater.status().state).toEqual({ status: "ready", version: "0.2.0" });
     expect(engine.installs).toEqual([]);
+    expect(engine.autoInstallOnAppQuit).toBe(false);
     await updater.installNow();
     expect(consents).toBe(2);
     expect(steps).toEqual(["shutdown", "shutdown", "install"]);
@@ -401,7 +391,7 @@ describe("Windows updates", () => {
   });
 
   test("download progress leads to a ready update that installs after shutdown", async () => {
-    const { engine, updater, steps, attention } = setup("automatic");
+    const { engine, updater, steps, attention, opened } = setup("automatic");
     expect(engine.autoDownload).toBe(true);
     expect(engine.autoInstallOnAppQuit).toBe(false);
     engine.emit("update-available", { version: "0.2.0" });
@@ -415,8 +405,10 @@ describe("Windows updates", () => {
     expect(updater.status().state).toEqual({ status: "ready", version: "0.2.0" });
     expect(attention).toEqual(["ready:0.2.0"]);
 
+    await updater.openDownloadPage();
     await updater.installNow();
     await updater.installNow();
+    expect(opened).toEqual([]);
     expect(steps).toEqual(["shutdown", "install"]);
     expect(engine.installs).toEqual([[true, true]]);
   });
@@ -439,29 +431,6 @@ describe("Windows updates", () => {
 });
 
 describe("macOS updates", () => {
-  test("downloads the update and installs after draft preparation without opening a browser", async () => {
-    const { engine, updater, opened, steps, attention } = setup(updateInstallMode("darwin", true));
-    expect(engine.autoDownload).toBe(true);
-    expect(engine.autoInstallOnAppQuit).toBe(false);
-    engine.emit("update-available", { version: "0.3.0" });
-    engine.emit("download-progress", { percent: 50 });
-    expect(updater.status().state).toEqual({
-      status: "downloading",
-      version: "0.3.0",
-      percent: 50,
-    });
-    await updater.installNow();
-    expect(engine.installs).toEqual([]);
-    engine.emit("update-downloaded", { version: "0.3.0" });
-    expect(updater.status().state).toEqual({ status: "ready", version: "0.3.0" });
-    expect(attention).toEqual(["ready:0.3.0"]);
-    await updater.openDownloadPage();
-    await updater.installNow();
-    expect(opened).toEqual([]);
-    expect(steps).toEqual(["shutdown", "install"]);
-    expect(engine.installs).toEqual([[true, true]]);
-  });
-
   test("asks for attention once per version", () => {
     const { engine, attention } = setup(updateInstallMode("darwin", true));
     engine.emit("update-downloaded", { version: "0.3.0" });

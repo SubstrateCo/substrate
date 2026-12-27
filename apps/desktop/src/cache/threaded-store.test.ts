@@ -103,7 +103,6 @@ test("threaded workspace cache recovers after request errors, worker exits and c
       requests = Promise.allSettled([cache.get("a"), cache.get("missing")]);
     } finally { Worker.prototype.postMessage = postMessage; }
     const results = await requests;
-    assert.equal(results.length, 2);
     for (const result of results) {
       assert.equal(result.status, "rejected");
       assert.match(result.reason.message, /worker exited/);

@@ -2,18 +2,17 @@ import { QueryClient } from "@tanstack/react-query";
 
 import { signOutAndClear } from "./sign-out";
 import { expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
 
 test("sign-out clears organization data even when the auth request fails", async () => {
   const client = new QueryClient();
   client.setQueryData(["operator", "alice", "organizations", "private"], { name: "Private" });
 
-  let failed = false;
-  try {
-    await signOutAndClear(client, () => Promise.reject(new Error("Offline")));
-  } catch {
-    failed = true;
-  }
-  expect(failed).toBe(true);
+  const failure = new Error("Offline");
+  await rejects(
+    signOutAndClear(client, () => Promise.reject(failure)),
+    (error) => error === failure,
+  );
 
   expect(client.getQueryData(["operator", "alice", "organizations", "private"])).toBeUndefined();
   expect(client.getQueryCache().getAll()).toHaveLength(0);

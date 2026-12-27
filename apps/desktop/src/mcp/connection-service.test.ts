@@ -132,16 +132,13 @@ test("an unreadable local OAuth vault entry does not hide other connections", as
     2,
   );
   await store.mcpConnections.setOAuthState("org-1", "oauth", "unreadable", 2);
-  const mcp = createMcpConnectionService({
-    organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
-    store: async () => store.mcpConnections,
+  const mcp = service([], connected, undefined, {
     cipher: {
       encrypt: (plaintext) => cipher.encrypt(plaintext),
       decrypt: () => {
         throw new Error("private vault data");
       },
     },
-    openBrowser: () => {},
   });
   expect(
     (await mcp.list()).map(({ connection, signIn }) => ({ id: connection.id, signIn })),
@@ -165,19 +162,12 @@ test("unreadable saved local credentials never start an uncredentialed connectio
     { Authorization: "unreadable" },
   );
   const probes: ProbeTarget[] = [];
-  const mcp = createMcpConnectionService({
-    organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
-    store: async () => store.mcpConnections,
+  const mcp = service(probes, connected, undefined, {
     cipher: {
       encrypt: (plaintext) => cipher.encrypt(plaintext),
       decrypt: () => {
         throw new Error("vault unavailable");
       },
-    },
-    openBrowser: () => {},
-    probe: async (target) => {
-      probes.push(target);
-      return connected;
     },
   });
   await rejects(
@@ -953,11 +943,7 @@ test("catalog logos are downloaded once as data URIs, and a failed one is tried 
   const requested: string[] = [];
   let linearUp = false;
   const linearLogo = mcpCatalogEntry("linear")!.logoUrl;
-  const mcp = createMcpConnectionService({
-    organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
-    store: async () => store.mcpConnections,
-    cipher,
-    openBrowser: () => {},
+  const mcp = service([], connected, undefined, {
     fetchIcon: async (url) => {
       requested.push(url);
       if (url === linearLogo && !linearUp) return new Response("down", { status: 503 });
@@ -987,11 +973,7 @@ test("a remote server is asked for its icon when it is saved", async () => {
 
 test("a remote server's icon can come from its provider's CDN", async () => {
   const requested: string[] = [];
-  const mcp = createMcpConnectionService({
-    organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
-    store: async () => store.mcpConnections,
-    cipher,
-    openBrowser: () => {},
+  const mcp = service([], connected, undefined, {
     probe: async () => ({
       test: { status: "connected", tools: [] },
       icons: [{ src: "https://cdn.example/icon.png" }],

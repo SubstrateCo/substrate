@@ -44,16 +44,20 @@ test("API readiness requires the actual anonymous session response, not frontend
     Response.json(null, { status: 503 }),
     new Response(null, { status: 302, headers: { location: "/login" } }),
   ]) {
+    const requests: RequestInit[] = [];
     const [api] = developmentServices(
       "http://localhost:3100",
       "http://localhost:3101",
       async (_url, init) => {
-        expect(new Headers(init.headers).get("cookie")).toBeNull();
-        expect(init.redirect).toBe("manual");
+        requests.push(init);
         return response;
       },
     );
     expect(await api!.ready()).toBe(false);
+    expect(requests).toHaveLength(1);
+    expect(new Headers(requests[0]!.headers).get("cookie")).toBeNull();
+    expect(requests[0]!.redirect).toBe("manual");
+    expect(requests[0]!.credentials).toBe("omit");
   }
 });
 

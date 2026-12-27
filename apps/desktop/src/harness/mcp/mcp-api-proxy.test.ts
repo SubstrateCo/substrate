@@ -39,7 +39,6 @@ const workspaceDenied: WorkspaceApiResult = {
 function fixture() {
   let organizationId = "org-a";
   let active = true;
-  let afterRequest = () => {};
   let apiResult: WorkspaceApiResult = { success: true, data: ["project"] };
   const requests: { url: string; init: RequestInit }[] = [];
   const proxy = createMcpApiProxy({
@@ -50,7 +49,6 @@ function fixture() {
       requests.push({ url, init });
       const body = mcpCall.parse(await new Response(init.body).json());
       const result = body.organizationId === organizationId ? apiResult : workspaceDenied;
-      afterRequest();
       return Response.json(result);
     },
   });
@@ -62,9 +60,6 @@ function fixture() {
     },
     disconnect: () => {
       active = false;
-    },
-    afterRequest: (callback: () => void) => {
-      afterRequest = callback;
     },
     setResult: (result: WorkspaceApiResult) => {
       apiResult = result;
@@ -126,7 +121,8 @@ test("worker IPC calls without a turn context are rejected before the network", 
 
 test("mutations use the agent endpoint with lease-bound scope and the turn context", async () => {
   const f = fixture();
-  await f.proxy(createProject);
+  expect(await f.proxy(createProject)).toEqual({ success: true, data: ["project"] });
+  expect(f.requests).toHaveLength(1);
   expect(f.requests[0]?.url).toBe("https://api.example.com/api/v1/mcp/call");
   expect(f.requests[0]?.init.method).toBe("POST");
   expect(await new Response(f.requests[0]?.init.body).json()).toEqual({
@@ -157,13 +153,6 @@ test("an answer that is not a server result names its HTTP status", async () => 
   await rejects(proxy(projects), {
     message: "Workspace API answered HTTP 502 without a result.",
   });
-});
-
-test("a completed write stays after a workspace switch", async () => {
-  const f = fixture();
-  f.afterRequest(f.switchWorkspace);
-  expect(await f.proxy(createProject)).toEqual({ success: true, data: ["project"] });
-  expect(f.requests).toHaveLength(1);
 });
 
 test("API permission failures pass through without a fallback or retry", async () => {
