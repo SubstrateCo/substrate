@@ -176,10 +176,7 @@ test("unreadable saved local credentials never start an uncredentialed connectio
       },
     },
   });
-  await rejects(
-    currentCredentials(mcp, "docs"),
-    /vault unavailable/,
-  );
+  await rejects(currentCredentials(mcp, "docs"), /vault unavailable/);
   expect((await mcp.test({ id: "docs" })).status).toBe("failed");
   expect(probes).toEqual([]);
 });
@@ -560,7 +557,9 @@ test("secret values are stored sealed, listed by name only, and given only to th
     headers: { Authorization: "Bearer ghp_example" },
     environment: {},
   });
-  await rejects(mcp.credentials({ organizationId: "org-2", connectionId: "github", revision: 5000 }));
+  await rejects(
+    mcp.credentials({ organizationId: "org-2", connectionId: "github", revision: 5000 }),
+  );
 });
 
 test("a new connection gets a free ID from its name, and only home agents can use it", async () => {
@@ -1025,6 +1024,57 @@ test("a credential request from the previous target cannot read replacement secr
   expect(await mcp.credentials({ ...request, revision: after!.updatedAt })).toMatchObject({
     headers: { Authorization: "second" },
   });
+});
+
+test("a delayed icon cannot overwrite a replacement connection", async () => {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<ProbeResult>();
+  const mcp = service([], connected, undefined, {
+    probe: async (target) => {
+      if (target.transport === "http" && target.url === custom.url) {
+        started.resolve();
+        return release.promise;
+      }
+      return { ...connected, icons: [] };
+    },
+  });
+  const connection = { ...custom, id: "docs" };
+  const saving = mcp.save({ connection });
+  await started.promise;
+  await mcp.save({ connection: { ...connection, url: "https://other.example/mcp" } });
+  release.resolve(connected);
+  await saving;
+  expect((await mcp.list())[0]?.icon).toBeNull();
+});
+
+test("the icon deadline includes waiting for secrets", async () => {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const probes: ProbeTarget[] = [];
+  const mcp = service(probes, connected, undefined, {
+    store: async () => ({
+      ...store.mcpConnections,
+      secrets: async () => {
+        started.resolve();
+        await release.promise;
+        return {};
+      },
+    }),
+  });
+  jest.useFakeTimers();
+  try {
+    const saving = mcp.save({ connection: custom });
+    await started.promise;
+    jest.advanceTimersByTime(8_000);
+    expect(await Promise.race([saving, setImmediate().then(() => null)])).toEqual({ id: "docs" });
+    release.resolve();
+    await setImmediate();
+    expect(probes).toEqual([]);
+  } finally {
+    release.resolve();
+    jest.useRealTimers();
+    await mcp.reset();
+  }
 });
 
 test("a remote server is asked for its icon when it is saved", async () => {

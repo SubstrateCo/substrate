@@ -265,17 +265,12 @@ export function createMcpConnectionService(options: {
     id: string,
     owner: ConnectionWork,
     signal = owner.signal,
+    revision?: number,
   ): Promise<ProbeResult> {
     signal.throwIfAborted();
-    const resolved = await resolve(
-      store,
-      organizationId,
-      id,
-      false,
-      owner,
-      undefined,
-      signal,
-    ).catch(() => undefined);
+    const resolved = await resolve(store, organizationId, id, false, owner, revision, signal).catch(
+      () => undefined,
+    );
     if (!resolved)
       return {
         test: {
@@ -318,21 +313,22 @@ export function createMcpConnectionService(options: {
         icons: [],
       };
     if (result.test.status === "connected")
-      await saveIcon(store, organizationId, connection, result, signal);
+      await saveIcon(store, organizationId, id, resolved.updatedAt, result, signal);
     return result;
   }
 
   async function saveIcon(
     store: ConnectionStore,
     organizationId: string,
-    connection: McpConnection,
+    id: string,
+    revision: number,
     result: ProbeResult,
     signal: AbortSignal,
   ) {
     const icon = pickIcon(result.icons);
     const uri = icon && (await iconDataUri(icon, options.fetchIcon, signal));
     signal.throwIfAborted();
-    await store.setIcon(organizationId, connection.id, uri ?? null);
+    await store.setIcon(organizationId, id, revision, uri ?? null);
   }
 
   /** Best effort, and bounded: an icon never holds up a save or a sign-in for long. */
@@ -341,15 +337,24 @@ export function createMcpConnectionService(options: {
     organizationId: string,
     id: string,
     owner: ConnectionWork,
+    saved?: { revision: number; checked?: ProbeResult },
   ) {
     if (owner.signal.aborted) return;
-    await connect(
-      store,
-      organizationId,
-      id,
-      owner,
-      AbortSignal.any([owner.signal, AbortSignal.timeout(iconWaitMs)]),
-    ).catch(() => undefined);
+    const deadline = new AbortController();
+    const signal = AbortSignal.any([owner.signal, deadline.signal]);
+    const timer = setTimeout(() => deadline.abort(), iconWaitMs);
+    try {
+      const stopped = new Promise<void>((resolve) => {
+        signal.addEventListener("abort", () => resolve(), { once: true });
+      });
+      const lookup = saved?.checked
+        ? saveIcon(store, organizationId, id, saved.revision, saved.checked, signal)
+        : connect(store, organizationId, id, owner, signal, saved?.revision);
+      await Promise.race([stopped, lookup]).catch(() => undefined);
+    } finally {
+      clearTimeout(timer);
+      deadline.abort();
+    }
   }
 
   return {
@@ -452,38 +457,34 @@ export function createMcpConnectionService(options: {
       const create = input.connection.id === undefined;
       const base = input.connection.id ?? connectionId(input.connection.name);
       const draft = mcpConnectionSchema.parse({ ...input.connection, id: base, auth });
-      const connection = await owner.locked(`${organizationId}/${base}`, async () => {
-        const before = create ? undefined : (await store.get(organizationId, base))?.connection;
-        const oauth = remoteOAuth(draft);
-        const previous = before && remoteOAuth(before);
-        if (
-          oauth &&
-          previous &&
-          (oauth.url !== previous.url ||
-            oauth.auth.clientId !== previous.auth.clientId ||
-            JSON.stringify(oauth.auth.scopes ?? []) !== JSON.stringify(previous.auth.scopes ?? []))
-        )
-          changes[oauthStateKey] ??= null;
-        return store.save(organizationId, draft, now(), changes, {
-          create,
-          agentId: input.agentId,
-          replaceSecrets: !!before && mcpSecretScope(before) !== mcpSecretScope(draft),
-          clearIcon: !!before && target(before) !== target(draft),
-        });
-      });
+      const { connection, updatedAt } = await owner.locked(
+        `${organizationId}/${base}`,
+        async () => {
+          const before = create ? undefined : (await store.get(organizationId, base))?.connection;
+          const oauth = remoteOAuth(draft);
+          const previous = before && remoteOAuth(before);
+          if (
+            oauth &&
+            previous &&
+            (oauth.url !== previous.url ||
+              oauth.auth.clientId !== previous.auth.clientId ||
+              JSON.stringify(oauth.auth.scopes ?? []) !==
+                JSON.stringify(previous.auth.scopes ?? []))
+          )
+            changes[oauthStateKey] ??= null;
+          return store.save(organizationId, draft, now(), changes, {
+            create,
+            agentId: input.agentId,
+            replaceSecrets: !!before && mcpSecretScope(before) !== mcpSecretScope(draft),
+            clearIcon: !!before && target(before) !== target(draft),
+          });
+        },
+      );
       const { id } = connection;
       await options.onChange?.({ organizationId, connectionId: id });
       if (checked?.test.status === "sign-in-required") return { id, signInRequired: true };
-      if (checked)
-        await saveIcon(
-          store,
-          organizationId,
-          connection,
-          checked,
-          AbortSignal.any([owner.signal, AbortSignal.timeout(iconWaitMs)]),
-        ).catch(() => undefined);
-      else if (connection.transport !== "stdio")
-        await refreshIcon(store, organizationId, id, owner);
+      if (connection.transport !== "stdio")
+        await refreshIcon(store, organizationId, id, owner, { revision: updatedAt, checked });
       return { id };
     },
     async delete({ id }: Input<"delete">) {
