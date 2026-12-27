@@ -1,5 +1,6 @@
 import type { NoticeTarget } from "@substrate/contracts/notifications/notice";
 
+import { sessionTokenCookie } from "../../auth/session-token.ts";
 import { createMessageNotifications, type MessageNotice } from "./message-notifications.ts";
 import type { AlertPreferences, NativeAlert } from "./native-alerts.ts";
 import { expect, jest, test } from "bun:test";
@@ -49,7 +50,7 @@ function harness(
   const state = {
     rows: initial,
     preferences,
-    cookie: "account",
+    cookie: "better-auth.session_token=account",
     shown,
     opened,
     reads: 0,
@@ -61,7 +62,7 @@ function harness(
       return state.rows;
     },
     readPreferences: async () => state.preferences,
-    sessionKey: () => state.cookie,
+    sessionKey: () => sessionTokenCookie(state.cookie),
     show: (alert, click) => {
       if (state.focused) return undefined;
       const entry = { alert, click, open: true };
@@ -441,6 +442,34 @@ test("mixed bursts keep the latest permitted preview and count each type", async
   });
 });
 
+test("unrelated cookies preserve message reads and clicks; a token change blocks them", async () => {
+  const { state, notifications, open } = harness([]);
+  await notifications.connect("org");
+  state.cookie += "; better-auth.session_data=updated";
+  state.rows = [notice("new")];
+  await notifications.reconcile();
+  const entry = open()[0]!;
+  state.cookie = "theme=dark; better-auth.session_token=account";
+  await entry.click();
+  expect(state.opened.map(messageOf)).toEqual(["new"]);
+  state.cookie = "better-auth.session_token=other";
+  await entry.click();
+  expect(state.opened).toHaveLength(1);
+  notifications.disconnect();
+});
+
+test("a reconnect alerts once for unseen IDs tied with the newest timestamp", async () => {
+  const { state, notifications, open } = harness([notice("known")]);
+  await notifications.connect("org");
+  notifications.disconnect();
+  state.rows = [notice("new"), notice("known"), notice("old")];
+  await notifications.connect("org");
+  expect(open().map((entry) => entry.alert.title)).toEqual(["New message"]);
+  await notifications.connect("org");
+  expect(open()).toEqual([]);
+  notifications.disconnect();
+});
+
 test("a reconnect summarizes what arrived while away; a first connect stays quiet", async () => {
   const { state, notifications, open } = harness([notice("old")]);
   await notifications.connect("org");
@@ -454,7 +483,7 @@ test("a reconnect summarizes what arrived while away; a first connect stays quie
   await notifications.connect("org");
   expect(open().map((entry) => entry.alert.title)).toEqual(["New message"]);
   notifications.disconnect();
-  state.cookie = "other";
+  state.cookie = "better-auth.session_token=other";
   await notifications.connect("org");
   expect(open()).toEqual([]);
 });
