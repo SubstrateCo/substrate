@@ -153,10 +153,8 @@ test("Redis transport coalesces concurrent connects and recovers after a publish
   }, 30);
   const results = await Promise.allSettled([transport.send("a"), transport.send("b")]);
   expect(results.every((r) => r.status === "rejected")).toBe(true);
-  // Both concurrent sends shared a single connect() call, then timed out and closed the stuck client.
   expect(connects).toBe(1);
   expect(closes).toBe(1);
-  // Next send opens a fresh client and succeeds.
   await transport.send("c");
   expect(connects).toBe(2);
   expect(published).toEqual(["c"]);

@@ -95,7 +95,7 @@ function normalizeText(value: string) {
     .trim();
 }
 
-function usableTitle(value: string) {
+function usableTitle(value = "") {
   const title = normalizeText(value);
   if (
     !title ||
@@ -112,9 +112,7 @@ export function extractPageTitle(html: string) {
 }
 
 export function extractPageMetadata(html: string, base?: string): LinkMetadata {
-  let openGraph = "",
-    twitter = "",
-    title = "";
+  let title = "";
   const values = new Map<string, string>();
   new HTMLRewriter()
     .on("meta", {
@@ -126,8 +124,6 @@ export function extractPageMetadata(html: string, base?: string): LinkMetadata {
         ).toLowerCase();
         const content = element.getAttribute("content") ?? "";
         if (content && !values.has(key)) values.set(key, content);
-        if (key === "og:title" && !openGraph) openGraph = content;
-        if (key === "twitter:title" && !twitter) twitter = content;
       },
     })
     .on("title", {
@@ -137,7 +133,9 @@ export function extractPageMetadata(html: string, base?: string): LinkMetadata {
     })
     .transform(html);
   return {
-    title: [openGraph, twitter, title].map(usableTitle).find(Boolean) ?? null,
+    title:
+      [values.get("og:title"), values.get("twitter:title"), title].map(usableTitle).find(Boolean) ??
+      null,
     description: cleanText(
       values.get("og:description") ||
         values.get("twitter:description") ||
