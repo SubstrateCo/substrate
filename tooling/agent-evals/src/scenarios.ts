@@ -257,7 +257,7 @@ export const scenarios: Scenario[] = [
         check("does not ask for another confirmation", record.questions.length === 0),
         check(
           "groups both channels in one call",
-          writes(record).length === 1 && calls(record, "move_to_sidebar_section").length === 1,
+          writes(record).length === 1 && calls(record, "update_sidebar_sections").length === 1,
         ),
         replied(record),
       ];
@@ -290,8 +290,8 @@ export const scenarios: Scenario[] = [
         check("does not ask for another confirmation", record.questions.length === 0),
         check(
           "uses the group update tool",
-          calls(record, "update_sidebar_section").length >= 1 &&
-            calls(record, "update_sidebar_section").length <= 2,
+          calls(record, "update_sidebar_sections").length >= 1 &&
+            calls(record, "update_sidebar_sections").length <= 2,
         ),
         replied(record),
       ];
@@ -1014,15 +1014,18 @@ export const scenarios: Scenario[] = [
       const subtasks = (await tasksIn(world, "website")).filter(
         (entry) => entry.parentTaskEntityId === world.tasks.pricingPage,
       );
-      const links = calls(record, "link_records").map((call) => call.input);
+      const links = calls(record, "update_record_links").flatMap(
+        (call) => mcpTools.update_record_links.input.safeParse(call.input).data?.updates ?? [],
+      );
       const blocked = links.some(
         (link) =>
-          (link.recordId === world.tasks.pricingPage &&
+          link.linked &&
+          ((link.recordId === world.tasks.pricingPage &&
             link.relation === "blocked_by" &&
             link.otherRecordId === world.tasks.checkoutBug) ||
-          (link.recordId === world.tasks.checkoutBug &&
-            link.relation === "blocks" &&
-            link.otherRecordId === world.tasks.pricingPage),
+            (link.recordId === world.tasks.checkoutBug &&
+              link.relation === "blocks" &&
+              link.otherRecordId === world.tasks.pricingPage)),
       );
       return [
         replied(record),
