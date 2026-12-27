@@ -2,7 +2,7 @@ import type { ClaimedPush, PushDelivery, PushPersistenceError } from "@substrate
 
 import type { BatchRunResult } from "../../shared/batch-run";
 import type { PushTransportError } from "./push-errors";
-import { Effect, Result } from "effect";
+import { Effect } from "effect";
 
 type Subscription = PushDelivery["subscriptions"][number];
 
@@ -71,24 +71,16 @@ export function createPushWorker(dependencies: Dependencies): Effect.Effect<Batc
 
   return Effect.gen(function* () {
     let next: number | undefined;
-    for (let batch = 0; batch < 10; batch++) {
-      const result = yield* Effect.result(dependencies.claim());
-      if (Result.isFailure(result)) {
-        yield* unavailable;
-        return { retryAt: next, backlog: false };
-      }
-      const claimed = result.success;
-      if (!claimed.length) return { retryAt: next, backlog: false };
-      for (const push of claimed) {
-        const delivered = yield* Effect.result(deliver(push));
-        if (Result.isFailure(delivered)) {
-          yield* unavailable;
-          return { retryAt: next, backlog: false };
+    return yield* Effect.gen(function* () {
+      for (let batch = 0; batch < 10; batch++) {
+        const claimed = yield* dependencies.claim();
+        if (!claimed.length) return { retryAt: next, backlog: false };
+        for (const push of claimed) {
+          const due = yield* deliver(push);
+          if (due !== undefined) next = Math.min(next ?? Infinity, due);
         }
-        const due = delivered.success;
-        if (due !== undefined) next = Math.min(next ?? Infinity, due);
       }
-    }
-    return { retryAt: next, backlog: true };
+      return { retryAt: next, backlog: true };
+    }).pipe(Effect.catch(() => unavailable.pipe(Effect.as({ retryAt: next, backlog: false }))));
   });
 }
