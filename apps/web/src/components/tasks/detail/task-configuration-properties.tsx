@@ -147,10 +147,22 @@ export function TaskCustomField({
   const value = parsed.success ? parsed.data : undefined;
   const [draft, setDraft] = useState(String(value ?? ""));
   const [previous, setPrevious] = useState(value);
-  if (previous !== value) {
+  const [edited, setEdited] = useState(false);
+  if (previous !== value && (!edited || draft === String(value ?? ""))) {
     setPrevious(value);
     setDraft(String(value ?? ""));
+    setEdited(false);
   }
+  const conflict = previous !== value && draft !== String(value ?? "");
+  const cancel = () => {
+    setPrevious(value);
+    setDraft(String(value ?? ""));
+    setEdited(false);
+  };
+  const edit = (next: string) => {
+    setDraft(next);
+    setEdited(true);
+  };
   const catalog = task.variants?.catalog ?? props.configuration.catalog;
   const variant = catalog.variants.find(
     (candidate) => candidate.id === task.variants?.selection?.variantId,
@@ -162,7 +174,7 @@ export function TaskCustomField({
   if (!applicable || !props.configuration.fields.some((item) => item.id === field.id)) return null;
   const save = (next: string | number | boolean | null) => {
     const unchanged = next === value || (next === null && value === undefined);
-    const editable = canEdit && !pending;
+    const editable = canEdit && !pending && !conflict;
     if (!extensions || !editable || unchanged) return;
     onChange({
       extensions: {
@@ -212,7 +224,7 @@ export function TaskCustomField({
           className={cn(inlineControl, "field-sizing-content min-h-8 resize-none wrap-anywhere")}
           value={draft}
           disabled={pending}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => edit(event.target.value)}
           onBlur={(event) =>
             save(event.currentTarget.value === "" ? null : event.currentTarget.value)
           }
@@ -221,7 +233,7 @@ export function TaskCustomField({
               event.preventDefault();
               event.currentTarget.blur();
             }
-            if (event.key === "Escape") setDraft(String(value ?? ""));
+            if (event.key === "Escape") cancel();
           }}
         />
       );
@@ -235,7 +247,7 @@ export function TaskCustomField({
           className={cn(inlineControl, "h-8")}
           value={draft}
           disabled={pending}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => edit(event.target.value)}
           onBlur={(event) => {
             if (!event.currentTarget.validity.valid) return;
             const next = event.currentTarget.value;
@@ -248,7 +260,7 @@ export function TaskCustomField({
           onKeyDown={(event) => {
             if (event.key === "Enter") event.currentTarget.blur();
             if (event.key === "Escape") {
-              setDraft(String(value ?? ""));
+              cancel();
             }
           }}
         />
@@ -267,6 +279,12 @@ export function TaskCustomField({
           <Property label={field.name}>{control}</Property>
         )}
       </PropertyList>
+      {conflict && (
+        <p role="alert" className="text-sm text-destructive">
+          This field changed elsewhere. Your draft is still here. Press Escape to load the latest
+          value.
+        </p>
+      )}
     </div>
   );
 }
