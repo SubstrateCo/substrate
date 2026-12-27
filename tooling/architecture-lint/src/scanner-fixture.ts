@@ -4,9 +4,18 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-const scanner = resolve(import.meta.dirname, "../../../.opencode/skills/codebase-architecture/scripts/scan.ts");
+const scanner = resolve(
+  import.meta.dirname,
+  "../../../.opencode/skills/codebase-architecture/scripts/scan.ts",
+);
 
-export function scanFixture(sources: Record<string, string>, config: object) {
+export interface ScannerFixtureConfig {
+  layers: unknown[];
+  entrypoints: unknown[];
+  languages?: string[];
+}
+
+export function scanFixture(sources: Record<string, string>, config: ScannerFixtureConfig) {
   const root = mkdtempSync(join(tmpdir(), "architecture-scanner-"));
   try {
     for (const [file, text] of Object.entries(sources)) {

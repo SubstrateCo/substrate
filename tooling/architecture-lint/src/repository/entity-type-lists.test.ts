@@ -71,10 +71,17 @@ void test("finds entity types in arrays, unions and arguments, not in cases or c
 });
 
 void test("unterminated block comments stop within a bounded process", () => {
-  const result = spawnSync("bun", ["-e", `const { stringLists } = await import(${JSON.stringify(new URL("./string-lists.ts", import.meta.url).href)}); console.log(JSON.stringify(stringLists('x /* never closes')));`], {
-    encoding: "utf8",
-    timeout: 5000,
-  });
+  const result = spawnSync(
+    "bun",
+    [
+      "-e",
+      `const { stringLists } = await import(${JSON.stringify(new URL("./string-lists.ts", import.meta.url).href)}); console.log(JSON.stringify(stringLists('x /* never closes')));`,
+    ],
+    {
+      encoding: "utf8",
+      timeout: 5000,
+    },
+  );
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), []);

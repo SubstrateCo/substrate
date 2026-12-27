@@ -86,7 +86,7 @@ void test("scanner follows nested and variable mounts at both API prefixes", () 
     const expected = ["/api/v1", "/api/mobile"].flatMap((prefix) => [
       `GET ${prefix}/tasks/project`,
       `POST ${prefix}/tasks/mutations`,
-       `GET ${prefix}/work/owner/status`,
+      `GET ${prefix}/work/owner/status`,
       `POST ${prefix}/work/host/claim`,
       `GET ${prefix}/realtime`,
     ]);

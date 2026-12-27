@@ -132,7 +132,8 @@ void test("gradient checks allow cutout masks but still reject decorative gradie
 });
 
 void test("consecutive mask declarations do not hide decorative gradient checks", () => {
-  const masks = "mask: linear-gradient(black, transparent); -webkit-mask-image: radial-gradient(black, transparent);";
+  const masks =
+    "mask: linear-gradient(black, transparent); -webkit-mask-image: radial-gradient(black, transparent);";
   assert.doesNotMatch(withoutMasks(`.avatar { ${masks} }`), gradient);
   for (const kind of ["linear", "radial", "conic"]) {
     const background = `background: ${kind}-gradient(red, blue);`;
