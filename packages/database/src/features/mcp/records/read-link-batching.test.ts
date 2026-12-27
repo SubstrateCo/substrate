@@ -163,7 +163,7 @@ test("one batch can link task relations and messages without changing task statu
   await x.call("link_records", { requestId: crypto.randomUUID(), links }, turn);
   const context = await x.call("list_related", { recordId: first.entityId }, turn);
   expect(context.links?.items).toMatchObject([
-    { entityId: second.entityId, relation: "blocked_by" },
+    { entityId: second.entityId, relation: "blocks", direction: "incoming" },
   ]);
   expect(context.messages?.items).toMatchObject([{ messageId: message.id }]);
   const record = await x.call("get_record", { recordId: first.entityId }, turn);
