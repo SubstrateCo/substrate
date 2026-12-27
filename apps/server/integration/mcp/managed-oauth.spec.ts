@@ -144,10 +144,11 @@ test("workspace OAuth grants are encrypted per member, callbacks are single use 
     for (const grant of stored.grants) {
       expect(grant.encryptedGrant).toEqual(expect.any(String));
     }
-    for (const secret of [clientSecret, refresh, ...tokens.values()]) {
-      expect(JSON.stringify(stored)).not.toContain(secret);
-      expect(JSON.stringify(await connections(owner.request))).not.toContain(secret);
-      expect(JSON.stringify(await connections(member.request))).not.toContain(secret);
+    const snapshots = [stored, await connections(owner.request), await connections(member.request)];
+    for (const snapshot of snapshots) {
+      const serialized = JSON.stringify(snapshot);
+      for (const secret of [clientSecret, refresh, ...tokens.values()])
+        expect(serialized).not.toContain(secret);
     }
 
     const ownerTurn = await runningTurn(owner.request, owner.organizationId);

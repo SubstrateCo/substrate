@@ -170,8 +170,8 @@ function attendees(event: GoogleEvent): ProviderCalendarAttendee[] {
 
 export function normalizeGoogleEvent(event: GoogleEvent): ProviderCalendarEvent | undefined {
   const start = instant(event.start);
+  if (!start) return undefined;
   const end = instant(event.end) ?? start;
-  if (!start || !end) return undefined;
   const video = event.conferenceData?.entryPoints?.find(
     (entry) => entry.entryPointType === "video" && entry.uri,
   );
