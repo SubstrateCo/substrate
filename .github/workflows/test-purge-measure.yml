@@ -25,6 +25,11 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      - run: bun run --filter @substrate/desktop typecheck
-      - run: bun run test
-        working-directory: apps/desktop
+      - name: Check types and test the desktop app
+        run: |
+          bun run --filter @substrate/desktop typecheck &
+          types=$!
+          status=0
+          (cd apps/desktop && bun run test) || status=$?
+          wait "$types" || status=$?
+          exit "$status"
