@@ -107,6 +107,7 @@ async function serviceFixture(
   const requests: string[] = [];
   const waiters: { path: string; resolve: () => void }[] = [];
   const deniedOnce = new Set<string>();
+  const catalogDenials: number[] = [];
   let sessionStatus = 200;
   let organizationId = "org-1";
   let userId = "user-1";
@@ -167,7 +168,10 @@ async function serviceFixture(
       }
       if (path === "/api/auth/organization/get-active-member-role")
         return Response.json({ role: "owner" });
-      if (path === "/api/v1/agents/list") return ok(catalog);
+      if (path === "/api/v1/agents/list") {
+        const status = catalogDenials.shift();
+        return status ? new Response(null, { status }) : ok(catalog);
+      }
       if (path === "/api/v1/organizations/host/apps")
         return ok({
           organizationId: new URL(url).searchParams.get("organizationId"),
@@ -199,6 +203,7 @@ async function serviceFixture(
   return {
     service,
     deniedOnce,
+    catalogDenials,
     claims,
     closedOrganizations,
     registeredOrganizations,
@@ -306,6 +311,20 @@ test("local memory reads try other organizations and preserve the last runtime e
     ),
   );
 });
+
+test.each([401, 403, 404])(
+  "catalog denial %i settles verification without an immediate retry",
+  async (status) => {
+    const f = await serviceFixture();
+    f.catalogDenials.push(status, status);
+    f.service.start();
+    await expectUnavailable(f.service);
+    expect(f.catalogReads()).toBe(1);
+    f.catalogDenials.length = 0;
+    await f.service.call("homedAgents");
+    expect(f.catalogReads()).toBe(2);
+  },
+);
 
 test("usage reads one bounded local window without new server requests", async () => {
   const windows: [string, number, number][] = [];
