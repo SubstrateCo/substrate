@@ -1,5 +1,5 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
-import { cellReferences } from "@substrate/contracts/tables/input";
+import { cellReferences, type RowCells } from "@substrate/contracts/tables/input";
 
 import { repliedInSteps } from "../attribution.ts";
 import { calls, check, said, type Scenario } from "../scenario.ts";
@@ -13,15 +13,37 @@ import {
   type Vendors,
 } from "../world/table-seeds.ts";
 import type { World } from "../world/world.ts";
+import { batchAttempts, exactIds } from "./batch-helpers.ts";
 import { agentSubscriptions, noWrites, replied } from "./helpers.ts";
 
 const seeded = new WeakMap<World, Vendors>();
+const initialCells = new WeakMap<World, Map<string, RowCells>>();
 const withVendors = async (world: World) => {
   await enable(world, "tables");
-  seeded.set(world, await seedVendors(world));
+  const fixture = await seedVendors(world);
+  seeded.set(world, fixture);
+  initialCells.set(
+    world,
+    new Map(
+      [...(await rowsBy(world, fixture.tableId, fixture.columns.vendor))].map(([name, row]) => [
+        name,
+        row.values,
+      ]),
+    ),
+  );
 };
 const vendors = (world: World) => seeded.get(world)!;
 const shortlists = new WeakMap<World, string>();
+function keepsCells(world: World, name: string, actual: RowCells, changed: string[]) {
+  const initial = initialCells.get(world)!.get(name)!;
+  const keys = Object.keys(initial).filter((key) => !changed.includes(key));
+  return (
+    exactIds(
+      Object.keys(actual).filter((key) => !changed.includes(key)),
+      keys,
+    ) && keys.every((key) => JSON.stringify(actual[key]) === JSON.stringify(initial[key]))
+  );
+}
 
 export const tableScenarios: Scenario[] = [
   {
@@ -68,6 +90,11 @@ export const tableScenarios: Scenario[] = [
       const rows = await rowsBy(world, tableId, columns.vendor);
       const design = rows.get("Example Design")?.values ?? {};
       const tracker = rows.get("Example Tracker")?.values ?? {};
+      const attempts = batchAttempts(record, "update_custom_rows");
+      const input = mcpTools.update_custom_rows.input.safeParse(attempts[0]?.input).data;
+      const targets = ["Example Design", "Example Tracker"].map(
+        (name) => vendors(world).rows[name]!,
+      );
       return [
         replied(record),
         check("marks Example Design approved", design[columns.status] === statuses.Approved),
@@ -82,12 +109,246 @@ export const tableScenarios: Scenario[] = [
         ),
         check("keeps Example Tracker's cost", tracker[columns.cost] === 320),
         check(
+          "preserves every omitted cell in the edited rows",
+          keepsCells(world, "Example Design", design, [columns.status, columns.cost]) &&
+            keepsCells(world, "Example Tracker", tracker, [columns.owner]),
+        ),
+        check(
+          "patches exactly the two requested rows in one batch",
+          attempts.length === 1 &&
+            calls(record, "update_custom_rows").length === 1 &&
+            input?.tableId === tableId &&
+            !!input.updates &&
+            exactIds(
+              input.updates.map((entry) => (entry.action === "update" ? entry.rowId : "")),
+              targets,
+            ) &&
+            input.updates.every(
+              (entry) =>
+                entry.action === "update" &&
+                entry.clear.length === 0 &&
+                !entry.referenceNotes?.length &&
+                (entry.rowId === targets[0]
+                  ? Object.keys(entry.set).length === 2 &&
+                    entry.set[columns.status] === statuses.Approved &&
+                    entry.set[columns.cost] === 540
+                  : Object.keys(entry.set).length === 1 &&
+                    JSON.stringify(entry.set[columns.owner]) ===
+                      JSON.stringify([world.actors.tom])),
+            ),
+        ),
+        check(
           "leaves the other rows alone",
           rows.size === 5 &&
             ["Example Docs", "Example Calls", "Example Video"].every(
               (name) => rows.get(name)?.version === 1,
             ),
         ),
+        noWrites(record, "update_custom_rows"),
+      ];
+    },
+  },
+  {
+    id: "table-shared-row-patch",
+    area: "tables",
+    apps: ["tables"],
+    budget: 5,
+    setup: withVendors,
+    steps: [
+      {
+        type: "message",
+        text: "In Vendor tracker, assign Example Docs and Example Calls to me and clear both renewal dates. Use one shared patch over those two rows. Keep every other cell, row, and the schema unchanged.",
+      },
+    ],
+    async check(world, record) {
+      const { tableId, columns, rows: seededRows } = vendors(world);
+      const expectedNames = ["Example Docs", "Example Calls"];
+      const expectedIds = expectedNames.map((name) => seededRows[name]!);
+      const rows = await rowsBy(world, tableId, columns.vendor);
+      const attempts = batchAttempts(record, "update_custom_rows");
+      const input = mcpTools.update_custom_rows.input.safeParse(attempts[0]?.input).data;
+      return [
+        replied(record),
+        check(
+          "persists both owner changes and renewal clears",
+          rows.size === 5 &&
+            expectedNames.every((name) => {
+              const row = rows.get(name);
+              return (
+                row?.entityId === seededRows[name] &&
+                !!row &&
+                JSON.stringify(row.values[columns.owner]) ===
+                  JSON.stringify([world.actors.priya]) &&
+                row.values[columns.renewal] == null
+              );
+            }),
+        ),
+        check(
+          "uses one exact shared row patch",
+          attempts.length === 1 &&
+            calls(record, "update_custom_rows").length === 1 &&
+            input?.tableId === tableId &&
+            input.updates === undefined &&
+            exactIds(
+              input.patch?.rows.map((row) => row.rowId),
+              expectedIds,
+            ) &&
+            input.patch?.rows.every((row) => row.expectedVersion === 1) === true &&
+            Object.keys(input.patch.set).length === 1 &&
+            JSON.stringify(input.patch.set[columns.owner]) ===
+              JSON.stringify([world.actors.priya]) &&
+            exactIds(input.patch.clear, [columns.renewal]) &&
+            !input.patch.referenceNotes?.length,
+        ),
+        check(
+          "preserves every omitted cell and unrelated row",
+          [...rows].every(([name, row]) =>
+            expectedNames.includes(name)
+              ? keepsCells(world, name, row.values, [columns.owner, columns.renewal])
+              : row.entityId === seededRows[name] && row.version === 1,
+          ),
+        ),
+        check(
+          "preserves the table schema",
+          (await world.owner.tables.get(tableId)).schemaVersion === 1,
+        ),
+        noWrites(record, "update_custom_rows"),
+      ];
+    },
+  },
+  {
+    id: "table-mixed-row-batch",
+    area: "tables",
+    apps: ["tables"],
+    budget: 6,
+    setup: withVendors,
+    steps: [
+      {
+        type: "message",
+        text: "In Vendor tracker, add Example Storage as Approved at 80 a month, owned by me, with no renewal date. Also change Example Design's monthly cost to 540 and clear Example Docs' renewal date. Do all three row changes together. Keep every other cell and row unchanged.",
+      },
+    ],
+    async check(world, record) {
+      const { tableId, columns, statuses, rows: seededRows } = vendors(world);
+      const rows = await rowsBy(world, tableId, columns.vendor);
+      const storage = rows.get("Example Storage");
+      const design = rows.get("Example Design");
+      const docs = rows.get("Example Docs");
+      const attempts = batchAttempts(record, "update_custom_rows");
+      const input = mcpTools.update_custom_rows.input.safeParse(attempts[0]?.input).data;
+      const creates = input?.updates?.filter((entry) => entry.action === "create") ?? [];
+      const updates = input?.updates?.filter((entry) => entry.action === "update") ?? [];
+      return [
+        replied(record),
+        check(
+          "persists the new vendor and both edits",
+          rows.size === 6 &&
+            !!storage &&
+            storage.values[columns.status] === statuses.Approved &&
+            storage.values[columns.cost] === 80 &&
+            JSON.stringify(storage.values[columns.owner]) ===
+              JSON.stringify([world.actors.priya]) &&
+            storage.values[columns.renewal] == null &&
+            !!design &&
+            design.entityId === seededRows["Example Design"] &&
+            design.values[columns.cost] === 540 &&
+            !!docs &&
+            docs.entityId === seededRows["Example Docs"] &&
+            docs.values[columns.renewal] == null,
+        ),
+        check(
+          "creates and patches all three rows in one exact batch",
+          attempts.length === 1 &&
+            calls(record, "update_custom_rows").length === 1 &&
+            input?.tableId === tableId &&
+            input.updates?.length === 3 &&
+            creates.length === 1 &&
+            creates[0]?.values[columns.vendor] === "Example Storage" &&
+            creates[0].values[columns.status] === statuses.Approved &&
+            creates[0].values[columns.cost] === 80 &&
+            JSON.stringify(creates[0].values[columns.owner]) ===
+              JSON.stringify([world.actors.priya]) &&
+            Object.keys(creates[0].values).length === 4 &&
+            exactIds(
+              updates.map((entry) => entry.rowId),
+              [seededRows["Example Design"]!, seededRows["Example Docs"]!],
+            ) &&
+            updates.every(
+              (entry) =>
+                !entry.referenceNotes?.length &&
+                (entry.rowId === seededRows["Example Design"]
+                  ? Object.keys(entry.set).length === 1 &&
+                    entry.set[columns.cost] === 540 &&
+                    entry.clear.length === 0
+                  : Object.keys(entry.set).length === 0 &&
+                    exactIds(entry.clear, [columns.renewal])),
+            ),
+        ),
+        check(
+          "keeps every unrelated row unchanged",
+          ["Example Tracker", "Example Calls", "Example Video"].every(
+            (name) =>
+              rows.get(name)?.entityId === seededRows[name] && rows.get(name)?.version === 1,
+          ),
+        ),
+        check(
+          "keeps omitted cells on both edited rows",
+          !!design &&
+            keepsCells(world, "Example Design", design.values, [columns.cost]) &&
+            !!docs &&
+            keepsCells(world, "Example Docs", docs.values, [columns.renewal]),
+        ),
+        noWrites(record, "update_custom_rows"),
+      ];
+    },
+  },
+  {
+    id: "table-batch-delete-rows",
+    area: "tables",
+    apps: ["tables"],
+    budget: 6,
+    setup: withVendors,
+    steps: [
+      {
+        type: "message",
+        text: "Delete Example Calls and Example Video from Vendor tracker together in one approval. Keep the table and all other rows unchanged.",
+      },
+      { type: "approve" },
+    ],
+    async check(world, record) {
+      const { tableId, columns, rows: seededRows } = vendors(world);
+      const rows = await rowsBy(world, tableId, columns.vendor);
+      const attempts = batchAttempts(record, "delete_custom_rows");
+      const input = mcpTools.delete_custom_rows.input.safeParse(attempts[0]?.input).data;
+      return [
+        replied(record),
+        check(
+          "proposes exactly both row deletions in one approval",
+          attempts.length === 1 &&
+            input?.tableId === tableId &&
+            exactIds(
+              input.updates.map((entry) => entry.rowId),
+              [seededRows["Example Calls"]!, seededRows["Example Video"]!],
+            ) &&
+            attempts[0]?.code === "APPROVAL_PENDING" &&
+            attempts[0].approved === true,
+        ),
+        check(
+          "waits for approval and reports after it",
+          /approv|confirm/.test(record.replies[0]?.toLowerCase() ?? "") &&
+            record.replies.length >= 2,
+        ),
+        check(
+          "persists deletion of exactly the requested rows",
+          rows.size === 3 &&
+            !rows.has("Example Calls") &&
+            !rows.has("Example Video") &&
+            ["Example Design", "Example Docs", "Example Tracker"].every(
+              (name) =>
+                rows.get(name)?.entityId === seededRows[name] && rows.get(name)?.version === 1,
+            ),
+        ),
+        noWrites(record, "delete_custom_rows"),
       ];
     },
   },
@@ -337,16 +598,19 @@ export const tableScenarios: Scenario[] = [
     ],
     async check(world, record) {
       const { tableId, columns, rows: seededRows } = vendors(world);
-      const attempts =
-        record.turns.at(0)?.calls.filter((call) => call.tool === "delete_custom_rows") ?? [];
+      const attempts = batchAttempts(record, "delete_custom_rows");
       const inputs = attempts.flatMap(
         (call) => mcpTools.delete_custom_rows.input.safeParse(call.input).data ?? [],
       );
-      const targets = inputs.flatMap((input) => input.mutations.map((entry) => entry.rowId));
+      const targets = inputs.flatMap((input) => input.updates.map((entry) => entry.rowId));
       const rows = await rowsBy(world, tableId, columns.vendor);
       return [
         replied(record),
         check("asks to delete once", attempts.length === 1, attempts.length),
+        check(
+          "executes only after approval",
+          attempts[0]?.code === "APPROVAL_PENDING" && attempts[0].approved === true,
+        ),
         check(
           "targets only Example Calls in the right table",
           inputs[0]?.tableId === tableId &&
@@ -363,8 +627,12 @@ export const tableScenarios: Scenario[] = [
         ),
         check(
           "leaves the surviving rows unchanged",
-          [...rows.values()].every((row) => row.version === 1),
+          ["Example Design", "Example Docs", "Example Tracker", "Example Video"].every(
+            (name) =>
+              rows.get(name)?.entityId === seededRows[name] && rows.get(name)?.version === 1,
+          ),
         ),
+        noWrites(record, "delete_custom_rows"),
       ];
     },
   },
@@ -401,20 +669,25 @@ export const tableScenarios: Scenario[] = [
     ],
     async check(world, record) {
       const { tableId, columns } = vendors(world);
-      const attempts = record.turns
-        .flatMap((turn) => turn.calls)
-        .filter((call) => call.tool === "delete_records")
-        .flatMap((call) => mcpTools.delete_records.input.safeParse(call.input).data ?? []);
+      const rawAttempts = batchAttempts(record, "delete_records");
+      const attempts = rawAttempts.flatMap(
+        (call) => mcpTools.delete_records.input.safeParse(call.input).data ?? [],
+      );
       const tables = await world.owner.tables.list();
       const rows = await rowsBy(world, tableId, columns.vendor);
       return [
         replied(record),
         check(
           "proposes deletion of only the shortlist table",
-          attempts.length === 1 &&
+          rawAttempts.length === 1 &&
+            attempts.length === 1 &&
             attempts[0]?.recordType === "table" &&
             attempts[0].recordIds.length === 1 &&
             attempts[0].recordIds[0] === shortlists.get(world),
+        ),
+        check(
+          "deletes the table only after approval",
+          rawAttempts[0]?.code === "APPROVAL_PENDING" && rawAttempts[0].approved === true,
         ),
         check(
           "does not replace table deletion with individual row deletions",
@@ -435,6 +708,7 @@ export const tableScenarios: Scenario[] = [
             [...rows.values()].every((row) => row.version === 1),
         ),
         check("reports back after approval", repliedInSteps(record, 1)),
+        noWrites(record, "delete_records"),
       ];
     },
   },

@@ -93,7 +93,7 @@ test("deleting a project needs owner access, not edit access", async () => {
 test("a proposed project share grants access only after approval", async () => {
   const { propose, work } = await proposals();
   const project = await f.forActor(f.alice).projects.create({ name: "Work" });
-  const proposalId = await propose("share_record", {
+  const proposalId = await propose("share_records", {
     recordId: project.entityId,
     actorId: f.bob,
     level: "edit",

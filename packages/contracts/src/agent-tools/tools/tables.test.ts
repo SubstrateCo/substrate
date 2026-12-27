@@ -14,17 +14,17 @@ test("custom table edits and approved deletes keep their mutation actions separa
   const update = { action: "update", rowId, expectedVersion: 2 } as const;
   const remove = { action: "delete", rowId, expectedVersion: 2 } as const;
   expect(
-    tableTools.mutate_custom_rows.input.parse({ ...base, mutations: [create, update] }).mutations,
+    tableTools.update_custom_rows.input.parse({ ...base, updates: [create, update] }).updates,
   ).toEqual([
     { ...create, values: {} },
     { ...update, set: {}, clear: [] },
   ]);
   expect(
-    tableTools.mutate_custom_rows.input.safeParse({ ...base, mutations: [remove] }).success,
+    tableTools.update_custom_rows.input.safeParse({ ...base, updates: [remove] }).success,
   ).toBe(false);
   for (const mutation of [create, update])
     expect(
-      tableTools.delete_custom_rows.input.safeParse({ ...base, mutations: [mutation] }).success,
+      tableTools.delete_custom_rows.input.safeParse({ ...base, updates: [mutation] }).success,
     ).toBe(false);
   expect(tableTools.delete_custom_rows.approval).toBe("owner");
 });
@@ -35,10 +35,10 @@ test("custom table tools are gated and have replacement hints", () => {
     expect(toolApps(name)).toEqual(["tables"]);
   for (const [old, replacement] of [
     ["list_tables", "list_custom_tables"],
-    ["query_table_rows", "query_custom_rows"],
-    ["create_table", "create_custom_table"],
-    ["update_table", "configure_custom_table"],
-    ["mutate_table_rows", "mutate_custom_rows"],
+    ["query_table_rows", "list_custom_rows"],
+    ["create_table", "create_custom_tables"],
+    ["update_table", "update_custom_tables"],
+    ["mutate_table_rows", "update_custom_rows"],
     ["delete_table_rows", "delete_custom_rows"],
   ]) {
     expect(retiredToolHint(old!)).toContain(replacement!);

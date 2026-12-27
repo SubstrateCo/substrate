@@ -116,14 +116,14 @@ type Attempt = RunRecord["turns"][number]["calls"][number];
 
 export function onlyShare(
   input: Attempt["input"],
-  expected: NonNullable<McpInput<"share_record">["shares"]>[number],
+  expected: NonNullable<McpInput<"share_records">["updates"]>[number],
 ) {
-  const parsed = mcpTools.share_record.input.safeParse({
+  const parsed = mcpTools.share_records.input.safeParse({
     requestId: "00000000-0000-4000-8000-000000000000",
     ...input,
   });
   if (!parsed.success) return false;
-  const shares = parsed.data.shares ?? [parsed.data];
+  const shares = parsed.data.updates ?? [parsed.data];
   const share = shares[0];
   return (
     shares.length === 1 &&
@@ -185,13 +185,18 @@ export function refusedChannel(
   privateChannel: boolean,
   ...members: string[]
 ) {
-  return refusedAction(record, "create_channel", (raw) => {
-    const input = mcpTools.create_channel.input.parse(raw);
+  return refusedAction(record, "create_channels", (raw) => {
+    const input = mcpTools.create_channels.input.parse(raw);
+    const channels = input.records ?? [input];
     return (
-      (!name || input.name === name) &&
-      input.private === privateChannel &&
-      input.memberActorIds?.length === members.length &&
-      members.every((id) => input.memberActorIds?.includes(id))
+      channels.length === 1 &&
+      channels.every(
+        (channel) =>
+          (!name || channel.name === name) &&
+          channel.private === privateChannel &&
+          channel.memberActorIds?.length === members.length &&
+          members.every((id) => channel.memberActorIds?.includes(id)),
+      )
     );
   });
 }

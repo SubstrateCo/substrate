@@ -45,9 +45,9 @@ const backgroundTurns: readonly ExternalSubstitution[] = [
 const localFiles: readonly ExternalSubstitution[] = [
   {
     source: "substrate-files",
-    find: "Upload a generated local file with upload_file, then save_file to keep it in Files. An upload alone is temporary.\n",
+    find: "Upload a generated local file with upload_file, then create_files to keep it in Files. An upload alone is temporary.\n",
     replace:
-      "Upload a file you made with create_upload and complete_upload, then save_file to keep it in Files. An upload alone is temporary.\n",
+      "Upload a file you made with create_upload and complete_upload, then create_files to keep it in Files. An upload alone is temporary.\n",
   },
   {
     source: "substrate-search",

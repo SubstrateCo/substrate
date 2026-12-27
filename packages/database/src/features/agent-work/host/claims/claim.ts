@@ -46,7 +46,7 @@ import {
   refreshWeeklyReviewForClaimEffect,
   type SessionClaimGroup,
 } from "./prepare";
-import { and, eq, exists, inArray, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 export function backgroundSlot(slot: number, limit: number | null) {
@@ -147,6 +147,21 @@ export function homelessWithWork(
 
 /** A queued item that the device could claim now, ignoring live sessions and locks. */
 export function claimableItem(db: DatabaseExecutor, identity: ResolvedDeviceIdentity, now: Date) {
+  // An epoch is a context-change marker, not a reason to start a model on its own.
+  const demand = db
+    .select({ id: agentWorkItems.id })
+    .from(agentWorkItems)
+    .where(
+      and(
+        eq(agentWorkItems.organizationId, identity.organizationId),
+        eq(agentWorkItems.sessionId, agentSessions.id),
+        inStates(agentWorkItems.status, claimableStatuses),
+        inArray(agentWorkItems.source, startingSources),
+        ne(agentWorkItems.source, "epoch"),
+        deliverable(db, identity.deviceId, "start"),
+        lte(agentWorkItems.availableAt, now),
+      ),
+    );
   return and(
     eq(agentWorkItems.organizationId, identity.organizationId),
     eq(agentWorkItems.ownerUserId, identity.userId),
@@ -154,6 +169,7 @@ export function claimableItem(db: DatabaseExecutor, identity: ResolvedDeviceIden
     inStates(agentWorkItems.status, claimableStatuses),
     inArray(agentWorkItems.source, startingSources),
     deliverable(db, identity.deviceId),
+    or(ne(agentWorkItems.source, "epoch"), exists(demand)),
     lte(agentWorkItems.availableAt, now),
     ne(agentSessions.status, "closed"),
     activeChannel(agentSessions.originConversationId),

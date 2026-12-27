@@ -3,6 +3,7 @@ import {
   fieldValues,
   mcpCall,
   mcpTools,
+  retiredToolHint,
   toolApps,
   type McpInput,
   type ServerToolName,
@@ -64,11 +65,11 @@ const serverToolName = mcpCall.shape.tool;
 const quotedUuid = /"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/gi;
 
 const privateProposals: ReadonlySet<ServerToolName> = new Set([
-  "attach_file",
-  "share_record",
-  "subscribe",
-  "update_subscription",
-  "unsubscribe",
+  "attach_files",
+  "share_records",
+  "create_subscriptions",
+  "update_subscriptions",
+  "delete_subscriptions",
 ]);
 
 function proposableTool(tool: string): ServerToolName | null {
@@ -187,27 +188,31 @@ const precheck = Effect.fn("precheck")(function* (
         mcpTools.publish_object_configuration.input.parse({ ...input, requestId }),
       ),
     );
-  if (tool === "configure_custom_table")
+  if (tool === "update_custom_tables")
     yield* step(() =>
       planTableConfiguration(
         ctx,
-        mcpTools.configure_custom_table.input.parse({ ...input, requestId }),
+        mcpTools.update_custom_tables.input.parse({ ...input, requestId }),
       ),
     );
-  if (tool === "subscribe") {
-    const watch = mcpTools.subscribe.input.parse({ ...input, requestId });
-    yield* step(() => requireWatchTypes(ctx, watch.recordTypes));
-    if (watch.stopOnCompletion) {
-      if (
-        watch.scope !== "record" ||
-        !watch.recordId ||
-        watch.events?.includes("progress") === false
-      )
-        return yield* failWork(new ValidationError("Choose one task and include progress events."));
-      const { recordId } = watch;
-      const { entity } = yield* step(() => ctx.requireAccess(recordId, "view"));
-      if (entity.entityType !== "task")
-        return yield* failWork(new ValidationError("Only a task watch can stop on completion."));
+  if (tool === "create_subscriptions") {
+    for (const watch of mcpTools.create_subscriptions.input.parse({ ...input, requestId })
+      .records) {
+      yield* step(() => requireWatchTypes(ctx, watch.recordTypes));
+      if (watch.stopOnCompletion) {
+        if (
+          watch.scope !== "record" ||
+          !watch.recordId ||
+          watch.events?.includes("progress") === false
+        )
+          return yield* failWork(
+            new ValidationError("Choose one task and include progress events."),
+          );
+        const { recordId } = watch;
+        const { entity } = yield* step(() => ctx.requireAccess(recordId, "view"));
+        if (entity.entityType !== "task")
+          return yield* failWork(new ValidationError("Only a task watch can stop on completion."));
+      }
     }
   }
   if (tool === "delete_records") {
@@ -253,7 +258,7 @@ const precheck = Effect.fn("precheck")(function* (
     yield* step(() =>
       tablesRepository(ctx).requireRows(
         value.tableId,
-        value.mutations.map((mutation) => mutation.rowId),
+        value.updates.map((mutation) => mutation.rowId),
       ),
     );
   }
@@ -266,7 +271,10 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
   turnId: string | null,
 ): Effect.fn.Return<ProposalTargetBasis, WorkFailure> {
   const tool = proposableTool(action.tool);
-  if (!tool) return yield* failWork(new ValidationError("This tool cannot wait for approval."));
+  if (!tool)
+    return yield* failWork(
+      new ValidationError(retiredToolHint(action.tool) ?? "This tool cannot wait for approval."),
+    );
   if (Object.hasOwn(action.input, "requestId"))
     return yield* failWork(new ValidationError("Invalid proposal."));
   yield* step(() => requireAppsEnabled(ctx, toolApps(tool).filter(isOptionalApp)));
@@ -284,8 +292,14 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
     ids.add(fixed.threadId);
   }
   const session = sessionKey ? parseSessionKey(sessionKey) : null;
-  if (tool === "subscribe" && (session?.kind !== "dm" || action.input.destination))
-    return yield* failWork(new AccessDeniedError());
+  if (tool === "create_subscriptions") {
+    const { records } = mcpTools.create_subscriptions.input.parse({
+      ...action.input,
+      requestId: crypto.randomUUID(),
+    });
+    if (session?.kind !== "dm" || records.some((watch) => watch.destination !== undefined))
+      return yield* failWork(new AccessDeniedError());
+  }
   if (session?.kind === "task") ids.add(session.id);
   const [source] = turnId
     ? yield* step(() =>
@@ -304,13 +318,13 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
     : [];
   if (source) ids.add(source.id);
   const basis = yield* namedTargets(ctx, identity, ids, recordTargetIds);
-  if (tool === "share_record") {
-    const input = mcpTools.share_record.input.parse({
+  if (tool === "share_records") {
+    const input = mcpTools.share_records.input.parse({
       ...action.input,
       requestId: crypto.randomUUID(),
     });
     if (session?.kind !== "dm") return yield* failWork(new AccessDeniedError());
-    const shares = input.shares ?? [
+    const shares = input.updates ?? [
       { recordId: input.recordId!, actorId: input.actorId!, level: input.level },
     ];
     const snapshots: Record<string, string> = {};
@@ -346,13 +360,32 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
       );
       if (snapshot[actorId] === "owner") return yield* failWork(new AccessDeniedError());
       // Keep the existing basis shape: batch entries bind a full grant map per record.
-      if (input.shares) snapshots[recordId] = canonicalJson(snapshot);
+      if (input.updates) snapshots[recordId] = canonicalJson(snapshot);
       else basis.shareGrants = snapshot;
     }
-    if (input.shares) basis.shareGrants = snapshots;
+    if (input.updates) basis.shareGrants = snapshots;
   }
-  if (tool === "update_subscription" || tool === "unsubscribe") {
-    const retargetOrResume = action.input.threadId !== undefined || action.input.paused === false;
+  if (tool === "update_subscriptions" || tool === "delete_subscriptions") {
+    const updates =
+      tool === "update_subscriptions"
+        ? mcpTools.update_subscriptions.input.parse({
+            ...action.input,
+            requestId: crypto.randomUUID(),
+          }).updates
+        : [];
+    const ids =
+      tool === "delete_subscriptions"
+        ? mcpTools.delete_subscriptions.input.parse({
+            ...action.input,
+            requestId: crypto.randomUUID(),
+          }).recordIds
+        : updates.map((update) => update.recordId);
+    const retargetOrResume = updates.some(
+      ({ changes }) =>
+        changes.threadId !== undefined ||
+        changes.destination !== undefined ||
+        changes.paused === false,
+    );
     if (!turnId || session?.kind !== "dm" || retargetOrResume)
       return yield* failWork(new AccessDeniedError());
     const [turn] = yield* step(() =>
@@ -367,19 +400,23 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
         ),
     );
     if (!turn) return yield* failWork(new AccessDeniedError());
-    const id = z.uuid().parse(action.input.subscriptionId);
-    const watch = yield* step(() => editableSubscription(ctx, identity, turn.agent, id));
-    if (watch.destinationConversationId !== session.id || watch.automaticSlot !== null)
-      return yield* failWork(new AccessDeniedError());
-    basis.watchRevision = watch.revision;
+    if (new Set(ids).size !== ids.length)
+      return yield* failWork(new ValidationError("Supply each subscription only once."));
+    basis.watchRevisions = {};
+    for (const id of ids) {
+      const watch = yield* step(() => editableSubscription(ctx, identity, turn.agent, id));
+      if (watch.destinationConversationId !== session.id || watch.automaticSlot !== null)
+        return yield* failWork(new AccessDeniedError());
+      basis.watchRevisions[id] = watch.revision;
+    }
   }
-  if (tool === "attach_file") {
-    const input = mcpTools.attach_file.input.parse({
+  if (tool === "attach_files") {
+    const input = mcpTools.attach_files.input.parse({
       ...action.input,
       requestId: crypto.randomUUID(),
     });
     if (session?.kind !== "dm") return yield* failWork(new AccessDeniedError());
-    const attachments = input.attachments ?? [{ recordId: input.recordId!, file: input.file! }];
+    const attachments = input.records ?? [{ recordId: input.recordId!, file: input.file! }];
     basis.attachmentReaders = [];
     for (const { recordId, file } of attachments) {
       if (file.type !== "uploaded_file") return yield* failWork(new AccessDeniedError());
@@ -393,7 +430,7 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
       );
       basis.attachmentReaders.push(
         // Record IDs delimit each audience; readers are actor IDs.
-        ...(input.attachments ? [recordId] : []),
+        ...(input.records ? [recordId] : []),
         ...readers.map((row) => row.id),
       );
     }
@@ -658,7 +695,7 @@ export const runProposalAction = Effect.fn("runProposalAction")(function* (
   }
   const current = yield* checkProposalAccess(ctx, identity, action, key, turnId).pipe(
     Effect.catch((error) =>
-      action.tool === "configure_custom_table" && error.cause instanceof ConflictError
+      action.tool === "update_custom_tables" && error.cause instanceof ConflictError
         ? failWork(new ConflictError(staleProposalError))
         : Effect.fail(error),
     ),
@@ -667,15 +704,14 @@ export const runProposalAction = Effect.fn("runProposalAction")(function* (
   if (canonicalJson(proposed.data) !== canonicalJson(current))
     return yield* failWork(new ConflictError(staleProposalError));
   yield* bindTargets(ctx, proposed.data);
-  if (current.watchRevision !== undefined) {
-    const revision = current.watchRevision;
+  for (const [id, revision] of Object.entries(current.watchRevisions ?? {})) {
     const [bound] = yield* step(() =>
       ctx.db
         .update(agentSubscriptions)
         .set({ revision })
         .where(
           and(
-            eq(agentSubscriptions.id, z.uuid().parse(action.input.subscriptionId)),
+            eq(agentSubscriptions.id, id),
             eq(agentSubscriptions.revision, revision),
             eq(agentSubscriptions.userAgentId, userAgentId),
           ),
@@ -685,7 +721,10 @@ export const runProposalAction = Effect.fn("runProposalAction")(function* (
     if (!bound) return yield* failWork(new ConflictError(staleProposalError));
   }
   const tool = proposableTool(action.tool);
-  if (!tool) return yield* failWork(new ValidationError("This tool cannot wait for approval."));
+  if (!tool)
+    return yield* failWork(
+      new ValidationError(retiredToolHint(action.tool) ?? "This tool cannot wait for approval."),
+    );
   const noFileContent = async () => {
     throw new Error("Proposal actions cannot read stored file content.");
   };
