@@ -18,10 +18,19 @@ function pull(number: number, state = "open", merged = false) {
 
 function fixture(pulls: ReturnType<typeof pull>[]) {
   const created: Record<string, string>[] = [];
-  const request = <T>(_path: string, fields?: Record<string, string>): T => {
+  const request = <T>(path: string, fields?: Record<string, string>): T => {
     if (fields) created.push(fields);
-    // SAFETY: This fixture provides the list or creation response requested by the release code.
-    return (fields ? pull(42) : pulls) as T;
+    const number = /\/pulls\/(\d+)$/.exec(path)?.[1];
+    // GitHub's list endpoint has merged_at, not the detail endpoint's merged boolean.
+    const summaries = pulls.map(({ number, state, merged }) => ({
+      number,
+      state,
+      merged_at: merged ? "2026-12-27T00:00:00Z" : null,
+    }));
+    // SAFETY: Each endpoint receives its documented list, detail or creation response.
+    return (
+      fields ? pull(42) : number ? pulls.find((p) => p.number === Number(number)) : summaries
+    ) as T;
   };
   return { request, created };
 }
@@ -54,9 +63,11 @@ test("pending release guard finds a release beyond the first 100 open PRs", () =
   const request = <T>(path: string): T => {
     const page = new URL(`https://example.invalid/${path}`).searchParams.get("page");
     // SAFETY: Each response is an open-PR list with the head.ref field requested by the guard.
-    return (page === "1"
-      ? Array.from({ length: 100 }, (_, i) => ({ head: { ref: `feature/${i}` } }))
-      : [{ head: { ref: branch } }]) as T;
+    return (
+      page === "1"
+        ? Array.from({ length: 100 }, (_, i) => ({ head: { ref: `feature/${i}` } }))
+        : [{ head: { ref: branch } }]
+    ) as T;
   };
   expect(hasPendingRelease(repo, request)).toBe(true);
 });
@@ -65,20 +76,26 @@ test("pending release guard permits preparation when all pages contain unrelated
   const request = <T>(path: string): T => {
     const page = new URL(`https://example.invalid/${path}`).searchParams.get("page");
     // SAFETY: Both pages have the same open-PR response shape.
-    return (page === "1"
-      ? Array.from({ length: 100 }, (_, i) => ({ head: { ref: `feature/${i}` } }))
-      : []) as T;
+    return (
+      page === "1" ? Array.from({ length: 100 }, (_, i) => ({ head: { ref: `feature/${i}` } })) : []
+    ) as T;
   };
   expect(hasPendingRelease(repo, request)).toBe(false);
 });
 
 test("release PR lookup skips a full page of closed unmerged attempts", () => {
   const request = <T>(path: string): T => {
+    if (path.endsWith("/pulls/101")) {
+      // SAFETY: This endpoint requests the selected PR's full detail.
+      return pull(101) as T;
+    }
     const page = new URL(`https://example.invalid/${path}`).searchParams.get("page");
     // SAFETY: Both pages are pull-request list responses.
-    return (page === "1"
-      ? Array.from({ length: 100 }, (_, i) => pull(i, "closed"))
-      : [pull(101)]) as T;
+    return (
+      page === "1"
+        ? Array.from({ length: 100 }, (_, number) => ({ number, state: "closed", merged_at: null }))
+        : [{ number: 101, state: "open", merged_at: null }]
+    ) as T;
   };
   expect(getPull(repo, branch, request)?.number).toBe(101);
 });

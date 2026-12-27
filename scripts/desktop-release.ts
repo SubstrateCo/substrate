@@ -49,18 +49,15 @@ function versionAt(ref: string): string {
   return (JSON.parse(run("git", "show", `${ref}:${manifestPath}`)) as { version: string }).version;
 }
 
-export function getPull(
-  repo: string,
-  branch: string,
-  request = api,
-): PullRequest | undefined {
+export function getPull(repo: string, branch: string, request = api): PullRequest | undefined {
   const owner = repo.split("/")[0];
   for (let page = 1; ; page++) {
-    const pulls = request<PullRequest[]>(
+    const pulls = request<Array<{ number: number; state: string; merged_at: string | null }>>(
       `repos/${repo}/pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}&base=main&per_page=100&page=${page}`,
     );
-    const usable = pulls.find((pull) => pull.state === "open") ?? pulls.find((pull) => pull.merged);
-    if (usable) return usable;
+    const usable =
+      pulls.find((pull) => pull.state === "open") ?? pulls.find((pull) => pull.merged_at);
+    if (usable) return request<PullRequest>(`repos/${repo}/pulls/${usable.number}`);
     if (pulls.length < 100) return undefined;
   }
 }
