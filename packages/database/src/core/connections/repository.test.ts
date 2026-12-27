@@ -55,6 +55,16 @@ test("only human admins establish organization connections; connecting shares no
   ]);
 });
 
+test("retrying an accepted invitation requires an active connection", async () => {
+  const invite = await connections().invite("outside@example.com");
+  const accept = () => acceptConnectionInvitation(f.db, scope("outsider", f.orgB), invite.id);
+  await accept();
+  expect(await accept()).toMatchObject({ status: "accepted", organizationId: f.orgB });
+  const [connection] = (await connections().list()).connections;
+  await connections().disconnect(connection!.id);
+  expect(await rejection(accept())).toBeInstanceOf(ValidationError);
+});
+
 test("email recipients can request approval but cannot approve their organization", async () => {
   await f.db
     .insert(member)
@@ -111,7 +121,6 @@ test("a channel is shared only with a connected partner, takes effect at once, a
   ]);
 });
 
-/** Shares a private channel with organization B and adds the outsider. */
 async function shareWithOutsider(name: string) {
   const channel = await messages().createConversation({ kind: "channel", name, private: true });
   await sharing().shareWithOrganization(channel.id, f.orgB);

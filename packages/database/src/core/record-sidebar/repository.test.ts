@@ -150,8 +150,9 @@ for (const type of sidebarRecordTypes) {
 }
 
 test("duplicate names and malformed section orders fail atomically", async () => {
-  const section = (await write("project", { action: "create", name: "Work" })).result.sections[0]!
-    .id;
+  await write("project", { action: "create", name: "Work" });
+  const { sections } = (await write("project", { action: "create", name: "Other" })).result;
+  const section = sections[0]!.id;
   expect(await rejection(write("project", { action: "create", name: "work" }))).toBeInstanceOf(
     ConflictError,
   );
@@ -161,19 +162,23 @@ test("duplicate names and malformed section orders fail atomically", async () =>
     { action: "reorder", sectionIds: [section, section] },
   ] satisfies RecordSidebarAction[])
     expect(await rejection(write("project", action))).toBeInstanceOf(ValidationError);
-  expect((await read("project")).sections).toEqual([{ id: section, name: "Work" }]);
+  expect((await read("project")).sections).toEqual(sections);
 });
 
 test("concurrent changes preserve distinct sections or report a conflict", async () => {
   await write("project", { action: "create", name: "First" });
-  const results = await Promise.allSettled([
-    write("project", { action: "create", name: "Second" }),
-    write("project", { action: "create", name: "Third" }),
-  ]);
-  const succeeded = results.filter((result) => result.status === "fulfilled").length;
+  const names = ["Second", "Third"];
+  const results = await Promise.allSettled(
+    names.map((name) => write("project", { action: "create", name })),
+  );
+  const saved = names.filter((_, index) => results[index]!.status === "fulfilled");
+  expect(saved.length).toBeGreaterThan(0);
   for (const result of results)
     if (result.status === "rejected") expect(result.reason).toBeInstanceOf(ConflictError);
-  expect((await read("project")).sections).toHaveLength(1 + succeeded);
+  expect((await read("project")).sections.map((section) => section.name).sort()).toEqual([
+    "First",
+    ...saved,
+  ]);
 });
 
 test("session repositories expose the sidebar inside and outside committed transactions", async () => {

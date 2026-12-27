@@ -16,6 +16,7 @@ test("merging committed savepoint effects deduplicates hints and mail", () => {
   const child = new RepositoryEffects();
   const hint = { audience: ["organization", "org"] as const, domain: "tasks" as const };
   effects.hint(hint);
+  effects.mail("sharing");
   child.hint(hint);
   child.mail("sharing");
   effects.merge(child);
