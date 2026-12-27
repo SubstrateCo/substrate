@@ -1,14 +1,20 @@
 import { grade } from "../report.ts";
 import type { RunRecord } from "../runner.ts";
 import { analyze, compareRuns } from "./analytics.ts";
-import { createMeasurements, readMeasurements, writeMeasurements } from "./measurements.ts";
-import { Database } from "bun:sqlite";
+import { openExperimentDatabase } from "./database.ts";
+import { readMeasurements, writeMeasurements } from "./measurements.ts";
 import { expect, test } from "bun:test";
 
 function database() {
-  const db = new Database(":memory:");
-  db.run("PRAGMA foreign_keys = ON; CREATE TABLE attempts (id TEXT PRIMARY KEY)");
-  createMeasurements(db);
+  const db = openExperimentDatabase(":memory:");
+  db.run(`INSERT INTO experiments
+    (label, fingerprint, kind, repeat_count, seed, amnesia, concurrency, max_trials, created_at)
+    VALUES ('fixture', 'source', 'tools', 1, 7, 0, 1, 20, 0);
+    INSERT INTO trials (id, experiment, scenario, model, harness, model_id, repeat_index, seed)
+    VALUES (1, 'fixture', 'one', 'sonnet', 'claude', 'sonnet', 0, 7);
+    INSERT INTO attempts (id, trial_id, owner, pid, host, heartbeat, started_at, state, out)
+    VALUES ('a', 1, 'owner', 1, 'host', 0, 0, 'running', ''),
+      ('b', 1, 'owner', 1, 'host', 0, 0, 'running', '');`);
   return db;
 }
 
@@ -81,7 +87,6 @@ test("relational measurements retain analytics across retries, repeats and evolu
         ],
       },
     };
-    db.run("INSERT INTO attempts VALUES ('a'), ('b')");
     db.transaction(() => writeMeasurements(db, "a", result))();
     const read = { ...readMeasurements(db, "a"), ...identity };
     const repeated = { ...result, success: true, repeatIndex: 1 };
@@ -110,7 +115,6 @@ test("relational measurements retain analytics across retries, repeats and evolu
 test("graded reports retain recovery totals and per-model context through relational measurements", () => {
   const db = database();
   try {
-    db.run("INSERT INTO attempts VALUES ('a')");
     const record: RunRecord = {
       scenario: "recovery",
       model: "configured",
@@ -203,7 +207,6 @@ test("graded reports retain recovery totals and per-model context through relati
 test("failed measurement writes roll back with their owning attempt transaction", () => {
   const db = database();
   try {
-    db.run("INSERT INTO attempts VALUES ('a')");
     expect(() =>
       db.transaction(() => {
         writeMeasurements(db, "a", { success: true, record: { turns: [] } });
@@ -224,7 +227,6 @@ test("failed measurement writes roll back with their owning attempt transaction"
 test("granular measurements associate tools, skills and ordered events with the right invocation", () => {
   const db = database();
   try {
-    db.run("INSERT INTO attempts VALUES ('a')");
     const turn = {
       startedAtMs: 1000,
       turnId: "turn-1",
@@ -298,6 +300,7 @@ test("granular measurements associate tools, skills and ordered events with the 
     expect(() =>
       db
         .query(`INSERT INTO measurement_events
+      (attempt_id, turn_position, position, kind, at_ms, item_id, request_id, invocation_index)
       VALUES ('a', 0, 3, 'request', 1011, NULL, NULL, 99)`)
         .run(),
     ).toThrow();

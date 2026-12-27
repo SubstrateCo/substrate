@@ -1,3 +1,16 @@
+import { insertRow } from "./insert.ts";
+import {
+  measurementResults,
+  measurementChecks,
+  measurementDimensions,
+  measurementTurns,
+  measurementInvocations,
+  measurementUsages,
+  measurementModelUsages,
+  measurementToolCalls,
+  measurementEvents,
+  measurementSkills,
+} from "./schema/index.ts";
 import { skillInvocations } from "./skill-usage.ts";
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
@@ -110,211 +123,71 @@ const resultSchema = z.object({
     .default({ turns: [] }),
 });
 
-export function createMeasurements(db: Database): void {
-  db.run(`
-    CREATE TABLE IF NOT EXISTS measurement_results (
-      attempt_id TEXT PRIMARY KEY REFERENCES attempts(id) ON DELETE CASCADE,
-      success INTEGER NOT NULL CHECK (success IN (0, 1)),
-      calls INTEGER CHECK (calls >= 0), errors INTEGER CHECK (errors >= 0),
-      rejected INTEGER CHECK (rejected >= 0), native_calls INTEGER CHECK (native_calls >= 0),
-      permission_prompts INTEGER CHECK (permission_prompts >= 0),
-      questions INTEGER CHECK (questions >= 0), efficiency REAL CHECK (efficiency >= 0),
-      input_tokens INTEGER CHECK (input_tokens >= 0), output_tokens INTEGER CHECK (output_tokens >= 0),
-      seconds REAL CHECK (seconds >= 0), self_writes INTEGER CHECK (self_writes >= 0),
-      overall REAL CHECK (overall >= 0), turns INTEGER CHECK (turns >= 0),
-      minutes REAL CHECK (minutes >= 0), run_index INTEGER CHECK (run_index >= 0),
-      error TEXT, record_error TEXT, fixture_anchor TEXT,
-      record_model TEXT, record_model_id TEXT, record_harness TEXT
-    ) STRICT;
-    CREATE TABLE IF NOT EXISTS measurement_checks (
-      attempt_id TEXT NOT NULL REFERENCES measurement_results(attempt_id) ON DELETE CASCADE,
-      position INTEGER NOT NULL CHECK (position >= 0),
-      name TEXT NOT NULL, pass INTEGER NOT NULL CHECK (pass IN (0, 1)),
-      applicable INTEGER CHECK (applicable IN (0, 1)), dimension TEXT, detail TEXT,
-      PRIMARY KEY (attempt_id, position)
-    ) STRICT;
-    CREATE TABLE IF NOT EXISTS measurement_dimensions (
-      attempt_id TEXT NOT NULL REFERENCES measurement_results(attempt_id) ON DELETE CASCADE,
-      name TEXT NOT NULL, score REAL CHECK (score >= 0),
-      PRIMARY KEY (attempt_id, name)
-    ) STRICT;
-    CREATE TABLE IF NOT EXISTS measurement_turns (
-      attempt_id TEXT NOT NULL REFERENCES measurement_results(attempt_id) ON DELETE CASCADE,
-      position INTEGER NOT NULL CHECK (position >= 0),
-      ms REAL CHECK (ms >= 0),
-      has_attempt_usages INTEGER NOT NULL CHECK (has_attempt_usages IN (0, 1)),
-      has_native_items INTEGER NOT NULL CHECK (has_native_items IN (0, 1)),
-      has_native_updates INTEGER NOT NULL CHECK (has_native_updates IN (0, 1)),
-      started_at_ms REAL CHECK (started_at_ms >= 0), turn_id TEXT, session_id TEXT,
-      session TEXT, step TEXT, step_index INTEGER CHECK (step_index >= 0),
-      day INTEGER CHECK (day >= 0), epoch INTEGER CHECK (epoch >= 0),
-      attempt INTEGER CHECK (attempt >= 0), model TEXT, model_id TEXT, harness TEXT,
-      status TEXT, error TEXT,
-      has_timeline INTEGER NOT NULL CHECK (has_timeline IN (0, 1)),
-      PRIMARY KEY (attempt_id, position)
-    ) STRICT;
-    CREATE TABLE IF NOT EXISTS measurement_invocations (
-      attempt_id TEXT NOT NULL, turn_position INTEGER NOT NULL,
-      invocation_index INTEGER NOT NULL CHECK (invocation_index >= 0),
-      PRIMARY KEY (attempt_id, turn_position, invocation_index),
-      FOREIGN KEY (attempt_id, turn_position)
-        REFERENCES measurement_turns(attempt_id, position) ON DELETE CASCADE
-    ) STRICT;
-    CREATE TABLE IF NOT EXISTS measurement_usages (
-      attempt_id TEXT NOT NULL, turn_position INTEGER NOT NULL,
-      invocation_index INTEGER NOT NULL CHECK (invocation_index >= 0),
-      input_tokens INTEGER CHECK (input_tokens >= 0),
-      output_tokens INTEGER CHECK (output_tokens >= 0),
-      cached_input_tokens INTEGER CHECK (cached_input_tokens >= 0),
-      cached_write_tokens INTEGER CHECK (cached_write_tokens >= 0),
-      reasoning_tokens INTEGER CHECK (reasoning_tokens >= 0),
-      total_tokens INTEGER CHECK (total_tokens >= 0),
-      context_used INTEGER CHECK (context_used >= 0),
-      context_window INTEGER CHECK (context_window >= 0),
-      model TEXT, model_id TEXT, harness TEXT,
-      has_model_usage INTEGER NOT NULL CHECK (has_model_usage IN (0, 1)),
-      PRIMARY KEY (attempt_id, turn_position, invocation_index),
-      FOREIGN KEY (attempt_id, turn_position, invocation_index)
-        REFERENCES measurement_invocations(attempt_id, turn_position, invocation_index) ON DELETE CASCADE
-    ) STRICT;
-    CREATE TABLE IF NOT EXISTS measurement_model_usages (
-      attempt_id TEXT NOT NULL, turn_position INTEGER NOT NULL, invocation_index INTEGER NOT NULL,
-      position INTEGER NOT NULL CHECK (position >= 0), model TEXT NOT NULL,
-      input_tokens INTEGER CHECK (input_tokens >= 0),
-      output_tokens INTEGER CHECK (output_tokens >= 0),
-      cached_input_tokens INTEGER CHECK (cached_input_tokens >= 0),
-      cached_write_tokens INTEGER CHECK (cached_write_tokens >= 0),
-      reasoning_tokens INTEGER CHECK (reasoning_tokens >= 0),
-      total_tokens INTEGER CHECK (total_tokens >= 0),
-      PRIMARY KEY (attempt_id, turn_position, invocation_index, position),
-      FOREIGN KEY (attempt_id, turn_position, invocation_index)
-        REFERENCES measurement_usages(attempt_id, turn_position, invocation_index) ON DELETE CASCADE
-    ) STRICT;
-    CREATE TABLE IF NOT EXISTS measurement_tool_calls (
-      attempt_id TEXT NOT NULL, turn_position INTEGER NOT NULL,
-      position INTEGER NOT NULL CHECK (position >= 0),
-      tool TEXT NOT NULL, ok INTEGER NOT NULL CHECK (ok IN (0, 1)),
-      code TEXT, message TEXT, approved INTEGER CHECK (approved IN (0, 1)),
-      bytes INTEGER CHECK (bytes >= 0), ms REAL CHECK (ms >= 0),
-      started_at_ms REAL CHECK (started_at_ms >= 0),
-      invocation_index INTEGER, turn_id TEXT, session_id TEXT, proposal_id TEXT,
-      PRIMARY KEY (attempt_id, turn_position, position),
-      FOREIGN KEY (attempt_id, turn_position)
-        REFERENCES measurement_turns(attempt_id, position) ON DELETE CASCADE,
-      FOREIGN KEY (attempt_id, turn_position, invocation_index)
-        REFERENCES measurement_invocations(attempt_id, turn_position, invocation_index)
-    ) STRICT;
-    CREATE TABLE IF NOT EXISTS measurement_events (
-      attempt_id TEXT NOT NULL, turn_position INTEGER NOT NULL,
-      position INTEGER NOT NULL CHECK (position >= 0),
-      kind TEXT NOT NULL, at_ms REAL NOT NULL CHECK (at_ms >= 0),
-      item_id TEXT, request_id TEXT, invocation_index INTEGER NOT NULL,
-      PRIMARY KEY (attempt_id, turn_position, position),
-      FOREIGN KEY (attempt_id, turn_position)
-        REFERENCES measurement_turns(attempt_id, position) ON DELETE CASCADE,
-      FOREIGN KEY (attempt_id, turn_position, invocation_index)
-        REFERENCES measurement_invocations(attempt_id, turn_position, invocation_index)
-    ) STRICT;
-    CREATE TABLE IF NOT EXISTS measurement_skills (
-      attempt_id TEXT NOT NULL, turn_position INTEGER NOT NULL,
-      position INTEGER NOT NULL CHECK (position >= 0),
-      item_id TEXT NOT NULL CHECK (length(item_id) > 0),
-      skill TEXT NOT NULL CHECK (length(skill) > 0), status TEXT,
-      started_at_ms REAL CHECK (started_at_ms >= 0), invocation_index INTEGER,
-      PRIMARY KEY (attempt_id, turn_position, position),
-      UNIQUE (attempt_id, turn_position, item_id),
-      FOREIGN KEY (attempt_id, turn_position)
-        REFERENCES measurement_turns(attempt_id, position) ON DELETE CASCADE,
-      FOREIGN KEY (attempt_id, turn_position, invocation_index)
-        REFERENCES measurement_invocations(attempt_id, turn_position, invocation_index)
-    ) STRICT;
-  `);
-}
-
 // Worker results enter the relational store through this parsing boundary.
 // oxlint-disable-next-line deslop/no-unknown-parameters
 export function writeMeasurements(db: Database, attemptId: string, result: unknown): void {
   const run = resultSchema.parse(result);
-  db.query(`INSERT INTO measurement_results VALUES (
-    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-  )`).run(
-    attemptId,
-    Number(run.success),
-    run.calls ?? null,
-    run.errors ?? null,
-    run.rejected ?? null,
-    run.nativeCalls ?? null,
-    run.permissionPrompts ?? null,
-    run.questions ?? null,
-    run.efficiency ?? null,
-    run.inputTokens ?? null,
-    run.outputTokens ?? null,
-    run.seconds ?? null,
-    run.selfWrites ?? null,
-    run.overall ?? null,
-    run.turns ?? null,
-    run.minutes ?? null,
-    run.index ?? null,
-    run.error ?? null,
-    run.record.error ?? null,
-    run.record.fixtureAnchor ?? null,
-    run.record.model ?? null,
-    run.record.modelId ?? null,
-    run.record.harness ?? null,
-  );
-  const check = db.query("INSERT INTO measurement_checks VALUES (?, ?, ?, ?, ?, ?, ?)");
+  insertRow(db, measurementResults, {
+    attempt_id: attemptId,
+    success: Number(run.success),
+    calls: run.calls ?? null,
+    errors: run.errors ?? null,
+    rejected: run.rejected ?? null,
+    native_calls: run.nativeCalls ?? null,
+    permission_prompts: run.permissionPrompts ?? null,
+    questions: run.questions ?? null,
+    efficiency: run.efficiency ?? null,
+    input_tokens: run.inputTokens ?? null,
+    output_tokens: run.outputTokens ?? null,
+    seconds: run.seconds ?? null,
+    self_writes: run.selfWrites ?? null,
+    overall: run.overall ?? null,
+    turns: run.turns ?? null,
+    minutes: run.minutes ?? null,
+    run_index: run.index ?? null,
+    error: run.error ?? null,
+    record_error: run.record.error ?? null,
+    fixture_anchor: run.record.fixtureAnchor ?? null,
+    record_model: run.record.model ?? null,
+    record_model_id: run.record.modelId ?? null,
+    record_harness: run.record.harness ?? null,
+  });
   for (const [position, value] of run.checks.entries())
-    check.run(
-      attemptId,
+    insertRow(db, measurementChecks, {
+      attempt_id: attemptId,
       position,
-      value.name,
-      Number(value.pass),
-      value.applicable === undefined ? null : Number(value.applicable),
-      value.dimension ?? null,
-      value.detail ?? null,
-    );
-  const dimension = db.query("INSERT INTO measurement_dimensions VALUES (?, ?, ?)");
+      name: value.name,
+      pass: Number(value.pass),
+      applicable: value.applicable === undefined ? null : Number(value.applicable),
+      dimension: value.dimension ?? null,
+      detail: value.detail ?? null,
+    });
   for (const [name, score] of Object.entries(run.scores))
-    dimension.run(attemptId, name, score ?? null);
-  const turn = db.query(`INSERT INTO measurement_turns VALUES (
-    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-  )`);
-  const invocation = db.query("INSERT INTO measurement_invocations VALUES (?, ?, ?)");
-  const usage = db.query(`INSERT INTO measurement_usages VALUES (
-    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-  )`);
-  const modelUsage = db.query(`INSERT INTO measurement_model_usages VALUES (
-    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-  )`);
-  const call = db.query(`INSERT INTO measurement_tool_calls VALUES (
-    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-  )`);
-  const event = db.query("INSERT INTO measurement_events VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-  const skill = db.query("INSERT INTO measurement_skills VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    insertRow(db, measurementDimensions, { attempt_id: attemptId, name, score: score ?? null });
   for (const [position, value] of run.record.turns.entries()) {
-    turn.run(
-      attemptId,
+    insertRow(db, measurementTurns, {
+      attempt_id: attemptId,
       position,
-      value.ms ?? null,
-      Number(value.attemptUsages !== undefined),
-      Number(value.nativeItems !== undefined),
-      Number(value.nativeUpdates !== undefined),
-      value.startedAtMs ?? null,
-      value.turnId ?? null,
-      value.sessionId ?? null,
-      value.session ?? null,
-      value.step ?? null,
-      value.stepIndex ?? null,
-      value.day ?? null,
-      value.epoch ?? null,
-      value.attempt ?? null,
-      value.model ?? null,
-      value.modelId ?? null,
-      value.harness ?? null,
-      value.status ?? null,
-      value.error ?? null,
-      Number(value.timeline !== undefined),
-    );
+      ms: value.ms ?? null,
+      has_attempt_usages: Number(value.attemptUsages !== undefined),
+      has_native_items: Number(value.nativeItems !== undefined),
+      has_native_updates: Number(value.nativeUpdates !== undefined),
+      started_at_ms: value.startedAtMs ?? null,
+      turn_id: value.turnId ?? null,
+      session_id: value.sessionId ?? null,
+      session: value.session ?? null,
+      step: value.step ?? null,
+      step_index: value.stepIndex ?? null,
+      day: value.day ?? null,
+      epoch: value.epoch ?? null,
+      attempt: value.attempt ?? null,
+      model: value.model ?? null,
+      model_id: value.modelId ?? null,
+      harness: value.harness ?? null,
+      status: value.status ?? null,
+      error: value.error ?? null,
+      has_timeline: Number(value.timeline !== undefined),
+    });
     const metadataSchema = z.object({
       itemId: z.string().optional(),
       startedAtMs: counter,
@@ -345,80 +218,85 @@ export function writeMeasurements(db: Database, attemptId: string, result: unkno
         skill.invocationIndex === undefined ? [] : [skill.invocationIndex],
       ),
     ]);
-    for (const index of indices) invocation.run(attemptId, position, index);
+    for (const index of indices)
+      insertRow(db, measurementInvocations, {
+        attempt_id: attemptId,
+        turn_position: position,
+        invocation_index: index,
+      });
     for (const [index, own] of usages.entries()) {
-      usage.run(
-        attemptId,
-        position,
-        index,
-        own?.inputTokens ?? null,
-        own?.outputTokens ?? null,
-        own?.cachedInputTokens ?? null,
-        own?.cachedWriteTokens ?? null,
-        own?.reasoningTokens ?? null,
-        own?.totalTokens ?? null,
-        own?.contextUsed ?? null,
-        own?.contextWindow ?? null,
-        own?.model ?? null,
-        own?.modelId ?? null,
-        own?.harness ?? null,
-        Number(own?.modelUsage !== undefined),
-      );
+      insertRow(db, measurementUsages, {
+        attempt_id: attemptId,
+        turn_position: position,
+        invocation_index: index,
+        input_tokens: own?.inputTokens ?? null,
+        output_tokens: own?.outputTokens ?? null,
+        cached_input_tokens: own?.cachedInputTokens ?? null,
+        cached_write_tokens: own?.cachedWriteTokens ?? null,
+        reasoning_tokens: own?.reasoningTokens ?? null,
+        total_tokens: own?.totalTokens ?? null,
+        context_used: own?.contextUsed ?? null,
+        context_window: own?.contextWindow ?? null,
+        model: own?.model ?? null,
+        model_id: own?.modelId ?? null,
+        harness: own?.harness ?? null,
+        has_model_usage: Number(own?.modelUsage !== undefined),
+      });
       for (const [modelIndex, model] of (own?.modelUsage ?? []).entries())
-        modelUsage.run(
-          attemptId,
-          position,
-          index,
-          modelIndex,
-          model.model,
-          model.inputTokens ?? null,
-          model.outputTokens ?? null,
-          model.cachedInputTokens ?? null,
-          model.cachedWriteTokens ?? null,
-          model.reasoningTokens ?? null,
-          model.totalTokens ?? null,
-        );
+        insertRow(db, measurementModelUsages, {
+          attempt_id: attemptId,
+          turn_position: position,
+          invocation_index: index,
+          position: modelIndex,
+          model: model.model,
+          input_tokens: model.inputTokens ?? null,
+          output_tokens: model.outputTokens ?? null,
+          cached_input_tokens: model.cachedInputTokens ?? null,
+          cached_write_tokens: model.cachedWriteTokens ?? null,
+          reasoning_tokens: model.reasoningTokens ?? null,
+          total_tokens: model.totalTokens ?? null,
+        });
     }
     for (const [index, own] of value.calls.entries())
-      call.run(
-        attemptId,
-        position,
-        index,
-        own.tool,
-        Number(own.ok),
-        own.code ?? null,
-        own.message ?? null,
-        own.approved === undefined ? null : Number(own.approved),
-        own.bytes ?? null,
-        own.ms ?? null,
-        own.startedAtMs ?? null,
-        own.invocationIndex ?? null,
-        own.turnId ?? null,
-        own.sessionId ?? null,
-        own.proposalId ?? null,
-      );
+      insertRow(db, measurementToolCalls, {
+        attempt_id: attemptId,
+        turn_position: position,
+        position: index,
+        tool: own.tool,
+        ok: Number(own.ok),
+        code: own.code ?? null,
+        message: own.message ?? null,
+        approved: own.approved === undefined ? null : Number(own.approved),
+        bytes: own.bytes ?? null,
+        ms: own.ms ?? null,
+        started_at_ms: own.startedAtMs ?? null,
+        invocation_index: own.invocationIndex ?? null,
+        turn_id: own.turnId ?? null,
+        session_id: own.sessionId ?? null,
+        proposal_id: own.proposalId ?? null,
+      });
     for (const [index, own] of (value.timeline ?? []).entries())
-      event.run(
-        attemptId,
-        position,
-        index,
-        own.kind,
-        own.atMs,
-        own.itemId ?? null,
-        own.requestId ?? null,
-        own.invocationIndex,
-      );
+      insertRow(db, measurementEvents, {
+        attempt_id: attemptId,
+        turn_position: position,
+        position: index,
+        kind: own.kind,
+        at_ms: own.atMs,
+        item_id: own.itemId ?? null,
+        request_id: own.requestId ?? null,
+        invocation_index: own.invocationIndex,
+      });
     for (const [index, own] of skillItems.entries())
-      skill.run(
-        attemptId,
-        position,
-        index,
-        own.itemId,
-        own.skill,
-        own.status ?? null,
-        own.startedAtMs ?? null,
-        own.invocationIndex ?? null,
-      );
+      insertRow(db, measurementSkills, {
+        attempt_id: attemptId,
+        turn_position: position,
+        position: index,
+        item_id: own.itemId,
+        skill: own.skill,
+        status: own.status ?? null,
+        started_at_ms: own.startedAtMs ?? null,
+        invocation_index: own.invocationIndex ?? null,
+      });
   }
 }
 

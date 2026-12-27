@@ -68,3 +68,5 @@ fresh label or restoration.
 
 The default ledger is `.runtime/evals/experiments/ledger.sqlite`; attempt artifacts
 live in `ledger.sqlite.artifacts` beside it. Use `--store PATH` to change storage.
+Drizzle migrations apply on open. For an unversioned or incompatible ledger,
+keep the original files and select a new path with `--store`.

@@ -18,6 +18,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "catalog:tooling"
+    "@types/node": "catalog:tooling",
+    "drizzle-kit": "catalog:database"
   }
 }

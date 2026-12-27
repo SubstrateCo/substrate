@@ -1,12 +1,14 @@
 import { pickTargets } from "../targets.ts";
+import { openExperimentDatabase } from "./database.ts";
 import type { TrialGrade } from "./grade.ts";
-import { createMeasurements, readMeasurements, writeMeasurements } from "./measurements.ts";
+import { insertRow } from "./insert.ts";
+import { readMeasurements, writeMeasurements } from "./measurements.ts";
 import { experimentLabel, planTrials, type ExperimentConfig, type TrialSpec } from "./plan.ts";
-import { Database } from "bun:sqlite";
+import * as ledger from "./schema/index.ts";
+import type { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
 import { hostname } from "node:os";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import { z } from "zod";
 
 interface ModelIdentity {
@@ -84,54 +86,7 @@ export class ExperimentStore {
   private readonly db: Database;
 
   constructor(readonly path: string) {
-    mkdirSync(dirname(resolve(path)), { recursive: true });
-    this.db = new Database(path, { create: true });
-    this.db.run(`
-      PRAGMA busy_timeout = 5000;
-      PRAGMA journal_mode = WAL;
-      PRAGMA synchronous = FULL;
-      PRAGMA foreign_keys = ON;
-      CREATE TABLE IF NOT EXISTS experiments (
-        label TEXT PRIMARY KEY,
-        fingerprint TEXT NOT NULL,
-        kind TEXT NOT NULL,
-        repeat_count INTEGER NOT NULL,
-        seed INTEGER NOT NULL,
-        amnesia INTEGER NOT NULL,
-        concurrency INTEGER NOT NULL,
-        max_trials INTEGER NOT NULL,
-        created_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS trials (
-        id INTEGER PRIMARY KEY,
-        experiment TEXT NOT NULL REFERENCES experiments(label),
-        scenario TEXT NOT NULL,
-        model TEXT NOT NULL,
-        harness TEXT NOT NULL,
-        model_id TEXT NOT NULL,
-        repeat_index INTEGER NOT NULL,
-        seed INTEGER NOT NULL,
-        state TEXT NOT NULL DEFAULT 'pending',
-        UNIQUE(experiment, scenario, model, repeat_index)
-      );
-      CREATE TABLE IF NOT EXISTS attempts (
-        id TEXT PRIMARY KEY,
-        trial_id INTEGER NOT NULL REFERENCES trials(id),
-        owner TEXT NOT NULL,
-        pid INTEGER NOT NULL,
-        host TEXT NOT NULL,
-        heartbeat INTEGER NOT NULL,
-        started_at INTEGER NOT NULL,
-        finished_at INTEGER,
-        state TEXT NOT NULL,
-        out TEXT NOT NULL,
-        cleanup_done INTEGER NOT NULL DEFAULT 0,
-        error TEXT,
-        passed INTEGER
-      );
-      CREATE INDEX IF NOT EXISTS attempts_trial ON attempts(trial_id);
-    `);
-    createMeasurements(this.db);
+    this.db = openExperimentDatabase(path);
   }
 
   close() {
@@ -149,33 +104,28 @@ export class ExperimentStore {
           throw new Error(
             `Experiment ${label} already exists. Use resume or choose another label.`,
           );
-        this.db
-          .query("INSERT INTO experiments VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-          .run(
-            label,
-            fingerprint,
-            config.kind,
-            config.repeat,
-            config.seed,
-            Number(config.amnesia),
-            config.concurrency,
-            config.maxTrials,
-            Date.now(),
-          );
-        const insert = this.db.query(
-          "INSERT INTO trials (experiment, scenario, model, harness, model_id, repeat_index, seed) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        );
+        insertRow(this.db, ledger.experiments, {
+          label,
+          fingerprint,
+          kind: config.kind,
+          repeat_count: config.repeat,
+          seed: config.seed,
+          amnesia: Number(config.amnesia),
+          concurrency: config.concurrency,
+          max_trials: config.maxTrials,
+          created_at: Date.now(),
+        });
         for (const trial of trials) {
           const target = targets.find((entry) => entry.label === trial.model)!;
-          insert.run(
-            label,
-            trial.scenario,
-            trial.model,
-            target.harness,
-            target.model,
-            trial.repeatIndex,
-            trial.seed,
-          );
+          insertRow(this.db, ledger.trials, {
+            experiment: label,
+            scenario: trial.scenario,
+            model: trial.model,
+            harness: target.harness,
+            model_id: target.model,
+            repeat_index: trial.repeatIndex,
+            seed: trial.seed,
+          });
         }
       })
       .immediate();
@@ -433,13 +383,17 @@ export class ExperimentStore {
         const attemptId = randomUUID();
         const out = resolve(outputRoot, experimentLabel(label), "attempts", attemptId);
         const now = Date.now();
-        this.db
-          .query(
-            `INSERT INTO attempts
-           (id, trial_id, owner, pid, host, heartbeat, started_at, state, out)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'running', ?)`,
-          )
-          .run(attemptId, trial.id, owner.id, owner.pid, owner.host, now, now, out);
+        insertRow(this.db, ledger.attempts, {
+          id: attemptId,
+          trial_id: trial.id,
+          owner: owner.id,
+          pid: owner.pid,
+          host: owner.host,
+          heartbeat: now,
+          started_at: now,
+          state: "running",
+          out,
+        });
         this.db.query("UPDATE trials SET state = 'running' WHERE id = ?").run(trial.id);
         return {
           trialId: trial.id,
