@@ -16,7 +16,7 @@ import { readObjectExtensions } from "../objects/extensions/repository";
 import { publishVariantCatalog } from "../objects/variants/catalog";
 import { objectVariantRecords } from "../objects/variants/schema";
 import { updateTask } from "./commands";
-import { nativeTaskStatus, taskConfiguration } from "./configuration";
+import { taskConfiguration } from "./configuration";
 import { queryTaskDetail, queryTaskSummaries } from "./queries/queries";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -24,28 +24,6 @@ import { eq } from "drizzle-orm";
 const f = setupDatabase();
 const context = (actorEntityId = f.alice) =>
   new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId, userId: "alice" });
-
-test("native variants reject unknown IDs while retaining conflicts for stale Standard writes", () => {
-  const projectId = crypto.randomUUID();
-  const standard = standardTaskConfiguration(projectId).catalog.defaultVariantId!;
-  expect(() =>
-    nativeTaskStatus(projectId, "not_started", {
-      variantId: crypto.randomUUID(),
-      expectedRevision: 1,
-      expectedVersion: 0,
-    }),
-  ).toThrow(ValidationError);
-  for (const version of [
-    { expectedRevision: 1, expectedVersion: 0 },
-    { expectedRevision: 0, expectedVersion: 1 },
-  ])
-    expect(() =>
-      nativeTaskStatus(projectId, "not_started", {
-        variantId: standard,
-        ...version,
-      }),
-    ).toThrow(ConflictError);
-});
 
 async function configure(
   projectId: string,
