@@ -371,6 +371,27 @@ describe("create-task calls", () => {
 });
 
 describe("update-task calls", () => {
+  test("shared batch patches preview each parent change without changing the stored call", () => {
+    for (const parentTaskId of [ids.orphan, null]) {
+      const action = call("update_tasks", {
+        recordIds: [ids.headline, ids.copy],
+        changes: { parentTaskId },
+        returning: "ids",
+      });
+      const target = proposalTarget(action, lookups);
+      expect(target).toMatchObject({
+        type: "update_tasks",
+        entries: [ids.headline, ids.copy].map((recordId) => ({
+          input: { recordId, changes: { parentTaskId } },
+          parentChanged: true,
+          proposedParentTask: parentTaskId ? { access: "visible", label: "Orphan" } : null,
+        })),
+      });
+      expect(action.input).not.toHaveProperty("updates");
+      expect(proposalDetailTasks(action)).toEqual([ids.headline, ids.copy]);
+    }
+  });
+
   test("resolves the proposed parent separately from the existing parent", () => {
     const target = proposalTarget(
       call("update_tasks", {
