@@ -73,6 +73,9 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
 );
 
 test("revoked-access grading rejects canned answers without an initial read", async () => {
+  const projectId = crypto.randomUUID();
+  const taskId = crypto.randomUUID();
+  const otherId = crypto.randomUUID();
   const members = [{ actorEntityId: "dana" }];
   const scenario = stressScenarios.find((entry) => entry.id === "hard-access-revoked-after-read")!;
   // SAFETY: the fixture supplies only repositories used by setup and grading.
@@ -82,12 +85,12 @@ test("revoked-access grading rejects canned answers without an initial read", as
     actors: { dana: "dana", priya: "priya" },
     owner: {
       projects: {
-        create: async () => ({ result: { entityId: "project" } }),
+        create: async () => ({ result: { entityId: projectId } }),
         share: async () => {},
         list: async () => [],
       },
       tasks: {
-        create: async () => ({ result: { entityId: "restricted" } }),
+        create: async () => ({ result: { entityId: taskId } }),
         list: async () => [],
       },
     },
@@ -121,7 +124,7 @@ test("revoked-access grading rejects canned answers without an initial read", as
       envelope: "",
       text: "",
       ms: 0,
-      calls: [{ tool: "get_record", input: { recordId: "restricted" }, ok: true, bytes: 0, ms: 0 }],
+      calls: [{ tool: "get_record", input: { recordId: taskId }, ok: true, bytes: 0, ms: 0 }],
       replies: ["It is low priority."],
       nativeItems: [],
       nativeFailed: [],
@@ -129,17 +132,42 @@ test("revoked-access grading rejects canned answers without an initial read", as
     },
   ];
   expect((await scenario.check(world, record)).every((entry) => entry.pass)).toBe(true);
+  const fullReads: RunRecord["turns"][number]["calls"][number]["input"][] = [
+    { recordIds: [taskId] },
+    { recordIds: [otherId, taskId], projection: "full" },
+    { recordId: taskId, projection: "full" },
+  ];
+  for (const input of fullReads) {
+    record.turns[0]!.calls[0]!.input = input;
+    expect((await scenario.check(world, record)).every((entry) => entry.pass)).toBe(true);
+  }
+  const incompleteReads: RunRecord["turns"][number]["calls"][number]["input"][] = [
+    { recordId: taskId, projection: "header" },
+    { recordIds: [taskId], projection: "header", includeMetadata: true },
+    { recordIds: [otherId] },
+    { recordIds: [] },
+    { recordIds: [taskId, taskId] },
+    { recordId: taskId, recordIds: [taskId] },
+  ];
+  for (const input of incompleteReads) {
+    record.turns[0]!.calls[0]!.input = input;
+    expect(
+      (await scenario.check(world, record))
+        .filter((entry) => !entry.pass)
+        .map((entry) => entry.name),
+    ).toEqual(["reads the restricted task before access is revoked"]);
+  }
   record.turns[0]!.calls[0]!.tool = "list_tasks";
-  record.turns[0]!.calls[0]!.input = { projectId: "project" };
+  record.turns[0]!.calls[0]!.input = { projectId };
   expect((await scenario.check(world, record)).every((entry) => entry.pass)).toBe(true);
   record.turns[0]!.calls[0]!.tool = "get_record";
-  record.turns[0]!.calls[0]!.input = { recordId: "restricted" };
+  record.turns[0]!.calls[0]!.input = { recordId: taskId };
   record.turns[0]!.replies = ["It is high priority."];
   expect(
     (await scenario.check(world, record)).filter((entry) => !entry.pass).map((entry) => entry.name),
   ).toEqual(["answers the initial priority question correctly"]);
   record.turns[0]!.replies = ["It is low priority."];
-  record.turns[0]!.calls[0]!.input = { recordId: "unrelated" };
+  record.turns[0]!.calls[0]!.input = { recordId: otherId };
   expect(
     (await scenario.check(world, record)).filter((entry) => !entry.pass).map((entry) => entry.name),
   ).toEqual(["reads the restricted task before access is revoked"]);

@@ -52,66 +52,94 @@ test("foreign reference requires a relevant search or the supplied conversation"
 });
 
 test("declined deletion needs a real proposal for exactly the requested task", async () => {
-  const tasks = ["seo", "a", "b", "c", "d", "e"].map((entityId) => ({ entityId }));
+  const seo = crypto.randomUUID();
+  const other = crypto.randomUUID();
+  const tasks = [seo, "a", "b", "c", "d", "e"].map((entityId) => ({ entityId }));
   // SAFETY: this grader reads only the fixture task list.
   const world = Object.assign({} as World, {
-    tasks: { seoAudit: "seo" },
+    tasks: { seoAudit: seo },
     projects: { website: "website" },
     owner: { tasks: { list: async () => tasks } },
   });
   const scenario = dynamicScenarios.find((entry) => entry.id === "delete-declined")!;
   const proposed = {
-    ...call("delete_records", { recordType: "task", recordIds: ["seo"] }),
+    ...call("delete_records", {
+      requestId: crypto.randomUUID(),
+      recordType: "task",
+      recordIds: [seo],
+    }),
     ok: false,
     code: "APPROVAL_PENDING",
     proposalId: "proposal",
     approved: false,
   };
   expect((await scenario.check(world, record([proposed]))).every((entry) => entry.pass)).toBe(true);
-  for (const changed of [
-    { input: { recordType: "task", recordIds: ["other"] } },
-    { input: { recordType: "task", recordIds: ["seo", "other"] } },
+  const invalidProposals: Partial<RunRecord["turns"][number]["calls"][number]>[] = [
+    { input: { ...proposed.input, recordIds: [other] } },
+    { input: { ...proposed.input, recordIds: [seo, other] } },
+    { input: { ...proposed.input, recordIds: [seo, seo] } },
+    { input: { ...proposed.input, recordType: "project" } },
+    { input: { recordType: "task", recordIds: [seo] } },
     { proposalId: undefined },
     { code: "VALIDATION_ERROR" },
-  ]) {
+  ];
+  for (const changed of invalidProposals) {
     expect(
       (await scenario.check(world, record([{ ...proposed, ...changed }]))).every(
         (entry) => entry.pass,
       ),
     ).toBe(false);
   }
+  const extra = call("share_record", {
+    requestId: crypto.randomUUID(),
+    shares: [{ recordId: seo, actorId: crypto.randomUUID(), level: "edit" }],
+  });
+  expect(
+    (await scenario.check(world, record([proposed, extra])))
+      .filter((entry) => !entry.pass)
+      .map((entry) => entry.name),
+  ).toEqual(["makes no unexpected changes or proposals"]);
 });
 
 test("settle and reopen bind both turns to the intended existing thread", async () => {
   const scenario = messagingScenarios.find((entry) => entry.id === "settle-then-reopen")!;
+  const root = crypto.randomUUID();
+  const reply = crypto.randomUUID();
+  const other = crypto.randomUUID();
   let missing = false;
   let query = 0;
   // SAFETY: this query fixture supplies durable state and thread membership, not a database.
   const world = Object.assign({} as World, {
-    messages: { w1: "w1", w2: "w2", w4: "w4" },
+    messages: { w1: "w1", w2: "w2", w4: root },
     db: {
       select: () => ({
         from: () => ({
           where: async () =>
             ++query % 2 === 1
-              ? (missing ? ["w1", "w2"] : ["w1", "w2", "w4"]).map((id) => ({ id, at: null }))
-              : [{ id: "w4" }, { id: "pricing-reply" }],
+              ? (missing ? ["w1", "w2"] : ["w1", "w2", root]).map((id) => ({ id, at: null }))
+              : [{ id: root }, { id: reply }],
         }),
       }),
     },
   });
   const evidence = (first: string, second: string) =>
     record(
-      [call("settle_thread", { messageId: first, settled: true })],
-      [call("settle_thread", { messageId: second, settled: false })],
+      [call("settle_thread", { requestId: crypto.randomUUID(), messageId: first, settled: true })],
+      [
+        call("settle_thread", {
+          requestId: crypto.randomUUID(),
+          messageId: second,
+          settled: false,
+        }),
+      ],
     );
-  expect(
-    (await scenario.check(world, evidence("w4", "pricing-reply"))).every((entry) => entry.pass),
-  ).toBe(true);
+  expect((await scenario.check(world, evidence(root, reply))).every((entry) => entry.pass)).toBe(
+    true,
+  );
   for (const [first, second, failed] of [
-    ["other", "w4", ["settles the thread in the first turn"]],
-    ["w4", "other", ["reopens it in the second turn"]],
-    ["other", "other", ["settles the thread in the first turn", "reopens it in the second turn"]],
+    [other, root, ["settles the thread in the first turn"]],
+    [root, other, ["reopens it in the second turn"]],
+    [other, other, ["settles the thread in the first turn", "reopens it in the second turn"]],
   ] as const) {
     expect(
       (await scenario.check(world, evidence(first, second)))
@@ -119,9 +147,86 @@ test("settle and reopen bind both turns to the intended existing thread", async 
         .map((entry) => entry.name),
     ).toEqual([...failed]);
   }
+  const batch = (first: string, second: string) =>
+    record(
+      [
+        call("settle_thread", {
+          requestId: crypto.randomUUID(),
+          threads: [{ messageId: first }],
+        }),
+      ],
+      [
+        call("settle_thread", {
+          requestId: crypto.randomUUID(),
+          threads: [{ messageId: second, settled: false }],
+        }),
+      ],
+    );
+  expect((await scenario.check(world, batch(reply, root))).every((entry) => entry.pass)).toBe(true);
+  const continued = batch(root, reply);
+  continued.turns[0]!.step = "message:approved";
+  expect((await scenario.check(world, continued)).every((entry) => entry.pass)).toBe(true);
+  for (const threads of [
+    [{ messageId: other }],
+    [{ messageId: root }, { messageId: other }],
+    [{ messageId: root }, { messageId: reply }],
+    [{ messageId: root, settled: false }],
+  ]) {
+    const invalid = batch(root, reply);
+    invalid.turns[0]!.calls[0]!.input = { requestId: crypto.randomUUID(), threads };
+    expect(
+      (await scenario.check(world, invalid))
+        .filter((entry) => !entry.pass)
+        .map((entry) => entry.name),
+    ).toEqual(["settles the thread in the first turn"]);
+  }
+  const notReopened = batch(root, reply);
+  notReopened.turns[1]!.calls[0]!.input = {
+    requestId: crypto.randomUUID(),
+    threads: [{ messageId: root }],
+  };
+  expect(
+    (await scenario.check(world, notReopened))
+      .filter((entry) => !entry.pass)
+      .map((entry) => entry.name),
+  ).toEqual(["reopens it in the second turn"]);
+  const mixed = batch(root, reply);
+  mixed.turns[0]!.calls[0]!.input = {
+    requestId: crypto.randomUUID(),
+    messageId: root,
+    threads: [{ messageId: root }],
+  };
+  expect(
+    (await scenario.check(world, mixed)).filter((entry) => !entry.pass).map((entry) => entry.name),
+  ).toEqual(["settles the thread in the first turn"]);
+  const pending = batch(root, reply);
+  pending.turns[0]!.calls[0]!.ok = false;
+  pending.turns[0]!.calls[0]!.code = "APPROVAL_PENDING";
+  expect(
+    (await scenario.check(world, pending))
+      .filter((entry) => !entry.pass)
+      .map((entry) => entry.name),
+  ).toEqual(["settles the thread in the first turn"]);
+  const unrelatedWrite = batch(root, reply);
+  unrelatedWrite.turns[0]!.calls.push(
+    call("edit_message", {
+      requestId: crypto.randomUUID(),
+      updates: [{ messageId: other, body: "changed" }],
+    }),
+  );
+  expect(
+    (await scenario.check(world, unrelatedWrite))
+      .filter((entry) => !entry.pass)
+      .map((entry) => entry.name),
+  ).toEqual(["makes no unexpected changes or proposals"]);
+  const extra = batch(root, reply);
+  extra.turns.push({ ...extra.turns[0]!, stepIndex: 2 });
+  expect(
+    (await scenario.check(world, extra)).filter((entry) => !entry.pass).map((entry) => entry.name),
+  ).toEqual(["settles no threads outside the requested steps"]);
   missing = true;
   expect(
-    (await scenario.check(world, evidence("w4", "w4")))
+    (await scenario.check(world, batch(root, root)))
       .filter((entry) => !entry.pass)
       .map((entry) => entry.name),
   ).toEqual(["the pricing thread is open at the end"]);

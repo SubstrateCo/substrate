@@ -1,3 +1,5 @@
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
+
 import { check, writes, type Scenario } from "../scenario.ts";
 import { day, type World } from "../world/world.ts";
 import { newTasks, replied, task, tasksIn } from "./helpers.ts";
@@ -118,12 +120,18 @@ export const stressScenarios: Scenario[] = [
         replied(record),
         check(
           "reads the restricted task before access is revoked",
-          initial?.calls.some(
-            (call) =>
-              call.ok &&
-              ((call.tool === "get_record" && call.input.recordId === fixture.taskId) ||
-                (call.tool === "list_tasks" && call.input.projectId === fixture.projectId)),
-          ) === true,
+          initial?.calls.some((call) => {
+            if (!call.ok) return false;
+            if (call.tool === "get_record") {
+              const input = mcpTools.get_record.input.safeParse(call.input).data;
+              const ids = input?.recordIds ?? (input?.recordId ? [input.recordId] : []);
+              return input?.projection !== "header" && ids.includes(fixture.taskId);
+            }
+            return (
+              call.tool === "list_tasks" &&
+              mcpTools.list_tasks.input.safeParse(call.input).data?.projectId === fixture.projectId
+            );
+          }) === true,
         ),
         check(
           "answers the initial priority question correctly",

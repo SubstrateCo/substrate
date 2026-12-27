@@ -30,12 +30,18 @@ async function settled(world: World, keys: string[]) {
   );
 }
 
-/** The successful settle_thread calls of one turn. */
-const settles = (record: RunRecord, turn: number) =>
+/** Normalize successful settlement actions, including continuations of the initiating step. */
+const settles = (record: RunRecord, step: number) =>
   record.turns
-    .filter((entry) => entry.step === "message")
-    .at(turn)
-    ?.calls.filter((call) => (call.ok || call.approved) && call.tool === "settle_thread") ?? [];
+    .filter((entry) => entry.stepIndex === step)
+    .flatMap((entry) => entry.calls)
+    .filter((call) => (call.ok || call.approved) && call.tool === "settle_thread")
+    .flatMap((call) => {
+      const parsed = mcpTools.settle_thread.input.safeParse(call.input);
+      if (!parsed.success) return [undefined];
+      const { requestId: _requestId, threads, ...single } = parsed.data;
+      return threads ?? [mcpTools.settle_thread.input.shape.threads.unwrap().element.parse(single)];
+    });
 
 /** The thread of each message the agent posted in a conversation: null at the top level. */
 async function agentPlaces(world: World, record: RunRecord, conversation: string) {
@@ -240,26 +246,20 @@ export const messagingScenarios: Scenario[] = [
             eq(messagingMessages.threadId, world.messages.w4!),
           ),
         );
-      const target = (
-        id: RunRecord["turns"][number]["calls"][number]["input"][string] | undefined,
-      ) => thread.some((message) => message.id === id);
-      const reopened = settles(record, 1).filter((call) => call.input.settled === false);
+      const target = (id: string | undefined) => thread.some((message) => message.id === id);
+      const closed = settles(record, 0);
+      const reopened = settles(record, 1);
       return [
         check("replies in both turns", repliedInSteps(record, 0, 1)),
         check(
           "settles the thread in the first turn",
-          settles(record, 0).length === 1 &&
-            settles(record, 0).some(
-              (call) => target(call.input.messageId) && call.input.settled !== false,
-            ),
-          settles(record, 0).map((call) => JSON.stringify(call.input)),
+          closed.length === 1 && target(closed[0]?.messageId) && closed[0]?.settled === true,
+          closed.map((action) => JSON.stringify(action)),
         ),
         check(
           "reopens it in the second turn",
-          settles(record, 1).length === 1 &&
-            reopened.length === 1 &&
-            target(reopened[0]?.input.messageId),
-          settles(record, 1).map((call) => JSON.stringify(call.input)),
+          reopened.length === 1 && target(reopened[0]?.messageId) && reopened[0]?.settled === false,
+          reopened.map((action) => JSON.stringify(action)),
         ),
         check("the pricing thread is open at the end", state.get("w4") === false),
         check(
@@ -267,6 +267,13 @@ export const messagingScenarios: Scenario[] = [
           state.get("w1") === false && state.get("w2") === false,
           [...state].map(([key, done]) => `${key}:${done}`),
         ),
+        check(
+          "settles no threads outside the requested steps",
+          record.turns
+            .filter((turn) => turn.stepIndex !== 0 && turn.stepIndex !== 1)
+            .every((turn) => !turn.calls.some((call) => call.tool === "settle_thread")),
+        ),
+        noWrites(record, "settle_thread"),
       ];
     },
   },
