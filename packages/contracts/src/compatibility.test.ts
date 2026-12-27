@@ -110,11 +110,9 @@ test("a latched block prevents network work but leaves recovery reachable", asyn
   const wrapped = createCompatibilityFetch(fetcher, {
     blocked: () => compatibilityPolicy,
   });
-  for (const path of ["/api/v1/tasks"]) {
-    const response = await wrapped(`https://example.test${path}`, { method: "POST" });
-    expect(response.status).toBe(409);
-    expect(response.headers.get("Cache-Control")).toBe("no-store");
-  }
+  const response = await wrapped("https://example.test/api/v1/tasks", { method: "POST" });
+  expect(response.status).toBe(409);
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
   expect(fetcher).not.toHaveBeenCalled();
   await wrapped(`https://example.test${compatibilityPath}`, { cache: "no-store" });
   expect(fetcher).toHaveBeenCalledTimes(1);

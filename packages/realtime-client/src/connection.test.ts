@@ -151,16 +151,6 @@ test("an ended attempt closes its transport and rejects late callbacks before re
   f.connection.disconnect();
 });
 
-test("forbidden endings release the transport even when the adapter does not close it", () => {
-  const f = fixture();
-  f.connection.connect({ organizationId: "org" });
-  f.sockets[0]!.end(true);
-  expect(f.sockets[0]!.closed).toBe(true);
-  expect(f.sockets[0]!.isCurrent()).toBe(false);
-  expect(f.retries).toHaveLength(0);
-  f.connection.disconnect();
-});
-
 test("backoff doubles up to its bound and ready resets it", () => {
   const f = fixture();
   f.connection.connect({ organizationId: "org" });
@@ -181,6 +171,8 @@ test("forbidden endings stop retrying until an explicit connect", () => {
   const f = fixture();
   f.connection.connect({ organizationId: "org" });
   f.sockets[0]!.end(true);
+  expect(f.sockets[0]!.closed).toBe(true);
+  expect(f.sockets[0]!.isCurrent()).toBe(false);
   expect(f.updates.at(-1)).toEqual({ type: "status", status: "forbidden" });
   expect(f.retries).toHaveLength(0);
   f.connection.connect({ organizationId: "org" });
