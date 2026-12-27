@@ -69,7 +69,10 @@ export const createAccountResources = Effect.fn("desktopAgentWork.accountResourc
     }).pipe(Effect.forever, Effect.forkIn(timers, { startImmediately: true }));
     const retention = createTranscriptRetention({
       store,
-      liveTurnIds: () => [...runtimes.values()].flatMap((runtime) => runtime.liveTurnIds()),
+      liveTurnIds: () =>
+        [...runtimes].flatMap(([organizationId, runtime]) =>
+          runtime.liveTurnIds().map((turnId) => ({ organizationId, turnId })),
+        ),
       log: options.log,
     });
 
