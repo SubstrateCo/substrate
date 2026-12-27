@@ -30,12 +30,14 @@ export class AgentWorkStore {
   readonly close: () => void;
 
   private constructor(run: RunTransaction, close: () => void) {
-    this.events = eventRepository(run);
-    this.nativeSessions = nativeSessionRepository(run, this.events.invalidateUsage);
-    this.turnRuns = turnRunRepository(run, this.events.invalidateUsage);
+    const { invalidateUsage, ...events } = eventRepository(run);
+    this.events = events;
+    this.nativeSessions = nativeSessionRepository(run, invalidateUsage);
+    this.turnRuns = turnRunRepository(run, invalidateUsage);
     this.handoffs = handoffRepository(run);
-    this.memoryReflections = memoryReflectionRepository(run);
-    this.memories = memoryRepository(run, this.memoryReflections.invalidate);
+    const { invalidate, ...memoryReflections } = memoryReflectionRepository(run);
+    this.memoryReflections = memoryReflections;
+    this.memories = memoryRepository(run, invalidate);
     this.mcpConnections = mcpConnectionRepository(run);
     this.workspaces = workspaceRepository(run);
     this.close = close;
