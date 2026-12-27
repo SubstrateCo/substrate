@@ -148,12 +148,11 @@ export const externalDeniedTools = {
   get_me: "get_overview returns the same identity, with the apps, guidance and receiving.",
   list_my_work:
     "Lists the agent's turns. An assistant has no turns: get_inbox with state all lists its handled items.",
-  list_routines: platformSchedules,
+  list_scheduled_work: platformSchedules,
   create_routine: platformSchedules,
   update_routine: platformSchedules,
   delete_routine: platformSchedules,
   wake_me: platformSchedules,
-  list_wakes: platformSchedules,
   cancel_wake: platformSchedules,
 } as const satisfies Partial<Record<ServerToolName, string>>;
 

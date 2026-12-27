@@ -65,7 +65,7 @@ test("every tool input rejects unknown keys, so a model cannot supply trusted co
 });
 
 test("routine tools run on the server; the host handles handoffs and memory", () => {
-  for (const name of ["list_routines", "create_routine"])
+  for (const name of ["list_scheduled_work", "create_routine"])
     expect(mcpCall.safeParse({ ...scope, tool: name }).success).toBe(true);
   expect(
     Object.entries(mcpTools)
@@ -177,8 +177,7 @@ const externalTable = {
     "download_file",
     "get_me",
     "list_my_work",
-    "list_routines",
-    "list_wakes",
+    "list_scheduled_work",
     "preview_interface",
     "update_routine",
     "upload_file",

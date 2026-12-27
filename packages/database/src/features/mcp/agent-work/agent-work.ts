@@ -162,8 +162,20 @@ export function mcpAgentWorkTools(
     ...subscriptionTools(ctx, identity, turn.userAgentId, turn),
     listMyWork: (input: McpInput<"list_my_work">) =>
       listMyWork(ctx, identity, turn.userAgentId, input),
-    async listRoutines() {
-      return { items: (await listRoutines(db, owner, turn.userAgentId)).map(routineResult) };
+    async listScheduledWork({ kind }: McpInput<"list_scheduled_work">) {
+      const [routines, wakes] = await Promise.all([
+        kind === "wake" ? undefined : listRoutines(db, owner, turn.userAgentId),
+        kind === "routine" ? undefined : pendingWakes(db, turn.userAgentId),
+      ]);
+      return {
+        ...(routines && { routines: routines.map(routineResult) }),
+        ...(wakes && {
+          wakes: wakes.map((item) => ({
+            ...wakeResult(item),
+            createdAt: item.createdAt.toISOString(),
+          })),
+        }),
+      };
     },
     async createRoutine(input: McpInput<"create_routine">) {
       return routineResult(await createRoutine(db, owner, turn.userAgentId, input, "agent"));
@@ -197,14 +209,6 @@ export function mcpAgentWorkTools(
         : new Date(now.getTime() + input.afterMinutes! * 60_000);
       return wakeResult(await setWake(db, await session(), turn.turnId, { ...input, at }, now));
     },
-    async listWakes() {
-      return {
-        items: (await pendingWakes(db, turn.userAgentId)).map((item) => ({
-          ...wakeResult(item),
-          createdAt: item.createdAt.toISOString(),
-        })),
-      };
-    },
     async cancelWake(input: McpInput<"cancel_wake">) {
       const cancelled = await cancelWake(
         db,
@@ -212,7 +216,7 @@ export function mcpAgentWorkTools(
       );
       if (!cancelled)
         throw new ValidationError(
-          "No waiting wake has this ID. It ran or was cancelled. list_wakes shows the waiting ones.",
+          "No waiting wake has this ID. It ran or was cancelled. list_scheduled_work with kind wake shows the waiting ones.",
         );
       return { cancelled: true as const };
     },
