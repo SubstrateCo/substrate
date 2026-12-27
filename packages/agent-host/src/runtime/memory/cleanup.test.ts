@@ -88,6 +88,8 @@ test("frequent hint cycles throttle memory cleanup scans and redundant quota ren
       JSON.stringify(call.body).includes('"memoryScopes"');
     const scopesBefore = f.hostCalls("reconcile").filter(hasMemoryScopes).length;
     const quotasBefore = f.hostCalls("quota").length;
+    expect(scopesBefore).toBeGreaterThan(0);
+    expect(quotasBefore).toBeGreaterThan(0);
 
     await f.hint();
     await f.hint();
@@ -98,6 +100,15 @@ test("frequent hint cycles throttle memory cleanup scans and redundant quota ren
 
     expect(scopesAfter).toBe(scopesBefore);
     expect(quotasAfter).toBe(quotasBefore);
+
+    await f.advance(5 * 60_000);
+    await f.hint();
+    expect(f.hostCalls("quota")).toHaveLength(quotasBefore + 1);
+    expect(f.hostCalls("reconcile").filter(hasMemoryScopes)).toHaveLength(scopesBefore);
+
+    await f.advance(5 * 60_000);
+    await f.hint();
+    expect(f.hostCalls("reconcile").filter(hasMemoryScopes)).toHaveLength(scopesBefore + 1);
   } finally {
     await f.close();
   }
