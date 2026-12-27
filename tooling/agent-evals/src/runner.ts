@@ -75,6 +75,7 @@ import { workflowApprovals } from "./approvals.ts";
 import { collectReplyEvidence, publishedReplies } from "./attribution.ts";
 import { diagnostic, transcriptWriter } from "./evidence.ts";
 import { executionEvidence } from "./execution.ts";
+import { claimAfterHandoffs, type PendingHandoff } from "./handoffs.ts";
 import { usageTotals } from "./report.ts";
 import { resultBytes } from "./result-bytes.ts";
 import type { Change, Scenario, ScenarioAgent, Step } from "./scenario.ts";
@@ -1136,19 +1137,30 @@ export async function runScenario(
     // One claim can lease a turn in each of several sessions, such as a weekly review and a memory
     // review. The turns run one at a time, so the others wait here.
     const leased: HostTurn[] = [];
-    async function claim(attempts = 40, proposals?: Set<string | undefined>) {
+    const pendingHandoffs = new Map<string, PendingHandoff>();
+    async function claim(
+      attempts = 40,
+      proposals?: Set<string | undefined>,
+      sessionId?: string,
+    ): Promise<HostTurn | null> {
       for (let attempt = 0; attempt < attempts; attempt++) {
-        if (!leased.length || proposals) leased.push(...(await device.host.claim({})).result);
-        const index = proposals
-          ? leased.findIndex((candidate) =>
-              candidate.items.some(
-                ({ sourceRef }) =>
-                  sourceRef.source === "approval_result" && proposals.has(sourceRef.requestId),
-              ),
-            )
-          : 0;
+        if (!leased.length || proposals || sessionId)
+          leased.push(...(await device.host.claim({})).result);
+        let index = 0;
+        if (proposals)
+          index = leased.findIndex((candidate) =>
+            candidate.items.some(
+              ({ sourceRef }) =>
+                sourceRef.source === "approval_result" && proposals.has(sourceRef.requestId),
+            ),
+          );
+        else if (sessionId)
+          index = leased.findIndex((candidate) => candidate.session.id === sessionId);
         const first = index < 0 ? undefined : leased.splice(index, 1)[0];
-        if (first) return first;
+        if (first)
+          return claimAfterHandoffs(first, pendingHandoffs, record, runTurn, (sessionId) =>
+            claim(40, undefined, sessionId),
+          );
         await sleep(500);
       }
       return null;
@@ -1201,7 +1213,7 @@ export async function runScenario(
       }
       return result;
     }
-    const step = async (entry: Step) => {
+    const step = async (entry: Step, stepIndex: number) => {
       if (entry.type === "settings") {
         await ownerSession.agents.saveTriggers({
           agentId: agent.id,
@@ -1319,11 +1331,14 @@ export async function runScenario(
       }
       if (entry.type === "handoff") {
         if (!lastSessionId) return null;
-        return device.host.submitEpoch({
+        await device.host.submitEpoch({
           sessionId: lastSessionId,
           fromEpoch: natives.get(lastSessionId)?.epoch ?? 0,
           body: handoffInstruction,
         });
+        // An idle epoch marker starts no turn. Run later changes before admitting its demand.
+        pendingHandoffs.set(lastSessionId, { step: entry.id ?? entry.type, stepIndex });
+        return null;
       }
       if (entry.type === "subscription-setup")
         return seeded.owner.agentWork.requestSubscriptionReview(agent.id);
@@ -1390,7 +1405,7 @@ export async function runScenario(
     for (const [stepIndex, entry] of scenario.steps.entries()) {
       let acted;
       try {
-        acted = await step(entry);
+        acted = await step(entry, stepIndex);
       } catch (error) {
         // A step that cannot run ends the run; what the agent did so far is still graded.
         record.error = `step ${entry.id ?? entry.type} failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`;
@@ -1456,7 +1471,15 @@ export async function runScenario(
       }
       // Turns leased together with this one run now, as on a host, not in place of a later step's.
       for (let other = leased.shift(); other; other = leased.shift()) {
-        const otherRecord = await runTurn(other);
+        const demand = await claimAfterHandoffs(
+          other,
+          pendingHandoffs,
+          record,
+          runTurn,
+          (sessionId) => claim(40, undefined, sessionId),
+        );
+        if (!demand) throw new Error("No turn was claimed after handoff.");
+        const otherRecord = await runTurn(demand);
         otherRecord.step = `${entry.id ?? entry.type}:other`;
         record.turns.push(otherRecord);
       }
