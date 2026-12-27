@@ -1,6 +1,7 @@
 import { concurrently, rejected, result, tasks } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test, type Actor } from "../test-support/fixtures";
+import { sharedTasks } from "../test-support/tasks";
 import { expect } from "@playwright/test";
 
 type End = { entityId: string; title: string } | null;
@@ -11,42 +12,12 @@ type Detail = {
 
 const { write, create: created, project } = tasks;
 
-async function setup(owner: Actor, member: Actor) {
-  const [open, closed] = await Promise.all([
-    created(owner, { action: "createProject", name: "Open work" }),
-    created(owner, { action: "createProject", name: "Closed work" }),
-  ]);
-  const [visible, secret, detail] = await Promise.all([
-    created(owner, {
-      action: "createTask",
-      projectEntityId: open,
-      title: "Visible task",
-    }),
-    created(owner, {
-      action: "createTask",
-      projectEntityId: closed,
-      title: "Undisclosed acquisition",
-    }),
-    (async () => result<Detail>(await project(owner, open)))(),
-  ]);
-  const memberActor = detail.actors.find((actor) => actor.name === member.name)!.entityId;
-  await result(
-    await write(owner, {
-      action: "share",
-      projectEntityId: open,
-      actorEntityId: memberActor,
-      level: "edit",
-    }),
-  );
-  return { open, closed, visible, secret, memberActor };
-}
-
 test("task links enforce access, origin, and workspace, and require access to both tasks", async ({
   actors: { owner: sharedOwner, member: sharedMember, outsider },
   workspace,
 }) => {
   const [owner, member] = await workspace(sharedOwner, sharedMember);
-  const { open, closed, visible, secret, memberActor } = await setup(owner, member);
+  const { open, closed, visible, secret, memberActor } = await sharedTasks(owner, member, "edit");
   const link = {
     action: "addTaskLink" as const,
     projectEntityId: open,
@@ -58,10 +29,11 @@ test("task links enforce access, origin, and workspace, and require access to bo
     async () =>
       expect((await write(owner, link, "https://untrusted.example.test")).status()).toBe(403),
     async () => rejected(await write(member, link), ["Undisclosed acquisition"]),
-    async () =>
-      rejected(
-        await write(outsider, { ...link, relation: "related_to", otherTaskEntityId: visible }),
-      ),
+    async () => {
+      const denied = await write(outsider, link);
+      expect(denied.status()).toBe(404);
+      await rejected(denied);
+    },
   );
   await result(await write(owner, link));
   expect((await write(owner, link)).status()).toBe(400);
@@ -100,7 +72,7 @@ test("task discussions use shared messages, references and task access", async (
   request: anonymous,
 }) => {
   const [owner, member] = await workspace(sharedOwner, sharedMember);
-  const { open, visible, secret, memberActor } = await setup(owner, member);
+  const { open, visible, secret, memberActor } = await sharedTasks(owner, member, "edit");
   const second = await created(owner, {
     action: "createTask",
     projectEntityId: open,

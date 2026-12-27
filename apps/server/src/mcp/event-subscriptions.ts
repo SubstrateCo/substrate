@@ -23,7 +23,6 @@ export type SubscribeResult =
   | { refused: "limit"; message: string; max: number }
   | { refused: "callback"; message: string; reason: CallbackFailure };
 
-/** The lifetime granted for a requested one: never longer, at least 5 minutes, at most a day. */
 function grantedTtlMs(requested: number | null | undefined) {
   const { minTtlMs, maxTtlMs } = eventSubscriptionLimits;
   // Omitted: the default. null asks for no expiry, which is not granted: a day, like the default.

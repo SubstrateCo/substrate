@@ -21,9 +21,6 @@ export interface EventObject {
   payment_status?: string;
 }
 
-/** A subscription in the fake, with what Stripe reports of Managed Payments. */
-type FakeSubscription = StripeSeatSubscription & { managed: boolean };
-
 /**
  * An in-memory Stripe. Calls with the same idempotency key return the first call's object, as
  * Stripe does. `fail(method)` makes the next call of that method throw. Webhook signatures are
@@ -38,7 +35,7 @@ function fakeStripe() {
     string,
     { organizationId: string; name: string; email: string | null }
   >();
-  const subscriptions = new Map<string, FakeSubscription>();
+  const subscriptions = new Map<string, StripeSeatSubscription>();
   const sessions = new Map<
     string,
     Parameters<StripeBilling["checkout"]>[0] & { status: "open" | "expired" | "complete" }
@@ -80,9 +77,9 @@ function fakeStripe() {
     status: SubscriptionStatus;
     trialEnd: Date | null;
     created?: Date;
-  }): FakeSubscription {
+  }): StripeSeatSubscription {
     const created = input.created ?? new Date();
-    const subscription: FakeSubscription = {
+    const subscription: StripeSeatSubscription = {
       id: id("sub"),
       customerId: input.customerId,
       status: input.status,
@@ -95,7 +92,6 @@ function fakeStripe() {
         quantity: input.seats,
         currentPeriodEnd: input.trialEnd ?? new Date(created.getTime() + 30 * day),
       },
-      managed: true,
     };
     subscriptions.set(subscription.id, subscription);
     return subscription;

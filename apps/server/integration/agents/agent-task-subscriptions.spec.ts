@@ -114,8 +114,9 @@ test("owner subscription HTTP edits preserve exact task workflow conditions acro
       variant: { variantId, stateId: toStateId, expectedRevision, expectedVersion: 1 },
     }),
   );
-  expect((await read()).figures.eventsMatched).toBe(1);
-  expect((await read()).taskVariant).toEqual(input.taskVariant);
+  const matched = await read();
+  expect(matched.figures.eventsMatched).toBe(1);
+  expect(matched.taskVariant).toEqual(input.taskVariant);
   expect(
     (
       await owner.request.patch(`${path}/${saved.id}`, {

@@ -1,54 +1,24 @@
-import type {
-  conversationInput,
-  editMessageInput,
-  messageInput,
-  messageTargetInput,
-  removeMemberInput,
-} from "@substrate/contracts/messaging/input";
-import type { ServiceResult } from "@substrate/contracts/result";
-
 import { claimOne, host, registerDevice } from "../test-support/agent-work";
 import { concurrently, result } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test, type Actor } from "../test-support/fixtures";
+import { createMessaging, writeMessaging } from "../test-support/messaging";
 import { expect } from "@playwright/test";
-import type { z } from "zod";
-
-type Mutation =
-  | Omit<z.input<typeof conversationInput>, "organizationId">
-  | Omit<z.input<typeof messageInput>, "organizationId">
-  | Omit<z.input<typeof editMessageInput>, "organizationId">
-  | Omit<z.input<typeof messageTargetInput>, "organizationId">
-  | Omit<z.input<typeof removeMemberInput>, "organizationId">;
-
-const write = (actor: Actor, endpoint: string, input: Mutation) =>
-  actor.request.post(`/api/v1/messaging/${endpoint}`, {
-    headers: { origin: appOrigin },
-    data: { organizationId: actor.organizationId, ...input },
-  });
-
-async function create(actor: Actor, endpoint: string, input: Mutation) {
-  const response = await write(actor, endpoint, input);
-  expect(response.ok()).toBe(true);
-  const result: ServiceResult<{ id: string }> = await response.json();
-  if (!result.success) throw new Error(result.error.message);
-  return result.data;
-}
 
 test("edit/delete enforce author and organization boundaries, and tombstones preserve thread navigation", async ({
   actors: { owner, member, outsider },
 }) => {
-  const channel = await create(owner, "conversations", {
+  const channel = await createMessaging(owner, "conversations", {
     kind: "channel",
     name: "message-lifecycle",
   });
   const requestId = crypto.randomUUID();
-  const root = await create(member, "messages", {
+  const root = await createMessaging(member, "messages", {
     conversationId: channel.id,
     body: "Original private draft",
     requestId,
   });
-  const reply = await create(owner, "messages", {
+  const reply = await createMessaging(owner, "messages", {
     conversationId: channel.id,
     body: "Reply remains",
     threadId: root.id,
@@ -57,28 +27,34 @@ test("edit/delete enforce author and organization boundaries, and tombstones pre
     ...[owner, outsider].flatMap((actor) => [
       async () =>
         expect(
-          (await write(actor, "messages/edit", { messageId: root.id, body: "forbidden" })).status(),
+          (
+            await writeMessaging(actor, "messages/edit", { messageId: root.id, body: "forbidden" })
+          ).status(),
         ).toBe(404),
       async () =>
-        expect((await write(actor, "messages/delete", { messageId: root.id })).status()).toBe(404),
+        expect(
+          (await writeMessaging(actor, "messages/delete", { messageId: root.id })).status(),
+        ).toBe(404),
     ]),
   );
   expect(
-    (await write(member, "messages/edit", { messageId: root.id, body: "Revised draft" })).ok(),
+    (
+      await writeMessaging(member, "messages/edit", { messageId: root.id, body: "Revised draft" })
+    ).ok(),
   ).toBe(true);
   expect(
     (
-      await write(member, "messages", {
+      await writeMessaging(member, "messages", {
         conversationId: channel.id,
         body: "Original private draft",
         requestId,
       })
     ).status(),
   ).toBe(409);
-  expect((await write(member, "messages/delete", { messageId: root.id })).ok()).toBe(true);
+  expect((await writeMessaging(member, "messages/delete", { messageId: root.id })).ok()).toBe(true);
   expect(
     (
-      await write(member, "messages", {
+      await writeMessaging(member, "messages", {
         conversationId: channel.id,
         body: "Original private draft",
         requestId,
@@ -121,7 +97,7 @@ test("an agent's owner edits and deletes its messages, and other members cannot"
       data: { name: "Research", instructions: "Help", harness: "claude", enabled: true },
     }),
   );
-  const channel = await create(owner, "conversations", {
+  const channel = await createMessaging(owner, "conversations", {
     kind: "channel",
     name: "agent-messages",
     emails: [member.email],
@@ -132,9 +108,15 @@ test("an agent's owner edits and deletes its messages, and other members cannot"
       data: { organizationId: owner.organizationId, conversationId: channel.id, agentId: agent.id },
     }),
   );
-  const root = await create(owner, "messages", { conversationId: channel.id, body: "Status?" });
-  const dm = await create(owner, "conversations", { kind: "agent_dm", agentIds: [agent.id] });
-  await create(owner, "messages", { conversationId: dm.id, body: "Post the status" });
+  const root = await createMessaging(owner, "messages", {
+    conversationId: channel.id,
+    body: "Status?",
+  });
+  const dm = await createMessaging(owner, "conversations", {
+    kind: "agent_dm",
+    agentIds: [agent.id],
+  });
+  await createMessaging(owner, "messages", { conversationId: dm.id, body: "Post the status" });
   const home = host(owner.request, owner.organizationId, installationId);
   const claimed = await claimOne(home);
   const turn = { turnId: claimed.turn.id, attempt: claimed.turn.attempt };
@@ -174,19 +156,22 @@ test("an agent's owner edits and deletes its messages, and other members cannot"
     async () =>
       expect(
         (
-          await write(member, "messages/edit", { messageId: posted.messageId, body: "No" })
+          await writeMessaging(member, "messages/edit", { messageId: posted.messageId, body: "No" })
         ).status(),
       ).toBe(404),
     async () =>
       expect(
-        (await write(member, "messages/delete", { messageId: posted.messageId })).status(),
+        (await writeMessaging(member, "messages/delete", { messageId: posted.messageId })).status(),
       ).toBe(404),
   );
 
   expect(await read(owner)).toMatchObject({ canModify: true });
-  await create(owner, "messages/edit", { messageId: posted.messageId, body: "All green, shipped" });
+  await createMessaging(owner, "messages/edit", {
+    messageId: posted.messageId,
+    body: "All green, shipped",
+  });
   expect(await read(member)).toMatchObject({ body: "All green, shipped", deletedAt: null });
-  await create(owner, "messages/delete", { messageId: posted.messageId });
+  await createMessaging(owner, "messages/delete", { messageId: posted.messageId });
   expect(await read(member)).toMatchObject({ body: "", deletedAt: expect.any(String) });
   expect(await read(owner)).toMatchObject({ canModify: false });
 });
@@ -197,13 +182,13 @@ test("internal member removal revokes private access but not public read access"
   // The private and public channels are independent, so both cases run together.
   await concurrently(
     ...[true, false].map((privateChannel) => async () => {
-      const channel = await create(owner, "conversations", {
+      const channel = await createMessaging(owner, "conversations", {
         kind: "channel",
         private: privateChannel,
         name: `removal-${crypto.randomUUID()}`,
         emails: [member.email],
       });
-      const sent = await create(member, "messages", {
+      const sent = await createMessaging(member, "messages", {
         conversationId: channel.id,
         body: "Member history remains",
       });
@@ -220,14 +205,14 @@ test("internal member removal revokes private access but not public read access"
           { actor: owner, actorId: host.actorId, label: "owner cannot remove self" },
           { actor: outsider, actorId: target.actorId, label: "outsider cannot remove member" },
         ].map(({ actor, actorId, label }) => async () => {
-          const response = await write(actor, "members/remove", {
+          const response = await writeMessaging(actor, "members/remove", {
             conversationId: channel.id,
             actorId,
           });
           expect(response.status(), label).toBe(404);
         }),
       );
-      const removed = await write(owner, "members/remove", {
+      const removed = await writeMessaging(owner, "members/remove", {
         conversationId: channel.id,
         actorId: target.actorId,
       });
@@ -240,10 +225,15 @@ test("internal member removal revokes private access but not public read access"
       if (privateChannel) {
         expect(
           (
-            await write(member, "messages/edit", { messageId: sent.id, body: "lost access" })
+            await writeMessaging(member, "messages/edit", {
+              messageId: sent.id,
+              body: "lost access",
+            })
           ).status(),
         ).toBe(404);
-        expect((await write(member, "messages/delete", { messageId: sent.id })).status()).toBe(404);
+        expect(
+          (await writeMessaging(member, "messages/delete", { messageId: sent.id })).status(),
+        ).toBe(404);
       } else {
         expect((await messages.json()).data[0].body).toBe("Member history remains");
       }

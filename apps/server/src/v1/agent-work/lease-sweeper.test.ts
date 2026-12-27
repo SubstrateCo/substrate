@@ -37,15 +37,12 @@ async function setup() {
 
 test("an idle lease sweeper reads once at start and every 5 minutes, not every minute", async () => {
   await using s = await setup();
-  const stop = s.clock.stop;
   await s.clock.advance(10 * minute);
   expect(s.reads).toEqual([0, 5 * minute, 10 * minute]);
-  await stop();
 });
 
 test("agent activity wakes the sweeper, which hints the owner when the desktop's window ends", async () => {
   await using s = await setup();
-  const stop = s.clock.stop;
   await s.clock.settle();
   await hostFixture(f);
   await f.db.update(desktopDevices).set({ lastSeenAt: new Date(s.start) });
@@ -62,5 +59,4 @@ test("agent activity wakes the sweeper, which hints the owner when the desktop's
     domain: "agent-work",
     scope: "devices",
   });
-  await stop();
 });

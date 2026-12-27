@@ -1,5 +1,5 @@
 import { environment, type ServerEnvironment } from "../environment";
-import { readBoundedStream } from "../shared/bounded-stream";
+import { joinChunks, readBoundedStream } from "../shared/bounded-stream";
 import { fileDisposition } from "../shared/content-disposition";
 import {
   ObjectNotFoundError,
@@ -208,14 +208,4 @@ export function createS3Storage(
     const requested = new Set(keys);
     return (result.Deleted ?? []).flatMap(({ Key }) => (Key && requested.has(Key) ? [Key] : []));
   }
-}
-
-function joinChunks(chunks: Uint8Array[], length: number) {
-  const bytes = new Uint8Array(length);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return bytes;
 }

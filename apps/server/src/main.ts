@@ -1,3 +1,4 @@
+import type { RealtimeHintTarget } from "@substrate/contracts/realtime";
 import { createRepositories, managedMcp } from "@substrate/database";
 import {
   claimOutbox,
@@ -134,13 +135,16 @@ const program = runServer(
         repositories.forgetWorkspaces(filter);
         sessions.forget(filter);
       }
+      function onChanges(changes: RealtimeHintTarget[]) {
+        changesWorkspace(changes, forgetWorkspaces);
+        runSync(meetingSweeper.changed(changes));
+        runSync(leaseSweeper.changed(changes));
+        runSync(stripeBillingLoop?.changed(changes) ?? Effect.void);
+      }
       const publish = createCommittedPublisher({
         analytics,
         publish: (hints, stored) => {
-          changesWorkspace(hints, forgetWorkspaces);
-          runSync(meetingSweeper.changed(hints));
-          runSync(leaseSweeper.changed(hints));
-          runSync(stripeBillingLoop?.changed(hints) ?? Effect.void);
+          onChanges(hints);
           return refresh.publish(hints, stored);
         },
         sharingMail: { trigger: () => runSync(sharingMail.trigger) },
@@ -199,12 +203,7 @@ const program = runServer(
       const realtime = createRealtimeService({
         db,
         auth,
-        onChanges: (changes) => {
-          changesWorkspace(changes, forgetWorkspaces);
-          runSync(meetingSweeper.changed(changes));
-          runSync(leaseSweeper.changed(changes));
-          runSync(stripeBillingLoop?.changed(changes) ?? Effect.void);
-        },
+        onChanges,
       });
       // Only API scopes use this cache; realtime and Better Auth's own routes read sessions themselves.
       const sessions = cacheSessions(createSessionApi(auth.api), { ttlMs: 60_000 });

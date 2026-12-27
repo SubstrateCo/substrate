@@ -5,38 +5,16 @@ import { entityGrants } from "../../../../../packages/database/src/core/permissi
 import { createRepositories } from "../../../../../packages/database/src/repositories";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { recordQueries } from "../../../../../packages/database/src/testing/queries";
-import { sessionFixture } from "../../auth/test-support";
 import { committedMutation, createCommittedPublisher } from "../../shared/committed";
-import { createTestEndpoints, createTestScopes, scopeFixture } from "../../test-support";
+import { scopeFixture } from "../../test-support";
 import { exportProject } from "./export";
-import { createTasksRoutes } from "./routes";
 import { mutateTasks } from "./service";
+import { taskRoutes } from "./test-support";
 import { expect, mock, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 const noopMutate = committedMutation(async (committed) => committed.result);
-
-function routesFor(
-  repositories: ReturnType<typeof scopeFixture>["repositories"],
-  organizationId = f.orgA,
-  userId = "alice",
-) {
-  const base = sessionFixture({ organizationId });
-  const session = {
-    ...base,
-    user: { ...base.user, id: userId },
-    session: { ...base.session, userId },
-  };
-  const scopes = createTestScopes({
-    api: {
-      getSession: async () => session,
-      getActiveMemberRole: async () => ({ role: "owner" }),
-    },
-    repositories: { forSession: async () => repositories },
-  });
-  return createTasksRoutes(createTestEndpoints(scopes));
-}
 
 test("project creation exposes the selected audience and the reader's effective level", async () => {
   await f.verifyEmails();
@@ -56,7 +34,7 @@ test("project creation exposes the selected audience and the reader's effective 
     }),
   );
   if (!created.success) throw new Error(created.error.message);
-  const bobRoutes = routesFor(await f.forSession("bob"), f.orgA, "bob");
+  const bobRoutes = taskRoutes(await f.forSession("bob"), f.orgA, "bob");
   const response = await bobRoutes.request(
     `/project?organizationId=${f.orgA}&projectEntityId=${created.data.id}`,
   );
@@ -103,7 +81,7 @@ test("project detail hides persistence failures behind the scoped detail read", 
   const getDetail = mock(async () => {
     throw new Error("private persistence failure");
   });
-  const routes = routesFor(
+  const routes = taskRoutes(
     { ...scope.repositories, projects: { ...scope.repositories.projects, getDetail } },
     scope.organizationId,
   );
@@ -129,7 +107,7 @@ test("the task read returns the description only to readers of its project", asy
   });
   const read = async (userId: string) => {
     const identity = { userId, organizationId: f.orgA };
-    const routes = routesFor(await createRepositories(f.db).forSession(identity), f.orgA, userId);
+    const routes = taskRoutes(await createRepositories(f.db).forSession(identity), f.orgA, userId);
     const response = await routes.request(
       `/task?organizationId=${f.orgA}&taskEntityId=${task.entityId}`,
     );

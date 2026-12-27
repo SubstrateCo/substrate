@@ -2,36 +2,13 @@ import type { Database } from "@substrate/database/trusted";
 
 import { createApp } from "../app";
 import { environment } from "../environment";
-import { allowRateLimiter } from "../shared/rate-limit/test-support";
 import { appFixture } from "../test-support";
-import { createAuthPublisher } from "./realtime/publisher";
-import { createAuth } from "./server";
+import { testAuth } from "./test-auth";
 import { expect, test } from "bun:test";
-import { Effect } from "effect";
 
-const unexpected = async () => {
-  throw new Error("Discovery must not send mail.");
-};
 // SAFETY: Discovery documents are built from configuration; no request here reads the database.
 const db = {} as Database;
-const publish = async <T>(committed: { result: T }) => committed.result;
-const auth = createAuth({
-  blockedEmailDomains: [],
-  analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
-  rateLimiter: allowRateLimiter,
-  organizationPurge: { purge: unexpected },
-  db,
-  mail: {
-    resetPassword: () => Effect.promise(unexpected),
-    passwordChanged: () => Effect.promise(unexpected),
-    verifyEmail: () => Effect.promise(unexpected),
-    organizationInvitation: () => Effect.promise(unexpected),
-    sharingInvitation: () => Effect.promise(unexpected),
-  },
-  publish,
-  realtime: createAuthPublisher(db, publish),
-  calendarSync: { trigger: () => {} },
-});
+const auth = testAuth(db);
 const app = createApp({ ...appFixture(), auth });
 const issuer = `${environment.apiURL}/api/auth`;
 

@@ -2,35 +2,13 @@ import { apikey, session } from "@substrate/database/schema";
 
 import { setupDatabase } from "../../../../packages/database/src/testing/database/database";
 import { environment } from "../environment";
-import type { CommittedPublisher } from "../shared/committed";
-import { allowRateLimiter } from "../shared/rate-limit/test-support";
-import { createAuthPublisher } from "./realtime/publisher";
-import { createAuth } from "./server";
+import { testAuth } from "./test-auth";
 import { expect, test } from "bun:test";
-import { Effect } from "effect";
 
 const f = setupDatabase();
 
 function auth() {
-  const publish: CommittedPublisher = async (committed) => committed.result;
-  const noMail = () => Effect.die(new Error("Unexpected email"));
-  return createAuth({
-    blockedEmailDomains: [],
-    analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
-    rateLimiter: allowRateLimiter,
-    organizationPurge: { purge: () => Promise.reject(new Error("Unexpected purge")) },
-    db: f.db,
-    mail: {
-      resetPassword: noMail,
-      passwordChanged: noMail,
-      verifyEmail: noMail,
-      organizationInvitation: noMail,
-      sharingInvitation: noMail,
-    },
-    publish,
-    realtime: createAuthPublisher(f.db, publish),
-    calendarSync: { trigger: () => {} },
-  });
+  return testAuth(f.db);
 }
 
 const authUrl = (path: string) => `${environment.apiURL}/api/auth${path}`;

@@ -6,14 +6,6 @@ import { TestClock } from "effect/testing";
 
 const policy: RatePolicy = { name: "test", kind: "window", capacity: 1, windowSeconds: 60 };
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
-
 function client<T>(ready: Promise<void>, send: () => Promise<T>) {
   const commands: { command: string; args: string[] }[] = [];
   return {
@@ -33,7 +25,7 @@ function client<T>(ready: Promise<void>, send: () => Promise<T>) {
 test("a stalled connection times out without sending admission after a late connection", async () => {
   await Effect.runPromise(
     Effect.gen(function* () {
-      const ready = deferred<void>();
+      const ready = Promise.withResolvers<void>();
       const first = client(ready.promise, async () => [1, 0]);
       const second = client(Promise.resolve(), async () => [1, 0]);
       const clients = [first, second];
@@ -69,7 +61,7 @@ test("a stalled connection times out without sending admission after a late conn
 test("a stalled command is closed at the deadline and never retried", async () => {
   await Effect.runPromise(
     Effect.gen(function* () {
-      const response = deferred<unknown>();
+      const response = Promise.withResolvers<unknown>();
       const redis = client(Promise.resolve(), () => response.promise);
       let connections = 0;
       const store = createRateLimitStore({ prefix: "test", timeoutMs: 1_000 }, () => {
@@ -99,8 +91,8 @@ test.each(["connection", "command"] as const)(
   async (stage) => {
     await Effect.runPromise(
       Effect.gen(function* () {
-        const ready = deferred<void>();
-        const response = deferred<unknown>();
+        const ready = Promise.withResolvers<void>();
+        const response = Promise.withResolvers<unknown>();
         const redis = client(
           stage === "connection" ? ready.promise : Promise.resolve(),
           () => response.promise,
@@ -122,7 +114,7 @@ test.each(["connection", "command"] as const)(
 test("a late failure on an old connection does not close its replacement", async () => {
   await Effect.runPromise(
     Effect.gen(function* () {
-      const response = deferred<unknown>();
+      const response = Promise.withResolvers<unknown>();
       let calls = 0;
       const first = client(Promise.resolve(), () => {
         calls++;

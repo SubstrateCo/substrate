@@ -3,7 +3,6 @@ import type { contactRecordWrite } from "@substrate/contracts/contacts/records";
 
 import { result, type WorkspaceClient } from "./api";
 import { appOrigin } from "./environment";
-import { expect } from "@playwright/test";
 import type { z } from "zod";
 
 type Input =
@@ -49,9 +48,7 @@ function recordMutationPath(action: Input["action"]) {
 }
 
 export async function createContactRecord(actor: WorkspaceClient, data: ContactRecordMutation) {
-  const response = await writeContactRecord(actor, data);
-  expect(response.ok(), `${data.action}: ${response.status()} ${await response.text()}`).toBe(true);
-  return result<{ entityId: string }>(response);
+  return result<{ entityId: string }>(await writeContactRecord(actor, data));
 }
 
 export function readContactRecord(

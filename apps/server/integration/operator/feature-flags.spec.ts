@@ -29,6 +29,9 @@ test("only operators change flags and workspace readers receive only their own e
   };
   const session = await member.request.get("/api/auth/get-session");
   const userId: string = (await session.json()).user.id;
+  const ownerSession = await owner.request.get("/api/auth/get-session");
+  expect(ownerSession.ok()).toBe(true);
+  const ownerId: string = (await ownerSession.json()).user.id;
   expect((await owner.request.get(path)).status()).toBe(403);
   const create = {
     action: "create",
@@ -40,7 +43,7 @@ test("only operators change flags and workspace readers receive only their own e
     (
       await owner.request.post(path, {
         headers,
-        data: { expectedUserId: userId, reason: "Pilot", change: create },
+        data: { expectedUserId: ownerId, reason: "Pilot", change: create },
       })
     ).status(),
   ).toBe(403);

@@ -39,8 +39,7 @@ export function createPresenceSubscription(
               await client.subscribe(channel, (message) => {
                 try {
                   const publication = presencePublication.parse(JSON.parse(message));
-                  const kind = publication.type === "preferences" ? "preferences" : "state";
-                  if (publication.userId !== interest.userId || kind !== interest.kind)
+                  if (publication.userId !== interest.userId || publication.type !== interest.kind)
                     throw new Error("Invalid presence audience");
                   void receive(publication).catch(fail);
                 } catch (cause) {

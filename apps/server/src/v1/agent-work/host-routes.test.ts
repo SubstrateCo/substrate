@@ -11,10 +11,6 @@ import type { z } from "zod";
 const installationId = crypto.randomUUID();
 const turnId = crypto.randomUUID();
 
-function app(finish: (...args: unknown[]) => Promise<never>) {
-  return hostApp({ finish });
-}
-
 function hostApp(host: Partial<DeviceScope["device"]["host"]>) {
   const scopes = createTestScopes({
     repositories: {
@@ -36,7 +32,7 @@ test("a finish for a turn this device no longer runs is a conflict, and the body
   const report = mock(async () => {
     throw new ConflictError("This device no longer runs this turn.");
   });
-  const response = await app(report).request(
+  const response = await hostApp({ finish: report }).request(
     `/host/turns/${turnId}/finish`,
     finish({ status: "completed" }),
   );
@@ -60,7 +56,7 @@ test("a finish with a status a host cannot report is rejected before the reposit
   const report = mock(async () => {
     throw new Error("unreachable");
   });
-  const response = await app(report).request(
+  const response = await hostApp({ finish: report }).request(
     `/host/turns/${turnId}/finish`,
     finish({ status: "running" }),
   );
@@ -72,7 +68,7 @@ test("a finish forwards all reported token counters and rejects negative usage",
   const report = mock(async () => {
     throw new ConflictError("This device no longer runs this turn.");
   });
-  const routes = app(report);
+  const routes = hostApp({ finish: report });
   const usage = {
     totalTokens: 30,
     inputTokens: 20,
@@ -101,16 +97,8 @@ test("reflect validates the host contract and submits only the agent and transcr
   const submitReflect = mock(async () => ({
     result: { created: true },
     hints: [],
-    outbox: [],
   }));
-  const scopes = createTestScopes({
-    repositories: {
-      // SAFETY: this route reaches only host.submitReflect.
-      forDeviceSession: async () => ({ host: { submitReflect } }) as never,
-    },
-  });
-  const services = createTestServices();
-  const routes = createAgentWorkRoutes(services.agentWork, createTestEndpoints(scopes));
+  const routes = hostApp({ submitReflect });
   const request = (through: string) =>
     routes.request("/host/reflect", {
       method: "POST",
@@ -126,7 +114,7 @@ test("reflect validates the host contract and submits only the agent and transcr
   expect(submitReflect).toHaveBeenCalledWith({ userAgentId, through: "42" });
 });
 
-test("reconciliation publishes one committed decision and accepts only execution facts", async () => {
+test("reconciliation returns the committed decision and accepts only execution facts", async () => {
   const reconcile = mock(async () => ({
     result: { turns: [], inputs: [], nextAvailableAt: null },
     hints: [],
