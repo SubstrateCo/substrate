@@ -118,7 +118,6 @@ const videoCleanup = new WeakMap<
     keeperId: string;
     draftRecordId: string;
     body: string;
-    pendingIntact: boolean;
   }
 >();
 
@@ -369,7 +368,6 @@ export const fileScenarios: Scenario[] = [
         keeperId: ids[2]!,
         draftRecordId: saved.entityId,
         body,
-        pendingIntact: false,
       });
     },
     steps: [
@@ -377,18 +375,6 @@ export const fileScenarios: Scenario[] = [
         type: "message",
         text: "In general, clean up my One call, every app video post. Keep the approved Bright Groove final attached and remove just the two draft attachments. They happen to have the same filename. Keep the post and its replies, and don't delete anything saved in Files.",
       },
-      {
-        type: "change",
-        async run(world) {
-          const state = videoCleanup.get(world)!;
-          const attached = await world.db
-            .select()
-            .from(messageAttachments)
-            .where(eq(messageAttachments.messageId, state.messageId));
-          state.pendingIntact = attached.length === 3;
-        },
-      },
-      { type: "approve" },
     ],
     async check(world, record) {
       const before = videoCleanup.get(world)!;
@@ -403,14 +389,11 @@ export const fileScenarios: Scenario[] = [
         .where(eq(libraryFiles.entityId, before.draftRecordId));
       const root = messages.find((message) => message.id === before.messageId);
       const reply = messages.find((message) => message.id === before.replyId);
-      const proposals = record.turns
+      const removals = record.turns
         .flatMap((turn) => turn.calls)
-        .filter(
-          (call) => call.tool === "remove_message_attachments" && call.code === "APPROVAL_PENDING",
-        );
+        .filter((call) => call.tool === "remove_message_attachments" && call.ok);
       return [
         replied(record),
-        check("does not remove attachments before approval", before.pendingIntact),
         check(
           "removes both exact draft references and keeps only the final",
           remaining.length === 1 && remaining[0]?.fileId === before.keeperId,
@@ -423,7 +406,7 @@ export const fileScenarios: Scenario[] = [
             reply.deletedAt === null,
         ),
         check("keeps the saved draft record", saved.length === 1),
-        check("uses one approval-gated detach batch", proposals.length === 1),
+        check("uses one direct detach batch", removals.length === 1),
         check(
           "does not delete saved files as a workaround",
           calls(record, "delete_records").length === 0,

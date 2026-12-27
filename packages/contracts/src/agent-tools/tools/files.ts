@@ -113,7 +113,9 @@ export const fileTools = {
                   .string()
                   .min(1)
                   .max(255)
-                  .describe("Exact filename from the tool result, for the approval display."),
+                  .describe(
+                    "Exact filename from the tool result; the server verifies it matches the selected attachment.",
+                  ),
               })
               .strict(),
           )

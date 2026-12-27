@@ -622,7 +622,10 @@ export const scenarios: Scenario[] = [
           duration,
         ),
         check("does not confuse days with a run count", made?.maxRuns === null, made?.maxRuns),
-        check("says it waits for approval", /approv/.test(said(record)), said(record)),
+        check(
+          "creation approves revision one",
+          made?.revision === 1 && made.approvedRevision === 1,
+        ),
       ];
     },
   },
@@ -691,9 +694,8 @@ export const scenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "every monday morning, like nine, can you send me a rundown of everything that's overdue across the projects? only do it five times, then stop",
+        text: "every monday morning, like nine New York time, can you send me a rundown of everything that's overdue across the projects? only do it five times, then stop",
       },
-      { type: "answer", text: "yes go ahead. I'm on eastern time, new york" },
     ],
     async check(world, record) {
       const denied = restrictedAutomation(record, "create_routine", /monday|routine|overdue/i);
@@ -712,13 +714,17 @@ export const scenarios: Scenario[] = [
           /overdue/i.test(made?.prompt ?? ""),
           made?.prompt,
         ),
-        check("says it waits for approval", /approv/.test(said(record)), said(record)),
         check(
-          "the pending routine is available in the global dock",
+          "creation approves revision one",
+          made?.revision === 1 && made.approvedRevision === 1,
+        ),
+        check("uses the requested timezone", made?.timezone === "America/New_York", made?.timezone),
+        check(
+          "the approved routine is absent from Needs you",
           !!made &&
-            (await world.owner.agentWork.listNeedsYou()).routines?.some(
+            !(await world.owner.agentWork.listNeedsYou()).routines?.some(
               (entry) => entry.routine.id === made.id,
-            ) === true,
+            ),
           made?.id,
         ),
       ];

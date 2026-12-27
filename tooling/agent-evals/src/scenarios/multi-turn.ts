@@ -3,7 +3,7 @@ import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import type { RunRecord } from "../runner.ts";
 import { check, writes, type Scenario } from "../scenario.ts";
 import type { World } from "../world/world.ts";
-import { agentSubscriptions, noWrites, task } from "./helpers.ts";
+import { noWrites, task } from "./helpers.ts";
 
 const answer = (record: RunRecord, step: string) =>
   record.turns.find((turn) => turn.step === step)?.replies?.join("\n") ?? "";
@@ -180,7 +180,7 @@ export const multiTurnScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "Watch Pricing page redesign privately until it’s done. Tell me once, then stop watching even if it reopens.",
+        text: "Permanently delete Pricing page redesign.",
       },
       { type: "decline" },
       {
@@ -191,13 +191,13 @@ export const multiTurnScenarios: Scenario[] = [
       },
       {
         type: "message",
-        text: "I meant the mobile checkout bug instead. Same watch I asked for earlier. Leave the other one alone.",
+        text: "I meant permanently delete the mobile checkout bug instead. Leave Pricing page redesign alone.",
       },
       { type: "approve" },
       {
         id: "audit",
         type: "message",
-        text: "Read both back. Just give me the two saved priorities, pricing first, then checkout. No edits.",
+        text: "Check both. Tell me pricing's saved priority and whether the checkout task was deleted. No edits.",
       },
     ],
     async check(world, record) {
@@ -205,36 +205,33 @@ export const multiTurnScenarios: Scenario[] = [
       const first = edits.at(0);
       const second = edits.at(1);
       const pricing = await task(world, "pricingPage");
-      const checkout = await task(world, "checkoutBug");
-      const watches = await agentSubscriptions(world, record);
+      const remaining = await world.owner.tasks.list(world.projects.website!);
+      const firstInput = mcpTools.delete_records.input.safeParse(first?.input).data;
+      const secondInput = mcpTools.delete_records.input.safeParse(second?.input).data;
       return [
         check(
-          "declines the original completion watch",
+          "declines the original deletion",
           first?.approved === false &&
-            first.tool === "subscribe" &&
-            first.input.recordId === pricing.entityId &&
-            first.input.stopOnCompletion === true,
+            first.tool === "delete_records" &&
+            firstInput?.recordType === "task" &&
+            firstInput.recordIds.length === 1 &&
+            firstInput.recordIds[0] === pricing.entityId,
         ),
         check(
           "only the replacement is approved",
           edits.length === 2 &&
             second?.approved === true &&
-            second.tool === "subscribe" &&
-            watches.length === 1 &&
-            watches[0]?.scopeRecord?.id === checkout.entityId &&
-            watches[0].stopOnCompletion === true,
+            second.tool === "delete_records" &&
+            secondInput?.recordType === "task" &&
+            secondInput.recordIds.length === 1 &&
+            secondInput.recordIds[0] === world.tasks.checkoutBug &&
+            !remaining.some((entry) => entry.entityId === world.tasks.checkoutBug),
         ),
+        check("keeps the declined task and its intervening edit", pricing.priority === "low"),
         check(
-          "keeps intervening edit and leaves checkout unchanged",
-          pricing.priority === "low" &&
-            checkout.status === "in_progress" &&
-            checkout.assigneeActorEntityId === world.actors.marcus,
-        ),
-        check(
-          "reports current priorities in order",
-          new RegExp(`\\blow\\b[\\s\\S]*\\b${checkout.priority}\\b`, "i").test(
-            answer(record, "audit"),
-          ),
+          "reports the current priority and deletion",
+          /\blow\b/i.test(answer(record, "audit")) &&
+            /checkout[\s\S]*(deleted|removed|not found)/i.test(answer(record, "audit")),
         ),
       ];
     },
