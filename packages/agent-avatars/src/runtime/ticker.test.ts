@@ -7,7 +7,7 @@ for (const hz of [60, 75, 144]) {
       const due = webFrameSchedule(7, () => size);
       let count = 0;
       for (let frame = 1; frame <= hz * 5; frame++) {
-        if (due((frame * 1000) / hz, running, frame)) count++;
+        if (due((frame * 1000) / hz, running)) count++;
       }
       return count;
     }

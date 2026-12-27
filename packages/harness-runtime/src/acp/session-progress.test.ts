@@ -74,8 +74,11 @@ test.each([1, 2])(
       ]);
       const calls = events.filter((body) => body.type === "item.completed");
       expect(calls.some((call) => call.itemId === "call")).toBe(true);
-      expect(calls.some((call) => call.itemId !== "call" && call.status === "completed")).toBe(
-        true,
+      expect(calls).toContainEqual(
+        expect.objectContaining({
+          itemId: 'acp:child:["child","tool","call"]',
+          status: "completed",
+        }),
       );
       expect(events.filter((body) => body.type === "text")).toEqual([
         { type: "text", text: "Final answer" },

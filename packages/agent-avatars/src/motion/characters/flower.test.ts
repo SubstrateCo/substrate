@@ -1,7 +1,7 @@
 import type { Mood } from "../../config/presets.ts";
 import { bodyGeometry, bodyRadii } from "../../geometry/bodies.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
-import { pathExtent } from "../test-support.ts";
+import { ENV, INPUT, pathExtent } from "../test-support.ts";
 import { describeCharacterContract } from "./contract.ts";
 import { flower } from "./flower.ts";
 import { describe, expect, test } from "bun:test";
@@ -15,23 +15,17 @@ const tips = (radii: readonly number[]) => Math.max(...radii);
 const petals = (radii: readonly number[]) =>
   radii.filter((r, i) => r > radii.at(i - 1)! && r >= radii[(i + 1) % radii.length]!).length;
 
-const INPUT: ControllerInput = {
+const input: ControllerInput = {
+  ...INPUT,
   body: "flower",
-  world: "floor",
   mood: "waiting",
-  eyes: "round",
   // The body's clock stops when ambient is off.
   ambient: "subtle",
-  sleepAfter: 0,
-  drowsyFor: 0,
-  speaking: false,
-  level: null,
 };
-const ENV = { lastActivity: 0, look: null };
 
 /** The body path of each frame from `from` to `to` ms in a mood, with an optional motion at `from`. */
 function bodies(mood: Mood, from: number, to: number, gesture?: "spin") {
-  const avatar = new AvatarController(3, { ...INPUT, mood }, 0);
+  const avatar = new AvatarController(3, { ...input, mood }, 0);
   const out: string[] = [];
   for (let now = 0; now <= to; now += 16) {
     if (gesture && now === from) avatar.play(gesture, now);

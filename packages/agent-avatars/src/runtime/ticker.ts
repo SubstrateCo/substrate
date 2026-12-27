@@ -1,5 +1,5 @@
 export interface FrameTask {
-  due(now: number, running: number, frame: number): boolean;
+  due(now: number, running: number): boolean;
   read?(now: number): void;
   write(now: number): void;
 }
@@ -26,14 +26,12 @@ export function webFrameSchedule(seed: number, size: () => number): FrameTask["d
 const tasks = new Set<FrameTask>();
 const due: FrameTask[] = [];
 let handle = 0;
-let frameIndex = 0;
 let averageCost = 0;
 
 function loop(now: number) {
   const start = performance.now();
-  frameIndex++;
   for (const task of tasks) {
-    if (task.due(now, tasks.size, frameIndex)) due.push(task);
+    if (task.due(now, tasks.size)) due.push(task);
   }
   for (const task of due) task.read?.(now);
   for (const task of due) task.write(now);

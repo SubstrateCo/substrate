@@ -45,7 +45,7 @@ test("malformed optional display fields do not hide a usable account", () => {
 test("unknown elicitation modes cannot start a browser sign-in", () => {
   expect(
     requestUrl(
-      { mode: "_future", url: "https://example.com", message: "Sign in" },
+      { mode: "_future", elicitationId: "device", url: "https://example.com", message: "Sign in" },
       AbortSignal.timeout(1000),
       {
         update: () => {},

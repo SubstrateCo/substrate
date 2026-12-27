@@ -67,7 +67,6 @@ test("an explicit wink is not obscured by a background blink or its queued secon
   expect(shut).toBe(true);
 });
 
-// One test per variant keeps each test well inside the timeout.
 for (const body of AVAILABLE_BODIES)
   for (const eyes of EYE_STYLES)
     for (const world of WORLDS)
@@ -145,7 +144,6 @@ for (const [phase, offset] of [
   ["held", 52],
   ["reopening", 112],
 ] as const) {
-  // One test per phase and body keeps each test well inside the timeout.
   test.each(AVAILABLE_BODIES)(
     `${phase} blinks hand off without pops across every %s variant`,
     (body) => {
