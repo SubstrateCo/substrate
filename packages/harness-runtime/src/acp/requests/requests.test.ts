@@ -661,3 +661,30 @@ test("forms that ask for a secret cannot be shown", () => {
   }
   expect(asksForSecret(form)).toBe(false);
 });
+
+test("credential prompts in request text cannot open or answer a persisted form", () => {
+  for (const text of [
+    { message: "Enter your API key" },
+    { title: "Enter your password" },
+    { description: "Provide your private key" },
+    { requestedSchema: { title: "Paste your access token" } },
+  ]) {
+    const data = acpRequestData.parse({
+      mode: "form",
+      ...text,
+      requestedSchema: {
+        ...text.requestedSchema,
+        properties: { answer: { type: "string" } },
+        required: ["answer"],
+      },
+    });
+    expect(asksForSecret(data)).toBe(true);
+    expect(normalizeAcpRequest("input", data)).toBeNull();
+    expect(
+      acpRequestResponse("input", data, {
+        type: "questions",
+        answers: { answer: ["synthetic-credential-only"] },
+      }),
+    ).toEqual({ action: "decline" });
+  }
+});
