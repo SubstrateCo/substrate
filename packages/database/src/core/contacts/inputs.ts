@@ -1,4 +1,4 @@
-import { contactIdentifierSearch } from "@substrate/contracts/contacts/input";
+import { contactAddressFields, contactIdentifierSearch } from "@substrate/contracts/contacts/input";
 
 import { ValidationError } from "../../errors";
 import { parseInput } from "../validation";
@@ -30,33 +30,19 @@ export const identifierInput = detailInput.extend({
     .optional(),
   countryCode: z.string().length(2).optional(),
 });
-export const addressInput = detailInput
-  .extend({
-    streetAddress: optionalText,
-    extendedAddress: optionalText,
-    city: optionalText,
-    region: optionalText,
-    postalCode: optionalText,
-    countryCode: z
-      .string()
-      .regex(/^[A-Z]{2}$/)
-      .nullable()
-      .optional(),
-    formattedAddress: optionalText,
-  })
-  .refine(
-    (input) =>
-      [
-        input.streetAddress,
-        input.extendedAddress,
-        input.city,
-        input.region,
-        input.postalCode,
-        input.countryCode,
-        input.formattedAddress,
-      ].some(Boolean),
-    "Enter an address.",
-  );
+export const addressInput = contactAddressFields.refine(
+  (input) =>
+    [
+      input.streetAddress,
+      input.extendedAddress,
+      input.city,
+      input.region,
+      input.postalCode,
+      input.countryCode,
+      input.formattedAddress,
+    ].some(Boolean),
+  "Enter an address.",
+);
 export const urlInput = detailInput.extend({
   url: z.url({ protocol: /^https?$/ }).max(4000),
 });

@@ -38,7 +38,7 @@ export const contactIdentifierFields = z.object({
   countryCode: contactIdentifierSearch.shape.countryCode,
 });
 export type ContactIdentifierType = z.output<typeof contactIdentifierFields>["type"];
-const contactAddressFields = z.object({
+export const contactAddressFields = z.object({
   ...detailFields,
   streetAddress: optionalText,
   extendedAddress: optionalText,
