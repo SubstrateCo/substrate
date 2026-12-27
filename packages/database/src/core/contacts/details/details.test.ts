@@ -121,11 +121,14 @@ describe("contact details", () => {
     );
     await rejection(repo.addUrl(contact.entityId, { url: "javascript:alert(1)" }));
     await rejection(repo.addAddress(contact.entityId, {}));
+    await rejection(repo.addAddress(contact.entityId, { label: "home", city: null }));
     const address = await repo.addAddress(contact.entityId, {
-      city: "London",
+      city: " London ",
       postalCode: "SW1A 1AA",
       countryCode: "GB",
     });
+    expect(address.city).toBe("London");
+    await rejection(repo.updateAddress(contact.entityId, address.id, { countryCode: "gb" }));
     const url = await repo.addUrl(contact.entityId, { url: "https://example.com", label: "work" });
     expect((await repo.getDetail(contact.entityId)).addresses).toContainEqual(address);
     await repo.updateUrl(contact.entityId, url.id, { url: "https://example.org", isPrimary: true });
