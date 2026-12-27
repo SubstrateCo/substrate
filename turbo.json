@@ -68,6 +68,17 @@
       "outputs": ["dist/**"],
       "outputLogs": "errors-only"
     },
+    "//#typecheck:railway": {
+      "inputs": [
+        ".railway/**",
+        "deploy/**/*.test.ts",
+        "tsconfig.json",
+        "apps/server/src/**",
+        "packages/**"
+      ],
+      "outputLogs": "errors-only",
+      "outputs": []
+    },
     "typecheck": {
       "dependsOn": ["^typecheck"],
       "outputLogs": "errors-only",

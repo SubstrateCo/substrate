@@ -38,7 +38,7 @@
     "dup:baseline": "jscpd --update-baseline --reporters silent",
     "format": "oxfmt --write .",
     "format:files": "oxfmt --write",
-    "typecheck": "bun run typecheck:railway && turbo run typecheck",
+    "typecheck": "turbo run typecheck typecheck:railway",
     "test": "bun --env-file=.env scripts/check-test-services.ts && bun run test:railway && turbo run test",
     "test:tear": "bun scripts/test-tear.ts",
     "test:harness": "turbo run test --filter=@substrate/harness-runtime",
