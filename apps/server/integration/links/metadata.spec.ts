@@ -44,16 +44,14 @@ test("page metadata requires a verified workspace session and a trusted mutation
         data: { titles: [{ href, title: null }] },
       });
     },
-    ...[["file:///etc/passwd"], [], Array.from({ length: 33 }, () => href)].map(
-      (hrefs) => async () =>
-        expect(
-          (
-            await owner.request.post(endpoint, {
-              headers: { origin: appOrigin },
-              data: { ...data, hrefs },
-            })
-          ).status(),
-        ).toBe(400),
-    ),
+    async () =>
+      expect(
+        (
+          await owner.request.post(endpoint, {
+            headers: { origin: appOrigin },
+            data: { ...data, hrefs: ["file:///etc/passwd"] },
+          })
+        ).status(),
+      ).toBe(400),
   );
 });

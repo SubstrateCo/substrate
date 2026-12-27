@@ -1,7 +1,16 @@
-import { contextSearch } from "./input.ts";
+import { contextRecordLabels, contextSearch } from "./input.ts";
 import { expect, test } from "bun:test";
 
 const search = { organizationId: "org", query: "" };
+
+test("record labels require a nonempty batch of at most 50 record IDs", () => {
+  const ids = Array.from({ length: 50 }, () => crypto.randomUUID());
+  expect(contextRecordLabels.parse({ organizationId: "org", ids }).ids).toEqual(ids);
+  for (const invalid of [[], [...ids, crypto.randomUUID()], ["not-a-uuid"]])
+    expect(contextRecordLabels.safeParse({ organizationId: "org", ids: invalid }).success).toBe(
+      false,
+    );
+});
 
 test("access root filters apply only to editable folder searches", () => {
   const scoped = { ...search, accessRootId: crypto.randomUUID(), editable: true };

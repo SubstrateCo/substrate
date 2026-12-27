@@ -48,8 +48,5 @@ test("record labels name only records the caller can open, in their own workspac
           })
         ).status(),
       ).toBe(401),
-    ...[Array.from({ length: 51 }, () => crypto.randomUUID())].map(
-      (invalid) => async () => expect((await labels(member, invalid)).status()).toBe(400),
-    ),
   );
 });
