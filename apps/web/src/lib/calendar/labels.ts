@@ -153,7 +153,6 @@ export function calendarActions(calendar: CalendarConnectionState) {
     resume: calendar.syncStatus === "paused",
     backfill: !disconnected,
     disconnect: !disconnected,
-    reconnect: disconnected && calendar.credentialAccountId !== null,
     sync: canSyncNow(calendar),
   };
 }

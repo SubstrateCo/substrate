@@ -28,23 +28,13 @@ export interface PictureUploadProps {
   onRemove: () => void;
   disabled?: boolean;
   name?: string;
-  framed: boolean;
 }
 
-export function PictureUploadLoading({
-  kind,
-  label,
-  framed,
-}: {
-  kind: PictureKind;
-  label: string;
-  framed: boolean;
-}) {
+export function PictureUploadLoading({ kind, label }: { kind: PictureKind; label: string }) {
   return (
     <div role="status" aria-label={label}>
       <Field aria-hidden="true">
         <FileUploadLayout
-          framed={framed}
           preview={
             <span
               className={
@@ -76,7 +66,6 @@ export function PictureUpload({
   onRemove,
   disabled = false,
   name: owner,
-  framed,
 }: PictureUploadProps) {
   const [source, setSource] = useState<{ file: File; src: string } | null>(null);
   const [selection, setSelection] = useState<
@@ -128,7 +117,6 @@ export function PictureUpload({
   return (
     <section aria-label={name} className="min-w-0">
       <FileUpload
-        framed={framed}
         chooseButtonRef={chooseButton}
         disabled={busy}
         pending={selection.status === "opening"}

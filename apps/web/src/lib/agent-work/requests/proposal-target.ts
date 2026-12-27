@@ -276,7 +276,7 @@ function humanize(key: string) {
 function fieldLabel(key: string) {
   const name = key.replace(/(Actor)?(Entity)?Ids?$/, "");
   if (name === "actor") return "Person";
-  if (!name || name === "entity") return key === "actorId" ? "Person" : "Record";
+  if (!name || name === "entity") return "Record";
   return humanize(name);
 }
 

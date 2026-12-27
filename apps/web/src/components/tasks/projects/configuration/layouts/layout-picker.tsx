@@ -59,7 +59,7 @@ export function AddLayoutBlock({
       };
       next = { ...layout, sections: [section] };
     }
-    next = placeLayoutItem(next, id, section.id, section.items.length);
+    next = placeLayoutItem(next, id, section.id);
     if (narrative) {
       const target = next.sections.find((candidate) => candidate.id === section.id)!;
       const placements = initialLayoutPlacements(section);

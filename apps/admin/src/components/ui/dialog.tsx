@@ -33,13 +33,10 @@ function DialogOverlay(
  */
 function DialogContent({
   children,
-  showCloseButton = true,
   onOpenAutoFocus,
   onCloseAutoFocus,
   ...props
-}: Omit<React.ComponentProps<typeof DialogPrimitive.Content>, "className" | "style"> & {
-  showCloseButton?: boolean;
-}) {
+}: Omit<React.ComponentProps<typeof DialogPrimitive.Content>, "className" | "style">) {
   const opener = React.useRef<Element | null>(null);
   return (
     <DialogPortal>
@@ -65,16 +62,14 @@ function DialogContent({
         style={undefined}
       >
         {children}
-        {showCloseButton && (
-          <div className="absolute top-4 right-4 flex max-sm:top-2 max-sm:right-2">
-            <DialogPrimitive.Close data-slot="dialog-close" asChild>
-              <Button variant="ghost" size="icon-sm">
-                <XIcon />
-                <span className="sr-only">Close</span>
-              </Button>
-            </DialogPrimitive.Close>
-          </div>
-        )}
+        <div className="absolute top-4 right-4 flex max-sm:top-2 max-sm:right-2">
+          <DialogPrimitive.Close data-slot="dialog-close" asChild>
+            <Button variant="ghost" size="icon-sm">
+              <XIcon />
+              <span className="sr-only">Close</span>
+            </Button>
+          </DialogPrimitive.Close>
+        </div>
       </DialogPrimitive.Content>
     </DialogPortal>
   );

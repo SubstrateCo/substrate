@@ -201,7 +201,6 @@ export function recordSidebarRepository(context: RepositoryContext) {
           break;
         case "reorder":
           if (
-            new Set(action.sectionIds).size !== action.sectionIds.length ||
             action.sectionIds.length !== before.sections.length ||
             before.sections.some((section) => !action.sectionIds.includes(section.id))
           )

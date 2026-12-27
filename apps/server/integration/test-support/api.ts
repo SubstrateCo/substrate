@@ -10,7 +10,6 @@ export async function result<T>(response: APIResponse): Promise<T> {
     `The authorized operation succeeds (${response.status()}): ${await response.text()}`,
   ).toBe(true);
   const body: ServiceResult<T> = await response.json();
-  expect(body.success, "The operation returns successful application data").toBe(true);
   if (!body.success) throw new Error("The operation did not succeed.");
   return body.data;
 }

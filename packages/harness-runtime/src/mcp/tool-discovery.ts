@@ -7,7 +7,6 @@ import {
   executeTool,
   searchOperations,
   searchTool,
-  selectOperation,
 } from "@substrate/contracts/harness-runtime/discovery";
 
 /**
@@ -43,11 +42,4 @@ export function toolDiscovery<Binding>(provider: ToolProvider<Binding>, names: r
     execute: config.execute,
     discover: (input: JsonObject) => searchOperations(operations, input, undefined, catalog),
   };
-}
-
-export function selectedOperation(
-  operations: ReadonlyMap<string, ToolDescriptor>,
-  input: JsonObject,
-) {
-  return selectOperation(operations, input);
 }

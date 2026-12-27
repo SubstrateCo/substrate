@@ -24,7 +24,6 @@ export function UserProfile() {
     <SettingsPanel title="Profile">
       <SettingsCard divided>
         <PictureSettings
-          layout="row"
           state={resource.status}
           title="Profile picture"
           description="Shown next to your messages, tasks, and mentions."

@@ -142,7 +142,6 @@ test("members browse public channels in search and join from the list or the cha
     await expect(page.getByRole("link", { name: viewed.name, exact: true })).toBeVisible();
   });
 
-  // Browsing starts from a fresh Messages page, as it did on its own.
   await visit(member);
   await expect(page.getByText(listed.name, { exact: true })).toHaveCount(0);
 

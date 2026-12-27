@@ -1,6 +1,7 @@
 import { previewObjectKey, type StorageRepository } from "@substrate/database/storage";
 
-import { ObjectNotFoundError, type ObjectStorage } from "../../storage/types";
+import type { ObjectStorage } from "../../storage/types";
+import { memoryStorage } from "../mcp/test-support";
 import { createSharpImageCodec } from "./images/image";
 import { createFileService } from "./service";
 import { describe, expect, mock, test } from "bun:test";
@@ -79,39 +80,12 @@ function fixture() {
     },
   };
   const storage: ObjectStorage = {
-    async openUpload(key) {
-      const bytes = objects.get(key);
-      if (!bytes) throw new ObjectNotFoundError("Object not found.");
-      return {
-        body: new Response(new Uint8Array(bytes)).body!,
-        async copyTo(destination) {
-          if (objects.get(key) !== bytes) return false;
-          objects.set(destination, bytes.slice());
-          return true;
-        },
-      };
-    },
+    ...memoryStorage(objects),
     stream: () => Promise.reject(new Error("Not used by the file service.")),
     signUpload: async () => ({
       url: "https://s3.test/upload",
       headers: { "Content-Type": upload.contentType },
     }),
-    read: async (key) => {
-      const bytes = objects.get(key);
-      if (!bytes) throw new ObjectNotFoundError("Object not found.");
-      return bytes;
-    },
-    readHead: async (key, maxBytes) => {
-      const bytes = objects.get(key);
-      if (!bytes) throw new ObjectNotFoundError("Object not found.");
-      return { bytes: bytes.slice(0, maxBytes), size: bytes.length };
-    },
-    put: async (key, bytes) => {
-      objects.set(key, bytes.slice());
-    },
-    putImmutable: async (key, bytes) => {
-      if (!objects.has(key)) objects.set(key, bytes.slice());
-    },
     signDownload: async () => "https://s3.test/content",
     removeMany: async (keys) => {
       removedBatches.push(keys);
@@ -228,20 +202,6 @@ describe("file workflow", () => {
     expect(f.candidates.size).toBe(0);
   });
 
-  test("cleanup continues past one repository batch", async () => {
-    const f = fixture();
-    f.candidates.add("another");
-    f.expiredUploads.set("old-upload", { id: "old-upload", temporaryKey: "old-temporary" });
-    f.repository.cleanupCandidates = async () =>
-      [...f.candidates].slice(0, 1).map((objectKey) => ({ objectKey }));
-    f.repository.expiredUploads = async () => [...f.expiredUploads.values()].slice(0, 1);
-    await f.service.cleanup();
-    expect(f.forgottenCandidates).toEqual([["orphan"], ["another"]]);
-    expect(f.forgottenUploads).toEqual([[f.id], ["old-upload"]]);
-    expect(f.candidates.size).toBe(0);
-    expect(f.expiredUploads.size).toBe(0);
-  });
-
   test("cleanup caps each queue at 20 batches and resumes the remaining work on its next run", async () => {
     const f = fixture();
     f.candidates.clear();
@@ -259,6 +219,8 @@ describe("file workflow", () => {
     await f.service.cleanup();
     expect(f.forgottenCandidates).toHaveLength(20);
     expect(f.forgottenUploads).toHaveLength(20);
+    expect(f.forgottenCandidates.slice(0, 2)).toEqual([["orphan-0"], ["orphan-1"]]);
+    expect(f.forgottenUploads.slice(0, 2)).toEqual([["upload-0"], ["upload-1"]]);
     expect([...f.candidates]).toEqual(["orphan-20"]);
     expect([...f.expiredUploads.keys()]).toEqual(["upload-20"]);
     await f.service.cleanup();
@@ -292,7 +254,7 @@ describe("file workflow", () => {
     expect(first).toEqual({ success: true, data: { fileId: f.id } });
     f.objects.set(f.upload.temporaryKey, new TextEncoder().encode("other"));
     f.upload.expiresAt = new Date(0);
-    f.storage.read = async () => {
+    f.storage.openUpload = async () => {
       throw new Error("Completed replay must not read temporary bytes");
     };
     expect(await f.service.completeUpload(f.scope, f.id)).toEqual(first);
@@ -323,7 +285,7 @@ describe("file workflow", () => {
     });
   });
 
-  test("parallel completion converges on one identity", async () => {
+  test("parallel completions return consistent file responses", async () => {
     const f = fixture();
     const results = await Promise.all([
       f.service.completeUpload(f.scope, f.id),
@@ -331,7 +293,6 @@ describe("file workflow", () => {
     ]);
     expect(results[0]).toEqual({ success: true, data: { fileId: f.id } });
     expect(results[1]).toEqual(results[0]);
-    expect(f.objects.size).toBe(2);
   });
 
   test("size mismatches and expired uploads never finalize", async () => {

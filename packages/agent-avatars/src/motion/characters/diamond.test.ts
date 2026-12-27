@@ -2,25 +2,14 @@ import { bodyRadii } from "../../geometry/bodies.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
 import type { Frame } from "../frame/frame.ts";
 import { TAU } from "../math.ts";
-import { frameMatrix } from "../test-support.ts";
+import { ENV, INPUT, frameMatrix } from "../test-support.ts";
 import { describeCharacterContract } from "./contract.ts";
 import { diamond } from "./diamond.ts";
 import { describe, expect, test } from "bun:test";
 
 describeCharacterContract("diamond");
 
-const INPUT: ControllerInput = {
-  body: "diamond",
-  eyes: "round",
-  world: "floor",
-  mood: "waiting",
-  ambient: "lively",
-  sleepAfter: 0,
-  drowsyFor: 0,
-  speaking: false,
-  level: null,
-};
-const ENV = { lastActivity: 0, look: null };
+const input: ControllerInput = { ...INPUT, body: "diamond", mood: "waiting", ambient: "lively" };
 const QUARTER = 18;
 
 /** A point of the body, given relative to its centre, in view coordinates. */
@@ -42,7 +31,7 @@ const lowest = (frame: Frame) => {
 
 describe("diamond character", () => {
   test("it rocks on its bottom point: the point stays planted while the top swings", () => {
-    const avatar = new AvatarController(3, INPUT, 0);
+    const avatar = new AvatarController(3, input, 0);
     for (let now = 0; now <= 1000; now += 16) avatar.frame(now, ENV);
     avatar.play("wiggle", 1000);
     let tip = 0;
@@ -75,14 +64,14 @@ describe("diamond character", () => {
   });
 
   test("asleep it lies on a flat side near the floor, and wakes back onto its point", () => {
-    const avatar = new AvatarController(3, INPUT, 0);
+    const avatar = new AvatarController(3, input, 0);
     const standing = lowest(avatar.frame(0, ENV));
-    avatar.update({ ...INPUT, mood: "asleep" }, 16);
+    avatar.update({ ...input, mood: "asleep" }, 16);
     let frame = avatar.frame(16, ENV);
     for (let now = 32; now <= 3000; now += 16) frame = avatar.frame(now, ENV);
     expect(Math.abs(roll(frame) - Math.PI / 4)).toBeLessThan(0.02);
     expect(Math.abs(lowest(frame) - standing)).toBeLessThan(4);
-    avatar.update(INPUT, 3016);
+    avatar.update(input, 3016);
     for (let now = 3016; now <= 5000; now += 16) frame = avatar.frame(now, ENV);
     expect(Math.abs(roll(frame))).toBeLessThan(0.06);
   });

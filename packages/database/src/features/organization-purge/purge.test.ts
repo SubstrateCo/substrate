@@ -3,6 +3,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { session, user } from "../../core/authentication/schema";
 import { organizationBilling } from "../../core/billing/schema";
+import { RepositoryEffects } from "../../core/effects";
 import { objectTableName, workspaceSchemaName } from "../../core/objects/storage/names";
 import { organizationStorage, storageCandidates } from "../../core/storage/schema";
 import { measureDatabaseWork } from "../../measurement";
@@ -15,7 +16,7 @@ import { messagingMessages } from "../messaging/schema";
 import { objectVariantCatalogs, objectVariantRecords } from "../objects/variants/schema";
 import { dataTables } from "../tables/schema";
 import { endOrganizationMeetings, purgeOrganization, purgeSteps } from "./purge";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 
 const f = setupDatabase();
@@ -383,6 +384,54 @@ test("ending the meetings first returns the media the purge will delete", async 
         and(isNull(meetingEndpoints.endedAt), eq(meetingEndpoints.actorOrganizationId, f.orgA)),
       ),
   ).toEqual([]);
+});
+
+test("media attached during release survives the delete batch for retry", async () => {
+  await organizationPurgeFixture(f);
+  const error = await rejection(
+    purgeOrganization(runtime().db, f.orgA, {
+      releaseMedia: async () => {
+        await f.db.execute(sql`UPDATE meeting_connections SET provider_session_id = 'new-session'
+        WHERE provider_session_id = 'sfu-b-in-a'`);
+      },
+    }),
+  );
+  expect(error.message).toBe("Meeting media changed during organization purge.");
+  const retried = await endOrganizationMeetings(runtime().db, f.orgA);
+  expect(retried?.result.providerSessionIds).toContain("new-session");
+});
+
+test.each([0, -1, 0.5, NaN, Infinity])("rejects batch size %p before lookup", async (batchSize) => {
+  const error = await rejection(purgeOrganization(runtime().db, "absent", { batchSize }));
+  expect(error).toBeInstanceOf(RangeError);
+});
+
+test("retry recovers the partner hint after interruption during participant deletion", async () => {
+  const { fixture } = await purgeScenario();
+  await endOrganizationMeetings(runtime().db, f.orgA);
+  const hint = {
+    audience: realtimeKeys.conversation(fixture.conversations.hostedByB.id),
+    domain: "messaging",
+  };
+  const interrupt = spyOn(RepositoryEffects.prototype, "hint").mockImplementation((change) => {
+    if (change.domain === hint.domain && change.audience[1] === hint.audience[1])
+      throw new Error("Interrupted before hint commit");
+  });
+  try {
+    const error = await rejection(purgeOrganization(runtime().db, f.orgA));
+    expect(error.message).toBe("Interrupted before hint commit");
+  } finally {
+    interrupt.mockRestore();
+  }
+  expect(
+    await f.db.execute(sql`SELECT FROM messaging_participants
+    WHERE conversation_id = ${fixture.conversations.hostedByB.id}
+      AND organization_id = ${f.orgA}`),
+  ).not.toHaveLength(0);
+  const result = await purgeOrganization(runtime().db, f.orgA);
+  expect(result.committed.flatMap((c) => c.outbox?.changes ?? [])).toContainEqual(
+    expect.objectContaining(hint),
+  );
 });
 
 test.each(purgeSteps.slice(1).map((_, index) => index + 1))(

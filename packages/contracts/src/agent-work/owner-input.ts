@@ -4,13 +4,7 @@ import { z } from "zod";
 
 const id = z.uuid();
 
-/**
- * The input of every owner route that names only the workspace: GET /agent-work/needs-you and
- * /status, POST /agent-work/requests/:id/approve and /decline, GET
- * /agent-work/conversations/:id/work and /turns/:id, the turn, item and conversation commands,
- * GET /agent-work/agents/:id/routines, and DELETE /agent-work/routines/:id and
- * /subscriptions/:id.
- */
+/** Input for owner routes that require only the workspace ID. */
 export const ownerScopeInput = z.strictObject({ organizationId });
 export const collaborationDecisionInput = z.strictObject({
   organizationId,

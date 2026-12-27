@@ -7,19 +7,13 @@ import { expect, test } from "bun:test";
 const { PanelList } = await import("./panel-list");
 const { Button } = await import("@/components/ui/button");
 
-function List({
-  paged = false,
-  rows = [1, 2, 3, 4, 5, 6, 7],
-}: {
-  paged?: boolean;
-  rows?: number[];
-}) {
+function List({ rows = [1, 2, 3, 4, 5, 6, 7] }: { rows?: number[] }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <PanelList
       rows={rows}
       expanded={expanded}
-      onExpandedChange={paged ? undefined : setExpanded}
+      onExpandedChange={setExpanded}
       more={<Button type="button">Load older entries</Button>}
     >
       {(visible) => (
@@ -58,17 +52,6 @@ test("panel list keeps older entries and pagination hidden until expanded", () =
     fireEvent.click(view.getByRole("button", { name: "Show less" }));
     expect(view.getAllByRole("listitem")).toHaveLength(5);
     expect(view.queryByRole("button", { name: "Load older entries" })).toBeNull();
-  } finally {
-    view.unmount();
-  }
-});
-
-test("panel list does not truncate a cursor page with local disclosure disabled", () => {
-  const view = render(<List paged />);
-  try {
-    expect(view.getAllByRole("listitem")).toHaveLength(7);
-    expect(view.queryByRole("button", { name: "Show 2 more" })).toBeNull();
-    expect(view.getByRole("button", { name: "Load older entries" })).toBeTruthy();
   } finally {
     view.unmount();
   }

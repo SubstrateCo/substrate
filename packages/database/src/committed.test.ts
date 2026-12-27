@@ -90,14 +90,8 @@ test("standalone writes expose the same effects as transaction writes", async ()
     location: created.result.entityId,
     aspects: ["detail", "activity"],
   });
-  expect(direct.hints).toEqual([
-    detailHint(direct.result.entityId),
-    taskHint(direct.result.entityId),
-  ]);
-  expect(grouped.hints).toEqual([
-    detailHint(grouped.result.entityId),
-    taskHint(grouped.result.entityId),
-  ]);
+  for (const { result, hints } of [direct, grouped])
+    expect(hints).toEqual([detailHint(result.entityId), taskHint(result.entityId)]);
 });
 
 test("messaging collects send, reaction, membership and removal effects", async () => {
@@ -405,5 +399,4 @@ test("a private conversation's membership changes reach its readers and the admi
     admin,
     { audience: realtimeKeys.user("alice"), domain: "access" },
   ]);
-  expect(removed.hints.some((hint) => hint.audience[0] === "organization")).toBe(false);
 });

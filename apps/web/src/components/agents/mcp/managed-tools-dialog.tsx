@@ -90,13 +90,12 @@ export function ManagedToolsDialog(props: {
       description={
         tools.length > maxManagedTools ? `Select up to ${maxManagedTools} tools.` : undefined
       }
-      saveLabel={connection.canManage ? "Save" : "Done"}
+      saveLabel="Save"
       pending={props.pending}
       error={props.error}
       status={`${selected.length} of ${tools.length} selected`}
       onClose={props.onClose}
       onSubmit={() => {
-        if (!connection.canManage) return props.onClose();
         if (added.length && props.hasAssignedAgents) setConfirm(true);
         else save(false);
       }}
@@ -112,31 +111,27 @@ export function ManagedToolsDialog(props: {
       </div>
       <FilterBar fields={filterFields} value={filters} onValueChange={setFilters} />
       <div className="flex flex-wrap gap-2">
-        {connection.canManage && (
-          <>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={
-                visible.every((tool) => selected.includes(tool)) ||
-                new Set([...selected, ...visible]).size > maxManagedTools
-              }
-              onClick={() => setSelected((current) => [...new Set([...current, ...visible])])}
-            >
-              {visible.length === tools.length ? "Select all" : "Select shown"}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={selected.length === 0}
-              onClick={() => setSelected([])}
-            >
-              Clear selection
-            </Button>
-          </>
-        )}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={
+            visible.every((tool) => selected.includes(tool)) ||
+            new Set([...selected, ...visible]).size > maxManagedTools
+          }
+          onClick={() => setSelected((current) => [...new Set([...current, ...visible])])}
+        >
+          {visible.length === tools.length ? "Select all" : "Select shown"}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={selected.length === 0}
+          onClick={() => setSelected([])}
+        >
+          Clear selection
+        </Button>
         <Button type="button" size="sm" variant="outline" onClick={props.onDiscover}>
           <RefreshCw /> Discover again
         </Button>
@@ -158,9 +153,7 @@ export function ManagedToolsDialog(props: {
                   <Checkbox
                     id={`${id}-${index}`}
                     checked={isSelected}
-                    disabled={
-                      !connection.canManage || (selected.length >= maxManagedTools && !isSelected)
-                    }
+                    disabled={selected.length >= maxManagedTools && !isSelected}
                     onCheckedChange={(checked) =>
                       setSelected((current) =>
                         checked === true

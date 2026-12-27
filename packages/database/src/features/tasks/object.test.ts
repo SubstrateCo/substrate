@@ -1,7 +1,10 @@
+import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
+
 import { entities } from "../../core/entities/schema";
 import { prepareObjectPatch } from "../../core/objects/changes";
 import { workspaceSchemaName } from "../../core/objects/storage/names";
-import { ValidationError } from "../../errors";
+import { ConflictError, ValidationError } from "../../errors";
+import { nativeTaskStatus } from "./configuration";
 import type { TaskFields } from "./contracts";
 import { taskObject, taskProjection } from "./object";
 import { expect, test } from "bun:test";
@@ -10,6 +13,28 @@ import { PgDialect } from "drizzle-orm/pg-core";
 
 const dialect = new PgDialect();
 const schema = workspaceSchemaName({ organizationId: "org" });
+
+test("native variants reject unknown IDs while retaining conflicts for stale Standard writes", () => {
+  const projectId = crypto.randomUUID();
+  const standard = standardTaskConfiguration(projectId).catalog.defaultVariantId!;
+  expect(() =>
+    nativeTaskStatus(projectId, "not_started", {
+      variantId: crypto.randomUUID(),
+      expectedRevision: 1,
+      expectedVersion: 0,
+    }),
+  ).toThrow(ValidationError);
+  for (const version of [
+    { expectedRevision: 1, expectedVersion: 0 },
+    { expectedRevision: 0, expectedVersion: 1 },
+  ])
+    expect(() =>
+      nativeTaskStatus(projectId, "not_started", {
+        variantId: standard,
+        ...version,
+      }),
+    ).toThrow(ConflictError);
+});
 
 test("task descriptive plans trim titles, retain omitted values and partition clears", () => {
   const before = {

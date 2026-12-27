@@ -231,13 +231,16 @@ test("unverified recipients get neither assignment nor mention notification hint
 test("a caught savepoint failure does not leak its hints into the committed transaction", async () => {
   const repos = f.forActor(f.alice);
   const project = await repos.projects.create({ name: "Rollback" });
+  const rollback = new ValidationError("Abort savepoint");
   const committed = await repos.transaction(async (tx) => {
-    await rejection(
-      tx.transaction(async (nested) => {
-        await nested.tasks.create({ projectEntityId: project.entityId, title: "Rolled back" });
-        throw new ValidationError("Abort savepoint");
-      }),
-    );
+    expect(
+      await rejection(
+        tx.transaction(async (nested) => {
+          await nested.tasks.create({ projectEntityId: project.entityId, title: "Rolled back" });
+          throw rollback;
+        }),
+      ),
+    ).toBe(rollback);
     return tx.tasks.list(project.entityId);
   });
   expect(committed).toEqual({ result: [], hints: [] });

@@ -15,6 +15,7 @@ import {
   type FieldBinding,
   type ObjectPredicate,
 } from "../index";
+import { rangeOperators } from "../query";
 import { resolveDynamicDefinition, type DynamicReferenceDefinition } from "./definition";
 import { and, gt, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -196,35 +197,20 @@ function compileFilter(
   const value = comparisonValue(column, filter.value);
   switch (filter.operator) {
     case "eq":
+      return sql`${expression} IS NOT DISTINCT FROM ${value}`;
     case "neq":
-      break;
+      return sql`${expression} IS DISTINCT FROM ${value}`;
     case "contains":
       if (column.type !== "text" && column.type !== "url")
         throw new ValidationError("Contains applies only to text and URL columns.");
-      break;
+      return sql`strpos(lower(${expression}), lower(${value})) > 0`;
     case "gt":
     case "gte":
     case "lt":
     case "lte":
       if (!["number", "date", "datetime"].includes(column.type))
         throw new ValidationError("Range filters require a number or date column.");
-      break;
-  }
-  switch (filter.operator) {
-    case "eq":
-      return sql`${expression} IS NOT DISTINCT FROM ${value}`;
-    case "neq":
-      return sql`${expression} IS DISTINCT FROM ${value}`;
-    case "contains":
-      return sql`strpos(lower(${expression}), lower(${value})) > 0`;
-    case "gt":
-      return sql`${expression} > ${value}`;
-    case "gte":
-      return sql`${expression} >= ${value}`;
-    case "lt":
-      return sql`${expression} < ${value}`;
-    case "lte":
-      return sql`${expression} <= ${value}`;
+      return sql`${expression} ${rangeOperators[filter.operator]} ${value}`;
   }
 }
 

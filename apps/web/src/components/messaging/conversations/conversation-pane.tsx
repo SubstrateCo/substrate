@@ -259,12 +259,6 @@ function ConversationView({
                   </span>
                 </DropdownMenuItem>
               )}
-              {compact && canAddMembers && direct && (
-                <DropdownMenuItem onSelect={() => dialog.open({ kind: "addMembers" })}>
-                  <UserPlus />
-                  Add people and agents
-                </DropdownMenuItem>
-              )}
               <DropdownMenuItem onSelect={() => setPanel("links")}>
                 <Link2 />
                 Shared links
@@ -311,7 +305,6 @@ function ConversationView({
           <ConversationHeader
             {...heading}
             {...people}
-            addMembers={canAddMembers && addMembersButton}
             onInvite={
               canAddMembers ? (trigger) => dialog.open({ kind: "addMembers" }, trigger) : undefined
             }

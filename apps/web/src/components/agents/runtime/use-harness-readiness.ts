@@ -13,7 +13,7 @@ import {
 } from "@/lib/agents/harness/harness-readiness";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
-import { harnessStatusQueryOptions, useHarnessRecheck } from "@/queries/agents/harness/status";
+import { harnessStatusQueryOptions } from "@/queries/agents/harness/status";
 
 /** Whether each harness can run here. Only installed harnesses probe their catalog for sign-in. */
 export function useHarnessReadiness(agentId?: string, local = true) {
@@ -23,7 +23,6 @@ export function useHarnessReadiness(agentId?: string, local = true) {
     ...harnessStatusQueryOptions(userId, organizationId),
     enabled: desktop,
   });
-  const recheck = useHarnessRecheck(userId, organizationId);
   const inspection = (harness: HarnessKind) =>
     status.data?.find((entry) => entry.harness === harness);
   const catalogs = useQueries({
@@ -46,11 +45,6 @@ export function useHarnessReadiness(agentId?: string, local = true) {
   ) as Record<HarnessKind, HarnessReadiness>;
   return {
     readiness,
-    checking:
-      status.isFetching ||
-      recheck.isPending ||
-      harnessOptions.some((option) => readiness[option.value] === "checking"),
-    recheck: () => recheck.mutate(),
   };
 }
 
@@ -65,16 +59,18 @@ export function useRuntimeSelection({
   const { userId, organizationId } = useWorkspaceScope();
   const desktop = local && !!harnessBridge();
   const { readiness } = useHarnessReadiness(undefined, local);
-  const [picked, setPicked] = useState<HarnessKind>();
-  const [model, setModel] = useState<string>();
-  const harness = lockedHarness ?? picked ?? defaultHarness(readiness);
+  const [picked, setPicked] = useState<{ harness: HarnessKind; model?: string }>();
+  const harness = lockedHarness ?? picked?.harness ?? defaultHarness(readiness);
+  const model = picked?.harness === harness ? picked?.model : undefined;
   const catalog = useQuery({
     ...harnessModelsQueryOptions(userId, organizationId, harness ?? "opencode"),
     enabled: desktop && !!harness,
   });
   const selectHarness = (next: HarnessKind) => {
-    if (next !== harness) setModel(undefined);
-    setPicked(next);
+    setPicked({ harness: next, model: next === harness ? model : undefined });
+  };
+  const setModel = (next: string | undefined) => {
+    if (harness) setPicked({ harness, model: next });
   };
   return {
     readiness,

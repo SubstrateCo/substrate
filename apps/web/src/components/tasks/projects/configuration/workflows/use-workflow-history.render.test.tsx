@@ -35,6 +35,9 @@ test("workflow history can undo creation and redo the same workflow and saved po
     expect(ui.result.current.value.catalog.lifecycles).toEqual(initial.catalog.lifecycles);
     expect(ui.result.current.value.positions).toEqual({});
     expect(ui.result.current.canRedo).toBe(true);
+    act(() => ui.result.current.commit({ ...ui.result.current.value }));
+    expect(ui.result.current.canUndo).toBe(false);
+    expect(ui.result.current.canRedo).toBe(true);
     act(() => ui.result.current.redo());
     expect(ui.result.current.value.catalog.lifecycles.at(-1)).toEqual(workflow);
     expect(ui.result.current.value.positions[workflow.initialStateId]).toEqual({ x: 42, y: 64 });

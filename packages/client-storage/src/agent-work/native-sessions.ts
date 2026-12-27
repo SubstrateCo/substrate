@@ -267,7 +267,6 @@ export function nativeSessionRepository(
           .where(
             and(
               eq(nativeSessions.organizationId, organizationId),
-              isNotNull(nativeSessions.policyVersion),
               lt(nativeSessions.policyVersion, below),
               isNull(nativeSessions.rotation),
             ),
@@ -286,11 +285,7 @@ export function nativeSessionRepository(
           .update(nativeSessions)
           .set({ policyVersion, updatedAt: now })
           .where(
-            and(
-              scoped(organizationId, sessionId),
-              isNotNull(nativeSessions.policyVersion),
-              lt(nativeSessions.policyVersion, policyVersion),
-            ),
+            and(scoped(organizationId, sessionId), lt(nativeSessions.policyVersion, policyVersion)),
           ),
       ),
   };

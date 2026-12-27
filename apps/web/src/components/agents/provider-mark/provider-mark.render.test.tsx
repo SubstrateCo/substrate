@@ -1,23 +1,18 @@
 import { appProviders } from "@/components/test-support";
-import { render } from "@testing-library/react";
-import { afterEach, expect, test } from "bun:test";
+import { fireEvent, render } from "@testing-library/react";
+import { expect, test } from "bun:test";
 
 const { ProviderMark } = await import("./provider-mark");
 const { providerMarkAssets } = await import("./assets");
 const { ActorKindTag } = await import("@/components/people/actor-avatar");
 const Providers = await appProviders();
 
-const registered = { ...providerMarkAssets };
-afterEach(() => {
-  Object.assign(providerMarkAssets, registered);
-});
-
 const sources = (container: HTMLElement) =>
   [...container.querySelectorAll("img")].map((image) => image.getAttribute("src"));
 
-test("draws the neutral monogram for a provider without registered files", () => {
-  delete providerMarkAssets.grok_bot;
+test("draws the neutral monogram when a provider image fails to load", () => {
   const { container } = render(<ProviderMark provider="grok_bot" />);
+  fireEvent.error(container.querySelector("img")!);
   expect(container.querySelector("img")).toBeNull();
   expect(container.textContent).toBe("G");
 });
@@ -25,15 +20,15 @@ test("draws the neutral monogram for a provider without registered files", () =>
 test("draws the provider's registered files, light and dark, instead of the monogram", () => {
   const { container } = render(<ProviderMark provider="openai_dots" />);
   expect(sources(container)).toEqual([
-    registered.openai_dots!.light,
-    registered.openai_dots!.dark!,
+    providerMarkAssets.openai_dots!.light,
+    providerMarkAssets.openai_dots!.dark!,
   ]);
   expect(container.textContent).toBe("");
 });
 
 test("a single-colour file is inverted in dark mode, not replaced or recoloured", () => {
   const { container } = render(<ProviderMark provider="grok_bot" />);
-  expect(sources(container)).toEqual([registered.grok_bot!.light]);
+  expect(sources(container)).toEqual([providerMarkAssets.grok_bot!.light]);
   expect(container.querySelector("img")?.parentElement?.className).toContain(
     "dark:has-[img]:invert",
   );
@@ -50,9 +45,7 @@ test("a mark with clear space in its file is drawn enlarged inside a clipping bo
   expect(images).toHaveLength(3);
   const [light, dark, muse] = images;
   for (const image of [light!, dark!]) {
-    expect(image.parentElement?.className).toContain(
-      `has-[img]:scale-${registered.openai_dots!.scale}`,
-    );
+    expect(image.parentElement?.className).toContain("has-[img]:scale-175");
     expect(image.closest(".overflow-hidden")).not.toBeNull();
   }
   expect(muse!.parentElement?.className).not.toContain("scale-");

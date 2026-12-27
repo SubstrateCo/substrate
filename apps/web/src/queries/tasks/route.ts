@@ -9,13 +9,9 @@ export async function loadTasksRoute(
   projectId?: string,
 ) {
   const { queryClient, organizationId } = context;
-  await Promise.all([
-    queryClient.query(projectsQueryOptions(organizationId)).catch(() => {}),
-    projectId
-      ? queryClient.query(projectQueryOptions(organizationId, projectId)).catch(() => {})
-      : undefined,
-    taskId
-      ? queryClient.query(taskQueryOptions(organizationId, taskId)).catch(() => {})
-      : undefined,
+  await Promise.allSettled([
+    queryClient.query(projectsQueryOptions(organizationId)),
+    projectId ? queryClient.query(projectQueryOptions(organizationId, projectId)) : undefined,
+    taskId ? queryClient.query(taskQueryOptions(organizationId, taskId)) : undefined,
   ]);
 }

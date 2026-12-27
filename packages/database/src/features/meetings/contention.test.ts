@@ -74,7 +74,6 @@ test("twelve participants, snapshot observers, ringing and atomic revocation com
       emails: ["bob@example.com", ...added.map((a) => `${a.userId}@example.com`)],
     });
     const conversationId = channel.result.id;
-    await host.meetings.enable(conversationId);
     type Repositories = Awaited<ReturnType<typeof session>>;
     const participants: {
       repositories: Repositories;

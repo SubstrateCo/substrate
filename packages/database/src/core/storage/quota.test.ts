@@ -3,7 +3,7 @@ import { STORAGE_BYTES_PER_MEMBER, type FilePurpose } from "@substrate/contracts
 import { AccessDeniedError, StorageQuotaExceededError } from "../../errors";
 import { testDatabase } from "../../testing/database/connection";
 import { setupDatabase } from "../../testing/database/database";
-import { rowsVisited, type PlanNode } from "../../testing/plans";
+import { explainAnalyze, planNodes, rowsVisited, type PlanNode } from "../../testing/plans";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { organizationBilling } from "../billing/schema";
@@ -32,22 +32,16 @@ async function upload(
     id,
     new Date(Date.now() + 60_000),
   );
-  return { id, complete: () => completeUpload(repo, scope, id, size, contentType) };
-}
-
-function completeUpload(
-  repo: ReturnType<typeof createStorageRepository>,
-  scope: { userId: string; organizationId: string | null },
-  id: string,
-  size: number,
-  contentType = "text/plain",
-) {
-  return repo.complete(scope, id, {
-    objectKey: `objects/${id}`,
-    contentType,
-    size,
-    sha256: "a".repeat(64),
-  });
+  return {
+    id,
+    complete: () =>
+      repo.complete(scope, id, {
+        objectKey: `objects/${id}`,
+        contentType,
+        size,
+        sha256: "a".repeat(64),
+      }),
+  };
 }
 
 /** Fixture setup: the organization already stores this many bytes. */
@@ -284,7 +278,7 @@ test("the migration starts each counter at the bytes of the organization's files
 });
 
 describe("quota work per upload", () => {
-  test("ticket and completion read one counter row, never the organization's files", async () => {
+  test("upload tickets probe stored files by index and quota reads stay bounded", async () => {
     const visited: number[] = [];
     // 1,000 stored files in the organization, then 5,000.
     for (const added of [1_000, 4_000]) {
@@ -295,20 +289,34 @@ describe("quota work per upload", () => {
       await f.db.execute(sql`ANALYZE stored_files`);
       const recorded = recordQueries();
       const item = await upload(createStorageRepository(recorded.db), alice(), 5);
-      // Ticket: own unfinished uploads, membership, usage, insert. Before the quota: 3.
-      expect(recorded.queries.length).toBeLessThanOrEqual(4);
-      recorded.queries.length = 0;
+      // Ticket: order admissions per uploader, unfinished uploads, membership, usage, insert.
+      expect(recorded.queries.length).toBeLessThanOrEqual(5);
+      const ticketCount = recorded.queries.length;
+      const fileRead = /\b(?:from|join) "stored_files"/i;
+      const probes = recorded.queries.filter((query) => fileRead.test(query));
+      expect(probes).toHaveLength(1);
+      const probe = probes[0]!;
+      expect(probe).toMatch(/^select /i);
+      const plan = await explainAnalyze(
+        probe,
+        recorded.parameters[recorded.queries.indexOf(probe)]!,
+      );
+      const files = planNodes(plan).filter((node) => node["Relation Name"] === "stored_files");
+      expect(files).toHaveLength(1);
+      expect(files[0]!["Node Type"]).toMatch(/^Index (Only )?Scan$/);
+      expect(
+        rowsVisited(plan, (node) => node["Relation Name"] === "stored_files"),
+      ).toBeLessThanOrEqual(1);
       await item.complete();
       // Completion: upload, membership, file insert, counter charge, deletion check. Before: 4.
-      expect(recorded.queries.length).toBeLessThanOrEqual(5);
+      expect(recorded.queries.length - ticketCount).toBeLessThanOrEqual(5);
       const reads = recordQueries();
       await createStorageRepository(reads.db).usage(alice());
       expect(reads.queries).toHaveLength(1);
       visited.push(rowsVisited(await explainIndexed(reads.queries[0]!, reads.parameters[0]!)));
-      // The only statement that names stored_files is the one-row insert.
       expect(
-        [...recorded.queries, ...reads.queries].filter((query) =>
-          /from "stored_files"/i.test(query),
+        [...recorded.queries.slice(ticketCount), ...reads.queries].filter((query) =>
+          fileRead.test(query),
         ),
       ).toEqual([]);
     }

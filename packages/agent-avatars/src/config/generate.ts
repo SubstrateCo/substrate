@@ -55,12 +55,10 @@ function pick<T>(random: () => number, list: readonly T[]): T {
 
 function readableEyeColor(random: () => number, config: AvatarConfig): string {
   const surface = resolvePalette(config).body;
-  const names = EYE_COLOR_NAMES;
-  const readable = names.filter((name) => contrast(EYE_COLORS[name], surface) >= MIN_EYE_CONTRAST);
-  if (readable.length > 0) return pick(random, readable);
-  return names.reduce((best, name) =>
-    contrast(EYE_COLORS[name], surface) > contrast(EYE_COLORS[best], surface) ? name : best,
+  const readable = EYE_COLOR_NAMES.filter(
+    (name) => contrast(EYE_COLORS[name], surface) >= MIN_EYE_CONTRAST,
   );
+  return pick(random, readable);
 }
 
 /**

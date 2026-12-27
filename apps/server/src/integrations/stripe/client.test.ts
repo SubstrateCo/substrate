@@ -243,34 +243,20 @@ test.each(["active", "past_due", "unpaid"] as const)(
     const invoice = { billing_reason: "subscription_create", status: "open" } as Stripe.Invoice;
     const pending = subscription([], { status, latest_invoice: invoice });
     expect(seatSubscription(pending, "price_seat").status).toBe("incomplete");
-    expect(
-      seatSubscription(
-        subscription([], {
-          latest_invoice: { ...invoice, status: "paid" },
-        }),
-        "price_seat",
-      ).status,
-    ).toBe("active");
-    expect(
-      seatSubscription(
-        subscription([], {
-          status: "trialing",
-          latest_invoice: invoice,
-        }),
-        "price_seat",
-      ).status,
-    ).toBe("trialing");
-    expect(
-      seatSubscription(
-        subscription([], {
-          status: "past_due",
-          latest_invoice: { ...invoice, billing_reason: "subscription_cycle" },
-        }),
-        "price_seat",
-      ).status,
-    ).toBe("past_due");
   },
 );
+
+test.each([
+  ["paid first invoice", "active", "subscription_create", "paid"],
+  ["trial", "trialing", "subscription_create", "open"],
+  ["unpaid renewal", "past_due", "subscription_cycle", "open"],
+] as const)("preserves access for a %s", (_case, status, billing_reason, invoiceStatus) => {
+  // SAFETY: billing reads only the initial invoice's reason and payment status.
+  const invoice = { billing_reason, status: invoiceStatus } as Stripe.Invoice;
+  expect(
+    seatSubscription(subscription([], { status, latest_invoice: invoice }), "price_seat").status,
+  ).toBe(status);
+});
 
 test("concurrent adapter instances use one durable attempt key, without expiring each other's session", async () => {
   const r = recordedCheckout();

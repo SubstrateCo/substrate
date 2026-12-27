@@ -29,7 +29,7 @@ test("every tool input is one strict object with named fields", () => {
   expect(hidden).toEqual([]);
 });
 
-test("reply takes a requestId, so a retry returns the first message", () => {
+test("reply requires a requestId in its input schema", () => {
   const fields = z.toJSONSchema(tools.reply.input, { io: "input" });
   expect(fields.required).toContain("requestId");
 });

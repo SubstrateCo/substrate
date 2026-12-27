@@ -106,7 +106,7 @@ for (const objectKey of ["company", "contact"] as const) {
       { query: "No matching customer", includeMetadata: true },
       turn,
     );
-    if ("items" in discovered) expect(discovered.items).toEqual([]);
+    expect(discovered).toHaveProperty("items", []);
     expect<unknown>(discovered.metadata).toEqual({
       objects: [await objectsRepository(context()).get({ kind: "builtin", key: objectKey })],
       extensions: { schemaVersion: 1, fields: [field] },

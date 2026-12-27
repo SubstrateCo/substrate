@@ -231,7 +231,6 @@ test("disabled project associations lose metadata in generic message context whi
   ]);
   const edges = await f.db.select().from(messageEntityReferences);
   await setApp("tasks", false);
-  expect((await session.context.messagePage([message.id]))[0]!.links).toEqual([]);
   expect(await session.context.messagePage([message.id])).toMatchObject([{ links: [] }]);
   expect(await session.context.search({ query: "Secret", kind: "project" })).toEqual([]);
   expect(await a.links.list(contact.entityId)).toEqual([]);

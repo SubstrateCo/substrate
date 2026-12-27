@@ -168,7 +168,7 @@ test("overlapping state writes all succeed and leave no temporary file", async (
     expect(results.filter((result) => result.status === "rejected")).toEqual([]);
     expect(frequencies).toContain((await scanSkillPackages(directory)).updates.frequency);
     const left = await readdir(join(directory, ".substrate-skills"));
-    expect(left.filter((name) => name.endsWith(".tmp.json"))).toEqual([]);
+    expect(left.filter((name) => name.endsWith(".tmp"))).toEqual([]);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

@@ -297,7 +297,7 @@ test("a page with a read in flight is read again in full after it, not appended 
   }
 });
 
-function replyFixture(rootCounts: number[]) {
+function replyFixture(rootCounts: (number | Promise<number>)[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   let timelineReads = 0;
   const targetReads: string[] = [];
@@ -316,7 +316,7 @@ function replyFixture(rootCounts: number[]) {
     batchMs: 5,
     loadSummary: async (_organizationId, _conversationId, messageId) => {
       targetReads.push(messageId);
-      const replyCount = rootCounts.shift() ?? 0;
+      const replyCount = await (rootCounts.shift() ?? 0);
       return { reactions: [], replyCount, hasLiveReplies: replyCount > 0 };
     },
   });
@@ -361,13 +361,21 @@ test("a reply hint reads only its root and raises the root's reply count in the 
 });
 
 test("a late root read cannot lower the reply count", async () => {
-  const f = replyFixture([3, 2]);
+  const older = Promise.withResolvers<number>();
+  const f = replyFixture([3, older.promise]);
   try {
     await f.reply("root");
+    await advanceTimersAsync(0);
     await f.reply("root");
     await advanceTimersAsync(10);
+    expect(f.targetReads).toEqual(["root", "root"]);
     expect(f.rootCount()).toBe(3);
+    older.resolve(2);
+    await advanceTimersAsync(10);
+    expect(f.rootCount()).toBe(3);
+    expect(f.reads()).toBe(0);
   } finally {
+    older.resolve(2);
     f.close();
   }
 });

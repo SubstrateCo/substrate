@@ -8,7 +8,7 @@
   ],
   "type": "module",
   "scripts": {
-    "analytics:meetings": "bun --env-file=.env .railway/functions/meeting-usage.ts",
+    "analytics:meetings": "bun --env-file=.env.meeting-analytics .railway/functions/meeting-usage.ts",
     "architecture:scan": "bun .opencode/skills/codebase-architecture/scripts/scan.ts --config architecture.config.json",
     "build": "bun run --filter @substrate/desktop build",
     "build:admin": "turbo run build --filter=@substrate/admin",
@@ -49,6 +49,7 @@
     "test:railway": "bun test ./.railway",
     "test:stripe-sandbox": "turbo run test:stripe-sandbox --filter=@substrate/server",
     "test:tear": "bun scripts/test-tear.ts",
+    "test:unit": "turbo run test --filter=@substrate/web --filter=@substrate/contracts",
     "test:web-routing": "bun test ./deploy/web/routing.test.ts --timeout 120000",
     "tokens:check": "bun tooling/design-tokens/src/cli.ts",
     "typecheck": "turbo run typecheck typecheck:railway",

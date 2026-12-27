@@ -85,8 +85,9 @@ export function useIdleCallGuard(
   const busy = useRef(false);
   const apply = useCallback((event: IdleCallEvent) => {
     const next = idleCallReducer(current.current, event);
+    const nextDeadline = idlePromptDeadline(next);
+    if (nextDeadline !== idlePromptDeadline(current.current)) setDeadline(nextDeadline);
     current.current = next;
-    setDeadline(idlePromptDeadline(next));
     return next;
   }, []);
   const expire = useEffectEvent(onExpire);

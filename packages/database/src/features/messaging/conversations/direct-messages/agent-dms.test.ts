@@ -22,6 +22,7 @@ test("an agent DM fixes one owner and one owned agent, and reuses the pair", asy
   expect(first).toMatchObject({ kind: "agent_dm", private: true });
   expect(concurrent.id).toBe(first.id);
   expect((await alice.createConversation(input)).id).toBe(first.id);
+  expect(await f.db.select().from(messagingConversations)).toHaveLength(1);
   const [listed] = await alice.listConversations();
   expect(listed).toMatchObject({ id: first.id, canManage: false, canShare: false });
   expect(listed!.members.map(({ type }) => type).sort()).toEqual(["agent", "human"]);

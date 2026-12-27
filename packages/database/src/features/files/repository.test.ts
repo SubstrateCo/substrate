@@ -1,12 +1,19 @@
+import { MAX_ATTACHMENTS } from "@substrate/contracts/files/attachments";
+
 import type { SessionIdentity } from "../../core/session/identity";
 import { createStorageRepository } from "../../core/storage/repository";
 import { storedFiles } from "../../core/storage/schema";
-import { AccessDeniedError, ConflictError } from "../../errors";
+import {
+  AccessDeniedError,
+  ConflictError,
+  ValidationError,
+  isForeignKeyViolation,
+} from "../../errors";
 import { measureDatabaseWork } from "../../measurement";
 import { createRepositories } from "../../repositories";
 import { member } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
-import { backendOf, untilBlockedBy } from "../../testing/locks";
+import { backendOf, raceCommit, untilBlockedBy } from "../../testing/locks";
 import { createAcceptedMessagingService } from "../../testing/messaging";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
@@ -16,7 +23,7 @@ import { createMessagingService } from "../messaging/service";
 import { attachmentReferences } from "./repository";
 import { entityAttachments, messageAttachments } from "./schema";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 const scope = () => ({ userId: "alice", organizationId: f.orgA });
@@ -46,6 +53,35 @@ async function task() {
     .tasks.create({ projectEntityId: project.entityId, title: "Ship" });
   return { projectEntityId: project.entityId, taskEntityId: task.entityId };
 }
+
+test.each([1, 2])("concurrent additions with %i attachment slots left", async (slots) => {
+  const { taskEntityId: id } = await task();
+  const repo = await files();
+  const initial = await Promise.all(
+    Array.from({ length: MAX_ATTACHMENTS - slots }, () => staged()),
+  );
+  await repo.add(
+    id,
+    initial.map((file) => file.id),
+  );
+  const a = await staged();
+  const b = await staged();
+  const second = raceCommit(
+    async (tx) => (await createRepositories(tx).forSession(scope())).files.add(id, [a.id]),
+    () => repo.add(id, [b.id]),
+  );
+  if (slots === 1) expect(await rejection(second)).toBeInstanceOf(ValidationError);
+  else await second;
+  const rows = await f.db
+    .select()
+    .from(entityAttachments)
+    .where(eq(entityAttachments.entityId, id))
+    .orderBy(entityAttachments.position);
+  expect(rows.map((row) => row.position)).toEqual(
+    Array.from({ length: MAX_ATTACHMENTS }, (_, i) => i),
+  );
+  expect(rows.at(-1)?.fileId).toBe(slots === 1 ? a.id : b.id);
+});
 
 test("task attachments inherit access, reject uploader backdoors, and block blob deletion", async () => {
   const target = await task();
@@ -91,6 +127,20 @@ test("task attachments inherit access, reject uploader backdoors, and block blob
   expect(
     await rejection((await files()).content(target.taskEntityId, attachment!.id)),
   ).toBeInstanceOf(AccessDeniedError);
+});
+
+test("pruning surfaces a missing reference check and rolls the batch back", async () => {
+  const chat = createAcceptedMessagingService(f.db, scope());
+  const channel = await chat.createConversation({ kind: "channel", name: "files", private: true });
+  const attached = await staged();
+  await chat.sendMessage(channel.id, "Keep", undefined, undefined, [attached.id]);
+  const unused = await staged();
+  const incomplete = createStorageRepository(f.db, sql`false`);
+  const error = await rejection(incomplete.pruneUnusedFiles(new Date(Date.now() + 1000)));
+  expect(isForeignKeyViolation(error)).toBe(true);
+  expect(await f.db.select().from(storedFiles).where(eq(storedFiles.id, unused.id))).toHaveLength(
+    1,
+  );
 });
 
 test.each(["delete", "prune"] as const)(

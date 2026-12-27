@@ -95,7 +95,7 @@ for (const source of sources) {
     expect(f.reads()).toBe(0);
   });
 
-  test.each(["audio/mpeg", "video/webm"])(
+  test.each(["audio/mpeg", "video/mp4", "video/webm"])(
     `${source} playback preserves explicit %s content despite the filename`,
     async (contentType) => {
       const f = fixture(source, contentType);
@@ -111,12 +111,15 @@ for (const source of sources) {
     },
   );
 
-  test(`${source} playback never opens storage when the source denies access`, async () => {
-    const f = fixture(source, "application/octet-stream", true);
-    expect(await f.play({ range: "bytes=2-4" })).toMatchObject({
-      success: false,
-      error: { code: "NOT_FOUND" },
-    });
-    expect(f.reads()).toBe(0);
-  });
+  test.each(["bytes=2-4", "bytes=10-"])(
+    `${source} playback denies access before interpreting %s or opening storage`,
+    async (range) => {
+      const f = fixture(source, "application/octet-stream", true);
+      expect(await f.play({ range })).toMatchObject({
+        success: false,
+        error: { code: "NOT_FOUND" },
+      });
+      expect(f.reads()).toBe(0);
+    },
+  );
 }

@@ -133,6 +133,14 @@ export function setupDesktopUpdates(options: {
       // The updater starts the installer and quits right after this returns.
       options.timing("installer-starting");
     },
+    onInstallFailure: () => {
+      // Shutdown closed the workspace cache and services. Start clean, without --hidden or links.
+      try {
+        app.relaunch({ args: [] });
+      } finally {
+        app.exit(1);
+      }
+    },
     log: (message, error) => console.error(message, error),
     power: powerMonitor,
   });

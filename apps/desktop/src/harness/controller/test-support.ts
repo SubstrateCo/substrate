@@ -75,7 +75,6 @@ export function fixture(
     user: { id: "user-1", emailVerified: true },
     session: { activeOrganizationId: "org-1" },
   };
-  let catalogRequests = 0;
   let agents = options.agents ?? [];
   const requests: string[] = [];
   const calls: { method: string; value?: unknown }[] = [];
@@ -127,7 +126,6 @@ export function fixture(
         });
       }
       requests.push("catalog");
-      catalogRequests++;
       if (catalogFails) return new Response("Bad gateway", { status: 502 });
       return Response.json({
         success: true,
@@ -268,8 +266,8 @@ export function fixture(
   });
   return {
     controller,
+    authority,
     calls,
-    mcpServers,
     workspaces,
     directories,
     authChanges,
@@ -294,7 +292,6 @@ export function fixture(
       failConfigure = code;
       failConfigureOrganization = organizationId;
     },
-    catalogRequests: () => catalogRequests,
     requests: () => [...requests],
     disposed: () => disposed,
     revokeMembership: () => {

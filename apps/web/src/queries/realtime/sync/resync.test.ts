@@ -7,8 +7,19 @@ import { onlineManager, QueryClient, QueryObserver } from "@tanstack/react-query
 import { queryDefaults } from "../../defaults";
 import { queryKeys } from "../../keys";
 import { organizationAppsOptions } from "../../organizations/apps/apps";
+import { currentOrganizationQueryOptions } from "../../organizations/options";
 import { coveredReady, testRealtimeCache } from "../test-support";
-import { afterEach, beforeEach, expect, vi, test } from "bun:test";
+import * as apiClient from "@/api/client";
+import { afterEach, beforeEach, expect, mock, vi, test } from "bun:test";
+
+const workspaceFetch = vi.fn<(...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>>();
+await mock.module("@/api/client", () => ({
+  ...apiClient,
+  api: apiClient.createApi(
+    Object.assign(workspaceFetch, { preconnect: globalThis.fetch.preconnect }),
+    { wrap: (fetch) => fetch },
+  ).api.v1,
+}));
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -204,11 +215,11 @@ test.each(["resync", "reconcile"] as const)(
     const key = queryKeys.messages("org", "private");
     client.setQueryData(key, ["formerly visible"]);
     const denied = Promise.withResolvers<string[]>();
-    const read = () => denied.promise;
+    const queryFn = () => denied.promise;
     const observer = new QueryObserver(client, {
       queryKey: key,
       staleTime: Infinity,
-      queryFn: () => read(),
+      queryFn,
     });
     const unsubscribe = observer.subscribe(() => {});
     const cache = testRealtimeCache(client);
@@ -291,11 +302,11 @@ test("reconciliation clears revoked messages when a request already in flight fa
   const key = queryKeys.messages("org", "private");
   client.setQueryData(key, ["private message"]);
   const denied = Promise.withResolvers<string[]>();
-  const read = () => denied.promise;
+  const queryFn = () => denied.promise;
   const observer = new QueryObserver(client, {
     queryKey: key,
     staleTime: Infinity,
-    queryFn: () => read(),
+    queryFn,
   });
   const unsubscribe = observer.subscribe(() => {});
   const cache = testRealtimeCache(client);
@@ -354,27 +365,21 @@ test("a resync reads the app settings only through the current workspace, which 
   client.mount();
   const reads = { workspace: 0, apps: 0 };
   let enabledApps: AppSettings["enabledApps"] = [];
-  const readWorkspace = async () => {
+  workspaceFetch.mockImplementation(async () => {
     reads.workspace++;
-    // As currentOrganizationQueryOptions does with the response's settings.
-    client.setQueriesData<AppSettings>(
-      { queryKey: queryKeys.organizationApps("org") },
-      {
-        organizationId: "org",
-        enabledApps,
-      },
-    );
-    return { name: "Org" };
-  };
+    // SAFETY: this fixture only needs the settings carried by the current workspace.
+    return Response.json({
+      success: true,
+      data: { name: "Org", apps: { organizationId: "org", enabledApps } },
+    });
+  });
   const readApps = async () => {
     reads.apps++;
     return { organizationId: "org", enabledApps } satisfies AppSettings;
   };
   const observers = [
     new QueryObserver(client, {
-      queryKey: queryKeys.organizationSummary("org"),
-      initialData: { name: "Org" },
-      queryFn: readWorkspace,
+      ...currentOrganizationQueryOptions("org"),
     }),
     new QueryObserver(client, {
       ...organizationAppsOptions("org", "user"),
@@ -398,6 +403,7 @@ test("a resync reads the app settings only through the current workspace, which 
       enabledApps: ["calendar"],
     });
   } finally {
+    workspaceFetch.mockReset();
     cache.dispose();
     stops.forEach((stop) => stop());
     client.unmount();

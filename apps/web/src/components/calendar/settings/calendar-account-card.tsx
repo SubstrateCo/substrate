@@ -28,7 +28,6 @@ export interface CalendarAccountActions {
   onSync: (target: CalendarSyncTarget) => void;
   onBackfill: (calendar: CalendarView) => void;
   onDisconnect: (calendar: CalendarView) => void;
-  onReconnect: (calendar: CalendarView) => void;
   onAddCalendars: (account: CalendarAccountView) => void;
   onRemoveAccount: (account: CalendarAccountView) => void;
   onReconnectAccess: () => void;

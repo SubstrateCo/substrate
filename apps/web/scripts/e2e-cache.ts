@@ -12,8 +12,13 @@ import {
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 
-const cacheVersion = 1;
+const cacheVersion = 2;
 const maxKeysPerSpec = 25;
+
+// Playwright can narrow discovery before the reporter sees the suite.
+export function wholeSpecRun(args: string[]) {
+  return args.every((arg) => !arg.startsWith("-") && !/:\d+$/.test(arg));
+}
 
 export interface ManifestChunk {
   file: string;
@@ -186,6 +191,12 @@ export function buildFrontendHashIndex(distDir: string): FrontendHashIndex {
   }
   allDistFiles.sort();
   const fullBundleHash = sha256(allDistFiles.flatMap((f) => [f, ":", hashDistFile(f)]));
+  // HTML requests are not traced, and stable media URLs can survive a content change.
+  const entry = chunkHashes.get("index.html");
+  if (entry) {
+    const staticFiles = allDistFiles.filter((file) => !/\.(js|css)$/.test(file));
+    chunkHashes.set("index.html", sha256([entry, ...staticFiles.map(hashDistFile)]));
+  }
 
   return {
     chunkHashes,
@@ -270,6 +281,7 @@ export function buildBackendHashIndex(
     "apps/web/{playwright.config.ts,package.json,scripts/start-e2e.ts}",
     "apps/server/{package.json,scripts/start-e2e.ts,scripts/api-servers.ts,scripts/test-environment.ts,scripts/offline-billing.ts,scripts/skills-catalog-stub.ts,scripts/integration-mcp-egress.ts}",
     "apps/server/integration/mcp/recording-upstream.ts",
+    "apps/server/scripts/seed-calendar-e2e.ts",
     "apps/server/src/**/*",
     "packages/database/{package.json,migrations/**/*,src/**/*}",
     "packages/contracts/{package.json,src/**/*}",
@@ -334,8 +346,6 @@ export function buildBackendHashIndex(
   const envEntries = [
     "CI",
     "E2E_RECORD_VIDEO",
-    "E2E_CAPTURE_SCREENSHOTS",
-    "E2E_SCREENSHOTS_DIR",
     ...Object.keys(process.env).filter((k) => k.startsWith("VITE_")),
   ]
     .sort()
@@ -445,8 +455,7 @@ export function traceFromRunResult(
   for (const key of chunks) {
     for (const asset of frontend.keyCoveredAssets.get(key) ?? []) covered.add(asset);
   }
-  // Fonts and static media in assets/ that are referenced from CSS (woff2, png, svg) are already
-  // hashed into the CSS file's URLs; any unrecognized JS/CSS chunk conservatively falls back to "*".
+  // Unrecognized JS/CSS chunks conservatively fall back to "*".
   for (const asset of remaining) {
     if (covered.has(asset)) continue;
     if (asset.endsWith(".js") || asset.endsWith(".css")) {

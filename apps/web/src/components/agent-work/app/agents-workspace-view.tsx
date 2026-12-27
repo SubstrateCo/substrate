@@ -108,7 +108,7 @@ export function AgentsWorkspace(
     content = (
       <Suspense fallback={<PaneState label="Loading usage" />}>
         <LazyAgentUsagePage
-          key={`${userId}:${organizationId}`}
+          key={`${userId}:${organizationId}:${agentFilter ?? "all"}`}
           agents={agents}
           initialAgentId={agentFilter}
         />

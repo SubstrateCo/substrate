@@ -22,7 +22,6 @@ import { z } from "zod";
  */
 export const eventErrorCodes = {
   notFound: -32011,
-  forbidden: -32012,
   resourceExhausted: -32013,
   unsupported: -32014,
   callbackEndpoint: -32015,

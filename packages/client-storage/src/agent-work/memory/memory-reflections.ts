@@ -1,11 +1,10 @@
 import type { RunTransaction } from "../../database.ts";
 import { memoryReflections } from "../../schema/index.ts";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 type MemoryReflectionRow = typeof memoryReflections.$inferSelect;
 
 export function memoryReflectionRepository(run: RunTransaction) {
-  /** Each agent's row once read: only completed changes it. */
   const known = new Map<string, MemoryReflectionRow | undefined>();
   const key = (organizationId: string, userAgentId: string) =>
     JSON.stringify([organizationId, userAgentId]);
@@ -37,22 +36,20 @@ export function memoryReflectionRepository(run: RunTransaction) {
       through: string,
       now: number,
     ) => {
-      await run((tx) =>
+      const [saved] = await run((tx) =>
         tx
           .insert(memoryReflections)
           .values({ organizationId, userAgentId, through, reflectedAt: now })
           .onConflictDoUpdate({
             target: [memoryReflections.organizationId, memoryReflections.userAgentId],
             set: { through, reflectedAt: now },
-          }),
+            setWhere: sql`cast(${memoryReflections.through} as integer) < cast(${through} as integer)`,
+          })
+          .returning(),
       );
+      if (!saved) return;
       // Set after the commit, so that a rolled-back write leaves the known row as it was.
-      known.set(key(organizationId, userAgentId), {
-        organizationId,
-        userAgentId,
-        through,
-        reflectedAt: now,
-      });
+      known.set(key(organizationId, userAgentId), saved);
     },
   };
 }

@@ -137,6 +137,11 @@ test("listing up to five custom tables reads columns in one statement", async ()
   expect(three.statements).toBeLessThanOrEqual(one.statements);
   await create();
   await create();
+  const five = await measureDatabaseWork(() => fixture.call("list_custom_tables", {}, turn));
+  expect(five.result.items.map((table) => table.columns?.map((column) => column.id))).toEqual(
+    columns.map((id) => [id]),
+  );
+  expect(five.statements).toBeLessThanOrEqual(one.statements);
   await create();
   const six = await fixture.call("list_custom_tables", {}, turn);
   expect(six.items).toHaveLength(6);

@@ -10,7 +10,6 @@ const actions: CalendarAccountActions = {
   onSync: () => {},
   onBackfill: () => {},
   onDisconnect: () => {},
-  onReconnect: () => {},
   onAddCalendars: () => {},
   onRemoveAccount: () => {},
   onReconnectAccess: () => {},

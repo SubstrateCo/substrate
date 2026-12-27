@@ -312,6 +312,7 @@ export async function updateTaskFields(
         eq(tasks.organizationId, scope.organizationId),
         eq(tasks.entityId, entityId),
         eq(tasks.projectEntityId, task.projectEntityId),
+        eq(tasks.status, task.status),
         writableFields(scope.organizationId, input),
       ),
     )

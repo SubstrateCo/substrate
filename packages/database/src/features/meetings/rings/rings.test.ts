@@ -26,7 +26,6 @@ async function started(emails = ["bob@example.com"]) {
     private: true,
     emails,
   });
-  await meetings().enable(channel.id);
   const joined = await meetings().join(channel.id);
   await f.db.delete(meetingRings).where(eq(meetingRings.callId, joined.snapshot.call!.id));
   return {
@@ -387,10 +386,14 @@ test("cancel versus accept cannot resurrect a cancelled ring", async () => {
 test("call end fences accept and never leaves a pending ring visible", async () => {
   const input = await started();
   const ring = await rings().create(input);
-  await Promise.allSettled([
+  const results = await Promise.allSettled([
     meetings().end(input),
     rings("bob").respond({ organizationId: f.orgA, ringId: ring.id, response: "accepted" }),
   ]);
+  expect(results.filter((result) => result.status === "fulfilled").length).toBeGreaterThan(0);
+  for (const result of results) {
+    if (result.status === "rejected") expect(result.reason).toBeInstanceOf(ConflictError);
+  }
   const [call] = await f.db.select().from(meetingCalls).where(eq(meetingCalls.id, input.callId));
   if (!call?.endedAt) await meetings().end(input);
   expect(

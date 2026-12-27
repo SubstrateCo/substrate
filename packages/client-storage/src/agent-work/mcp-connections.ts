@@ -75,6 +75,27 @@ async function removeConnectionRows(tx: LocalTransaction, organizationId: string
   await tx.delete(mcpConnections).where(connectionWhere(organizationId, id));
 }
 
+async function attach(
+  tx: LocalTransaction,
+  organizationId: string,
+  agentId: string,
+  connectionId: string,
+  now: number,
+) {
+  const where = and(
+    eq(agentMcpConnections.organizationId, organizationId),
+    eq(agentMcpConnections.agentId, agentId),
+  );
+  const one = and(where, eq(agentMcpConnections.connectionId, connectionId));
+  if (await tx.select().from(agentMcpConnections).where(one).get()) return;
+  const row = await tx.select({ total: count() }).from(agentMcpConnections).where(where).get();
+  if ((row?.total ?? 0) >= maxHarnessMcpServers)
+    throw new Error(`An agent can use at most ${maxHarnessMcpServers} MCP connections.`);
+  await tx
+    .insert(agentMcpConnections)
+    .values({ organizationId, agentId, connectionId, createdAt: now });
+}
+
 export function mcpConnectionRepository(run: RunTransaction) {
   return {
     /** Every connection in the organization, oldest first. */
@@ -127,38 +148,63 @@ export function mcpConnectionRepository(run: RunTransaction) {
         return connection ? { connection, updatedAt: row.updatedAt } : undefined;
       }),
     /**
-     * Adds a connection or replaces the one with the same ID, and applies secret changes in the
-     * same transaction. Secrets the new settings no longer name are deleted. With replaceSecrets,
-     * every stored secret that secrets does not set is deleted too.
+     * Save settings, secrets and optional agent access together. On create the input ID
+     * is a suggestion: reserve a free ID even if an unreadable row owns the original.
      */
     save: (
       organizationId: string,
       input: McpConnectionInput,
       now: number,
       secrets: SecretChanges = {},
-      replaceSecrets = false,
+      options: {
+        create?: boolean;
+        agentId?: string;
+        replaceSecrets?: boolean;
+        clearIcon?: boolean;
+      } = {},
     ) =>
       run(async (tx) => {
-        const connection = mcpConnectionSchema.parse(input);
-        const existing = await tx
-          .select({ id: mcpConnections.id, updatedAt: mcpConnections.updatedAt })
-          .from(mcpConnections)
-          .where(connectionWhere(organizationId, connection.id))
-          .get();
+        let id = input.id;
+        let total: number | undefined;
+        if (options.create) {
+          const rows = await tx
+            .select({ id: mcpConnections.id })
+            .from(mcpConnections)
+            .where(eq(mcpConnections.organizationId, organizationId))
+            .all();
+          total = rows.length;
+          const taken = new Set(rows.map((row) => row.id));
+          for (let index = 2; taken.has(id); index++) id = `${input.id}-${index}`;
+        }
+        const connection = mcpConnectionSchema.parse({ ...input, id });
+        const existing = options.create
+          ? undefined
+          : await tx
+              .select({ id: mcpConnections.id, updatedAt: mcpConnections.updatedAt })
+              .from(mcpConnections)
+              .where(connectionWhere(organizationId, connection.id))
+              .get();
         // Revisions only grow, even when the clock goes back.
         const revision = Math.max(now, (existing?.updatedAt ?? -1) + 1);
         if (existing)
           await tx
             .update(mcpConnections)
-            .set({ config: connection, updatedAt: revision })
+            .set({
+              config: connection,
+              updatedAt: revision,
+              icon: options.clearIcon ? null : undefined,
+            })
             .where(connectionWhere(organizationId, connection.id));
         else {
-          const row = await tx
-            .select({ total: count() })
-            .from(mcpConnections)
-            .where(eq(mcpConnections.organizationId, organizationId))
-            .get();
-          if ((row?.total ?? 0) >= maxMcpConnections)
+          total ??=
+            (
+              await tx
+                .select({ total: count() })
+                .from(mcpConnections)
+                .where(eq(mcpConnections.organizationId, organizationId))
+                .get()
+            )?.total ?? 0;
+          if (total >= maxMcpConnections)
             throw new Error(`This desktop can have at most ${maxMcpConnections} MCP connections.`);
           await tx.insert(mcpConnections).values({
             organizationId,
@@ -182,7 +228,8 @@ export function mcpConnectionRepository(run: RunTransaction) {
         const stale = stored
           .map((row) => row.name)
           .filter(
-            (name) => !allowed.has(name) || (replaceSecrets && !Object.hasOwn(secrets, name)),
+            (name) =>
+              !allowed.has(name) || (options.replaceSecrets && !Object.hasOwn(secrets, name)),
           );
         if (stale.length)
           await tx
@@ -190,6 +237,7 @@ export function mcpConnectionRepository(run: RunTransaction) {
             .where(
               and(secretsWhere(organizationId, connection.id), inArray(mcpSecrets.name, stale)),
             );
+        if (options.agentId) await attach(tx, organizationId, options.agentId, id, now);
         return connection;
       }),
     delete: (organizationId: string, id: string) =>
@@ -203,13 +251,16 @@ export function mcpConnectionRepository(run: RunTransaction) {
       now: number,
     ) =>
       run(async (tx) => {
-        const where = and(
-          eq(agentMcpConnections.organizationId, organizationId),
-          eq(agentMcpConnections.agentId, agentId),
-        );
-        const one = and(where, eq(agentMcpConnections.connectionId, connectionId));
         if (!enabled) {
-          await tx.delete(agentMcpConnections).where(one);
+          await tx
+            .delete(agentMcpConnections)
+            .where(
+              and(
+                eq(agentMcpConnections.organizationId, organizationId),
+                eq(agentMcpConnections.agentId, agentId),
+                eq(agentMcpConnections.connectionId, connectionId),
+              ),
+            );
           return;
         }
         const connection = await tx
@@ -219,17 +270,7 @@ export function mcpConnectionRepository(run: RunTransaction) {
           .get();
         if (!connection || !readConnection(connection))
           throw new Error("MCP connection not found.");
-        if (await tx.select().from(agentMcpConnections).where(one).get()) return;
-        const row = await tx
-          .select({ total: count() })
-          .from(agentMcpConnections)
-          .where(where)
-          .get();
-        if ((row?.total ?? 0) >= maxHarnessMcpServers)
-          throw new Error(`An agent can use at most ${maxHarnessMcpServers} MCP connections.`);
-        await tx
-          .insert(agentMcpConnections)
-          .values({ organizationId, agentId, connectionId, createdAt: now });
+        await attach(tx, organizationId, agentId, connectionId, now);
       }),
     /** The agent's connections in the form a harness session receives, in the order given. */
     forAgent: (organizationId: string, agentId: string) =>

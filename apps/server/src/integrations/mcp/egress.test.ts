@@ -1,19 +1,11 @@
 import { createSafeFetch } from "./egress";
+import { failure } from "./test-support";
 import { expect, test } from "bun:test";
 import type { LookupAddress } from "node:dns";
 import { EventEmitter } from "node:events";
 import { request, type RequestOptions } from "node:https";
 import { createServer } from "node:net";
 import { PassThrough } from "node:stream";
-
-async function failure<T>(operation: Promise<T>): Promise<Error> {
-  return operation.then(
-    () => {
-      throw new Error("Expected the request to fail.");
-    },
-    (error: Error) => error,
-  );
-}
 
 function fixture(
   input: {

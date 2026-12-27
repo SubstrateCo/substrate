@@ -63,3 +63,30 @@ test("a pasted code block keeps its fences and joins only its plain lines to the
   expect(paste("", 0, "```\ncode\n```")).toBe("```\ncode\n```");
   expect(paste("abcd", 2, "x\n```\ncode\n```\ny")).toBe("abx\n```\ncode\n```\nycd");
 });
+
+test("multiline paste joins the caret line without changing an adjacent reference token", () => {
+  const token = "@[person:12345678-1234-1234-1234-123456789abc]";
+  const value = `${token} before  after`;
+  const caret = value.indexOf(" after");
+  const doc = schema.nodeFromJSON(referenceDocument(value));
+  const state = EditorState.create({
+    doc,
+    selection: TextSelection.create(doc, referenceEditorPosition(doc, caret)),
+  });
+  const pasted = state.tr.replaceSelection(
+    referenceSlice(schema, "pasted first\npasted second"),
+  ).doc;
+
+  expect(referenceDraftText(pasted)).toBe(`${token} before pasted first\npasted second after`);
+  expect(pasted.firstChild?.child(0).attrs).toMatchObject({
+    kind: "person",
+    id: "12345678-1234-1234-1234-123456789abc",
+  });
+});
+
+test("multiline drafts retain each line when serialized for sending", () => {
+  const value = "first line\nsecond line";
+  const doc = schema.nodeFromJSON(referenceDocument(value));
+
+  expect(referenceDraftText(doc)).toBe(value);
+});

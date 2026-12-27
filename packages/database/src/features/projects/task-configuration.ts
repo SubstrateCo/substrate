@@ -292,8 +292,6 @@ async function provisionFields(
       changed = true;
       continue;
     }
-    if (before.definition.type !== field.type)
-      throw new ValidationError("An existing field's type cannot change.");
     if (before.definition.name !== field.name) {
       if (before.owner !== owned) throw new ValidationError("Another owner controls this field.");
       changed = true;

@@ -1,4 +1,3 @@
-import type { ServiceResult } from "@substrate/contracts/result";
 import { ConflictError } from "@substrate/database";
 
 import { meetingEndpoints } from "../../../../../packages/database/src/schema";
@@ -7,15 +6,12 @@ import { scopeFixture } from "../../test-support";
 import { createMeetingIce } from "./ice/turn";
 import { createMeetingService } from "./service";
 import { createCloudflareSfu } from "./sfu/sfu";
+import { value } from "./test-support";
 import { expect, mock, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 const f = setupDatabase();
-function value<T>(result: ServiceResult<T>) {
-  if (!result.success) throw new Error(result.error.code);
-  return result.data;
-}
 
 async function fixture(configured = true) {
   await f.verifyEmails();

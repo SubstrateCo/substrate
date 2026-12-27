@@ -67,7 +67,7 @@ const subscribed = { eventSubscriptions: { active: 1, refreshBefore: renews } };
 type Row = [
   name: string,
   fixture: Fixture,
-  lines: [string, SetupLineState][],
+  states: [SetupLineState, SetupLineState, SetupLineState],
   status: ExternalAssistantStatus,
   summary: string,
 ];
@@ -77,44 +77,28 @@ const rows: Row[] = [
   [
     "muse not connected",
     assistant("muse", key),
-    [
-      ["connected", "pending"],
-      ["instant", "pending"],
-      ["test", "pending"],
-    ],
+    ["pending", "pending", "pending"],
     "waiting",
     "Not finished · next: Connected",
   ],
   [
     "muse connected, instant replies not set up by the assistant",
     assistant("muse", { ...key, lastSeenAt: seen }),
-    [
-      ["connected", "done"],
-      ["instant", "attention"],
-      ["test", "pending"],
-    ],
+    ["done", "attention", "pending"],
     "setup-incomplete",
     "Not finished · next: Instant replies",
   ],
   [
     "muse with instant replies, no reply yet",
     assistant("muse", { ...key, lastSeenAt: seen, signalUrl: "active" }),
-    [
-      ["connected", "done"],
-      ["instant", "done"],
-      ["test", "pending"],
-    ],
+    ["done", "done", "pending"],
     "setup-incomplete",
     "Not finished · next: Test message",
   ],
   [
     "muse verified",
     assistant("muse", { ...key, lastSeenAt: seen, signalUrl: "active" }, { verifiedAt: replied }),
-    [
-      ["connected", "done"],
-      ["instant", "done"],
-      ["test", "done"],
-    ],
+    ["done", "done", "done"],
     "connected",
     "Complete",
   ],
@@ -125,11 +109,7 @@ const rows: Row[] = [
       { ...key, lastSeenAt: seen, signalUrl: "active" },
       { verifiedAt: replied, enabled: false },
     ),
-    [
-      ["connected", "done"],
-      ["instant", "done"],
-      ["test", "done"],
-    ],
+    ["done", "done", "done"],
     "off",
     "Complete",
   ],
@@ -140,11 +120,7 @@ const rows: Row[] = [
       { keyPrefix: "sbx_ijklmnop", keyCreatedAt: replaced, signalUrl: "ended" },
       { verifiedAt: replied },
     ),
-    [
-      ["connected", "pending"],
-      ["instant", "pending"],
-      ["test", "before"],
-    ],
+    ["pending", "pending", "before"],
     "waiting",
     "Not finished · next: Connected",
   ],
@@ -152,33 +128,21 @@ const rows: Row[] = [
   [
     "grok not connected",
     assistant("grok_bot", key),
-    [
-      ["connected", "pending"],
-      ["instant", "pending"],
-      ["test", "pending"],
-    ],
+    ["pending", "pending", "pending"],
     "waiting",
     "Not finished · next: Connected",
   ],
   [
     "grok connected without a webhook",
     assistant("grok_bot", { ...key, lastSeenAt: seen }),
-    [
-      ["connected", "done"],
-      ["instant", "pending"],
-      ["test", "pending"],
-    ],
+    ["done", "pending", "pending"],
     "setup-incomplete",
     "Not finished · next: Instant replies",
   ],
   [
     "grok with a refused webhook",
     assistant("grok_bot", { ...key, lastSeenAt: seen, webhook: refusedWebhook }),
-    [
-      ["connected", "done"],
-      ["instant", "attention"],
-      ["test", "pending"],
-    ],
+    ["done", "attention", "pending"],
     "setup-incomplete",
     "Not finished · next: Instant replies",
   ],
@@ -189,11 +153,7 @@ const rows: Row[] = [
       { ...key, lastSeenAt: seen, webhook: verifiedWebhook },
       { verifiedAt: replied },
     ),
-    [
-      ["connected", "done"],
-      ["instant", "done"],
-      ["test", "done"],
-    ],
+    ["done", "done", "done"],
     "connected",
     "Complete",
   ],
@@ -204,22 +164,14 @@ const rows: Row[] = [
       { ...key, lastSeenAt: seen, webhook: verifiedWebhook },
       { verifiedAt: replied, enabled: false },
     ),
-    [
-      ["connected", "done"],
-      ["instant", "done"],
-      ["test", "done"],
-    ],
+    ["done", "done", "done"],
     "off",
     "Complete",
   ],
   [
     "grok with a verified webhook before first contact",
     assistant("grok_bot", { ...key, webhook: verifiedWebhook }),
-    [
-      ["connected", "pending"],
-      ["instant", "before"],
-      ["test", "pending"],
-    ],
+    ["pending", "before", "pending"],
     "waiting",
     "Not finished · next: Connected",
   ],
@@ -230,11 +182,7 @@ const rows: Row[] = [
       { keyPrefix: "sbx_ijklmnop", keyCreatedAt: replaced, webhook: verifiedWebhook },
       { verifiedAt: replied },
     ),
-    [
-      ["connected", "pending"],
-      ["instant", "before"],
-      ["test", "before"],
-    ],
+    ["pending", "before", "before"],
     "waiting",
     "Not finished · next: Connected",
   ],
@@ -242,33 +190,21 @@ const rows: Row[] = [
   [
     "dots not connected",
     assistant("openai_dots", {}),
-    [
-      ["connected", "pending"],
-      ["instant", "pending"],
-      ["test", "pending"],
-    ],
+    ["pending", "pending", "pending"],
     "not-connected",
     "Not finished · next: Connected",
   ],
   [
     "dots allowed, before it called in",
     assistant("openai_dots", { connectedAt: seen }),
-    [
-      ["connected", "done"],
-      ["instant", "pending"],
-      ["test", "pending"],
-    ],
+    ["done", "pending", "pending"],
     "setup-incomplete",
     "Not finished · next: Instant replies",
   ],
   [
     "dots called in without subscribing",
     assistant("openai_dots", { connectedAt: seen, lastSeenAt: seen }),
-    [
-      ["connected", "done"],
-      ["instant", "attention"],
-      ["test", "pending"],
-    ],
+    ["done", "attention", "pending"],
     "setup-incomplete",
     "Not finished · next: Instant replies",
   ],
@@ -279,11 +215,7 @@ const rows: Row[] = [
       { connectedAt: seen, lastSeenAt: seen, ...subscribed },
       { verifiedAt: replied },
     ),
-    [
-      ["connected", "done"],
-      ["instant", "done"],
-      ["test", "done"],
-    ],
+    ["done", "done", "done"],
     "connected",
     "Complete",
   ],
@@ -294,34 +226,25 @@ const rows: Row[] = [
       { connectedAt: seen, lastSeenAt: seen, ...subscribed },
       { verifiedAt: replied, enabled: false },
     ),
-    [
-      ["connected", "done"],
-      ["instant", "done"],
-      ["test", "done"],
-    ],
+    ["done", "done", "done"],
     "off",
     "Complete",
   ],
   [
     "dots disconnected after a reply",
     assistant("openai_dots", { lastSeenAt: seen }, { verifiedAt: replied }),
-    [
-      ["connected", "pending"],
-      ["instant", "pending"],
-      ["test", "before"],
-    ],
+    ["pending", "pending", "before"],
     "not-connected",
     "Not finished · next: Connected",
   ],
 ];
 
 describe("assistantSetup", () => {
-  test.each(rows)("%s", (_, fixture, lines, status, summary) => {
+  test.each(rows)("%s", (_, fixture, states, status, summary) => {
     const setup = assistantSetup(fixture);
-    expect(setup.lines.map((line): [string, SetupLineState] => [line.key, line.state])).toEqual(
-      lines,
-    );
-    expect(setup.complete).toBe(lines.every(([, state]) => state === "done"));
+    expect(setup.lines.map((line) => line.key)).toEqual(["connected", "instant", "test"]);
+    expect(setup.lines.map((line) => line.state)).toEqual(states);
+    expect(setup.complete).toBe(states.every((state) => state === "done"));
     expect(externalAssistantStatus(fixture)).toBe(status);
     // The summary names the next open line, so a line done before never reads as not done.
     expect(setup.summary).toBe(summary);

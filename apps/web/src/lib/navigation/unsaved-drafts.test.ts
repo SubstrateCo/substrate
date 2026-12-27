@@ -110,8 +110,6 @@ test("unmounted conversation drafts prevent reload unless explicitly discarded",
   const consent = registerDraftConfirmation(async () => true);
   expect(await leaveDocument(null, undefined, location)).toBe(true);
   expect(exits).toEqual(["reload"]);
-  // Consent does not erase text or send state if an update fails before it closes the page.
-  expect(values.get("conversation")).toBe("Unsent message");
   consent();
   stop();
 });

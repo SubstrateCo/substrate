@@ -1,6 +1,7 @@
 import type { AgentAlert } from "@substrate/contracts/attention";
 import type { NoticeTarget } from "@substrate/contracts/notifications/notice";
 
+import { sessionTokenCookie } from "../../auth/session-token.ts";
 import { createAgentNotifications } from "./agent-notifications.ts";
 import type { AlertPreferences, NativeAlert } from "./native-alerts.ts";
 import { expect, jest, test } from "bun:test";
@@ -30,14 +31,21 @@ function harness(
 ) {
   const shown: { alert: NativeAlert; click: () => Promise<void>; open: boolean }[] = [];
   const opened: NoticeTarget[] = [];
-  const state = { rows: initial, preferences, cookie: "account", reads: 0, shown, opened };
+  const state = {
+    rows: initial,
+    preferences,
+    cookie: "better-auth.session_token=account",
+    reads: 0,
+    shown,
+    opened,
+  };
   const notifications = createAgentNotifications({
     read: async () => {
       state.reads++;
       return state.rows;
     },
     readPreferences: async () => state.preferences,
-    sessionKey: () => state.cookie,
+    sessionKey: () => sessionTokenCookie(state.cookie),
     show: (alert, click) => {
       const entry = { alert, click, open: true };
       state.shown.push(entry);
@@ -54,10 +62,11 @@ function harness(
   return { state, notifications, open };
 }
 
-test("the first read only seeds, and a new item alerts once per session", async () => {
+test("the first read only seeds, and a new item alerts once across unrelated cookie changes", async () => {
   const { state, notifications } = harness([item("request:old")]);
   await notifications.reconcile();
   expect(state.shown).toEqual([]);
+  state.cookie += "; better-auth.session_data=updated";
   state.rows = [item("request:new"), item("request:old")];
   await notifications.reconcile();
   await notifications.reconcile();
@@ -146,7 +155,7 @@ test("a workspace switch keeps the session; sign-out and another account clear i
   await click();
   expect(state.opened).toEqual([]);
 
-  state.cookie = "another";
+  state.cookie = "better-auth.session_token=another";
   state.rows = [item("request:a"), item("request:other")];
   await notifications.reconcile();
   expect(state.shown).toHaveLength(1);

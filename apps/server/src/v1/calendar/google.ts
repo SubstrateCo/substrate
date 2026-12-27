@@ -76,7 +76,7 @@ const eventTime = z.object({
   timeZone: z.string().optional(),
 });
 export const googleEvent = z.object({
-  id: z.string(),
+  id: z.string().min(1),
   status: z.enum(calendarEventStatuses).catch("confirmed"),
   iCalUID: z.string().optional(),
   recurringEventId: z.string().optional(),
@@ -103,7 +103,7 @@ export const googleEvent = z.object({
 type GoogleEvent = z.output<typeof googleEvent>;
 
 const eventPage = z.object({
-  items: z.array(z.unknown()).default([]),
+  items: z.array(googleEvent).default([]),
   nextPageToken: z.string().optional(),
   nextSyncToken: z.string().optional(),
 });
@@ -170,8 +170,8 @@ function attendees(event: GoogleEvent): ProviderCalendarAttendee[] {
 
 export function normalizeGoogleEvent(event: GoogleEvent): ProviderCalendarEvent | undefined {
   const start = instant(event.start);
+  if (!start) return undefined;
   const end = instant(event.end) ?? start;
-  if (!start || !end) return undefined;
   const video = event.conferenceData?.entryPoints?.find(
     (entry) => entry.entryPointType === "video" && entry.uri,
   );
@@ -305,16 +305,21 @@ export function createGoogleCalendar(deps: {
         return google.get(url(path, query), eventPage);
       });
       yield* Stream.runForEach(pages, (page) =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
           for (const item of page.items) {
-            const parsed = googleEvent.safeParse(item);
-            if (!parsed.success) continue;
-            if (parsed.data.status === "cancelled") {
-              if (!fullSync) result.cancelledEventIds.push(parsed.data.id);
+            if (item.status === "cancelled") {
+              if (!fullSync) result.cancelledEventIds.push(item.id);
               continue;
             }
-            const event = normalizeGoogleEvent(parsed.data);
-            if (event) result.events.push(event);
+            const event = normalizeGoogleEvent(item);
+            if (!event)
+              return yield* Effect.fail(
+                new CalendarProviderFailure(
+                  "provider_invalid_response",
+                  "Google returned an event without a usable start time.",
+                ),
+              );
+            result.events.push(event);
           }
           result.nextCursor = page.nextPageToken ? null : (page.nextSyncToken ?? null);
         }),

@@ -687,8 +687,5 @@ export function createHarnessController(options: {
       const target = await connected(input.organizationId);
       await request(target, () => target.worker.request("resetMcpConnection", input));
     },
-    refreshAuthority() {
-      authority.invalidate();
-    },
   };
 }

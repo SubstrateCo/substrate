@@ -1,40 +1,20 @@
-export function validateFiles(
-  files: File[],
-  {
-    accept,
-    maxSize,
-  }: {
-    accept?: string;
-    maxSize?: number;
-  },
-): string | null {
+const pictureTypes = ["image/jpeg", "image/png", "image/webp"];
+export const pictureAccept = pictureTypes.join(",");
+const pictureMaxSize = 5 * 1024 * 1024;
+
+export function validateFiles(files: File[]): string | null {
   if (files.length > 1) return "Choose one file at a time.";
-  const types = accept
-    ?.split(",")
-    .map((type) => type.trim().toLowerCase())
-    .filter(Boolean);
   for (const file of files) {
-    if (maxSize !== undefined && file.size > maxSize)
-      return `Each file must be ${Math.round((maxSize / 1024 / 1024) * 10) / 10} MB or smaller.`;
-    if (
-      types?.length &&
-      !types.some((type) => {
-        if (type.startsWith(".")) return file.name.toLowerCase().endsWith(type);
-        if (type.endsWith("/*")) return file.type.toLowerCase().startsWith(type.slice(0, -1));
-        return file.type.toLowerCase() === type;
-      })
-    ) {
+    if (file.size > pictureMaxSize) return "Each file must be 5 MB or smaller.";
+    if (!pictureTypes.includes(file.type)) {
       return "This file type is not supported.";
     }
   }
   return null;
 }
 
-export const pictureAccept = "image/jpeg,image/png,image/webp";
-export const pictureMaxSize = 5 * 1024 * 1024;
-
 export async function validatePicture(file: File): Promise<string | null> {
-  const error = validateFiles([file], { accept: pictureAccept, maxSize: pictureMaxSize });
+  const error = validateFiles([file]);
   if (error) return error;
   const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   const png = [137, 80, 78, 71, 13, 10, 26, 10];

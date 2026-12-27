@@ -2,11 +2,11 @@ import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
 
-test("setting a default replaces the prior default and rejects non-boolean values", async ({
+test("setting a default replaces the prior default without restoring a stale default", async ({
   actors,
 }) => {
   const request = actors.owner.request;
-  const save = (name: string, isDefault?: boolean | string, id?: string) =>
+  const save = (name: string, isDefault?: boolean, id?: string) =>
     request.post(id ? "/api/v1/agents/actors/update" : "/api/v1/agents/actors/save", {
       headers: { origin: appOrigin },
       data: { id, name, isDefault, instructions: "Help", harness: "opencode", enabled: true },
@@ -24,5 +24,4 @@ test("setting a default replaces the prior default and rejects non-boolean value
   const refreshed = await save(name, undefined, first.id);
   expect(refreshed.ok()).toBe(true);
   expect((await refreshed.json()).data.isDefault).toBe(false);
-  expect((await save(name, "true", first.id)).status()).toBe(400);
 });

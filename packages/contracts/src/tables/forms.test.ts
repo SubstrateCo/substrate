@@ -22,6 +22,23 @@ describe("column form", () => {
     expect(input.type === "select" && input.options[1]!.id).not.toBe(kept);
   });
 
+  test("swapping saved option labels renames both positions without moving their IDs", () => {
+    const saved = [
+      { id: kept, name: "Won" },
+      { id: "00000000-0000-4000-8000-000000000003", name: "Lost" },
+    ];
+    const input = toColumnInput(
+      { ...columnFormValues(undefined, id), type: "select", optionsText: "Lost\nWon" },
+      saved,
+    );
+    expect(input).toMatchObject({
+      options: [
+        { id: kept, name: "Lost" },
+        { id: saved[1]!.id, name: "Won" },
+      ],
+    });
+  });
+
   test("only currency format sends a currency code", () => {
     const values = { ...columnFormValues(undefined, id), type: "number" as const };
     expect(toColumnInput(values)).toMatchObject({ currency: undefined });

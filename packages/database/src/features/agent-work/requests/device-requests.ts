@@ -119,12 +119,11 @@ const closeRequestForDeviceEffect = Effect.fn("closeRequestForDeviceEffect")(fun
   requestId: string,
   status: keyof typeof closable,
 ) {
-  const device = { id: identity.deviceId };
   const [request] = yield* step(() =>
     tx
       .select({ id: agentRequests.id })
       .from(agentRequests)
-      .where(and(eq(agentRequests.id, requestId), deviceRequests(tx, identity, device.id))),
+      .where(and(eq(agentRequests.id, requestId), deviceRequests(tx, identity, identity.deviceId))),
   );
   if (!request) return yield* failWork(new AccessDeniedError());
   const events: readonly (keyof typeof requestMachine.events)[] = closable[status];
@@ -163,7 +162,6 @@ const requestAnswersForDeviceEffect = Effect.fn("requestAnswersForDeviceEffect")
   tx: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
 ): Effect.fn.Return<AgentRequestDelivery[], WorkFailure> {
-  const device = { id: identity.deviceId };
   const rows = yield* step(() =>
     tx
       .select({
@@ -176,7 +174,7 @@ const requestAnswersForDeviceEffect = Effect.fn("requestAnswersForDeviceEffect")
       .from(agentRequests)
       .where(
         and(
-          deviceRequests(tx, identity, device.id),
+          deviceRequests(tx, identity, identity.deviceId),
           eq(agentRequests.mode, "blocking"),
           eq(agentRequests.status, "resolved"),
           isNull(agentRequests.deliveredAt),

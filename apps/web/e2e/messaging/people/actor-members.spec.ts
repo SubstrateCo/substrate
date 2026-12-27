@@ -1,6 +1,5 @@
 import { createAgent } from "../../test-support/agents/agent-work";
 import { conversation, post, test, visit } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
 import { expect } from "@playwright/test";
 
 test("channels and groups add a person and owned agent together through Add people", async ({
@@ -41,7 +40,6 @@ test("channels and groups add a person and owned agent together through Add peop
       ).toBeVisible();
       await expect(dialog.getByRole("option").filter({ hasText: agent.name })).toBeVisible();
       await expect(dialog.getByRole("option").filter({ hasText: otherAgent.name })).toHaveCount(0);
-      await captureScreenshot(user.page, `unified-${kind}-people-picker`);
       await picker.fill(actors.member.name);
       await dialog.getByRole("option").filter({ hasText: actors.member.email }).click();
       await picker.fill(agent.name);

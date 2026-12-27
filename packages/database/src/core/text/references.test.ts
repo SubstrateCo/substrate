@@ -16,7 +16,7 @@ test("malformed and unsupported references are rejected", () => {
   for (const body of [
     "@[task:no]",
     `@[unsupported:${id}]`,
-    `@[interface:${id}]`,
+    `@[interface:invalid]`,
     "@[task:------------------------------------]",
   ])
     expect(() => messageReferences(body)).toThrow("Invalid reference");

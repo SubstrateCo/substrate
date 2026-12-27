@@ -92,7 +92,6 @@ describe("createSpeakingStore", () => {
     });
     await flush();
 
-    // Baseline establishes false for both participants once.
     expect(store.get("alice")).toBe(false);
     expect(store.get("bob")).toBe(false);
     expect(aliceNotifies).toBe(1);
@@ -106,7 +105,6 @@ describe("createSpeakingStore", () => {
     expect(aliceNotifies).toBe(1);
     expect(bobNotifies).toBe(1);
 
-    // Alice speaks: ONLY Alice is notified; Bob receives 0 notifications.
     aliceRms = 0.12;
     jest.advanceTimersByTime(SPEAKING_SAMPLE_INTERVAL_MS);
     await flush();
@@ -115,7 +113,6 @@ describe("createSpeakingStore", () => {
     expect(aliceNotifies).toBe(2);
     expect(bobNotifies).toBe(1);
 
-    // Continuous speech (10 ticks) emits 0 extra notifications.
     for (let i = 0; i < 10; i++) {
       jest.advanceTimersByTime(SPEAKING_SAMPLE_INTERVAL_MS);
       await flush();

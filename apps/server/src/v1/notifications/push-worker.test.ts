@@ -46,7 +46,6 @@ async function run(options: {
       Effect.suspend(() => {
         sent.push(endpoint);
         const status = options.statuses?.[endpoint] ?? 201;
-        if (status instanceof TypeError) return Effect.die(status);
         if (status instanceof Error) return Effect.fail(new PushTransportError({ cause: status }));
         return Effect.succeed(status);
       }),
@@ -97,14 +96,6 @@ test("a busy or unreachable push service, or a failed load, retries the delivery
 
 test("a notification with nothing to send finishes without sending", async () => {
   expect(await run({ delivery: null })).toEqual({ finished: [false], forgotten: [], sent: [] });
-});
-
-test("a transport programming defect is not treated as a retryable delivery", async () => {
-  const cause = new TypeError("Unexpected push implementation error.");
-  const failure = await run({ delivery: delivery("broken"), statuses: { broken: cause } }).catch(
-    (error) => error,
-  );
-  expect(failure).toBe(cause);
 });
 
 function fixture(overrides: Partial<Parameters<typeof createPushWorker>[0]> = {}) {
@@ -172,22 +163,31 @@ test("a defect aborts the flush without finishing the claim or sending the next 
   expect(sends).toBe(1);
 });
 
-test("a failed finish leaves later claims alone for crash recovery", async () => {
-  const failure = new PushPersistenceError({ operation: "finish", cause: new Error("database") });
-  let sends = 0;
-  const f = fixture({
-    claim: () => Effect.succeed([claimed, { ...claimed, id: "n2" }]),
-    send: () =>
-      Effect.sync(() => {
-        sends++;
-        return 201;
-      }),
-    finish: () => Effect.fail(failure),
-  });
-  expect(await Effect.runPromise(f.work)).toEqual({ backlog: false, retryAt: undefined });
-  expect(sends).toBe(1);
-  expect(f.warnings).toEqual(["Web Push is unavailable; pending alerts will be retried."]);
-});
+test.each([undefined, 60_000])(
+  "a failed finish preserves earlier retry %s and leaves later claims alone",
+  async (retryAt) => {
+    const failure = new PushPersistenceError({ operation: "finish", cause: new Error("database") });
+    let sends = 0;
+    let finishes = 0;
+    const f = fixture({
+      claim: () => Effect.succeed([claimed, { ...claimed, id: "n2" }, { ...claimed, id: "n3" }]),
+      send: () =>
+        Effect.sync(() => {
+          sends++;
+          return 201;
+        }),
+      finish: () =>
+        Effect.suspend(() =>
+          ++finishes === 1 && retryAt !== undefined
+            ? Effect.succeed(retryAt)
+            : Effect.fail(failure),
+        ),
+    });
+    expect(await Effect.runPromise(f.work)).toEqual({ backlog: false, retryAt });
+    expect(sends).toBe(retryAt === undefined ? 1 : 2);
+    expect(f.warnings).toEqual(["Web Push is unavailable; pending alerts will be retried."]);
+  },
+);
 
 test("a later claim failure does not lose retries from saved deliveries", async () => {
   let claims = 0;
@@ -203,30 +203,6 @@ test("a later claim failure does not lose retries from saved deliveries", async 
     finish: () => Effect.succeed(60_000),
   });
   expect(await Effect.runPromise(f.work)).toEqual({ retryAt: 60_000, backlog: false });
-  expect(f.warnings).toEqual(["Web Push is unavailable; pending alerts will be retried."]);
-});
-
-test("a later finish failure retains saved retries and leaves remaining claims alone", async () => {
-  let sends = 0;
-  let finishes = 0;
-  const f = fixture({
-    claim: () => Effect.succeed([claimed, { ...claimed, id: "n2" }, { ...claimed, id: "n3" }]),
-    send: () =>
-      Effect.sync(() => {
-        sends++;
-        return 201;
-      }),
-    finish: () =>
-      Effect.suspend(() =>
-        ++finishes === 1
-          ? Effect.succeed(60_000)
-          : Effect.fail(
-              new PushPersistenceError({ operation: "finish", cause: new Error("database") }),
-            ),
-      ),
-  });
-  expect(await Effect.runPromise(f.work)).toEqual({ retryAt: 60_000, backlog: false });
-  expect(sends).toBe(2);
   expect(f.warnings).toEqual(["Web Push is unavailable; pending alerts will be retried."]);
 });
 

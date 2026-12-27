@@ -175,36 +175,8 @@ test("table cells mount zero MutationObserver instances at rest regardless of gr
     version: 1,
     values: { [column.id]: `Value ${index}` },
   }));
-  const client = new QueryClient();
   const setOptions = spyOn(MutationObserver.prototype, "setOptions");
-  const ui = render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider>
-        <TableGrid
-          columns={[column]}
-          primaryColumnId={column.id}
-          rows={rows}
-          actors={[]}
-          schemaVersion={1}
-          editable
-          onSave={async () => {}}
-          onOpen={() => {}}
-          onDelete={() => {}}
-          loading={false}
-          fetching={false}
-          error={null}
-          onRetry={() => {}}
-          pagination={{
-            mode: "server",
-            pageIndex: 0,
-            pageSize: 50,
-            hasNextPage: false,
-            onPageChange: () => {},
-          }}
-        />
-      </TooltipProvider>
-    </QueryClientProvider>,
-  );
+  const { ui, client } = mount(column, rows);
   try {
     expect(setOptions).not.toHaveBeenCalled();
     fireEvent.click(ui.getByRole("button", { name: "Edit Title: Value 0" }));

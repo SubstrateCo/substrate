@@ -45,21 +45,24 @@ test("the most recipients use one lookup for creation and member addition", asyn
     kind: "group",
     emails: recipients.map(({ email }) => email),
   });
-  expect(
-    await fixture.db
+  async function expectParticipants(conversationId: string) {
+    const participants = await fixture.db
       .select({
         userId: actors.userId,
         organizationId: messagingParticipants.organizationId,
       })
       .from(messagingParticipants)
       .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
-      .where(eq(messagingParticipants.conversationId, group.id)),
-  ).toEqual(
-    expect.arrayContaining([
-      { userId: "alice", organizationId: fixture.orgA },
-      ...recipients.map(({ id }) => ({ userId: id, organizationId: fixture.orgA })),
-    ]),
-  );
+      .where(eq(messagingParticipants.conversationId, conversationId));
+    expect(participants).toHaveLength(recipients.length + 1);
+    expect(participants).toEqual(
+      expect.arrayContaining([
+        { userId: "alice", organizationId: fixture.orgA },
+        ...recipients.map(({ id }) => ({ userId: id, organizationId: fixture.orgA })),
+      ]),
+    );
+  }
+  await expectParticipants(group.id);
   expect(lookups()).toHaveLength(1);
   const channel = await chat.createConversation({ kind: "channel", name: "partners" });
   queries.length = 0;
@@ -73,12 +76,7 @@ test("the most recipients use one lookup for creation and member addition", asyn
   });
   expect(lookups()).toHaveLength(1);
   expect(queries.length).toBeLessThan(20);
-  expect(
-    await fixture.db
-      .select()
-      .from(messagingParticipants)
-      .where(eq(messagingParticipants.conversationId, group.id)),
-  ).toHaveLength(messagingLimits.recipients + 1);
+  await expectParticipants(channel.id);
 });
 
 test("first-use recipients get actors in the same statements for few or many people", async () => {

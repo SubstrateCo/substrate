@@ -109,7 +109,11 @@ export const ensureThreadFollowEffect = Effect.fn("ensureThreadFollowEffect")(fu
             expiresAt: sql`greatest(${agentSubscriptions.expiresAt}, ${expiresAt.toISOString()}::timestamptz)`,
           })
           .where(
-            and(eq(agentSubscriptions.id, existing.id), eq(agentSubscriptions.status, "active")),
+            and(
+              eq(agentSubscriptions.id, existing.id),
+              eq(agentSubscriptions.status, "active"),
+              isNotNull(agentSubscriptions.automaticSlot),
+            ),
           )
           .returning(),
       );

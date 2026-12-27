@@ -51,14 +51,12 @@ export async function findOrganization(db: DatabaseExecutor, idOrSlug: string) {
   return found.find((row) => row.id === idOrSlug) ?? found.at(0) ?? null;
 }
 
-const billingRow = (db: DatabaseExecutor, organizationId: string) =>
-  db
+export async function readOrganizationBilling(db: DatabaseExecutor, organizationId: string) {
+  const [row] = await db
     .select()
     .from(organizationBilling)
     .where(eq(organizationBilling.organizationId, organizationId));
-
-export async function readOrganizationBilling(db: DatabaseExecutor, organizationId: string) {
-  return (await billingRow(db, organizationId)).at(0) ?? null;
+  return row ?? null;
 }
 
 /**

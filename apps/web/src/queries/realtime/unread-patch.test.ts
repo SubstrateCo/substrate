@@ -9,7 +9,7 @@ import {
   type unreadCounts,
   type UnreadRows,
 } from "../messaging/unread/read-state";
-import { testRealtimeCache } from "./test-support";
+import { testChange, testRealtimeCache } from "./test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
@@ -27,7 +27,15 @@ const row = (conversationId: string, unreadCount: number): Row => ({
 
 function fixture(
   stored: Row[],
-  { fail = false, load }: { fail?: boolean; load?: () => Promise<Row[]> } = {},
+  {
+    fail = false,
+    load,
+    loadFull,
+  }: {
+    fail?: boolean;
+    load?: () => Promise<Row[]>;
+    loadFull?: () => Promise<Row[]>;
+  } = {},
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const fullReads: number[] = [];
@@ -37,6 +45,7 @@ function fixture(
     staleTime: Infinity,
     queryFn: async () => {
       fullReads.push(1);
+      if (loadFull) return loadFull();
       return stored.map((item) => ({ ...item }));
     },
   });
@@ -49,46 +58,23 @@ function fixture(
     return stored.filter((item) => item.conversationId === data.conversationId);
   }) as typeof unreadCounts;
   const cache = testRealtimeCache(client, { batchMs: 5, loadUnread });
+  const hint = (conversationId: string, scope: "messages" | "edits" | "read") => {
+    const event = { domain: "messaging", scope, conversationId } as const;
+    return cache.receive(
+      testChange(
+        scope === "read" ? event : { ...event, messageId: crypto.randomUUID(), threadId: null },
+      ),
+    );
+  };
   return {
     client,
     cache,
     observer,
     fullReads,
     oneReads,
-    hint: (conversationId: string) =>
-      cache.receive({
-        version: 1,
-        type: "change",
-        id: crypto.randomUUID(),
-        organizationId: "org",
-        domain: "messaging",
-        scope: "messages",
-        conversationId,
-        messageId: crypto.randomUUID(),
-        threadId: null,
-      }),
-    editHint: (conversationId: string) =>
-      cache.receive({
-        version: 1,
-        type: "change",
-        id: crypto.randomUUID(),
-        organizationId: "org",
-        domain: "messaging",
-        scope: "edits",
-        conversationId,
-        messageId: crypto.randomUUID(),
-        threadId: null,
-      }),
-    readHint: (conversationId: string) =>
-      cache.receive({
-        version: 1,
-        type: "change",
-        id: crypto.randomUUID(),
-        organizationId: "org",
-        domain: "messaging",
-        scope: "read",
-        conversationId,
-      }),
+    hint: (conversationId: string) => hint(conversationId, "messages"),
+    editHint: (conversationId: string) => hint(conversationId, "edits"),
+    readHint: (conversationId: string) => hint(conversationId, "read"),
     async loaded() {
       await observer.refetch();
       fullReads.length = 0;
@@ -202,30 +188,28 @@ test("a failed trailing unread recount falls back to the complete list", async (
 });
 
 for (const change of ["access", "forbidden", "dispose"] as const)
-  for (const phase of ["inflight", "settled"] as const)
-    test(`${change} drops a trailing unread read while the leading read is ${phase}`, async () => {
+  for (const scenario of [
+    "leading in flight",
+    "trailing queued",
+    "leading settled with trailing queued",
+  ] as const)
+    test(`${change} cancels pending unread work: ${scenario}`, async () => {
       const first = Promise.withResolvers<Row[]>();
       const stored = [row("a", 1)];
       const f = fixture(stored, { load: () => first.promise });
       try {
         await f.loaded();
         await f.hint("a");
-        await f.hint("a");
-        if (phase === "settled") {
+        if (scenario !== "leading in flight") await f.hint("a");
+        expect(f.oneReads).toEqual(["a"]);
+        if (scenario === "leading settled with trailing queued") {
           first.resolve([row("a", 2)]);
           await advanceTimersAsync(0);
         }
         stored.length = 0;
         if (change === "dispose") f.cache.dispose();
         else if (change === "forbidden") await f.cache.forbidden();
-        else
-          await f.cache.receive({
-            version: 1,
-            type: "change",
-            id: crypto.randomUUID(),
-            organizationId: "org",
-            domain: "access",
-          });
+        else await f.cache.receive(testChange({ domain: "access" }));
         const before = f.observer.getCurrentResult().data;
         const fullReads = f.fullReads.length;
         first.resolve([row("a", 99)]);
@@ -413,36 +397,6 @@ test("a failed recount reads the whole list instead", async () => {
   }
 });
 
-for (const change of ["access", "forbidden"] as const)
-  test(`a recount started before ${change} cannot restore an old unread row`, async () => {
-    const recount = Promise.withResolvers<Row[]>();
-    const stored = [row("a", 1)];
-    const f = fixture(stored, { load: () => recount.promise });
-    try {
-      await f.loaded();
-      await f.hint("a");
-      expect(f.oneReads).toEqual(["a"]);
-      stored.length = 0;
-      if (change === "forbidden") await f.cache.forbidden();
-      else
-        await f.cache.receive({
-          version: 1,
-          type: "change",
-          id: crypto.randomUUID(),
-          organizationId: "org",
-          domain: "access",
-        });
-      expect(f.observer.getCurrentResult().data).toEqual([]);
-      recount.resolve([row("a", 9)]);
-      await advanceTimersAsync(10);
-      expect(f.observer.getCurrentResult().data).toEqual([]);
-      expect(f.oneReads).toEqual(["a"]);
-    } finally {
-      recount.resolve([]);
-      f.close();
-    }
-  });
-
 test("an optimistic unread write holds a hint until settlement, then reads the whole list once", async () => {
   const stored = [row("a", 1)];
   const f = fixture(stored);
@@ -506,31 +460,38 @@ test("revocation cancels a held unread refresh even when the optimistic write la
   }
 });
 
-test("an unread list that is loading is read whole, also after a read", async () => {
-  const stored = [row("a", 1)];
-  const f = fixture(stored);
-  try {
-    await f.loaded();
-    void f.observer.refetch();
-    await f.hint("a");
-    await advanceTimersAsync(10);
-    expect(f.oneReads).toEqual([]);
-    expect(f.fullReads.length).toBeGreaterThan(0);
-    // A read that starts while the list loads cannot write its row, so the list is read again.
-    void f.observer.refetch();
-    await new MutationObserver(
-      f.client,
-      conversationReadOptions(f.client, "org", false, async () => ({
-        read: true as const,
-        moved: true,
-        cleared: false,
-        unread: null,
-      })),
-    ).mutate({ conversationId: "a", messageId: crypto.randomUUID() });
-    await advanceTimersAsync(10);
-    expect(f.oneReads).toEqual([]);
-    expect(f.fullReads.length).toBeGreaterThan(1);
-  } finally {
-    f.close();
-  }
-});
+for (const trigger of ["hint", "read"] as const)
+  test(`an unread list that is loading is read whole after a ${trigger}`, async () => {
+    const initial = Promise.withResolvers<Row[]>();
+    const stored = [row("a", 2)];
+    let reads = 0;
+    const f = fixture(stored, {
+      loadFull: () => (++reads === 1 ? initial.promise : Promise.resolve(stored)),
+    });
+    try {
+      if (trigger === "hint") await f.hint("a");
+      else
+        await new MutationObserver(
+          f.client,
+          conversationReadOptions(f.client, "org", false, async () => ({
+            read: true as const,
+            moved: true,
+            cleared: false,
+            unread: null,
+          })),
+        ).mutate({ conversationId: "a", messageId: crypto.randomUUID() });
+      await advanceTimersAsync(10);
+      expect(f.fullReads).toEqual(trigger === "hint" ? [1] : [1, 1]);
+      expect(f.observer.getCurrentResult().fetchStatus).toBe(
+        trigger === "hint" ? "fetching" : "idle",
+      );
+      initial.resolve([row("a", 1)]);
+      await advanceTimersAsync(10);
+      expect(f.oneReads).toEqual([]);
+      expect(f.fullReads).toEqual([1, 1]);
+      expect(f.observer.getCurrentResult().data).toEqual(stored);
+    } finally {
+      initial.resolve([]);
+      f.close();
+    }
+  });

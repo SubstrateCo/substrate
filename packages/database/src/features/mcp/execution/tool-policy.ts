@@ -11,15 +11,6 @@ import type { ServerTurn } from "./turn";
 const handoffIsQuiet =
   "A handoff turn saves its notes with save_handoff. It does not publish or change records.";
 
-function writeGate(
-  turn: Pick<ServerTurn, "handoff" | "kind"> & Partial<Pick<ServerTurn, "sessionKind">>,
-) {
-  if (turn.sessionKind === "memory")
-    return "Memory reviews cannot call server tools. Use update_memory only.";
-  if (turn.handoff) return handoffIsQuiet;
-  return null;
-}
-
 const subscriptionEdits: ReadonlySet<ServerToolName> = new Set([
   "subscribe",
   "update_subscription",
@@ -77,10 +68,12 @@ export function decideToolCall(
 ): ToolDecision {
   const redirected = reply?.to;
   const definition: ToolDefinition = mcpTools[tool];
-  if (turn.sessionKind === "memory" || !definition.readOnly) {
-    const blocked = writeGate(turn);
-    if (blocked) return { type: "refuse", message: blocked };
-  }
+  if (turn.sessionKind === "memory")
+    return {
+      type: "refuse",
+      message: "Memory reviews cannot call server tools. Use update_memory only.",
+    };
+  if (turn.handoff && !definition.readOnly) return { type: "refuse", message: handoffIsQuiet };
   if (turn.review) {
     if (tool === "reply")
       return turn.privateDestination && !redirected ? { type: "execute" } : reviewOnly;

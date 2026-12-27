@@ -18,11 +18,23 @@ const f = setupDatabase();
 test("an agent renames its owner's channel immediately and refreshes readers", async () => {
   const x = await mcpFixture(f);
   const channel = await x.alice.createConversation({ kind: "channel", name: "Launch" });
+  const turn = dmTurn(x.dm.id);
+  expect(
+    await rejection(
+      x.call(
+        "update_channel",
+        { requestId: crypto.randomUUID(), conversationId: channel.id, name: " " },
+        turn,
+      ),
+    ),
+  ).toBeInstanceOf(ZodError);
   const [before] = await f.db
     .select()
     .from(messagingConversations)
     .where(eq(messagingConversations.id, channel.id));
-  const turn = dmTurn(x.dm.id);
+  expect((await x.alice.listConversations()).find((row) => row.id === channel.id)?.name).toBe(
+    "Launch",
+  );
   const input = { requestId: crypto.randomUUID(), conversationId: channel.id, name: " Product " };
   const renamed = await executeOwnerInstruction(
     f.db,
@@ -135,24 +147,6 @@ test("admins cannot rename other owners' channels, foreign channels, or non-chan
         ),
       ),
     ).toBeInstanceOf(AccessDeniedError);
-});
-
-test("invalid channel names leave the channel unchanged", async () => {
-  const x = await mcpFixture(f);
-  const channel = await x.alice.createConversation({ kind: "channel", name: "Launch" });
-  for (const name of ["", "   ", "a".repeat(81)])
-    expect(
-      await rejection(
-        x.call(
-          "update_channel",
-          { requestId: crypto.randomUUID(), conversationId: channel.id, name },
-          dmTurn(x.dm.id),
-        ),
-      ),
-    ).toBeInstanceOf(ZodError);
-  expect((await x.alice.listConversations()).find((row) => row.id === channel.id)?.name).toBe(
-    "Launch",
-  );
 });
 
 test("a private channel's rename reaches its readers and the admins, not the workspace", async () => {

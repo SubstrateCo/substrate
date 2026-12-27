@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 import { appProviders } from "@/components/test-support";
 import { assistantPlace, assistantRequest, conversationId } from "@/lib/agent-work/test-support";
 import type { Conversation } from "@/lib/messaging/conversations";
-import { act, render } from "@testing-library/react";
+import { act, render, within } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 
 /** The owner's conversation work, as the server's conversation-work read returns it. */
@@ -30,22 +30,6 @@ await mock.module("@/queries/agent-work/server", () => ({
   ...server,
   conversationWorkOptions: () =>
     queryOptions({ queryKey: ["conversation-work"], queryFn: async () => work() }),
-  conversationRequestsOptions: () =>
-    queryOptions({
-      queryKey: ["conversation-work"],
-      queryFn: async () => work(),
-      select: (view: AgentConversationWorkView) => view.requests,
-    }),
-  needsYouOptions: () =>
-    queryOptions({
-      queryKey: ["needs-you"],
-      queryFn: async () => ({
-        requests: assistantRequests,
-        turns: [],
-        items: [],
-        refreshInMs: null,
-      }),
-    }),
 }));
 const catalog = { ...(await import("@/queries/agents/catalog")) };
 await mock.module("@/queries/agents/catalog", () => ({
@@ -107,8 +91,12 @@ function Thread() {
     <Providers>
       <ConversationAgentWork conversation={conversation} onTranscript={() => {}}>
         <AgentWorkMessages messageIds={new Set(["root", "reply"])} threadId="root">
-          <AgentWorkSlot messageId="root" fromAgent={false} />
-          <AgentWorkSlot messageId="reply" fromAgent />
+          <section aria-label="Root message">
+            <AgentWorkSlot messageId="root" fromAgent={false} />
+          </section>
+          <section aria-label="Assistant reply">
+            <AgentWorkSlot messageId="reply" fromAgent />
+          </section>
         </AgentWorkMessages>
       </ConversationAgentWork>
     </Providers>
@@ -116,16 +104,14 @@ function Thread() {
 }
 
 const taskId = "7d0c1a52-41f5-4c8e-9a51-6f2b3c4d5e6f";
-const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 10)));
 
 test("an assistant's question renders as a card under the reply that asked it", async () => {
   assistantRequests = [assistantRequest()];
   const view = render(<Thread />);
-  await settle();
-  // The card names its asker, as a proposal does, with the provider beside the name.
-  const card = view.getByRole("region", { name: "Research Muse has a question" });
+  const reply = within(view.getByRole("region", { name: "Assistant reply" }));
+  const card = await reply.findByRole("region", { name: "Research Muse has a question" });
   expect(card.textContent).toContain("Archive the follow-ups too?");
-  expect(card.querySelector("header")!.textContent).toContain("Muse");
+  expect(within(card.querySelector("header")!).getByText("Muse", { exact: true })).toBeTruthy();
   view.unmount();
 });
 
@@ -138,10 +124,10 @@ test("an answered question stays under its reply with the owner's answer", async
     }),
   ];
   const view = render(<Thread />);
-  await settle();
-  expect(view.getByText("Archive the follow-ups too?")).toBeTruthy();
-  expect(view.getByText("Answered")).toBeTruthy();
-  expect(view.getByText("Your answer: Yes, archive them")).toBeTruthy();
+  const reply = within(view.getByRole("region", { name: "Assistant reply" }));
+  expect(await reply.findByText("Your answer: Yes, archive them")).toBeTruthy();
+  expect(reply.getByText("Archive the follow-ups too?")).toBeTruthy();
+  expect(reply.getByText("Answered")).toBeTruthy();
   view.unmount();
 });
 
@@ -161,11 +147,11 @@ test("a failed approval shows its reason under the item's message", async () => 
     }),
   ];
   const view = render(<Thread />);
-  expect(await view.findByText("Delete 1 task")).toBeTruthy();
-  // A short status in the error colour, and the reason on a line of its own.
-  expect(view.getByText("Failed").className).toContain("text-destructive");
+  const root = within(view.getByRole("region", { name: "Root message" }));
+  expect(await root.findByText("Delete 1 task")).toBeTruthy();
+  expect(root.getByText("Failed").className).toContain("text-destructive");
   expect(
-    view.getByText("Approved, but it did not run. The record changed after it was proposed."),
+    root.getByText("Approved, but it did not run. The record changed after it was proposed."),
   ).toBeTruthy();
   view.unmount();
 });
@@ -187,26 +173,53 @@ const blockedProposal = (deletedRecordIds: string[]) =>
 test("a proposal whose record was deleted says so and offers only Dismiss", async () => {
   assistantRequests = [blockedProposal([taskId])];
   const view = render(<Thread />);
-  await settle();
-  const card = view.getByRole("region", { name: "Research Muse proposes" });
+  const root = within(view.getByRole("region", { name: "Root message" }));
+  const card = await root.findByRole("region", { name: "Research Muse proposes" });
+  expect(await within(card).findByText("A deleted record")).toBeTruthy();
   expect(card.textContent).toContain("The record was deleted. This request can no longer run.");
-  expect(card.textContent).toContain("A deleted record");
   // The effect cannot happen, so the card does not describe it.
   expect(card.textContent).not.toContain("Effect");
   expect(card.textContent).not.toContain("can’t open");
-  expect(view.getByRole("button", { name: "Dismiss" })).toBeTruthy();
-  expect(view.queryByRole("button", { name: "Delete all" })).toBeNull();
+  expect(within(card).getByRole("button", { name: "Dismiss" })).toBeTruthy();
+  expect(within(card).queryByRole("button", { name: "Delete all" })).toBeNull();
   view.unmount();
 });
 
 test("a proposal whose record the owner cannot open keeps the can’t-open wording", async () => {
   assistantRequests = [blockedProposal([])];
   const view = render(<Thread />);
-  await settle();
-  const card = view.getByRole("region", { name: "Research Muse proposes" });
-  expect(card.textContent).toContain("so you can’t approve it");
+  const root = within(view.getByRole("region", { name: "Root message" }));
+  const card = await root.findByRole("region", { name: "Research Muse proposes" });
+  expect(await within(card).findByText(/so you can’t approve it/)).toBeTruthy();
   expect(card.textContent).not.toContain("was deleted");
   expect(card.textContent).toContain("Effect");
-  expect(view.getByRole("button", { name: "Decline" })).toBeTruthy();
+  expect(within(card).getByRole("button", { name: "Decline" })).toBeTruthy();
   view.unmount();
+});
+
+test("conversation cards stay fresh with one conversation-work observer", async () => {
+  assistantRequests = [assistantRequest()];
+  const view = render(<Thread />);
+  const reply = within(view.getByRole("region", { name: "Assistant reply" }));
+  expect(await reply.findByRole("region", { name: "Research Muse has a question" })).toBeTruthy();
+  const observers = () =>
+    client
+      .getQueryCache()
+      .find({ queryKey: ["conversation-work"] })
+      ?.getObserversCount();
+  expect(observers()).toBe(1);
+  await act(async () => {
+    assistantRequests = [
+      assistantRequest({
+        status: "resolved",
+        response: { type: "questions", answers: { answer: ["Yes, archive them"] } },
+        resolvedAt: "2026-11-08T10:05:00Z",
+      }),
+    ];
+    client.setQueryData(["conversation-work"], work());
+  });
+  expect(await reply.findByText("Your answer: Yes, archive them")).toBeTruthy();
+  expect(observers()).toBe(1);
+  view.unmount();
+  expect(observers()).toBe(0);
 });
