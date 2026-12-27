@@ -121,6 +121,8 @@ export function discussionAgentOperations(
         const container = await requireContainer(context, containerEntityId, "comment");
         requireUnarchived(container.entity);
         const [agent] = await ownedAgents(tx, scope, [agentId]);
+        if (!(await context.actorCanAccess(agent!.entityId, containerEntityId, "comment")))
+          throw new AccessDeniedError();
         await tx
           .insert(discussionAgentDefaults)
           .values({

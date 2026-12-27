@@ -1,8 +1,4 @@
-import {
-  variantCatalog,
-  type VariantCatalog,
-  type VariantSelection,
-} from "@substrate/contracts/objects/variants";
+import type { VariantCatalog, VariantSelection } from "@substrate/contracts/objects/variants";
 
 import { ConflictError, ValidationError } from "../../../errors";
 import type { ObjectDefinition, ObjectRecord } from "../api";
@@ -261,13 +257,9 @@ test("catalogs reject every explicit edge from a terminal state, including self 
   }
 });
 
-test("presentation metadata survives catalog parsing and state availability follows array order", () => {
+test("state availability follows catalog array order", () => {
   const data = catalog();
-  data.variants[0]!.icon = "check";
-  data.variants[0]!.color = "blue";
-  data.lifecycles[0]!.states[1]!.color = "green";
   data.lifecycles[0]!.states.reverse();
-  expect(variantCatalog.parse(data)).toEqual(data);
   expect(availableStateIds(data, current)).toEqual([doneId, initialId]);
 });
 

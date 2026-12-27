@@ -10,6 +10,7 @@ import { raceCommit } from "../../testing/locks";
 import { rejection } from "../../testing/rejection";
 import { connectedOrganizations, organizationPair } from "./access";
 import { acceptConnectionInvitation } from "./invitations";
+import { claimConnectionMail } from "./mail";
 import { connectionRepository } from "./repository";
 import { connectionInvitations, organizationConnections } from "./schema";
 import { expect, test } from "bun:test";
@@ -104,6 +105,28 @@ test("email recipients can request approval but cannot approve their organizatio
   ]);
   await acceptConnectionInvitation(f.db, scope("outsider", f.orgB), invite.id);
   expect((await connections().list()).connections).toMatchObject([{ approval: "active" }]);
+});
+
+test("a bound invitation does not follow a reassigned email into another workspace", async () => {
+  const third = "org-c";
+  await f.db.insert(organization).values({ id: third, name: "C", slug: "c" });
+  await f.db.insert(member).values([
+    { id: "bob-c", userId: "bob", organizationId: third, role: "member" },
+    { id: "bob-b", userId: "bob", organizationId: f.orgB, role: "admin" },
+  ]);
+  const invite = await connections().invite("bob@example.com");
+  const inbox = connections("bob", f.orgB);
+  expect((await inbox.list()).invitations).toMatchObject([{ id: invite.id }]);
+  await acceptConnectionInvitation(f.db, scope("bob", third), invite.id);
+  await f.db.update(user).set({ email: "new@example.com" }).where(eq(user.id, "bob"));
+  await f.db.update(user).set({ email: "bob@example.com" }).where(eq(user.id, "outsider"));
+  expect((await connections("outsider", f.orgB).list()).invitations).toEqual([]);
+  expect((await inbox.list()).invitations).toMatchObject([{ id: invite.id }]);
+  expect(await claimConnectionMail(f.db)).toBeNull();
+  const alice = await createRepositories(f.db).forSession(scope());
+  const { hints } = await alice.connections.revoke(invite.id);
+  expect(hints).toContainEqual({ audience: ["user", "bob"], domain: "access" });
+  expect(hints).not.toContainEqual({ audience: ["user", "outsider"], domain: "access" });
 });
 
 test("a pending invitation hints only admins and its recipient; acceptance hints both workspaces", async () => {

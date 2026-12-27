@@ -74,26 +74,34 @@ export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function
     summary = `${summary}: ${name}`;
   }
   if (action.tool === "share_record") {
-    const { recordId, actorId, level } = mcpTools.share_record.input.parse({
+    const input = mcpTools.share_record.input.parse({
       ...action.input,
       requestId: crypto.randomUUID(),
     });
-    const [details] = yield* step(() =>
-      ctx.db
-        .select({ title: entities.title, name: user.name, email: user.email })
-        .from(entities)
-        .innerJoin(actors, eq(actors.organizationId, entities.organizationId))
-        .innerJoin(user, eq(user.id, actors.userId))
-        .where(
-          and(
-            eq(entities.organizationId, identity.organizationId),
-            eq(entities.entityId, recordId),
-            eq(actors.entityId, actorId),
+    const summaries = [];
+    for (const { recordId, actorId, level } of input.shares ?? [
+      { recordId: input.recordId!, actorId: input.actorId!, level: input.level },
+    ]) {
+      const [details] = yield* step(() =>
+        ctx.db
+          .select({ title: entities.title, name: user.name, email: user.email })
+          .from(entities)
+          .innerJoin(actors, eq(actors.organizationId, entities.organizationId))
+          .innerJoin(user, eq(user.id, actors.userId))
+          .where(
+            and(
+              eq(entities.organizationId, identity.organizationId),
+              eq(entities.entityId, recordId),
+              eq(actors.entityId, actorId),
+            ),
           ),
-        ),
-    );
-    if (!details) return yield* failWork(new AccessDeniedError());
-    summary = `Give ${JSON.stringify(details.name)} (${details.email}) ${level} access to ${JSON.stringify(details.title || recordId)}`;
+      );
+      if (!details) return yield* failWork(new AccessDeniedError());
+      summaries.push(
+        `Give ${JSON.stringify(details.name)} (${details.email}) ${level} access to ${JSON.stringify(details.title || recordId)}`,
+      );
+    }
+    summary = summaries.join("; ").slice(0, 2000);
   }
   if (action.tool === "subscribe") {
     const watch = mcpTools.subscribe.input.parse({
@@ -114,31 +122,39 @@ export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function
     summary = `${summary}: ${JSON.stringify(action.input)}`.slice(0, 2000);
   }
   if (action.tool === "attach_file") {
-    const { recordId, file } = mcpTools.attach_file.input.parse({
+    const input = mcpTools.attach_file.input.parse({
       ...action.input,
       requestId: crypto.randomUUID(),
     });
-    if (file.type !== "uploaded_file") return yield* failWork(new AccessDeniedError());
-    const [details] = yield* step(() =>
-      ctx.db
-        .select({ filename: storedFiles.filename, title: entities.title })
-        .from(storedFiles)
-        .innerJoin(
-          entities,
-          and(
-            eq(entities.entityId, recordId),
-            eq(entities.organizationId, storedFiles.organizationId),
+    const summaries = [];
+    for (const { recordId, file } of input.attachments ?? [
+      { recordId: input.recordId!, file: input.file! },
+    ]) {
+      if (file.type !== "uploaded_file") return yield* failWork(new AccessDeniedError());
+      const [details] = yield* step(() =>
+        ctx.db
+          .select({ filename: storedFiles.filename, title: entities.title })
+          .from(storedFiles)
+          .innerJoin(
+            entities,
+            and(
+              eq(entities.entityId, recordId),
+              eq(entities.organizationId, storedFiles.organizationId),
+            ),
+          )
+          .where(
+            and(
+              eq(storedFiles.id, file.fileId),
+              eq(storedFiles.organizationId, identity.organizationId),
+            ),
           ),
-        )
-        .where(
-          and(
-            eq(storedFiles.id, file.fileId),
-            eq(storedFiles.organizationId, identity.organizationId),
-          ),
-        ),
-    );
-    if (!details) return yield* failWork(new AccessDeniedError());
-    summary = `Attach ${JSON.stringify(details.filename)} to ${JSON.stringify(details.title || recordId)} and share with all record readers`;
+      );
+      if (!details) return yield* failWork(new AccessDeniedError());
+      summaries.push(
+        `Attach ${JSON.stringify(details.filename)} to ${JSON.stringify(details.title || recordId)} and share with all record readers`,
+      );
+    }
+    summary = summaries.join("; ").slice(0, 2000);
   }
   if (action.tool === "delete_records") {
     const { recordType, recordIds } = mcpTools.delete_records.input.parse({

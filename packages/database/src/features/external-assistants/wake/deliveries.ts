@@ -82,6 +82,15 @@ export async function loadWake(
     })
     .from(externalWakeChannels)
     .innerJoin(
+      externalWakeDeliveries,
+      and(
+        eq(externalWakeDeliveries.id, claimed.id),
+        eq(externalWakeDeliveries.attempts, claimed.attempt),
+        eq(externalWakeDeliveries.channelId, externalWakeChannels.id),
+        eq(externalWakeDeliveries.itemId, claimed.itemId),
+      ),
+    )
+    .innerJoin(
       userAgents,
       and(
         eq(userAgents.id, externalWakeChannels.assistantId),

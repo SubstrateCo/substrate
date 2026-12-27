@@ -1,6 +1,7 @@
 import "@/components/test-support";
 import type { AgentStatusView } from "@substrate/contracts/agent-work";
 import type { AccessDecision } from "@substrate/contracts/attention";
+import { ApiError } from "@substrate/contracts/http-result";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -9,6 +10,7 @@ import type { ComponentProps, ReactNode } from "react";
 import type { FocusAccessRequest } from "./inbox-model";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { request } from "@/lib/agent-work/test-support";
 import type { GroupRead } from "@/queries/context/notifications/groups";
 import { queryKeys } from "@/queries/keys";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
@@ -35,7 +37,11 @@ const work = {
 const accessRequests: FocusAccessRequest[] = [];
 const focus = { updates: [notice], work: [work], routines: [], invitations: [], accessRequests };
 let focusResponse = focus;
-const needsYou = { requests: [], turns: [], items: [] };
+const needsYou = {
+  requests: [request({ payload: { type: "proposal", summary: "Private agent decision" } })],
+  turns: [],
+  items: [],
+};
 const agents: AgentStatusView[] = [];
 const unread = { unread: true };
 const updates = {
@@ -143,6 +149,7 @@ await mock.module("./inbox-updates", () => ({
 type FocusModule = typeof import("./inbox-focus");
 await mock.module("./inbox-focus", () => ({
   InboxFocus: ({
+    entries,
     messages,
     work,
     accessRequests,
@@ -153,6 +160,11 @@ await mock.module("./inbox-focus", () => ({
   }: ComponentProps<FocusModule["InboxFocus"]>) => (
     <>
       <p>{error ? "Missing Focus rows" : "Focus rows retained"}</p>
+      {entries.map((entry) => (
+        <Button key={entry.id} onClick={() => onSelect({ kind: "decision", entry })}>
+          Select {entry.subject}
+        </Button>
+      ))}
       {messages.map((message) => (
         <div key={message.id}>
           <span>{message.unreadCount} unread</span>
@@ -188,6 +200,7 @@ await mock.module("./inbox-focus", () => ({
     onAccessDecision,
     onCompleted,
   }: ComponentProps<FocusModule["FocusDetail"]>) => {
+    if (item.kind === "decision") return <p>Decision: {item.entry.subject}</p>;
     if (item.kind === "work")
       return (
         <>
@@ -308,6 +321,44 @@ for (const section of ["Focus", "Updates"] as const)
         client.clear();
       }
     });
+
+for (const query of [focusQuery, needsYouQuery])
+  test(`a denied ${query.queryKey[0]} refresh reports failure despite retained cache data`, async () => {
+    const { client, view } = setup();
+    try {
+      fireEvent.click(
+        view.getByRole("button", {
+          name:
+            query === focusQuery ? "Select Private assigned work" : "Select Private agent decision",
+        }),
+      );
+      act(() => {
+        client
+          .getQueryCache()
+          .find({ queryKey: query.queryKey, exact: true })!
+          .setState({
+            status: "error",
+            error: new ApiError("FORBIDDEN", "Access denied.", 403),
+          });
+      });
+      await waitFor(() => expect(view.queryByText("Missing Focus rows") !== null).toBe(true));
+      if (query === focusQuery) {
+        expect(view.queryByText("Detail: Private assigned work") === null).toBe(true);
+        expect(view.queryByRole("button", { name: "Select Private assigned work" }) === null).toBe(
+          true,
+        );
+        expect(view.queryByRole("button", { name: "Read update" }) === null).toBe(true);
+      } else {
+        expect(view.queryByText("Decision: Private agent decision") === null).toBe(true);
+        expect(view.queryByRole("button", { name: "Select Private agent decision" }) === null).toBe(
+          true,
+        );
+      }
+    } finally {
+      view.unmount();
+      client.clear();
+    }
+  });
 
 test("failed refreshes retain loaded Focus rows, but missing data reports the failure", async () => {
   const { client, view } = setup();

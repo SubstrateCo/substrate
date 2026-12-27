@@ -48,11 +48,11 @@ export const interfaceSharePreviewQueryOptions = (
     retry: false,
   });
 
-export const interfaceSharePeopleQueryOptions = (organizationId: string) =>
+export const interfaceSharePeopleQueryOptions = (organizationId: string, query: string) =>
   queryOptions({
-    queryKey: [...queryKeys.interfaces(organizationId), "share-people"] as const,
+    queryKey: [...queryKeys.interfaces(organizationId), "share-people", query] as const,
     queryFn: ({ signal }) =>
-      searchRelationPeople({ data: { organizationId, query: "", limit: 50 }, signal }),
+      searchRelationPeople({ data: { organizationId, query, limit: 50 }, signal }),
     retry: false,
   });
 

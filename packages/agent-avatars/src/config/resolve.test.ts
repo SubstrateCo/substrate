@@ -1,41 +1,12 @@
-import { avatarConfigSchema, DEFAULT_CONFIG, resolvePalette } from "./resolve.ts";
+import { DEFAULT_CONFIG, resolveConfig, resolvePalette } from "./resolve.ts";
 import { describe, expect, test } from "bun:test";
 
-describe("avatarConfigSchema", () => {
-  test("replaces unknown or malformed values with the defaults", () => {
-    expect(
-      avatarConfigSchema.parse({
-        body: "triangle",
-        color: "#12345",
-        fill: 3,
-        eyes: null,
-        eyeColor: "javascript:alert(1)",
-        secondaryColor: "red",
-      }),
-    ).toEqual(DEFAULT_CONFIG);
-  });
-
-  test("keeps preset names and hex colours and strips retired secondaryColor", () => {
-    expect(
-      avatarConfigSchema.parse({
-        body: "drop",
-        color: "#7c5cff",
-        secondaryColor: "#123",
-        fill: "solid",
-        eyes: "wide",
-        eyeColor: "mint",
-      }),
-    ).toEqual({
-      body: "drop",
-      color: "#7c5cff",
-      fill: "solid",
-      eyes: "wide",
-      eyeColor: "mint",
-    });
-  });
-});
-
 describe("resolvePalette", () => {
+  test("an invalid eye color falls back to white without losing the custom body color", () => {
+    const config = resolveConfig({ color: "#7c5cff", eyeColor: "javascript:alert(1)" });
+    expect(resolvePalette(config)).toEqual({ body: "#7c5cff", eye: "#ffffff" });
+  });
+
   test("a solid fill uses one colour for the whole body", () => {
     const palette = resolvePalette({ ...DEFAULT_CONFIG, color: "ocean", fill: "solid" });
     expect(palette.body).toBe("#2f6fe4");

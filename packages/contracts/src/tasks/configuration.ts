@@ -5,6 +5,8 @@ import { standardTaskLayout, taskLayout } from "./layouts.ts";
 import { taskStatusLabels, taskStatusValues } from "./status.ts";
 import { z } from "zod";
 
+export const taskConfigurationLimits = { fields: 50, layouts: 100 } as const;
+
 const scalarTaskField = z.strictObject({
   id: z.uuid(),
   name: z.string().trim().min(1).max(200),

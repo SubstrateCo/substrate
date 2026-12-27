@@ -34,6 +34,8 @@ test("checking again after installing Codex clears its cached unavailable catalo
   const bridge = {
     synchronize: async () => ({ organizationId: "org" }),
     status: async () => ({
+      connected: true,
+      organizationId: "org",
       harnesses: [
         {
           harness: "codex",

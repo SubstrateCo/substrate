@@ -1,5 +1,3 @@
-import { hostSubmitReflectInput } from "./control/input.ts";
-import { hostItem } from "./control/items.ts";
 import {
   MemoryCapacityError,
   memoryCapacityDetails,
@@ -56,11 +54,5 @@ test("reflection uses a separate folder and a host-only non-steerable background
     canStartTurn: true,
     recheck: "none",
     envelope: "system",
-  });
-  const input = { organizationId: "org", installationId: id, userAgentId: id, through: "42" };
-  expect(hostSubmitReflectInput.parse(input)).toEqual(input);
-  expect(hostItem.shape.sourceRef.parse({ source: "reflect", through: "42" })).toEqual({
-    source: "reflect",
-    through: "42",
   });
 });

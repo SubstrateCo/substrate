@@ -21,7 +21,7 @@ function inputValue(element: HTMLElement) {
 
 function editor(
   canManageFields: boolean,
-  options: { draftType?: boolean; assigned?: boolean } = {},
+  options: { draftType?: boolean; assigned?: boolean; fields?: number } = {},
 ) {
   const configuration = {
     ...standardTaskConfiguration(crypto.randomUUID()),
@@ -31,6 +31,11 @@ function editor(
   configuration.fields = [{ id: fieldId, name: "Estimate", type: "number" }];
   if (options.assigned)
     configuration.catalog.variants[0]!.fields = [{ fieldId, required: true, defaultValue: 3 }];
+  for (let index = 1; index < (options.fields ?? 1); index++) {
+    const id = crypto.randomUUID();
+    configuration.fields.push({ id, name: `Field ${index}`, type: "text" });
+    configuration.catalog.variants[0]!.fields.push({ fieldId: id });
+  }
   const saved = structuredClone(configuration);
   if (options.draftType) saved.catalog.variants = [];
   let current = configuration;
@@ -68,6 +73,43 @@ test("task field permissions keep definitions admin-only while project owners ca
       { fieldId, required: true, defaultValue: 3 },
     ]);
     expect(current().fields).toEqual(configuration.fields);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("requirement and default edits preserve the first field's place among assigned fields", () => {
+  const { view, current, fieldId } = editor(true, { draftType: true, assigned: true, fields: 2 });
+  const second = current().catalog.variants[0]!.fields[1]!;
+  try {
+    fireEvent.click(view.getByRole("checkbox", { name: "Required for Task" }));
+    expect(current().catalog.variants[0]!.fields).toEqual([
+      { fieldId, required: false, defaultValue: 3 },
+      second,
+    ]);
+    fireEvent.change(view.getByLabelText("Default value for Task"), { target: { value: "7" } });
+    expect(current().catalog.variants[0]!.fields).toEqual([
+      { fieldId, required: false, defaultValue: 7 },
+      second,
+    ]);
+    fireEvent.change(view.getByLabelText("Default value for Task"), { target: { value: "" } });
+    expect(current().catalog.variants[0]!.fields).toEqual([{ fieldId, required: false }, second]);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("the 50th field can be added but capacity blocks further additions without blocking edits", () => {
+  const { view, current } = editor(true, { fields: 49 });
+  try {
+    fireEvent.click(view.getByRole("button", { name: "New field" }));
+    expect(current().fields).toHaveLength(50);
+    expect(view.getByRole("button", { name: "New field" }).matches(":disabled")).toBe(true);
+    fireEvent.click(view.getByRole("button", { name: "New field" }));
+    expect(current().fields).toHaveLength(50);
+    fireEvent.change(view.getByLabelText("Field name"), { target: { value: "Last field" } });
+    expect(current().fields[49]!.name).toBe("Last field");
+    expect(view.getByText(/Field limit reached.*Edit an existing field/)).toBeDefined();
   } finally {
     view.unmount();
   }

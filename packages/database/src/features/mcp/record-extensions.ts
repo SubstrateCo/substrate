@@ -40,10 +40,13 @@ export async function requireScalarFields(
   if (!hasExtensionInput(tool)) return;
   const batch = mcpTools[tool].input.parse(input);
   const items = "records" in batch ? batch.records : batch.updates;
-  if (receipt && receipt.records.length !== items.length) throw new AccessDeniedError();
+  const compactIds = receipt && "recordIds" in receipt ? receipt.recordIds : undefined;
+  if (receipt && (compactIds?.length ?? receipt.records.length) !== items.length)
+    throw new AccessDeniedError();
   const checks = items.flatMap((item, index) => {
     const changes = "changes" in item ? item.changes : item;
     const saved = receipt?.records[index];
+    const savedRecordId = saved?.recordId ?? compactIds?.[index];
     const ids = [
       ...Object.keys(changes.extensions?.set ?? {}),
       ...(changes.extensions?.clear ?? []),
@@ -52,8 +55,8 @@ export async function requireScalarFields(
     if (!ids.length) return [];
     return [
       {
-        recordId: saved?.recordId ?? ("recordId" in item ? item.recordId : undefined),
-        projectId: !saved && "projectId" in changes ? changes.projectId : undefined,
+        recordId: savedRecordId ?? ("recordId" in item ? item.recordId : undefined),
+        projectId: !receipt && "projectId" in changes ? changes.projectId : undefined,
         revision: changes.extensions?.expectedSchemaVersion,
         ids,
       },

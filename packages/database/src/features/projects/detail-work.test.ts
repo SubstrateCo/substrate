@@ -1,5 +1,5 @@
 import { RepositoryContext } from "../../core/repository-context";
-import { AccessDeniedError } from "../../errors";
+import { AccessDeniedError, ValidationError } from "../../errors";
 import { setupDatabase } from "../../testing/database/database";
 import { explainAnalyze, planNodes, rowsVisited } from "../../testing/plans";
 import { recordQueries } from "../../testing/queries";
@@ -203,6 +203,19 @@ test("a task change reads only that task and its links, in one statement, whatev
   expect(new Set(linked.links.map((link) => link.id)).size).toBe(linked.links.length);
   const named = new Set([changed.entityId, blocker.entityId]);
   expect(pairs.every((pair) => pair.some((id) => named.has(id!)))).toBe(true);
+});
+
+test("malformed archived task cursors fail before reaching database casts", async () => {
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Cursor validation" });
+  for (const cursor of [
+    `2026-02-31T12:00:00.123456Z|${project.entityId}`,
+    `2026-12-01T12:00:00.123456Z|${"-".repeat(36)}`,
+  ]) {
+    expect(await rejection(alice.projects.archivedTasks(project.entityId, cursor))).toBeInstanceOf(
+      ValidationError,
+    );
+  }
 });
 
 test("the project detail leaves archived tasks to their own paged read and names archived parents", async () => {

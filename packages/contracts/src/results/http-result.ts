@@ -1,8 +1,30 @@
 import { AuthError } from "../auth/error";
-import type { ServiceErrorCode, ServiceFailure, ServiceResult } from "./result";
+import { compatibilityPolicySchema } from "../compatibility";
+import {
+  serviceErrorCodes,
+  type ServiceErrorCode,
+  type ServiceFailure,
+  type ServiceResult,
+} from "./result";
+import { z } from "zod";
 
 export type ApiInput<T> = { data: T; signal?: AbortSignal };
 export type ApiResponse<T> = { status: number; json(): Promise<ServiceResult<T>> };
+
+const responseEnvelope = z.discriminatedUnion("success", [
+  z.object({ success: z.literal(true), data: z.unknown().nonoptional() }),
+  z.object({
+    success: z.literal(false),
+    error: z.object({
+      code: z.enum(serviceErrorCodes),
+      message: z.string(),
+      userMessage: z.string().optional(),
+      reason: z.enum(["EMAIL_NOT_VERIFIED", "CALENDAR_ACCESS_REQUIRED"]).optional(),
+      compatibility: compatibilityPolicySchema.optional(),
+      retryAfterSeconds: z.number().optional(),
+    }),
+  }),
+]);
 
 export class ApiError extends Error {
   public readonly userMessage?: string;
@@ -18,8 +40,9 @@ export class ApiError extends Error {
       ServiceFailure,
       "userMessage" | "reason" | "compatibility" | "retryAfterSeconds"
     > = {},
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = "ApiError";
     this.userMessage = details.userMessage;
     this.reason = details.reason;
@@ -46,12 +69,15 @@ export async function readResult<T>(response: Promise<ApiResponse<T>>): Promise<
   let result;
   try {
     result = await resolved.json();
+    responseEnvelope.parse(result);
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ApiError(
       "INTERNAL_ERROR",
       "The server returned an invalid response.",
       resolved.status,
+      {},
+      { cause: error },
     );
   }
   if (!result.success) {

@@ -25,10 +25,14 @@ export function Assignments({
   const { user } = useOperator();
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState(organizationId ?? "");
-  const lookup = useQuery(organizationLookupQuery(user.id, query));
-  const org = lookup.data?.organizations.find(
-    (row) => !organizationId || row.id === organizationId,
+  const lookup = useQuery({
+    ...organizationLookupQuery(user.id, query),
+    enabled: !!query,
+  });
+  const matches = lookup.data?.organizations.filter((row) =>
+    organizationId ? row.id === organizationId : row.id === query || row.slug === query,
   );
+  const org = query && lookup.isSuccess && matches?.length === 1 ? matches[0] : undefined;
   const roster = useQuery(organizationFlagsQuery(user.id, org?.id));
   const [userId, setUserId] = useState("");
   const [filter, setFilter] = useState("");
@@ -74,7 +78,12 @@ export function Assignments({
                 placeholder="Organization ID or slug"
                 value={draft}
                 maxLength={200}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  setQuery("");
+                  setUserId("");
+                  setFilter("");
+                }}
               />
               <Button variant="outline" disabled={!draft.trim()}>
                 Find organization
@@ -83,7 +92,9 @@ export function Assignments({
           )}
           <FormMessage error={lookup.error ?? roster.error} />
           {query && lookup.isPending && <p>Looking up organization…</p>}
-          {lookup.isSuccess && !org && <p>No organization found.</p>}
+          {query && lookup.isSuccess && !org && (
+            <p>No organization found. Enter an exact organization ID or slug.</p>
+          )}
           {org && (
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <span>

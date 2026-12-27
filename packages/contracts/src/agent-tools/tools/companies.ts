@@ -65,7 +65,7 @@ export const companyTools = {
     targets: batchTargets("updates", [{ field: "recordId", access: "edit", type: "company" }]),
     title: "Update companies",
     description:
-      "Update 1–100 distinct companies in one atomic call. Each update takes recordId and changes; only supplied fields change. Results follow input order.",
+      "Update 1–100 distinct companies in one atomic call. Supply updates with recordId and changes per company, or recordIds and changes to apply the same changes to every company; do not mix the forms. Only supplied fields change. Results follow input order.",
     readOnly: false,
     idempotent: true,
     destructive: true,
@@ -84,7 +84,7 @@ export const companyTools = {
     ],
     title: "Link a contact to a company",
     description:
-      "Record that a contact works at or represents a company, with an optional job title. isPrimary true makes this the contact's primary company. Repeating it with a new title or isPrimary updates the link. Neither record may be archived. Returns the contact.",
+      "Record that a contact works at or represents a company, with an optional job title. Prefer update_contacts with changes.affiliations for several links or contacts in one atomic call. isPrimary true makes this the contact's primary company. Repeating it with a new title or isPrimary updates the link. Neither record may be archived. Returns the contact.",
     readOnly: false,
     idempotent: true,
     input: mutations.setAffiliation
@@ -99,7 +99,8 @@ export const companyTools = {
       { field: "companyEntityId", access: "edit", type: "company" },
     ],
     title: "Unlink a contact from a company",
-    description: "Remove the link between a contact and a company. Returns the contact.",
+    description:
+      "Remove the link between a contact and a company. Prefer update_contacts with changes.affiliations for several links or contacts in one atomic call. Returns the contact.",
     readOnly: false,
     idempotent: true,
     destructive: true,

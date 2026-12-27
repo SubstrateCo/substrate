@@ -4,6 +4,7 @@ import { layerImports } from "./rules/layers/layer-imports.ts";
 import { layerSyntax } from "./rules/layers/layer-syntax.ts";
 import { machineTransitions } from "./rules/machine-transitions.ts";
 import { ownedInserts } from "./rules/owned-inserts.ts";
+import { noTrivialAssertions, schemaOnlyTest } from "./rules/test-assertions.ts";
 import { loadArchitecture, repositoryRoot } from "./workspace.ts";
 
 const { config, workspace } = loadArchitecture();
@@ -16,6 +17,8 @@ export default {
     "layer-syntax": layerSyntax(config, model),
     "machine-transitions": machineTransitions,
     "owned-inserts": ownedInserts(repositoryRoot),
+    "no-trivial-assertions": noTrivialAssertions,
+    "schema-only-test": schemaOnlyTest,
     "capability-citations": capabilityCitations,
   },
 };

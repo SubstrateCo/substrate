@@ -228,14 +228,18 @@ function callTool<Binding>(
         },
       }),
     );
-    if (!live() || lease.context !== turn)
-      throw new Error("The result belongs to an inactive turn.");
+    const assertCurrent = () => {
+      if (!live() || lease.context !== turn)
+        throw new Error("The result belongs to an inactive turn.");
+    };
+    assertCurrent();
     if (!result.success) {
       // The code only: a message can carry workspace content.
       failed("mcp.tool.rejected", "warn", { code: result.error.code });
       return toolError(result.error, provider.errorHint(result.error.code));
     }
     const file = yield* fileResult(result, folder, turn.turnId);
+    assertCurrent();
     if (file) return file;
     const { data } = result;
     const policy = provider.outputPolicy(name);
@@ -245,6 +249,7 @@ function callTool<Binding>(
       policy === "offload"
         ? yield* offloadOutput(folder, turn.turnId, name, sequence, data, provider.pagingFields)
         : undefined;
+    assertCurrent();
     if (!offloaded) return jsonResult(data);
     return {
       structuredContent: data,

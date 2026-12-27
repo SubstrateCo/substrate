@@ -6,6 +6,7 @@ import {
 } from "../agent-tools/tools/registry.ts";
 import type { ToolDefinition } from "../agent-tools/tools/shared.ts";
 import { optionalAppIds } from "../apps/index.ts";
+import { searchOperations } from "../harness-runtime/mcp/discovery.ts";
 import {
   externalDescriptionChanges,
   externalServerTool,
@@ -16,6 +17,29 @@ import { expect, test } from "bun:test";
 import { z } from "zod";
 
 const tools = externalToolsFor(["setup", "replying"]);
+
+test("compact external discovery keeps adapted inputs and loads paging output on request", () => {
+  const tool = externalServerTool(mcpTools.search);
+  const schemas = externalToolSchemas(tool);
+  const operations = new Map([["search", { ...tool, output: mcpTools.search.output, schemas }]]);
+  const compact = searchOperations(operations, {
+    names: ["search"],
+    includeOutputSchema: false,
+  });
+  expect(compact.tools?.map(({ name }) => name)).toEqual(["search"]);
+  expect(compact.tools?.[0]?.outputSchema).toBeUndefined();
+  expect(compact.tools?.[0]?.inputSchema).toMatchObject({
+    properties: { query: { type: "string" } },
+  });
+  const full = searchOperations(operations, {
+    name: "search",
+    includeOutputSchema: true,
+  }).tool!;
+  expect(full.inputSchema).toEqual(compact.tools![0]!.inputSchema);
+  expect(full.outputSchema).toMatchObject({
+    properties: { nextCursor: { type: ["string", "null"] } },
+  });
+});
 
 test("every tool input is one strict object with named fields", () => {
   const hidden = Object.entries(tools)
@@ -115,17 +139,6 @@ test("the tools an assistant can call speak of items, and no text or schema name
     fields(mcpTools.attach_file.input),
   );
   expect(JSON.stringify(published)).toContain("complete_upload result");
-});
-
-test("reply can ask a question and attach a file at an explicit destination without an item", () => {
-  const reply = {
-    requestId: crypto.randomUUID(),
-    body: "Here is the draft.",
-    to: { conversationId: crypto.randomUUID(), threadId: crypto.randomUUID() },
-    ask: { question: "Which version should I send?" },
-    attachments: [{ type: "uploaded_file", fileId: crypto.randomUUID() }],
-  };
-  expect(tools.reply.input.parse(reply)).toMatchObject(reply);
 });
 
 test("tool descriptions name no optional app", () => {

@@ -62,6 +62,33 @@ test("a stored calendar date does not shift to the previous day", () => {
   expect(parseDateOnly("2026-11-04")?.getDate()).toBe(4);
 });
 
+test("impossible date-only values cannot roll into another date or due-date label", () => {
+  for (const value of [
+    "2026-02-31",
+    "2026-02-29",
+    "1900-02-29",
+    "2026-04-31",
+    "2026-00-12",
+    "2026-13-01",
+    "2026-01-00",
+  ]) {
+    expect(parseDateOnly(value)).toBeUndefined();
+    expect(formatDueDate(value, now)).toBeUndefined();
+  }
+});
+
+test("date-only parsing preserves leap days and years below 100", () => {
+  for (const [value, year, month, day] of [
+    ["2024-02-29", 2024, 1, 29],
+    ["2000-02-29", 2000, 1, 29],
+    ["0096-02-29", 96, 1, 29],
+  ] as const) {
+    const date = parseDateOnly(value)!;
+    expect([date.getFullYear(), date.getMonth(), date.getDate()]).toEqual([year, month, day]);
+    expect(date.getHours()).toBe(0);
+  }
+});
+
 test("date-only query inputs use the local calendar date with padded month and day", () => {
   expect(formatDateOnly(new Date(2026, 0, 4, 0, 5))).toBe("2026-01-04");
   expect(formatDateOnly(new Date(2026, 10, 21, 23, 55))).toBe("2026-11-21");

@@ -144,3 +144,31 @@ test("an embedded conversation does not redirect the workspace after a message m
     f.client.clear();
   }
 });
+
+test("a failed location refresh cannot redirect from retained data; a successful retry can", async () => {
+  const pending = Promise.withResolvers<{ conversationId: string }>();
+  locate = () => pending.promise;
+  const f = await fixture(true, true);
+  try {
+    expect(f.router.state.location.search.conversationId).toBe("source");
+    await act(async () => {
+      pending.reject(new Error("Location refresh failed"));
+      await f.refresh;
+    });
+    await waitFor(() => expect(f.client.getQueryState(f.location.queryKey)?.status).toBe("error"));
+    expect(f.router.state.location.search.conversationId).toBe("source");
+    expect(f.rendered).not.toContain("destination");
+    locate = async () => ({ conversationId: "third" });
+    await act(async () => {
+      await f.client.refetchQueries({ queryKey: f.location.queryKey });
+    });
+    await waitFor(() => expect(f.router.state.location.search.conversationId).toBe("third"));
+    expect(f.rendered).not.toContain("destination");
+    expect(f.history.length).toBe(2);
+  } finally {
+    pending.resolve({ conversationId: "third" });
+    f.view.unmount();
+    f.client.clear();
+    locate = async () => ({ conversationId: "destination" });
+  }
+});
