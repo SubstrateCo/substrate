@@ -1,25 +1,17 @@
-export type PanelSectionId =
-  | "subtasks"
-  | "taskLinks"
-  | "contactMethods"
-  | "related"
-  | "meetings"
-  | "followUps"
-  | "guests"
-  | "attachments"
-  | "sourceFiles"
-  | "discussion"
-  | "relatedDiscussions"
-  | "links"
-  | "activity";
-
 export const sectionStates = ["open", "collapsed", "hidden"] as const;
 export type SectionState = (typeof sectionStates)[number];
 
 /** Saved choices by panel type, then section. A missing entry uses the section's default. */
 export type SavedPanelSections = Partial<Record<string, Partial<Record<string, SectionState>>>>;
 
-type PanelSectionEntry = { id: PanelSectionId; label: string };
+const directorySections = [
+  { id: "followUps", label: "Follow-ups" },
+  { id: "attachments", label: "Attachments" },
+  { id: "discussion", label: "Discussion" },
+  { id: "relatedDiscussions", label: "Related discussions" },
+  { id: "links", label: "Linked records" },
+  { id: "activity", label: "Activity" },
+] as const;
 
 /**
  * The record panels whose sections the person can fold, hide, and show again, with each panel's
@@ -40,22 +32,9 @@ export const panelSections = {
     { id: "contactMethods", label: "Contact methods" },
     { id: "related", label: "Companies" },
     { id: "meetings", label: "Meetings" },
-    { id: "followUps", label: "Follow-ups" },
-    { id: "attachments", label: "Attachments" },
-    { id: "discussion", label: "Discussion" },
-    { id: "relatedDiscussions", label: "Related discussions" },
-    { id: "links", label: "Linked records" },
-    { id: "activity", label: "Activity" },
+    ...directorySections,
   ],
-  company: [
-    { id: "related", label: "People" },
-    { id: "followUps", label: "Follow-ups" },
-    { id: "attachments", label: "Attachments" },
-    { id: "discussion", label: "Discussion" },
-    { id: "relatedDiscussions", label: "Related discussions" },
-    { id: "links", label: "Linked records" },
-    { id: "activity", label: "Activity" },
-  ],
+  company: [{ id: "related", label: "People" }, ...directorySections],
   calendar_event: [
     { id: "guests", label: "Guests" },
     { id: "attachments", label: "Attachments" },
@@ -64,9 +43,10 @@ export const panelSections = {
     { id: "links", label: "Linked records" },
     { id: "activity", label: "Activity" },
   ],
-} satisfies Record<string, readonly PanelSectionEntry[]>;
+} as const;
 
 export type RecordPanelType = keyof typeof panelSections;
+export type PanelSectionId = (typeof panelSections)[RecordPanelType][number]["id"];
 
 export const panelNouns: Record<RecordPanelType, string> = {
   task: "task",
