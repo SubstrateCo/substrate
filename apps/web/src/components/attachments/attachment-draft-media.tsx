@@ -57,7 +57,7 @@ export function AttachmentDraftMedia({ file, compact }: { file: File; compact: b
   if (phone && src && image)
     return (
       <>
-        <span className="grid size-12 shrink-0">
+        <span className="grid size-12 shrink-0 grid-cols-1 grid-rows-1">
           <Pressable
             type="button"
             aria-label={`Preview ${file.name}`}
