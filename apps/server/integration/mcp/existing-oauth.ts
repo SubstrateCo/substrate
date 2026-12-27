@@ -1,5 +1,6 @@
 import type { CreateManagedConnection } from "@substrate/contracts/mcp-connections";
 
+import { integrationDatabaseURL } from "../test-support/database";
 import { createConnection } from "./managed-support";
 import type { APIRequestContext } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -14,6 +15,7 @@ export async function existingOAuthConnection(
     oauth: NonNullable<CreateManagedConnection["oauth"]>;
   },
 ) {
+  const connectionString = integrationDatabaseURL();
   const connection = await createConnection(request, {
     ...input,
     auth: "bearer",
@@ -32,10 +34,11 @@ export async function existingOAuthConnection(
       connectionString: process.env.INTEGRATION_DATABASE_URL, maxConnections: 1,
     });
     try {
-      await db.update(managedMcpConnections).set({ auth: "oauth", oauth: input.oauth }).where(and(
+      const rows = await db.update(managedMcpConnections).set({ auth: "oauth", oauth: input.oauth }).where(and(
         eq(managedMcpConnections.organizationId, input.organizationId),
         eq(managedMcpConnections.id, input.connectionId),
-      ));
+      )).returning({ id: managedMcpConnections.id });
+      if (rows.length !== 1) throw new Error("Expected one managed OAuth connection.");
     } finally { await close(); }
   `,
     ],
@@ -43,6 +46,7 @@ export async function existingOAuthConnection(
       cwd: fileURLToPath(new URL("../..", import.meta.url)),
       env: {
         ...process.env,
+        INTEGRATION_DATABASE_URL: connectionString,
         EXISTING_OAUTH_INPUT: JSON.stringify({
           organizationId,
           connectionId: connection.id,

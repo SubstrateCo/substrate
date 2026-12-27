@@ -24,6 +24,11 @@ function templateName() {
   return `substrate_template_${hash.digest("hex").slice(0, 24)}_test`;
 }
 
+export async function settleDatabaseOperations(operations: PromiseLike<unknown>[]) {
+  const results = await Promise.allSettled(operations);
+  for (const result of results) if (result.status === "rejected") throw result.reason;
+}
+
 export async function createTestDatabases(count: number) {
   const base = testDatabaseURL();
   const admin = postgres(base.href, { max: Math.min(count, 4) });
@@ -31,7 +36,9 @@ export async function createTestDatabases(count: number) {
   const workers: string[] = [];
   const close = async () => {
     try {
-      await Promise.all(names.map((name) => admin`DROP DATABASE ${admin(name)} WITH (FORCE)`));
+      await settleDatabaseOperations(
+        names.map((name) => admin`DROP DATABASE ${admin(name)} WITH (FORCE)`),
+      );
     } finally {
       await admin.end();
     }
@@ -44,7 +51,13 @@ export async function createTestDatabases(count: number) {
   try {
     const prefix = `substrate_${crypto.randomUUID().replaceAll("-", "")}`;
     const template = templateName();
-    const [cached] = await admin`SELECT 1 FROM pg_database WHERE datname = ${template}`;
+    const ownedTemplate = async () => {
+      const [row] =
+        await admin`SELECT datdba = current_user::regrole::oid AS owned FROM pg_database WHERE datname = ${template}`;
+      if (row && !row.owned) throw new Error(`Test template ${template} belongs to another role.`);
+      return !!row;
+    };
+    const cached = await ownedTemplate();
     if (!cached) {
       const building = `${prefix}_template_test`;
       await admin`CREATE DATABASE ${admin(building)}`;
@@ -63,19 +76,32 @@ export async function createTestDatabases(count: number) {
       // Another run may have stored the same template first; then this copy is dropped on close.
       const stored = await admin`ALTER DATABASE ${admin(building)} RENAME TO ${admin(template)}`
         .then(() => true)
-        .catch(() => false);
+        .catch(async (error) => {
+          if (
+            error instanceof postgres.PostgresError &&
+            error.code === "42P04" &&
+            (await ownedTemplate())
+          )
+            return false;
+          throw error;
+        });
       if (stored) {
         names.pop();
         // Templates of older migrations are no longer used. One that is being copied stays.
         const stale = await admin`
           SELECT datname FROM pg_database
-          WHERE datname LIKE 'substrate\_template\_%\_test' AND datname <> ${template}`;
-        await Promise.allSettled(
-          stale.map(({ datname }) => admin`DROP DATABASE ${admin(datname)}`),
+          WHERE datdba = current_user::regrole::oid AND datname <> ${template}
+            AND datname ~ '^substrate_template_[0-9a-f]{24}_test$'`;
+        await settleDatabaseOperations(
+          stale.map(({ datname }) =>
+            admin`DROP DATABASE IF EXISTS ${admin(datname)}`.catch((error) => {
+              if (!(error instanceof postgres.PostgresError && error.code === "55006")) throw error;
+            }),
+          ),
         );
       }
     }
-    await Promise.all(
+    await settleDatabaseOperations(
       Array.from({ length: count }, async (_, shard) => {
         const name = `${prefix}_${shard}_test`;
         await admin`CREATE DATABASE ${admin(name)} TEMPLATE ${admin(template)}`;
