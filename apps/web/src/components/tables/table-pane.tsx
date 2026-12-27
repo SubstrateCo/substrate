@@ -607,7 +607,7 @@ export function TablePane({
               if (renaming) {
                 await updateSchema(table.schemaVersion, {
                   views: table.views.map((item) =>
-                    item.id === renaming.id ? { ...renaming, name } : item,
+                    item.id === renaming.id ? { ...item, name } : item,
                   ),
                 });
               } else {

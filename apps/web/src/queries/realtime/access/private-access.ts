@@ -42,7 +42,8 @@ export function recheckPrivate(
   const cache = queryClient.getQueryCache();
   for (const query of cache.findAll({ predicate })) {
     if (query.getObserversCount() === 0) cache.remove(query);
-    else if (query.isDisabled()) query.reset();
+    // Availability is an access grant. Ordinary refreshes retain it, but access rechecks must not.
+    else if (query.isDisabled() || query.queryKey[3] === "field-availability") query.reset();
   }
   const along = (query: Query) => writtenAlongRead(queryClient, query, predicate);
   return Promise.all([
