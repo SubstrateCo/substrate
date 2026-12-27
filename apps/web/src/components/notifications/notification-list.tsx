@@ -118,6 +118,7 @@ export function NotificationList() {
   };
   const groups = dedupe((feedState.data?.pages ?? []).flatMap((page) => page.items));
   const focusGroups = dedupe(focusData?.updates ?? []);
+  const activeGroups = section === "updates" ? groups : focusGroups;
   const present = (shown: Map<string, NotificationGroup>) =>
     [...shown.values()].map((item) => ({
       ...notificationPresentation(organizationId, item),
@@ -139,7 +140,7 @@ export function NotificationList() {
   const refreshFocus = () => client.invalidateQueries({ queryKey: queryKeys.attention(userId) });
   const refreshAfterRead = () => (live ? undefined : refreshFocus());
   const mark = (id: string, read: boolean, quiet = false) => {
-    const group = groups.get(id) ?? focusGroups.get(id);
+    const group = activeGroups.get(id);
     if (!group || change.isPending) return;
     const target = { groupKey: id, through: group.newestCursor, read };
     change.mutate(target, {
@@ -167,7 +168,7 @@ export function NotificationList() {
   };
   const back = () => setSelectedId(undefined);
   const open = (id: string) => {
-    if ((groups.get(id) ?? focusGroups.get(id))?.unreadCount) mark(id, true, true);
+    if (activeGroups.get(id)?.unreadCount) mark(id, true, true);
   };
   let filterMode: "all" | "unread" | "filtered" = "all";
   if (filter === "unread" && !kinds) filterMode = "unread";

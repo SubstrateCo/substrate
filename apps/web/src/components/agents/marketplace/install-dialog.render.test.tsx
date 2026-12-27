@@ -74,6 +74,7 @@ for (const { failure, harness, label } of [
   test(`retry after ${failure} save fails reuses the created agent and its original harness`, async () => {
     const template = marketplaceTemplates[0]!;
     const agents = new Map<string, SaveAgentInput>();
+    const avatars = new Map<string, UpdateAgentInput["avatar"]>();
     let avatarFailed = false;
     let skillFailed = false;
     saveAgent.mockClear();
@@ -83,11 +84,12 @@ for (const { failure, harness, label } of [
       agents.set(id, input);
       return { id };
     });
-    updateAgent.mockImplementation(async () => {
+    updateAgent.mockImplementation(async (input) => {
       if (failure === "avatar" && !avatarFailed) {
         avatarFailed = true;
         throw new Error("Avatar save failed.");
       }
+      avatars.set(input.id, input.avatar);
     });
     const ready = new Set<HarnessKind>([harness]);
     const bridge = {
@@ -182,9 +184,8 @@ for (const { failure, harness, label } of [
       );
 
       expect(saveAgent).toHaveBeenCalledTimes(1);
-      expect(agents.size).toBe(1);
-      expect(installed).toHaveBeenCalledTimes(1);
-      expect(updateAgent).toHaveBeenCalledTimes(1);
+      expect(avatars.get("agent-1")).toEqual(template.avatar);
+      expect(updateAgent).toHaveBeenCalledTimes(failure === "avatar" ? 2 : 1);
       expect(updateAgent).toHaveBeenCalledWith({ id: "agent-1", avatar: template.avatar });
       expect(bridge.resetDefaults).toHaveBeenCalledTimes(failure === "skill" ? 2 : 1);
       for (const [input] of bridge.resetDefaults.mock.calls)

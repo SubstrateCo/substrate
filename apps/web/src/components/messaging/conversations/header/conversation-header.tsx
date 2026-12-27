@@ -265,7 +265,6 @@ export function ConversationHeader({
   viewerId,
   members = [],
   organizations = [],
-  addMembers,
   onInvite,
   actions,
   memberRemoval,
@@ -274,7 +273,6 @@ export function ConversationHeader({
   channel?: Channel;
   visibility?: ConversationVisibility;
   viewerId?: string;
-  addMembers?: ReactNode;
   actions?: ReactNode;
 }) {
   const wide = useMinWidth("md");
@@ -343,7 +341,6 @@ export function ConversationHeader({
                 onInvite={onInvite}
               />
             )}
-            {wide && dm && addMembers}
             {actions}
           </>
         }

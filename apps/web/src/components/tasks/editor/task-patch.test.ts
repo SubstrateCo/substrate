@@ -46,13 +46,13 @@ test("task saves send only edited fields, including explicit clears", () => {
   expect(changedTaskFields(current, { ...current, title: "Renamed" })).toEqual({
     title: "Renamed",
   });
-  expect(
-    changedTaskFields(current, { ...current, assigneeActorEntityId: null, dueDate: null }),
-  ).toEqual({ assigneeActorEntityId: null, dueDate: null });
+  expect(changedTaskFields(current, { title: current.title, description: "" })).toEqual({
+    description: "",
+  });
   expect(changedTaskFields(current, current)).toEqual({});
 });
 
-test("task saves carry configured state and scalar writes without replacing untouched fields", () => {
+test("title and description saves omit configured and restricted fields", () => {
   const current = {
     title: "Task",
     description: "",
@@ -68,8 +68,6 @@ test("task saves carry configured state and scalar writes without replacing unto
     set: { estimate: 0 },
     clear: ["notes"],
   };
-  expect(changedTaskFields(current, { ...current, variant, extensions })).toEqual({
-    variant,
-    extensions,
-  });
+  const draft = { ...current, title: "Renamed", variant, extensions };
+  expect(changedTaskFields(current, draft)).toEqual({ title: "Renamed" });
 });

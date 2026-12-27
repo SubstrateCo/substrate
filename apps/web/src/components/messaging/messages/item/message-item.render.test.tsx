@@ -8,6 +8,7 @@ import { afterEach, expect, mock, spyOn, test } from "bun:test";
 afterEach(() => {
   cleanup();
   touch = false;
+  settle.mockClear();
 });
 
 const settle = mock();
@@ -134,6 +135,7 @@ test.each([false, true])(
     fireEvent.click(view.getByRole("button", { name: "View thread" }));
     expect(onThread).toHaveBeenCalledWith(message.id);
     fireEvent.click(view.getByRole("button", { name: "Reopen" }));
+    expect(settle).toHaveBeenCalledTimes(1);
     expect(settle).toHaveBeenCalledWith(false, expect.anything());
     view.rerender(
       <Providers>

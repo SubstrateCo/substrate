@@ -86,7 +86,7 @@ export function HarnessSetup({ harness, agentId }: { harness: HarnessKind; agent
       {(update) => (
         <div className="grid min-w-0 gap-3">
           <HarnessAccount agentId={agentId} harness={harness}>
-            {() => <HarnessAvailability harness={harness} onUpdate={update} />}
+            <HarnessAvailability harness={harness} onUpdate={update} />
           </HarnessAccount>
         </div>
       )}

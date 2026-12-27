@@ -167,17 +167,6 @@ function CalendarSettingsContent({
     },
     onBackfill: (calendar) => open({ kind: "backfill", calendar }),
     onDisconnect: (calendar) => open({ kind: "disconnect", calendar }),
-    onReconnect: (calendar) => {
-      if (!calendar.credentialAccountId) return;
-      reset();
-      connect.mutate(
-        {
-          credentialAccountId: calendar.credentialAccountId,
-          providerCalendarIds: [calendar.providerCalendarId],
-        },
-        { onError: showError },
-      );
-    },
     onAddCalendars: (account) => open({ kind: "choose", account }),
     onRemoveAccount: (account) => open({ kind: "remove", account }),
     onReconnectAccess: relink,

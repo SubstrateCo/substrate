@@ -6,7 +6,6 @@ import {
   type MessageSlot,
   type MessageWork,
 } from "./agent-work-store";
-import type { WorkMood } from "@/lib/agent-work/status";
 
 export type AgentWorkRenderer = {
   forMessages: (messageIds: ReadonlySet<string>, threadId: string | null) => AgentWorkRenderer;
@@ -42,10 +41,6 @@ export function useMessageWork(messageId: string): MessageSlot {
     (listener) => store?.subscribe(messageId, listener) ?? (() => {}),
     () => store?.view(messageId) ?? emptyMessageSlot,
   );
-}
-
-export function useAgentWorkMood(messageId: string): WorkMood | null {
-  return useMessageWork(messageId).mood;
 }
 
 export function usePendingAgentReply(): (messageId: string) => boolean {

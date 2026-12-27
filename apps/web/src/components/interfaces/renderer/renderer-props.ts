@@ -220,17 +220,6 @@ export function extractSearchText(node: InterfaceNode, depth = 0): string {
   return parts.join(" ");
 }
 
-export function numericMetricValue(node: InterfaceNode): number {
-  const direct = finiteNumberSchema.safeParse(node.props.value);
-  if (direct.success) return direct.data;
-  const text = stringProp(node, "value");
-  if (text !== undefined) {
-    const parsed = Number.parseFloat(text.replaceAll(",", ""));
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return 0;
-}
-
 export function childKey(node: InterfaceNode, path: string, index: number): string {
   return node.id ? `${path}/${node.id}-${index}` : `${path}/${node.type}-${index}`;
 }

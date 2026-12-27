@@ -408,6 +408,8 @@ test("withdrawing demand replaces content without closing the publication or sto
   await publishCamera(f);
   expect(f.controller.getSnapshot().local.camera.published).toBe(true);
   await f.controller.updateDemand(noDemand);
+  expect(f.signaling.discardSession).not.toHaveBeenCalled();
+  expect(f.instances[0]!.pc.closed).toBe(false);
   expect(f.instances[0]!.pushes[0]!.closed).toBe(false);
   expect(f.instances[0]!.pushes[0]!.tracks.at(-1)).toBe(f.fallbacks[0]!.asTrack());
   expect(f.captures[0]!.stops).toBe(0);
@@ -1128,16 +1130,6 @@ test("sources authorized together are pushed together", async () => {
   ]);
 });
 
-test("withdrawing a publication while connected keeps the session", async () => {
-  const f = fixture();
-  await f.controller.setIntent("camera", true);
-  await f.controller.updateDemand(videoDemand);
-  f.instances[0]!.pushes[0]!.output.next({ trackName: "pub" });
-  await f.controller.updateDemand(noDemand);
-  expect(f.signaling.discardSession).not.toHaveBeenCalled();
-  expect(f.instances[0]!.pc.closed).toBe(false);
-});
-
 test("unchanged receiver quality is not re-sent", async () => {
   const f = fixture();
   await f.controller.setSubscriptions([{ ...remoteCamera, quality: "low" }], [remoteCamera]);
@@ -1421,6 +1413,8 @@ test("an established publication survives a capture mute shorter than the grace 
   capture.dispatchEvent(new Event("mute"));
   await elapse(f, 19_000);
   expect(f.instances[0]!.pushes[0]!.closed).toBe(false);
+  expect(f.instances[0]!.pushes[0]!.tracks.at(-1)).toBe(capture.asTrack());
+  expect(f.fallbacks).toHaveLength(0);
   capture.muted = false;
   capture.dispatchEvent(new Event("unmute"));
   await elapse(f, 5_000);
@@ -1436,7 +1430,10 @@ test("a capture still muted after the grace period selects fallback without clos
   const capture = f.captures[0]!;
   capture.muted = true;
   capture.dispatchEvent(new Event("mute"));
-  await elapse(f, 20_000);
+  await elapse(f, 19_000);
+  expect(f.instances[0]!.pushes[0]!.tracks.at(-1)).toBe(capture.asTrack());
+  expect(f.fallbacks).toHaveLength(0);
+  await elapse(f, 1_000);
   expect(f.instances[0]!.pushes[0]!.closed).toBe(false);
   expect(f.instances[0]!.pushes[0]!.tracks.at(-1)).toBe(f.fallbacks[0]!.asTrack());
   expect(f.controller.getSnapshot().local.camera.published).toBe(true);

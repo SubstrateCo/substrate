@@ -121,7 +121,6 @@ interface Connection {
   detachPeer?: () => void;
   sessionSub?: Subscription;
   closing: RTCRtpTransceiver[];
-  started?: boolean;
   connected?: boolean;
   deferredReceptions: Map<string, Reception>;
   stats: MeetingMediaStats;
@@ -681,17 +680,13 @@ export class MeetingMediaController {
     this.emit();
   }
   private ensureConnection(): Connection {
-    if (this.connection) {
-      this.connection.started = true;
-      return this.connection;
-    }
+    if (this.connection) return this.connection;
     const headers = new Headers();
     const connection: Connection = {
       headers,
       sdk: this.transport!.createTracks(this.iceServers, headers),
       timers: new Deadlines<ConnectionDeadline>(),
       closing: [],
-      started: true,
       deferredReceptions: new Map<string, Reception>(),
       stats: new MeetingMediaStats(),
     };
@@ -812,7 +807,7 @@ export class MeetingMediaController {
         ? "Some meeting media could not be received. Reconnect to try again."
         : null;
     if (connection) {
-      if (!connection.started || transport === "connected") connection.timers.cancel("connect");
+      if (transport === "connected") connection.timers.cancel("connect");
       else
         connection.timers.start("connect", stallMs, () => {
           if (this.connection === connection && connection.pc?.connectionState !== "connected")
@@ -955,7 +950,7 @@ export class MeetingMediaController {
       (!!this.connection && this.closingPending(this.connection)) ||
       [...this.receiving.values()].some((s) => !s.track && !this.stallStage(s.publication));
     this.pushDeferred = false;
-    const held = !!this.connection?.started && this.connection.pc?.connectionState !== "connected";
+    const held = !!this.connection && this.connection.pc?.connectionState !== "connected";
     const blockedRecovery = this.timers.has("recovery") || this.recoveryFailed;
     let pushed = false;
     for (const source of sources) {

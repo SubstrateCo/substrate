@@ -84,7 +84,6 @@ test("speaking toggles re-render only the speaking participant, never the sessio
   await flush();
   renders.reset();
 
-  // Alice starts speaking: only Alice's tile/probe updates; session and Bob re-render 0 times.
   aliceRms = 0.12;
   await advanceTicks(1);
 
@@ -92,7 +91,6 @@ test("speaking toggles re-render only the speaking participant, never the sessio
   expect(view.getByRole("group", { name: "Bob" }).className).not.toContain("ring-primary");
   expect(renders.counts()).toEqual({ alice: 1 });
 
-  // 3 seconds (20 ticks) of continuous talking triggers 0 additional renders anywhere.
   await advanceTicks(20);
   expect(renders.counts()).toEqual({ alice: 1 });
 
