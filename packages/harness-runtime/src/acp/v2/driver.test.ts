@@ -641,7 +641,7 @@ function heldSteer(
 }
 
 test("a steer still held when the turn goes idle is withdrawn and reports promptRequired", async () => {
-  let steered: Promise<AcpSteerOutcome> = Promise.resolve("promptRequired");
+  let steered: Promise<AcpSteerOutcome> | undefined;
   let sessionId = "";
   const f = await connect(
     {
@@ -661,7 +661,9 @@ test("a steer still held when the turn goes idle is withdrawn and reports prompt
   expect(await runLifecycle(f.connection.prompt(sessionId, "go"))).toMatchObject({
     stopReason: "end_turn",
   });
+  expect(f.calls("session/prompt")).toHaveLength(2);
   expect(await steered).toBe("promptRequired");
+  expect(f.calls("$/cancel_request")).toEqual([{ sessionId, text: "more" }]);
   expect(f.agent().record.steers).toEqual([]);
   await f.live.close();
 });

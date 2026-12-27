@@ -1,5 +1,6 @@
 import { DEFAULT_CONFIG, resolvePalette } from "../config/resolve.ts";
 import { AvatarController } from "../motion/controller.ts";
+import { ENV, INPUT } from "../motion/test-support.ts";
 import { FrameWriter } from "./frame-writer.ts";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { expect, spyOn, test } from "bun:test";
@@ -24,22 +25,8 @@ test("reuses unchanged outlines and rounded particle transforms across mood chan
         },
       },
     });
-    const controller = new AvatarController(
-      1,
-      {
-        body: "circle",
-        eyes: "round",
-        mood: "love",
-        ambient: "off",
-        world: "floor",
-        sleepAfter: 0,
-        drowsyFor: 0,
-        speaking: false,
-        level: null,
-      },
-      0,
-    );
-    const frame = controller.still(0, { lastActivity: 0, look: null });
+    const controller = new AvatarController(1, { ...INPUT, mood: "love" }, 0);
+    const frame = controller.still(0, ENV);
     const palette = resolvePalette(DEFAULT_CONFIG);
     writer.write(frame, palette, "red");
     const particle = svg.firstElementChild!;
@@ -53,27 +40,13 @@ test("reuses unchanged outlines and rounded particle transforms across mood chan
     expect(particle.getAttribute("opacity")).toBe("0");
     const surprised = new AvatarController(
       1,
-      {
-        body: "circle",
-        eyes: "round",
-        mood: "surprised",
-        ambient: "subtle",
-        world: "floor",
-        sleepAfter: 0,
-        drowsyFor: 0,
-        speaking: false,
-        level: null,
-      },
+      { ...INPUT, mood: "surprised", ambient: "subtle" },
       0,
     );
     const writes = spyOn(particle, "setAttribute");
     const displayed = new Set<string | null>();
     for (let i = 0; i < 90; i++) {
-      writer.write(
-        surprised.frame((i * 1000) / 30, { lastActivity: 0, look: null }),
-        palette,
-        null,
-      );
+      writer.write(surprised.frame((i * 1000) / 30, ENV), palette, null);
       displayed.add(particle.getAttribute("transform"));
     }
     expect(displayed.size).toBeGreaterThan(10);

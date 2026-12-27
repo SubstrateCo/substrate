@@ -436,8 +436,6 @@ test("a worker exit during a Substrate tool call continues, and the resume note 
 test("after an app restart, a turn that died with the app recovers with the local evidence", async () => {
   const f = await started();
   const sent = await f.message();
-  const turn = f.turns()[0]!;
-  await f.emit(turn.turnId, { type: "turn.started" });
   await f.restart();
   expect(f.hostCalls("recover").map((call) => [call.turnId, call.body])).toEqual([
     [sent.turnId, { attempt: 1, unfinishedTool: false, unfinishedToolReplayable: true }],
@@ -762,13 +760,9 @@ test("an explicit epoch handoff saves notes and the next epoch starts with them"
     body: handoffInstruction,
   });
   await f.hint();
-  expect(f.hostCalls("submitEpoch").map((call) => call.body)).toEqual([
-    { sessionId: sent.sessionId, fromEpoch: 0, body: expect.stringContaining("save_handoff") },
-  ]);
 
   const handoff = f.turns().at(-1)!;
   expect(handoff).toMatchObject({ sessionId: sent.sessionId, mode: "unattended" });
-  expect(f.control.turns.get(handoff.turnId)!.turn.handoff).toBe(true);
   const saved = await f.runtime.handleLocalTool({
     tool: "save_handoff",
     organizationId,

@@ -72,6 +72,7 @@ export function frameMatrix(frame: frames.Frame): FrameMatrix {
   const pivot = Number(match[4]);
   const sx = Number(match[5]);
   const sy = Number(match[6]);
+  const finalY = Number(match[7]);
   const rad = (degrees * Math.PI) / 180;
   const cos = Math.cos(rad);
   const sin = Math.sin(rad);
@@ -82,8 +83,8 @@ export function frameMatrix(frame: frames.Frame): FrameMatrix {
     sin === 0 ? 0 : sin * sx,
     c === 0 ? 0 : c,
     d,
-    c * -pivot + (-sin * pivot + tx),
-    d * -pivot + (cos * pivot + ty),
+    c * finalY + (-sin * pivot + tx),
+    d * finalY + (cos * pivot + ty),
   ];
 }
 

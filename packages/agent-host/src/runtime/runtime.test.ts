@@ -15,6 +15,7 @@ import {
   runtimeFixture,
 } from "./test-support.ts";
 import { afterEach, expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -51,7 +52,6 @@ test("a claimed turn runs with its server turn context, records its transcript a
     },
   ]);
 
-  await f.emit(turn.turnId, { type: "turn.started" });
   await f.emit(turn.turnId, {
     type: "item.started",
     itemId: "i1",
@@ -872,7 +872,6 @@ test.each(["interactive", "unattended"] as const)(
       await f.hint();
     }
     const turn = f.turns()[0]!;
-    await f.emit(turn.turnId, { type: "turn.started" });
     await f.emit(turn.turnId, {
       type: "request.opened",
       requestId: "n1",
@@ -1014,7 +1013,6 @@ test("Antigravity blocks for workspace MCP approval and routes interaction choic
   });
   await f.message();
   const turn = f.turns()[0]!;
-  await f.emit(turn.turnId, { type: "turn.started" });
   await f.emit(turn.turnId, {
     type: "request.opened",
     requestId: "mcp",
@@ -1132,7 +1130,7 @@ test("transcripts and runs are read only for turns that ran here", async () => {
   await f.message();
   const turn = f.turns()[0]!;
   expect(await f.runtime.turnRuns(crypto.randomUUID())).toEqual([]);
-  expect(f.runtime.turnEvents(crypto.randomUUID())).rejects.toThrow("Turn not found.");
+  await rejects(f.runtime.turnEvents(crypto.randomUUID()), /Turn not found\./);
   expect(await f.runtime.homedAgents()).toEqual([
     { userAgentId: agentId, liveTurnIds: [turn.turnId] },
   ]);

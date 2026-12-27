@@ -4,21 +4,10 @@ import { radialPath, fmt } from "../geometry/path.ts";
 import { AvatarController, type ControllerInput } from "./controller.ts";
 import { BODY_RADIUS, buildFrame, type Frame, type FrameInput } from "./frame/frame.ts";
 import { NEUTRAL_POSE } from "./pose.ts";
-import { eyeStyleFrames, frameMatrix, pathExtent, Violations } from "./test-support.ts";
+import { ENV, INPUT, eyeStyleFrames, frameMatrix, pathExtent, Violations } from "./test-support.ts";
 import { expect, test } from "bun:test";
 
-const INPUT: ControllerInput = {
-  mood: "focused",
-  body: "circle",
-  eyes: "round",
-  world: "space",
-  ambient: "subtle",
-  sleepAfter: 0,
-  drowsyFor: 0,
-  speaking: false,
-  level: null,
-};
-const ENV = { lastActivity: 0, look: null };
+const baseInput: ControllerInput = { ...INPUT, mood: "focused", world: "space", ambient: "subtle" };
 const position = (frame: Frame) => {
   const match = /^translate\(([-\d.]+) ([-\d.]+)\)/.exec(frame.transform)!;
   return { x: Number(match[1]), y: Number(match[2]) };
@@ -26,8 +15,8 @@ const position = (frame: Frame) => {
 const scaleX = (frame: Frame) => Number(/scale\(([-\d.]+)/.exec(frame.transform)![1]);
 
 test("off space presence is a quiet baseline, not a full unprompted excursion", () => {
-  const avatar = new AvatarController(1, { ...INPUT, ambient: "off" }, 0);
-  const floor = new AvatarController(1, { ...INPUT, ambient: "off", world: "floor" }, 0);
+  const avatar = new AvatarController(1, { ...baseInput, ambient: "off" }, 0);
+  const floor = new AvatarController(1, { ...baseInput, ambient: "off", world: "floor" }, 0);
   for (let now = 0; now <= 20000; now += 16) {
     const frame = avatar.frame(now, ENV);
     const baseline = floor.frame(now, ENV);
@@ -39,8 +28,8 @@ test("off space presence is a quiet baseline, not a full unprompted excursion", 
 
 for (const ambient of ["subtle", "lively"] as const) {
   test(`${ambient} travel has real rests and couples wider far travel to centered approaches`, () => {
-    const avatar = new AvatarController(7, { ...INPUT, ambient }, 0);
-    const floor = new AvatarController(7, { ...INPUT, ambient, world: "floor" }, 0);
+    const avatar = new AvatarController(7, { ...baseInput, ambient }, 0);
+    const floor = new AvatarController(7, { ...baseInput, ambient, world: "floor" }, 0);
     const trace: { now: number; speed: number; radius: number; z: number }[] = [];
     let previous = { x: 0, y: 1 };
     for (let now = 0; now <= 60000; now += 32) {
@@ -107,7 +96,7 @@ test("space depth scales about the body center while the floor contact pivot sta
 });
 
 test("attention settles wandering without a teleport, including rapidly replaced gaze targets", () => {
-  const input: ControllerInput = { ...INPUT, mood: "listening", ambient: "lively" };
+  const input: ControllerInput = { ...baseInput, mood: "listening", ambient: "lively" };
   const avatar = new AvatarController(3, input, 0);
   for (let now = 0; now <= 6000; now += 16) avatar.frame(now, ENV);
   const before = avatar.frame(6000, ENV);
@@ -129,7 +118,7 @@ test("attention settles wandering without a teleport, including rapidly replaced
 });
 
 test("explicit depth gestures keep their range without stacking a full wandering depth excursion", () => {
-  const input: ControllerInput = { ...INPUT, mood: "listening", ambient: "lively" };
+  const input: ControllerInput = { ...baseInput, mood: "listening", ambient: "lively" };
   const space = new AvatarController(3, input, 0);
   const floor = new AvatarController(3, { ...input, world: "floor" }, 0);
   for (let now = 0; now <= 6000; now += 16) {
@@ -151,9 +140,9 @@ test("explicit depth gestures keep their range without stacking a full wandering
 });
 
 test("space presence is seed-repeatable and freezes its complete travel/rest phase", () => {
-  const first = new AvatarController(7, INPUT, 0);
-  const second = new AvatarController(7, INPUT, 0);
-  const different = new AvatarController(8, INPUT, 0);
+  const first = new AvatarController(7, baseInput, 0);
+  const second = new AvatarController(7, baseInput, 0);
+  const different = new AvatarController(8, baseInput, 0);
   let separation = 0;
   for (let now = 0; now <= 4000; now += 16) {
     const frame = first.frame(now, ENV);
@@ -172,7 +161,6 @@ test("space presence is seed-repeatable and freezes its complete travel/rest pha
   }
 });
 
-// One test per ambient level, body and world keeps each test well inside the timeout.
 for (const ambient of ["off", "subtle", "lively"] satisfies AmbientLevel[]) {
   for (const body of AVAILABLE_BODIES) {
     for (const world of WORLDS) {
@@ -182,7 +170,7 @@ for (const ambient of ["off", "subtle", "lively"] satisfies AmbientLevel[]) {
         try {
           const avatar = new AvatarController(
             7,
-            { ...INPUT, mood: "waiting", body, eyes: EYE_STYLES[0], ambient, world },
+            { ...baseInput, mood: "waiting", body, eyes: EYE_STYLES[0], ambient, world },
             0,
           );
           let maxRadius = 0;
@@ -227,14 +215,14 @@ for (const ambient of ["off", "subtle", "lively"] satisfies AmbientLevel[]) {
 }
 
 test("changing ambient levels eases to a quiet baseline and resumes travel without a jump", () => {
-  const avatar = new AvatarController(7, { ...INPUT, ambient: "lively" }, 0);
-  const floor = new AvatarController(7, { ...INPUT, ambient: "lively", world: "floor" }, 0);
+  const avatar = new AvatarController(7, { ...baseInput, ambient: "lively" }, 0);
+  const floor = new AvatarController(7, { ...baseInput, ambient: "lively", world: "floor" }, 0);
   let previous = avatar.frame(0, ENV);
   for (let now = 16; now <= 22000; now += 16) {
     if (now === 4000 || now === 10000) {
       const ambient = now === 4000 ? "off" : "subtle";
-      avatar.update({ ...INPUT, ambient }, now);
-      floor.update({ ...INPUT, ambient, world: "floor" }, now);
+      avatar.update({ ...baseInput, ambient }, now);
+      floor.update({ ...baseInput, ambient, world: "floor" }, now);
     }
     const frame = avatar.frame(now, ENV);
     const baseline = floor.frame(now, ENV);

@@ -61,7 +61,6 @@ const transcript = Effect.fn("agentHost.transcript")(function* (
   ))
     .flat()
     .filter((run) => run.userAgentId === agentId);
-  runs.sort((a, b) => a.createdAt - b.createdAt || a.attempt - b.attempt);
   return { events, runs };
 });
 

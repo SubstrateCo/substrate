@@ -70,7 +70,6 @@ const prepareInstructions = Effect.fn("harness.prepareInstructions")(function* (
   agent: HarnessAgent,
   options: {
     replaceInstructions?: boolean;
-    managedPrefix?: string;
     resetInstructions?: boolean;
     managedFolder?: Omit<ManagedAgentFolder, "agentId">;
     log?: AcpDiagnosticLog;
@@ -82,17 +81,14 @@ const prepareInstructions = Effect.fn("harness.prepareInstructions")(function* (
       ? { ...options.managedFolder, agentId: agent.id }
       : undefined;
   yield* adoptSharedLayout(folder, !!owner);
-  const { replaceInstructions = false, managedPrefix } = options;
+  const { replaceInstructions = false } = options;
   const content = `${agent.instructions}\n`;
   const target = yield* managedPath(folder, definition.instructions, false, true);
   const previous = yield* nativeCall(() => readOptional(target));
   if (definition.prepareInstructionsBridge)
     yield* definition.prepareInstructionsBridge(folder, owner, options.log);
   if (previous === undefined || replaceInstructions) {
-    const next = mergeInstructions(
-      options.resetInstructions ? undefined : previous,
-      managedPrefix ? `${managedPrefix}\n${content}` : content,
-    );
+    const next = mergeInstructions(options.resetInstructions ? undefined : previous, content);
     if (next !== previous) yield* writeAtomic(target, next);
   }
 });

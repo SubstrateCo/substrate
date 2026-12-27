@@ -1,6 +1,6 @@
 import { seededRandom } from "../../config/generate.ts";
 import { MOODS, WORLDS } from "../../config/presets.ts";
-import { isSubtle, pickAmbient } from "./choreography.ts";
+import { pickAmbient } from "./choreography.ts";
 import { describe, expect, test } from "bun:test";
 
 describe("pickAmbient", () => {
@@ -22,7 +22,8 @@ describe("pickAmbient", () => {
       ),
     ).filter((pick) => pick !== null);
     expect(picks.length).toBeGreaterThan(0);
-    expect(picks.every(isSubtle)).toBe(true);
+    const large = ["spin", "spinBounce", "swoop", "orbit", "flip"];
+    expect(picks.filter((pick) => "motion" in pick && large.includes(pick.motion))).toEqual([]);
   });
 
   test("off never picks anything", () => {

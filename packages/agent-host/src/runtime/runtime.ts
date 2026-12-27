@@ -74,7 +74,7 @@ export function createAgentWorkRuntime(
     changed(change) {
       if (stopped) return;
       options.notify(change);
-      pump();
+      cycling.wake();
     },
     progressed(change) {
       if (!stopped) options.notify(change);
@@ -157,11 +157,11 @@ export function createAgentWorkRuntime(
       context.host.reconcile(org, {
         busySessionIds: executor.busySessionIds(),
         turns: steering.facts(),
-        ...(memoryScopes && { memoryScopes }),
+        ...(memoryScopes?.length && { memoryScopes }),
       }),
     );
     if (!active()) return;
-    memoryCleanup.markChecked();
+    if (memoryScopes) memoryCleanup.markChecked();
     yield* memoryCleanup.remove(result.removedMemoryScopes);
     wakeAt(result.nextAvailableAt);
     yield* executor.reconcile(result.turns);
@@ -196,7 +196,7 @@ export function createAgentWorkRuntime(
     if (delay >= idleBackstopMs) return;
     due = context.later(() => {
       due = undefined;
-      pump();
+      cycling.wake();
     }, delay);
   }
 
@@ -230,10 +230,6 @@ export function createAgentWorkRuntime(
   });
   const deliveryFailure = "Could not deliver agent answers.";
 
-  function pump() {
-    cycling.wake();
-  }
-
   const refreshSettings = Effect.suspend(() => (active() ? epochs.refreshSettings() : Effect.void));
   const refreshFailure = "Could not refresh agent sessions after a settings change.";
 
@@ -241,7 +237,7 @@ export function createAgentWorkRuntime(
     if (!active()) return;
     hinted ??= context.later(() => {
       hinted = undefined;
-      pump();
+      cycling.wake();
       if (requests.waiting()) control.fork(deliver, deliveryFailure);
     }, hintWindowMs);
   }
@@ -278,9 +274,9 @@ export function createAgentWorkRuntime(
               if (!cycling.busy()) control.fork(reflect(), "Could not check agent memory reviews.");
               return;
             }
-            pump();
+            cycling.wake();
           }, cycleIntervalMs);
-          pump();
+          cycling.wake();
           yield* cycling.idle;
         }),
         "Could not start agent work.",
@@ -339,7 +335,7 @@ export function createAgentWorkRuntime(
           memoryCleanup.invalidate();
           if (options.agentsChanged) executor.unsynchronize();
           yield* control.run(refreshSettings, refreshFailure);
-          pump();
+          cycling.wake();
           yield* cycling.idle;
           yield* control.run(deliver, deliveryFailure);
         }),

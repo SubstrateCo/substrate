@@ -23,12 +23,12 @@ async function installCli(name: string) {
   return { directory, command: await realpath(target) };
 }
 
-async function bundleAdapter(name: string, bin: string) {
+async function bundleAdapter(name: string, bin?: string) {
   const directory = join(root, "node_modules", ...name.split("/"));
   await mkdir(join(directory, "dist"), { recursive: true });
   await writeFile(
     join(directory, "package.json"),
-    JSON.stringify({ name, bin: { [bin]: "dist/index.js" } }),
+    JSON.stringify({ name, bin: bin ? { [bin]: "dist/index.js" } : "dist/index.js" }),
   );
   await writeFile(join(directory, "dist", "index.js"), "");
   return { manifest: join(directory, "package.json"), script: join(directory, "dist", "index.js") };
@@ -58,26 +58,29 @@ const windowsOnly = test.skipIf(process.platform !== "win32");
 
 const runtimeVersion = parseVersion(Bun.version)!;
 
-test("an adapter harness runs the bundled adapter and points it at the user's CLI", async () => {
-  const { cli, package: name, bin, cliEnv } = acpManifest.claude.locate;
-  const installed = await installCli(cli);
-  const adapter = await bundleAdapter(name, bin);
-  expect(
-    await runLifecycle(
-      inspectAgent("claude", environment(installed.directory, { [name]: adapter.manifest })),
-    ),
-  ).toEqual({
-    harness: "claude",
-    cli: { command: installed.command, version: runtimeVersion },
-    launch: {
+test.each(["string", "map"])(
+  "an adapter with a %s bin runs against the user's CLI",
+  async (layout) => {
+    const { cli, package: name, bin, cliEnv } = acpManifest.claude.locate;
+    const installed = await installCli(cli);
+    const adapter = await bundleAdapter(name, layout === "map" ? bin : undefined);
+    expect(
+      await runLifecycle(
+        inspectAgent("claude", environment(installed.directory, { [name]: adapter.manifest })),
+      ),
+    ).toEqual({
       harness: "claude",
-      command: "/runtime/electron",
-      args: [await realpath(adapter.script)],
-      env: { PATH: installed.directory, ELECTRON_RUN_AS_NODE: "1", [cliEnv]: installed.command },
-      version: runtimeVersion,
-    },
-  });
-});
+      cli: { command: installed.command, version: runtimeVersion },
+      launch: {
+        harness: "claude",
+        command: "/runtime/electron",
+        args: [await realpath(adapter.script)],
+        env: { PATH: installed.directory, ELECTRON_RUN_AS_NODE: "1", [cliEnv]: installed.command },
+        version: runtimeVersion,
+      },
+    });
+  },
+);
 
 windowsOnly("an npm claude.cmd shim is followed to the package's native claude.exe", async () => {
   const { package: name, bin, cliEnv } = acpManifest.claude.locate;

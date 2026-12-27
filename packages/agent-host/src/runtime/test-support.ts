@@ -84,13 +84,7 @@ export type HostResult = Awaited<ReturnType<RuntimeHarnessHost["execute"]>>;
 type HostCall = { method: keyof HostApi; turnId?: string; itemId?: string; body: unknown };
 
 export function deferred<T = unknown>() {
-  let resolve!: (value: T) => void;
-  let reject!: (cause: unknown) => void;
-  const promise = new Promise<T>((done, fail) => {
-    resolve = done;
-    reject = fail;
-  });
-  return { promise, resolve, reject };
+  return Promise.withResolvers<T>();
 }
 
 interface FixtureHooks {
@@ -149,7 +143,6 @@ function fakeControlPlane(clock: () => number) {
   const outage = { host: false };
   /** When the server says the next queued item becomes available. */
   const queue: Pick<HostReconcileResult, "nextAvailableAt"> = { nextAvailableAt: null };
-  const recoveryItems: { turnId: string; body: string }[] = [];
 
   function session(kind: AgentSessionKind, id: string, userAgentId = agentId): HostSession {
     const key = sessionKeys[kind](id);
@@ -318,12 +311,10 @@ function fakeControlPlane(clock: () => number) {
     turn.turn.interruption = input.interruption ?? turn.turn.interruption;
     turn.leased = false;
     turn.finished = input;
-    if (input.resume) recoveryItems.push({ turnId: turn.turn.id, body: input.resume });
     return { status: turn.turn.status, ...settled };
   }
 
   const operations: Omit<HostApi, "reconcile"> & {
-    claim(this: void, organizationId: string, busySessionIds: string[]): Promise<HostTurn[]>;
     sync(this: void): Promise<HostTurn[]>;
     steer(
       this: void,
@@ -372,20 +363,6 @@ function fakeControlPlane(clock: () => number) {
         kind: "unattended",
       });
       return true;
-    },
-    async claim(_organization, busySessionIds) {
-      reachable();
-      const claimed = claimQueue.splice(0).flatMap((id) => {
-        const turn = turns.get(id)!;
-        if (turn.turn.status !== "assigned") return [];
-        if (busySessionIds.includes(turn.session.id)) {
-          claimQueue.push(id);
-          return [];
-        }
-        turn.leased = true;
-        return [view(turn)];
-      });
-      return claimed;
     },
     async sync() {
       reachable();
@@ -530,13 +507,18 @@ function fakeControlPlane(clock: () => number) {
       return true;
     },
   };
-  const { claim, sync, steer, ...commands } = operations;
+  const { sync, steer, ...commands } = operations;
   const api: HostApi = {
     ...commands,
     async reconcile(organization, input) {
       reachable();
       calls.push({ method: "reconcile", body: input });
-      await claim(organization, input.busySessionIds);
+      for (const id of claimQueue.splice(0)) {
+        const turn = turns.get(id)!;
+        if (turn.turn.status !== "assigned") continue;
+        if (input.busySessionIds.includes(turn.session.id)) claimQueue.push(id);
+        else turn.leased = true;
+      }
       const inputs = [];
       for (const facts of input.turns) {
         const turn = turns.get(facts.turnId);
@@ -558,7 +540,6 @@ function fakeControlPlane(clock: () => number) {
     waiting,
     calls,
     outage,
-    recoveryItems,
     session,
     item,
     queueTurn,
@@ -595,8 +576,6 @@ export async function runtimeFixture(
   options: {
     path?: string;
     capabilities?: Partial<AdapterCapabilities>;
-    /** Every native connect fails, as when the native session is gone. */
-    failOpen?: boolean;
     model?: string;
     now?: number;
     agents?: CatalogAgent[];
@@ -637,7 +616,7 @@ export async function runtimeFixture(
       instructions: "",
     },
   ];
-  const outage = { sources: false, openRequest: false, catalogLookup: false };
+  const outage = { sources: false, openRequest: false };
   const hooks: FixtureHooks = {};
   const closedRequests: CloseRequestStatus[] = [];
   const harness = { activeOrganizationId: organizationId };
@@ -717,7 +696,6 @@ export async function runtimeFixture(
   let nativeCount = 0;
   const connect: ConnectNative = async (_harness, context, _prefix, resumeId) => {
     await hooks.connect?.();
-    if (options.failOpen) throw new Error("The native session is gone.");
     const native: FakeNative = { context };
     const adapter: NativeAdapter = {
       capabilities: { ...capabilities },
@@ -840,7 +818,6 @@ export async function runtimeFixture(
         agents: {
           all: () => server.catalog(),
           async get(id) {
-            if (outage.catalogLookup) throw new TypeError("fetch failed");
             return (await server.catalog()).find((agent) => agent.id === id);
           },
           invalidate: () => {},

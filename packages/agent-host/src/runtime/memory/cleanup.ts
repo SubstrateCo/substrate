@@ -35,7 +35,7 @@ export function createMemoryCleanup(context: RuntimeContext) {
       const batch = scopes.slice(offset, offset + 1000);
       offset += batch.length;
       hasMore = offset < scopes.length;
-      return batch.length ? batch : undefined;
+      return batch;
     }),
     remove: Effect.fnUntraced(function* (scopes: HostReconcileResult["removedMemoryScopes"] = []) {
       for (const agentId of new Set(scopes.map((scope) => scope.userAgentId))) {
