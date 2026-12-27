@@ -107,8 +107,7 @@ export function responseMatchesPayload(
           return answers.every(
             (answer) =>
               Boolean(answer.trim()) &&
-              (question.allowCustom ||
-                question.options.some((option) => option.label === answer)),
+              (question.allowCustom || question.options.some((option) => option.label === answer)),
           );
         })
       );

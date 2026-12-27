@@ -1,3 +1,4 @@
+import { agentRequestResponse } from "../../harness-runtime/requests.ts";
 import {
   askRequestPayload,
   agentAsk,
@@ -6,7 +7,6 @@ import {
   type AgentRequestPayload,
 } from "./requests.ts";
 import { expect, test } from "bun:test";
-import { agentRequestResponse } from "../../harness-runtime/requests.ts";
 
 test("closed questions validate optional answers, offered values and single-choice cardinality", () => {
   for (const optional of [false, true]) {
@@ -49,7 +49,10 @@ test("required question IDs must have own answers, including after response pars
     payload.questions[0]!.id = id;
     expect(responseMatchesPayload(payload, { type: "questions", answers: {} })).toBe(false);
     expect(
-      responseMatchesPayload(payload, agentRequestResponse.parse({ type: "questions", answers: {} })),
+      responseMatchesPayload(
+        payload,
+        agentRequestResponse.parse({ type: "questions", answers: {} }),
+      ),
     ).toBe(false);
     expect(
       responseMatchesPayload(payload, { type: "questions", answers: { [id]: ["Present"] } }),
