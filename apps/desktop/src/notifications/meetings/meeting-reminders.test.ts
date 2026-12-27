@@ -38,6 +38,7 @@ function event(overrides: Partial<CalendarFeedEvent> = {}): CalendarFeedEvent {
 
 interface FakeAccount {
   rows: CalendarFeedEvent[] | null;
+  error?: Error;
   cookie: string;
   reads: number;
 }
@@ -66,6 +67,7 @@ function setup(initial: CalendarFeedEvent[] = [event()]) {
     read: async (_organizationId, range) => {
       state.reads++;
       ranges.push(range);
+      if (state.error) throw state.error;
       return state.rows;
     },
     sessionKey: () => state.cookie,
@@ -369,4 +371,87 @@ test("an unavailable calendar retracts cards quietly", async () => {
   state.rows = null;
   await reminders.refresh();
   expect(cards()).toEqual([]);
+});
+
+test("feed replacement releases the removed meeting's first-shown timestamp", async () => {
+  const { clock, reminders, state, center } = setup([event({ startsAt: at(1) })]);
+  await reminders.connect("org");
+  expect(center.list()[0]?.createdAt).toBe(at(0));
+  state.rows = [];
+  await reminders.refresh();
+  clock.advance(minute);
+  state.rows = [event({ startsAt: at(1) })];
+  await reminders.refresh();
+  expect(center.list()[0]?.createdAt).toBe(at(1));
+});
+
+test("a removed meeting returning late is no longer treated as previously seen", async () => {
+  const { clock, reminders, state, cards } = setup([event({ startsAt: at(1) })]);
+  await reminders.connect("org");
+  state.rows = [];
+  await reminders.refresh();
+  clock.advance(7 * minute);
+  state.rows = [event({ startsAt: at(1) })];
+  await reminders.refresh();
+  expect(cards()).toEqual([]);
+});
+
+test("failed calendar reads and applies are reported without being treated as revocation", async () => {
+  const { clock, reminders, state, center, cards } = setup([event({ startsAt: at(1) })]);
+  const warning = spyOn(console, "warn").mockImplementation(() => {});
+  const failure = new Error("calendar read failed");
+  try {
+    await reminders.connect("org");
+    state.error = failure;
+    await reminders.refresh();
+    state.error = undefined;
+    expect(warning.mock.calls).toEqual([["Notification feed refresh failed.", failure]]);
+    expect(cards()).toEqual([[id(at(1)), "upcoming"]]);
+
+    clock.advance(minute);
+    state.rows = [event({ startsAt: at(1), title: "Updated" })];
+    const applyFailure = new Error("center update failed");
+    const update = spyOn(center, "update").mockImplementation(() => {
+      throw applyFailure;
+    });
+    await reminders.refresh();
+    update.mockRestore();
+    expect(warning.mock.calls.at(-1)).toEqual(["Notification feed refresh failed.", applyFailure]);
+
+    const warnings = warning.mock.calls.length;
+    state.rows = null;
+    await reminders.refresh();
+    expect(cards()).toEqual([]);
+    expect(warning.mock.calls).toHaveLength(warnings);
+  } finally {
+    warning.mockRestore();
+    reminders.disconnect();
+  }
+});
+
+test("a retired feed's late failure neither warns nor clears its successor", async () => {
+  const { clock, store, center, cards } = setup();
+  const blocked = Promise.withResolvers<CalendarFeedEvent[]>();
+  const warning = spyOn(console, "warn").mockImplementation(() => {});
+  const reminders = createMeetingReminders({
+    clock,
+    store,
+    center,
+    sessionKey: () => "account",
+    read: async (org) => (org === "old" ? blocked.promise : [event({ startsAt: at(1) })]),
+    openEvent: () => {},
+    openExternal: () => {},
+  });
+  try {
+    const old = reminders.connect("old");
+    await reminders.connect("new");
+    blocked.reject(new Error("retired read"));
+    await old;
+    await Bun.sleep(0);
+    expect(cards()).toEqual([[id(at(1)), "upcoming"]]);
+    expect(warning.mock.calls).toEqual([]);
+  } finally {
+    reminders.disconnect();
+    warning.mockRestore();
+  }
 });

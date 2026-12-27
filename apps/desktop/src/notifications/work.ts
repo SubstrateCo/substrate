@@ -17,7 +17,13 @@ export function createNotificationFeed() {
     async refresh(read: (signal: AbortSignal) => Promise<void>) {
       await runNotification(
         scope,
-        reads.withPermit(Effect.promise((signal) => read(signal).catch(() => undefined))),
+        reads.withPermit(
+          Effect.promise((signal) =>
+            read(signal).catch((error) => {
+              if (!signal.aborted) console.warn("Notification feed refresh failed.", error);
+            }),
+          ),
+        ),
       );
     },
     close() {
