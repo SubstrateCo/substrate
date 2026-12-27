@@ -87,9 +87,8 @@ export function CatalogSkills(props: {
   const busy =
     mutations.install.isPending || mutations.remove.isPending || mutations.update.isPending;
 
-  let error: Error | null = null;
-  if (props.view === "discover") error = mutations.install.error;
-  else if (props.view === "updates") error = mutations.update.error || mutations.frequency.error;
+  let error: Error | null = mutations.install.error;
+  if (props.view === "updates") error ??= mutations.update.error || mutations.frequency.error;
 
   let searchError: string | null = null;
   if (search.error instanceof SkillSearchPaused)
@@ -232,10 +231,7 @@ export function CatalogSkills(props: {
           searching={query.trim().length >= 2 && (query.trim() !== debounced || search.isFetching)}
           searchError={searchError}
           selected={selected}
-          onSelect={(value) => {
-            setSelected(value);
-            mutations.install.reset();
-          }}
+          onSelect={setSelected}
           preview={preview.data}
           previewPending={preview.isFetching}
           previewError={
@@ -244,12 +240,14 @@ export function CatalogSkills(props: {
           available={props.available}
           installed={installed.map((skill) => skill.name)}
           installing={mutations.install.isPending ? mutations.install.variables.name : null}
-          onInstall={(source, name) =>
-            mutations.install.mutate(
-              { source, name },
-              { onSuccess: () => toast.success(`${name} added.`) },
-            )
-          }
+          onInstall={(source, name) => {
+            if (mutations.install.isPending) return;
+            toast.promise(mutations.install.mutateAsync({ source, name }), {
+              loading: `Adding ${name}.`,
+              success: `${name} added.`,
+              error: `Could not add ${name}. Make sure the agent is idle and try again.`,
+            });
+          }}
         />
       )}
       {error && (
