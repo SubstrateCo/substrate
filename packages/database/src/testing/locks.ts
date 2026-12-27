@@ -12,8 +12,7 @@ export async function raceCommit<Winner, T>(
     await change(tx);
     const holder = await backendOf(tx);
     pending = compete();
-    if (!(await untilBlockedBy(holder, pending)))
-      throw new Error("The competing request did not block or finish before the deadline.");
+    await untilBlockedBy(holder, pending);
   });
   return pending;
 }
@@ -27,7 +26,7 @@ export async function backendOf(tx: DatabaseExecutor) {
 /**
  * Waits until each pending call either waits for a lock or has settled because it needed none.
  * A call may wait behind another pending call instead of the `holder` that keeps them all back,
- * so every lock wait in the test database counts once the holder blocks one of them.
+ * so follow only the blocking chain rooted at this holder.
  */
 export async function untilBlockedBy(holder: number, ...pending: Promise<unknown>[]) {
   let settled = 0;
@@ -39,13 +38,18 @@ export async function untilBlockedBy(holder: number, ...pending: Promise<unknown
   const deadline = Date.now() + 2_000;
   while (Date.now() < deadline) {
     const [row] = await testDatabase.execute<{ blocked: number }>(sql`
-      SELECT count(*)::int AS blocked FROM pg_stat_activity
-      WHERE datname = current_database() AND wait_event_type = 'Lock'
-        AND EXISTS (SELECT 1 FROM pg_stat_activity
-          WHERE datname = current_database() AND ${holder} = ANY (pg_blocking_pids(pid)))
+      WITH RECURSIVE blocked(pid) AS (
+        SELECT ${holder}::int
+        UNION
+        SELECT a.pid FROM pg_stat_activity a JOIN blocked b ON b.pid = ANY(pg_blocking_pids(a.pid))
+        WHERE a.datname = current_database() AND a.wait_event_type = 'Lock'
+      )
+      SELECT (count(*) - 1)::int AS blocked FROM blocked
     `);
-    if (row!.blocked + settled >= pending.length) return true;
+    if (row!.blocked + settled >= pending.length) return;
     await Bun.sleep(5);
   }
-  return false;
+  throw new Error(
+    `Competing requests did not block behind backend ${holder} or finish before the deadline.`,
+  );
 }
