@@ -119,10 +119,11 @@ test("readHead asks for a byte range and reports the whole object's size", async
   }
 });
 
-test("prefix removal deletes every listed page and fails when an object stays", async () => {
+test("prefix removal rejects incomplete listings and requires every deletion on retry", async () => {
   const listed: (string | null)[] = [];
   const deleted: string[][] = [];
   let refuse = "";
+  let omitToken = true;
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -133,7 +134,7 @@ test("prefix removal deletes every listed page and fails when an object stays", 
         const second = url.searchParams.get("continuation-token") === "next";
         const keys = second ? ["org/c"] : ["org/a", "org/b"];
         return new Response(
-          `<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><IsTruncated>${!second}</IsTruncated>${second ? "" : "<NextContinuationToken>next</NextContinuationToken>"}${keys.map((key) => `<Contents><Key>${key}</Key></Contents>`).join("")}</ListBucketResult>`,
+          `<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><IsTruncated>${!second}</IsTruncated>${second || omitToken ? "" : "<NextContinuationToken>next</NextContinuationToken>"}${keys.map((key) => `<Contents><Key>${key}</Key></Contents>`).join("")}</ListBucketResult>`,
           { headers: { "content-type": "application/xml" } },
         );
       }
@@ -153,8 +154,13 @@ test("prefix removal deletes every listed page and fails when an object stays", 
   });
   try {
     const storage = storageAt(server.url.href);
+    await rejects(storage.removePrefix("org/"), {
+      message: "Storage returned a truncated listing without a continuation token.",
+    });
+    expect(deleted).toEqual([]);
+    omitToken = false;
     await storage.removePrefix("org/");
-    expect(listed).toEqual(["org/", "org/"]);
+    expect(listed).toEqual(["org/", "org/", "org/"]);
     expect(deleted).toEqual([["org/a", "org/b"], ["org/c"]]);
     refuse = "org/b";
     await rejects(storage.removePrefix("org/"), {
