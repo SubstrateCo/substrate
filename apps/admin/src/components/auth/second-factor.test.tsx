@@ -107,7 +107,7 @@ test("sign-in verification switches from authenticator to backup codes without e
   expect(verifyTotp).toHaveBeenCalledWith({ code: "123456" });
   fireEvent.click(view.getByRole("button", { name: "Use a backup code" }));
   expect(view.queryByRole("alert")).toBeNull();
-  expect((view.getByLabelText("Backup code") as HTMLInputElement).value).toBe("");
+  expect(view.getByLabelText("Backup code")).toHaveProperty("value", "");
   fireEvent.change(view.getByLabelText("Backup code"), { target: { value: "backup-one" } });
   fireEvent.click(view.getByRole("button", { name: "Verify" }));
   await view.findByRole("alert");
