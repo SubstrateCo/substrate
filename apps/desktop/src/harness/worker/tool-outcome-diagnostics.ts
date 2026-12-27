@@ -20,6 +20,7 @@ const operationLog = z.object({
   turnId: z.string(),
   code: z.string().optional().catch(undefined),
 });
+const operationEvents = new Set<string>(operationLog.shape.event.options);
 
 const codeOutcomes = new Map<string, Outcome>([
   ["APPROVAL_PENDING", "approvalPending"],
@@ -61,12 +62,16 @@ export function createToolOutcomeDiagnostics(log: DiagnosticLog) {
       sessionId: string;
       operations: ReturnType<typeof counts>;
       native: Map<string, string>;
+      hostItems: Set<string>;
     }
   >();
   const key = (organizationId: string, sessionId: string, turnId: string) =>
     JSON.stringify([organizationId, sessionId, turnId]);
   return {
     record(event: string, fields: Fields = {}) {
+      // Successful calls remain in memory only; the disk log keeps just their turn totals.
+      if (event !== "mcp.tool.succeeded") log(event, fields);
+      if (!operationEvents.has(event)) return;
       const parsed = operationLog.safeParse({ ...fields, event });
       if (!parsed.success) return;
       const { organizationId, sessionId, turnId, code } = parsed.data;
@@ -90,15 +95,19 @@ export function createToolOutcomeDiagnostics(log: DiagnosticLog) {
           sessionId: event.sessionId,
           operations: counts(),
           native: new Map<string, string>(),
+          hostItems: new Set<string>(),
         });
         return;
       }
       const turn = turns.get(id);
       if (!turn) return;
       if (event.type === "item.started") {
-        turn.native.set(event.itemId, "unknown");
+        if (event.hostTool === true) {
+          turn.hostItems.add(event.itemId);
+          turn.native.delete(event.itemId);
+        } else if (!turn.hostItems.has(event.itemId)) turn.native.set(event.itemId, "unknown");
       } else if (event.type === "item.completed") {
-        turn.native.set(event.itemId, event.status);
+        if (!turn.hostItems.has(event.itemId)) turn.native.set(event.itemId, event.status);
       } else if (event.type === "turn.completed") {
         turns.delete(id);
         const native = [...turn.native.values()];

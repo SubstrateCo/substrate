@@ -178,6 +178,7 @@ function callTool<Binding>(
   const started = Date.now();
   const { organizationId, agentId, sessionId, folder, workingFolder } = lease.options;
   const turnId = lease.context?.turnId ?? null;
+  let operationReported = false;
   const record = (
     event: string,
     level: string,
@@ -233,12 +234,16 @@ function callTool<Binding>(
       if (!live() || lease.context !== turn)
         throw new Error("The result belongs to an inactive turn.");
     };
-    assertCurrent();
+    // Record the provider's outcome once, independently of result delivery and file handling.
+    operationReported = true;
     if (!result.success) {
       // The code only: a message can carry workspace content.
       record("mcp.tool.rejected", "warn", { code: result.error.code });
+      assertCurrent();
       return toolError(result.error, provider.errorHint(result.error.code));
     }
+    record("mcp.tool.succeeded", "info");
+    assertCurrent();
     const file = yield* fileResult(result, folder, turn.turnId);
     assertCurrent();
     if (file) return file;
@@ -257,16 +262,12 @@ function callTool<Binding>(
       content: [{ type: "text", text: JSON.stringify(offloaded) }],
     };
   }).pipe(
-    Effect.tap((result) =>
-      Effect.sync(() => {
-        // One operation, not the execute wrapper. No arguments or result content.
-        if (!result.isError) record("mcp.tool.succeeded", "info");
-      }),
-    ),
     Effect.catchCause((cause) => {
       const error = unwrapNativeError(Cause.squash(cause));
       // Exceptions can contain credentials or workspace content.
-      record("mcp.tool.failed", "error", { ...diagnosticError(error) });
+      record(operationReported ? "mcp.tool.output-failed" : "mcp.tool.failed", "error", {
+        ...diagnosticError(error),
+      });
       return Effect.succeed(unavailable);
     }),
   );

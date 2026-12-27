@@ -6,15 +6,83 @@ import { expect, test } from "bun:test";
 
 function fixture() {
   const entries: { event: string; fields: Parameters<DiagnosticLog>[1] }[] = [];
-  const diagnostics = createToolOutcomeDiagnostics((event, fields) =>
-    entries.push({ event, fields }),
-  );
+  const records: typeof entries = [];
+  const diagnostics = createToolOutcomeDiagnostics((event, fields) => {
+    records.push({ event, fields });
+    if (event === "harness.turn.tool-outcomes") entries.push({ event, fields });
+  });
   const identity = { organizationId: "org", sessionId: "session", turnId: "turn" };
   const observe = (body: HarnessEventBody) =>
     diagnostics.observe({ ...identity, timestamp: 0, generation: 0, ...body });
   observe({ type: "turn.started" });
-  return { entries, diagnostics, observe, identity };
+  return { entries, records, diagnostics, observe, identity };
 }
+
+test("tool outcomes exclude host operations and their completions from native counts", () => {
+  const f = fixture();
+  for (const status of ["completed", "failed", "cancelled"] as const) {
+    f.observe({
+      type: "item.started",
+      itemId: status,
+      itemType: "tool",
+      title: "Host operation",
+      hostTool: true,
+    });
+    f.observe({ type: "item.completed", itemId: status, status });
+  }
+  f.observe({
+    type: "item.started",
+    itemId: "pending",
+    itemType: "tool",
+    title: "Pending host operation",
+    hostTool: true,
+  });
+  f.diagnostics.record("mcp.tool.succeeded", { ...f.identity, tool: "list_tasks" });
+  f.observe({ type: "item.started", itemId: "native", itemType: "execute", title: "Native tool" });
+  f.observe({ type: "item.completed", itemId: "native", status: "completed" });
+  f.observe({ type: "turn.completed", result: { status: "completed" } });
+  expect(f.entries[0]?.fields).toMatchObject({
+    nativeCompleted: 1,
+    nativeFailed: 0,
+    nativeCancelled: 0,
+    nativeUnknown: 0,
+    applicationSucceeded: 1,
+  });
+});
+
+test("tool outcomes persist only aggregate success counts, while forwarding other diagnostics", () => {
+  const f = fixture();
+  f.diagnostics.record("mcp.tool.succeeded", { ...f.identity, tool: "synthetic-private-tool" });
+  f.diagnostics.record("acp.operation.completed", { operation: "prompt" });
+  f.diagnostics.record("mcp.tool.rejected", { ...f.identity, code: "INVALID_INPUT" });
+  f.observe({ type: "turn.completed", result: { status: "completed" } });
+  expect(f.records.map((record) => record.event)).toEqual([
+    "acp.operation.completed",
+    "mcp.tool.rejected",
+    "harness.turn.tool-outcomes",
+  ]);
+  expect(f.entries[0]?.fields).toMatchObject({
+    applicationSucceeded: 1,
+    applicationValidationFailed: 1,
+  });
+  expect(JSON.stringify(f.records)).not.toContain("synthetic-private-tool");
+  f.diagnostics.record("mcp.tool.succeeded", { tool: "success-without-turn" });
+  expect(f.records).toHaveLength(3);
+});
+
+test("tool outcomes do not parse unrelated diagnostic fields", () => {
+  const f = fixture();
+  let identityReads = 0;
+  const fields = {
+    get organizationId() {
+      identityReads++;
+      return "org";
+    },
+  };
+  f.diagnostics.record("acp.operation.completed", fields);
+  expect(identityReads).toBe(0);
+  expect(f.records[0]?.event).toBe("acp.operation.completed");
+});
 
 test("tool outcomes retain native completion beside an inner application rejection", () => {
   const f = fixture();
@@ -46,6 +114,7 @@ test("tool outcomes count inner operations separately from a multi-call native w
   const f = fixture();
   f.observe({ type: "item.started", itemId: "wrapper", itemType: "tool", title: "Code Mode" });
   f.diagnostics.record("mcp.tool.succeeded", { ...f.identity, tool: "list_tasks" });
+  f.diagnostics.record("mcp.tool.output-failed", { ...f.identity, code: "unsafe-path" });
   f.diagnostics.record("mcp.tool.succeeded", { ...f.identity, tool: "list_projects" });
   f.observe({ type: "item.completed", itemId: "wrapper", status: "completed" });
   f.observe({ type: "item.completed", itemId: "wrapper", status: "completed" });
@@ -53,6 +122,7 @@ test("tool outcomes count inner operations separately from a multi-call native w
   expect(f.entries[0]?.fields).toMatchObject({
     nativeCompleted: 1,
     applicationSucceeded: 2,
+    applicationUnavailable: 0,
     applicationValidationFailed: 0,
     applicationOutcomeCoverage: "observed-operations",
   });
