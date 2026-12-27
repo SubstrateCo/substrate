@@ -26,9 +26,10 @@ export function createWorkspaceCache(
       const at = now();
       const kept = entries.get(key);
       if (kept && kept.until > at) return kept.resolved;
+      if (kept) entries.delete(key);
       if (entries.size >= maxEntries) {
         for (const [other, entry] of entries) if (entry.until <= at) entries.delete(other);
-        // Bound the cache even when all entries are live, avoiding O(N) scans on every miss.
+        // Bound the cache even when all entries are live.
         while (entries.size >= maxEntries) {
           const oldest = entries.keys().next().value;
           if (oldest === undefined) break;

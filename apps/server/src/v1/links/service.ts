@@ -40,6 +40,8 @@ export function createLinkMetadataService(options: {
     } catch {
       return success({ title: null });
     }
+    const admittedCache = cache.get(key);
+    if (admittedCache && admittedCache.expires > now()) return success(admittedCache.metadata);
     if (!pending.has(key) && pending.size >= 32)
       return publicFailure("RATE_LIMITED", "Link titles are temporarily unavailable.");
     let work = pending.get(key);

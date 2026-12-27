@@ -104,7 +104,7 @@ function usableTitle(value = "") {
     )
   )
     return null;
-  return title.length > 200 ? `${title.slice(0, 199)}…` : title;
+  return title.length > 200 ? `${title.slice(0, 199).replace(/[\uD800-\uDBFF]$/u, "")}…` : title;
 }
 
 export function extractPageTitle(html: string) {
@@ -154,7 +154,9 @@ function cleanText(value: string | undefined, limit = 320) {
   if (!value) return undefined;
   const text = normalizeText(value);
   if (!text) return undefined;
-  return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
+  return text.length > limit
+    ? `${text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/u, "")}…`
+    : text;
 }
 
 function imageUrl(value: string | undefined, base?: string) {

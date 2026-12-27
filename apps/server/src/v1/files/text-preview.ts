@@ -9,7 +9,7 @@ export async function textPreview(storage: ObjectStorage, objectKey: string) {
   const whole = head.bytes.length >= head.size;
   const text = new TextDecoder().decode(head.bytes, { stream: !whole });
   return {
-    text: text.slice(0, previewCharacters),
+    text: text.slice(0, previewCharacters).replace(/[\uD800-\uDBFF]$/u, ""),
     truncated: !whole || text.length > previewCharacters,
     image: false,
   };

@@ -52,9 +52,9 @@ export function MessageAttachments({
   const selected = images.find((attachment) => attachment.id === selectedId);
   const mosaic = images.length > 1;
 
-  const recordSize = (id: string, src: string, size: ImageSize | null) =>
+  const recordSize = (id: string, size: ImageSize | null) =>
     setImageSizes((previous) => {
-      const current = id in previous ? previous[id] : getRememberedImageSize(src);
+      const current = previous[id];
       if (
         current === size ||
         (current && size && current.width === size.width && current.height === size.height)
@@ -101,7 +101,7 @@ export function MessageAttachments({
                   src={src}
                   href={href(attachment)}
                   onOpen={() => setSelectedId(attachment.id)}
-                  onSize={(next) => recordSize(attachment.id, src, next)}
+                  onSize={(next) => recordSize(attachment.id, next)}
                 />
               </li>
             );
