@@ -371,6 +371,72 @@ describe("create-task calls", () => {
 });
 
 describe("update-task calls", () => {
+  test("resolves the proposed parent separately from the existing parent", () => {
+    const target = proposalTarget(
+      call("update_tasks", {
+        updates: [{ recordId: ids.headline, changes: { parentTaskId: ids.orphan } }],
+      }),
+      lookups,
+    );
+    expect(target).toMatchObject({
+      entries: [
+        {
+          parentTask: { label: "Write copy" },
+          parentChanged: true,
+          proposedParentTask: { access: "visible", label: "Orphan" },
+        },
+      ],
+    });
+    expect(proposalTargetHidden(target)).toBe(false);
+  });
+
+  test("distinguishes parent removal, project-only moves and an unchanged parent", () => {
+    const moves: ProposalAction["input"][] = [{ parentTaskId: null }, { projectId: ids.launch }];
+    for (const changes of moves) {
+      expect(
+        proposalTarget(
+          call("update_tasks", {
+            updates: [{ recordId: ids.headline, changes }],
+          }),
+          lookups,
+        ),
+      ).toMatchObject({
+        entries: [{ parentChanged: true, proposedParentTask: null }],
+      });
+    }
+    expect(
+      proposalTarget(
+        call("update_tasks", {
+          updates: [{ recordId: ids.headline, changes: { title: "New" } }],
+        }),
+        lookups,
+      ),
+    ).toMatchObject({ entries: [{ parentChanged: false }] });
+  });
+
+  test("a hidden, loading or deleted proposed parent blocks approval", () => {
+    const action = call("update_tasks", {
+      updates: [{ recordId: ids.headline, changes: { parentTaskId: ids.secretTask } }],
+    });
+    expect(proposalTargetHidden(proposalTarget(action, lookups))).toBe(true);
+    expect(
+      proposalTargetLoading(
+        proposalTarget(action, {
+          ...lookups,
+          label: (id) => (id === ids.secretTask ? undefined : lookups.label(id)),
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      proposalTargetDeleted(
+        proposalTarget(action, {
+          ...lookups,
+          deletedIds: [ids.secretTask],
+        }),
+      ),
+    ).toBe(true);
+  });
+
   test("find the exact task, its project and parent", () => {
     const action = call("update_tasks", {
       updates: [{ recordId: ids.headline, changes: { status: "completed" } }],
