@@ -72,6 +72,23 @@ test.each(["edit", "delete"])(
   },
 );
 
+test("rethreading within a channel invalidates a delete authorized against the old thread", async () => {
+  const { alice, channel } = await moveFixture();
+  const root = await alice.sendMessage(channel.id, "Root");
+  const reply = await alice.sendMessage(channel.id, "Reply", root.id);
+  const pending = raceCommit(
+    (tx) =>
+      moveMessages(
+        new RepositoryContext(tx, { organizationId: f.orgA, actorEntityId: f.alice }),
+        { userId: "alice", organizationId: f.orgA },
+        { messageIds: [reply.id], to: "top_level" },
+      ),
+    () => alice.deleteMessage(reply.id),
+  );
+  expect(await rejection(pending)).toBeInstanceOf(AccessDeniedError);
+  expect((await alice.listMessages(channel.id)).map((row) => row.id)).toContain(reply.id);
+});
+
 test("transferred authors do not become DM recipients for either profile shortcut", async () => {
   await f.db
     .insert(user)
