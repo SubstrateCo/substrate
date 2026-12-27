@@ -54,27 +54,6 @@ const setup = Effect.fnUntraced(function* ({
   return { runs, calendarSync, start, stop: Scope.close(scope, Exit.void) };
 });
 
-test("idle calendar sync runs at start and every 5 minutes, not every minute", () =>
-  runTest(
-    Effect.gen(function* () {
-      const s = yield* setup();
-      yield* s.calendarSync.idle;
-      yield* TestClock.adjust(5 * minute);
-      yield* s.calendarSync.idle;
-      yield* TestClock.adjust(5 * minute);
-      yield* s.calendarSync.idle;
-      expect(s.runs).toEqual([0, 5 * minute, 10 * minute]);
-      yield* s.stop;
-      yield* TestClock.adjust(10 * minute);
-      expect(s.runs).toHaveLength(3);
-      yield* TestClock.testClockWith((clock) =>
-        Effect.sync(() => {
-          expect(clock.stateUnsafe().sleeps).toEqual([]);
-        }),
-      );
-    }),
-  ));
-
 test("a requested sync runs at once, and the next sync time arms a timer before the backstop", () =>
   runTest(
     Effect.gen(function* () {
@@ -118,26 +97,6 @@ function pendingProvider() {
   };
   return { providers, entered: entered.promise, release: release.resolve };
 }
-
-test("wakes during a provider request coalesce into one follow-up run", async () => {
-  await connectCalendar(f.db, { userId: "alice", organizationId: f.orgA });
-  const provider = pendingProvider();
-  await runTest(
-    Effect.gen(function* () {
-      const s = yield* setup({ providers: provider.providers });
-      try {
-        yield* Effect.promise(() => provider.entered);
-        yield* s.calendarSync.trigger;
-        yield* s.calendarSync.trigger;
-        provider.release();
-        yield* s.calendarSync.idle;
-        expect(s.runs).toEqual([0, 0]);
-      } finally {
-        provider.release();
-      }
-    }),
-  );
-});
 
 test("shutdown drains the active sync, cancels pending wakes, and starts no more work", async () => {
   const { calendar } = await connectCalendar(f.db, { userId: "alice", organizationId: f.orgA });

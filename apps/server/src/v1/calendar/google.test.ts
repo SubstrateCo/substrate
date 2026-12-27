@@ -139,7 +139,7 @@ describe("Google event normalization", () => {
     });
   });
 
-  test("Google event types map to contract kinds, and unknown types are other", async () => {
+  test("Google event types map to contract kinds, and unknown types are other", () => {
     const types = [
       "default",
       "focusTime",
@@ -155,12 +155,11 @@ describe("Google event normalization", () => {
       start: { date: "2026-12-01" },
       end: { date: "2026-12-02" },
     }));
-    const { adapter } = provider([{ body: { items, nextSyncToken: "cursor" } }]);
-    const result = await Effect.runPromise(
-      adapter.syncEvents(account, { ...window, syncCursor: null }),
-    );
     const kinds = Object.fromEntries(
-      result.events.map((entry) => [entry.providerEventId, entry.kind]),
+      items.map((item) => {
+        const entry = normalize(item)!;
+        return [entry.providerEventId, entry.kind];
+      }),
     );
     expect(kinds).toEqual({
       default: "default",

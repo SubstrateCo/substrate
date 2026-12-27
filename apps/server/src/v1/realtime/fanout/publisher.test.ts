@@ -4,32 +4,18 @@ import { createOutboxFinisher, createRedisTransport, createRefreshPublisher } fr
 import { expect, test } from "bun:test";
 import { Effect, Fiber } from "effect";
 
-test("delivery failure does not turn a committed operation into an error", async () => {
-  let failures = 0;
-  const publish = createRefreshPublisher(
-    async () => {
-      throw new Error("Valkey unavailable");
-    },
-    () => {
-      failures++;
-    },
-    { record: async () => {}, finish: async () => {}, retry: () => {} },
-  );
-  await publish([{ audience: realtimeKeys.organization("org"), domain: "tasks" }]);
-  expect(failures).toBe(1);
-});
-
 function outboxFixture(available: boolean) {
   const sent: string[] = [];
   const recorded: unknown[][] = [];
   const finished: string[] = [];
   let retries = 0;
+  const failures: string[] = [];
   const publish = createRefreshPublisher(
     async (message) => {
       if (!available) throw new Error("Valkey unavailable");
       sent.push(message);
     },
-    () => {},
+    (message) => failures.push(message),
     {
       record: async (hints) => {
         recorded.push(hints);
@@ -40,7 +26,7 @@ function outboxFixture(available: boolean) {
       retry: () => retries++,
     },
   );
-  return { sent, recorded, finished, publish, retries: () => retries };
+  return { sent, recorded, finished, publish, failures, retries: () => retries };
 }
 
 const hint = { audience: realtimeKeys.organization("org"), domain: "tasks" as const };
@@ -215,11 +201,12 @@ test("Redis transport coalesces concurrent connects and recovers after a publish
   transport.close();
 });
 
-test("a batch from outside a transaction is stored for the relay when publishing fails", async () => {
+test("a batch from outside a transaction reports publish failure and is stored without failing the caller", async () => {
   const fixture = outboxFixture(false);
   await fixture.publish([hint]);
   expect(fixture.recorded).toEqual([[{ ...hint, id: expect.any(String) }]]);
   expect(fixture.retries()).toBe(1);
+  expect(fixture.failures).toEqual(["Realtime publish failed."]);
 });
 
 test("publishes each committed batch with fresh event IDs and no record content", async () => {
