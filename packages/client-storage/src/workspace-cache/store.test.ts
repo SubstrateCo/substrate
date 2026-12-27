@@ -155,6 +155,7 @@ describe("workspace response cache", () => {
     const body = "x".repeat(18 * 1024 * 1024);
     for (let i = 0; i < 8; i++) await store.put(`k${i}`, `o${i}`, "messaging", { etag: "e", body });
     expect(await store.get("k0")).toBeUndefined();
+    expect((await store.get("k1"))?.etag).toBe("e");
     expect(await store.get("k7")).toBeDefined();
     let bytes = 0;
     for (let i = 0; i < 8; i++) bytes += (await store.stats(`o${i}`)).messaging;
