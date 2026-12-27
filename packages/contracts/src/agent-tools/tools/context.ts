@@ -76,7 +76,7 @@ export const contextTools = {
   list_notifications: {
     title: "List your owner's notifications",
     description:
-      "Read your owner's notifications, newest first, one item per thread or record: mentions, replies, new messages and assignments. By default only what your owner has not seen yet. Use it when your owner asks what they missed or what needs them. Reading marks nothing as read. An item with agentCanOpen false comes from a source you cannot open: use it only to inform your owner, and never quote it where other people can read. Open the others with read_thread, or get_record for a record.",
+      "Read your owner's notifications, newest first, one item per thread or record: mentions, replies, new messages and assignments. By default only what your owner has not seen yet. Use it when your owner asks what they missed or what needs them. Reading marks nothing as read. An item with agentCanOpen false comes from a source you cannot open: use it only to inform your owner, and never quote it where other people can read. Open the others with read_thread, or get_records for a record.",
     readOnly: true,
     input: z
       .object({
@@ -159,7 +159,7 @@ export const contextTools = {
   search: {
     title: "Search the workspace",
     description:
-      'Find records, messages and conversations across enabled apps, newest first. By default (match content) every word must appear as a whole word or its start in a title, record text or message: "deplo fail" finds "the deploy failed". Not semantic. One call covers titles too, so do not repeat it with match name; use match name only for part of a name, such as a channel or a project whose name you half know. With type message and match content, since/until filter posting time and settled filters the thread root state; filters combine with AND. Deleted messages are never searched: their text is gone. A task hit has its status, due date and project. A message hit lists the records it references; open a message with read_thread and a record with get_record. Use list_conversations for recent activity or a DM by person, and list_assignees for people.',
+      'Find records, messages and conversations across enabled apps, newest first. By default (match content) every word must appear as a whole word or its start in a title, record text or message: "deplo fail" finds "the deploy failed". Not semantic. One call covers titles too, so do not repeat it with match name; use match name only for part of a name, such as a channel or a project whose name you half know. With type message and match content, since/until filter posting time and settled filters the thread root state; filters combine with AND. Deleted messages are never searched: their text is gone. A task hit has its status, due date and project. A message hit lists the records it references; open a message with read_thread and a record with get_records. Use list_conversations for recent activity or a DM by person, and list_assignees for people.',
     readOnly: true,
     input: timed({
       query: z

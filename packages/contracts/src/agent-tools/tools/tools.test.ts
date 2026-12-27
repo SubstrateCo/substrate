@@ -35,6 +35,7 @@ test("delete_records rejects empty, duplicate, oversized, and unsupported batche
 
 test("replacement hints direct stale tool calls to current tools", () => {
   for (const [tool, replacement] of Object.entries(retiredTools)) {
+    expect(Object.hasOwn(mcpTools, tool)).toBe(false);
     expect(Object.hasOwn(mcpTools, replacement.split(" ")[0]!)).toBe(true);
     expect(retiredToolHint(tool)).toContain(replacement);
   }
@@ -65,7 +66,7 @@ test("every tool input rejects unknown keys, so a model cannot supply trusted co
 });
 
 test("routine tools run on the server; the host handles handoffs and memory", () => {
-  for (const name of ["list_routines", "create_routine"])
+  for (const name of ["list_scheduled_work", "create_routine"])
     expect(mcpCall.safeParse({ ...scope, tool: name }).success).toBe(true);
   expect(
     Object.entries(mcpTools)
@@ -105,22 +106,19 @@ test("only keeper sessions can update memory", () => {
 const externalTable = {
   allow: [
     "archive_records",
-    "attach_file",
-    "change_contact_detail",
-    "configure_custom_table",
-    "create_channel",
+    "attach_files",
+    "create_channels",
     "create_companies",
     "create_contacts",
-    "create_custom_table",
-    "create_folder",
-    "create_interface",
+    "create_custom_tables",
+    "create_files",
+    "create_folders",
+    "create_interfaces",
     "create_projects",
     "create_tasks",
     "describe_interface_components",
     "discover_objects",
-    "edit_message",
-    "get_record",
-    "link_records",
+    "get_records",
     "list_activity",
     "list_agents",
     "list_assignees",
@@ -129,6 +127,7 @@ const externalTable = {
     "list_companies",
     "list_contacts",
     "list_conversations",
+    "list_custom_rows",
     "list_custom_tables",
     "list_file_records",
     "list_files",
@@ -140,35 +139,38 @@ const externalTable = {
     "list_sidebar_sections",
     "list_tasks",
     "move_messages",
-    "move_to_sidebar_section",
-    "mutate_custom_rows",
     "publish_object_configuration",
-    "query_custom_rows",
     "read_conversation",
     "read_file",
     "read_object_configuration",
     "read_thread",
-    "remove_contact_affiliation",
     "remove_message_attachments",
-    "request_access",
-    "save_file",
+    "request_record_access",
     "search",
-    "set_contact_affiliation",
-    "settle_thread",
-    "share_record",
-    "unlink_records",
+    "share_records",
     "update_agent",
-    "update_channel",
+    "update_channels",
     "update_companies",
     "update_contacts",
-    "update_file_record",
-    "update_interface",
+    "update_custom_rows",
+    "update_custom_tables",
+    "update_file_records",
+    "update_interfaces",
+    "update_messages",
     "update_projects",
-    "update_sidebar_section",
+    "update_record_links",
+    "update_sidebar_sections",
     "update_tasks",
+    "update_threads",
   ],
   approval: ["delete_custom_rows", "delete_records"],
-  derived: ["list_subscriptions", "reply", "subscribe", "unsubscribe", "update_subscription"],
+  derived: [
+    "create_subscriptions",
+    "delete_subscriptions",
+    "list_subscriptions",
+    "reply",
+    "update_subscriptions",
+  ],
   denied: [
     "cancel_wake",
     "create_agent",
@@ -177,8 +179,7 @@ const externalTable = {
     "download_file",
     "get_me",
     "list_my_work",
-    "list_routines",
-    "list_wakes",
+    "list_scheduled_work",
     "preview_interface",
     "update_routine",
     "upload_file",
@@ -219,7 +220,7 @@ test("external server tools follow the policy and leave out tools of disabled ap
   const withTasks = externalServerTools(["tasks"]);
   expect(withTasks).toContain("create_tasks");
   expect(withTasks).toContain("search");
-  expect(withTasks).toContain("request_access");
+  expect(withTasks).toContain("request_record_access");
   expect(withTasks).toContain("list_agents");
   expect(withTasks).toContain("update_agent");
   expect(withTasks).not.toContain("create_agent");
@@ -238,7 +239,7 @@ test("message and task results from a server without file tools still parse, wit
     replies: { items: [message], nextCursor: null },
   });
   expect([thread.root.attachments, thread.replies.items[0]!.attachments]).toEqual([[], []]);
-  const record = mcpTools.get_record.output.parse({
+  const record = mcpTools.get_records.output.parse({
     recordId: id,
     type: "task",
     title: "Ship it",
@@ -278,15 +279,14 @@ test("every write with a requestId names what a replay or proposal must check", 
   const special = [
     "create_agent",
     "update_agent",
-    "create_channel",
-    "update_sidebar_section",
+    "create_channels",
     "wake_me",
-    "unsubscribe",
+    "delete_subscriptions",
     "upload_file",
     // Configuration replay checks access to the scope through its domain reader.
     "publish_object_configuration",
     // Access requests check the request receipt, not readability of the requested record.
-    "request_access",
+    "request_record_access",
   ];
   const unchecked = Object.entries(mcpTools)
     .filter(([name, tool]: [string, ToolDefinition]) => {

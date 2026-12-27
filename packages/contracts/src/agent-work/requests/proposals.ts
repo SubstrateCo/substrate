@@ -53,7 +53,7 @@ export const proposalTargetBasis = z.strictObject({
   sourceMessageId: id.optional(),
   attachmentReaders: z.array(id).optional(),
   shareGrants: z.record(id, z.string()).optional(),
-  watchRevision: z.int().positive().optional(),
+  watchRevisions: z.record(id, z.int().positive()).optional(),
   entities: z.record(id, version),
   conversations: z.record(
     id,

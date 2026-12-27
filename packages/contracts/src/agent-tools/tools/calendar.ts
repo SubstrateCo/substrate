@@ -51,7 +51,7 @@ const listedEvent = eventSummary.extend({
   peopleTruncated: z
     .boolean()
     .describe(
-      "If true, read get_record for the full attendee list before deciding who is absent or whether the meeting is internal.",
+      "If true, read get_records for the full attendee list before deciding who is absent or whether the meeting is internal.",
     ),
   people: z
     .array(
@@ -103,7 +103,7 @@ export const calendarTools = {
   },
   list_calendar_events: {
     title: "List calendar events",
-    description: `List events that overlap a period of at most ${maxRangeDays} days, earliest first, from every calendar you can read. Cancelled events are left out. Write from and until with your owner's UTC offset, such as 2026-11-30T00:00:00-05:00. Set query to find events by title or by an attendee's name or email. Each event previews up to ten other invitees. If peopleTruncated is true, call get_record with the event's entityId as recordId before listing everyone, ruling someone out or calling the meeting internal. outOfDateCalendars names calendars whose events may be missing: never call a time free without saying so. Events are synced copies: you cannot create, change or answer them.`,
+    description: `List events that overlap a period of at most ${maxRangeDays} days, earliest first, from every calendar you can read. Cancelled events are left out. Write from and until with your owner's UTC offset, such as 2026-11-30T00:00:00-05:00. Set query to find events by title or by an attendee's name or email. Each event previews up to ten other invitees. If peopleTruncated is true, call get_records with the event's entityId as recordId before listing everyone, ruling someone out or calling the meeting internal. outOfDateCalendars names calendars whose events may be missing: never call a time free without saying so. Events are synced copies: you cannot create, change or answer them.`,
     readOnly: true,
     input: z
       .strictObject({

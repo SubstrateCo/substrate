@@ -56,10 +56,10 @@ Set \`completed\` only when the work is really finished. If someone must check i
 - If the task comes from a message, set \`sourceMessageId\`, as the substrate-records skill says.
 - For a bug report or work already discussed in a channel, also set \`useSourceThreadAsDiscussion: true\`. The task's main discussion is then that channel thread; a source reply selects its root. Choose this on create only: it cannot be changed or removed later. Do not use it for a private chat or a record discussion. Without this flag, the source stays context and the task has its own discussion.
 - The source message's files, such as a screenshot in a bug report, then show on the task in \`sourceAttachments\` for readers who can open the message. Check them with \`read_file\` to describe the problem; do not ask for the file again.
-- \`attach_file\` with the task ID shares a message's file with everyone who can open the task. Use it only when your owner asks to attach the file to the task, in either work mode.
+- \`attach_files\` with the task ID shares a message's file with everyone who can open the task. Use it only when your owner asks to attach the file to the task, in either work mode.
 - Customer follow-up: use \`sourceRecordId\` (contact or company), never just text or \`sourceMessageId\`.
 - Set \`parentTaskId\` and use its project. Create siblings in one batch; entries run sequentially and the result contains final task details.
-- Only for requested custom fields, read the project with \`get_record { recordId: projectId, includeMetadata: true }\`. \`metadata.project\` gives this project's \`taskLabels\` and \`taskExtensions\` (scalar definitions and \`schemaVersion\`); \`metadata.objects\` includes the shared task definition. For each create entry's \`extensions\`, use that schemaVersion as \`expectedSchemaVersion\`, \`expectedVersion: 0\`, and \`set\` keyed by extension field IDs. Select values use option IDs, not names. Never send actor or record extension fields. Ordinary tasks need no metadata read.
+- Only for requested custom fields, read the project with \`get_records { recordId: projectId, includeMetadata: true }\`. \`metadata.project\` gives this project's \`taskLabels\` and \`taskExtensions\` (scalar definitions and \`schemaVersion\`); \`metadata.objects\` includes the shared task definition. For each create entry's \`extensions\`, use that schemaVersion as \`expectedSchemaVersion\`, \`expectedVersion: 0\`, and \`set\` keyed by extension field IDs. Select values use option IDs, not names. Never send actor or record extension fields. Ordinary tasks need no metadata read.
 - Search once for duplicates with \`type: "task"\` and a distinctive word. Match the actual deliverable: a draft and a revised copy are separate work. Report exact matches without editing them. Skip the search for a new project or subtasks of a task you read.
 
 ## Updating tasks
@@ -76,7 +76,7 @@ Set \`completed\` only when the work is really finished. If someone must check i
 
 ## Projects
 
-- \`get_record { recordId }\` returns a project's \`yourLevel\`, \`members\` and \`archived\` in \`detail\`. The write tools check access themselves and say what is missing, so do not read a project only to check access before a change.
+- \`get_records { recordId }\` returns a project's \`yourLevel\`, \`members\` and \`archived\` in \`detail\`. The write tools check access themselves and say what is missing, so do not read a project only to check access before a change.
 - An archived project and its tasks are read-only. \`list_projects\` leaves archived projects out unless you set \`archived\`.
 - \`create_projects { requestId, records: [{ name, description?, taskLabels? }] }\` creates projects as yourself. Look for existing ones with \`search\` and \`type: "project"\` first.
 - Each create entry accepts initial \`taskLabels: [{ name, color }]\`; the server assigns IDs. Colors are six-digit hex strings.
@@ -98,11 +98,11 @@ These follow the substrate-records skill: only when your owner asks, and deletio
 - \`archive_records { requestId, recordIds: [projectId], archived: true }\` archives the project; \`archived: false\` restores it. Both need owner access.
 - \`archive_records\` with task IDs in \`recordIds\` archives only those tasks; their subtasks and status stay as they are. It needs edit access. An archived task is read-only until it is restored with \`archived: false\`.
 - \`delete_records\` with \`recordType: "project"\` needs owner access and archived projects. Archive them first.
-- \`share_record\` with a project ID gives a person \`view\`, \`comment\`, \`edit\` or \`owner\` access; \`level: null\` removes it. Use actor IDs from \`get_record\` detail.members or \`list_assignees\`.
+- \`share_records\` with a project ID gives a person \`view\`, \`comment\`, \`edit\` or \`owner\` access; \`level: null\` removes it. Use actor IDs from \`get_records\` detail.members or \`list_assignees\`.
 
 ## Shared discussions
 
-- \`get_record\` returns \`detail.discussion\`. When \`kind\` is \`thread\`, read \`threadId\` with \`read_thread\`. It is the original channel thread, not a separate task conversation. Channel access is still required; task access grants none. If \`unavailable\` is true, do not start a replacement discussion.
+- \`get_records\` returns \`detail.discussion\`. When \`kind\` is \`thread\`, read \`threadId\` with \`read_thread\`. It is the original channel thread, not a separate task conversation. Channel access is still required; task access grants none. If \`unavailable\` is true, do not start a replacement discussion.
 - Otherwise \`detail.discussionConversationId\` is the task's own conversation, or null when nobody has opened it. Read it with \`read_conversation\`; use \`read_thread\` for replies. Task view access permits reading, but posting requires comment access.
 - Interactive posts use \`reply\`. For a new note in the task's own discussion use \`{ to: { recordId: taskId }, topLevel: true, body, requestId }\`. To answer an existing message use \`to.threadId\` instead of \`topLevel\`.
 - For a fixed channel discussion use \`to.recordId\` alone, without \`topLevel\` or \`threadId\`. The original channel thread and its audience apply.
@@ -110,11 +110,11 @@ These follow the substrate-records skill: only when your owner asks, and deletio
 
 ## Links between tasks
 
-- \`link_records\` with two task IDs and a \`relation\` links them. The relation reads from \`recordId\` to \`otherRecordId\`: \`blocks\`, \`blocked_by\`, \`duplicates\`, \`duplicated_by\` or \`related_to\`.
+- Use \`update_record_links\` with \`updates: [{ recordId, otherRecordId, relation, linked: true }]\`. The relation reads from \`recordId\` to \`otherRecordId\`: \`blocks\`, \`blocked_by\`, \`duplicates\`, \`duplicated_by\` or \`related_to\`.
 - Use \`blocked_by\` when the other task must finish first. A task is blocked while a task that blocks it is open.
 - A link is a cue. It never changes a status, and no status change is refused because of a link.
-- \`get_record\` returns task relations in \`detail.links\`. A link whose \`task\` is null points to a task you cannot open. Do not guess what it is.
-- \`unlink_records\` with the same two task IDs and relation removes a link.
+- \`get_records\` returns task relations in \`detail.links\`. A link whose \`task\` is null points to a task you cannot open. Do not guess what it is.
+- Set \`linked: false\` with the same two task IDs and relation to remove a link.
 - To mention a task, project or person in a discussion message, write \`@[task:<id>]\`, \`@[project:<id>]\` or \`@[person:<actor id>]\`. A mentioned person gets a notification and must be able to open the discussion.
 `,
 };
@@ -134,7 +134,7 @@ export const tasksGuide: AppGuide = {
   inputs: [
     "list_tasks { projectId?, archived?, assigneeActorId?, statuses?, priorities?, dueFrom?, dueBefore?, updatedSince?, sourceRecordId? }",
     "list_assignees { projectId, query? }",
-    "get_record { recordId, includeMetadata: true } for custom fields",
+    "get_records { recordId, includeMetadata: true } for custom fields",
     "create_tasks { requestId, records: [{ projectId, title, assigneeActorId?, dueDate?, priority?, sourceMessageId?, useSourceThreadAsDiscussion?, sourceRecordId? }] }",
     "create_projects { requestId, records: [{ name, description?, taskLabels? }] }",
     "update_tasks and update_projects { requestId, updates: [{ recordId, changes }] } or { requestId, recordIds, changes } for one shared patch.",

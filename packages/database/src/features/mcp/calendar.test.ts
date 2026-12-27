@@ -53,7 +53,7 @@ test("the agent reads its owner's calendars and events, not another member's", a
   expect(events.items.map((item) => item.title)).toEqual(["Standup"]);
   expect(events.nextCursor).toBeNull();
 
-  const standup = await fixture.call("get_record", { recordId: events.items[0]!.entityId }, turn);
+  const standup = await fixture.call("get_records", { recordId: events.items[0]!.entityId }, turn);
   expect(standup).toMatchObject({
     type: "calendar_event",
     title: "Standup",
@@ -71,10 +71,10 @@ test("an event of another member is denied, as if it did not exist", async () =>
   ).calendar.events({ from: week.from, until: week.until });
   expect(bobs).toHaveLength(1);
   expect(
-    await rejection(fixture.call("get_record", { recordId: bobs[0]!.entityId }, turn)),
+    await rejection(fixture.call("get_records", { recordId: bobs[0]!.entityId }, turn)),
   ).toBeInstanceOf(AccessDeniedError);
   expect(
-    await rejection(fixture.call("get_record", { recordId: crypto.randomUUID() }, turn)),
+    await rejection(fixture.call("get_records", { recordId: crypto.randomUUID() }, turn)),
   ).toBeInstanceOf(AccessDeniedError);
 });
 
@@ -222,7 +222,7 @@ test("a preview of ten teammates flags an eleventh invitee visible in event deta
   expect(review.people).toEqual(internal.people);
   expect(internal.peopleTruncated).toBe(false);
   expect(review.peopleTruncated).toBe(true);
-  const event = await fixture.call("get_record", { recordId: review.entityId }, turn);
+  const event = await fixture.call("get_records", { recordId: review.entityId }, turn);
   expect(
     detail("calendar_event", event)
       .attendees.filter((a) => a.role === "external")

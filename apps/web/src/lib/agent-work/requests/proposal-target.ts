@@ -32,7 +32,7 @@ export type RecordKind =
 
 export interface ProposalLookups {
   organizationId: string;
-  table?: Pick<ToolInput<"configure_custom_table">, "columns" | "rules">;
+  table?: Pick<ToolInput<"update_custom_tables">, "columns" | "rules">;
   label: (id: string) => RecordLabel | null | undefined;
   project: (projectId: string) => ProposalProject | null | undefined;
   /** The records the proposal names that were deleted since, from the request view. */
@@ -130,14 +130,14 @@ function verbKind(lookups: ProposalLookups, id: string): RecordVerbKind | null |
   return "record";
 }
 
-const toolTargetTypes = (tool: "archive_records" | "share_record"): readonly RecordLabelType[] =>
+const toolTargetTypes = (tool: "archive_records" | "share_records"): readonly RecordLabelType[] =>
   mcpTools[tool].targets
     .flatMap((target) => target.type)
     .map((type): RecordLabelType => (type === "channel" ? "conversation" : type));
 
 const targetTypes = {
   archive_records: toolTargetTypes("archive_records"),
-  share_record: toolTargetTypes("share_record"),
+  share_records: toolTargetTypes("share_records"),
 };
 
 type ToolInput<K extends keyof typeof mcpTools> = Omit<
@@ -222,9 +222,9 @@ const typedTools = {
       record: record(id, targetTypes.archive_records),
     })),
   }),
-  share_record: (input: ToolInput<"share_record">, { record }: Resolver) => ({
+  share_records: (input: ToolInput<"share_records">, { record }: Resolver) => ({
     entries: (
-      input.shares ?? [
+      input.updates ?? [
         {
           recordId: input.recordId!,
           actorId: input.actorId!,
@@ -233,13 +233,13 @@ const typedTools = {
       ]
     ).map((input) => ({
       input,
-      record: record(input.recordId, targetTypes.share_record),
+      record: record(input.recordId, targetTypes.share_records),
       person: record(input.actorId, ["actor"]),
     })),
   }),
-  attach_file: (input: ToolInput<"attach_file">, { record }: Resolver) => ({
+  attach_files: (input: ToolInput<"attach_files">, { record }: Resolver) => ({
     entries: (
-      input.attachments ?? [
+      input.records ?? [
         {
           recordId: input.recordId!,
           file: input.file!,
@@ -319,7 +319,7 @@ function textOf(value: Json) {
   return text.success ? String(text.data) : JSON.stringify(value);
 }
 
-function tableLabels(input: ToolInput<"configure_custom_table">, table: ProposalLookups["table"]) {
+function tableLabels(input: ToolInput<"update_custom_tables">, table: ProposalLookups["table"]) {
   const names = new Map<string, string>();
   for (const column of input.columns ?? table?.columns ?? []) {
     names.set(column.id, column.name);
@@ -336,9 +336,11 @@ function tableLabels(input: ToolInput<"configure_custom_table">, table: Proposal
 }
 
 export function proposalTable(action: ProposalAction) {
-  if (action.tool !== "configure_custom_table") return;
-  return mcpTools.configure_custom_table.input.omit({ requestId: true }).safeParse(action.input)
-    .data;
+  if (action.tool !== "update_custom_tables") return;
+  return mcpTools.update_custom_tables.input.safeParse({
+    ...action.input,
+    requestId: previewRequestId,
+  }).data;
 }
 
 function genericFields(input: JsonObject, lookups: ProposalLookups, names?: Map<string, string>) {
@@ -391,8 +393,8 @@ export function proposalRecordIds(action: ProposalAction): string[] {
   const typed = typedAction(action);
   if (typed?.tool === "remove_message_attachments")
     return [...new Set(typed.input.attachments.map((entry) => entry.messageId))];
-  if (typed?.tool === "attach_file") {
-    const attachments = typed.input.attachments ?? [
+  if (typed?.tool === "attach_files") {
+    const records = typed.input.records ?? [
       {
         recordId: typed.input.recordId!,
         file: typed.input.file!,
@@ -400,7 +402,7 @@ export function proposalRecordIds(action: ProposalAction): string[] {
     ];
     return [
       ...new Set(
-        attachments.flatMap(({ recordId, file }) => [
+        records.flatMap(({ recordId, file }) => [
           recordId,
           ...(file.type === "uploaded_file"
             ? []
@@ -412,12 +414,14 @@ export function proposalRecordIds(action: ProposalAction): string[] {
   const table = proposalTable(action);
   if (table)
     return [
-      ...new Set([
-        table.tableId,
-        ...(table.columns ?? []).flatMap((column) =>
-          column.type === "record" && column.targetTableId ? [column.targetTableId] : [],
-        ),
-      ]),
+      ...new Set(
+        (table.updates ?? [table]).flatMap((table) => [
+          ...(table.tableId ? [table.tableId] : []),
+          ...(table.columns ?? []).flatMap((column) =>
+            column.type === "record" && column.targetTableId ? [column.targetTableId] : [],
+          ),
+        ]),
+      ),
     ];
   const ids = new Set<string>();
   const visit = (value: Json) => {
@@ -459,9 +463,9 @@ function targetRecords(target: ProposalTarget): readonly ProposalRecord[] {
       ].filter((record) => record !== null),
     );
   if (target.type === "archive_records") return target.entries.map((entry) => entry.record);
-  if (target.type === "share_record")
+  if (target.type === "share_records")
     return target.entries.flatMap((entry) => [entry.record, entry.person]);
-  if (target.type === "attach_file")
+  if (target.type === "attach_files")
     return target.entries.flatMap((entry) =>
       entry.source ? [entry.record, entry.source] : [entry.record],
     );

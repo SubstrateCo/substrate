@@ -60,7 +60,7 @@ test("saved work can investigate and file tickets without bypassing mandatory ap
 
 test("automatic watch retirement uses ordinary watch authority in every place", () => {
   const decide = (turn: Parameters<typeof decideToolCall>[0]) =>
-    decideToolCall(turn, "subscribe").type;
+    decideToolCall(turn, "create_subscriptions").type;
   expect(decide(interactive)).toBe("execute");
   expect(decide({ ...interactive, addressed: false })).toBe("execute");
   expect(decide({ ...interactive, privateDestination: false })).toBe("execute");
@@ -74,7 +74,7 @@ test("a handoff refuses writes but permits reads", () => {
       type: "refuse",
       message: expect.stringContaining("save_handoff"),
     });
-  expect(decideToolCall(turn, "get_record")).toEqual({ type: "execute" });
+  expect(decideToolCall(turn, "get_records")).toEqual({ type: "execute" });
 });
 
 test("handoff write refusal precedes review exceptions", () => {
@@ -104,16 +104,16 @@ test("memory reviews refuse server tools, including reads", () => {
 });
 
 test("only self-initiated watches and timers need proactive assistance", () => {
-  for (const tool of ["subscribe", "wake_me"] as const) {
+  for (const tool of ["create_subscriptions", "wake_me"] as const) {
     expect(decideToolCall({ ...unattended, proactiveEnabled: false }, tool).type).toBe("refuse");
     expect(decideToolCall(unattended, tool).type).toBe("execute");
     expect(decideToolCall({ ...interactive, proactiveEnabled: false }, tool).type).toBe("execute");
   }
   for (const tool of [
-    "attach_file",
-    "share_record",
+    "attach_files",
+    "share_records",
     "upload_file",
-    "create_channel",
+    "create_channels",
     "create_routine",
     "update_routine",
     "delete_routine",
@@ -157,15 +157,17 @@ test("weekly upkeep permits subscription edits and only the private digest", () 
   } as const;
   for (const tool of [
     "list_subscriptions",
-    "subscribe",
-    "update_subscription",
-    "unsubscribe",
+    "create_subscriptions",
+    "update_subscriptions",
+    "delete_subscriptions",
     "upload_file",
   ] as const)
     expect(decideToolCall(review, tool).type).toBe("execute");
   for (const tool of ["list_notifications", "wake_me", "create_tasks", "delete_records"] as const)
     expect(decideToolCall(review, tool).type).toBe("refuse");
-  expect(decideToolCall({ ...review, proactiveEnabled: false }, "subscribe").type).toBe("refuse");
+  expect(decideToolCall({ ...review, proactiveEnabled: false }, "create_subscriptions").type).toBe(
+    "refuse",
+  );
   expect(decideToolCall(review, "reply").type).toBe("execute");
   expect(decideToolCall(review, "reply", { topLevel: true }).type).toBe("execute");
   expect(decideToolCall({ ...review, privateDestination: false }, "reply").type).toBe("refuse");
