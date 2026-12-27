@@ -75,6 +75,37 @@ test("the web image includes both frontend bundles and leaves static serving out
   expect(api).toContain('CMD ["bun", "apps/server/src/main.ts"]');
 });
 
+test("runtime-only web changes trigger deployment, but unrelated tooling does not", async () => {
+  const definition = await railway(createRailwayContext({ environment: "production" }), project);
+  const web = definition.resources?.flat().find((r) => r.type === "service" && r.name === "web");
+  if (!web || web.type !== "service") throw new Error("Missing web service.");
+  const watches = (path: string) =>
+    web.build?.watchPatterns?.some((pattern) => new Bun.Glob(pattern).match(path)) ?? false;
+  for (const path of [
+    "apps/web/src/main.tsx",
+    "packages/contracts/src/index.ts",
+    "packages/realtime-client/src/browser.ts",
+    "packages/agent-avatars/src/index.ts",
+    "patches/partytracks@0.0.56.patch",
+  ])
+    expect({ path, watched: watches(path) }).toEqual({ path, watched: true });
+  expect(watches("tooling/architecture-lint/src/index.ts")).toBe(false);
+});
+
+test("web build cache inputs include inline avatar sources and dependency patches", async () => {
+  const turbo = await Bun.file(new URL("../turbo.json", import.meta.url)).json();
+  for (const path of [
+    "packages/agent-avatars/src/index.ts",
+    "packages/agent-avatars/package.json",
+    "patches/partytracks@0.0.56.patch",
+  ]) {
+    const inputs: string[] = turbo.tasks["@substrate/web#build"].inputs;
+    expect(
+      inputs.some((pattern) => new Bun.Glob(pattern.replace("$TURBO_ROOT$/", "")).match(path)),
+    ).toBe(true);
+  }
+});
+
 test("meeting analytics is a private daily cron function with bounded retries and only its own credentials", async () => {
   const definition = await railway(createRailwayContext({ environment: "production" }), project);
   const resources = definition.resources?.flat() ?? [];

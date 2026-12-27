@@ -47,6 +47,29 @@ test("Agents slides between list and detail without replaying the transition ins
   expect(mobileNavigationTypes(review, location("/agents", { attentionId: "item" }))).toBe(false);
 });
 
+test("assistant details slide forward and back without replaying inside the detail pane", () => {
+  const agents = location("/agents");
+  const assistant = location("/agents", { assistantId: "assistant" });
+  expect(mobileNavigationTypes(agents, assistant)).toEqual(["mobile-forward"]);
+  expect(mobileNavigationTypes(assistant, agents)).toEqual(["mobile-back"]);
+  expect(
+    mobileNavigationTypes(assistant, {
+      ...assistant,
+      search: { ...assistant.search, messageId: "message" },
+    }),
+  ).toBe(false);
+  expect(mobileNavigationTypes(location("/agents", { agentId: "agent" }), assistant)).toBe(false);
+  expect(mobileNavigationTypes(assistant, location("/agents", { section: "needs-you" }))).toBe(
+    false,
+  );
+  expect(
+    mobileNavigationTypes(assistant, {
+      ...assistant,
+      search: { ...assistant.search, workspaceId: "other" },
+    }),
+  ).toBe(false);
+});
+
 test("initial loads, workspace switches, other apps and transcripts do not slide", () => {
   expect(mobileNavigationTypes(undefined, channel)).toBe(false);
   expect(mobileNavigationTypes(channel, location("/messages", { workspaceId: "other" }))).toBe(

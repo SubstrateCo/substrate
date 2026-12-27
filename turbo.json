@@ -44,7 +44,10 @@
         "$TURBO_ROOT$/packages/contracts/src/**",
         "$TURBO_ROOT$/packages/contracts/package.json",
         "$TURBO_ROOT$/packages/realtime-client/src/**",
-        "$TURBO_ROOT$/packages/realtime-client/package.json"
+        "$TURBO_ROOT$/packages/realtime-client/package.json",
+        "$TURBO_ROOT$/packages/agent-avatars/src/**",
+        "$TURBO_ROOT$/packages/agent-avatars/package.json",
+        "$TURBO_ROOT$/patches/**"
       ],
       "env": ["VITE_*"],
       "outputs": ["dist/**"],
@@ -73,6 +76,11 @@
     },
     "//#test:railway": {
       "inputs": [".railway/**", "deploy/**", "tsconfig.json"],
+      "outputLogs": "errors-only",
+      "outputs": []
+    },
+    "//#test:scripts": {
+      "inputs": ["scripts/**", ".github/workflows/desktop-release.yml", "tsconfig.json"],
       "outputLogs": "errors-only",
       "outputs": []
     },

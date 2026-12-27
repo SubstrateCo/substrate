@@ -76,7 +76,9 @@ jobs:
           private-key: ${{ secrets.DESKTOP_RELEASE_APP_PRIVATE_KEY }}
       - uses: actions/checkout@v5
         with:
-          ref: main
+          # Release orchestration comes from the dispatch commit on main, not a moving branch
+          # or the generated release PR. Use this same trusted revision during finalization.
+          ref: ${{ github.sha }}
           fetch-depth: 0
           token: ${{ steps.token.outputs.token }}
       - uses: oven-sh/setup-bun@v2
@@ -314,6 +316,9 @@ jobs:
           done
           echo "id=$release" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
