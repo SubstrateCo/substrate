@@ -2,7 +2,7 @@ import type { InterfaceNode } from "@substrate/contracts/interfaces";
 
 import { createContext, useContext, type ReactNode } from "react";
 
-import { InterfaceBarChart, InterfaceLineChart, InterfaceSparkline } from "./interface-charts";
+import { InterfaceChart } from "./interface-charts";
 import { InterfaceDataTable } from "./interface-data-table";
 import { InterfaceIcon } from "./interface-icon";
 import { InterfaceList } from "./interface-list";
@@ -303,13 +303,17 @@ export function InterfaceNodeView({
       );
 
     case "BarChart":
-      return <InterfaceBarChart node={node} path={path} embedded={embedded} />;
-
     case "LineChart":
-      return <InterfaceLineChart node={node} path={path} embedded={embedded} />;
-
     case "Sparkline":
-      return <InterfaceSparkline node={node} path={path} embedded={embedded} />;
+      return (
+        <InterfaceChart
+          key={node.type}
+          variant={node.type}
+          node={node}
+          path={path}
+          embedded={embedded}
+        />
+      );
 
     case "Scene":
       return <InterfaceScene node={node} path={path} depth={depth} />;

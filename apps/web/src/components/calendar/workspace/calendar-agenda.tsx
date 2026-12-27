@@ -75,7 +75,7 @@ export function CalendarAgenda({
                                 "[a]:bg-row-selected [a]:text-row-selected-foreground [a]:hover:bg-row-selected [a]:focus-visible:bg-row-selected",
                             )}
                           >
-                            <div className="flex w-20 shrink-0 justify-start @min-[32rem]:w-36">
+                            <div className="flex w-32 shrink-0 justify-start @min-[32rem]:w-36">
                               <ItemMedia>
                                 <span className="text-xs text-muted-foreground tabular-nums">
                                   {agendaTimeLabel(event, group.day)}

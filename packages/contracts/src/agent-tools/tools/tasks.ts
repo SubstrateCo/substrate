@@ -1,5 +1,4 @@
 import { contextEntityTypes, discussionTarget } from "../../context/input.ts";
-import { rowValues } from "../../objects/fields.ts";
 import { variantWrite } from "../../objects/variants.ts";
 import {
   newProjectLabel,
@@ -11,7 +10,7 @@ import {
 import { taskLinkRelations } from "../../tasks/links.ts";
 import { taskPriorityValues, taskStatusValues } from "../../tasks/status.ts";
 import { recordListFields } from "../../workspace.ts";
-import { scalarExtensionWrite } from "./extensions.ts";
+import { scalarExtensionResult, scalarExtensionWrite } from "./extensions.ts";
 import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { recordLinks } from "./links.ts";
 import {
@@ -144,12 +143,7 @@ export const taskResult = z.object({
   updatedAt: timestamp,
 });
 const taskWriteResult = taskResult.extend({
-  extensions: z
-    .object({
-      schemaVersion: z.number().int().nonnegative(),
-      version: z.number().int().nonnegative(),
-      values: rowValues,
-    })
+  extensions: scalarExtensionResult
     .optional()
     .describe(
       "Current scalar extension values and versions. Present only when extensions was supplied.",

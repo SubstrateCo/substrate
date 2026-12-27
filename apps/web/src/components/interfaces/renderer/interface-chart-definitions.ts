@@ -266,22 +266,92 @@ function constantDomain(value: number, padRatio: number): readonly [number, numb
   return [value - pad, value + pad];
 }
 
-export function interfaceBarChartDefinition(
-  points: readonly InterfaceChartDatum[],
-  options: {
-    title?: string;
-    selectedId: string | null;
-    onSelect: InterfaceChartSelectionHandler;
-  },
-) {
+function chartAxes(points: readonly InterfaceChartDatum[], width: number) {
+  const xTicks = responsiveXTickConfig(points, width);
+  return {
+    x: {
+      line: false,
+      ticks: {
+        values: xTicks.values,
+        size: 0,
+        format: (index: number) =>
+          truncateAxisLabel(points[index]?.label ?? "", xTicks.maxLabelChars),
+      },
+      tickLabels: {
+        fontSize: xTicks.fontSize,
+        opacity: 1,
+        anchor: "middle",
+        thin: { minGap: 6, priority: "ends" },
+      },
+    },
+    y: {
+      nice: true,
+      grid: { stroke: "var(--border)", strokeOpacity: 1, strokeDasharray: "3 3" },
+      axis: {
+        line: false,
+        ticks: {
+          size: 0,
+          count: width < 360 ? 3 : 4,
+          format: formatAxisNumber,
+        },
+        tickLabels: {
+          fontSize: xTicks.fontSize,
+          opacity: 1,
+        },
+      },
+    },
+  } as const;
+}
+
+type InterfaceChartOptions = {
+  title?: string;
+  selectedId: string | null;
+  onSelect: InterfaceChartSelectionHandler;
+};
+
+function chartInteraction(options: InterfaceChartOptions) {
+  const seriesLabel = options.title ?? "Value";
+  return {
+    focus: "nearest-x",
+    keyboard: true,
+    maxFocusDistance: Number.POSITIVE_INFINITY,
+    selection: createSelectionController(options.selectedId, options.onSelect),
+    tooltip: {
+      use: tooltip,
+      portal,
+      anchor: "point",
+      placement: ["top", "right", "left", "bottom"],
+      content: (chartPoints: readonly ChartPoint<InterfaceChartDatum, number, number>[]) =>
+        chartTooltipContent(chartPoints, seriesLabel),
+    },
+  } as const;
+}
+
+function chartDomain(points: readonly InterfaceChartDatum[]) {
   const indices = points.map((point) => point.index);
   const values = points.map((point) => point.value);
   const minVal = Math.min(...values);
   const maxVal = Math.max(...values);
+  return { indices, minVal, maxVal, crossesZero: minVal < 0 && maxVal > 0 };
+}
+
+function zeroBaseline() {
+  return ruleY([0], {
+    id: "zero-baseline",
+    stroke: "var(--muted-foreground)",
+    strokeOpacity: 0.45,
+    strokeWidth: 1,
+  });
+}
+
+export function interfaceBarChartDefinition(
+  points: readonly InterfaceChartDatum[],
+  options: InterfaceChartOptions,
+) {
+  const { indices, minVal, maxVal } = chartDomain(points);
   const hasNegative = minVal < 0;
   const allZero = minVal === 0 && maxVal === 0;
-  const seriesLabel = options.title ?? "Value";
-  const selection = createSelectionController(options.selectedId, options.onSelect);
+  const interaction = chartInteraction(options);
 
   const barPadding = barBandPadding(points.length);
   const marks = [
@@ -295,16 +365,7 @@ export function interfaceBarChartDefinition(
       },
       y: false,
     }),
-    ...(hasNegative
-      ? [
-          ruleY([0], {
-            id: "zero-baseline",
-            stroke: "var(--muted-foreground)",
-            strokeOpacity: 0.45,
-            strokeWidth: 1,
-          }),
-        ]
-      : []),
+    ...(hasNegative ? [zeroBaseline()] : []),
     barY(points, {
       id: "bars",
       key: "id",
@@ -326,52 +387,24 @@ export function interfaceBarChartDefinition(
         radius: { end: 4 },
         maxThickness: 56,
       }),
-      selection,
+      interaction.selection,
     ),
   ];
 
   return defineChart({
     chart: ({ width }) => {
-      const xTicks = responsiveXTickConfig(points, width);
-      const yTickCount = width < 360 ? 3 : 4;
+      const axes = chartAxes(points, width);
       return {
         theme: chartTheme(),
         marks,
         scales: {
           x: {
             scale: scaleBand<number>().domain(indices).padding(barPadding),
-            axis: {
-              line: false,
-              ticks: {
-                values: xTicks.values,
-                size: 0,
-                format: (index: number) =>
-                  truncateAxisLabel(points[index]?.label ?? "", xTicks.maxLabelChars),
-              },
-              tickLabels: {
-                fontSize: xTicks.fontSize,
-                opacity: 1,
-                anchor: "middle",
-                thin: { minGap: 6, priority: "ends" },
-              },
-            },
+            axis: axes.x,
           },
           y: {
             scale: allZero ? scaleLinear().domain([0, 1]) : scaleLinear,
-            nice: true,
-            grid: { stroke: "var(--border)", strokeOpacity: 1, strokeDasharray: "3 3" },
-            axis: {
-              line: false,
-              ticks: {
-                size: 0,
-                count: yTickCount,
-                format: formatAxisNumber,
-              },
-              tickLabels: {
-                fontSize: xTicks.fontSize,
-                opacity: 1,
-              },
-            },
+            ...axes.y,
           },
         },
         color: {
@@ -380,52 +413,22 @@ export function interfaceBarChartDefinition(
         },
       };
     },
-    focus: "nearest-x",
+    ...interaction,
     focusRing: false,
-    keyboard: true,
-    maxFocusDistance: Number.POSITIVE_INFINITY,
-    selection,
-    tooltip: {
-      use: tooltip,
-      portal,
-      anchor: "point",
-      placement: ["top", "right", "left", "bottom"],
-      content: (chartPoints: readonly ChartPoint<InterfaceChartDatum, number, number>[]) =>
-        chartTooltipContent(chartPoints, seriesLabel),
-    },
   });
 }
 
 export function interfaceLineChartDefinition(
   points: readonly InterfaceChartDatum[],
-  options: {
-    title?: string;
-    lineColor: string;
-    selectedId: string | null;
-    onSelect: InterfaceChartSelectionHandler;
-  },
+  options: InterfaceChartOptions & { lineColor: string },
 ) {
-  const indices = points.map((point) => point.index);
-  const values = points.map((point) => point.value);
-  const minVal = Math.min(...values);
-  const maxVal = Math.max(...values);
-  const crossesZero = minVal < 0 && maxVal > 0;
+  const { indices, minVal, maxVal, crossesZero } = chartDomain(points);
   const isFlat = minVal === maxVal;
-  const seriesLabel = options.title ?? "Value";
-  const selection = createSelectionController(options.selectedId, options.onSelect);
+  const interaction = chartInteraction(options);
 
   const showRestingPoints = points.length <= 12;
   const marks = [
-    ...(crossesZero
-      ? [
-          ruleY([0], {
-            id: "zero-baseline",
-            stroke: "var(--muted-foreground)",
-            strokeOpacity: 0.45,
-            strokeWidth: 1,
-          }),
-        ]
-      : []),
+    ...(crossesZero ? [zeroBaseline()] : []),
     lineY(points, {
       id: "series-line",
       key: "id",
@@ -456,14 +459,13 @@ export function interfaceLineChartDefinition(
         stroke: options.lineColor,
         strokeWidth: 2.5,
       }),
-      selection,
+      interaction.selection,
     ),
   ];
 
   return defineChart({
     chart: ({ width }) => {
-      const xTicks = responsiveXTickConfig(points, width);
-      const yTickCount = width < 360 ? 3 : 4;
+      const axes = chartAxes(points, width);
       const pointPadding = linePointPadding(points.length);
       return {
         theme: chartTheme(),
@@ -471,38 +473,11 @@ export function interfaceLineChartDefinition(
         scales: {
           x: {
             scale: scalePoint<number>().domain(indices).padding(pointPadding),
-            axis: {
-              line: false,
-              ticks: {
-                values: xTicks.values,
-                size: 0,
-                format: (index: number) =>
-                  truncateAxisLabel(points[index]?.label ?? "", xTicks.maxLabelChars),
-              },
-              tickLabels: {
-                fontSize: xTicks.fontSize,
-                opacity: 1,
-                anchor: "middle",
-                thin: { minGap: 6, priority: "ends" },
-              },
-            },
+            axis: axes.x,
           },
           y: {
             scale: isFlat ? scaleLinear().domain(constantDomain(minVal, 0.2)) : scaleLinear,
-            nice: true,
-            grid: { stroke: "var(--border)", strokeOpacity: 1, strokeDasharray: "3 3" },
-            axis: {
-              line: false,
-              ticks: {
-                size: 0,
-                count: yTickCount,
-                format: formatAxisNumber,
-              },
-              tickLabels: {
-                fontSize: xTicks.fontSize,
-                opacity: 1,
-              },
-            },
+            ...axes.y,
           },
         },
         color: {
@@ -510,49 +485,28 @@ export function interfaceLineChartDefinition(
         },
       };
     },
-    focus: "nearest-x",
+    ...interaction,
     focusRing: {
       radius: 4.5,
       strokeWidth: 2,
       fill: "var(--card)",
       stroke: options.lineColor,
     },
-    keyboard: true,
-    maxFocusDistance: Number.POSITIVE_INFINITY,
-    selection,
-    tooltip: {
-      use: tooltip,
-      portal,
-      anchor: "point",
-      placement: ["top", "right", "left", "bottom"],
-      content: (chartPoints: readonly ChartPoint<InterfaceChartDatum, number, number>[]) =>
-        chartTooltipContent(chartPoints, seriesLabel),
-    },
   });
 }
 
 export function interfaceSparklineDefinition(
   points: readonly InterfaceChartDatum[],
-  options: {
-    title?: string;
-    lineColor: string;
-    selectedId: string | null;
-    onSelect: InterfaceChartSelectionHandler;
-  },
+  options: InterfaceChartOptions & { lineColor: string },
 ) {
-  const indices = points.map((point) => point.index);
-  const values = points.map((point) => point.value);
-  const minVal = Math.min(...values);
-  const maxVal = Math.max(...values);
-  const crossesZero = minVal < 0 && maxVal > 0;
+  const { indices, minVal, maxVal, crossesZero } = chartDomain(points);
   const isNonNegative = minVal >= 0;
   const [domainMin, domainMax] =
     minVal === maxVal
       ? constantDomain(minVal, 0.15)
       : ([minVal - (maxVal - minVal) * 0.08, maxVal + (maxVal - minVal) * 0.08] as const);
 
-  const seriesLabel = options.title ?? "Value";
-  const selection = createSelectionController(options.selectedId, options.onSelect);
+  const interaction = chartInteraction(options);
 
   const marks = [
     ...(crossesZero
@@ -611,7 +565,7 @@ export function interfaceSparklineDefinition(
         stroke: options.lineColor,
         strokeWidth: 2,
       }),
-      selection,
+      interaction.selection,
     ),
   ];
 
@@ -651,23 +605,12 @@ export function interfaceSparklineDefinition(
     color: {
       range: [options.lineColor],
     },
-    focus: "nearest-x",
+    ...interaction,
     focusRing: {
       radius: 3.5,
       strokeWidth: 1.75,
       fill: "var(--card)",
       stroke: options.lineColor,
-    },
-    keyboard: true,
-    maxFocusDistance: Number.POSITIVE_INFINITY,
-    selection,
-    tooltip: {
-      use: tooltip,
-      portal,
-      anchor: "point",
-      placement: ["top", "right", "left", "bottom"],
-      content: (chartPoints: readonly ChartPoint<InterfaceChartDatum, number, number>[]) =>
-        chartTooltipContent(chartPoints, seriesLabel),
     },
   });
 }

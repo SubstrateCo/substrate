@@ -76,6 +76,22 @@ test("task batch results retain scalar values and versions inside each detail", 
     const result = tool.output.parse({ records: [{ recordId, detail }] });
     expect(result.records[0]!.recordId).toBe(recordId);
     expect(result.records[0]!.detail.extensions).toEqual(detail.extensions);
+    const { extensions: _, ...plain } = detail;
+    expect(
+      tool.output.parse({ records: [{ recordId, detail: plain }] }).records[0]!.detail,
+    ).not.toHaveProperty("extensions");
+    for (const extensions of [
+      { ...detail.extensions, schemaVersion: -1 },
+      { ...detail.extensions, version: -1 },
+      {
+        ...detail.extensions,
+        values: { [crypto.randomUUID()]: [{ entityType: "task", entityId: recordId }] },
+      },
+    ])
+      expect(
+        tool.output.safeParse({ records: [{ recordId, detail: { ...plain, extensions } }] })
+          .success,
+      ).toBe(false);
   }
 });
 

@@ -35,4 +35,34 @@ describe("connected contacts", () => {
     await a.contacts.archive(contact.entityId, false);
     expect(await a.contacts.listContacts()).toHaveLength(1);
   });
+  for (const kind of ["company", "contact"] as const) {
+    test(`${kind} archive rejects the wrong record type and rolls back with its caller`, async () => {
+      const a = f.forActor(f.alice);
+      const company = await a.companies.createCompany({ name: "Customer" });
+      const contact = await a.contacts.createContact({ displayName: "Buyer" });
+      const row = kind === "company" ? company : contact;
+      const wrong = kind === "company" ? contact : company;
+      const archive = (id: string) =>
+        kind === "company" ? a.companies.archiveCompany(id, true) : a.contacts.archive(id, true);
+      expect(await rejection(archive(wrong.entityId))).toMatchObject({
+        name: "AccessDeniedError",
+      });
+      const events = await a.activity.list(row.entityId);
+      expect(
+        await rejection(
+          a.transaction(async (tx) => {
+            if (kind === "company") await tx.companies.archiveCompany(row.entityId, true);
+            else await tx.contacts.archive(row.entityId, true);
+            throw new Error("abort");
+          }),
+        ),
+      ).toMatchObject({ message: "abort" });
+      const stored =
+        kind === "company"
+          ? (await a.companies.getCompany(row.entityId)).company
+          : await a.contacts.get(row.entityId);
+      expect(stored.archivedAt).toBeNull();
+      expect(await a.activity.list(row.entityId)).toEqual(events);
+    });
+  }
 });

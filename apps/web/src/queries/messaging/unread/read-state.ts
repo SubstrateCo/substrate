@@ -116,37 +116,26 @@ export function useOpeningUnread(
     openedThreadIds: string[];
   }>();
   const row = unread.data;
-  if (opening?.conversationId === conversationId) {
-    if (openThreadId && !opening.openedThreadIds.includes(openThreadId))
-      setOpening({ ...opening, openedThreadIds: [...opening.openedThreadIds, openThreadId] });
-    return {
-      ready: true,
-      messageId: opening.messageId,
-      unreadReplies: unreadRepliesByThread({
-        opening: opening.replyThreadIds,
-        live: row?.unreadReplyThreadIds ?? [],
-        opened: opening.openedThreadIds,
-        openThreadId,
-      }),
+  let current = opening;
+  if (current?.conversationId !== conversationId) {
+    if (unread.isPending)
+      return { ready: false, messageId: null, unreadReplies: new Map<string, number>() };
+    current = {
+      conversationId,
+      messageId: row?.firstUnreadMessageId ?? null,
+      replyThreadIds: row?.unreadReplyThreadIds ?? [],
+      openedThreadIds: openThreadId ? [openThreadId] : [],
     };
-  }
-  if (unread.isPending)
-    return { ready: false, messageId: null, unreadReplies: new Map<string, number>() };
-  const messageId = row?.firstUnreadMessageId ?? null;
-  const replyThreadIds = row?.unreadReplyThreadIds ?? [];
-  setOpening({
-    conversationId,
-    messageId,
-    replyThreadIds,
-    openedThreadIds: openThreadId ? [openThreadId] : [],
-  });
+    setOpening(current);
+  } else if (openThreadId && !current.openedThreadIds.includes(openThreadId))
+    setOpening({ ...current, openedThreadIds: [...current.openedThreadIds, openThreadId] });
   return {
     ready: true,
-    messageId,
+    messageId: current.messageId,
     unreadReplies: unreadRepliesByThread({
-      opening: replyThreadIds,
-      live: replyThreadIds,
-      opened: [],
+      opening: current.replyThreadIds,
+      live: row?.unreadReplyThreadIds ?? [],
+      opened: current.openedThreadIds,
       openThreadId,
     }),
   };
