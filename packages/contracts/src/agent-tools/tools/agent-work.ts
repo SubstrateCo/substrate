@@ -161,7 +161,9 @@ const subscriptionFilter = {
  * Tools that manage the agent's own routines and wakes. They change only the agent's own
  * work, so authorized changes do not wait for a separate approval.
  */
-const singleAgentWorkTools = {
+const watchBatch = <T extends z.ZodType>(entry: T) => z.array(entry).min(1).max(50);
+
+export const agentWorkTools = {
   list_my_work: {
     title: "List my work",
     description:
@@ -294,129 +296,141 @@ const singleAgentWorkTools = {
     output: z.object({ deleted: z.literal(true) }),
   },
   create_subscriptions: {
-    title: "Subscribe",
+    title: "Create subscriptions",
     description:
-      'Watch changes. For inferred interest from status questions, require a live "Owner asked about" note naming this target and an earlier check. Search hits and teammate updates do not count. Omit destination for private reports. Cover each role responsibility: use container for a whole project and record for individual matches elsewhere. type covers all readable recordTypes. conversation watches a requested channel or group; threadId limits it to one thread. Duplicate targets return the existing watch unchanged.',
+      'Watch changes. Supply records (1–50 distinct targets). The batch is atomic and returns records in input order. For inferred interest from status questions, require a live "Owner asked about" note naming this target and an earlier check. Search hits and teammate updates do not count. Omit destination for private reports. Cover each role responsibility: use container for a whole project and record for individual matches elsewhere. type covers all readable recordTypes. conversation watches a requested channel or group; threadId limits it to one thread. Existing watches are returned unchanged.',
     readOnly: false,
     idempotent: true,
     ownWork: true,
-    input: z
-      .object({
-        requestId,
-        scope: z.enum(createdSubscriptionScopes),
-        stopOnCompletion: z
-          .boolean()
-          .optional()
-          .describe(
-            "Set true for a task watched because of repeated status questions. Stops after the completion report; no reopening alerts. Requires progress events. No separate approval needed.",
-          ),
-        recordId: id
-          .optional()
-          .describe("The record, for scope record or container. Leave it out for other scopes."),
-        recordTypes: subscriptionFields.entityTypes
-          .optional()
-          .describe("The record types, for scope type only."),
-        conversationId: id
-          .optional()
-          .describe(
-            "The channel or group, for scope conversation only. Direct messages and record discussions cannot be watched.",
-          ),
-        threadId: id
-          .optional()
-          .describe(
-            "For scope conversation only: watch this root message and its replies. Omitted: the whole conversation. This is not destination.threadId.",
-          ),
-        rootMessagesOnly: z
-          .boolean()
-          .optional()
-          .describe(
-            "For whole-conversation watches only (no threadId): true delivers only new top-level root messages and skips thread replies.",
-          ),
-        events: subscriptionFilter.events
-          .optional()
-          .describe("Left out: every kind of event. Not for a conversation scope."),
-        changedFields: subscriptionFilter.changedFields.optional(),
-        actions: subscriptionFields.actions
-          .min(1)
-          .optional()
-          .describe(
-            "Limit a record or container watch to these actions. Use events ['content'] and omit changedFields. See the app guide for the target.",
-          ),
-        instructions: subscriptionFilter.instructions,
-        destination: conversationPlace
-          .strict()
-          .optional()
-          .describe(
-            "Where this subscription reports. Set conversationId and the root threadId when your owner wants replies in that thread. threadId null starts a report thread in that conversation. Omitted: the owner's request thread in your DM, or your DM when there is no such thread. This does not filter which messages you watch.",
-          ),
-      })
-      .strict(),
-    output: subscription.extend({
-      created: z
-        .boolean()
-        .describe("false: you already had this subscription. It is returned unchanged."),
+    input: z.strictObject({
+      requestId,
+      records: watchBatch(
+        z.strictObject({
+          scope: z.enum(createdSubscriptionScopes),
+          stopOnCompletion: z
+            .boolean()
+            .optional()
+            .describe(
+              "Set true for a task watched because of repeated status questions. Stops after the completion report; no reopening alerts. Requires progress events. No separate approval needed.",
+            ),
+          recordId: id
+            .optional()
+            .describe("The record, for scope record or container. Leave it out for other scopes."),
+          recordTypes: subscriptionFields.entityTypes
+            .optional()
+            .describe("The record types, for scope type only."),
+          conversationId: id
+            .optional()
+            .describe(
+              "The channel or group, for scope conversation only. Direct messages and record discussions cannot be watched.",
+            ),
+          threadId: id
+            .optional()
+            .describe(
+              "For scope conversation only: watch this root message and its replies. Omitted: the whole conversation. This is not destination.threadId.",
+            ),
+          rootMessagesOnly: z
+            .boolean()
+            .optional()
+            .describe(
+              "For whole-conversation watches only (no threadId): true delivers only new top-level root messages and skips thread replies.",
+            ),
+          events: subscriptionFilter.events
+            .optional()
+            .describe("Left out: every kind of event. Not for a conversation scope."),
+          changedFields: subscriptionFilter.changedFields.optional(),
+          actions: subscriptionFields.actions
+            .min(1)
+            .optional()
+            .describe(
+              "Limit a record or container watch to these actions. Use events ['content'] and omit changedFields. See the app guide for the target.",
+            ),
+          instructions: subscriptionFilter.instructions,
+          destination: conversationPlace
+            .strict()
+            .optional()
+            .describe(
+              "Where this subscription reports. Set conversationId and the root threadId when your owner wants replies in that thread. threadId null starts a report thread in that conversation. Omitted: the owner's request thread in your DM, or your DM when there is no such thread. This does not filter which messages you watch.",
+            ),
+        }),
+      ),
+    }),
+    output: z.object({
+      records: z.array(
+        subscription.extend({
+          created: z
+            .boolean()
+            .describe("false: you already had this subscription. It is returned unchanged."),
+        }),
+      ),
     }),
     targets: [
-      { field: "recordId", access: "view", type: entityTypes },
-      { field: "conversationId", access: "conversation" },
-      { field: "threadId", access: "message" },
-      { field: "destination.conversationId", access: "conversation" },
-      { field: "destination.threadId", access: "message" },
+      { field: "records[].recordId", access: "view", type: entityTypes },
+      { field: "records[].conversationId", access: "conversation" },
+      { field: "records[].threadId", access: "message" },
+      { field: "records[].destination.conversationId", access: "conversation" },
+      { field: "records[].destination.threadId", access: "message" },
     ],
   },
   update_subscriptions: {
-    title: "Update subscription",
+    title: "Update subscriptions",
     description:
-      "Apply authorized watch changes. Set events or changedFields to filter noise; conversation watches take neither. Standing instructions, status conditions and destinations need a current owner request. Revising clears stopOnCompletion. Resume an owner pause only on a new owner request.",
+      "Supply updates (1–50), each with a distinct recordId (the subscription ID) and changes. The batch is atomic and returns records in input order. Set events or changedFields to filter noise; conversation watches take neither. Standing instructions, status conditions and destinations need a current owner request. Revising clears stopOnCompletion. Resume an owner pause only on a new owner request.",
     readOnly: false,
     idempotent: true,
     ownWork: true,
-    input: z
-      .object({
-        requestId,
-        subscriptionId: id,
-        instructions: subscriptionFilter.instructions.optional(),
-        events: subscriptionFilter.events.optional(),
-        changedFields: subscriptionFilter.changedFields.optional(),
-        actions: subscriptionFields.actions
-          .optional()
-          .describe(
-            "Replace the action filter. Use only content events without changedFields. An empty list clears the filter.",
-          ),
-        threadId: id
-          .nullable()
-          .optional()
-          .describe(
-            "For a conversation subscription only. Root message ID: watch that thread. Null: the whole conversation. Omitted: unchanged.",
-          ),
-        rootMessagesOnly: z
-          .boolean()
-          .optional()
-          .describe(
-            "For a whole-conversation subscription only (threadId null): true delivers only top-level root messages and skips thread replies.",
-          ),
-        paused: z.boolean().optional(),
-        taskStatus: z.enum(taskStatusValues).nullable().optional(),
-        destination: conversationPlace.strict().nullable().optional(),
-      })
-      .strict(),
-    output: subscription,
+    input: z.strictObject({
+      requestId,
+      updates: watchBatch(
+        z.strictObject({
+          recordId: id.describe("The subscriptionId from list_subscriptions."),
+          changes: z.strictObject({
+            instructions: subscriptionFilter.instructions.optional(),
+            events: subscriptionFilter.events.optional(),
+            changedFields: subscriptionFilter.changedFields.optional(),
+            actions: subscriptionFields.actions
+              .optional()
+              .describe(
+                "Replace the action filter. Use only content events without changedFields. An empty list clears the filter.",
+              ),
+            threadId: id
+              .nullable()
+              .optional()
+              .describe(
+                "For a conversation subscription only. Root message ID: watch that thread. Null: the whole conversation. Omitted: unchanged.",
+              ),
+            rootMessagesOnly: z
+              .boolean()
+              .optional()
+              .describe(
+                "For a whole-conversation subscription only (threadId null): true delivers only top-level root messages and skips thread replies.",
+              ),
+            paused: z.boolean().optional(),
+            taskStatus: z.enum(taskStatusValues).nullable().optional(),
+            destination: conversationPlace.strict().nullable().optional(),
+          }),
+        }),
+      ),
+    }),
+    output: z.object({ records: z.array(subscription) }),
     targets: [
-      { field: "threadId", access: "message" },
-      { field: "destination.conversationId", access: "conversation" },
-      { field: "destination.threadId", access: "message" },
+      { field: "updates[].changes.threadId", access: "message" },
+      { field: "updates[].changes.destination.conversationId", access: "conversation" },
+      { field: "updates[].changes.destination.threadId", access: "message" },
     ],
   },
   delete_subscriptions: {
-    title: "Unsubscribe",
+    title: "Delete subscriptions",
     description:
-      "Remove an obsolete watch. An owner-paused watch requires a new owner request to delete. Queued events drop; completed work stays.",
+      "Remove obsolete watches with recordIds (1–50 distinct subscription IDs). The batch is atomic and returns records in input order. An owner-paused watch requires a new owner request to delete. Queued events drop; completed work stays.",
     readOnly: false,
     destructive: true,
     idempotent: true,
     ownWork: true,
-    input: z.object({ requestId, subscriptionId: id }).strict(),
-    output: z.object({ deleted: z.literal(true) }),
+    input: z.strictObject({ requestId, recordIds: watchBatch(id) }),
+    output: z.object({
+      records: z.array(z.object({ subscriptionId: id, deleted: z.literal(true) })),
+    }),
   },
   list_subscriptions: {
     title: "List subscriptions",
@@ -425,63 +439,5 @@ const singleAgentWorkTools = {
     readOnly: true,
     input: z.object(pageInput).strict(),
     output: page(subscription),
-  },
-} as const;
-
-export const agentWorkTools = {
-  ...singleAgentWorkTools,
-  create_subscriptions: {
-    ...singleAgentWorkTools.create_subscriptions,
-    description: `${singleAgentWorkTools.create_subscriptions.description} Supply records (1–50). The batch is atomic and returns records in input order. Do not repeat a target in the batch.`,
-    input: z
-      .object({
-        requestId,
-        records: z
-          .array(singleAgentWorkTools.create_subscriptions.input.omit({ requestId: true }))
-          .min(1)
-          .max(50),
-      })
-      .strict(),
-    output: z.object({ records: z.array(singleAgentWorkTools.create_subscriptions.output) }),
-    targets: singleAgentWorkTools.create_subscriptions.targets.map((target) => ({
-      ...target,
-      field: `records[].${target.field}`,
-    })),
-  },
-  update_subscriptions: {
-    ...singleAgentWorkTools.update_subscriptions,
-    description: `${singleAgentWorkTools.update_subscriptions.description} Supply updates (1–50), each with recordId (the subscription ID) and changes. The batch is atomic and returns records in input order. Supply each subscription once.`,
-    input: z
-      .object({
-        requestId,
-        updates: z
-          .array(
-            z
-              .object({
-                recordId: id.describe("The subscriptionId from list_subscriptions."),
-                changes: singleAgentWorkTools.update_subscriptions.input.omit({
-                  requestId: true,
-                  subscriptionId: true,
-                }),
-              })
-              .strict(),
-          )
-          .min(1)
-          .max(50),
-      })
-      .strict(),
-    output: z.object({ records: z.array(singleAgentWorkTools.update_subscriptions.output) }),
-    targets: singleAgentWorkTools.update_subscriptions.targets.map((target) => ({
-      ...target,
-      field: `updates[].changes.${target.field}`,
-    })),
-  },
-  delete_subscriptions: {
-    ...singleAgentWorkTools.delete_subscriptions,
-    description: `${singleAgentWorkTools.delete_subscriptions.description} Supply recordIds (1–50 subscription IDs), each once. The batch is atomic and returns records in input order.`,
-    input: z.object({ requestId, recordIds: z.array(id).min(1).max(50) }).strict(),
-    output: z.object({
-      records: z.array(z.object({ subscriptionId: id, deleted: z.literal(true) })),
-    }),
   },
 } as const;

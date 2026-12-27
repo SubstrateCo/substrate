@@ -106,6 +106,11 @@ test("subject discovery distinguishes lifecycle, approval and configuration comm
     name: "create_custom_tables",
     batchLimit: 20,
   });
+  expect(actions("subscriptions")).toContainEqual({
+    action: "update",
+    name: "update_subscriptions",
+    batchLimit: 50,
+  });
 });
 
 test("disabled objects and unavailable operations stay out of both catalogs", () => {
