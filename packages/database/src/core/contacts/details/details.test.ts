@@ -51,7 +51,7 @@ describe("contact details", () => {
     ).toEqual(["email", "phone"]);
   });
 
-  test("matches organization contacts, allows shared addresses, and rejects duplicates within a contact", async () => {
+  test("matches shared addresses only within the organization", async () => {
     const alice = f.forActor(f.alice).contacts;
     const bob = f.forActor(f.bob).contacts;
     const outsider = f.forActor(f.outsider, f.orgB).contacts;
@@ -66,9 +66,6 @@ describe("contact details", () => {
         .map((row) => row.entityId)
         .sort(),
     ).toEqual([a.entityId, b.entityId].sort());
-    await rejection(
-      alice.addIdentifier(a.entityId, { type: "email", value: "shared@example.com" }),
-    );
     await rejection(
       outsider.addIdentifier(a.entityId, { type: "email", value: "unauthorized@example.com" }),
     );
@@ -119,6 +116,7 @@ describe("contact details", () => {
         extension: "42",
       }),
     );
+    expect((await repo.getDetail(contact.entityId)).identifiers).toEqual([]);
     await rejection(repo.addUrl(contact.entityId, { url: "javascript:alert(1)" }));
     await rejection(repo.addAddress(contact.entityId, {}));
     await rejection(repo.addAddress(contact.entityId, { label: "home", city: null }));

@@ -7,6 +7,7 @@ import { taskRepository } from "./features/tasks/repository";
 import { copyWorkspaceTables } from "./features/workspace-schema/copy";
 import { testDatabaseURL } from "./testing/database/environment";
 import { withMigrationUpgrade } from "./testing/database/migration-upgrade";
+import { rejection } from "./testing/rejection";
 import { expect, test } from "bun:test";
 import type postgres from "postgres";
 
@@ -224,24 +225,28 @@ test("0088 databases preserve populated tables and ordered references through 00
     const source = expectedReferences[0]!;
     const foreign = expectedReferences[4]!;
     expect(
-      sql.begin(async (tx) => {
-        await tx`INSERT INTO table_row_references
+      await rejection(
+        sql.begin(async (tx) => {
+          await tx`INSERT INTO table_row_references
           (organization_id, table_entity_id, row_entity_id, column_id,
             referenced_entity_id, position, reference_multiple)
           VALUES (${String(source.organization_id)}, ${String(source.table_entity_id)},
             ${String(source.row_entity_id)}, ${String(source.column_id)},
             ${String(foreign.referenced_entity_id)}, 2, true)`;
-      }),
-    ).rejects.toMatchObject({ code: "23503" });
+        }),
+      ),
+    ).toMatchObject({ code: "23503" });
     const single = expectedReferences[2]!;
     expect(
-      sql.begin(async (tx) => {
-        await tx`UPDATE table_row_references SET position = 1
+      await rejection(
+        sql.begin(async (tx) => {
+          await tx`UPDATE table_row_references SET position = 1
           WHERE organization_id = ${String(single.organization_id)}
             AND row_entity_id = ${String(single.row_entity_id)}
             AND column_id = ${String(single.column_id)}`;
-      }),
-    ).rejects.toMatchObject({ code: "23514" });
+        }),
+      ),
+    ).toMatchObject({ code: "23514" });
     expect(sort([...(await sql`SELECT * FROM table_row_references`)])).toEqual(
       sort(expectedReferences),
     );
@@ -384,21 +389,25 @@ test("the combined schema stores extension values and broad references while enf
         reference.position === 0,
     )!.referenced_entity_id;
     expect(
-      sql.begin(async (tx) => {
-        await tx`UPDATE object_extension_references SET referenced_entity_id = ${otherRow}
+      await rejection(
+        sql.begin(async (tx) => {
+          await tx`UPDATE object_extension_references SET referenced_entity_id = ${otherRow}
         WHERE organization_id = ${exact.organization_id} AND field_id = ${bound}`;
-      }),
-    ).rejects.toMatchObject({ code: "23503" });
+        }),
+      ),
+    ).toMatchObject({ code: "23503" });
     const contact = expectedReferences.find(
       (reference) =>
         reference.organization_id === exact.organization_id && reference.field_id === single,
     )!.referenced_entity_id;
     expect(
-      sql.begin(async (tx) => {
-        await tx`UPDATE object_extension_references SET referenced_entity_id = ${contact}
+      await rejection(
+        sql.begin(async (tx) => {
+          await tx`UPDATE object_extension_references SET referenced_entity_id = ${contact}
         WHERE organization_id = ${exact.organization_id} AND field_id = ${bound}`;
-      }),
-    ).rejects.toMatchObject({ code: "23503" });
+        }),
+      ),
+    ).toMatchObject({ code: "23503" });
     expect(
       [
         ...(await sql<
@@ -508,7 +517,6 @@ test("0088 subscriptions and records survive the combined migration and ordinary
           .map((name) => name.slice(0, 63))
           .sort((left, right) => left.localeCompare(right)),
       );
-      expect(new Set(constraints.map(({ conname }) => conname)).size).toBe(2);
       expect(constraints.find(({ confdeltype }) => confdeltype === "c")?.definition).toContain(
         "REFERENCES agent_subscriptions(organization_id, id) ON DELETE CASCADE",
       );

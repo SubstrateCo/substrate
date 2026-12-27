@@ -229,7 +229,6 @@ test("the avatar migration gives existing agents valid looks with readable eyes"
   expect(codes).toHaveLength(500);
   for (const code of codes) {
     const look = decodeAvatarCode(code);
-    expect(look).not.toBeNull();
     if (!look) throw new Error("Expected a valid avatar code.");
     // Choosing nothing keeps the eye colour only when it is readable on the body colour. The
     // stored eye style is not shown: every surface draws the body shape's eyes.
