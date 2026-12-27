@@ -611,7 +611,9 @@ describe("share-record calls", () => {
 
   test("a person the viewer can't see is hidden and blocks approval", () => {
     const target = proposalTarget(
-      call("share_record", { recordId: ids.launch, actorId: ids.stranger, level: "view" }),
+      call("share_record", {
+        updates: [{ recordId: ids.launch, actorId: ids.stranger, level: "view" }],
+      }),
       lookups,
     );
     expect(target).toMatchObject({ entries: [{ person: hidden }] });
@@ -620,7 +622,9 @@ describe("share-record calls", () => {
 
   test("a record of a type the tool cannot share is hidden", () => {
     const target = proposalTarget(
-      call("share_record", { recordId: ids.ada, actorId: ids.lee, level: "view" }),
+      call("share_record", {
+        updates: [{ recordId: ids.ada, actorId: ids.lee, level: "view" }],
+      }),
       lookups,
     );
     expect(target).toMatchObject({ type: "share_record", entries: [{ record: hidden }] });
@@ -628,18 +632,18 @@ describe("share-record calls", () => {
   });
 
   test("every share is previewed and a later hidden person blocks the batch", () => {
-    const shares = [
+    const updates = [
       { recordId: ids.launch, actorId: ids.dana, level: "edit" },
       { recordId: id(50), actorId: ids.stranger, level: null },
     ];
-    const action = call("share_record", { shares });
+    const action = call("share_record", { updates });
     const target = proposalTarget(action, lookups);
     expect(proposalRecordIds(action)).toEqual([ids.launch, ids.dana, id(50), ids.stranger]);
     expect(target).toMatchObject({
       type: "share_record",
       entries: [
-        { input: shares[0], record: { label: "Launch" }, person: { label: "Dana" } },
-        { input: shares[1], record: { label: "Deals" }, person: hidden },
+        { input: updates[0], record: { label: "Launch" }, person: { label: "Dana" } },
+        { input: updates[1], record: { label: "Deals" }, person: hidden },
       ],
     });
     expect(proposalTargetHidden(target)).toBe(true);
@@ -700,30 +704,58 @@ test("generic previews expand shared patches so every record has its exact chang
 });
 
 describe("attachment batches", () => {
+  test("single attachments resolve their destination and source without treating file IDs as records", () => {
+    const upload = call("attach_file", {
+      recordId: ids.copy,
+      file: { type: "uploaded_file", fileId: id(80) },
+    });
+    expect(proposalRecordIds(upload)).toEqual([ids.copy]);
+    const uploadedTarget = proposalTarget(upload, lookups);
+    expect(uploadedTarget).toMatchObject({
+      type: "attach_file",
+      entries: [{ record: { label: "Write copy" }, source: null }],
+    });
+    expect(proposalTargetHidden(uploadedTarget)).toBe(false);
+
+    const attachment = call("attach_file", {
+      recordId: ids.copy,
+      file: { type: "message_attachment", messageId: ids.secretTask, attachmentId: id(81) },
+    });
+    expect(proposalRecordIds(attachment)).toEqual([ids.copy, ids.secretTask]);
+    const attachmentTarget = proposalTarget(attachment, lookups);
+    expect(attachmentTarget).toMatchObject({
+      type: "attach_file",
+      entries: [{ record: { label: "Write copy" }, source: hidden }],
+    });
+    expect(proposalTargetHidden(attachmentTarget)).toBe(true);
+  });
+
   test("uploaded file IDs are not records and every destination is checked", () => {
-    const attachments = [
+    const records = [
       { recordId: ids.copy, file: { type: "uploaded_file", fileId: id(80) } },
       { recordId: ids.secretTask, file: { type: "uploaded_file", fileId: id(81) } },
     ];
-    const action = call("attach_file", { attachments });
+    const action = call("attach_file", { records });
     expect(proposalRecordIds(action)).toEqual([ids.copy, ids.secretTask]);
     const target = proposalTarget(action, lookups);
     expect(target).toMatchObject({
       type: "attach_file",
       entries: [
-        { input: attachments[0], record: { label: "Write copy" }, source: null },
-        { input: attachments[1], record: hidden, source: null },
+        { input: records[0], record: { label: "Write copy" }, source: null },
+        { input: records[1], record: hidden, source: null },
       ],
     });
     expect(proposalTargetHidden(target)).toBe(true);
     expect(
-      proposalTargetHidden(proposalTarget(call("attach_file", attachments[0]!), lookups)),
+      proposalTargetHidden(
+        proposalTarget(call("attach_file", { records: [records[0]!] }), lookups),
+      ),
     ).toBe(false);
   });
 
   test("a hidden source in a later attachment blocks the batch without exposing its locator", () => {
     const action = call("attach_file", {
-      attachments: [
+      records: [
         {
           recordId: ids.copy,
           file: { type: "message_attachment", messageId: ids.question, attachmentId: id(80) },
@@ -763,19 +795,25 @@ describe("attachment batches", () => {
 describe("calls without a typed preview", () => {
   test("show the tool's title and every field, with record IDs named and linked by type", () => {
     const target = proposalTarget(
-      call("link_records", {
-        recordId: ids.headline,
-        otherRecordId: ids.launch,
-        relation: "related_to",
+      call("update_record_links", {
+        updates: [
+          {
+            linked: true,
+            recordId: ids.headline,
+            otherRecordId: ids.launch,
+            relation: "related_to",
+          },
+        ],
       }),
       lookups,
     );
     expect(target).toEqual({
       type: "generic",
-      title: "Link records",
+      title: "Update record links",
       fields: [
+        { label: "Updates 1: Linked", kind: "text", text: "Yes", markdown: false },
         {
-          label: "Record",
+          label: "Updates 1: Record",
           kind: "record",
           recordKind: "record",
           record: {
@@ -789,7 +827,7 @@ describe("calls without a typed preview", () => {
           },
         },
         {
-          label: "Other record",
+          label: "Updates 1: Other record",
           kind: "record",
           recordKind: "record",
           record: {
@@ -801,11 +839,11 @@ describe("calls without a typed preview", () => {
             },
           },
         },
-        { label: "Relation", kind: "text", text: "related_to", markdown: false },
+        { label: "Updates 1: Relation", kind: "text", text: "related_to", markdown: false },
       ],
     });
     if (target.type !== "generic") throw new Error("Expected generic fields");
-    const taskField = target.fields[0];
+    const taskField = target.fields[1];
     if (taskField?.kind !== "record" || taskField.record.access !== "visible")
       throw new Error("Expected a readable task");
     const search = taskField.record.link?.search;
@@ -858,18 +896,24 @@ describe("calls without a typed preview", () => {
 
   test("a record ID the viewer can't open is hidden and blocks approval", () => {
     const target = proposalTarget(
-      call("link_records", {
-        recordId: ids.copy,
-        otherRecordId: ids.secretTask,
-        relation: "blocks",
+      call("update_record_links", {
+        updates: [
+          {
+            linked: true,
+            recordId: ids.copy,
+            otherRecordId: ids.secretTask,
+            relation: "blocks",
+          },
+        ],
       }),
       lookups,
     );
     expect(target).toMatchObject({
       fields: [
-        { label: "Record", record: { access: "visible" } },
-        { label: "Other record", record: hidden, recordKind: "record" },
-        { label: "Relation", text: "blocks" },
+        { label: "Updates 1: Linked", text: "Yes" },
+        { label: "Updates 1: Record", record: { access: "visible" } },
+        { label: "Updates 1: Other record", record: hidden, recordKind: "record" },
+        { label: "Updates 1: Relation", text: "blocks" },
       ],
     });
     expect(proposalTargetHidden(target)).toBe(true);
@@ -877,7 +921,9 @@ describe("calls without a typed preview", () => {
 
   test("approval waits while labels load", () => {
     const target = proposalTarget(
-      call("link_records", { recordId: ids.copy, otherRecordId: ids.launch }),
+      call("update_record_links", {
+        updates: [{ linked: true, recordId: ids.copy, otherRecordId: ids.launch }],
+      }),
       { ...lookups, label: () => undefined },
     );
     expect(proposalTargetLoading(target)).toBe(true);
@@ -905,7 +951,13 @@ describe("calls without a typed preview", () => {
         }),
       ),
     ).toEqual([ids.question, ids.otherQuestion]);
-    expect(proposalDetailTasks(call("link_records", { recordId: ids.copy }))).toEqual([]);
+    expect(
+      proposalDetailTasks(
+        call("update_record_links", {
+          updates: [{ linked: true, recordId: ids.copy, otherRecordId: ids.launch }],
+        }),
+      ),
+    ).toEqual([]);
   });
 });
 

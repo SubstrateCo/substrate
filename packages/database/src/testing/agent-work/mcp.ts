@@ -21,8 +21,8 @@ export type CallOutput<K extends ServerToolName, Input> = K extends "get_record"
       ? Exclude<McpOutput<K>, { records: unknown[] } | { detail: unknown }>
       : FullRecord
   : K extends "request_access"
-    ? Input extends { requests: unknown[] }
-      ? Extract<McpOutput<K>, { requests: unknown[] }>
+    ? Input extends { records: unknown[] }
+      ? Extract<McpOutput<K>, { records: unknown[] }>
       : Extract<McpOutput<K>, { status: string }>
     : McpOutput<K>;
 /** Narrow a generic read while checking that the server resolved the expected record kind. */

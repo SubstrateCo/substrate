@@ -498,10 +498,17 @@ for (const transport of transports) {
           actorEntityId: f.alice,
           level: "view",
         });
-        await call("link_records", {
+        await call("update_record_links", {
           requestId: crypto.randomUUID(),
-          recordId: ids[1]!,
-          ...(target === "message" ? { messageId: reply.id } : { otherRecordId: hidden.entityId }),
+          updates: [
+            {
+              recordId: ids[1]!,
+              linked: true,
+              ...(target === "message"
+                ? { messageId: reply.id }
+                : { otherRecordId: hidden.entityId }),
+            },
+          ],
         });
         const tool = kind === "task" ? "update_tasks" : "update_projects";
         const input = {
@@ -560,10 +567,9 @@ for (const fixed of [false, true]) {
     });
     for (let index = 0; index < 5; index++) {
       const message = await chat.sendMessage(visible.id, `Visible ${index}`);
-      await call("link_records", {
+      await call("update_record_links", {
         requestId: crypto.randomUUID(),
-        recordId: taskId,
-        messageId: message.id,
+        updates: [{ recordId: taskId, messageId: message.id, linked: true }],
       });
     }
     const input = {

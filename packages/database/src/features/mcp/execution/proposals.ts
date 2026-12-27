@@ -79,7 +79,7 @@ export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function
       requestId: crypto.randomUUID(),
     });
     const summaries = [];
-    for (const { recordId, actorId, level } of input.shares ?? [
+    for (const { recordId, actorId, level } of input.updates ?? [
       { recordId: input.recordId!, actorId: input.actorId!, level: input.level },
     ]) {
       const [details] = yield* step(() =>
@@ -127,7 +127,7 @@ export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function
       requestId: crypto.randomUUID(),
     });
     const summaries = [];
-    for (const { recordId, file } of input.attachments ?? [
+    for (const { recordId, file } of input.records ?? [
       { recordId: input.recordId!, file: input.file! },
     ]) {
       if (file.type !== "uploaded_file") return yield* failWork(new AccessDeniedError());
