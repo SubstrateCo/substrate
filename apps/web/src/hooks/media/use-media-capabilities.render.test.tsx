@@ -2,7 +2,7 @@ import "@/components/test-support";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, test } from "bun:test";
 
-const { useMinWidth, useCoarsePointer } = await import("./use-media-query");
+const { useMinWidth, usePhone } = await import("./use-media-query");
 
 const realMatchMedia = globalThis.matchMedia;
 afterEach(() => {
@@ -47,28 +47,24 @@ function fakeMatchMedia() {
   return lists;
 }
 
-test("width and pointer changes independently update a caller's combined condition", () => {
+test("width and pointer changes independently update usePhone", () => {
   const lists = fakeMatchMedia();
-  const view = renderHook(() => {
-    const narrow = !useMinWidth("md");
-    const coarsePointer = useCoarsePointer();
-    return { narrow, coarsePointer, phone: narrow && coarsePointer };
-  });
-  expect(view.result.current).toEqual({ narrow: true, coarsePointer: false, phone: false });
+  const view = renderHook(() => usePhone());
+  expect(view.result.current).toBe(false);
 
   const width = lists.get("(width >= 48rem)")!;
   const pointer = lists.get("(pointer: coarse)")!;
   act(() => pointer.change(true));
-  expect(view.result.current).toEqual({ narrow: true, coarsePointer: true, phone: true });
+  expect(view.result.current).toBe(true);
 
   act(() => width.change(true));
-  expect(view.result.current).toEqual({ narrow: false, coarsePointer: true, phone: false });
+  expect(view.result.current).toBe(false);
 
   act(() => pointer.change(false));
-  expect(view.result.current).toEqual({ narrow: false, coarsePointer: false, phone: false });
+  expect(view.result.current).toBe(false);
 
   act(() => width.change(false));
-  expect(view.result.current).toEqual({ narrow: true, coarsePointer: false, phone: false });
+  expect(view.result.current).toBe(false);
   view.unmount();
   expect(width.listeners.size).toBe(0);
   expect(pointer.listeners.size).toBe(0);

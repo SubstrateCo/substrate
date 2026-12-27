@@ -222,14 +222,7 @@ export function assistantRequest(
     kind: "question",
     mode: "async",
     status: "pending",
-    place: {
-      access: "visible",
-      conversationId,
-      threadId: "root",
-      conversationName: "Research Muse",
-      conversationKind: "agent_dm",
-      anchorMessageId: "reply",
-    },
+    place: { ...assistantPlace },
     payload: {
       type: "questions",
       title: "The agent has a question",

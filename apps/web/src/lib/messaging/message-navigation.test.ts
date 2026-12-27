@@ -20,7 +20,7 @@ test("one reply is enough to open a notification's existing thread", () => {
   ).toBe("root");
 });
 
-test("a reply stays the navigation target even when its own reply count is zero", () => {
+test("a reply stays the navigation target instead of its thread root", () => {
   expect(
     messageThreadId("reply", "auto", {
       message: { threadId: "root" },

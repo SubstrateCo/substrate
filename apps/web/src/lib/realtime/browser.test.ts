@@ -7,9 +7,9 @@ import { afterEach, expect, jest, test } from "bun:test";
 
 const ready = JSON.stringify({ version: 1, type: "ready", compatibility: compatibilityPolicy });
 
-function fixture() {
+function fixture(policy = () => compatibilityPolicy) {
   const compatibility = createCompatibilityController(
-    Object.assign(async () => Response.json(compatibilityPolicy), {
+    Object.assign(async () => Response.json(policy()), {
       preconnect: globalThis.fetch.preconnect,
     }),
   );
@@ -84,9 +84,10 @@ test("an incompatible ready frame stops reconnects without declaring the session
   expect(f.compatibility.getSnapshot().status).toBe("incompatible");
   expect(f.sockets[0]!.closed).toBe(true);
   expect(f.retries).toHaveLength(0);
-  expect(f.updates.some((event) => event.type === "status" && event.status === "forbidden")).toBe(
-    false,
-  );
+  expect(f.updates).toEqual([
+    { type: "status", status: "connecting" },
+    { type: "status", status: "disconnected" },
+  ]);
   await f.compatibility.check();
   expect(f.sockets).toHaveLength(1);
   await f.compatibility.check(true);
@@ -214,43 +215,16 @@ test("resuming after connecting while incompatible registers page wake liveness 
 
 test("disconnect clears paused state so a later compatible policy update does not reconnect a live socket", async () => {
   const policy = { supportedProtocols: [apiProtocol] };
-  const compatibility = createCompatibilityController(
-    Object.assign(
-      async () => Response.json({ supportedProtocols: [...policy.supportedProtocols] }),
-      {
-        preconnect: globalThis.fetch.preconnect,
-      },
-    ),
-  );
-  const sockets: (BrowserRealtimeSocket & { closed: boolean })[] = [];
-  const api = createBrowserRealtime({
-    compatibilityController: compatibility,
-    watchWake: () => () => {},
-    origin: "https://app.example.test",
-    createSocket: () => {
-      const socket = {
-        onmessage: null,
-        onclose: null,
-        onerror: null,
-        closed: false,
-        send() {},
-        close() {
-          socket.closed = true;
-        },
-      };
-      sockets.push(socket);
-      return socket;
-    },
-  });
+  const { compatibility, api, sockets, message } = fixture(() => ({
+    supportedProtocols: [...policy.supportedProtocols],
+  }));
   await compatibility.check();
   await api.connect({ organizationId: "org" });
-  sockets[0]!.onmessage?.(
-    new MessageEvent("message", {
-      data: JSON.stringify({
-        version: 1,
-        type: "ready",
-        compatibility: { supportedProtocols: [apiProtocol + 1] },
-      }),
+  message(
+    JSON.stringify({
+      version: 1,
+      type: "ready",
+      compatibility: { supportedProtocols: [apiProtocol + 1] },
     }),
   );
   expect(compatibility.getSnapshot().status).toBe("incompatible");
@@ -259,28 +233,10 @@ test("disconnect clears paused state so a later compatible policy update does no
   expect(compatibility.getSnapshot().status).toBe("compatible");
   await api.connect({ organizationId: "org" });
   expect(sockets).toHaveLength(2);
-  sockets[1]!.onmessage?.(new MessageEvent("message", { data: ready }));
+  message(ready);
   policy.supportedProtocols.push(apiProtocol + 1);
   await compatibility.check();
   expect(sockets).toHaveLength(2);
   expect(sockets[1]!.closed).toBe(false);
   await api.disconnect();
-});
-
-test("an incompatible ready frame emits disconnected once", async () => {
-  const f = fixture();
-  await f.compatibility.check();
-  await f.api.connect({ organizationId: "org" });
-  f.message(
-    JSON.stringify({
-      version: 1,
-      type: "ready",
-      compatibility: { supportedProtocols: [apiProtocol + 1] },
-    }),
-  );
-  expect(f.updates).toEqual([
-    { type: "status", status: "connecting" },
-    { type: "status", status: "disconnected" },
-  ]);
-  await f.api.disconnect();
 });
