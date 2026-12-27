@@ -52,6 +52,7 @@ test("comparisons use shared scenario/model pairs on both sides", () => {
   expect(report).toContain("| terra | 1 | 100% (=)");
   expect(report).toContain("### New scenarios, first measurement");
   expect(report).not.toContain("(+50pt)");
+  expect(report).toContain("old results are not directly comparable");
 });
 
 test("inapplicable checks do not earn passes or hide a failed applicable check", () => {

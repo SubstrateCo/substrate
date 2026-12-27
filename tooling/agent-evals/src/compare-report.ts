@@ -1,4 +1,4 @@
-import { mean, type GradedRun } from "./report.ts";
+import { comparisonCaveat, mean, type GradedRun } from "./report.ts";
 
 const turns = (run: GradedRun) => run.record.turns;
 const metrics = {
@@ -45,6 +45,8 @@ export function comparisonMarkdown(
   ];
   if (before) {
     lines.push(
+      comparisonCaveat,
+      "",
       `${compared.length} current runs and ${base.length} baseline runs on matching model/scenario pairs. Excluded ${now.length - compared.length} current and ${before.runs.length - base.length} baseline runs without a matching pair.`,
       "",
     );

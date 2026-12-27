@@ -1,4 +1,12 @@
-import { checkRate, failedToolCalls, grade, mean, percent, type GradedRun } from "../report.ts";
+import {
+  checkRate,
+  comparisonCaveat,
+  failedToolCalls,
+  grade,
+  mean,
+  percent,
+  type GradedRun,
+} from "../report.ts";
 import type { RunRecord, Snapshot } from "../runner.ts";
 import type { Check } from "../scenario.ts";
 import { byDimension, dimensionNames, dimensions, type Career, type Dimension } from "./career.ts";
@@ -149,6 +157,7 @@ export function unstableChecks(
 
 export function evolutionMarkdown(label: string, runs: EvolutionRun[], earlier?: EvolutionRun[]) {
   const lines = [`# Evolution evals: ${label}`, ""];
+  if (earlier) lines.push(comparisonCaveat, "");
   for (const run of runs)
     if (run.error)
       lines.push(

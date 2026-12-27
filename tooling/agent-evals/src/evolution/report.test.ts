@@ -49,6 +49,7 @@ test("undimensioned failures and appended approval checks affect numeric and det
   const comparison = evolutionMarkdown("fixture", [passed], [graded]);
   expect(comparison).toContain("100% (+100)");
   expect(comparison).not.toContain("– (=)");
+  expect(comparison).toContain("old results are not directly comparable");
 });
 
 test("a check that failed in any repeat is listed, with how often it passed", () => {

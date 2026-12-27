@@ -72,6 +72,9 @@ export function grade(scenario: Scenario, record: RunRecord, checks: Check[]): G
 export const mean = (values: readonly number[]) =>
   values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
 
+export const comparisonCaveat =
+  "**Comparison limitation:** Matching model/scenario IDs do not verify unchanged instructions, policy, or grading. Deltas are valid only when those are unchanged. Rerun the baseline after changes, including approval-policy alignment; old results are not directly comparable.";
+
 export function checkRate(checks: readonly Check[]): number | null {
   const applicable = checks.filter((entry) => entry.applicable !== false);
   return applicable.length
@@ -172,6 +175,7 @@ export function summarize(runs: GradedRun[]): ModelSummary[] {
 
 export function markdown(label: string, runs: GradedRun[], previous?: GradedRun[]) {
   const lines = [`# Agent evals: ${label}`, ""];
+  if (previous) lines.push(comparisonCaveat, "");
   const compared = previous
     ? runs.filter((run) =>
         previous.some((prior) => prior.scenario === run.scenario && prior.model === run.model),

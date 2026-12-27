@@ -25,6 +25,7 @@ test("cost comparisons intersect model/scenario pairs in both directions", () =>
   expect(report).not.toContain("| sol |");
   expect(report).not.toContain("| other |");
   expect(report).toContain("Excluded 2 current and 2 baseline runs");
+  expect(report).toContain("approval-policy alignment; old results are not directly comparable");
 });
 
 test("zero baselines, no overlap, and first measurements remain explicit", () => {
