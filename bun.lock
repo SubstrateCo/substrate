@@ -318,6 +318,7 @@
       },
       "devDependencies": {
         "@types/node": "catalog:tooling",
+        "drizzle-kit": "catalog:database",
       },
     },
     "tooling/architecture-lint": {

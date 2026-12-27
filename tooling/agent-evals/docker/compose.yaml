@@ -1,33 +1,56 @@
-name: substrate-evals
 services:
   evals-db:
-    image: postgres:18-alpine
+    image: postgres:18.1-alpine
     environment:
       POSTGRES_USER: substrate_test
       POSTGRES_PASSWORD: substrate_test
       POSTGRES_DB: substrate_test
     tmpfs:
-      - /var/lib/postgresql
+      - /var/lib/postgresql:size=1073741824
+    mem_limit: 2g
+    cpus: 1
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U substrate_test -d substrate_test"]
       interval: 2s
       timeout: 3s
       retries: 30
+    networks: [trial]
   evals:
-    build: .
-    depends_on:
-      evals-db:
-        condition: service_healthy
+    image: substrate-agent-evals:1.4.4
+    pull_policy: never
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 8g
+    cpus: 2
+    pids_limit: 512
+    ulimits:
+      nofile: 8192
+      core: 0
     environment:
+      HOME: /home/bun
       TEST_DATABASE_URL: postgres://substrate_test:substrate_test@evals-db:5432/substrate_test
-      TZ: America/New_York
+      EVALS_ISOLATED: "1"
+      EVALS_SEED: ${EVALS_SEED:?Trial seed is required}
+      EVALS_HARNESS: ${EVALS_HARNESS:-}
+      EVALS_MODEL_ID: ${EVALS_MODEL_ID:-}
+      TZ: UTC
+    tmpfs:
+      - /tmp:size=2147483648,mode=1777
     volumes:
-      # EVALS_SRC: another checkout to measure, such as a worktree of an earlier commit.
-      - ${EVALS_SRC:-../../..}:/src:ro
-      - ${EVALS_OUT:-../../../.runtime/evals}:/out
-      - ${EVALS_SECRETS:?Start the container with bun run evals:docker}:/run/secrets/evals:ro
+      - ${EVALS_SRC:?Sanitized source is required}:/src:ro
+      - ${EVALS_OUT:?Attempt output is required}:/out
+      - ${EVALS_SECRETS:?Selected credentials are required}:/run/secrets/evals:ro
       - evals_work:/work
-      - evals_bun_cache:/home/bun/.bun/install/cache
+      - evals_home:/home/bun
+    networks: [trial]
 volumes:
   evals_work:
-  evals_bun_cache:
+  evals_home:
+networks:
+  trial:

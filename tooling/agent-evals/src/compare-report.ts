@@ -1,4 +1,4 @@
-import { comparisonCaveat, mean, type GradedRun } from "./report.ts";
+import { comparisonCaveat, mean, usageTotals, type GradedRun } from "./report.ts";
 
 const turns = (run: GradedRun) => run.record.turns;
 const metrics = {
@@ -7,13 +7,13 @@ const metrics = {
   "Failed calls": (run: GradedRun) => run.errors,
   Questions: (run: GradedRun) => run.questions,
   "Context tokens": (run: GradedRun) =>
-    Math.max(0, ...turns(run).map((turn) => turn.usage?.contextUsed ?? 0)),
+    turns(run).length && turns(run).every((turn) => turn.usage?.contextUsed !== undefined)
+      ? Math.max(...turns(run).map((turn) => turn.usage!.contextUsed!))
+      : null,
   "Input tokens": (run: GradedRun) =>
-    turns(run).reduce(
-      (sum, turn) => sum + (turn.usage?.inputTokens ?? 0) + (turn.usage?.cachedInputTokens ?? 0),
-      0,
-    ),
-  "Output tokens": (run: GradedRun) => run.outputTokens,
+    usageTotals(turns(run).flatMap((turn) => turn.attemptUsages ?? [turn.usage])).inputTokens,
+  "Output tokens": (run: GradedRun) =>
+    usageTotals(turns(run).flatMap((turn) => turn.attemptUsages ?? [turn.usage])).outputTokens,
   "Result bytes": (run: GradedRun) =>
     turns(run).reduce(
       (sum, turn) => sum + turn.calls.reduce((bytes, call) => bytes + call.bytes, 0),
@@ -57,11 +57,15 @@ export function comparisonMarkdown(
     const pick = (runs: GradedRun[]) =>
       model === "all" ? runs : runs.filter((run) => run.model === model);
     const cells = names.map((name) => {
-      const value = mean(pick(compared).map(metrics[name]));
+      const values = pick(compared).map(metrics[name]);
+      if (values.some((value) => value === null)) return "unknown";
+      const value = mean(values.filter((entry): entry is number => entry !== null));
       if (!before) return number(value);
       const baseline = pick(base);
       if (!baseline.length) return `${number(value)} (no baseline)`;
-      const old = mean(baseline.map(metrics[name]));
+      const oldValues = baseline.map(metrics[name]);
+      if (oldValues.some((value) => value === null)) return `${number(value)} (baseline unknown)`;
+      const old = mean(oldValues.filter((entry): entry is number => entry !== null));
       if (name !== "Success %" && old === 0)
         return `${number(value)} (${value === 0 ? "=" : "n/a: baseline 0"})`;
       const change = name === "Success %" ? value - old : ((value - old) / old) * 100;

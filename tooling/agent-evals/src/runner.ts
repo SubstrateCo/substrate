@@ -75,11 +75,14 @@ import { workflowApprovals } from "./approvals.ts";
 import { collectReplyEvidence, publishedReplies } from "./attribution.ts";
 import { diagnostic, transcriptWriter } from "./evidence.ts";
 import { executionEvidence } from "./execution.ts";
+import { usageTotals } from "./report.ts";
 import { resultBytes } from "./result-bytes.ts";
 import type { Change, Scenario, ScenarioAgent, Step } from "./scenario.ts";
+import { createTimeline } from "./timeline.ts";
 import { seedWorld, type World } from "./world/world.ts";
 import { and, eq, inArray } from "drizzle-orm";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
@@ -92,6 +95,10 @@ export interface ModelTarget {
 }
 
 interface ToolCallRecord {
+  startedAtMs?: number;
+  invocationIndex?: number;
+  turnId?: string;
+  sessionId?: string;
   tool: string;
   input: WorkspaceApiRequest["input"];
   ok: boolean;
@@ -129,6 +136,9 @@ export interface Snapshot {
 }
 
 interface TurnRecord {
+  startedAtMs?: number;
+  sessionId?: string;
+  timeline?: import("./timeline.ts").TraceEvent[];
   turnId?: string;
   attempt?: number;
   epoch?: number;
@@ -146,9 +156,20 @@ interface TurnRecord {
   status: Completed["status"];
   error?: string;
   usage?: Usage;
+  /** One entry per native invocation, including unanswered-request recovery. */
+  attemptUsages?: (Usage | undefined)[];
   ms: number;
   calls: ToolCallRecord[];
-  nativeItems: { type: string; title: string }[];
+  nativeItems: {
+    itemId?: string;
+    type: string;
+    title: string;
+    status?: string;
+    startedAtMs?: number;
+    invocationIndex?: number;
+    turnId?: string;
+    sessionId?: string;
+  }[];
   nativeFailed: string[];
   /** Minimal result of the isolated fixture's opt-in native invocation matcher. */
   executionObserved?: boolean;
@@ -159,6 +180,10 @@ interface TurnRecord {
     itemType?: string;
     status?: string;
     summary?: string | null;
+    startedAtMs?: number;
+    invocationIndex?: number;
+    turnId?: string;
+    sessionId?: string;
   }[];
   nudged?: boolean;
   /** The inputs that joined the live turn after it started. */
@@ -170,9 +195,13 @@ interface TurnRecord {
 }
 
 export interface RunRecord {
+  /** UTC fixture reference time, independent of the live admission clock. */
+  fixtureAnchor?: string;
   recovery?: string;
   scenario: string;
   model: string;
+  harness?: HarnessKind;
+  modelId?: string;
   agentId?: string;
   agentActorId?: string;
   turns: TurnRecord[];
@@ -265,9 +294,15 @@ export async function runScenario(
   scenario: Scenario,
   target: ModelTarget,
 ): Promise<{ record: RunRecord; world: World | null; close: () => Promise<void> }> {
+  if (process.env.EVALS_ISOLATED !== "1" || !existsSync("/.dockerenv"))
+    throw new Error(
+      "Evaluation workers require EVALS_ISOLATED=1 inside Docker. Use bun run evals guidance.",
+    );
   const record: RunRecord = {
     scenario: scenario.id,
     model: target.label,
+    harness: target.harness,
+    modelId: target.model,
     turns: [],
     replies: [],
     questions: [],
@@ -317,6 +352,7 @@ export async function runScenario(
   let day = 1;
   try {
     world = await seedWorld(db);
+    record.fixtureAnchor = world.now;
     const seeded = world;
     const { organizationId } = seeded;
     const userId = seeded.users.priya.userId;
@@ -398,6 +434,8 @@ export async function runScenario(
       },
     };
     let calls: ToolCallRecord[] = [];
+    let activeTrace: TurnRecord | null = null;
+    let invocationIndex = 0;
     /** What a step makes happen after the agent's first tool call. It runs once. */
     let midTurn: (() => Promise<void>) | null = null;
     type EvalTurn = LocalToolTurn & { transcript(event: NewTurnEvent): void };
@@ -412,8 +450,15 @@ export async function runScenario(
       work: () => Promise<WorkspaceApiResult>,
     ) => {
       const started = Date.now();
+      const trace = {
+        startedAtMs: started,
+        invocationIndex,
+        turnId: activeTrace?.turnId,
+        sessionId: activeTrace?.sessionId,
+      };
       const result = await work();
       const call: ToolCallRecord = {
+        ...trace,
         tool,
         input: tool === "upload_file" ? { ...input, data: "[file bytes omitted]" } : input,
         ok: result.success,
@@ -746,12 +791,14 @@ export async function runScenario(
       calls = [];
       const turnRecord: TurnRecord = {
         turnId: turn.id,
+        sessionId: session.id,
         attempt: turn.attempt,
         epoch: native.epoch,
         day,
         session: session.kind,
         envelope,
         status: "failed",
+        attemptUsages: [undefined],
         ms: 0,
         calls,
         nativeItems: [],
@@ -775,19 +822,36 @@ export async function runScenario(
         }
       };
       const started = Date.now();
+      turnRecord.startedAtMs = started;
+      activeTrace = turnRecord;
+      invocationIndex = 0;
+      const timeline = createTimeline(turnRecord);
       const titles = new Map<string, string>();
       const done = Promise.withResolvers<Completed>();
       let settle = done.resolve;
       let timeout: ReturnType<typeof setTimeout> | undefined;
       const unsubscribe = host.subscribe((event) => {
         if (event.sessionId !== session.id) return;
+        timeline.event(event.type, {
+          invocationIndex,
+          itemId: "itemId" in event ? event.itemId : undefined,
+          requestId: "requestId" in event ? event.requestId : undefined,
+        });
         switch (event.type) {
           case "text":
             turnRecord.text += `${event.text}\n`;
             transcript({ kind: "text", data: { text: event.text } });
             return;
           case "item.started":
-            turnRecord.nativeItems.push({ type: event.itemType, title: event.title });
+            turnRecord.nativeItems.push({
+              itemId: event.itemId,
+              type: event.itemType,
+              title: event.title,
+              startedAtMs: Date.now(),
+              invocationIndex,
+              turnId: turn.id,
+              sessionId: session.id,
+            });
             titles.set(event.itemId, event.title);
             transcript({
               kind: "tool_started",
@@ -796,6 +860,16 @@ export async function runScenario(
             });
             return;
           case "item.completed":
+            {
+              const item = turnRecord.nativeItems.findLast(
+                (entry) => entry.itemId === event.itemId,
+              );
+              if (item) item.status = event.status;
+              const update = turnRecord.nativeUpdates?.findLast(
+                (entry) => entry.itemId === event.itemId,
+              );
+              if (update) update.status = event.status;
+            }
             if (event.status === "failed")
               turnRecord.nativeFailed.push(titles.get(event.itemId) ?? event.itemId);
             transcript({
@@ -811,6 +885,10 @@ export async function runScenario(
               itemType: event.itemType,
               status: event.status,
               summary: event.summary?.slice(0, 12_000),
+              startedAtMs: Date.now(),
+              invocationIndex,
+              turnId: turn.id,
+              sessionId: session.id,
             });
             return;
           case "request.opened": {
@@ -834,6 +912,7 @@ export async function runScenario(
             return;
           }
           case "turn.completed":
+            turnRecord.attemptUsages![invocationIndex] = event.result.usage;
             settle(event.result);
             return;
           case "session.closed":
@@ -927,6 +1006,8 @@ export async function runScenario(
           turnRecord.nudged = true;
           const again = Promise.withResolvers<Completed>();
           settle = again.resolve;
+          invocationIndex = 1;
+          turnRecord.attemptUsages!.push(undefined);
           await prompt(unsentAnswerNudge);
           result = await again.promise;
           if (!published()) {
@@ -942,14 +1023,35 @@ export async function runScenario(
         turnRecord.error = result.error;
         if (result.status === "failed" && !keeper && !turn.handoff)
           turnRecord.attention = result.stopReason === "refusal" ? "refused" : "failed";
-        turnRecord.usage = result.usage;
+        const attempts = turnRecord.attemptUsages!;
+        const totals = usageTotals(attempts);
+        turnRecord.usage = {};
+        if (totals.inputTokens !== null) turnRecord.usage.inputTokens = totals.inputTokens;
+        if (totals.outputTokens !== null) turnRecord.usage.outputTokens = totals.outputTokens;
+        for (const key of [
+          "cachedInputTokens",
+          "cachedWriteTokens",
+          "reasoningTokens",
+          "totalTokens",
+        ] as const)
+          if (attempts.every((usage) => usage?.[key] !== undefined))
+            turnRecord.usage[key] = attempts.reduce((sum, usage) => sum + usage![key]!, 0);
+        if (result.usage?.contextUsed !== undefined)
+          turnRecord.usage.contextUsed = result.usage.contextUsed;
+        if (result.usage?.contextWindow !== undefined)
+          turnRecord.usage.contextWindow = result.usage.contextWindow;
+        if (result.usage?.model !== undefined) turnRecord.usage.model = result.usage.model;
+        const modelUsage = attempts.flatMap((usage) => usage?.modelUsage ?? []);
+        if (modelUsage.length) turnRecord.usage.modelUsage = modelUsage;
         turnRecord.consumedInputIds = result.consumedInputIds;
       } catch (error) {
         turnRecord.error = error instanceof Error ? error.message : String(error);
         if (!keeper && !turn.handoff) turnRecord.attention = "failed";
       } finally {
+        turnRecord.attemptUsages ??= [undefined];
         clearTimeout(timeout);
         unsubscribe();
+        activeTrace = null;
         live.delete(turn.id);
         executions.end(turn.id);
         midTurn = null;

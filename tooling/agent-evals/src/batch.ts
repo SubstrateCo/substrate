@@ -5,10 +5,21 @@ import { runDirectory, runScenario, type ModelTarget, type RunRecord } from "./r
 import type { Check, Scenario } from "./scenario.ts";
 import { accountsDirectory, pickTargets } from "./targets.ts";
 import { createEvalDatabase } from "./world/database.ts";
+import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
 export const evalsRoot = resolve(import.meta.dirname, "../../../.runtime/evals");
+
+export function assertIsolatedWorker(
+  environment: NodeJS.ProcessEnv = process.env,
+  hasMarker = existsSync("/.dockerenv") || existsSync("/run/.containerenv"),
+) {
+  if (environment.EVALS_ISOLATED !== "1" || !hasMarker)
+    throw new Error(
+      "Evaluation workers require EVALS_ISOLATED=1 inside a container. Use bun run evals guidance.",
+    );
+}
 
 export function batchArgOptions(defaults: { label: string; models: string; concurrency: string }) {
   return {
@@ -81,6 +92,7 @@ export async function runBatch<S extends Scenario, R>(config: {
   grade: (scenario: S, index: number, record: RunRecord, checks: Check[]) => R;
   formatLine: (scenario: S, target: ModelTarget, index: number, run: R) => string;
 }): Promise<R[]> {
+  assertIsolatedWorker();
   const { options, scenarios, checkOnError = false } = config;
   await prepareRunDirectory(options.out, options.label);
   const accounts = await accountsDirectory(options.label);
