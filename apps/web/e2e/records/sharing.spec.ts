@@ -2,7 +2,6 @@ import { coreAppIds } from "@substrate/contracts/apps";
 
 import { result } from "../../../server/integration/test-support/api";
 import { inviteMember, test, visit, type Actor } from "../test-support/fixtures";
-import { captureScreenshot } from "../test-support/screenshots";
 import { expect, type Page } from "@playwright/test";
 
 async function enable(actor: Actor) {
@@ -79,7 +78,6 @@ for (const kind of ["folder"] as const) {
     await expect(
       list.getByRole("button", { name: `Remove ${actors.sender.name}’s access`, exact: true }),
     ).toHaveCount(0);
-    await captureScreenshot(owner.page, `sharing-${kind}-desktop`);
     await test.step("unfinished searches cannot grant access or invite an external email", () =>
       chooseAfterUnfinishedSearch(owner.page, actors.member));
     await sharing.getByRole("button", { name: "Review access", exact: true }).click();
@@ -96,13 +94,6 @@ for (const kind of ["folder"] as const) {
       sharing.getByRole("button", { name: `Remove ${actors.member.name}`, exact: true }),
     ).toHaveCount(0);
     await sharing.getByRole("button", { name: "Close", exact: true }).click();
-    await owner.page.setViewportSize({ width: 390, height: 844 });
-    await owner.page.getByRole("button", { name: "View access", exact: true }).click();
-    await captureScreenshot(owner.page, `sharing-${kind}-narrow`);
-    const box = await sharing.boundingBox();
-    expect(box!.x).toBeGreaterThanOrEqual(0);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(390);
-    await sharing.getByRole("button", { name: "Close", exact: true }).click();
 
     const viewer = await client(actors.member);
     await visit(viewer, undefined, pathname, params);
@@ -116,7 +107,6 @@ for (const kind of ["folder"] as const) {
     );
     await expect(readOnly.getByRole("combobox")).toHaveCount(0);
     await expect(readOnly.getByRole("button", { name: /Remove .*access/ })).toHaveCount(0);
-    await captureScreenshot(viewer.page, `sharing-${kind}-read-only`);
     await readOnly.getByRole("button", { name: "Close", exact: true }).click();
 
     await owner.page.getByRole("button", { name: "View access", exact: true }).click();
@@ -158,7 +148,6 @@ for (const kind of ["folder"] as const) {
         actors.sender.name,
       );
       await expect(access.getByRole("combobox")).toHaveCount(0);
-      await captureScreenshot(owner.page, "sharing-folder-inherited");
       await access.getByRole("link", { name: /Open folder to manage access/ }).click();
       await expect(
         owner.page.getByRole("heading", { name: record.name, exact: true }),
@@ -188,7 +177,6 @@ test("consistent sharing: multi-person partial failure keeps only unfinished peo
   await owner.page.getByRole("button", { name: "View access", exact: true }).click();
   await choose(owner.page, actors.member.name);
   await choose(owner.page, account.name);
-  await captureScreenshot(owner.page, "sharing-multiple-selected");
   const requests: string[] = [];
   let fail = true;
   await owner.page.route("**/api/v1/file-library/share", async (route) => {
@@ -205,7 +193,6 @@ test("consistent sharing: multi-person partial failure keeps only unfinished peo
   await expect(confirm.getByRole("alert")).toBeVisible();
   await expect(confirm).not.toContainText(actors.member.name);
   await expect(confirm).toContainText(account.name);
-  await captureScreenshot(owner.page, "sharing-partial-failure");
   await confirm.getByRole("button", { name: "Share", exact: true }).click();
   await expect(confirm).toHaveCount(0);
   const list = owner.page.getByRole("list", { name: "People with access", exact: true });

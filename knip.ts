@@ -55,11 +55,7 @@ export default {
     },
     "apps/web": {
       // Bun discovery misses src in `bun test --parallel src scripts`.
-      entry: [
-        "{src,scripts}/**/*.test.{ts,tsx}",
-        "src/**/*.tear.ts",
-        "e2e/test-support/screenshots.ts",
-      ],
+      entry: ["{src,scripts}/**/*.test.{ts,tsx}", "src/**/*.tear.ts"],
       project: [
         ...productionSources("src/**/*.{ts,tsx,css}"),
         "e2e/**/*.ts",

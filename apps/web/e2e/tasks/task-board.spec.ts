@@ -1,5 +1,4 @@
 import { post, test, visit } from "../test-support/fixtures";
-import { captureScreenshot } from "../test-support/screenshots";
 import { detail, project, selectProjectView } from "../test-support/tasks";
 import { expect, type Locator, type Page } from "@playwright/test";
 
@@ -258,6 +257,5 @@ test("list rows drag into another status, including one with no tasks yet", asyn
   ).toBeEnabled();
   await drag(page, row("Connect workspace data"), () => group("Completed"));
   await expect(group("Completed").getByRole("listitem")).toHaveCount(2);
-  await captureScreenshot(page, "task-list-after-drag");
   await expect.poll(statuses).toEqual(["completed", "completed"]);
 });

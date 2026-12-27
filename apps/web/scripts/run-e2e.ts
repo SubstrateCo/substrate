@@ -37,16 +37,11 @@ const hasFlag = (names: string[]) =>
 
 const forced =
   Boolean(process.env.TURBO_FORCE) || hasFlag(["--force", "-f"]) || process.env.E2E_FORCE === "1";
-const capture = Boolean(
-  process.env.E2E_RECORD_VIDEO ||
-  process.env.E2E_CAPTURE_SCREENSHOTS ||
-  process.env.E2E_SCREENSHOTS_DIR,
-);
 const useTurboDirect =
   Boolean(process.env.CI) || Boolean(process.env.TURBO_CACHE) || process.env.E2E_USE_TURBO === "1";
 
 // CI, explicit Turbo caching, or artifact capture retain the original Turbo invocation.
-if (useTurboDirect || capture) {
+if (useTurboDirect || process.env.E2E_RECORD_VIDEO) {
   process.exit(await runTurbo(args));
 }
 

@@ -1,5 +1,4 @@
 import { isolateContext, test, visit } from "../test-support/fixtures";
-import { captureScreenshot, capturingScreenshots } from "../test-support/screenshots";
 import { expect } from "@playwright/test";
 
 declare global {
@@ -21,14 +20,12 @@ test("audio and video settings save without starting capture, and blocked captur
   account,
   client,
 }) => {
-  const theme = "light";
   await test.step("audio and video settings save without starting capture", async () => {
     const user = await client(account);
     const { page } = user;
     isolateContext(page);
     await page.context().grantPermissions(["microphone", "camera"]);
-    await page.addInitScript((selectedTheme) => {
-      localStorage.setItem("substrate-theme", selectedTheme);
+    await page.addInitScript(() => {
       const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
       let requests = 0;
       window.settingsTestStreams = [];
@@ -40,7 +37,7 @@ test("audio and video settings save without starting capture, and blocked captur
         });
       };
       Object.defineProperty(window, "settingsCaptureRequests", { get: () => requests });
-    }, theme);
+    });
     await visit(user, undefined, "/settings/user/media");
     await expect(page.getByRole("heading", { name: "Audio & video", exact: true })).toBeVisible();
     for (const name of ["Microphone", "Speaker", "Camera"])
@@ -50,7 +47,6 @@ test("audio and video settings save without starting capture, and blocked captur
     ).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
     expect(await page.evaluate(() => window.settingsCaptureRequests)).toBe(0);
-    await captureScreenshot(page, `settings-audio-video-${theme}`);
 
     const suppression = page.getByRole("switch", { name: "Noise suppression", exact: true });
     await expect(suppression).toBeChecked();
@@ -74,7 +70,6 @@ test("audio and video settings save without starting capture, and blocked captur
         ),
       )
       .toBeGreaterThan(0);
-    await captureScreenshot(page, `settings-audio-video-${theme}-microphone-synthetic`);
     expect(await page.evaluate(() => window.settingsCaptureRequests)).toBe(1);
     await page.getByRole("button", { name: "Stop microphone test", exact: true }).click();
     await expect(page.getByRole("progressbar", { name: "Microphone level" })).toHaveCount(0);
@@ -98,10 +93,6 @@ test("audio and video settings save without starting capture, and blocked captur
           .evaluate((element: HTMLVideoElement) => element.readyState),
       )
       .toBeGreaterThanOrEqual(2);
-    if (capturingScreenshots) {
-      await page.setViewportSize({ width: 1440, height: 1280 });
-      await captureScreenshot(page, `settings-audio-video-${theme}-camera-synthetic`);
-    }
     await page.getByRole("button", { name: "Stop preview", exact: true }).click();
     await expect(page.getByLabel("Camera preview", { exact: true })).toHaveCount(0);
     expect(

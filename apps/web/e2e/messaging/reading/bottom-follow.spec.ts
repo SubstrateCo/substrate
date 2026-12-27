@@ -1,5 +1,4 @@
 import { conversation, post, test, visit } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
 import { numbered, postAll } from "../seed-messages";
 import { expect, type Locator } from "@playwright/test";
 
@@ -131,7 +130,6 @@ for (const location of ["channel", "thread"] as const) {
       await expectBottom(log, log.getByRole("article").last());
       await page.setViewportSize(viewport);
       await expectBottom(log, log.getByRole("article").last());
-      await captureScreenshot(page, `messaging-${location}-bottom-follow-image`);
     } finally {
       releaseImage.resolve();
       await page.unroute(previewUrl);

@@ -1,6 +1,5 @@
 import { callTool, claimTurn, createAgent, finishTurn } from "../../test-support/agents/agent-work";
 import { post, test, visit, type Actor } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
 import { expect } from "@playwright/test";
 
 async function work(owner: Actor, name: string, body: string) {
@@ -81,7 +80,6 @@ test("Needs you groups cross-agent decisions, preserves selection, and resolves 
   await expect(approvals.getByRole("button")).toHaveCount(1);
   await expect(recovery.getByRole("button")).toHaveCount(1);
   await expect(inbox.getByRole("radio")).toHaveCount(0);
-  await captureScreenshot(user.page, "needs-you-inbox");
 
   await questions.getByRole("button", { name: /Who should receive the launch update/ }).click();
   const details = inbox.getByRole("region", { name: "Decision details", exact: true });
@@ -94,7 +92,6 @@ test("Needs you groups cross-agent decisions, preserves selection, and resolves 
   await expect(
     details.getByRole("heading", { name: "Who should receive the launch update?", exact: true }),
   ).toBeVisible();
-  await captureScreenshot(user.page, "needs-you-question");
   await details.getByRole("radio", { name: "Project owners", exact: true }).click();
   await details.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(questions.getByRole("button")).toHaveCount(1);
@@ -115,14 +112,12 @@ test("Needs you groups cross-agent decisions, preserves selection, and resolves 
   await expect(
     details.getByText("Read the launch notes folder to check the release risks.", { exact: true }),
   ).toBeVisible();
-  await captureScreenshot(user.page, "needs-you-approval");
   await details.getByRole("button", { name: "Allow once", exact: true }).click();
   await expect(approvals).toHaveCount(0);
   await inbox.getByRole("button", { name: "Back to inbox", exact: true }).click();
 
   await recovery.getByRole("button", { name: /Review an interrupted change/ }).click();
   await expect(details.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
-  await captureScreenshot(user.page, "needs-you-recovery");
   await details.getByRole("button", { name: "Dismiss", exact: true }).click();
   await expect(recovery).toHaveCount(0);
   await inbox.getByRole("button", { name: "Back to inbox", exact: true }).click();
@@ -134,7 +129,6 @@ test("Needs you groups cross-agent decisions, preserves selection, and resolves 
   expect(
     await user.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
   ).toBe(true);
-  await captureScreenshot(user.page, "needs-you-mobile");
   await details.getByRole("button", { name: "Back to inbox", exact: true }).click();
   await expect(questions).toBeVisible();
   await questions.getByRole("button").click();

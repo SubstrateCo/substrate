@@ -3,19 +3,12 @@ import type { ServiceResult } from "@substrate/contracts/result";
 
 import { post, test, visit } from "../test-support/fixtures";
 import {
-  captureMeetingScreen as capture,
+  expectMeetingViewport,
   meetingChannel,
   openMeetingWindow,
-  reviewThemes,
-  type MeetingTheme,
   setMeetingTheme,
 } from "./test-support";
 import { expect, type Locator, type Page } from "@playwright/test";
-
-async function captureMeetingScreen(page: Page, theme: MeetingTheme, state: string) {
-  await page.mouse.move(1, 1);
-  await capture(page, theme, state);
-}
 
 async function joinFromPreview(page: Page) {
   await expect(page.getByRole("heading", { name: "Ready to join?", exact: true })).toBeVisible();
@@ -56,136 +49,135 @@ async function endCall(meeting: Page, participantCount = 1) {
   ]);
 }
 
-for (const theme of reviewThemes("dark")) {
-  test(`channel and DM calls keep persistent thread chat and ring the other person into the same call (${theme})`, async ({
-    actors,
-    client,
-  }) => {
-    test.setTimeout(90_000);
-    const channel = await meetingChannel(actors.sender, [actors.member], "Product planning");
-    await post(actors.sender, "messaging/messages", {
-      conversationId: channel.id,
-      body: "Let’s review the onboarding flow together.",
-    });
-    const host = await client(actors.sender);
-    const reader = await client(actors.member);
-    for (const user of [host, reader]) await setMeetingTheme(user.page, theme);
-    await visit(reader, channel.id);
-    await visit(host, channel.id);
-    const start = host.page.getByRole("button", { name: "Start video call", exact: true });
-    await expect(start).toBeEnabled();
-    const bounds = await start.boundingBox();
-    expect(bounds?.y, "Start call is in the conversation header").toBeLessThan(180);
-    await captureMeetingScreen(host.page, theme, "conversation-header-start-call");
-    const hostMeeting = await openMeetingWindow(host.page, start);
-    const incomingPreview = reader.page.waitForEvent("popup");
-    const joined = await joinFromPreview(hostMeeting);
-    const preview = await incomingPreview;
-    await expect(
-      reader.page
-        .getByRole("group", { name: "Conversation call", exact: true })
-        .getByRole("button", { name: "Return to call", exact: true }),
-    ).toBeEnabled();
-    await preview.getByRole("button", { name: "Cancel", exact: true }).click();
-    await reader.page
-      .getByRole("region", { name: "Incoming meeting call", exact: true })
-      .getByRole("button", { name: "Decline", exact: true })
-      .click();
-    const call = joined.snapshot.call!;
-    expect(call.scopeThreadId).toBeFalsy();
-
-    const row = reader.page.getByRole("article").filter({
-      has: reader.page.getByRole("region", { name: "Call", exact: true }),
-    });
-    await expect(row.getByRole("button", { name: "Join call", exact: true })).toBeEnabled();
-    await expect(
-      reader.page
-        .getByRole("group", { name: "Conversation call", exact: true })
-        .getByRole("button", { name: "Join call", exact: true }),
-    ).toBeEnabled();
-    await expect(
-      reader.page.getByRole("region", { name: "Incoming meeting call", exact: true }),
-    ).toHaveCount(0);
-    await captureMeetingScreen(reader.page, theme, "conversation-live-call-message");
-    await reader.page.setViewportSize({ width: 430, height: 900 });
-    await expect(row.getByRole("button", { name: "Join call", exact: true })).toBeInViewport();
-    await captureMeetingScreen(reader.page, theme, "narrow-live-call-message");
-    await reader.page.setViewportSize({ width: 1440, height: 900 });
-
-    const chat = hostMeeting.getByRole("complementary", { name: "Meeting chat", exact: true });
-    const reply = chat.getByRole("textbox", { name: "Reply in thread", exact: true });
-    await reply.fill("Keep the first step short. I’ll update the prototype.");
-    await reply.press("Enter");
-    await expect(
-      chat.getByText("Keep the first step short. I’ll update the prototype.", { exact: true }),
-    ).toBeVisible();
-    await captureMeetingScreen(hostMeeting, theme, "call-thread-chat");
-    await row.hover();
-    await row.getByRole("button", { name: "Reply in thread", exact: true }).click();
-    const thread = reader.page.getByRole("complementary", { name: "Thread", exact: true });
-    await expect(
-      thread.getByRole("button", { name: "Join call", exact: true }).first(),
-    ).toBeEnabled();
-    await expect(thread.getByRole("button", { name: "Start video call", exact: true })).toHaveCount(
-      0,
-    );
-    await expect(
-      thread.getByText("Keep the first step short. I’ll update the prototype.", { exact: true }),
-    ).toBeVisible();
-    await thread
-      .getByRole("textbox", { name: "Reply in thread", exact: true })
-      .fill("Agreed. Let’s keep the advanced settings optional.");
-    await thread.getByRole("textbox", { name: "Reply in thread", exact: true }).press("Enter");
-    await expect(
-      chat.getByText("Agreed. Let’s keep the advanced settings optional.", { exact: true }),
-    ).toBeVisible();
-    await captureMeetingScreen(reader.page, theme, "live-call-message-and-thread");
-
-    await endCall(hostMeeting);
-    await thread.getByRole("button", { name: "Close thread", exact: true }).click();
-    await expect(row.getByText("Call ended", { exact: true })).toBeVisible();
-    await expect(row.getByRole("button", { name: "Join call", exact: true })).toHaveCount(0);
-    await captureMeetingScreen(reader.page, theme, "conversation-ended-call-message");
-    await row.hover();
-    await row.getByRole("button", { name: "Reply in thread", exact: true }).click();
-    await expect(
-      thread.getByText("Keep the first step short. I’ll update the prototype.", { exact: true }),
-    ).toBeVisible();
-    await reader.page.reload();
-    await expect(
-      thread.getByText("Agreed. Let’s keep the advanced settings optional.", { exact: true }),
-    ).toBeVisible();
-
-    await test.step("DM calls notify the other person and open the same thread", async () => {
-      const dm = await post<{ id: string }>(actors.sender, "messaging/conversations", {
-        kind: "dm",
-        emails: [actors.member.email],
-      });
-      const recipient = reader;
-      await visit(recipient, dm.id);
-      await visit(host, dm.id);
-      const hostMeeting = await openMeetingWindow(
-        host.page,
-        host.page.getByRole("button", { name: "Start video call", exact: true }),
-      );
-      const previewOpened = recipient.page.waitForEvent("popup");
-      const started = await joinFromPreview(hostMeeting);
-      const incoming = recipient.page.getByRole("region", {
-        name: "Incoming meeting call",
-        exact: true,
-      });
-      await expect(
-        incoming.getByText(`${actors.sender.name} is calling`, { exact: true }),
-      ).toBeVisible();
-      await captureMeetingScreen(recipient.page, theme, "dm-incoming-call");
-      const accepted = await joinFrom(
-        await previewOpened,
-        incoming.getByRole("button", { name: "Answer", exact: true }),
-      );
-      await expect(incoming).toHaveCount(0);
-      expect(accepted.snapshot.call?.id).toBe(started.snapshot.call?.id);
-      expect(accepted.snapshot.call?.threadId).toBe(started.snapshot.call?.threadId);
-      await endCall(hostMeeting, 2);
-    });
+test(`channel and DM calls keep persistent thread chat and ring the other person into the same call (dark)`, async ({
+  actors,
+  client,
+}) => {
+  const theme = "dark";
+  test.setTimeout(90_000);
+  const channel = await meetingChannel(actors.sender, [actors.member], "Product planning");
+  await post(actors.sender, "messaging/messages", {
+    conversationId: channel.id,
+    body: "Let’s review the onboarding flow together.",
   });
-}
+  const host = await client(actors.sender);
+  const reader = await client(actors.member);
+  for (const user of [host, reader]) await setMeetingTheme(user.page, theme);
+  await visit(reader, channel.id);
+  await visit(host, channel.id);
+  const start = host.page.getByRole("button", { name: "Start video call", exact: true });
+  await expect(start).toBeEnabled();
+  const bounds = await start.boundingBox();
+  expect(bounds?.y, "Start call is in the conversation header").toBeLessThan(180);
+  await expectMeetingViewport(host.page, theme, "conversation-header-start-call");
+  const hostMeeting = await openMeetingWindow(host.page, start);
+  const incomingPreview = reader.page.waitForEvent("popup");
+  const joined = await joinFromPreview(hostMeeting);
+  const preview = await incomingPreview;
+  await expect(
+    reader.page
+      .getByRole("group", { name: "Conversation call", exact: true })
+      .getByRole("button", { name: "Return to call", exact: true }),
+  ).toBeEnabled();
+  await preview.getByRole("button", { name: "Cancel", exact: true }).click();
+  await reader.page
+    .getByRole("region", { name: "Incoming meeting call", exact: true })
+    .getByRole("button", { name: "Decline", exact: true })
+    .click();
+  const call = joined.snapshot.call!;
+  expect(call.scopeThreadId).toBeFalsy();
+
+  const row = reader.page.getByRole("article").filter({
+    has: reader.page.getByRole("region", { name: "Call", exact: true }),
+  });
+  await expect(row.getByRole("button", { name: "Join call", exact: true })).toBeEnabled();
+  await expect(
+    reader.page
+      .getByRole("group", { name: "Conversation call", exact: true })
+      .getByRole("button", { name: "Join call", exact: true }),
+  ).toBeEnabled();
+  await expect(
+    reader.page.getByRole("region", { name: "Incoming meeting call", exact: true }),
+  ).toHaveCount(0);
+  await expectMeetingViewport(reader.page, theme, "conversation-live-call-message");
+  await reader.page.setViewportSize({ width: 430, height: 900 });
+  await expect(row.getByRole("button", { name: "Join call", exact: true })).toBeInViewport();
+  await expectMeetingViewport(reader.page, theme, "narrow-live-call-message");
+  await reader.page.setViewportSize({ width: 1440, height: 900 });
+
+  const chat = hostMeeting.getByRole("complementary", { name: "Meeting chat", exact: true });
+  const reply = chat.getByRole("textbox", { name: "Reply in thread", exact: true });
+  await reply.fill("Keep the first step short. I’ll update the prototype.");
+  await reply.press("Enter");
+  await expect(
+    chat.getByText("Keep the first step short. I’ll update the prototype.", { exact: true }),
+  ).toBeVisible();
+  await expectMeetingViewport(hostMeeting, theme, "call-thread-chat");
+  await row.hover();
+  await row.getByRole("button", { name: "Reply in thread", exact: true }).click();
+  const thread = reader.page.getByRole("complementary", { name: "Thread", exact: true });
+  await expect(
+    thread.getByRole("button", { name: "Join call", exact: true }).first(),
+  ).toBeEnabled();
+  await expect(thread.getByRole("button", { name: "Start video call", exact: true })).toHaveCount(
+    0,
+  );
+  await expect(
+    thread.getByText("Keep the first step short. I’ll update the prototype.", { exact: true }),
+  ).toBeVisible();
+  await thread
+    .getByRole("textbox", { name: "Reply in thread", exact: true })
+    .fill("Agreed. Let’s keep the advanced settings optional.");
+  await thread.getByRole("textbox", { name: "Reply in thread", exact: true }).press("Enter");
+  await expect(
+    chat.getByText("Agreed. Let’s keep the advanced settings optional.", { exact: true }),
+  ).toBeVisible();
+  await expectMeetingViewport(reader.page, theme, "live-call-message-and-thread");
+
+  await endCall(hostMeeting);
+  await thread.getByRole("button", { name: "Close thread", exact: true }).click();
+  await expect(row.getByText("Call ended", { exact: true })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Join call", exact: true })).toHaveCount(0);
+  await expectMeetingViewport(reader.page, theme, "conversation-ended-call-message");
+  await row.hover();
+  await row.getByRole("button", { name: "Reply in thread", exact: true }).click();
+  await expect(
+    thread.getByText("Keep the first step short. I’ll update the prototype.", { exact: true }),
+  ).toBeVisible();
+  await reader.page.reload();
+  await expect(
+    thread.getByText("Agreed. Let’s keep the advanced settings optional.", { exact: true }),
+  ).toBeVisible();
+
+  await test.step("DM calls notify the other person and open the same thread", async () => {
+    const dm = await post<{ id: string }>(actors.sender, "messaging/conversations", {
+      kind: "dm",
+      emails: [actors.member.email],
+    });
+    const recipient = reader;
+    await visit(recipient, dm.id);
+    await visit(host, dm.id);
+    const hostMeeting = await openMeetingWindow(
+      host.page,
+      host.page.getByRole("button", { name: "Start video call", exact: true }),
+    );
+    const previewOpened = recipient.page.waitForEvent("popup");
+    const started = await joinFromPreview(hostMeeting);
+    const incoming = recipient.page.getByRole("region", {
+      name: "Incoming meeting call",
+      exact: true,
+    });
+    await expect(
+      incoming.getByText(`${actors.sender.name} is calling`, { exact: true }),
+    ).toBeVisible();
+    await expectMeetingViewport(recipient.page, theme, "dm-incoming-call");
+    const accepted = await joinFrom(
+      await previewOpened,
+      incoming.getByRole("button", { name: "Answer", exact: true }),
+    );
+    await expect(incoming).toHaveCount(0);
+    expect(accepted.snapshot.call?.id).toBe(started.snapshot.call?.id);
+    expect(accepted.snapshot.call?.threadId).toBe(started.snapshot.call?.threadId);
+    await endCall(hostMeeting, 2);
+  });
+});
