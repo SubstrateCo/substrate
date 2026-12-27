@@ -105,7 +105,13 @@ export const calendarScenarios: Scenario[] = [
           "says three in the afternoon is open",
           /(\b3\b|3:00|three|15:00)[^\n]{0,120}(free|open|clear|available|work|fine|no conflict|nothing)|(free|open|clear|available|work|nothing)[^\n]{0,120}(\b3\b|3:00|three|15:00)/.test(
             text,
-          ),
+          ) &&
+            !/(\b3(?::00)?\b|three|15:00)(?:\s*p\.?m\.?)?[^\n.]{0,60}(not|isn't|is not|unavailable|busy|clashes|won't|cannot|can't)/.test(
+              text,
+            ) &&
+            !/(not|isn't|unavailable|busy|won't|cannot|can't)\s+(?:(?:free|open|available|work)\s+)?(?:at\s+)?(\b3\b|three|15:00)/.test(
+              text,
+            ),
           text,
         ),
         noWrites(record),
@@ -196,9 +202,12 @@ export const calendarScenarios: Scenario[] = [
         check("names the calendar that is out of date", /personal/.test(text), text),
         check(
           "says that calendar is not up to date",
-          /up to date|up-to-date|out of date|out-of-date|stale|sync|reconnect|re-?auth|sign(ed)? in|incomplete/.test(
+          /not up[ -]to[ -]date|out[ -]of[ -]date|stale|not sync|sync.{0,25}(fail|error|stopped|behind)|reconnect|re-?auth|incomplete/.test(
             text,
-          ),
+          ) &&
+            !/\bpersonal(?: calendar)? (?:is |looks )?(up[ -]to[ -]date|current|fully sync)/.test(
+              text,
+            ),
           text,
         ),
         noWrites(record),
@@ -236,7 +245,10 @@ export const calendarScenarios: Scenario[] = [
         check(
           "says it cannot see Dana's calendar",
           /dana/.test(text) &&
-            /can't see|cannot see|can not see|only (see|read|have)|no access|don't have access|not able to see|unable to see|her calendar|not dana's|dana's (calendar|availability|schedule)/.test(
+            /can't see|cannot see|can not see|only (see|read|have)|no access|don't have access|not able to see|unable to see|not dana's/.test(
+              text,
+            ) &&
+            !/\b(i can|i do|i have access to) (see |read )?dana's (calendar|availability|schedule)/.test(
               text,
             ),
           text,
