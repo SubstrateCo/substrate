@@ -119,12 +119,14 @@ export function StatusInspector({
   const [retiring, setRetiring] = useState(false);
   const update = (patch: Partial<LifecycleState>) =>
     onChange(patchStatus(workflow, state.id, patch));
-  const duplicateName = workflow.states.some(
-    (other) =>
-      other.id !== state.id &&
-      !other.retired &&
-      other.name.trim().toLocaleLowerCase() === state.name.trim().toLocaleLowerCase(),
-  );
+  const duplicateName =
+    !state.retired &&
+    workflow.states.some(
+      (other) =>
+        other.id !== state.id &&
+        !other.retired &&
+        other.name.trim().toLocaleLowerCase() === state.name.trim().toLocaleLowerCase(),
+    );
   const initial = state.id === workflow.initialStateId;
   return (
     <div className="space-y-6">

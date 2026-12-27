@@ -13,6 +13,111 @@ import { and, eq } from "drizzle-orm";
 const f = setupDatabase();
 const staticDefinition = { sources: [], root: { type: "Text", props: { text: "Synthetic plan" } } };
 
+test("Interface batches use one atomic request and preserve sparse versioned edits", async () => {
+  const x = await dmToolsFixture(f);
+  const input = {
+    requestId: crypto.randomUUID(),
+    records: ["First", "Second"].map((name) => ({
+      name,
+      description: "Preserve me",
+      definition: staticDefinition,
+    })),
+  };
+  const created = await x.call("create_interface", input);
+  expect(created.records!.map((record) => record.name)).toEqual(["First", "Second"]);
+  expect(await x.call("create_interface", input)).toEqual(created);
+  expect((await x.call("list_interfaces", {})).items).toHaveLength(2);
+  expect(
+    await rejection(
+      x.call("create_interface", {
+        ...input,
+        records: [{ ...input.records[0]!, name: "Different" }],
+      }),
+    ),
+  ).toBeInstanceOf(ConflictError);
+  const update = {
+    requestId: crypto.randomUUID(),
+    updates: created.records!.map((record) => ({
+      interfaceId: record.interfaceId,
+      expectedVersion: record.version,
+      name: `${record.name} revised`,
+    })),
+  };
+  const changed = await x.call("update_interface", update);
+  expect(
+    changed.records!.map((record) => ({
+      name: record.name,
+      version: record.version,
+      description: record.description,
+      definition: record.definition,
+    })),
+  ).toEqual(
+    ["First revised", "Second revised"].map((name) => ({
+      name,
+      version: 2,
+      description: "Preserve me",
+      definition: changed.definition,
+    })),
+  );
+  expect(await x.call("update_interface", update)).toEqual(changed);
+  expect(
+    await rejection(
+      x.call("update_interface", {
+        requestId: crypto.randomUUID(),
+        updates: update.updates.map((item, index) => ({
+          ...item,
+          expectedVersion: index === 0 ? 2 : 1,
+          name: "Must roll back",
+        })),
+      }),
+    ),
+  ).toBeInstanceOf(ConflictError);
+  for (const record of changed.records!)
+    expect(
+      detail(
+        "interface",
+        await x.call("get_record", {
+          recordId: record.interfaceId,
+        }),
+      ),
+    ).toEqual(record);
+});
+
+test("Interface batch source failures roll back earlier creations and revoked sources block replay", async () => {
+  const x = await dmToolsFixture(f);
+  const s = await source(f.bob);
+  const input = {
+    requestId: crypto.randomUUID(),
+    records: [
+      { name: "Static first", definition: staticDefinition },
+      { name: "Source second", definition: { ...staticDefinition, sources: [s.declaration] } },
+    ],
+  };
+  expect(await rejection(x.call("create_interface", input))).toBeInstanceOf(AccessDeniedError);
+  expect((await x.call("list_interfaces", {})).items).toHaveLength(0);
+  await f.forActor(f.bob).permissions.grant({
+    entityId: s.table.entityId,
+    actorEntityId: f.alice,
+    level: "view",
+  });
+  const created = await x.call("create_interface", input);
+  const update = {
+    requestId: crypto.randomUUID(),
+    updates: created.records!.map((record) => ({
+      interfaceId: record.interfaceId,
+      expectedVersion: 1,
+      name: `${record.name} revised`,
+    })),
+  };
+  await x.call("update_interface", update);
+  await f.forActor(f.bob).permissions.revoke({
+    entityId: s.table.entityId,
+    actorEntityId: f.alice,
+  });
+  expect(await rejection(x.call("create_interface", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(x.call("update_interface", update))).toBeInstanceOf(AccessDeniedError);
+});
+
 async function source(owner = f.alice) {
   await f.db
     .insert(organizationApps)

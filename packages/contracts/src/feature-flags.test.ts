@@ -4,12 +4,11 @@ import { expect, test } from "bun:test";
 test.each(["create", "update"] as const)(
   "a flag %s cannot rename its path key or supply actor authority",
   (action) => {
-    const input = {
+    const input = flagWrite.parse({
       expectedUserId: "operator",
       reason: "Rename",
       change: { action, name: "Pilot", description: "", defaultEnabled: false },
-    };
-    expect(flagWrite.parse(input)).toEqual(input);
+    });
     expect(
       flagWrite.safeParse({
         ...input,

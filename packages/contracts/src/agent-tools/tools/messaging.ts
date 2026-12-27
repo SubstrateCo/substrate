@@ -19,6 +19,7 @@ import {
   page,
   pageInput,
   requestId,
+  singleOrBatch,
   timed,
   timestamp,
 } from "./shared.ts";
@@ -86,7 +87,7 @@ const replyResult = z.object({
   attachments: fileRefsOmittedByOlderServers,
 });
 
-export const messagingTools = {
+const singleMessagingTools = {
   create_channel: {
     title: "Create channel",
     description:
@@ -471,5 +472,148 @@ export const messagingTools = {
         .nullable()
         .describe("When the text last changed. null when the message was never edited."),
     }),
+  },
+} as const;
+
+function batchDescription(description: string, field: string, limit: number) {
+  return `${description} Or supply ${field} (1–${limit} items) instead of the single-item fields. The batch is atomic. Results are in input order in results; top-level result fields describe the first item. Reuse requestId only for identical input.`;
+}
+
+export const messagingTools = {
+  ...singleMessagingTools,
+  create_channel: {
+    ...singleMessagingTools.create_channel,
+    input: singleMessagingTools.create_channel.input
+      .partial()
+      .extend({
+        requestId,
+        private: z.boolean().optional(),
+        channels: z
+          .array(singleMessagingTools.create_channel.input.omit({ requestId: true }))
+          .min(1)
+          .max(20)
+          .optional(),
+      })
+      .superRefine(singleOrBatch(singleMessagingTools.create_channel.input, "channels")),
+    output: singleMessagingTools.create_channel.output.extend({
+      results: z.array(singleMessagingTools.create_channel.output).optional(),
+    }),
+    description: batchDescription(singleMessagingTools.create_channel.description, "channels", 20),
+    shows: [
+      { field: "conversationId", type: "channel" },
+      { field: "results[].conversationId", type: "channel" },
+    ],
+  },
+  update_channel: {
+    ...singleMessagingTools.update_channel,
+    input: singleMessagingTools.update_channel.input
+      .partial()
+      .extend({
+        requestId,
+        updates: z
+          .array(singleMessagingTools.update_channel.input.omit({ requestId: true }))
+          .min(1)
+          .max(50)
+          .optional(),
+      })
+      .superRefine(singleOrBatch(singleMessagingTools.update_channel.input, "updates")),
+    output: singleMessagingTools.update_channel.output.extend({
+      results: z.array(singleMessagingTools.update_channel.output).optional(),
+    }),
+    description: batchDescription(singleMessagingTools.update_channel.description, "updates", 50),
+    targets: [
+      ...singleMessagingTools.update_channel.targets,
+      { field: "updates[].conversationId", access: "channel_owner" },
+    ],
+  },
+  edit_message: {
+    ...singleMessagingTools.edit_message,
+    input: singleMessagingTools.edit_message.input
+      .partial()
+      .extend({
+        requestId,
+        updates: z
+          .array(singleMessagingTools.edit_message.input.omit({ requestId: true }))
+          .min(1)
+          .max(50)
+          .optional(),
+      })
+      .superRefine(singleOrBatch(singleMessagingTools.edit_message.input, "updates")),
+    output: singleMessagingTools.edit_message.output.extend({
+      results: z.array(singleMessagingTools.edit_message.output).optional(),
+    }),
+    description: batchDescription(singleMessagingTools.edit_message.description, "updates", 50),
+    targets: [
+      ...singleMessagingTools.edit_message.targets,
+      { field: "updates[].messageId", access: "message" },
+    ],
+  },
+  settle_thread: {
+    ...singleMessagingTools.settle_thread,
+    input: singleMessagingTools.settle_thread.input
+      .partial()
+      .extend({
+        requestId,
+        settled: z.boolean().optional(),
+        threads: z
+          .array(singleMessagingTools.settle_thread.input.omit({ requestId: true }))
+          .min(1)
+          .max(50)
+          .optional(),
+      })
+      .superRefine(singleOrBatch(singleMessagingTools.settle_thread.input, "threads")),
+    output: singleMessagingTools.settle_thread.output.extend({
+      results: z.array(singleMessagingTools.settle_thread.output).optional(),
+    }),
+    description: batchDescription(singleMessagingTools.settle_thread.description, "threads", 50),
+    targets: [
+      ...singleMessagingTools.settle_thread.targets,
+      { field: "threads[].messageId", access: "message" },
+    ],
+  },
+  move_to_sidebar_section: {
+    ...singleMessagingTools.move_to_sidebar_section,
+    input: singleMessagingTools.move_to_sidebar_section.input
+      .partial()
+      .extend({
+        requestId,
+        moves: z
+          .array(singleMessagingTools.move_to_sidebar_section.input.omit({ requestId: true }))
+          .min(1)
+          .max(50)
+          .optional(),
+      })
+      .superRefine(singleOrBatch(singleMessagingTools.move_to_sidebar_section.input, "moves")),
+    output: singleMessagingTools.move_to_sidebar_section.output.extend({
+      results: z.array(singleMessagingTools.move_to_sidebar_section.output).optional(),
+    }),
+    description: `${batchDescription(singleMessagingTools.move_to_sidebar_section.description, "moves", 50)} At most 50 conversations in total; each conversation may appear in only one move.`,
+    targets: [
+      ...singleMessagingTools.move_to_sidebar_section.targets,
+      { field: "moves[].conversationIds[]", access: "conversation" },
+    ],
+  },
+  update_sidebar_section: {
+    ...singleMessagingTools.update_sidebar_section,
+    input: singleMessagingTools.update_sidebar_section.input
+      .partial()
+      .extend({
+        requestId,
+        delete: z.boolean().optional(),
+        updates: z
+          .array(singleMessagingTools.update_sidebar_section.input.omit({ requestId: true }))
+          .min(1)
+          .max(50)
+          .optional(),
+      })
+      .superRefine(singleOrBatch(singleMessagingTools.update_sidebar_section.input, "updates")),
+    output: singleMessagingTools.update_sidebar_section.output.extend({
+      results: z.array(singleMessagingTools.update_sidebar_section.output).optional(),
+    }),
+    description: batchDescription(
+      singleMessagingTools.update_sidebar_section.description,
+      "updates",
+      50,
+    ),
   },
 } as const;

@@ -155,3 +155,48 @@ test("preserves cancellation while reading the response body", async () => {
   );
   await rejects(result, (error) => error === cancellation);
 });
+
+test("malformed JSON envelopes become invalid-response API errors with their HTTP status", async () => {
+  for (const body of [
+    null,
+    {},
+    [],
+    "success",
+    { success: true },
+    { success: "true", data: "not valid" },
+    { success: false },
+    { success: false, error: null },
+    { success: false, error: {} },
+    { success: false, error: { code: "UNKNOWN", message: "Unknown code" } },
+    { success: false, error: { code: "FORBIDDEN", message: 42 } },
+    { success: false, error: { code: "FORBIDDEN", message: "No", userMessage: {} } },
+    { success: false, error: { code: "FORBIDDEN", message: "No", reason: 42 } },
+    { success: false, error: { code: "FORBIDDEN", message: "No", compatibility: {} } },
+    { success: false, error: { code: "RATE_LIMITED", message: "No", retryAfterSeconds: "12" } },
+  ]) {
+    // SAFETY: Deliberately simulate server JSON that violates the transport's declared type.
+    await rejectsApiError(
+      readResult(Promise.resolve(envelope(body as ServiceResult<unknown>, { status: 502 }))),
+      {
+        code: "INTERNAL_ERROR",
+        message: "The server returned an invalid response.",
+        status: 502,
+      },
+    );
+  }
+});
+
+test("invalid JSON retains its decoding cause", async () => {
+  const cause = new SyntaxError("Unexpected token '<'");
+  await rejectsApiError(
+    readResult(
+      Promise.resolve({
+        status: 502,
+        json: async () => {
+          throw cause;
+        },
+      }),
+    ),
+    { code: "INTERNAL_ERROR", status: 502, cause },
+  );
+});

@@ -485,6 +485,25 @@ function tableOperations(ctx: RepositoryContext) {
   async function getRow(tableId: string, rowId: string) {
     return readRow(rowId, tableId);
   }
+  /** Checks row membership without loading cells, references, lookups or the table catalog. */
+  async function requireRows(tableId: string, rowIds: string[]) {
+    const ids = [...new Set(rowIds)];
+    const accesses = await ctx.requireAccessAll(ids, "view", { type: "table_row" });
+    if (accesses.some(({ entity }) => entity.accessEntityId !== tableId))
+      throw new AccessDeniedError();
+    if (!ids.length) return;
+    const rows = await db
+      .select({ entityId: tableRows.entityId })
+      .from(tableRows)
+      .where(
+        and(
+          eq(tableRows.organizationId, scope.organizationId),
+          eq(tableRows.tableEntityId, tableId),
+          inArray(tableRows.entityId, ids),
+        ),
+      );
+    if (rows.length !== ids.length) throw new AccessDeniedError();
+  }
   /** A row by its ID alone. Its access container is its table. */
   async function row(rowId: string) {
     return readRow(rowId);
@@ -1326,6 +1345,7 @@ function tableOperations(ctx: RepositoryContext) {
     get,
     query,
     getRow,
+    requireRows,
     row,
     availableActors,
     workspaceActors,
@@ -1354,6 +1374,7 @@ export function tablesRepository(ctx: RepositoryContext) {
     get,
     query,
     getRow,
+    requireRows,
     row,
     availableActors,
     workspaceActors,
@@ -1372,6 +1393,7 @@ export function tablesRepository(ctx: RepositoryContext) {
     get,
     query,
     getRow,
+    requireRows,
     row,
     availableActors,
     workspaceActors,

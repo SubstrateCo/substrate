@@ -16,8 +16,7 @@ const input = {
 const connection = () => googleWorkspaceConnection({ ...input, services: [...input.services] });
 
 test("one Google connection requests only selected read scopes and starts with no approved tools", () => {
-  const result = connection();
-  expect(createManagedConnection.parse(result)).toEqual(result);
+  const result = createManagedConnection.parse(connection());
   expect(selectedGoogleWorkspaceServices(result)).toEqual(["gmail", "sheets"]);
   expect(result.tools).toEqual([]);
   expect(result.oauth?.scopes).toEqual([

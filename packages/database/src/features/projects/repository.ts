@@ -54,6 +54,7 @@ import { firstTaskExportPage } from "../tasks/queries/export-query";
 import { taskHeader, taskHeaderOn, type TaskRow } from "../tasks/record";
 import { workspaceTasks } from "../tasks/tasks.schema";
 import { archivedProjectMessage } from "./archive";
+import { parseArchivedTaskCursor } from "./cursor";
 import { changeTaskLabels, initialTaskLabels } from "./labels";
 import { deleteArchivedProject, setProjectArchived } from "./lifecycle";
 import { projectObject, projectProjection } from "./object";
@@ -105,7 +106,6 @@ export interface ArchivedParent {
 }
 
 const archivedPageSize = 50;
-const archivedCursor = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)\|([0-9a-f-]{36})$/;
 
 export function projectRepository(context: RepositoryContext) {
   const tasks = workspaceTasks(context.scope.organizationId);
@@ -588,11 +588,7 @@ export function projectRepository(context: RepositoryContext) {
     },
     /** The project's archived tasks, most recently archived first, a page at a time. */
     async archivedTasks(projectEntityId: string, cursor?: string) {
-      let before: RegExpExecArray | null = null;
-      if (cursor !== undefined) {
-        before = archivedCursor.exec(cursor);
-        if (!before) throw new ValidationError("Invalid cursor.");
-      }
+      const before = cursor === undefined ? undefined : parseArchivedTaskCursor(cursor);
       const project = await selectWithLevel(projectEntityId, taskConfigurationProbe);
       const rows = await taskItems(
         db
@@ -606,7 +602,7 @@ export function projectRepository(context: RepositoryContext) {
         and(
           isNotNull(taskHeader.archivedAt),
           before
-            ? sql`(${taskHeader.archivedAt}, ${tasks.entityId}) < (${before[1]}::timestamptz, ${before[2]}::uuid)`
+            ? sql`(${taskHeader.archivedAt}, ${tasks.entityId}) < (${before.archivedAt}::timestamptz, ${before.id}::uuid)`
             : undefined,
         ),
       )

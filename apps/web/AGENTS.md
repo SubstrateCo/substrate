@@ -25,6 +25,8 @@
 ## Tests
 
 - Start with a colocated unit test. Run web and contract tests without services with `bun run test:unit`. Cover input variations, state transitions, and cache updates there. Keep only the examples that need a browser in Playwright.
+- Skip TanStack Query set/get round trips and default fetch states. Compare scoped keys directly or trigger a product change and check which records refresh.
+- Skip Markdown tag checks and lists of domains that Linkify recognizes by default. Cover preview controls, safe links, and exceptions such as filenames.
 - Use Playwright in `e2e` only when a real browser and backend are needed to guard:
   - A bug, race, recovery path, or edge case with non-obvious logic, such as stale caches, lost drafts, out-of-order responses, duplicate sends, or broken history.
   - A UI access boundary: permissions, organization isolation, sharing/revocation, sign-out, or removal of private content.

@@ -1,5 +1,6 @@
 import type { VariantField } from "@substrate/contracts/objects/variants";
 import type { ProjectTaskConfiguration, TaskField } from "@substrate/contracts/tasks/configuration";
+import { taskConfigurationLimits } from "@substrate/contracts/tasks/configuration";
 
 import { useContext, useState } from "react";
 
@@ -69,11 +70,12 @@ export function TaskFields({
   const saved = savedValue ?? initial;
   const selected = fields.find((field) => field.id === selectedId) ?? fields.at(0);
   const canEdit = value.canEdit;
+  const atCapacity = value.fields.length >= taskConfigurationLimits.fields;
   const change = (next: ProjectTaskConfiguration) => {
     if (canEdit) onChange(next);
   };
   const add = () => {
-    if (!canManageFields || !canEdit) return;
+    if (!canManageFields || !canEdit || atCapacity) return;
     const field: TaskField = { id: crypto.randomUUID(), name: "New field", type: "text" };
     change(addTaskField(value, field));
     setSelectedId(field.id);
@@ -96,10 +98,16 @@ export function TaskFields({
               placeholder="Search fields…"
             />
             {canManageFields && (
-              <Button size="sm" disabled={!canEdit} onClick={add}>
+              <Button size="sm" disabled={!canEdit || atCapacity} onClick={add}>
                 <Plus />
                 New field
               </Button>
+            )}
+            {canManageFields && atCapacity && (
+              <p className="text-sm text-muted-foreground">
+                Field limit reached ({taskConfigurationLimits.fields}). Edit an existing field, or
+                discard unsaved changes to add a different field.
+              </p>
             )}
             <nav
               aria-label="Custom fields"
@@ -219,17 +227,18 @@ function FieldDetail({
       ...value,
       catalog: {
         ...value.catalog,
-        variants: value.catalog.variants.map((variant) =>
-          variant.id !== variantId
-            ? variant
-            : {
-                ...variant,
-                fields: [
-                  ...variant.fields.filter((item) => item.fieldId !== field.id),
-                  ...(next ? [next] : []),
-                ],
-              },
-        ),
+        variants: value.catalog.variants.map((variant) => {
+          if (variant.id !== variantId) return variant;
+          if (!next)
+            return {
+              ...variant,
+              fields: variant.fields.filter((item) => item.fieldId !== field.id),
+            };
+          const fields = variant.fields.some((item) => item.fieldId === field.id)
+            ? variant.fields.map((item) => (item.fieldId === field.id ? next : item))
+            : [...variant.fields, next];
+          return { ...variant, fields };
+        }),
       },
     });
   };

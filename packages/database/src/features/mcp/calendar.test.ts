@@ -1,7 +1,7 @@
 import { organizationApps } from "../../core/apps/schema";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../errors";
-import { calendars } from "../../schema";
-import { mcpFixture } from "../../testing/agent-work/mcp";
+import { calendars, member, user } from "../../schema";
+import { detail, mcpFixture } from "../../testing/agent-work/mcp";
 import { dmTurn } from "../../testing/agent-work/turns";
 import {
   connectCalendar,
@@ -188,6 +188,46 @@ test("listed events name the other people invited, without the owner and rooms",
       ],
     ],
   ]);
+});
+
+test("a preview of ten teammates flags an eleventh invitee visible in event details", async () => {
+  const { fixture, turn, alice } = await setup();
+  const team = Array.from({ length: 10 }, (_, i) => ({
+    id: `team-${i}`,
+    name: `Member ${i}`,
+    email: `team-${i}@example.com`,
+    emailVerified: true,
+  }));
+  await f.db.insert(user).values(team);
+  await f.db
+    .insert(member)
+    .values(team.map(({ id }) => ({ id, userId: id, organizationId: f.orgA })));
+  const attendees = [
+    providerAttendee("alice@example.com", { isSelf: true }),
+    providerAttendee("room@example.com", { isResource: true }),
+    ...team.map(({ email }) => providerAttendee(email)),
+  ];
+  await syncCalendarEvents(f.db, alice.entityId, [
+    providerEvent({ providerEventId: "team", title: "Team", attendees }),
+    providerEvent({
+      providerEventId: "review",
+      title: "Review",
+      attendees: [...attendees, providerAttendee("zoe@outside.test")],
+    }),
+  ]);
+  const { items } = await fixture.call("list_calendar_events", week, turn);
+  const internal = items.find((item) => item.title === "Team")!;
+  const review = items.find((item) => item.title === "Review")!;
+  expect(internal.people.map((person) => person.who)).toEqual(team.map(() => "teammate"));
+  expect(review.people).toEqual(internal.people);
+  expect(internal.peopleTruncated).toBe(false);
+  expect(review.peopleTruncated).toBe(true);
+  const event = await fixture.call("get_record", { recordId: review.entityId }, turn);
+  expect(
+    detail("calendar_event", event)
+      .attendees.filter((a) => a.role === "external")
+      .map((a) => a.email),
+  ).toEqual(["zoe@outside.test"]);
 });
 
 test("a search names the calendars in it that are not syncing", async () => {

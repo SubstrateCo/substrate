@@ -3,7 +3,7 @@ import { useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-que
 import { queryKeys } from "../keys";
 import { projectTaskOptions } from "./options";
 import type { ProjectData, ProjectTask } from "./project-patch";
-import { isAccessFailure } from "@/api/access-failure";
+import { resourceState } from "@/lib/resource-state";
 
 export type ProjectTaskState =
   | { status: "ready"; task: ProjectTask }
@@ -23,12 +23,11 @@ export function projectTaskState(
 ): ProjectTaskState {
   const listed = detail.tasks.find((task) => task.entityId === taskId);
   if (listed) return { status: "ready", task: listed };
-  if (read.data) return { status: "ready", task: read.data };
-  if (read.error)
-    return isAccessFailure(read.error)
-      ? { status: "unavailable" }
-      : { status: "error", error: read.error };
-  if (read.data === null) return { status: "unavailable" };
+  const state = resourceState({ data: read.data, error: read.error });
+  if (state.status === "unavailable") return { status: "unavailable" };
+  if (state.data) return { status: "ready", task: state.data };
+  if (state.error) return { status: "error", error: state.error };
+  if (state.data === null) return { status: "unavailable" };
   return { status: "loading" };
 }
 
@@ -44,11 +43,13 @@ export function useProjectTask(
   const read = useQuery({
     ...projectTaskOptions(organizationId, projectEntityId, taskId ?? ""),
     enabled: !!detail && !!taskId && !listed,
-    initialData: () =>
-      client
-        .getQueryData<InfiniteData<{ items: ProjectTask[] }>>(archiveKey)
-        ?.pages.flatMap((page) => page.items)
-        .find((task) => task.entityId === taskId),
+    initialData: () => {
+      const archive = client.getQueryState<InfiniteData<{ items: ProjectTask[] }>>(archiveKey);
+      if (archive?.status !== "success" || archive.isInvalidated) return undefined;
+      return archive.data?.pages
+        .flatMap((page) => page.items)
+        .find((task) => task.entityId === taskId);
+    },
     initialDataUpdatedAt: () => client.getQueryState(archiveKey)?.dataUpdatedAt,
   });
   if (!detail || !taskId) return undefined;

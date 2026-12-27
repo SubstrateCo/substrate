@@ -142,6 +142,7 @@ export function createWakeChannelRepository(
       .where(
         and(
           eq(userAgents.id, id),
+          eq(userAgents.kind, "external"),
           eq(userAgents.userId, userId),
           eq(userAgents.organizationId, organizationId),
           isNull(userAgents.deletedAt),

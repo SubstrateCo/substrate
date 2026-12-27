@@ -9,8 +9,8 @@ export const interfacesGuide: AppGuide = {
   ],
   inputs: [
     "list_interfaces { query? }; get_record { recordId: interfaceId }.",
-    "create_interface { requestId, name, definition, sourceMessageId? }; definition: sources and one root or script.",
-    "update_interface { requestId, interfaceId, expectedVersion, name?, description?, definition? }; definition replaces all.",
+    "create_interface { requestId, name, definition, sourceMessageId? } or { requestId, records: [...] } (1–20). definition: sources and root or script.",
+    "update_interface { requestId, interfaceId, expectedVersion, name?, description?, definition? } or { requestId, updates: [...] } (1–20). Atomic; definition replaces all.",
   ],
   skill: {
     id: "substrate-interfaces",
@@ -32,6 +32,8 @@ Before saving a complex design use preview_interface with definition, or inspect
 Scripts receive plain input and pure computation only: no network, credentials, database access, tools or record writes. Return a bounded validated node tree. Keep local display interactions within the trusted renderer's supported controls; do not invent callbacks or action tools. A script that exceeds limits or a runtime without confinement fails closed. Keep static root designs usable when scripting is unavailable.
 
 create_interface saves a private design and returns interfaceId and version. Pass sourceMessageId when the request comes from a message so provenance remains navigable. Mention a saved result as @[interface:<interfaceId>]. Use shared record tools for context and access. share_record checks the recipient's source access without adding any source grants. If shared is false, no Interface grant changed: report the review, resolve the required sources only with authorized operations, then retry with a fresh requestId. Missing optional sources allow a limited view; explain the limitation. canGrant describes your authority, not consent. A table grant exposes that whole table, not just the displayed columns. Never treat approval to share an Interface as approval to share its sources. Removing Interface access does not depend on healthy sources.
+
+For several designs, use create_interface with one requestId and records (1–20), each containing the normal creation fields except requestId. For several revisions, use update_interface with one requestId and updates (1–20), each containing interfaceId, expectedVersion and the changed fields. Name each interface once. Do not mix batch fields with single-interface fields. Writes are atomic: one inaccessible source or stale version saves nothing. Batch results include ordered records; top-level fields describe the first record. Reuse requestId only for an unchanged retry, not a reconciled edit.
 `,
   },
 };

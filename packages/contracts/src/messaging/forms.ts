@@ -1,6 +1,25 @@
-import type { PickedRecipient } from "../people/picker";
+import { agentAvatarCode } from "../agents/avatar";
 import { messagingLimits, type StartableConversationKind } from "./input";
 import { z } from "zod";
+
+const personRecipient = z.object({
+  email: z.email().max(320),
+  person: z
+    .object({
+      id: z.string().min(1),
+      name: z.string(),
+      email: z.email(),
+      image: z.string().nullable().optional(),
+    })
+    .optional(),
+  agent: z.never().optional(),
+});
+const agentRecipient = z.object({
+  agent: z.object({ id: z.string().min(1), name: z.string(), avatar: agentAvatarCode }),
+  email: z.never().optional(),
+  person: z.never().optional(),
+});
+const recipientsSchema = z.array(z.union([personRecipient, agentRecipient]));
 
 export function createConversationFormSchema(kind: StartableConversationKind) {
   return z.object({
@@ -8,7 +27,7 @@ export function createConversationFormSchema(kind: StartableConversationKind) {
       kind === "channel"
         ? z.string().trim().min(1, "Enter a channel name.").max(80, "Use 80 characters or fewer.")
         : z.string().trim().max(80, "Use 80 characters or fewer."),
-    recipients: z.custom<PickedRecipient[]>().superRefine((recipients, context) => {
+    recipients: recipientsSchema.superRefine((recipients, context) => {
       let message: string | undefined;
       if (recipients.length > messagingLimits.recipients)
         message = `Add no more than ${messagingLimits.recipients} people.`;
@@ -26,7 +45,8 @@ export function createConversationFormSchema(kind: StartableConversationKind) {
 export type ConversationDraft = z.infer<ReturnType<typeof createConversationFormSchema>>;
 
 export const addMembersFormSchema = z.object({
-  recipients: z
-    .custom<PickedRecipient[]>()
-    .refine((recipients) => recipients.length > 0, "Choose at least one person."),
+  recipients: recipientsSchema.refine(
+    (recipients) => recipients.length > 0,
+    "Choose at least one person.",
+  ),
 });

@@ -21,12 +21,12 @@ export const contactsSkill: HarnessSkill = {
 
 ## Approval
 
-Follow substrate-records for approvals and provenance. Apply changes to one contact sequentially to avoid stale edits.
+Follow substrate-records for approvals and provenance. Put changes to one contact in one update; its nested actions run sequentially.
 
 ## Capture only known facts
 
-- Use \`create_contacts { requestId, records: [{ displayName, email?, phone?, ... }] }\` only for confirmed new people. Each record takes a stated email and phone in the same call. Use \`update_contacts { requestId, updates: [{ recordId, changes: { displayName?, notes? } }] }\` for names and notes; it changes only the fields you supply, and notes replace the old notes. Use one entry for one person. Both return \`records: [{ recordId, detail }]\`.
-- Use \`change_contact_detail\` to add, update or remove a contact's email, phone, address or URL. A new number or address is an addition: keep the old one unless your owner says it is replaced. A phone number needs countryCode or a + prefix. Update and remove take the detail id from \`get_record\`'s contact detail. Record only details a person or message states.
+- Use \`create_contacts { requestId, records: [{ displayName, email?, phone?, ... }] }\` only for confirmed new people. Each record takes a stated email and phone in the same call. Use \`update_contacts { requestId, updates: [{ recordId, changes: { displayName?, notes? } }] }\` for names and notes; it changes only the fields you supply, and notes replace the old notes. Use one entry for one person. To apply the same changes to several contacts, use \`update_contacts { requestId, recordIds, changes }\` instead; do not mix the two forms. Both return \`records: [{ recordId, detail }]\`.
+- Use \`update_contacts\` with \`changes.details: [{ action: "addIdentifier", type: "email", value: "known@example.test" }]\` to add, update or remove emails, phones, addresses and URLs. The actions are addIdentifier, updateIdentifier, removeIdentifier, addAddress, updateAddress, removeAddress, addUrl, updateUrl and removeUrl. Put several actions on one contact in the same array; they run in order. A new number or address is an addition: keep the old one unless your owner says it is replaced. A phone number needs countryCode or a + prefix. Update and remove take the detail id from \`get_record\`'s contact detail; an update replaces the detail's fields. Nested changes return the resulting identifiers, addresses, urls and affiliations on \`records[].detail.record\`. Record only details a person or message states.
 - Do not invent email addresses, phone numbers or customer claims, and do not guess a relationship to a message author.
 - Archive or restore contacts with \`archive_records { requestId, recordIds, archived }\` only when your owner asks.
 - Call \`list_activity\` with a contact to see who changed it and when.
@@ -35,8 +35,8 @@ Follow substrate-records for approvals and provenance. Apply changes to one cont
 
 - Companies are customer businesses, not workspace organizations. Everyone in the workspace can read and edit them.
 - Call \`list_companies\` with \`query\` set to part of the name before you create one, and \`get_record\` before you change one. A shared domain is a candidate match, not proof of identity.
-- Use \`create_companies { requestId, records: [{ name, ... }] }\` only for confirmed new companies, and \`update_companies { requestId, updates: [{ recordId, changes }] }\` for changes; it changes only the fields you supply. Both return \`records: [{ recordId, detail }]\`. Archive or restore companies with \`archive_records\` only when your owner asks.
-- Each \`create_contacts\` record takes a companyEntityId and a job title in the same call: create the company first. Use \`set_contact_affiliation\` to record that an existing contact works at a company, and \`remove_contact_affiliation\` to remove that link. Do not guess a person's employer from an email domain alone.
+- Use \`create_companies { requestId, records: [{ name, ... }] }\` only for confirmed new companies, and \`update_companies { requestId, updates: [{ recordId, changes }] }\` for changes; it changes only the fields you supply. To apply the same changes to several companies, use \`update_companies { requestId, recordIds, changes }\` instead; do not mix the two forms. Both return \`records: [{ recordId, detail }]\`. Archive or restore companies with \`archive_records\` only when your owner asks.
+- Each \`create_contacts\` record takes a companyEntityId and a job title in the same call: create the company first. For existing contacts use \`update_contacts\` with \`changes.affiliations: [{ action: "setAffiliation", companyEntityId, title?, isPrimary? }, { action: "removeAffiliation", companyEntityId }]\`. Include only the intended actions; they run in order after details, atomically with every contact in the batch. The contact and companies need edit access; setting an affiliation refuses archived records. isPrimary true makes the company primary; setting the same company again updates the title and primary flag. Do not guess a person's employer from an email domain alone.
 
 ## Create a contact or company from a message
 

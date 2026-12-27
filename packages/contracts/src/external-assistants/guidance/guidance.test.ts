@@ -219,7 +219,7 @@ test("agents can be found and edited without advertising desktop-only creation",
 });
 
 test("subscription work uses the same permissions and can ask questions and share files", () => {
-  expect(teaching(/\brequest_access\b/)).toEqual(["substrate-rules"]);
+  expect(teaching(/\brequest_access\b/)).toEqual(["substrate-rules", "substrate-records"]);
   expect(teaching(/with or without an item/)).toEqual(["substrate-rules"]);
   expect(teaching(/asking a needed question or attaching requested files/)).toEqual([
     "substrate-records",

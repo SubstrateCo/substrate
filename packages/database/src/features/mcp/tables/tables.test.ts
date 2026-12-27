@@ -23,6 +23,127 @@ beforeEach(async () => {
     .values({ organizationId: f.orgA, appId: "tables", enabled: true });
 });
 
+test("custom table creation batches replay once and roll back invalid later definitions", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const input = {
+    requestId: crypto.randomUUID(),
+    records: ["Batch first", "Batch second"].map((name) => ({ name })),
+  };
+  const created = await fixture.call("create_custom_table", input, turn);
+  expect(
+    created.records!.map((table) => ({
+      name: table.name,
+      schemaVersion: table.schemaVersion,
+    })),
+  ).toEqual([
+    { name: "Batch first", schemaVersion: 1 },
+    { name: "Batch second", schemaVersion: 1 },
+  ]);
+  expect(await fixture.call("create_custom_table", input, turn)).toEqual(created);
+  expect((await fixture.call("list_custom_tables", {}, turn)).items).toHaveLength(2);
+  expect(
+    await rejection(
+      fixture.call(
+        "create_custom_table",
+        {
+          ...input,
+          records: [{ name: "Changed intent" }],
+        },
+        turn,
+      ),
+    ),
+  ).toBeInstanceOf(ConflictError);
+  expect(
+    await rejection(
+      fixture.call(
+        "create_custom_table",
+        {
+          requestId: crypto.randomUUID(),
+          records: [
+            { name: "Must roll back" },
+            { name: "Invalid title column", primaryColumnId: crypto.randomUUID() },
+          ],
+        },
+        turn,
+      ),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect(
+    (await fixture.call("list_custom_tables", {}, turn)).items.map((table) => table.name),
+  ).toEqual(["Batch first", "Batch second"]);
+});
+
+test("a shared row patch preserves other cells and rejects a stale row atomically", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const title = crypto.randomUUID();
+  const note = crypto.randomUUID();
+  const table = await fixture.call(
+    "create_custom_table",
+    {
+      requestId: crypto.randomUUID(),
+      name: "Shared patch",
+      columns: [
+        { id: title, name: "Title", type: "text" },
+        { id: note, name: "Note", type: "text" },
+      ],
+    },
+    turn,
+  );
+  const created = await fixture.call(
+    "mutate_custom_rows",
+    {
+      requestId: crypto.randomUUID(),
+      tableId: table.entityId,
+      expectedSchemaVersion: 1,
+      mutations: ["First", "Second"].map((value) => ({
+        action: "create",
+        values: { [title]: value, [note]: "Keep" },
+      })),
+    },
+    turn,
+  );
+  const input = {
+    requestId: crypto.randomUUID(),
+    tableId: table.entityId,
+    expectedSchemaVersion: 1,
+    patch: {
+      rows: created.rows.map((row) => ({ rowId: row.entityId, expectedVersion: row.version })),
+      set: { [note]: "Changed" },
+    },
+  };
+  const changed = await fixture.call("mutate_custom_rows", input, turn);
+  expect(changed.rows.map((row) => ({ version: row.version, values: row.values }))).toEqual(
+    ["First", "Second"].map((value) => ({
+      version: 2,
+      values: { [title]: value, [note]: "Changed" },
+    })),
+  );
+  expect(await fixture.call("mutate_custom_rows", input, turn)).toEqual(changed);
+  expect(
+    await rejection(
+      fixture.call(
+        "mutate_custom_rows",
+        {
+          ...input,
+          requestId: crypto.randomUUID(),
+          patch: {
+            rows: changed.rows.map((row, index) => ({
+              rowId: row.entityId,
+              expectedVersion: index === 0 ? 2 : 1,
+            })),
+            clear: [note],
+          },
+        },
+        turn,
+      ),
+    ),
+  ).toBeInstanceOf(ConflictError);
+  const after = await fixture.call("query_custom_rows", { tableId: table.entityId }, turn);
+  expect(after.items.map((row) => row.values[note])).toEqual(["Changed", "Changed"]);
+});
+
 test("custom table results retain archive state and archive_records changes it", async () => {
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);
@@ -335,14 +456,10 @@ test("custom row reference writes reject inaccessible records and redact lost ta
     requestId: crypto.randomUUID(),
     tableId: table.entityId,
     expectedSchemaVersion: 1,
-    mutations: [
-      {
-        action: "update",
-        rowId: row.entityId,
-        expectedVersion: row.version,
-        referenceNotes: [{ fieldId, entityId: target.entityId, note: "Private reference note" }],
-      },
-    ],
+    patch: {
+      rows: [{ rowId: row.entityId, expectedVersion: row.version }],
+      referenceNotes: [{ fieldId, entityId: target.entityId, note: "Private reference note" }],
+    },
   };
   const noted = await fixture.call("mutate_custom_rows", noteWrite, turn);
   expect(noted.rows[0]!.values[fieldId]).toEqual([
@@ -375,7 +492,10 @@ test("custom row reference writes reject inaccessible records and redact lost ta
         {
           ...noteWrite,
           requestId: crypto.randomUUID(),
-          mutations: [{ ...noteWrite.mutations[0]!, expectedVersion: 2 }],
+          patch: {
+            ...noteWrite.patch,
+            rows: [{ ...noteWrite.patch.rows[0]!, expectedVersion: 2 }],
+          },
         },
         turn,
       ),

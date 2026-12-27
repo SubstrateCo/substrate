@@ -14,6 +14,7 @@ import { localTools } from "./local.ts";
 import { messagingTools } from "./messaging.ts";
 import { objectConfigurationTools } from "./object-configuration.ts";
 import { objectTools } from "./objects.ts";
+import { maxRecordBatch } from "./record-batch.ts";
 import { recordTools } from "./records.ts";
 import type { ToolDefinition } from "./shared.ts";
 import { tableTools } from "./tables.ts";
@@ -70,14 +71,51 @@ export type LocalToolName = keyof typeof localTools;
 export type McpInput<K extends McpToolName> = z.output<(typeof mcpTools)[K]["input"]>;
 export type McpOutput<K extends McpToolName> = z.output<(typeof mcpTools)[K]["output"]>;
 
-/** Native record batches share one request receipt, including a one-item batch. */
-export function isRecordBatch(name: McpToolName) {
-  const { input, readOnly } = mcpTools[name];
-  return (
-    !readOnly &&
-    ["records", "updates", "recordIds"].some((field) => Object.hasOwn(input.shape, field))
-  );
-}
+/** The target collection of a call. Lists of fields, members or filters are not batches. */
+type BatchCapabilities = {
+  [K in McpToolName]?: {
+    field: keyof z.input<(typeof mcpTools)[K]["input"]> & string;
+    limit: number;
+  };
+};
+const creates = { field: "records", limit: maxRecordBatch } as const;
+const updates = { field: "updates", limit: maxRecordBatch } as const;
+const byId = { field: "recordIds", limit: maxRecordBatch } as const;
+const rows = { field: "mutations", limit: maxRecordBatch } as const;
+export const toolBatches: BatchCapabilities = {
+  create_tasks: creates,
+  update_tasks: updates,
+  create_projects: creates,
+  update_projects: updates,
+  create_contacts: creates,
+  update_contacts: updates,
+  create_companies: creates,
+  update_companies: updates,
+  get_record: byId,
+  request_access: { field: "requests", limit: maxRecordBatch },
+  link_records: { field: "links", limit: maxRecordBatch },
+  unlink_records: { field: "links", limit: maxRecordBatch },
+  share_record: { field: "shares", limit: maxRecordBatch },
+  attach_file: { field: "attachments", limit: maxRecordBatch },
+  create_folder: creates,
+  save_file: creates,
+  update_file_record: updates,
+  create_interface: { field: "records", limit: 20 },
+  update_interface: { field: "updates", limit: 20 },
+  create_custom_table: { field: "records", limit: 20 },
+  create_channel: { field: "channels", limit: 20 },
+  update_channel: { field: "updates", limit: 50 },
+  edit_message: { field: "updates", limit: 50 },
+  settle_thread: { field: "threads", limit: 50 },
+  update_sidebar_section: { field: "updates", limit: 50 },
+  archive_records: byId,
+  delete_records: byId,
+  mutate_custom_rows: rows,
+  delete_custom_rows: rows,
+  move_messages: { field: "messageIds", limit: 100 },
+  move_to_sidebar_section: { field: "conversationIds", limit: 50 },
+  remove_message_attachments: { field: "attachments", limit: 100 },
+};
 
 /**
  * Server tools that an external assistant calls as a direct tool of the same name, whose definition
@@ -182,6 +220,13 @@ export function externalServerTools(enabledApps: readonly AppId[]): McpToolName[
 }
 
 function toolEnabled(name: McpToolName, enabledApps: readonly AppId[]): boolean {
+  // Offer one contact editor. Stored proposals still resolve against the full registry.
+  if (
+    name === "change_contact_detail" ||
+    name === "set_contact_affiliation" ||
+    name === "remove_contact_affiliation"
+  )
+    return false;
   if (!toolApps(name).every((app) => appEnabled(enabledApps, app))) return false;
   return (
     !Object.hasOwn(objectConfigurationTools, name) ||

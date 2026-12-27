@@ -1,5 +1,9 @@
 # Desktop application
 
+## Tests
+
+- Skip primitive Zod type checks and Electron defaults. For discovery and bridge input, isolate the unsafe value. A token with a header break must meet the length rule so the test detects a missing character check.
+
 ## Agent work
 
 - The agent host loop lives in `@substrate/agent-host` (`packages/agent-host`); follow its `AGENTS.md`. `src/agents/` keeps only the Electron wiring: the service that opens one runtime per verified account and organization, the installation ID, and the `substrateAgentWork` bridge. Main implements the host's ports: the harness controller is its `HarnessPort`.

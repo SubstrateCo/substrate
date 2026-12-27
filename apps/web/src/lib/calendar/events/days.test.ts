@@ -77,6 +77,7 @@ test("an invalid date search value falls back to today", () => {
   const now = new Date(2026, 10, 22, 15, 30);
   expect(viewAnchor("2026-11-25", now)).toEqual(new Date(2026, 10, 25));
   expect(viewAnchor("tomorrow", now)).toEqual(new Date(2026, 10, 22));
+  expect(viewAnchor("2026-02-31", now)).toEqual(new Date(2026, 10, 22));
   expect(viewAnchor(undefined, now)).toEqual(new Date(2026, 10, 22));
 });
 

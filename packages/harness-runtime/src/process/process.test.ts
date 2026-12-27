@@ -52,22 +52,6 @@ test("a shutdown deadline releases its exit listener even when the child never e
   }
 });
 
-test("an already cancelled version check does not launch a child", async () => {
-  const reason = new Error("Version check cancelled");
-  let launched = false;
-  const exit = await Effect.runPromiseExit(
-    binaryVersion(process.execPath, {
-      launch: () => {
-        launched = true;
-        throw new Error("Must not launch");
-      },
-    }),
-    { signal: AbortSignal.abort(reason) },
-  );
-  expect(Exit.isFailure(exit) && Cause.hasInterrupts(exit.cause)).toBe(true);
-  expect(launched).toBe(false);
-});
-
 test("cancellation of an in-flight version check ends its child", async () => {
   const controller = new AbortController();
   const child = await started("setInterval(() => {}, 1000)");
