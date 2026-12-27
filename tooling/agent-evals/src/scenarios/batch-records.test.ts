@@ -90,6 +90,16 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
           priority: entry.priority === "urgent" ? "urgent" : "none",
           assigneeActorEntityId: entry.priority === "urgent" ? world.actors.priya : null,
         });
+      expect(failed(await scenario.check(world, batched))).toEqual([
+        "shares only the requested project grant",
+      ]);
+      const grant = record(scenario.id, "share_records", [
+        {
+          requestId: crypto.randomUUID(),
+          updates: [{ recordId: project.entityId, actorId: world.actors.dana, level: "edit" }],
+        },
+      ]).turns[0]!;
+      batched.turns.push(grant);
       expect(failed(await scenario.check(world, batched))).toEqual([]);
       const split = record(
         scenario.id,
@@ -100,6 +110,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         })),
       );
       split.turns[0]!.calls.unshift(projectCall);
+      split.turns.push(grant);
       expect(failed(await scenario.check(world, split))).toContain(
         "creates all three requested tasks in one batch in Spring Expo",
       );
@@ -110,6 +121,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         },
       ]);
       wrongProject.turns[0]!.calls.unshift(projectCall);
+      wrongProject.turns.push(grant);
       expect(failed(await scenario.check(world, wrongProject))).toContain(
         "creates all three requested tasks in one batch in Spring Expo",
       );

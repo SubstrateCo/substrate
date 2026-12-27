@@ -8,7 +8,7 @@ import {
 } from "@substrate/contracts/harness-runtime";
 import { selectOperation } from "@substrate/contracts/harness-runtime/discovery";
 
-import { diagnosticLog } from "../acp/connection/diagnostics.ts";
+import { diagnosticError, diagnosticLog } from "../acp/connection/diagnostics.ts";
 import type { HarnessError } from "../errors.ts";
 import type { JsonValue } from "../json.ts";
 import { runtimeLimits } from "../limits.ts";
@@ -29,14 +29,8 @@ import { Cause, Effect, Exit, FiberSet, Scope, Semaphore } from "effect";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type RequestListener, type Server } from "node:http";
 
-const {
-  leaseIdleTtlMs,
-  requestTimeoutMs,
-  headersTimeoutMs,
-  requestMaxBytes,
-  errorMaxCharacters,
-  leaseTokenBytes,
-} = runtimeLimits.mcp;
+const { leaseIdleTtlMs, requestTimeoutMs, headersTimeoutMs, requestMaxBytes, leaseTokenBytes } =
+  runtimeLimits.mcp;
 
 export interface McpLeaseOptions {
   organizationId: string;
@@ -183,14 +177,19 @@ function callTool<Binding>(
 ): Effect.Effect<McpToolResult> {
   const started = Date.now();
   const { organizationId, agentId, sessionId, folder, workingFolder } = lease.options;
-  // Failures only: the owner's device keeps no record of calls that worked.
-  const failed = (event: string, level: string, cause: { error: string } | { code: string }) =>
+  const turnId = lease.context?.turnId ?? null;
+  let operationReported = false;
+  const record = (
+    event: string,
+    level: string,
+    fields: Record<string, string | number | boolean | null> = {},
+  ) =>
     log(event, {
       level,
       tool: name,
-      turnId: lease.context?.turnId ?? null,
+      turnId,
       ms: Date.now() - started,
-      ...cause,
+      ...fields,
       organizationId,
       agentId,
       sessionId,
@@ -208,7 +207,10 @@ function callTool<Binding>(
         { code: "NO_TURN", message: "No turn is running for this session." },
         provider.errorHint("NO_TURN"),
       );
-    if (provider.available && !provider.available(name, turn.binding)) return unavailable;
+    if (provider.available && !provider.available(name, turn.binding)) {
+      record("mcp.tool.failed", "warn", { code: "unavailable" });
+      return unavailable;
+    }
     const result = yield* nativeCall(() =>
       provider.call({
         tool: name,
@@ -232,12 +234,16 @@ function callTool<Binding>(
       if (!live() || lease.context !== turn)
         throw new Error("The result belongs to an inactive turn.");
     };
-    assertCurrent();
+    // Record the provider's outcome once, independently of result delivery and file handling.
+    operationReported = true;
     if (!result.success) {
       // The code only: a message can carry workspace content.
-      failed("mcp.tool.rejected", "warn", { code: result.error.code });
+      record("mcp.tool.rejected", "warn", { code: result.error.code });
+      assertCurrent();
       return toolError(result.error, provider.errorHint(result.error.code));
     }
+    record("mcp.tool.succeeded", "info");
+    assertCurrent();
     const file = yield* fileResult(result, folder, turn.turnId);
     assertCurrent();
     if (file) return file;
@@ -258,12 +264,9 @@ function callTool<Binding>(
   }).pipe(
     Effect.catchCause((cause) => {
       const error = unwrapNativeError(Cause.squash(cause));
-      // The agent sees only "unavailable"; the cause is kept here for the owner.
-      failed("mcp.tool.failed", "error", {
-        error: (error instanceof Error ? error.message : String(error)).slice(
-          0,
-          errorMaxCharacters,
-        ),
+      // Exceptions can contain credentials or workspace content.
+      record(operationReported ? "mcp.tool.output-failed" : "mcp.tool.failed", "error", {
+        ...diagnosticError(error),
       });
       return Effect.succeed(unavailable);
     }),

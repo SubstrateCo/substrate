@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { sendSavedDraft } from "./send-saved-draft";
 import { messageMaxLength } from "./use-composer-send";
+import { captureVoiceDraft } from "./voice-draft";
 import { AttachFilesButton, AttachmentDraftList } from "@/components/attachments/attachment-picker";
 import { FileDropZone } from "@/components/attachments/file-drop-zone";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
@@ -56,7 +57,11 @@ function DestinationComposer({
   const draftKey = composerDraftKey(organizationId, conversationId, threadId);
   const send = useSendMessage(organizationId, conversationId, threadId, () => uploads.clear());
   const [savingDraft, setSavingDraft] = useState(false);
-  const [voiceSend, setVoiceSend] = useState<{ file: File; body: string } | null>(null);
+  const [voiceSend, setVoiceSend] = useState<{
+    file: File;
+    body: string;
+    onSuccess: () => void;
+  } | null>(null);
   const [draftError, setDraftError] = useState<Error | null>(null);
   const submitting = useRef(false);
   const phone = usePhone();
@@ -69,7 +74,7 @@ function DestinationComposer({
     metering: mobilePwa && !reducedMotion,
     onRecorded: (file, intent) => {
       uploads.add([file]);
-      if (intent === "send") setVoiceSend({ file, body: drafts.get(draftKey) ?? "" });
+      if (intent === "send") setVoiceSend({ file, ...captureVoiceDraft(drafts, draftKey) });
     },
   });
   const recording = voice.phase !== "idle";
@@ -104,7 +109,9 @@ function DestinationComposer({
         setSavingDraft(false);
       });
   };
-  const submitVoice = useEffectEvent((body: string) => submitDraft(body, () => {}));
+  const submitVoice = useEffectEvent((intent: NonNullable<typeof voiceSend>) =>
+    submitDraft(intent.body, intent.onSuccess),
+  );
   const voiceItem = voiceSend && uploads.items.find((item) => item.file === voiceSend.file);
   useEffect(() => {
     if (!voiceSend) return;
@@ -115,7 +122,7 @@ function DestinationComposer({
     }
     if (!uploads.ready) return;
     setVoiceSend(null);
-    submitVoice(voiceSend.body);
+    submitVoice(voiceSend);
   }, [voiceSend, voiceItem, uploads.error, uploads.ready]);
   return (
     <div className="shrink-0" onKeyDownCapture={prefetchReferences}>

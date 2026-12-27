@@ -254,6 +254,11 @@ export function Routines({
   );
   const list = routines.data ?? [];
   const editing = list.find((routine) => routine.id === crud.editor.value);
+  const editingId =
+    crud.editor.value !== "new" && !crud.editor.value?.startsWith("template:")
+      ? crud.editor.value
+      : undefined;
+  const missingTarget = !!editingId && !editing;
   const template = templates.find((entry) => `template:${entry.id}` === crud.editor.value);
   const selected = selectedId ? list.find((routine) => routine.id === selectedId) : undefined;
   const page = routinePage(list, { now, query, filter, pageIndex });
@@ -302,6 +307,7 @@ export function Routines({
     </Button>
   );
   const save = (draft: RoutineDraft) => {
+    if (missingTarget) return;
     if (template && draft.prompt.includes("[Choose sources]")) {
       setScopeError(
         "Replace [Choose sources] with the exact selected sources or a public research query before saving.",
@@ -464,10 +470,15 @@ export function Routines({
       {crud.editor.value && (
         <RoutineEditor
           key={crud.editor.value}
-          editing={editing?.name}
+          editing={editing?.name ?? (editingId ? "routine" : undefined)}
+          disabled={missingTarget}
           initial={routineInitial(editing, template)}
           pending={crud.pending}
-          error={scopeError ?? crud.saveError}
+          error={
+            missingTarget
+              ? "This routine is no longer available. Your draft cannot be saved."
+              : (scopeError ?? crud.saveError)
+          }
           onSave={save}
           onCancel={crud.close}
           onRestoreFocus={crud.editor.restoreFocus}

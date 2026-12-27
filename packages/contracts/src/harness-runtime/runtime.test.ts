@@ -1,6 +1,27 @@
 import { commandSchema } from "./runtime.ts";
 import { expect, test } from "bun:test";
 
+test("history replay requires a native session and cannot replace it with a fresh session", () => {
+  const replay = {
+    type: "open",
+    organizationId: "org",
+    sessionId: "session",
+    agentId: "agent",
+    folder: "main",
+    epoch: 0,
+    prefix: "",
+    mcpServers: [],
+    replayFrom: "start",
+  };
+  expect(commandSchema.safeParse(replay).success).toBe(false);
+  expect(commandSchema.safeParse({ ...replay, nativeSessionId: "native-session" }).success).toBe(
+    true,
+  );
+  expect(
+    commandSchema.safeParse({ ...replay, nativeSessionId: "native-session", fresh: true }).success,
+  ).toBe(false);
+});
+
 test("commands cannot smuggle paths or catalog configuration", () => {
   const open = {
     type: "open" as const,

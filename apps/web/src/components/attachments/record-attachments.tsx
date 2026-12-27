@@ -8,6 +8,7 @@ import { useRef } from "react";
 import { AttachmentList } from "./attachment-list";
 import { AttachFilesButton, AttachmentDraftList } from "./attachment-picker";
 import { FileDropZone } from "./file-drop-zone";
+import { isAccessFailure } from "@/api/access-failure";
 import {
   getRecordAttachmentTextPreview,
   recordAttachmentPlaybackUrl,
@@ -19,6 +20,7 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ListBody } from "@/components/feedback/list-body";
+import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { AttachSavedFile } from "@/components/files/attach-saved-file";
@@ -129,9 +131,19 @@ export function RecordAttachments({
               phase={listPhase({ items: query.data, loading: query.isPending, error: query.error })}
               loading={<LoadingState label="Loading attachments" variant="compact" rows={1} />}
               error={
-                <FormMessage
-                  error={query.error}
-                  errorDescription={`Couldn’t load attachments. Reopen the ${noun} to try again.`}
+                <ErrorState
+                  variant="inline"
+                  title="Couldn’t load attachments"
+                  description={
+                    isAccessFailure(query.error)
+                      ? "These attachments are no longer available."
+                      : "Check your connection and try again."
+                  }
+                  onRetry={
+                    isAccessFailure(query.error) || query.isFetching
+                      ? undefined
+                      : () => void query.refetch()
+                  }
                 />
               }
               empty={emptyNotice}

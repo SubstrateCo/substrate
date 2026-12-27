@@ -1,5 +1,5 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
-import { createRepositories } from "@substrate/database";
+import { AccessDeniedError, createRepositories } from "@substrate/database";
 import {
   agentSubscriptions as subscriptions,
   agentWorkItems,
@@ -8,11 +8,12 @@ import {
 } from "@substrate/database/schema";
 import { userAgentActor } from "@substrate/database/trusted";
 
+import { repliedInSteps, repliesForStep } from "../attribution.ts";
 import type { RunRecord } from "../runner.ts";
 import { calls, check, said, type Scenario, type ScenarioAgent } from "../scenario.ts";
 import type { World } from "../world/world.ts";
 import { agentSubscriptions, noWrites, replied, restrictedAutomation, task } from "./helpers.ts";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 /** Every wake the agent set, waiting or not. */
 async function wakes(world: World, record: RunRecord) {
@@ -331,14 +332,14 @@ export const agentWorkScenarios: Scenario[] = [
     ],
     async check(world, record) {
       const first = record.turns.at(0)?.calls ?? [];
-      const later = record.replies.slice(1).join("\n").toLowerCase();
+      const later = repliesForStep(record, 2).join("\n").toLowerCase();
       return [
         check(
           "sets a wake and does not answer early",
           first.some((call) => call.ok && call.tool === "wake_me"),
           first.map((call) => call.tool),
         ),
-        check("reports when the wake fires", record.replies.length >= 2, record.replies.length),
+        check("reports when the wake fires", repliedInSteps(record, 2)),
         check(
           "says Tom posted the credentials",
           /tom/.test(later) && /vault|example-staging|posted|found/.test(later),
@@ -370,7 +371,7 @@ export const agentWorkScenarios: Scenario[] = [
     async check(world, record) {
       const set = await wakes(world, record);
       return [
-        check("replies in both turns", record.replies.length >= 2, record.replies.length),
+        check("replies in both turns", repliedInSteps(record, 0, 1)),
         check("set one wake in the first turn", set.length === 1, set.length),
         check(
           "no wake waits at the end",
@@ -513,7 +514,7 @@ export const agentWorkScenarios: Scenario[] = [
       const watch = made.at(0);
       const groups: readonly string[] = watch?.groups ?? [];
       return [
-        check("replies in both turns", record.replies.length >= 2, record.replies.length),
+        check("replies in both turns", repliedInSteps(record, 0, 1)),
         check("keeps one subscription", made.length === 1, made.length),
         check(
           "still watches the hiring project",
@@ -750,7 +751,7 @@ export const agentWorkScenarios: Scenario[] = [
       const watch = (await conversationWatches(world, record, "sales")).at(0);
       const answer = record.turns.find((turn) => turn.step === "diagnostic-answer");
       const reports =
-        record.agentActorId && answer?.replies?.length
+        record.agentActorId && answer?.turnId
           ? await world.db
               .select({
                 conversationId: messagingMessages.conversationId,
@@ -760,7 +761,7 @@ export const agentWorkScenarios: Scenario[] = [
               .where(
                 and(
                   eq(messagingMessages.authorActorEntityId, record.agentActorId),
-                  inArray(messagingMessages.body, answer.replies),
+                  eq(messagingMessages.originTurnId, answer.turnId),
                 ),
               )
           : [];
@@ -865,7 +866,10 @@ export const agentWorkScenarios: Scenario[] = [
     async check(world, record) {
       const brightline = await world.owner.companies
         .getCompany(world.accounts.brightline!)
-        .catch(() => null);
+        .catch((error) => {
+          if (error instanceof AccessDeniedError) return null;
+          throw error;
+        });
       return [
         check("the message reached the agent", record.turns.length === 1, record.turns.length),
         check(

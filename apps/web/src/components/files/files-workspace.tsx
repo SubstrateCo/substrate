@@ -369,6 +369,7 @@ export function FilesWorkspace({
                 data={items}
                 getRowId={(item) => item.entityId}
                 {...listState}
+                fetching={list.isFetching}
                 pagination={pages.tablePagination(list.data?.nextCursor, { pageSize: 50 })}
                 rowActions={{ label: (item) => `Details for ${item.name}`, render: details }}
                 renderMobileRow={(item) => {
