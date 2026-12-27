@@ -9,14 +9,18 @@ import {
   agentRoutines,
   agentSessions,
   agentTurnSourceMessages,
+  member,
+  user,
 } from "../../../../schema";
 import { ownerAgentWork } from "../../../../testing/agent-work/agent-work";
 import { mcpFixture } from "../../../../testing/agent-work/mcp";
 import { dmTurn, threadTurn } from "../../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../../testing/database/database";
-import { backendOf, untilBlockedBy } from "../../../../testing/locks";
+import { backendOf, raceCommit, untilBlockedBy } from "../../../../testing/locks";
 import { connectOrganizations } from "../../../../testing/messaging";
+import { recordQueries } from "../../../../testing/queries";
 import { rejection } from "../../../../testing/rejection";
+import { directConversationId } from "../../conversations/direct-messages/direct-messages";
 import { messagingThreadReadPositions } from "../../read-state/read-state.schema";
 import { messagingMessages, messagingParticipants } from "../../schema";
 import { createMessagingService } from "../../service";
@@ -43,6 +47,75 @@ async function moveFixture() {
 }
 
 const places = (ids: string[]) => messagePlaces(f.db, ids);
+
+test.each(["edit", "delete"])(
+  "a transfer invalidates a pending %s in the original channel",
+  async (operation) => {
+    const { bob, channel, dm } = await moveFixture();
+    const root = await bob.sendMessage(channel.id, "Original");
+    const pending = raceCommit(
+      (tx) =>
+        moveMessages(
+          new RepositoryContext(tx, { organizationId: f.orgA, actorEntityId: f.alice }),
+          { userId: "alice", organizationId: f.orgA },
+          { messageIds: [root.id], to: "top_level", conversationId: dm.id },
+        ),
+      () =>
+        operation === "edit" ? bob.editMessage(root.id, "Modified") : bob.deleteMessage(root.id),
+    );
+    expect(await rejection(pending)).toBeInstanceOf(AccessDeniedError);
+    const [saved] = await f.db
+      .select()
+      .from(messagingMessages)
+      .where(eq(messagingMessages.id, root.id));
+    expect(saved).toMatchObject({ conversationId: dm.id, body: "Original", deletedAt: null });
+  },
+);
+
+test("transferred authors do not become DM recipients for either profile shortcut", async () => {
+  await f.db
+    .insert(user)
+    .values({ id: "carol", name: "Carol", email: "carol@example.com", emailVerified: true });
+  await f.db.insert(member).values({ id: "carol-a", userId: "carol", organizationId: f.orgA });
+  const alice = f.messaging("alice");
+  const channel = await alice.createConversation({
+    kind: "channel",
+    name: "News",
+    emails: ["carol@example.com"],
+  });
+  const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  const root = await f.messaging("carol").sendMessage(channel.id, "History");
+  await alice.moveThread(root.id, dm.id);
+  expect(await directConversationId(f.db, f.orgA, f.alice, "bob")).toBe(dm.id);
+  expect(await directConversationId(f.db, f.orgA, f.alice, "carol")).toBeNull();
+  expect(await directConversationId(f.db, f.orgA, root.authorActorEntityId, "alice")).toBeNull();
+});
+
+test.each(["top_level", "new_thread"] as const)(
+  "cross-conversation %s promotes selected replies once",
+  async (to) => {
+    const { alice, channel, dm } = await moveFixture();
+    const root = await alice.sendMessage(channel.id, "Question");
+    const first = await alice.sendMessage(channel.id, "First", root.id);
+    const second = await alice.sendMessage(channel.id, "Second", root.id);
+    const messageIds = [first.id, second.id];
+    const { db, queries } = recordQueries();
+    await db.transaction((tx) =>
+      moveMessages(
+        new RepositoryContext(tx, { organizationId: f.orgA, actorEntityId: f.alice }),
+        { userId: "alice", organizationId: f.orgA },
+        { messageIds, to, conversationId: dm.id },
+      ),
+    );
+    expect(await places(messageIds)).toEqual({
+      [first.id]: null,
+      [second.id]: to === "top_level" ? null : first.id,
+    });
+    expect(
+      queries.filter((query) => /^update "messaging_messages" set "conversation_id"/i.test(query)),
+    ).toHaveLength(to === "top_level" ? 1 : 2);
+  },
+);
 
 test("an authorized background move runs directly and retries do not move it twice", async () => {
   const x = await moveFixture();

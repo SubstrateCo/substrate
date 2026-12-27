@@ -385,6 +385,8 @@ export async function moveMessages(
       await writeStep(ids, null, conversation.id);
     }
     for (const step of steps) {
+      // The guarded transfer above already promoted every selected message.
+      if (crossConversation && step.threadId === null) continue;
       await writeStep(step.ids, step.threadId);
     }
   } catch (error) {
