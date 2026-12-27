@@ -168,17 +168,31 @@ func (r *relay) create() (*session, error) {
 		// New receivers can join between keyframes. Also request one periodically
 		// so a lost initial PLI cannot leave a receiver permanently undecodable.
 		if track.Kind() == webrtc.RTPCodecTypeVideo {
+			done := make(chan struct{})
+			defer close(done)
 			go func() {
 				ticker := time.NewTicker(2 * time.Second)
 				defer ticker.Stop()
-				for range ticker.C {
-					pub.mu.Lock()
-					closed := pub.closed
-					pub.mu.Unlock()
-					if closed || pc.ConnectionState() == webrtc.PeerConnectionStateClosed {
+				for {
+					select {
+					case <-done:
 						return
+					case <-ticker.C:
+						pub.mu.Lock()
+						select {
+						case <-done:
+							pub.mu.Unlock()
+							return
+						default:
+						}
+						if pub.closed || pc.ConnectionState() == webrtc.PeerConnectionStateClosed ||
+							pub.layers[track.RID()] == nil || pub.layers[track.RID()].remote != track {
+							pub.mu.Unlock()
+							return
+						}
+						_ = pc.WriteRTCP([]rtcp.Packet{&rtcp.PictureLossIndication{MediaSSRC: uint32(track.SSRC())}})
+						pub.mu.Unlock()
 					}
-					pub.keyframe()
 				}
 			}()
 		}
