@@ -9,7 +9,7 @@ import { humanAdminActors, isOrganizationAdmin } from "../organizations/roles";
 import { organization } from "../organizations/schema";
 import type { SessionIdentity } from "../session/identity";
 import { workspaceContext } from "../session/workspace";
-import { organizationPair, requireConnectionAdmin } from "./access";
+import { connectedOrganizations, organizationPair, requireConnectionAdmin } from "./access";
 import { connectionInvitations, organizationConnections } from "./schema";
 import { and, eq, gt, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { SelectedFields } from "drizzle-orm/pg-core";
@@ -116,20 +116,7 @@ export function acceptConnectionInvitation(
       const [connection] = await tx
         .select()
         .from(organizationConnections)
-        .where(
-          and(
-            eq(
-              organizationConnections.organizationId,
-              organizationPair(invite.organizationId, scope.organizationId).organizationId,
-            ),
-            eq(
-              organizationConnections.partnerOrganizationId,
-              organizationPair(invite.organizationId, scope.organizationId).partnerOrganizationId,
-            ),
-            isNull(organizationConnections.disconnectedAt),
-            eq(organizationConnections.approval, "active"),
-          ),
-        );
+        .where(connectedOrganizations(invite.organizationId, scope.organizationId));
       if (!connection)
         throw new ValidationError("This invitation no longer connects these workspaces.");
       return {

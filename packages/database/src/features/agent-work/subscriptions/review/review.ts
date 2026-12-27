@@ -270,8 +270,6 @@ const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
         ),
       ),
     )
-    .orderBy(asc(agentSubscriptions.userAgentId))
-    .limit(reviewFireLimit)
     .as("candidate");
   const direct = ownerDirectMessageQuery(db, {
     actorId: candidates.agentActorEntityId,
@@ -306,7 +304,8 @@ const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
       })
       .from(candidates)
       .innerJoinLateral(direct, sql`true`)
-      .orderBy(asc(candidates.userAgentId)),
+      .orderBy(asc(candidates.userAgentId))
+      .limit(reviewFireLimit),
   );
   if (!due.length) return 0;
   const rows = yield* step(() =>

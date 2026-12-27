@@ -124,7 +124,9 @@ export function memoryRepository(
   let purgeDue: number | undefined;
   let applies = 0;
   let capacityVersion = 0;
-  let scopeCache: { key: string; version: number; refs: ScopedMemoryRef[] } | undefined;
+  let scopeCache:
+    | { key: string; version: number; expires: number; refs: ScopedMemoryRef[] }
+    | undefined;
   return {
     /** Invalidates a paused review's local space check on edits and expiry. */
     capacityVersion: () => capacityVersion,
@@ -133,14 +135,15 @@ export function memoryRepository(
     scopedRefs: (organizationId: string, userAgentIds: readonly string[], now: number) => {
       if (!userAgentIds.length) return Promise.resolve([]);
       const key = JSON.stringify([organizationId, ...userAgentIds.toSorted()]);
-      if (scopeCache?.key === key && scopeCache.version === applies)
+      if (scopeCache?.key === key && scopeCache.version === applies && now < scopeCache.expires)
         return Promise.resolve(scopeCache.refs);
       return run(async (tx) => {
         const rows = await tx
-          .selectDistinct({
+          .select({
             userAgentId: memories.userAgentId,
             kind: memories.scopeKind,
             id: memories.scopeId,
+            expires: min(memories.expiresAt),
           })
           .from(memories)
           .where(
@@ -151,13 +154,15 @@ export function memoryRepository(
               liveAt(now),
             ),
           )
+          .groupBy(memories.userAgentId, memories.scopeKind, memories.scopeId)
           .all();
         const refs = rows.flatMap<ScopedMemoryRef>((row) =>
           (row.kind === "routine" || row.kind === "subscription") && row.id
             ? [{ userAgentId: row.userAgentId, kind: row.kind, id: row.id }]
             : [],
         );
-        scopeCache = { key, version: applies, refs };
+        const expires = rows.reduce((at, row) => Math.min(at, row.expires ?? Infinity), Infinity);
+        scopeCache = { key, version: applies, expires, refs };
         return refs;
       });
     },
@@ -306,8 +311,6 @@ export function memoryRepository(
                   origin.private === true ||
                   ordered.some((row) => row.originPrivate) ||
                   sources.some((source) => source.private),
-                // Consolidation must not extend a rule's lifetime.
-                expiresAt: retained.expiresAt,
                 updatedAt: now,
               })
               .where(and(ofAgent(organizationId, userAgentId), eq(memories.id, retained.id)));

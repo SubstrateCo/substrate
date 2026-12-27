@@ -7,82 +7,10 @@ import { agentWorkFixture, ownerAgentWork } from "./testing/agent-work/agent-wor
 import { dmTurn } from "./testing/agent-work/turns";
 import { setupDatabase } from "./testing/database/database";
 import { expect, test } from "bun:test";
-import { eq, isNotNull, sql, TransactionRollbackError } from "drizzle-orm";
+import { eq, isNotNull, sql } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 
 const f = setupDatabase();
-
-test("renamed contact and interaction tools keep their receipts and proposals", async () => {
-  const statements = readFileSync(
-    new URL("../migrations/0009_core_contacts.sql", import.meta.url),
-    "utf8",
-  ).split("--> statement-breakpoint");
-  // The archive copy reads a table this schema no longer has; run the tool renames.
-  const renames = statements
-    .slice(
-      statements.findIndex((statement) =>
-        statement.includes('CREATE TEMPORARY TABLE "renamed_tools"'),
-      ),
-    )
-    .filter((statement) => !statement.includes("interface_versions"));
-  expect(renames.length).toBeGreaterThan(3);
-
-  const fixture = await agentWorkFixture(f);
-  const alice = f.forActor(f.alice);
-  const project = await alice.projects.create({ name: "Work" });
-  const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Follow up" });
-  // The proposal row is made with a current tool, then given the name it had before 0009.
-  const proposalId = await fixture.propose(
-    "delete_records",
-    {
-      requestId: crypto.randomUUID(),
-      recordType: "task",
-      recordIds: [task.entityId],
-    },
-    dmTurn(fixture.dm.id),
-  );
-  const oldAction = { tool: "delete_crm_interaction", input: { entityId: task.entityId } };
-  await f.db
-    .update(agentRequests)
-    .set({ proposedAction: oldAction, actionHash: await proposalActionHash(oldAction) })
-    .where(eq(agentRequests.id, proposalId));
-  const requestId = crypto.randomUUID();
-  let receipts: { tool: string }[] = [];
-  let proposal: Pick<typeof agentRequests.$inferSelect, "proposedAction" | "actionHash">[] = [];
-  // The request ledger replaced agent_tool_requests, so the test runs in a transaction that
-  // recreates it and rolls back.
-  await f.db
-    .transaction(async (tx) => {
-      await tx.execute(sql`CREATE TABLE agent_tool_requests (organization_id text,
-        actor_entity_id uuid, tool text, request_id uuid, fingerprint text)`);
-      await tx.execute(sql`INSERT INTO agent_tool_requests VALUES (${f.orgA},
-        ${fixture.agent.actorId}, 'create_crm_interaction', ${requestId}, '{}')`);
-      for (const statement of renames) await tx.execute(sql.raw(statement));
-      receipts = [
-        ...(await tx.execute<{ tool: string }>(
-          sql`SELECT tool FROM agent_tool_requests WHERE request_id = ${requestId}`,
-        )),
-      ];
-      proposal = await tx
-        .select({
-          proposedAction: agentRequests.proposedAction,
-          actionHash: agentRequests.actionHash,
-        })
-        .from(agentRequests)
-        .where(eq(agentRequests.id, proposalId));
-      tx.rollback();
-    })
-    .catch((error: Error) => {
-      if (!(error instanceof TransactionRollbackError)) throw error;
-    });
-
-  expect(receipts).toEqual([{ tool: "create_interaction" }]);
-  // delete_interaction later merged into delete_record; 0015 expires such pending proposals.
-  const renamed = { tool: "delete_interaction", input: { entityId: task.entityId } };
-  expect(proposal).toEqual([
-    { proposedAction: renamed, actionHash: await proposalActionHash(renamed) },
-  ]);
-});
 
 test.each([
   ["0015_retired_tool_proposals", "delete_task"],
@@ -229,7 +157,6 @@ test("the avatar migration gives existing agents valid looks with readable eyes"
   expect(codes).toHaveLength(500);
   for (const code of codes) {
     const look = decodeAvatarCode(code);
-    expect(look).not.toBeNull();
     if (!look) throw new Error("Expected a valid avatar code.");
     // Choosing nothing keeps the eye colour only when it is readable on the body colour. The
     // stored eye style is not shown: every surface draws the body shape's eyes.

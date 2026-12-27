@@ -554,12 +554,12 @@ export function MeetingSession({
     );
   } else {
     let cameraStatus: "off" | "starting" | "blocked" | "unavailable" = "unavailable";
-    if (!media.local.camera.intended) cameraStatus = "off";
-    else if (cameraIntent.error)
+    if (cameraIntent.error)
       cameraStatus =
         cameraIntent.error.name === "NotAllowedError" || cameraIntent.error.name === "SecurityError"
           ? "blocked"
           : "unavailable";
+    else if (!media.local.camera.intended) cameraStatus = "off";
     else if (cameraIntent.isPending) cameraStatus = "starting";
     surface = (
       <MeetingPrejoin

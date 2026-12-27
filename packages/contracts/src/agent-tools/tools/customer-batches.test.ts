@@ -76,20 +76,3 @@ test("customer batches name nested records for authorization and replay", () => 
   ]);
   for (const [tool] of creates) expect(tool.creates.field).toBe("records[].recordId");
 });
-
-test("customer singular create and update tools are retired without aliases", () => {
-  for (const name of ["create_company", "update_company"]) {
-    expect(companyTools).not.toHaveProperty(name);
-  }
-  for (const name of [
-    "create_contact",
-    "update_contact",
-    "list_interactions",
-    "create_interactions",
-    "update_interactions",
-    "create_interaction",
-    "update_interaction",
-  ]) {
-    expect(contactTools).not.toHaveProperty(name);
-  }
-});

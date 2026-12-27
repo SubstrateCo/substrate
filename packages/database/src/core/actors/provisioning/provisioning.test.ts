@@ -11,19 +11,23 @@ import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
+function insertAgent(organizationId: string, name: string) {
+  return f.db
+    .insert(userAgents)
+    .values({
+      userId: "alice",
+      organizationId,
+      name,
+      instructions: "Help",
+      avatarCode: "100000",
+      harness: "opencode",
+    })
+    .returning();
+}
+
 describe("actor provisioning", () => {
   test("an agent actor resolves only in the agent's workspace and keeps workspaces isolated", async () => {
-    const [agent] = await f.db
-      .insert(userAgents)
-      .values({
-        userId: "alice",
-        organizationId: f.orgA,
-        name: "Assistant",
-        instructions: "Help",
-        avatarCode: "100000",
-        harness: "opencode",
-      })
-      .returning();
+    const [agent] = await insertAgent(f.orgA, "Assistant");
     await f.db.insert(member).values({ id: "alice-b", organizationId: f.orgB, userId: "alice" });
     const otherOwner = await ensureHumanActor(f.db, {
       organizationId: f.orgB,
@@ -39,17 +43,7 @@ describe("actor provisioning", () => {
     expect(await f.db.select().from(actors).where(eq(actors.userAgentId, agent!.id))).toEqual([
       expect.objectContaining({ organizationId: f.orgA }),
     ]);
-    const [otherAgent] = await f.db
-      .insert(userAgents)
-      .values({
-        userId: "alice",
-        organizationId: f.orgB,
-        name: "Other assistant",
-        instructions: "Help",
-        avatarCode: "100000",
-        harness: "opencode",
-      })
-      .returning();
+    const [otherAgent] = await insertAgent(f.orgB, "Other assistant");
     const other = await insertAgentActor(f.db, {
       organizationId: f.orgB,
       userAgentId: otherAgent!.id,
@@ -79,17 +73,7 @@ describe("actor provisioning", () => {
   });
 
   test("database enforces user agent references, actor type, and one identity per organization", async () => {
-    const [agent] = await f.db
-      .insert(userAgents)
-      .values({
-        userId: "alice",
-        organizationId: f.orgA,
-        name: "Assistant",
-        instructions: "Help",
-        avatarCode: "100000",
-        harness: "opencode",
-      })
-      .returning();
+    const [agent] = await insertAgent(f.orgA, "Assistant");
     await insertAgentActor(f.db, { organizationId: f.orgA, userAgentId: agent!.id });
     expect(
       await rejection(
@@ -121,17 +105,7 @@ describe("actor provisioning", () => {
   });
 
   test("user agents use their owner's access, retain assignment identity, and lose access when inactive", async () => {
-    const [agent] = await f.db
-      .insert(userAgents)
-      .values({
-        userId: "alice",
-        organizationId: f.orgA,
-        name: "Assistant",
-        instructions: "Help",
-        avatarCode: "100000",
-        harness: "opencode",
-      })
-      .returning();
+    const [agent] = await insertAgent(f.orgA, "Assistant");
     const input = { organizationId: f.orgA, userId: "alice", userAgentId: agent!.id };
     const assistant = f.forActor((await insertAgentActor(f.db, input)).entityId);
     const privateProject = await f.forActor(f.alice).projects.create({ name: "Private" });
@@ -206,6 +180,15 @@ describe("actor provisioning", () => {
     );
   });
   test("onboarding reuses human actors without changing grants or adding entities", async () => {
+    const privateAccount = await f.forActor(f.bob).projects.create({ name: "Private" });
+    const grants = () =>
+      f.db
+        .select()
+        .from(entityGrants)
+        .where(eq(entityGrants.actorEntityId, f.alice))
+        .orderBy(entityGrants.entityId);
+    const original = await grants();
+    expect(original).toContainEqual(expect.objectContaining({ entityId: f.alice, level: "owner" }));
     const before = await f.db.select().from(entities);
     const actor = await ensureHumanActor(f.db, {
       organizationId: f.orgA,
@@ -213,8 +196,8 @@ describe("actor provisioning", () => {
     });
     expect(actor.entityId).toBe(f.alice);
     expect(await f.db.select().from(entities)).toHaveLength(before.length);
+    expect(await grants()).toEqual(original);
     await f.db.update(member).set({ role: "member" }).where(eq(member.id, "alice-a"));
-    const privateAccount = await f.forActor(f.bob).projects.create({ name: "Private" });
     expect(
       await rejection(f.forActor(actor.entityId).projects.get(privateAccount.entityId)),
     ).toBeInstanceOf(AccessDeniedError);

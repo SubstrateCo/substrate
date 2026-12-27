@@ -24,7 +24,7 @@ export function MeetingTimer({
 }: {
   startedAt: string;
   endsAt?: string;
-  onAddTime?: (minutes: MeetingExtraMinutes) => void;
+  onAddTime: (minutes: MeetingExtraMinutes) => void;
   pending?: boolean;
 }) {
   const now = useNow(true);
@@ -55,7 +55,7 @@ export function MeetingTimer({
           {elapsed} elapsed
         </span>
       )}
-      {remaining !== undefined && onAddTime && (
+      {remaining !== undefined && (
         <span className="grid w-40 max-w-full min-w-0 shrink-0 grid-cols-1">
           <DropdownMenu>
             <Tooltip>
@@ -86,14 +86,6 @@ export function MeetingTimer({
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-        </span>
-      )}
-      {remaining !== undefined && !onAddTime && (
-        <span
-          className="flex h-7 w-36 items-center justify-center text-sm [&_svg]:size-3.5"
-          title={tooltipText}
-        >
-          {countdown}
         </span>
       )}
       <span role="alert" className="sr-only">

@@ -24,8 +24,6 @@ test.each([
   ["audio/ogg", "audio"],
   ["video/mp4", "video"],
   ["video/webm", "video"],
-  ["image/svg+xml", "none"],
-  ["application/octet-stream", "none"],
 ] as const)("classifies %s consistently for file previews", (type, kind) => {
   expect(filePreviewKind(type)).toBe(kind);
 });

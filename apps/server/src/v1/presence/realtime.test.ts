@@ -20,6 +20,23 @@ import { Effect, Exit, Scope } from "effect";
 const f = setupDatabase();
 const fixture = (interests?: PresenceInterests) => presenceFixture(f, interests);
 
+async function recordedManager(s: Awaited<ReturnType<typeof fixture>>, id = "viewer") {
+  const { db, queries } = recordQueries();
+  const manager = createPresenceRealtime(db, s.store);
+  const identity = await resolveReceiver(f.db, s.alice);
+  if (!identity) throw new Error("Missing receiver");
+  const events: RealtimeEvent[] = [];
+  await manager.open(
+    id,
+    identity,
+    (event) => events.push(event),
+    () => {
+      throw new Error("Unexpected failure");
+    },
+  );
+  return { manager, events, queries };
+}
+
 test("the first watch snapshot includes a transition that occurs while its subscription is retained", async () => {
   let transition = () => {};
   const s = await fixture({
@@ -121,19 +138,7 @@ test("shutdown drains a shared preference write after its last device disconnect
 
 test("fresh presence publications use no SQL or store reads per watcher", async () => {
   const s = await fixture();
-  const { db, queries } = recordQueries();
-  const manager = createPresenceRealtime(db, s.store);
-  const identity = await resolveReceiver(f.db, s.alice);
-  if (!identity) throw new Error("Missing receiver");
-  const events: RealtimeEvent[] = [];
-  await manager.open(
-    "viewer",
-    identity,
-    (event) => events.push(event),
-    () => {
-      throw new Error("Unexpected failure");
-    },
-  );
+  const { manager, events, queries } = await recordedManager(s);
   await manager.message("viewer", { type: "presence.watch", actorIds: [f.outsider] });
   queries.length = 0;
   const before = s.mutations;
@@ -231,19 +236,7 @@ test("revoking a channel hosted by a third organization clears its partner prese
 
 test("user reauthorization skips unrelated owners and revokes the changed watched user", async () => {
   const s = await fixture();
-  const { db, queries } = recordQueries();
-  const manager = createPresenceRealtime(db, s.store);
-  const identity = await resolveReceiver(f.db, s.alice);
-  if (!identity) throw new Error("Missing receiver");
-  const events: RealtimeEvent[] = [];
-  await manager.open(
-    "viewer",
-    identity,
-    (event) => events.push(event),
-    () => {
-      throw new Error("Unexpected failure");
-    },
-  );
+  const { manager, events, queries } = await recordedManager(s);
   await manager.message("viewer", { type: "presence.watch", actorIds: [f.outsider] });
   queries.length = 0;
   const before = s.mutations;
@@ -259,19 +252,7 @@ test("user reauthorization skips unrelated owners and revokes the changed watche
 
 test("a stale publication refreshes all watched privacy at the five-minute boundary, not before", async () => {
   const s = await fixture();
-  const { db, queries } = recordQueries();
-  const manager = createPresenceRealtime(db, s.store);
-  const identity = await resolveReceiver(f.db, s.alice);
-  if (!identity) throw new Error("Missing receiver");
-  const events: RealtimeEvent[] = [];
-  await manager.open(
-    "viewer",
-    identity,
-    (event) => events.push(event),
-    () => {
-      throw new Error("Unexpected failure");
-    },
-  );
+  const { manager, events, queries } = await recordedManager(s);
   await manager.message("viewer", { type: "presence.watch", actorIds: [f.outsider, f.bob] });
   await writePresencePreferences(f.db, s.outsider, { partnerSharing: false });
   queries.length = 0;
@@ -300,19 +281,7 @@ test("fresh publications respect cached workspace privacy for every actor alias"
     .values({ id: "outsider-a", userId: "outsider", organizationId: f.orgA });
   const alias = await ensureHumanActor(f.db, { userId: "outsider", organizationId: f.orgA });
   await writePresencePreferences(f.db, s.outsider, { partnerSharing: false });
-  const { db, queries } = recordQueries();
-  const manager = createPresenceRealtime(db, s.store);
-  const identity = await resolveReceiver(f.db, s.alice);
-  if (!identity) throw new Error("Missing receiver");
-  const events: RealtimeEvent[] = [];
-  await manager.open(
-    "viewer",
-    identity,
-    (event) => events.push(event),
-    () => {
-      throw new Error("Unexpected failure");
-    },
-  );
+  const { manager, events, queries } = await recordedManager(s);
   await manager.message("viewer", {
     type: "presence.watch",
     actorIds: [f.outsider, alias.entityId],
@@ -549,29 +518,19 @@ test("a watch snapshot sends the store reads of all watched people together", as
 
 test("an away status that runs out notifies its owner from the cached expiry without a read", async () => {
   const s = await fixture();
-  const { db, queries } = recordQueries();
-  const manager = createPresenceRealtime(db, s.store);
-  const identity = await resolveReceiver(f.db, s.alice);
-  if (!identity) throw new Error("Missing receiver");
-  const events: RealtimeEvent[] = [];
-  await manager.open(
-    "owner",
-    identity,
-    (event) => events.push(event),
-    () => {
-      throw new Error("Unexpected failure");
-    },
-  );
+  const { manager, events, queries } = await recordedManager(s, "owner");
   const now = Date.now();
   await writePresencePreferences(f.db, s.alice, {
     mode: "away",
     expiresAt: new Date(now + 60_000).toISOString(),
   });
   await manager.preferencesChanged("alice");
+  events.length = 0;
   queries.length = 0;
   try {
     setSystemTime(new Date(now + 61_000));
     await manager.receive({ type: "preferences", userId: "alice", organizationId: null });
+    expect(events).toHaveLength(1);
     expect(events.at(-1)).toMatchObject({ type: "change", domain: "presence-preferences" });
     expect(queries).toEqual([]);
   } finally {

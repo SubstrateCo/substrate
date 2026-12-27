@@ -3,21 +3,14 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../../keys";
-import { testRealtimeCache } from "../test-support";
+import { testChange, testRealtimeCache } from "../test-support";
 import { privateQueries, recheckPrivate, resetPrivate } from "./private-access";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-const access = () =>
-  ({
-    version: 1,
-    type: "change",
-    domain: "access",
-    organizationId: "org",
-    id: crypto.randomUUID(),
-  }) as const;
+const access = () => testChange({ domain: "access" });
 
 for (const change of ["recheck", "revoke"]) {
   test(`${change} clears 100 unmounted private records in at most four cache passes`, async () => {

@@ -26,9 +26,7 @@ async function assistant() {
     userAgentId: agent!.id,
     organizationId: f.orgA,
   });
-  const repositories = f.forActor(provisioned.entityId);
-  const [actor] = await f.db.select().from(actors).where(eq(actors.userAgentId, agent!.id));
-  return { repositories, actor: actor!, agent: agent! };
+  return { repositories: f.forActor(provisioned.entityId), actor: provisioned, agent: agent! };
 }
 
 test("agents use their owner's live access, not grants of their own", async () => {
@@ -184,8 +182,7 @@ test("other members cannot see or assign a user's local agent, but see it on ass
   });
 });
 
-test("the database rejects cross-organization grants to agents", async () => {
-  const { actor } = await assistant();
+test("the database rejects cross-organization grants to humans", async () => {
   const project = await f.forActor(f.outsider, f.orgB).projects.create({ name: "Owned" });
   expect(
     await rejection(
@@ -194,7 +191,7 @@ test("the database rejects cross-organization grants to agents", async () => {
         .values({
           organizationId: f.orgB,
           entityId: project.entityId,
-          actorEntityId: actor.entityId,
+          actorEntityId: f.alice,
           level: "owner",
         })
         .execute(),

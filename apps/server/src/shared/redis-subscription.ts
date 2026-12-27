@@ -76,9 +76,11 @@ export function createRedisSubscription(
     let delayMs = reconnectBaseMs;
     for (;;) {
       const startedAt = clock.currentTimeMillisUnsafe();
-      yield* Effect.exit(attempt);
+      const exit = yield* Effect.exit(attempt);
       setAvailable(false);
       firstReady.resolve();
+      if (!stopped && Exit.isFailure(exit))
+        console.warn(`${name} subscription failed; reconnecting.`);
       if (clock.currentTimeMillisUnsafe() - startedAt >= reconnectResetAfterMs)
         delayMs = reconnectBaseMs;
       const jitter = yield* Random.nextBetween(0.75, 1.25);
@@ -98,6 +100,7 @@ export function createRedisSubscription(
     async stop() {
       if (stopped) return;
       stopped = true;
+      firstReady.resolve();
       setAvailable(false);
       activeClient?.close();
       await Effect.runPromise(Scope.close(scope, Exit.void));

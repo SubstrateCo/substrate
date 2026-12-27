@@ -24,6 +24,7 @@
 
 ## Tests
 
+- Start with a colocated unit test. Run web and contract tests without services with `bun run test:unit`. Cover input variations, state transitions, and cache updates there. Keep only the examples that need a browser in Playwright.
 - Use Playwright in `e2e` only when a real browser and backend are needed to guard:
   - A bug, race, recovery path, or edge case with non-obvious logic, such as stale caches, lost drafts, out-of-order responses, duplicate sends, or broken history.
   - A UI access boundary: permissions, organization isolation, sharing/revocation, sign-out, or removal of private content.
@@ -31,8 +32,7 @@
   - A work budget, measured with `e2e/test-support/measurement`.
 - Do not add E2E tests for plain CRUD, filter, or settings-save happy paths; render/text checks; screen tours; duplicate coverage; or viewport, theme, and layout audits. Check accessibility, layout, and desktop rendering manually in Electron. A layout regression belongs in E2E only if it loses the user's place or work.
 - Name each E2E test after the failure it prevents and keep one concern per test. Do not attach unrelated render or layout assertions.
-- Do not add manual `page.screenshot()` calls to E2E specs. Failure screenshots run automatically; when visual review screenshots are needed, use `captureScreenshot` from `e2e/test-support/screenshots.ts` with `E2E_CAPTURE_SCREENSHOTS=1` or `E2E_SCREENSHOTS_DIR`.
-- When the user asks for screenshots, write and run a temporary E2E spec to capture them with the shared screenshot helper. This is an exception to the screenshot-only test restriction above. Keep the spec untracked, remove it after capture, and never commit it.
+- Keep screenshot capture out of committed E2E tests. For temporary debugging or requested screenshots, use an untracked spec and remove it after capture.
 - Do not assert against rendered HTML strings or HTML snapshots, including markup substring checks.
 - Keep non-UI rules and cache logic in unit tests. Put HTTP security and permission matrices in `apps/server/integration`, not in long UI journeys or viewport loops.
 

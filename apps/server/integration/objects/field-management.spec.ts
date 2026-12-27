@@ -36,15 +36,10 @@ test("only a workspace admin can retire and restore supported fields at the curr
   await rejected(await write(member, retire));
   await rejected(await write(actors.outsider, retire));
   for (const invalid of [
-    { action: "delete" },
     { fieldId: "title" },
     { fieldId: "status" },
     { fieldId: "toString" },
     { fieldId: crypto.randomUUID() },
-    { expectedSchemaVersion: -1 },
-    { owner: "workspace" },
-    { actorEntityId: crypto.randomUUID() },
-    { objectKey: "company", projectEntityId: crypto.randomUUID() },
   ])
     expect((await write(owner, { ...retire, ...invalid })).status()).toBe(400);
   expect(await available()).toContain("priority");

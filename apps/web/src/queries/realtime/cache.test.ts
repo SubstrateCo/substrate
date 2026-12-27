@@ -24,6 +24,29 @@ function change(
   return { version: 1, type: "change", id: crypto.randomUUID(), organizationId, domain } as const;
 }
 
+for (const domain of ["agents", "presence-preferences"] as const) {
+  test(`replayed ${domain} does not invalidate fresh data again on live delivery`, async () => {
+    const client = new QueryClient();
+    const key =
+      domain === "agents" ? queryKeys.agents("user") : queryKeys.presencePreferences("org");
+    const cache = testRealtimeCache(client, { now: () => 100 });
+    const event = change(domain, null);
+    try {
+      client.setQueryData(key, ["old"]);
+      await cache.receive(coveredReady({ changes: [{ ...event, ageMs: 0 }] }));
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+      client.setQueryData(key, ["fresh"]);
+      await cache.receive(event);
+      expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+      await cache.receive(change(domain, null));
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    } finally {
+      cache.dispose();
+      client.clear();
+    }
+  });
+}
+
 for (const delivery of ["live", "replay"] as const) {
   for (const source of ["account agents", "other workspace agents", "account tasks"] as const) {
     test(`${delivery} ${source} hints refresh only the owner's account agent catalog when applicable`, async () => {
@@ -539,9 +562,12 @@ test("a read-position hint refreshes only unread counts", () => {
   ]);
 });
 
-function matchedKeys(event: Extract<RealtimeEvent, { type: "change" }>, keys: QueryKey[]) {
-  const client = new QueryClient();
-  for (const key of keys) client.setQueryData(key, []);
+function matchedKeys(
+  event: Extract<RealtimeEvent, { type: "change" }>,
+  keys: QueryKey[],
+  client = new QueryClient(),
+) {
+  for (const key of keys) if (client.getQueryData(key) === undefined) client.setQueryData(key, []);
   const matched = new Set(
     realtimeQueryTargets(event, "user").flatMap((target) =>
       client
@@ -903,20 +929,7 @@ test("a task hint refreshes that task's records and its project's detail, nothin
     queryKeys.agents("user"),
     unlinked,
   ];
-  for (const key of [...refreshed, ...untouched])
-    if (!client.getQueryData(key)) client.setQueryData(key, []);
-  const matched = new Set(
-    realtimeQueryTargets(event, "user").flatMap((target) =>
-      client
-        .getQueryCache()
-        .findAll(queryTargetFilter(target))
-        .map((query) => JSON.stringify(query.queryKey)),
-    ),
-  );
-  expect([...refreshed, ...untouched].filter((key) => matched.has(JSON.stringify(key)))).toEqual(
-    refreshed,
-  );
-  client.clear();
+  expect(matchedKeys(event, [...refreshed, ...untouched], client)).toEqual(refreshed);
 });
 
 test("a project hint refreshes the project's records and lists, not other projects", () => {
@@ -1082,7 +1095,6 @@ test("a referenced-work hint refreshes the related lists of that project and its
 });
 
 test("workspace detail changes refresh organization details and invitations, not workspace records", () => {
-  const client = new QueryClient();
   const refreshed = [
     queryKeys.organizations,
     queryKeys.userInvitations,
@@ -1097,19 +1109,9 @@ test("workspace detail changes refresh organization details and invitations, not
     queryKeys.taskLocation("org", "task"),
     [...queryKeys.context("org"), "related", "task"],
   ];
-  for (const key of [...refreshed, ...kept]) client.setQueryData(key, []);
-  const matched = (domain: "organization" | "access") =>
-    new Set(
-      realtimeQueryTargets(change(domain), "user").flatMap((target) =>
-        client
-          .getQueryCache()
-          .findAll(target)
-          .map((query) => query.queryHash),
-      ),
-    ).size;
-  expect(matched("organization")).toBe(refreshed.length);
-  expect(matched("access")).toBe(refreshed.length + kept.length);
-  client.clear();
+  const keys = [...refreshed, ...kept];
+  expect(matchedKeys(change("organization"), keys)).toEqual(refreshed);
+  expect(matchedKeys(change("access"), keys)).toEqual(keys);
 });
 
 test("refreshing everything and rechecking access read no link titles; revocation clears them", async () => {

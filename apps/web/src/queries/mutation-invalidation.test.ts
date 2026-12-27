@@ -294,11 +294,11 @@ test("task deletion preserves projects while removing its subtree and clearing p
   ];
   for (const key of references) client.setQueryData(key, { title: "Deleted task" });
   const refetch = Promise.withResolvers<typeof detail>();
-  const read = () => refetch.promise;
+  const queryFn = () => refetch.promise;
   const states: string[] = [];
   const unsubscribe = new QueryObserver(client, {
     queryKey: projectKey,
-    queryFn: () => read(),
+    queryFn,
     staleTime: Infinity,
   }).subscribe((result) => states.push(result.status));
   try {
@@ -416,11 +416,12 @@ test("sending a work reference refreshes its project discussions, not other conv
   }
 });
 
+// SAFETY: history updates only read and append rows by ID, and read bodies for reference tokens.
+const rows = (...ids: string[]) => ids.map((id) => ({ id, body: "" }) as Message);
+
 test("a sent message joins its loaded page through one read of newer messages", async () => {
   const client = new QueryClient();
   const options = messagesQueryOptions("org", "conversation");
-  // SAFETY: history updates only read and append rows by ID, and read bodies for reference tokens.
-  const rows = (...ids: string[]) => ids.map((id) => ({ id, body: "" }) as Message);
   let fullReads = 0;
   const observer = new QueryObserver(client, {
     ...options,
@@ -460,8 +461,6 @@ test("a sent message joins its loaded page through one read of newer messages", 
 test("a sent row appends without a read only after the message that preceded it", async () => {
   const client = new QueryClient();
   const options = messagesQueryOptions("org", "conversation");
-  // SAFETY: history updates only read and append rows by ID, and read bodies for reference tokens.
-  const rows = (...ids: string[]) => ids.map((id) => ({ id, body: "" }) as Message);
   const observer = new QueryObserver(client, {
     ...options,
     initialData: rows("first"),
@@ -502,8 +501,6 @@ test("a sent row appends without a read only after the message that preceded it"
 test("a message committed before the page's newest row is read with the latest page again", async () => {
   const client = new QueryClient();
   const options = messagesQueryOptions("org", "conversation");
-  // SAFETY: history updates only read and append rows by ID, and read bodies for reference tokens.
-  const rows = (...ids: string[]) => ids.map((id) => ({ id, body: "" }) as Message);
   const observer = new QueryObserver(client, {
     ...options,
     initialData: rows("first", "later"),

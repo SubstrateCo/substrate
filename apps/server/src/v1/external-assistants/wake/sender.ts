@@ -25,13 +25,17 @@ export async function unusableWakeUrl(url: string, resolve?: ResolveAddresses) {
 export function createWakeSender(resolve?: ResolveAddresses): SendWake {
   return async (wake) => {
     if (!wake.url.startsWith("https://")) throw new TypeError("Wakes use HTTPS.");
-    const target = await resolvePublicUrl(wake.url, resolve);
+    const signal = AbortSignal.timeout(timeoutMs);
+    const target = await resolvePublicUrl(wake.url, resolve, signal).catch(() => {
+      throw new Error("The wake receiver could not be reached.");
+    });
+    if (signal.aborted) throw new Error("The wake receiver could not be reached.");
     if (!target) throw new TypeError("The wake host is not public.");
     const body = Buffer.from(wake.body);
     return new Promise<number>((resolveStatus, reject) => {
       const outgoing = https.request(
         target.url,
-        wakeHttpsOptions(target, wake, body, AbortSignal.timeout(timeoutMs)),
+        wakeHttpsOptions(target, wake, body, signal),
         (response) => {
           resolveStatus(response.statusCode ?? 0);
           response.destroy();

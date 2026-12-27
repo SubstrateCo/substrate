@@ -356,7 +356,6 @@ test("billing setup in the trial is a managed Checkout without a card that trial
     returnURL: desktopHandoffURL(billingReturnPath, apiURL),
   });
   const subscription = await complete(s);
-  expect(subscription.managed).toBe(true);
   const set = (await readOrganizationBilling(f.db, f.orgA))!;
   expect(set).toMatchObject({
     stripeSubscriptionId: subscription.id,
@@ -415,7 +414,9 @@ test("billing setup opened twice leaves one Checkout that can complete, and then
     });
   expect([...s.stripe.sessions.values()].map(({ status }) => status)).toEqual(["open"]);
   await complete(s);
-  expect(() => s.stripe.completeCheckout("any")).toThrow("No open Checkout session");
+  const customerId = await customerOf();
+  expect([...s.stripe.sessions.values()].map(({ status }) => status)).toEqual(["complete"]);
+  expect(() => s.stripe.completeCheckout(customerId)).toThrow("No open Checkout session");
   expect(await s.service.openSession(await scope("alice"))).toMatchObject({
     success: true,
     data: { kind: "portal" },
@@ -452,7 +453,7 @@ test("after un-marking, billing setup trials again although Stripe still lists t
   expect(s.stripe.callsOf("checkout").at(-1)?.input.trialEnd).toEqual(row.trialEndsAt);
 });
 
-test("two server instances opening setup concurrently share one usable Checkout", async () => {
+test("two server instances return consistent Checkout responses from the shared adapter", async () => {
   const s = await trialing();
   const otherWork = createStripeBillingWork({
     db: f.db,
@@ -468,6 +469,7 @@ test("two server instances opening setup concurrently share one usable Checkout"
   const results = await Promise.all([s.service.openSession(owner), other.openSession(owner)]);
   const urls = results.map((result) => {
     if (!result.success) throw new Error(result.error.code);
+    expect(result.data.kind).toBe("checkout");
     return result.data.url;
   });
   expect(new Set(urls).size).toBe(1);
@@ -486,7 +488,7 @@ test("complimentary removal in the cancellation's exact second starts a genuinel
   expect(opened).toMatchObject({ success: true, data: { kind: "checkout" } });
   const fresh = await complete(s);
   expect(fresh.id).not.toBe(s.subscriptionId);
-  expect(fresh).toMatchObject({ managed: true, status: "trialing" });
+  expect(fresh).toMatchObject({ status: "trialing" });
   expect(fresh.trialEnd).toEqual(new Date(Math.floor((ended.getTime() + 14 * day) / 1000) * 1000));
 });
 

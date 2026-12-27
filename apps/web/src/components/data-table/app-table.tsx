@@ -1,9 +1,4 @@
-import {
-  functionalUpdate,
-  type ColumnPinningPosition,
-  type RowData,
-  type SortingState,
-} from "@tanstack/react-table";
+import { functionalUpdate, type RowData, type SortingState } from "@tanstack/react-table";
 
 import {
   memo,
@@ -45,7 +40,6 @@ export const tableLink = "block truncate font-medium underline-offset-4 hover:un
 function columnData(
   column: {
     columnDef: { meta?: AppColumnMeta };
-    getIsPinned: () => ColumnPinningPosition;
   },
   head = false,
 ) {
@@ -65,13 +59,9 @@ export type AppTablePagination =
       pageIndex: number;
       pageSize: number;
       hasNextPage: boolean;
-      /** A known total shows numbered pages; without it the pager shows "Page N". */
-      rowCount?: number;
       onPageChange: (pageIndex: number) => void;
       /** If provided, the data source sorts the entire collection before returning this page. */
       sorting?: { value: SortingState; onChange: (next: SortingState) => void };
-      pageSizeOptions?: number[];
-      onPageSizeChange?: (pageSize: number) => void;
       /**
        * Reports how many rows fit in the results area, so the caller can load pages that never
        * scroll. The pager then stays shown while there are rows, to keep that area's height.
@@ -438,20 +428,16 @@ function pagerProps<TData extends RowData>(
       onPageChange: (pageIndex) => table.setPageIndex(pageIndex),
     };
   }
-  const { pageIndex, pageSize, hasNextPage, rowCount } = pagination;
-  const sized = pagination.pageSizeOptions || pagination.onFitPageSize;
-  if (pageIndex === 0 && !hasNextPage && (!sized || empty)) return undefined;
+  const { pageIndex, hasNextPage } = pagination;
+  if (pageIndex === 0 && !hasNextPage && (!pagination.onFitPageSize || empty)) return undefined;
   return {
     name,
     pageIndex,
-    pageCount: rowCount === undefined ? -1 : Math.ceil(rowCount / pageSize),
+    pageCount: -1,
     canPrevious: pageIndex > 0,
     canNext: hasNextPage,
     onPageChange: pagination.onPageChange,
     disabled: fetching,
-    pageSize,
-    pageSizeOptions: pagination.pageSizeOptions,
-    onPageSizeChange: pagination.onPageSizeChange,
   };
 }
 

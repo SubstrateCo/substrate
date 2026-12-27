@@ -1,6 +1,7 @@
 import { bodyGeometry, bodyRadii, PROFILE_SAMPLES, profileAngle } from "../../geometry/bodies.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
 import { BODY_RADIUS } from "../frame/frame.ts";
+import { INPUT } from "../test-support.ts";
 import { describeCharacterContract } from "./contract.ts";
 import { turned } from "./profile.ts";
 import { star } from "./star.ts";
@@ -78,17 +79,7 @@ describe("star character", () => {
   });
 
   test("asleep the twinkle stops, so the outline holds still while awake it keeps moving", () => {
-    const input: ControllerInput = {
-      body: "star",
-      world: "floor",
-      mood: "asleep",
-      eyes: "round",
-      ambient: "subtle",
-      sleepAfter: 0,
-      drowsyFor: 0,
-      speaking: false,
-      level: null,
-    };
+    const input: ControllerInput = { ...INPUT, body: "star", mood: "asleep", ambient: "subtle" };
     const bodyAt = (mood: ControllerInput["mood"]) => {
       const avatar = new AvatarController(3, { ...input, mood }, 0);
       const paths: string[] = [];

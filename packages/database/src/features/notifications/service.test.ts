@@ -354,7 +354,6 @@ test("work groups use entity identity, page tied timestamps after a deleted anch
 });
 
 test("the unread indicator ignores readable targets that the feed cannot show", async () => {
-  await setup();
   await f.db.delete(notifications);
   await f.db.insert(notifications).values(
     recordNotice(f.alice, "actor-mention", {
@@ -369,7 +368,6 @@ test("the unread indicator ignores readable targets that the feed cannot show", 
 });
 
 test("the unread indicator includes readable records outside tasks when the feed can show them", async () => {
-  await setup();
   const contact = await f.forActor(f.alice).contacts.create({ displayName: "Buyer" });
   await f.db.delete(notifications);
   await f.db.insert(notifications).values(

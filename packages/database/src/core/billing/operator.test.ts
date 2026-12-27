@@ -1,12 +1,12 @@
 import { ConflictError } from "../../errors";
 import { setupDatabase } from "../../testing/database/database";
+import { rejection } from "../../testing/rejection";
 import { user } from "../authentication/schema";
 import { realtimeOutbox } from "../outbox/schema";
 import { changeOperatorBilling, readOperatorBillingAudit } from "./operator";
 import { ensureOrganizationBilling, readOrganizationBilling } from "./repository";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { rejects } from "node:assert/strict";
 
 const f = setupDatabase();
 const input = () => ({
@@ -19,7 +19,9 @@ const input = () => ({
 });
 
 test("audit failure rolls back both the grant and its outbox", async () => {
-  await rejects(() => changeOperatorBilling(f.db, input()));
+  expect(await rejection(changeOperatorBilling(f.db, input()))).toMatchObject({
+    cause: { code: "23503" },
+  });
   expect(await readOrganizationBilling(f.db, f.orgA)).toBeNull();
   expect(await readOperatorBillingAudit(f.db, f.orgA)).toEqual([]);
   expect(await f.db.select().from(realtimeOutbox)).toEqual([]);

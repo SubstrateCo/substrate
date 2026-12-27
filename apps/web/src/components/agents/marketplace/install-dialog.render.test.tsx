@@ -77,6 +77,7 @@ for (const { failure, harness, label } of [
   test(`retry after ${failure} save fails reuses the created agent and its original harness`, async () => {
     const template = marketplaceTemplates[0]!;
     const agents = new Map<string, SaveAgentInput>();
+    const avatars = new Map<string, UpdateAgentInput["avatar"]>();
     let avatarFailed = false;
     let skillFailed = false;
     saveAgent.mockClear();
@@ -86,11 +87,12 @@ for (const { failure, harness, label } of [
       agents.set(id, input);
       return { id };
     });
-    updateAgent.mockImplementation(async () => {
+    updateAgent.mockImplementation(async (input) => {
       if (failure === "avatar" && !avatarFailed) {
         avatarFailed = true;
         throw new Error("Avatar save failed.");
       }
+      avatars.set(input.id, input.avatar);
     });
     const ready = new Set<HarnessKind>([harness]);
     const bridge = {
@@ -185,9 +187,8 @@ for (const { failure, harness, label } of [
       );
 
       expect(saveAgent).toHaveBeenCalledTimes(1);
-      expect(agents.size).toBe(1);
-      expect(installed).toHaveBeenCalledTimes(1);
-      expect(updateAgent).toHaveBeenCalledTimes(1);
+      expect(avatars.get("agent-1")).toEqual(template.avatar);
+      expect(updateAgent).toHaveBeenCalledTimes(failure === "avatar" ? 2 : 1);
       expect(updateAgent).toHaveBeenCalledWith({ id: "agent-1", avatar: template.avatar });
       expect(bridge.resetDefaults).toHaveBeenCalledTimes(failure === "skill" ? 2 : 1);
       for (const [input] of bridge.resetDefaults.mock.calls)
@@ -246,8 +247,7 @@ function managedConnection(
   };
 }
 
-function renderCapabilities(template: MarketplaceTemplate) {
-  const bridge = capabilityBridge();
+function renderCapabilities(template: MarketplaceTemplate, bridge = capabilityBridge()) {
   installHarnessDeviceFixture(bridge);
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -267,6 +267,45 @@ function renderCapabilities(template: MarketplaceTemplate) {
   );
   return { ...view, client, bridge, installed };
 }
+
+test.each([
+  { action: "keep Claude", harness: "claude", model: "claude-other" },
+  { action: "switch to OpenCode", harness: "opencode", model: "opencode-default" },
+])("after OpenCode becomes ready late, $action", async ({ harness: expectedHarness, model }) => {
+  const slower = Promise.withResolvers<void>();
+  const bridge = capabilityBridge();
+  bridge.listModels = async ({ harness }) => {
+    if (harness === "opencode") await slower.promise;
+    return {
+      harness,
+      status: "ready",
+      models: [
+        { id: `${harness}-default`, name: `${harness} default`, isDefault: true },
+        { id: `${harness}-other`, name: `${harness} other`, isDefault: false },
+      ],
+    };
+  };
+  saveAgent.mockClear();
+  saveAgent.mockImplementation(async () => ({ id: "agent-1" }));
+  updateAgent.mockImplementation(async () => {});
+  const view = renderCapabilities(marketplaceTemplates[0]!, bridge);
+  try {
+    fireEvent.click(await view.findByRole("option", { name: "claude other" }));
+    await act(async () => slower.resolve());
+    const openCode = await view.findByRole("radio", { name: /OpenCode Ready/ });
+    if (expectedHarness === "opencode") fireEvent.click(openCode);
+    await act(async () => {
+      fireEvent.submit(view.getByRole("button", { name: "Add agent" }).closest("form")!);
+    });
+    await waitFor(() => expect(saveAgent).toHaveBeenCalledTimes(1));
+    expect(saveAgent.mock.calls[0]?.[0]).toMatchObject({ harness: expectedHarness, model });
+    await waitFor(() => expect(view.installed).toHaveBeenCalledWith("agent-1"));
+  } finally {
+    slower.resolve();
+    cleanup();
+    view.client.clear();
+  }
+});
 
 test("waits for connection loads, then suggests a compatible workspace connection without attaching it", async () => {
   const template = marketplaceTemplates.find((entry) => entry.id === "research-analyst")!;

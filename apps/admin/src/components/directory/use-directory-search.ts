@@ -7,27 +7,20 @@ export function useDirectorySearch(onReset?: () => void) {
 
   function search(refetch: () => void) {
     const next = draft.trim();
-    onReset?.();
-    setOffset(0);
+    page(0);
     if (next === query && offset === 0) refetch();
     else setQuery(next);
   }
 
   function clear() {
-    onReset?.();
+    page(0);
     setDraft("");
     setQuery("");
-    setOffset(0);
   }
 
   function page(next: number) {
     onReset?.();
     setOffset(next);
-  }
-
-  function resetPage() {
-    onReset?.();
-    setOffset(0);
   }
 
   return {
@@ -39,6 +32,6 @@ export function useDirectorySearch(onReset?: () => void) {
     search,
     clear,
     page,
-    resetPage,
+    resetPage: () => page(0),
   };
 }

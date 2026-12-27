@@ -28,7 +28,16 @@ const views = {
   attention: { queryKey: queryKeys.attention("user"), data: {} },
 } satisfies Record<string, { queryKey: QueryKey; data: unknown }>;
 
-async function readsAfter(events: Parameters<typeof testChange>[0][]) {
+const privateViews = [
+  "history",
+  "otherHistory",
+  "members",
+  "context",
+  "preview",
+  "following",
+] as const;
+
+async function readsAfter(events: Parameters<typeof testChange>[0][], revoked = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const reads = new Map<string, number>([
     ["listRow", 0],
@@ -38,6 +47,9 @@ async function readsAfter(events: Parameters<typeof testChange>[0][]) {
     reads.set(name, 0);
     const read = async () => {
       reads.set(name, reads.get(name)! + 1);
+      if (revoked && privateViews.some((view) => view === name))
+        throw Object.assign(new Error("Access denied"), { status: 403 });
+      if (revoked) return [];
       return data;
     };
     return new QueryObserver(client, {
@@ -59,6 +71,9 @@ async function readsAfter(events: Parameters<typeof testChange>[0][]) {
   try {
     for (const event of events) await cache.receive(testChange(event));
     await advanceTimersAsync(20);
+    if (revoked)
+      for (const name of privateViews)
+        expect(client.getQueryData(views[name].queryKey)).toBeUndefined();
     return Object.fromEntries([...reads].filter(([, count]) => count > 0));
   } finally {
     cache.dispose();
@@ -88,7 +103,7 @@ test("a member add in a public channel refreshes only what each role shows", asy
 });
 
 test("a person removed from a channel still clears every messaging view", async () => {
-  const reads = await readsAfter([members, { domain: "messaging" }]);
+  const reads = await readsAfter([members, { domain: "messaging" }], true);
   expect(reads).toMatchObject({ unread: 1, history: 1, otherHistory: 1, members: 1, attention: 1 });
 });
 

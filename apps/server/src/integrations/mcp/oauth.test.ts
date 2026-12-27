@@ -3,6 +3,7 @@ import { googleWorkspaceConnection } from "@substrate/contracts/mcp-connections/
 import type { Database } from "@substrate/database";
 
 import { createManagedOAuth } from "./oauth";
+import { failure } from "./test-support";
 import { openSecret, sealSecret } from "./vault";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
@@ -175,16 +176,6 @@ function fixture(excel = false) {
       response = value;
     },
   };
-}
-
-async function failure(operation: Promise<unknown>): Promise<Error> {
-  try {
-    await operation;
-  } catch (error) {
-    if (error instanceof Error) return error;
-    throw new Error("Expected an Error failure");
-  }
-  throw new Error("Expected OAuth to fail");
 }
 
 test("Google registered-client consent uses PKCE and one session-bound state, without resource", async () => {

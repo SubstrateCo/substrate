@@ -221,7 +221,7 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
       : undefined;
   const canReport = !collaborationRootId && canReportAtLimit(live);
   const finalReply = canReport && !propose && !!replyInput && isPlainReply(replyInput);
-  // Fail fast before I/O. The guarded charge at commit arbitrates concurrent calls.
+  // Fail fast before I/O. The guarded charge arbitrates concurrent calls.
   if (!existing) {
     if (!call.toolBudget || (call.toolBudget === "reply" && !canReport))
       return yield* failWork(new ValidationError(goalLimitReachedMessage));
@@ -247,6 +247,10 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
     yield* chargeToolEffect(tx, live.sessionId, true, collaborationRootId);
     return { tool, pending: { requestId: proposalId } };
   }
+  // Charge fresh replies before choosing their thread. The goal write orders replies
+  // from this turn, and rolls back with the message if publication fails.
+  if (!existing && replyInput)
+    yield* chargeToolEffect(tx, live.sessionId, false, collaborationRootId, finalReply);
   // SAFETY: the handler for `tool` takes McpInput<K>.
   const handler = handlers[tool] as (input: McpInput<K>) => Promise<object>;
   // SAFETY: `definition` is the registry entry for `tool`, so its schema produces McpOutput<K>.
@@ -263,7 +267,7 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
   else {
     if (key)
       yield* step(() => saveRequestResult(tx, key, json.parse(JSON.parse(JSON.stringify(result)))));
-    yield* chargeToolEffect(tx, live.sessionId, false, collaborationRootId, finalReply);
+    if (!replyInput) yield* chargeToolEffect(tx, live.sessionId, false, collaborationRootId);
   }
   // SAFETY: input and output were parsed with the registry entry for the same tool.
   return { tool, input, output: result } as Extract<AgentToolExecution, { tool: K }>;

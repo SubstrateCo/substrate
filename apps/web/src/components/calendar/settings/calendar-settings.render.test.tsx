@@ -3,7 +3,6 @@ import type { CalendarSettingsView } from "@substrate/contracts/calendar";
 
 import type { ReconnectStatusState } from "./use-reconnect-toast";
 import { calendarAccount, calendarView } from "@/lib/calendar/test-support";
-import type { CalendarSyncTarget } from "@/queries/calendar/mutations";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
@@ -18,18 +17,13 @@ await mock.module("./use-reconnect-toast", () => ({
 }));
 const hooks = await import("@/queries/calendar/mutations");
 const idle = () => ({ isPending: false, error: null, reset: () => {}, mutate: () => {} });
-let syncTarget: CalendarSyncTarget | null = null;
-const sync = mock(() => {});
+const sync = mock((_id: string) => Promise.resolve());
+const syncError = mock(() => {});
+await mock.module("sonner", () => ({ toast: { error: syncError } }));
 await mock.module("@/queries/calendar/mutations", () => ({
   ...hooks,
   useCalendarAction: idle,
   useConnectCalendars: idle,
-  useSyncCalendars: () => ({
-    ...idle(),
-    isPending: syncTarget !== null,
-    variables: syncTarget,
-    mutate: sync,
-  }),
   useUpdateCalendar: idle,
 }));
 const requests = await import("@/api/calendar/requests");
@@ -37,6 +31,8 @@ let settings: CalendarSettingsView;
 await mock.module("@/api/calendar/requests", () => ({
   ...requests,
   getCalendarSettings: async () => settings,
+  runCalendarAction: ({ data }: { data: { calendarEntityId: string } }) =>
+    sync(data.calendarEntityId),
 }));
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
@@ -101,7 +97,7 @@ test.each(["missing_scope", "lost", "restored"] as const)(
 );
 
 test.each(["calendar", "account"] as const)(
-  "%s sync keeps pending state at the requested scope",
+  "%s sync keeps its pending state and reports failure after another row action",
   async (kind) => {
     sync.mockClear();
     const calendars = [
@@ -116,7 +112,9 @@ test.each(["calendar", "account"] as const)(
         calendarAccount({ credentialAccountId: "account", email: "owner@example.com", calendars }),
       ],
     };
-    syncTarget = null;
+    const pending = Promise.withResolvers<void>();
+    sync.mockImplementation(() => pending.promise);
+    syncError.mockClear();
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: Infinity } },
     });
@@ -137,13 +135,11 @@ test.each(["calendar", "account"] as const)(
         { button: 0, ctrlKey: false },
       );
       fireEvent.click(await ui.findByRole("menuitem", { name: "Sync now" }));
-      const target: CalendarSyncTarget =
-        kind === "calendar"
-          ? { kind: "calendar", calendarEntityId: "work" }
-          : { kind: "account", accountId: "account", calendarEntityIds: ["work", "home"] };
-      expect(sync).toHaveBeenCalledWith(target, { onError: expect.any(Function) });
-      syncTarget = target;
-      ui.rerender(element());
+      await waitFor(() =>
+        expect(sync.mock.calls.map(([id]) => id).sort()).toEqual(
+          kind === "calendar" ? ["work"] : ["home", "work"],
+        ),
+      );
       await waitFor(() =>
         expect(ui.getByRole("button", { name: "Actions for Work" })).toHaveProperty(
           "disabled",
@@ -161,8 +157,16 @@ test.each(["calendar", "account"] as const)(
       expect(
         (await ui.findByRole("menuitem", { name: "Sync now" })).getAttribute("aria-disabled"),
       ).toBe(kind === "account" ? "true" : null);
+      fireEvent.keyDown(ui.getByRole("menu"), { key: "Escape" });
+      fireEvent.pointerDown(ui.getByRole("button", { name: "Actions for Home" }), {
+        button: 0,
+        ctrlKey: false,
+      });
+      fireEvent.click(await ui.findByRole("menuitem", { name: "Pause sync" }));
+      pending.reject(new Error("offline"));
+      await waitFor(() => expect(syncError).toHaveBeenCalledTimes(1));
     } finally {
-      syncTarget = null;
+      pending.resolve();
       ui.unmount();
       client.clear();
     }

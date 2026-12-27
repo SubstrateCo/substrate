@@ -100,6 +100,5 @@ export function mcpCalendarTools(ctx: RepositoryContext) {
           .map((item) => ({ name: item.name, syncStatus: item.syncStatus })),
       };
     },
-    event: (input: { eventId: string }) => calendar.event(input.eventId),
   };
 }

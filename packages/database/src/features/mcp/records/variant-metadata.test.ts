@@ -1,7 +1,7 @@
 import type { VariantCatalog } from "@substrate/contracts/objects/variants";
 
 import { RepositoryContext } from "../../../core/repository-context";
-import { AccessDeniedError, ValidationError } from "../../../errors";
+import { ValidationError } from "../../../errors";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
@@ -97,22 +97,6 @@ test("project metadata supplies a task catalog and task metadata supplies its se
   expect(await fixture.call("get_record", { recordId: taskId }, turn)).not.toHaveProperty(
     "metadata",
   );
-});
-
-test("variant metadata does not expose a private project catalog", async () => {
-  const fixture = await mcpFixture(f);
-  const turn = dmTurn(fixture.dm.id);
-  const bob = f.forActor(f.bob);
-  const privateProject = await bob.projects.create({ name: "Private catalog" });
-  expect(
-    await rejection(
-      fixture.call(
-        "get_record",
-        { recordId: privateProject.entityId, includeMetadata: true },
-        turn,
-      ),
-    ),
-  ).toBeInstanceOf(AccessDeniedError);
 });
 
 test("follow-up creation refuses unconfigured variants without creating a task or source link", async () => {

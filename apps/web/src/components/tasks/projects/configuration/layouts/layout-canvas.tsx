@@ -94,7 +94,7 @@ export function LayoutCanvas({
             if (!editing || !configuration.canEdit) return;
             const target = layout.sections.find((candidate) => candidate.id === targetSectionId);
             if (!target || target.id === section.id || !section.items.includes(id)) return;
-            onChange(placeLayoutItem(layout, id, target.id, target.items.length));
+            onChange(placeLayoutItem(layout, id, target.id));
             setSelectedId(id);
             setActiveSection(target.id);
           }}

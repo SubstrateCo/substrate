@@ -1,4 +1,4 @@
-/** Reads a byte stream up to `maxBytes`, cancelling the reader before returning or throwing. */
+/** Reads a byte stream up to `maxBytes`, cancelling on failure. */
 export async function readBoundedStream(
   stream: ReadableStream<Uint8Array>,
   maxBytes: number,
@@ -15,17 +15,14 @@ export async function readBoundedStream(
       if (length > maxBytes) throw onLimit();
       chunks.push(value);
     }
+  } catch (error) {
+    // Cleanup must not replace the read or limit error.
+    await reader.cancel().catch(() => {});
+    throw error;
   } finally {
-    await reader.cancel();
     reader.releaseLock();
   }
-  const bytes = new Uint8Array(length);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
+  return joinChunks(chunks, length);
 }
 
 /** Reads a UTF-8 text stream up to `maxBytes`. */
@@ -35,4 +32,14 @@ export async function readBoundedText(
   onLimit?: () => Error,
 ): Promise<string> {
   return new TextDecoder().decode(await readBoundedStream(stream, maxBytes, onLimit));
+}
+
+export function joinChunks(chunks: Uint8Array[], length: number) {
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
 }

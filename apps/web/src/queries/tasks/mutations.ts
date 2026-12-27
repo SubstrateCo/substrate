@@ -57,31 +57,27 @@ function patchProjectTask<T extends TaskSummaries>(detail: T, input: TaskUpdate)
  */
 function showTaskUpdate(client: QueryClient, input: TaskUpdate) {
   const { organizationId, projectEntityId, taskEntityId, description } = input;
+  function update(key: QueryKey, detail: TaskSummaries | undefined) {
+    const item = detail?.tasks.find((task) => task.entityId === taskEntityId);
+    if (
+      detail &&
+      item &&
+      itemFields.some((field) => input[field] !== undefined && item[field] !== input[field])
+    )
+      client.setQueryData(key, patchProjectTask(detail, input));
+  }
   const projectKey = queryKeys.project(organizationId, projectEntityId);
-  const detail = client.getQueryData<ProjectData>(projectKey);
-  const item = detail?.tasks.find((task) => task.entityId === taskEntityId);
-  const shown = (field: (typeof itemFields)[number]) =>
-    input[field] === undefined || item?.[field] === input[field];
-  if (detail && item && !itemFields.every(shown))
-    client.setQueryData(projectKey, patchProjectTask(detail, input));
+  update(projectKey, client.getQueryData<ProjectData>(projectKey));
   for (const [key, inspector] of client.getQueriesData<TaskSummaries>({
     queryKey: queryKeys.taskInspector(organizationId, projectEntityId),
-  })) {
-    const listed = inspector?.tasks.find((task) => task.entityId === taskEntityId);
-    if (
-      inspector &&
-      listed &&
-      itemFields.some((field) => input[field] !== undefined && listed[field] !== input[field])
-    )
-      client.setQueryData(key, patchProjectTask(inspector, input));
-  }
+  }))
+    update(key, inspector);
   const taskKey = queryKeys.task(organizationId, taskEntityId);
   const task = client.getQueryData<TaskData>(taskKey);
   if (description !== undefined && task && task.description !== description)
     client.setQueryData<TaskData>(taskKey, { ...task, description });
 }
 
-/** The fields of a project's task item that an update can set. */
 const itemFields = [
   "title",
   "status",

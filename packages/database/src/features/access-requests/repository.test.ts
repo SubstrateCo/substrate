@@ -222,17 +222,20 @@ test("racing decisions commit one outcome and one notification", async () => {
 test("rolled-back decisions leave neither a grant nor a result notification", async () => {
   const x = await fixture();
   const { result: request } = await x.request();
-  await rejection(
-    commit(f.db, async (tx) => {
-      await accessRequestRepository(
-        new RepositoryContext(tx, {
-          organizationId: f.orgA,
-          actorEntityId: f.alice,
-        }),
-      ).decide(request.accessRequestId!, "approve");
-      throw new Error("rollback");
-    }),
-  );
+  const rollback = new Error("rollback");
+  expect(
+    await rejection(
+      commit(f.db, async (tx) => {
+        await accessRequestRepository(
+          new RepositoryContext(tx, {
+            organizationId: f.orgA,
+            actorEntityId: f.alice,
+          }),
+        ).decide(request.accessRequestId!, "approve");
+        throw rollback;
+      }),
+    ),
+  ).toBe(rollback);
   expect(await rejection(f.accessLevel(f.bob, x.project.entityId))).toBeInstanceOf(
     AccessDeniedError,
   );

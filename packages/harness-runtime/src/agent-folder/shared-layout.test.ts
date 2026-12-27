@@ -4,7 +4,7 @@ import { createHarnessHost } from "../host.ts";
 import { runLifecycle } from "../native.ts";
 import { agentDirectory } from "../paths.ts";
 import { materialize, prepareAgentFiles } from "./config.ts";
-import { prepareClaudeBridge } from "./shared-layout.ts";
+import { prepareClaudeBridge, transferLocalSkills } from "./shared-layout.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
@@ -32,6 +32,20 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
+});
+
+test("a failed skill transfer retries on the same harness", async () => {
+  await mkdir(join(root, folders.codex), { recursive: true });
+  await writeFile(join(root, folders.codex, "local"), "keep");
+  const marker = join(root, ".agents/last-harness");
+  await writeFile(marker, "codex");
+  await writeFile(join(root, ".opencode"), "obstruction");
+  await runLifecycle(transferLocalSkills(root, agent));
+  expect(await readFile(marker, "utf8")).toBe("codex");
+  await rm(join(root, ".opencode"));
+  await runLifecycle(transferLocalSkills(root, agent));
+  expect(await readFile(join(root, folders.opencode, "local"), "utf8")).toBe("keep");
+  expect(await readFile(marker, "utf8")).toBe("opencode");
 });
 
 test("harness round trips keep custom instructions and independent native skills", async () => {

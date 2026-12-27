@@ -39,7 +39,6 @@ test("queued work follows its claim, is removed from details or the list, and ru
     conversationId: stopped.dm.id,
     body: "Prepare the support checklist",
   });
-  // Each step opens its own page, as each of these was its own test at HEAD.
   const open = async () => {
     const user = await client(owner);
     const work = user.page.getByRole("region", { name: "Agent work", exact: true });
@@ -53,23 +52,6 @@ test("queued work follows its claim, is removed from details or the list, and ru
       confirm: user.page.getByRole("dialog", { name: "Remove this work from the queue?" }),
     };
   };
-
-  await test.step("a new agent's work starts empty and offers its messages", async () => {
-    const agent = await createAgent(owner);
-    const { user } = await open();
-    await visit(user, undefined, "/agents", { agentId: agent.id, view: "work" });
-    await expect(
-      user.page.getByRole("heading", { name: "Ready for the first task", exact: true }),
-    ).toBeVisible();
-    await user.page
-      .getByRole("button", { name: `Message ${agent.name}`, exact: true })
-      .last()
-      .click();
-    await expect(user.page.getByRole("tab", { name: "Messages", exact: true })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-  });
 
   await test.step("a selected queued batch follows its work when the desktop claims it", async () => {
     const { user, waiting, details } = await open();

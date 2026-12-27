@@ -1,8 +1,4 @@
-import {
-  inboxItemMachine,
-  triggerRegistry,
-  type InboxStatus,
-} from "@substrate/contracts/agent-work";
+import { inboxItemMachine, type InboxStatus } from "@substrate/contracts/agent-work";
 import type { InputReceipt } from "@substrate/contracts/agent-work/control";
 
 import type { DatabaseExecutor } from "../../../../core/executor";
@@ -59,7 +55,6 @@ function joins(
 ) {
   const ref = item.sourceRef;
   return (
-    triggerRegistry[item.source].steerable &&
     (item.collaborationRootTurnId === null ||
       item.collaborationRootTurnId === turn.collaborationRootTurnId) &&
     (ref.source !== "thread_context" || ref.targetTurnId === turn.id) &&

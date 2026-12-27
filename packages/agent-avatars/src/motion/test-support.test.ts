@@ -1,19 +1,21 @@
 import { AVAILABLE_BODIES, EYE_STYLES, WORLDS } from "../config/presets.ts";
 import { AvatarController, type ControllerInput } from "./controller.ts";
-import { eyeStyleFrames, Violations } from "./test-support.ts";
+import { INPUT, ENV, eyeStyleFrames, frameMatrix, Violations } from "./test-support.ts";
 import { expect, test } from "bun:test";
 
-const INPUT: ControllerInput = {
+const baseInput: ControllerInput = {
+  ...INPUT,
   mood: "waiting",
-  body: "circle",
   eyes: EYE_STYLES[0],
   world: "space",
   ambient: "lively",
-  sleepAfter: 0,
-  drowsyFor: 0,
-  speaking: false,
-  level: null,
 };
+
+test("the matrix applies the emitted final translation before scaling", () => {
+  const frame = new AvatarController(5, baseInput, 0).still(0, ENV);
+  const transform = "translate(1 2) rotate(0) translate(0 5) scale(2 3) translate(0 -4)";
+  expect(frameMatrix({ ...frame, transform })).toEqual([2, 0, 0, 3, 1, -5]);
+});
 
 test("an eye style changes only the eyes, so one run renders every eye style", () => {
   const violations = new Violations();
@@ -21,7 +23,7 @@ test("an eye style changes only the eyes, so one run renders every eye style", (
   try {
     for (const body of AVAILABLE_BODIES) {
       for (const world of WORLDS) {
-        const input: ControllerInput = { ...INPUT, body, world };
+        const input: ControllerInput = { ...baseInput, body, world };
         const reference = new AvatarController(5, input, 0);
         const avatars = EYE_STYLES.map((eyes) => new AvatarController(5, { ...input, eyes }, 0));
         for (let now = 0; now <= 3000; now += 40) {
@@ -56,13 +58,11 @@ test("an eye style changes only the eyes, so one run renders every eye style", (
 test("rendering refuses the stored frame that the first frame after a resume returns", () => {
   const rendered = eyeStyleFrames();
   try {
-    const avatar = new AvatarController(5, INPUT, 0);
-    expect(rendered.render(avatar.frame(0, { lastActivity: 0, look: null }))).toHaveLength(
-      EYE_STYLES.length,
-    );
-    const held = avatar.still(4, { lastActivity: 0, look: null });
+    const avatar = new AvatarController(5, baseInput, 0);
+    expect(rendered.render(avatar.frame(0, ENV))).toHaveLength(EYE_STYLES.length);
+    const held = avatar.still(4, ENV);
     // The first frame after a resume builds a new frame but returns the stored one.
-    const resumed = avatar.frame(1000, { lastActivity: 0, look: null });
+    const resumed = avatar.frame(1000, ENV);
     expect(resumed).toBe(held);
     expect(() => rendered.render(resumed)).toThrow("not the one the controller just built");
   } finally {

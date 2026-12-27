@@ -33,7 +33,9 @@ test("pausing a watch clears its queued indicator for another member without exp
   const queued = reader.page.getByRole("button", { name: "1 queued", exact: true });
   await queued.click();
   const activity = reader.page.getByRole("dialog", { name: "Agent activity", exact: true });
-  await expect(activity.getByText("Gathering updates", { exact: true })).toBeVisible();
+  await expect(activity.getByText(agent.name, { exact: true })).toBeVisible();
+  // The watch can finish gathering updates before the reader opens the dialog.
+  await expect(activity.getByText(/^(Gathering updates|Queued)$/)).toBeVisible();
   await expect(
     activity.getByRole("button", { name: /Stop run|Open transcript|Send now/ }),
   ).toHaveCount(0);

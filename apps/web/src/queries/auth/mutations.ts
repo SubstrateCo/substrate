@@ -114,7 +114,9 @@ export function useSignOut() {
           if (desktop) return window.signOut!();
           await clearIncomingShares();
           // The next account in this browser must turn push on itself.
-          await disablePush().catch(() => {});
+          await disablePush().catch(() => {
+            console.warn("Could not disable push notifications during sign-out.");
+          });
           await unwrapVoid(authClient.signOut());
         },
         desktop,

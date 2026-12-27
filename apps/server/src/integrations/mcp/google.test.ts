@@ -4,6 +4,7 @@ import {
 } from "@substrate/contracts/mcp-connections/google";
 
 import { createGoogleWorkspaceAdapter } from "./google";
+import { failure } from "./test-support";
 import { isReadOnlyTool } from "./tool-policy";
 import type { callTool } from "./transport";
 import { expect, mock, test } from "bun:test";
@@ -16,16 +17,6 @@ const connection = googleWorkspaceConnection({
   services: ["gmail", "sheets"],
 });
 const headers = { Authorization: "Bearer secret" };
-
-async function failure(work: Promise<unknown>) {
-  try {
-    await work;
-  } catch (error) {
-    if (error instanceof Error) return error;
-    throw error;
-  }
-  throw new Error("Expected dispatch to fail.");
-}
 
 function fixture() {
   const discoverTools = mock(

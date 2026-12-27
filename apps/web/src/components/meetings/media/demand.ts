@@ -54,11 +54,7 @@ export function mediaFromSnapshot(snapshot: MeetingSnapshot, participantId: stri
 export function createReceiverDemandWriter(
   send: (readLatest: () => MeetingMediaDemand) => Promise<void>,
 ) {
-  let latest: MeetingMediaDemand = {
-    receivers: [],
-    sending: [],
-    sources: { microphone: false, camera: false, screen: false },
-  };
+  let latest: MeetingMediaDemand;
   let tail = Promise.resolve();
   return (
     receivers: ReceiverDemand[],
@@ -67,10 +63,7 @@ export function createReceiverDemandWriter(
   ): Promise<void> => {
     latest = { receivers: [...receivers], sending: [...sending], sources: { ...sources } };
     const result = tail.then(() => send(() => latest));
-    tail = result.then(
-      () => undefined,
-      () => undefined,
-    );
+    tail = result.catch(() => undefined);
     return result;
   };
 }

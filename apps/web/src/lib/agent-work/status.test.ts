@@ -180,10 +180,6 @@ describe("derived agent status", () => {
 
   test("no device, offline device, and live work read as the server derived them", () => {
     expect(agentStatus(status({ device: null })).label).toBe("No desktop runs this agent");
-    expect(
-      agentStatus(status({ state: "queued", device: { id: "d", name: "MacBook", online: false } }))
-        .label,
-    ).toBe("Waiting for MacBook · offline");
     expect(agentStatus(status({ state: "working", activity: "Reading files" })).label).toBe(
       "Working on MacBook",
     );

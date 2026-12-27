@@ -63,8 +63,16 @@ async function withClient<T>(
     // SDK errors may contain upstream bodies, URLs, or credentials.
     throw new ManagedMcpTransportError("upstream");
   } finally {
-    await transport.terminateSession().catch(() => {});
-    await client.close().catch(() => {});
+    try {
+      await transport.terminateSession();
+    } catch {
+      console.warn("Managed MCP session termination failed.");
+    }
+    try {
+      await client.close();
+    } catch {
+      console.warn("Managed MCP client close failed.");
+    }
     activeOperations--;
   }
 }

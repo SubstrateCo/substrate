@@ -86,7 +86,6 @@ test("billing setup makes a managed subscription that trials until the row's tri
   const subscription = fixture.stripe.subscriptions.get(subscriptionId)!;
   expect(subscription).toMatchObject({
     status: "trialing",
-    managed: true,
     seatItem: { quantity: 2 },
   });
   expect([...fixture.stripe.customers.values()]).toEqual([
@@ -116,6 +115,27 @@ test("two billing setups at once share one customer", async () => {
     (await row()).stripeCustomerId!,
   ]);
 });
+
+test.each([false, true])(
+  "subscription sync has a bounded read budget (changing=%s)",
+  async (changing) => {
+    const { fixture, customerId, subscriptionId } = await setUp();
+    const { stripe, work } = fixture;
+    const read = stripe.client.subscriptions.bind(stripe.client);
+    let reads = 0;
+    stripe.client.subscriptions = (customer) => {
+      reads++;
+      if (changing) stripe.update(subscriptionId, { status: reads % 2 ? "active" : "past_due" });
+      return read(customer);
+    };
+    const result = await work.syncCustomer(customerId).catch((error: Error) => error);
+    if (changing) {
+      if (!(result instanceof Error)) throw new Error("Expected a nonconverging sync to fail.");
+      expect(result.message).toBe("Stripe kept changing while billing was synced.");
+    } else expect(result).toBe(true);
+    expect(reads).toBe(changing ? 4 : 2);
+  },
+);
 
 test("seats follow membership, and a failed update is reconciled on the retry", async () => {
   const { fixture } = await setUp();

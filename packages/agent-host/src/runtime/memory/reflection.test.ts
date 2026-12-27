@@ -4,6 +4,28 @@ import { expect, test } from "bun:test";
 
 type Fixture = Awaited<ReturnType<typeof runtimeFixture>>;
 
+test("a failed transcript read retries without new evidence", async () => {
+  const f = await runtimeFixture();
+  try {
+    await f.runtime.start();
+    await f.completeWithReply((await f.message()).turnId);
+    const read = f.store.events.finishedForAgent;
+    let reads = 0;
+    f.store.events.finishedForAgent = async (...args) => {
+      if (++reads === 1) throw new Error("read failed");
+      return read(...args);
+    };
+    await f.advance(reflectionIdleMs);
+    await f.tick();
+    expect(reads).toBe(1);
+    await f.advance(reflectionCheckMs);
+    await f.tick();
+    expect(keeper(f)).toBeDefined();
+  } finally {
+    await f.close();
+  }
+});
+
 function keeper(f: Fixture) {
   return [...f.control.turns.values()].filter((turn) => turn.session.kind === "memory").at(-1)!;
 }
@@ -78,6 +100,16 @@ for (const correct of [true, false]) {
       await f.tick();
       expect(f.hostCalls("submitReflect")).toHaveLength(1);
       await f.runtime.memoryRemove(createdIds[1]!);
+      const list = f.store.memories.list;
+      let reads = 0;
+      f.store.memories.list = async (...args) => {
+        if (++reads === 1) throw new Error("capacity read failed");
+        return list(...args);
+      };
+      await f.advance(reflectionCheckMs);
+      await f.tick();
+      expect(reads).toBe(1);
+      expect(f.hostCalls("submitReflect")).toHaveLength(1);
       await f.advance(reflectionCheckMs);
       await f.tick();
       expect(f.hostCalls("submitReflect").at(-1)?.body).toMatchObject({

@@ -1,3 +1,4 @@
+import { billingNoteMaxLength } from "./billing/billing";
 import {
   operatorCompInput,
   operatorUncompInput,
@@ -7,22 +8,56 @@ import {
 } from "./operator";
 import { expect, test } from "bun:test";
 
-test("operator mutations require a bounded reason and valid explicit expiry", () => {
+test("operator mutations trim reasons and accept explicit valid expiry", () => {
   const identity = { expectedUserId: "operator" };
   expect(
-    operatorCompInput.safeParse({ ...identity, until: null, note: "Approved sponsor" }).success,
+    operatorCompInput.parse({ ...identity, until: null, note: "  Approved sponsor  " }),
+  ).toEqual({ ...identity, until: null, note: "Approved sponsor" });
+  expect(
+    operatorCompInput.parse({
+      ...identity,
+      until: "2099-01-01T12:00:00+01:00",
+      note: "Approved",
+    }).until,
+  ).toBe("2099-01-01T12:00:00+01:00");
+  expect(operatorUncompInput.parse({ ...identity, note: "  Grant ended  " })).toEqual({
+    ...identity,
+    note: "Grant ended",
+  });
+  expect(
+    operatorCompInput.safeParse({
+      ...identity,
+      until: null,
+      note: "x".repeat(billingNoteMaxLength),
+    }).success,
   ).toBe(true);
-  expect(
-    operatorCompInput.safeParse({ ...identity, until: "invalid", note: "Approved" }).success,
-  ).toBe(false);
-  expect(operatorCompInput.safeParse({ ...identity, until: null, note: " " }).success).toBe(false);
-  expect(
-    operatorCompInput.safeParse({ ...identity, until: null, note: "x".repeat(501) }).success,
-  ).toBe(false);
-  expect(
-    operatorUncompInput.safeParse({ ...identity, note: "Grant ended", userId: "forged" }).success,
-  ).toBe(false);
 });
+
+test.each([undefined, "not-a-date", "2099-02-30T12:00:00Z", "2099-01-01"])(
+  "complimentary grants reject a missing or malformed expiry: %j",
+  (until) => {
+    const input = { expectedUserId: "operator", until, note: "Approved" };
+    expect(operatorCompInput.safeParse(input).success).toBe(false);
+  },
+);
+
+test.each([undefined, "", " \n\t ", "x".repeat(billingNoteMaxLength + 1)])(
+  "both billing mutations reject an invalid reason: %j",
+  (note) => {
+    const input = { expectedUserId: "operator", note };
+    expect(operatorCompInput.safeParse({ ...input, until: null }).success).toBe(false);
+    expect(operatorUncompInput.safeParse(input).success).toBe(false);
+  },
+);
+
+test.each(["operatorUserId", "userId"])(
+  "billing mutations reject a caller-supplied actor field: %s",
+  (field) => {
+    const input = { expectedUserId: "operator", note: "Approved", [field]: "forged" };
+    expect(operatorCompInput.safeParse({ ...input, until: null }).success).toBe(false);
+    expect(operatorUncompInput.safeParse(input).success).toBe(false);
+  },
+);
 
 test.each([undefined, null, "", " ", 123, "x".repeat(201)])(
   "both mutations reject a missing or malformed expected identity: %j",

@@ -11,10 +11,6 @@ interface ToastProps {
   content: ReactElement | null;
 }
 
-interface DismissalState {
-  dismissedBy: string | null;
-}
-
 test("replaced, hidden and unmounted toast callbacks do not dismiss current content", () => {
   const custom = spyOn(toast, "custom").mockReturnValue("notice");
   const dismiss = spyOn(toast, "dismiss").mockReturnValue("notice");
@@ -54,13 +50,8 @@ test("replaced, hidden and unmounted toast callbacks do not dismiss current cont
 test("the current toast dismissal uses the latest handler without replacing the toast", () => {
   const custom = spyOn(toast, "custom").mockReturnValue("notice");
   const dismiss = spyOn(toast, "dismiss").mockReturnValue("notice");
-  const state: DismissalState = { dismissedBy: null };
-  const first = mock(() => {
-    state.dismissedBy = "first";
-  });
-  const latest = mock(() => {
-    state.dismissedBy = "latest";
-  });
+  const first = mock(() => {});
+  const latest = mock(() => {});
   const content = <span>Notice</span>;
   const view = renderHook(({ onDismiss }) => usePersistentToast("notice", content, onDismiss), {
     initialProps: { onDismiss: first },
@@ -71,11 +62,11 @@ test("the current toast dismissal uses the latest handler without replacing the 
     expect(custom.mock.calls[0]![0]!("notice")).toBe(content);
     const options = custom.mock.calls[0]![1]!;
     expect(options.id).toBe("notice");
-    expect(state.dismissedBy).toBeNull();
+    expect(first).not.toHaveBeenCalled();
+    expect(latest).not.toHaveBeenCalled();
     act(() => options.onDismiss?.({ id: "notice" }));
     expect(first).not.toHaveBeenCalled();
     expect(latest).toHaveBeenCalledTimes(1);
-    expect(state.dismissedBy).toBe("latest");
   } finally {
     view.unmount();
     custom.mockRestore();

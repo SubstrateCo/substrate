@@ -82,6 +82,11 @@ const relations: z.ZodType<RelationValues> = z.object({
   values: z.record(z.uuid(), z.union([z.array(metadataReference), lookupCellValue])),
 });
 
+const extensionDefinition = z.object({
+  schemaVersion: z.number().int().nonnegative(),
+  fields: columnsSchema,
+});
+
 /** Shared definition capabilities, not record grants or additional write-tool arguments. */
 export const recordMetadata = z.object({
   objects: z.array(objectMetadata),
@@ -99,10 +104,7 @@ export const recordMetadata = z.object({
     .object({
       id,
       taskLabels: projectLabels,
-      taskExtensions: z.object({
-        schemaVersion: z.number().int().nonnegative(),
-        fields: columnsSchema,
-      }),
+      taskExtensions: extensionDefinition,
     })
     .optional(),
 });
@@ -118,8 +120,5 @@ export const creationMetadataInput = {
 /** Schema discovery before a record exists; no record values or grants. */
 export const creationMetadata = z.object({
   objects: z.array(objectMetadata),
-  extensions: z.object({
-    schemaVersion: z.number().int().nonnegative(),
-    fields: columnsSchema,
-  }),
+  extensions: extensionDefinition,
 });

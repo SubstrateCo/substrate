@@ -1,7 +1,6 @@
 import { coreAppIds } from "@substrate/contracts/apps";
 
 import { post, visit } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
 import { test } from "../../test-support/workspace-fixtures";
 import { expect } from "@playwright/test";
 
@@ -37,7 +36,6 @@ test("phone Tasks entry lists projects instead of reopening the last project", a
     directory.getByRole("link", { name: "Customer research", exact: true }),
   ).toBeVisible();
   expect(new URL(page.url()).searchParams.has("projectId")).toBe(false);
-  await captureScreenshot(page, "mobile-tasks-project-directory", { fullPage: false });
   const search = directory.getByRole("searchbox", { name: "Search projects", exact: true });
   await search.fill("customer");
   await directory.getByRole("link", { name: "Customer research", exact: true }).click();

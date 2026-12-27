@@ -19,35 +19,27 @@ const task = (entityId: string, fields: Partial<ProjectTask> = {}): ProjectTask 
 const open = task("open");
 const archived = task("archived", { archivedAt: "2026-12-01T00:00:00.000Z" });
 const detail = { tasks: [open] };
-const pending = { data: undefined, isPending: true, error: null };
+const pending = { data: undefined, error: null };
 
 test("an archived task, opened from the Archived tab or a link, loads and then opens", () => {
   expect(projectTaskState(detail, "archived", pending)).toEqual({ status: "loading" });
-  expect(
-    projectTaskState(detail, "archived", { data: archived, isPending: false, error: null }),
-  ).toEqual({ status: "ready", task: archived });
-});
-
-test("the task just archived from its open details stays open, now archived", () => {
-  const after = { tasks: [] };
-  expect(projectTaskState(after, "open", pending)).toEqual({ status: "loading" });
-  const read = { ...open, archivedAt: "2026-12-02T00:00:00.000Z" };
-  expect(projectTaskState(after, "open", { data: read, isPending: false, error: null })).toEqual({
+  expect(projectTaskState(detail, "archived", { data: archived, error: null })).toEqual({
     status: "ready",
-    task: read,
+    task: archived,
   });
 });
 
 test("a task that is gone, or that the reader may not open, is unavailable; other failures retry", () => {
-  expect(projectTaskState(detail, "gone", { data: null, isPending: false, error: null })).toEqual({
+  expect(projectTaskState(detail, "gone", { data: null, error: null })).toEqual({
     status: "unavailable",
   });
   const denied = new ApiError("FORBIDDEN", "Access denied.", 403);
-  expect(
-    projectTaskState(detail, "gone", { data: undefined, isPending: false, error: denied }),
-  ).toEqual({ status: "unavailable" });
+  expect(projectTaskState(detail, "gone", { data: undefined, error: denied })).toEqual({
+    status: "unavailable",
+  });
   const offline = new Error("offline");
-  expect(
-    projectTaskState(detail, "gone", { data: undefined, isPending: false, error: offline }),
-  ).toEqual({ status: "error", error: offline });
+  expect(projectTaskState(detail, "gone", { data: undefined, error: offline })).toEqual({
+    status: "error",
+    error: offline,
+  });
 });

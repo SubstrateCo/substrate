@@ -47,7 +47,10 @@ test("partial GraphQL errors never become a successful zero-usage import", async
   const analytics = createCloudflareMeetingAnalytics(
     { accountId: "account", apiToken: "secret" },
     async () =>
-      Response.json({ data: { viewer: { accounts: [] } }, errors: [{ message: "private" }] }),
+      Response.json({
+        data: { viewer: { accounts: [{ total: [], sessions: [] }] } },
+        errors: [{ message: "private" }],
+      }),
   );
   await rejects(analytics.sfu("2026-12-07", "app"), /Cloudflare meeting analytics failed/);
 });
@@ -68,24 +71,15 @@ test("TURN queries one organization's tag at a time and retains an independent a
   );
   const result = await analytics.turn("2026-12-07", "key", ["org-a", "org-b"]);
   expect(result.samples.map((s) => s.subjectId)).toEqual(["", "org:org-a", "org:org-b"]);
+  const accountFilter = {
+    keyId: "key",
+    datetime_geq: "2026-12-07T00:00:00.000Z",
+    datetime_lt: "2026-12-08T00:00:00.000Z",
+  };
   expect(filters).toEqual([
-    {
-      keyId: "key",
-      datetime_geq: "2026-12-07T00:00:00.000Z",
-      datetime_lt: "2026-12-08T00:00:00.000Z",
-    },
-    {
-      keyId: "key",
-      datetime_geq: "2026-12-07T00:00:00.000Z",
-      datetime_lt: "2026-12-08T00:00:00.000Z",
-      customIdentifier: "org:org-a",
-    },
-    {
-      keyId: "key",
-      datetime_geq: "2026-12-07T00:00:00.000Z",
-      datetime_lt: "2026-12-08T00:00:00.000Z",
-      customIdentifier: "org:org-b",
-    },
+    accountFilter,
+    { ...accountFilter, customIdentifier: "org:org-a" },
+    { ...accountFilter, customIdentifier: "org:org-b" },
   ]);
 });
 

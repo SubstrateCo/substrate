@@ -81,16 +81,24 @@ test("an owner creates, lists, updates, keys and deletes an assistant, and each 
   expect(published).toContain("agents");
   expect(await service.list(alice)).toEqual({ assistants: [created], serverUrl });
 
+  published.length = 0;
   const updated = data(
     await service.update(alice, { id: created.id, label: "Work account", enabled: false }),
   );
   expect(updated).toMatchObject({ id: created.id, label: "Work account", enabled: false });
+  expect(published).toContain("agents");
 
-  await service.update(alice, { id: created.id, enabled: true });
+  published.length = 0;
+  data(await service.update(alice, { id: created.id, enabled: true }));
+  expect(published).toContain("agents");
+  published.length = 0;
   const first = data(await service.issueKey(alice, created.id));
+  expect(published).toContain("agents");
   expect(isExternalKey(first.key)).toBe(true);
   expect(await authenticateExternalKey(f.db, first.key)).toMatchObject({ assistantId: created.id });
+  published.length = 0;
   const second = data(await service.issueKey(alice, created.id));
+  expect(published).toContain("agents");
   expect(second.key).not.toBe(first.key);
   // Only the newest key is live: the old one is refused at once.
   expect(await authenticateExternalKey(f.db, first.key)).toBeNull();

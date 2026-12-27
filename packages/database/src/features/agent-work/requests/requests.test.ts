@@ -578,6 +578,7 @@ test("a proposal stores the call without its requestId, under the tool's title",
     },
     targetBasis: { entities: { [project.entityId]: expect.any(String) }, conversations: {} },
   });
+  expect(row!.proposedAction!.input).not.toHaveProperty("requestId");
 });
 
 test("an executed proposal is listed in the conversation it posted to, for its owner only", async () => {

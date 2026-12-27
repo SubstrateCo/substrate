@@ -277,16 +277,19 @@ test("a link to a deleted task is hidden and a failed caller transaction keeps n
     .where(eq(entities.entityId, second.entityId));
   expect(await alice.tasks.listLinks(open.entityId)).toEqual([]);
   await fixture.db.delete(entityLinks);
-  await rejection(
-    alice.transaction(async (repos) => {
-      const third = await repos.tasks.create({
-        projectEntityId: open.projectEntityId,
-        title: "Third",
-      });
-      await repos.tasks.addLink(open.entityId, "related_to", third.entityId);
-      throw new Error("rollback");
-    }),
-  );
+  const rollback = new Error("rollback");
+  expect(
+    await rejection(
+      alice.transaction(async (repos) => {
+        const third = await repos.tasks.create({
+          projectEntityId: open.projectEntityId,
+          title: "Third",
+        });
+        await repos.tasks.addLink(open.entityId, "related_to", third.entityId);
+        throw rollback;
+      }),
+    ),
+  ).toBe(rollback);
   expect(await fixture.db.select().from(entityLinks)).toEqual([]);
 });
 

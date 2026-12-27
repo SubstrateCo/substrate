@@ -5,11 +5,18 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { queryKeys } from "../keys";
 import { realtimeHealth } from "../realtime/health";
 import { testRealtimeCache } from "../realtime/test-support";
-import { settleSidebarWrite } from "./sidebar";
+import { addCreatedSection, settleSidebarWrite } from "./sidebar";
 import { afterEach, beforeEach, expect, test, vi } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
+
+test("a delayed creation keeps the section already refreshed by realtime", () => {
+  const created = { id: "one", name: "Created", sortKey: "a" };
+  const renamed = { ...created, name: "Renamed" };
+  expect(addCreatedSection([], created)).toEqual([created]);
+  expect(addCreatedSection([renamed], created)).toEqual([renamed]);
+});
 
 /** The person's conversation list and sections, with their read counts. */
 function sidebar(client: QueryClient) {

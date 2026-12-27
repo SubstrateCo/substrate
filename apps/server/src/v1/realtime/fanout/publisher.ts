@@ -14,8 +14,6 @@ export interface OutboxStore {
   retry: () => void;
 }
 
-const flushSignal = Symbol("outbox-flush");
-
 /**
  * Deletes published outbox rows together: the rows that finish within `delayMs` leave in one
  * statement. `finish` only queues, so publishing never waits for the delete. The relay claims a
@@ -28,27 +26,22 @@ export const createOutboxFinisher = Effect.fn("createOutboxFinisher")(function* 
   delayMs = 50,
 ) {
   const clock = yield* Clock.Clock;
-  const queue = yield* Queue.unbounded<string | typeof flushSignal>();
-  const idle = yield* Latch.make();
-  // Idle starts closed: a flush before the loop first runs must wait for the delete.
-  yield* Latch.close(idle);
+  const queue = yield* Queue.unbounded<string | Latch.Latch>();
   const flush = Effect.gen(function* () {
-    Queue.offerUnsafe(queue, flushSignal);
-    yield* idle.await;
+    // Each marker acknowledges only the deletes queued before it.
+    const done = yield* Latch.make();
+    Queue.offerUnsafe(queue, done);
+    yield* done.await;
   });
   const loop = Effect.gen(function* () {
     for (;;) {
-      yield* Latch.close(idle);
-      const batch: string[] = [];
-      // The first id opens the batch window. A flush on an empty queue settles at once.
-      while (!batch.length) {
-        const event = yield* Queue.take(queue);
-        if (event === flushSignal) {
-          yield* Latch.open(idle);
-          continue;
-        }
-        batch.push(event);
+      const first = yield* Queue.take(queue);
+      if (Latch.isLatch(first)) {
+        yield* Latch.open(first);
+        continue;
       }
+      const batch = [first];
+      let marker: Latch.Latch | undefined;
       const deadline = clock.currentTimeMillisUnsafe() + delayMs;
       for (;;) {
         const remaining = deadline - clock.currentTimeMillisUnsafe();
@@ -58,7 +51,10 @@ export const createOutboxFinisher = Effect.fn("createOutboxFinisher")(function* 
           Effect.sleep(remaining).pipe(Effect.as(undefined)),
         );
         if (event === undefined) break;
-        if (event === flushSignal) break;
+        if (Latch.isLatch(event)) {
+          marker = event;
+          break;
+        }
         batch.push(event);
       }
       yield* Effect.tryPromise({
@@ -68,10 +64,10 @@ export const createOutboxFinisher = Effect.fn("createOutboxFinisher")(function* 
         Effect.catch(() => Effect.void),
         Effect.uninterruptible,
       );
-      if (Queue.sizeUnsafe(queue) === 0) yield* Latch.open(idle);
+      if (marker) yield* Latch.open(marker);
     }
   });
-  yield* loop.pipe(Effect.ensuring(Latch.open(idle)), Effect.forkScoped);
+  yield* Effect.forkScoped(loop);
   yield* Effect.addFinalizer(() =>
     flush.pipe(
       Effect.timeout("5 seconds"),
@@ -88,24 +84,39 @@ export const createOutboxFinisher = Effect.fn("createOutboxFinisher")(function* 
 
 export function createRefreshPublisher(
   send: (message: string) => Promise<void>,
-  reportFailure: () => void,
+  reportFailure: (message: string) => void,
   outbox: OutboxStore,
 ) {
   return async (hints: RealtimeHint[] | Promise<RealtimeHint[]>, stored?: OutboxBatch) => {
     let changes: RealtimeChange[];
+    let message: string;
     try {
       changes =
         stored?.changes ?? (await hints).map((hint) => ({ ...hint, id: crypto.randomUUID() }));
+      if (!changes.length) return;
+      message = JSON.stringify(changes);
     } catch {
-      reportFailure();
+      reportFailure("Realtime hint preparation failed.");
       return;
     }
-    if (!changes.length) return;
     try {
-      await send(JSON.stringify(changes));
+      await send(message);
     } catch {
-      reportFailure();
-      if (!stored) await outbox.record(changes).catch(() => {});
+      reportFailure("Realtime publish failed.");
+      if (!stored) {
+        try {
+          await outbox.record(changes);
+        } catch {
+          reportFailure("Realtime outbox write failed; relay retry is unconfirmed.");
+          // The insert may have committed. Retry only the original notification once.
+          try {
+            await send(message);
+          } catch {
+            reportFailure("Realtime delivery could not be confirmed.");
+          }
+          return;
+        }
+      }
       outbox.retry();
       return;
     }
@@ -195,7 +206,7 @@ export function createRedisPublisher(outbox: OutboxStore) {
   const transport = createRedisTransport();
   const publish = createRefreshPublisher(
     transport.send,
-    () => console.warn("Realtime publish failed; the outbox relay will retry"),
+    (message) => console.warn(message),
     outbox,
   );
   return { ...transport, publish };

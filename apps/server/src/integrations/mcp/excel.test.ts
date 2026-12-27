@@ -3,7 +3,8 @@ import {
   EXCEL_READ_RANGE_TOOL,
 } from "@substrate/contracts/mcp-connections/excel";
 
-import { createExcelAdapter, discoverExcelTools, type ExcelRangeResult } from "./excel";
+import { createExcelAdapter, discoverExcelTools } from "./excel";
+import { failure } from "./test-support";
 import { expect, test } from "bun:test";
 
 const connection = {
@@ -24,16 +25,6 @@ const range = {
     [true, null],
   ],
 };
-
-async function failed(operation: Promise<ExcelRangeResult>): Promise<Error> {
-  try {
-    await operation;
-  } catch (error) {
-    if (error instanceof Error) return error;
-    throw new Error("Expected an Error failure.");
-  }
-  throw new Error("Expected Excel to reject the request.");
-}
 
 test("Excel makes one fixed Graph GET and returns only the selected range fields", async () => {
   const requests: { url: string; init: RequestInit }[] = [];
@@ -92,7 +83,7 @@ test("Excel denies writes, endpoint changes, unbounded reads, schema drift, and 
     { ...call, headers: { Authorization: "Bearer graph-token\r\nX-Leak: secret" } },
   ];
   for (const input of invalid) {
-    expect((await failed(adapter.callExcelTool(input))).message).toMatch(
+    expect((await failure(adapter.callExcelTool(input))).message).toMatch(
       /^Managed MCP request failed/,
     );
   }
@@ -109,7 +100,7 @@ test("Excel never follows redirects or pagination and never exposes a provider e
         headers: { Location: "https://evil.example" },
       });
     });
-    const error = await failed(adapter.callExcelTool(call));
+    const error = await failure(adapter.callExcelTool(call));
     const message = error.message;
     expect(message).not.toContain("graph-token");
     expect(message).not.toContain("private upstream data");
@@ -136,7 +127,7 @@ test("Excel rejects oversized, malformed, and wrong-shaped range results", async
   ];
   for (const response of responses) {
     const adapter = createExcelAdapter(async () => response());
-    expect((await failed(adapter.callExcelTool(call))).message).toMatch(
+    expect((await failure(adapter.callExcelTool(call))).message).toMatch(
       /^Managed MCP request failed/,
     );
   }
@@ -146,7 +137,7 @@ test("Excel strips sensitive network errors instead of exposing request credenti
   const adapter = createExcelAdapter(async () => {
     throw new Error("request failed: Bearer graph-token");
   });
-  expect((await failed(adapter.callExcelTool(call))).message).toBe(
+  expect((await failure(adapter.callExcelTool(call))).message).toBe(
     "Managed MCP request failed (upstream).",
   );
 });
@@ -157,7 +148,7 @@ test("Excel sends no credential when last-moment authorization denies dispatch",
     requests++;
     return Response.json(range);
   });
-  const error = await failed(
+  const error = await failure(
     adapter.callExcelTool({
       ...call,
       beforeDispatch: async () => {
