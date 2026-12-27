@@ -122,10 +122,8 @@ jobs:
         run: bun run --filter @substrate/desktop typecheck
       - name: Test the desktop app
         working-directory: apps/desktop
-        env:
-          NODE_COMPILE_CACHE: ${{ runner.temp }}/node-compile-cache
         # Tests use the local development origins, so drop the release origins from the env.
-        run: env -u SUBSTRATE_API_URL -u SUBSTRATE_WEB_URL -u S3_ENDPOINT bun run test
+        run: env -u SUBSTRATE_API_URL -u SUBSTRATE_WEB_URL -u S3_ENDPOINT bun run test --parallel=2
 
   prepare:
     name: Create draft release
