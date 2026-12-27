@@ -592,6 +592,7 @@ export async function runtimeFixture(
   const messages = new Map<string, AgentSourceMessage>();
   const control = fakeControlPlane(() => now);
   const requestPosts: { method: string; body: unknown }[] = [];
+  let requestSequence = 0;
   let answers: AgentRequestDelivery[] = [];
   const commands: HarnessCommand[] = [];
   const changes: AgentWorkChange[] = [];
@@ -623,6 +624,7 @@ export async function runtimeFixture(
   /** Whether realtime hints reach the desktop. */
   const realtime = { live: false };
   const closedOrganizations: string[] = [];
+  const logs: string[] = [];
   const synchronizations = { count: 0 };
 
   const server: AgentWorkServer = {
@@ -664,17 +666,16 @@ export async function runtimeFixture(
       requestPosts.push({ method: "openRequest", body });
       if (outage.openRequest) throw new TypeError("fetch failed");
       if (hooks.openRequest) return hooks.openRequest();
-      return { id: crypto.randomUUID(), status: "pending" };
+      return { id: `server-${++requestSequence}`, status: "pending" };
     },
     async closeRequest(_organization, requestId, status) {
       requestPosts.push({ method: "closeRequest", body: { requestId, status } });
       closedRequests.push(status);
+      answers = answers.filter((answer) => answer.requestId !== requestId);
     },
     async requestAnswers() {
       requestPosts.push({ method: "requestAnswers", body: null });
-      const result = answers;
-      answers = [];
-      return result;
+      return answers.slice();
     },
     requestStatus: async () => ({ status: "pending", outcome: null }),
   };
@@ -824,7 +825,7 @@ export async function runtimeFixture(
         },
         enabledApps: async () => apps.enabledApps,
         now: () => now,
-        log: () => {},
+        log: (message) => logs.push(message),
       },
       {
         device: { name: "Laptop", platform: "win32" },
@@ -987,6 +988,7 @@ export async function runtimeFixture(
       timers: timers.filter((timer) => !timer.cleared && timer.source === "runtime").length,
     }),
     closedOrganizations,
+    logs,
     realtime,
     requestPosts,
     /** The statuses of the server requests the host closed, in order. */
