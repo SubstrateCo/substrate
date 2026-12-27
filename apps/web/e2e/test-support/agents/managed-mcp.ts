@@ -8,7 +8,7 @@ import type { Actor, Client } from "../fixtures";
 import { visit } from "../fixtures";
 import { expect } from "@playwright/test";
 
-export async function managedConnections(actor: Actor) {
+async function managedConnections(actor: Actor) {
   const response = await actor.request.get("/api/v1/mcp-connections", {
     params: { organizationId: actor.organizationId },
   });

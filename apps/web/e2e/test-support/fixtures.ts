@@ -64,11 +64,6 @@ export function isolateContext(page: Page) {
   changedContexts.add(page.context());
 }
 
-export function grantClipboard(page: Page) {
-  isolateContext(page);
-  return page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-}
-
 const trustedOrigin = () => ({
   origin: process.env.PLAYWRIGHT_BASE_URL!,
   ...testClientHeaders(),
@@ -498,7 +493,7 @@ export async function conversation(actor: Actor, emails: string[] = [], partners
 }
 
 /** Connects the two organizations, then shares the channel and adds the partner. */
-export async function sharePartnerChannel(host: Actor, partner: Actor, conversationId: string) {
+async function sharePartnerChannel(host: Actor, partner: Actor, conversationId: string) {
   const invitation = await post<{ id: string }>(host, "connections/invite", {
     email: partner.email,
   });

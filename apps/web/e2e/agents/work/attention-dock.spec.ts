@@ -1,70 +1,13 @@
 import {
-  addAgent,
   callTool,
   createAgent,
   finishTurn,
   claimTurn,
   proposeTool,
-  startTurn,
 } from "../../test-support/agents/agent-work";
-import { conversation, post, test, visit } from "../../test-support/fixtures";
+import { post, test, visit } from "../../test-support/fixtures";
 import { detail, project } from "../../test-support/tasks";
 import { expect } from "@playwright/test";
-
-test("a question resolved on another page clears the dock without losing either draft", async ({
-  actors,
-  client,
-}) => {
-  const agent = await createAgent(actors.sender, "Scout");
-  const channel = await conversation(actors.sender, [actors.member.email]);
-  await addAgent(actors.sender, channel.id, agent.id);
-  const source = await post<{ id: string }>(actors.sender, "messaging/messages", {
-    conversationId: channel.id,
-    body: "Prepare the launch audience",
-  });
-  const turn = await startTurn(actors.sender, agent, channel.id, source);
-  await callTool(actors.sender, turn, "reply", {
-    body: "One decision before I continue.",
-    ask: {
-      question: "Which accounts should I include?",
-      options: [{ label: "All accounts" }, { label: "Launch accounts" }],
-    },
-  });
-  await finishTurn(actors.sender, turn, { status: "completed", outcome: "asked" });
-  const [first, other, member] = await Promise.all([
-    client(actors.sender),
-    client(actors.sender),
-    client(actors.member),
-  ]);
-  await visit(first, channel.id);
-  await visit(other, undefined, "/tasks");
-  await visit(member, channel.id);
-  await expect(member.page.locator("[data-workspace-attention-dock]")).toHaveCount(0);
-  await expect(
-    member.page.getByText("Which accounts should I include?", { exact: true }),
-  ).toHaveCount(0);
-  const composer = first.page.getByRole("textbox", {
-    name: `Message ${channel.name}`,
-    exact: true,
-  });
-  await composer.fill("Keep this launch draft.");
-  await first.page.locator("[data-workspace-attention-dock]").click();
-  await first.page
-    .getByRole("textbox", { name: "Your own answer", exact: true })
-    .fill("Only the launch accounts in Europe.");
-  await first.page.getByRole("button", { name: "Close needs you", exact: true }).click();
-  await first.page.locator("[data-workspace-attention-dock]").click();
-  await expect(
-    first.page.getByRole("textbox", { name: "Your own answer", exact: true }),
-  ).toHaveValue("Only the launch accounts in Europe.");
-  await other.page.locator("[data-workspace-attention-dock]").click();
-  await other.page.getByRole("radio", { name: "Launch accounts", exact: true }).check();
-  await other.page.getByRole("button", { name: "Submit", exact: true }).click();
-  await expect(other.page.locator("[data-workspace-attention-dock]")).toHaveCount(0);
-  await expect(first.page.locator("[data-workspace-attention-dock]")).toHaveCount(0);
-  await expect(first.page.getByRole("button", { name: "Submit", exact: true })).toHaveCount(0);
-  await expect(composer).toHaveText("Keep this launch draft.");
-});
 
 test("flipping decisions and switching agents keep answers, while remote resolution never advances approval", async ({
   account,

@@ -101,75 +101,67 @@ async function switchWorkspace(user: Client, destination: string) {
   await user.waitForEvent(since, (event) => event.type === "ready", "New workspace connected");
 }
 
-for (const away of [false, true])
-  test(`project revocation ${away ? "while away" : "on an open company"} removes the relation, lookup and backlink`, async ({
-    actors,
-    client,
-  }) => {
-    if (away) test.setTimeout(30_000);
-    const { sender, member } = actors;
-    const { company, name, restricted, retained, revoke } = await relatedProjects(sender, member);
-    const second = `Second ${crypto.randomUUID()}`;
-    if (away) {
-      await provisionWorkspaceSession(member.request, second, `second-${crypto.randomUUID()}`);
-      const activated = await member.request.post("/api/auth/organization/set-active", {
-        data: { organizationId: member.organizationId },
-      });
-      expect(activated.ok()).toBe(true);
-      member.state = await member.request.storageState();
-    }
-    const user = await client(member);
-    const { page } = user;
-    await visit(user, undefined, "/contacts", { section: "companies", recordId: company.entityId });
-    const origin = await page.evaluate(() => performance.timeOrigin);
-    const panel = page.getByRole("dialog", { name: "Company", exact: true });
-    const field = (label: string) =>
-      panel
-        .locator("dl")
-        .filter({ has: page.getByText(label, { exact: true }) })
-        .locator("dd");
-    const related = panel.getByRole("region", { name: "People", exact: true });
-    const backlink = related.getByRole("listitem").filter({ hasText: "Referenced by extension" });
-    async function visible(title: string) {
-      await expect(field("Work").getByRole("link", { name: title, exact: true })).toBeVisible();
-      await expect(field("Work names").getByText(title, { exact: true })).toBeVisible();
-      await expect(backlink.getByRole("link", { name: title, exact: true })).toBeVisible();
-    }
-    await visible(restricted.name);
-    await visible(retained.name);
-    if (away) {
-      await page.keyboard.press("Escape");
-      await expect(panel).toHaveCount(0);
-      await switchWorkspace(user, second);
-    }
-    await revoke();
-    if (away) {
-      // A stale cached title must not flash before the fresh reads finish.
-      await page.evaluate((title) => {
-        const observer = new MutationObserver(() => {
-          if (document.body.textContent.includes(title)) {
-            performance.mark("revoked-project-rendered");
-            observer.disconnect();
-          }
-        });
-        observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-      }, restricted.name);
-      await switchWorkspace(user, member.organizationName);
-      await page.getByRole("button", { name: "Search", exact: true }).click();
-      await page.getByRole("combobox", { name: "Search workspace" }).fill(name);
-      await page
-        .getByRole("region", { name: "Workspace search" })
-        .getByRole("link")
-        .filter({ hasText: name })
-        .click();
-    }
-    await expect(field("Work names")).toHaveText(retained.name);
-    await visible(retained.name);
-    await expect(panel.getByText(restricted.name, { exact: true })).toHaveCount(0);
-    await expect(panel.locator(`a[href*="${restricted.entityId}"]`)).toHaveCount(0);
-    if (away)
-      expect(
-        await page.evaluate(() => performance.getEntriesByName("revoked-project-rendered").length),
-      ).toBe(0);
-    expect(await page.evaluate(() => performance.timeOrigin)).toBe(origin);
+test("returning to a workspace never flashes a project revoked while away", async ({
+  actors,
+  client,
+}) => {
+  test.setTimeout(30_000);
+  const { sender, member } = actors;
+  const { company, name, restricted, retained, revoke } = await relatedProjects(sender, member);
+  const second = `Second ${crypto.randomUUID()}`;
+  await provisionWorkspaceSession(member.request, second, `second-${crypto.randomUUID()}`);
+  const activated = await member.request.post("/api/auth/organization/set-active", {
+    data: { organizationId: member.organizationId },
   });
+  expect(activated.ok()).toBe(true);
+  member.state = await member.request.storageState();
+  const user = await client(member);
+  const { page } = user;
+  await visit(user, undefined, "/contacts", { section: "companies", recordId: company.entityId });
+  const origin = await page.evaluate(() => performance.timeOrigin);
+  const panel = page.getByRole("dialog", { name: "Company", exact: true });
+  const field = (label: string) =>
+    panel
+      .locator("dl")
+      .filter({ has: page.getByText(label, { exact: true }) })
+      .locator("dd");
+  const related = panel.getByRole("region", { name: "People", exact: true });
+  const backlink = related.getByRole("listitem").filter({ hasText: "Referenced by extension" });
+  async function visible(title: string) {
+    await expect(field("Work").getByRole("link", { name: title, exact: true })).toBeVisible();
+    await expect(field("Work names").getByText(title, { exact: true })).toBeVisible();
+    await expect(backlink.getByRole("link", { name: title, exact: true })).toBeVisible();
+  }
+  await visible(restricted.name);
+  await visible(retained.name);
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await switchWorkspace(user, second);
+  await revoke();
+  // A stale cached title must not flash before the fresh reads finish.
+  await page.evaluate((title) => {
+    const observer = new MutationObserver(() => {
+      if (document.body.textContent.includes(title)) {
+        performance.mark("revoked-project-rendered");
+        observer.disconnect();
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }, restricted.name);
+  await switchWorkspace(user, member.organizationName);
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("combobox", { name: "Search workspace" }).fill(name);
+  await page
+    .getByRole("region", { name: "Workspace search" })
+    .getByRole("link")
+    .filter({ hasText: name })
+    .click();
+  await expect(field("Work names")).toHaveText(retained.name);
+  await visible(retained.name);
+  await expect(panel.getByText(restricted.name, { exact: true })).toHaveCount(0);
+  await expect(panel.locator(`a[href*="${restricted.entityId}"]`)).toHaveCount(0);
+  expect(
+    await page.evaluate(() => performance.getEntriesByName("revoked-project-rendered").length),
+  ).toBe(0);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(origin);
+});

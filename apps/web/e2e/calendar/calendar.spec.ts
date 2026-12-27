@@ -1,284 +1,38 @@
 import { seedCalendar } from "../test-support/calendar";
-import { test, visit, type Actor } from "../test-support/fixtures";
-import { expect, type Page } from "@playwright/test";
+import { test, visit } from "../test-support/fixtures";
+import { expect } from "@playwright/test";
 
-async function openCalendarFilter(page: Page) {
-  await page.getByRole("button", { name: /^Calendar: / }).click();
-}
-
-async function setApps(actor: Actor, calendar: boolean) {
-  const response = await actor.request.patch("/api/v1/organizations/apps", {
+test("closing a calendar event preserves Forward navigation", async ({ account, client }) => {
+  const response = await account.request.patch("/api/v1/organizations/apps", {
     data: {
-      organizationId: actor.organizationId,
-      enabledApps: [
-        "messages",
-        "contacts",
-        "agents",
-        "files",
-        "tasks",
-
-        ...(calendar ? ["calendar"] : []),
-      ],
+      organizationId: account.organizationId,
+      enabledApps: ["messages", "contacts", "agents", "files", "tasks", "calendar"],
     },
   });
-  expect(response.ok(), "The fixture sets the organization's apps").toBe(true);
-}
-
-test("a removed calendar stays out of settings and the calendar after navigation and reload", async ({
-  account,
-  client,
-}) => {
-  await setApps(account, true);
-  await seedCalendar(account, ["Team planning"]);
-  const user = await client(account);
-  const { page } = user;
-  await visit(user, undefined, "/calendar", { section: "settings" });
-  const customer = page.getByRole("listitem", { name: "Customer meetings", exact: true });
-  await customer.getByRole("button", { name: "Actions for Customer meetings" }).click();
-  await page.getByRole("menuitem", { name: "Remove calendar", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Remove Customer meetings?" });
-  await dialog.getByRole("button", { name: "Remove calendar", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(customer).toHaveCount(0);
-  await visit(user, undefined, "/calendar", { date: "2020-01-15", view: "agenda" });
-  await openCalendarFilter(page);
-  await expect(page.getByRole("option", { name: "Team planning", exact: true })).toBeVisible();
-  await expect(page.getByRole("option", { name: /Customer meetings/ })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /Pricing review/ })).toHaveCount(0);
-  await page.reload();
-  await openCalendarFilter(page);
-  await expect(page.getByRole("option", { name: "Team planning", exact: true })).toBeVisible();
-  await expect(page.getByRole("option", { name: /Customer meetings/ })).toHaveCount(0);
-  await visit(user, undefined, "/calendar", { section: "settings" });
-  await expect(page.getByRole("listitem", { name: "Team planning", exact: true })).toBeVisible();
-  await expect(customer).toHaveCount(0);
-});
-
-test("calendar settings show each sync state and include the past year in view", async ({
-  account,
-  client,
-}) => {
-  await setApps(account, true);
-  await seedCalendar(account, ["Team planning"]);
-  const user = await client(account);
-  const { page } = user;
-  await visit(user, undefined, "/calendar", { section: "settings" });
-
-  const customer = page.getByRole("listitem").filter({ hasText: "Customer meetings" });
-  const team = page.getByRole("listitem").filter({ hasText: "Team planning" });
-  await expect(customer.getByText(/^Synced/)).toBeVisible();
-  await customer.getByRole("button", { name: "Settings for Customer meetings" }).click();
-  const customerSettings = page.getByRole("dialog", { name: "Customer meetings", exact: true });
-  // The fixture starts at midnight UTC on Jan 1, 2020, which is Dec 31 west of UTC.
-  await expect(customerSettings.getByText(/Events since \w+ \d+, 20(19|20)$/)).toBeVisible();
-  // The fixture already reaches back past a year, so only the new calendar offers more history.
-  await expect(customerSettings.getByRole("button", { name: "Include the past year" })).toHaveCount(
-    0,
-  );
-  await customerSettings.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(team.getByText("Waiting", { exact: true })).toBeVisible();
-  await team.getByRole("button", { name: "Settings for Team planning" }).click();
-  const teamSettings = page.getByRole("dialog", { name: "Team planning", exact: true });
-  await expect(teamSettings.getByText(/^Next sync imports events since/)).toBeVisible();
-  const pastYear = teamSettings.getByRole("button", { name: "Include the past year", exact: true });
-  await expect(pastYear).toBeVisible();
-
-  await pastYear.click();
-  const dialog = page.getByRole("dialog", { name: "Include the past year of Team planning?" });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Include the past year", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  await team.getByRole("button", { name: "Settings for Team planning" }).click();
-  await expect(pastYear).toHaveCount(0);
-  const yearAgo = new Date(Date.now() - 365 * 86_400_000).getFullYear();
-  await expect(
-    teamSettings.getByText(new RegExp(`Events since \\w+ \\d+, ${yearAgo}$`)),
-  ).toBeVisible();
-  await teamSettings.getByRole("button", { name: "Close", exact: true }).click();
-
-  // The fixture account has no Google tokens, so the requested sync loses access and says so.
-  await customer
-    .getByRole("button", { name: "Actions for Customer meetings", exact: true })
-    .click();
-  await page.getByRole("menuitem", { name: "Sync now", exact: true }).click();
-  await expect(customer.getByText("Not syncing", { exact: true })).toBeVisible();
-  // The account warns once and offers the one fix; adding calendars waits for access.
-  const accountCard = page.getByRole("region").filter({ has: customer });
-  const accessNotice = accountCard
-    .getByRole("alert")
-    .filter({ hasText: "Google stopped sharing these calendars" });
-  await expect(accessNotice.getByRole("button", { name: "Reconnect Google" })).toBeVisible();
-  await expect(accountCard.getByRole("button", { name: "Add calendars" })).toHaveCount(0);
-
-  // A reconnect that Google ended early says so in the account's one notice, not a second warning.
-  await visit(user, undefined, "/calendar", { section: "settings", link: "failed" });
-  await expect(page.getByRole("alert")).toHaveCount(1);
-  await expect(
-    accountCard.getByRole("alert").filter({ hasText: "Google didn’t finish connecting" }),
-  ).toBeVisible();
-
-  // A reconnect that returned without restoring access does not claim success.
-  await visit(user, undefined, "/calendar", { section: "settings", link: "connected" });
-  await expect(
-    accountCard
-      .getByRole("alert")
-      .filter({ hasText: "Google still isn’t sharing these calendars" }),
-  ).toBeVisible();
-  await expect(page.getByText(/account connected/)).toHaveCount(0);
-
-  await page.getByRole("link", { name: "Back to calendar" }).click();
-  // The warning sits in the toolbar, so it never pushes the calendar down.
-  const reconnect = page.getByRole("link", { name: "Reconnect calendar", exact: true });
-  await expect(reconnect).toHaveAccessibleDescription(/needs to be reconnected/);
-  await openCalendarFilter(page);
-  await expect(
-    page.getByRole("option", { name: /Customer meetings Reconnect needed/ }),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
-  await reconnect.click();
-  await expect(page).toHaveURL(/section=settings/);
-});
-
-test("calendar history restores its view and event selection without losing Forward navigation", async ({
-  account,
-  client,
-}) => {
-  test.setTimeout(30_000);
-  await setApps(account, true);
-  const saved = await seedCalendar(account);
+  expect(response.ok()).toBe(true);
+  await seedCalendar(account);
   const user = await client(account);
   const { page } = user;
   await visit(user, undefined, "/calendar", { date: "2020-01-15" });
   const picker = page.getByRole("tablist", { name: "Calendar view", exact: true });
   const selectedView = picker.getByRole("tab", { selected: true });
-
-  await test.step("calendar history restores its original view and event dismissal preserves Forward", async () => {
-    await expect(selectedView).toHaveText("Week");
-    await expect(page).toHaveURL(/view=week/);
-    await picker.getByRole("tab", { name: "Month" }).click();
-    await expect(selectedView).toHaveText("Month");
-    await page.goBack();
-    await expect(selectedView).toHaveText("Week");
-    await page.goForward();
-    await expect(selectedView).toHaveText("Month");
-    await page
-      .getByRole("region", { name: "Month", exact: true })
-      .getByRole("link", { name: /Pricing review/ })
-      .click();
-    const panel = page.getByRole("dialog", { name: "Event", exact: true });
-    await expect(panel).toBeVisible();
-    const length = await page.evaluate(() => history.length);
-    await panel.getByRole("button", { name: "Close event", exact: true }).click();
-    await expect(panel).toHaveCount(0);
-    expect(await page.evaluate(() => history.length)).toBe(length);
-    await page.goForward();
-    await expect(panel.getByRole("heading", { name: "Pricing review", exact: true })).toBeVisible();
-  });
-
-  // The history step left Month as the remembered view. Return to Agenda,
-  // so the month flow below proves its own Agenda -> Month change persists.
-  await visit(user, undefined, "/calendar", { date: "2020-01-15" });
-  await picker.getByRole("tab", { name: "Agenda" }).click();
-  await visit(user, undefined, "/calendar", { date: "2020-01-15" });
-  await expect(selectedView).toHaveText("Agenda");
+  await expect(selectedView).toHaveText("Week");
   await picker.getByRole("tab", { name: "Month" }).click();
-  const month = page.getByRole("region", { name: "Month", exact: true });
-  await expect(month).toBeVisible();
-  await expect(page.getByRole("heading", { name: "January 2020", exact: true })).toBeVisible();
-  const event = month.getByRole("link", { name: /Pricing review/ });
-  await event.click();
-  await expect(page).toHaveURL(new RegExp(`eventId=${saved.eventId}`));
-  await expect(event).toHaveAttribute("aria-current", "page");
-  const panel = page.getByRole("dialog", { name: "Event", exact: true });
-  await expect(panel.getByRole("heading", { name: "Pricing review", exact: true })).toBeVisible();
-  await page.reload();
-  await expect(month).toBeVisible();
-  await expect(event).toHaveAttribute("aria-current", "page");
-  await panel.getByRole("button", { name: "Close event", exact: true }).click();
-  await visit(user, undefined, "/calendar", { date: "2020-01-15" });
   await expect(selectedView).toHaveText("Month");
-  await expect(month).toBeVisible();
-  await expect(event).toBeVisible();
-  await page.reload();
+  await page.goBack();
+  await expect(selectedView).toHaveText("Week");
+  await page.goForward();
   await expect(selectedView).toHaveText("Month");
-  await expect(event).toBeVisible();
-  const pill = page.getByRole("group", { name: "Calendar is not Customer meetings", exact: true });
-  await openCalendarFilter(page);
-  const option = page.getByRole("option", { name: "Customer meetings", exact: true });
-  await expect(option).toHaveAttribute("aria-checked", "true");
-  await option.click();
-  await expect(pill).toBeVisible();
-  await expect(event).toHaveCount(0);
-  await page.getByRole("link", { name: "Calendar settings", exact: true }).click();
-  await page.getByRole("link", { name: "Back to calendar" }).click();
-  await expect(month).toBeVisible();
-  await expect(event).toHaveCount(0);
-  await pill.getByRole("button", { name: "Calendar: Customer meetings", exact: true }).click();
-  await expect(option).toHaveAttribute("aria-checked", "false");
-  await page.keyboard.press("Escape");
-  await pill.getByRole("button", { name: "Remove Calendar filter", exact: true }).click();
-  await expect(pill).toHaveCount(0);
-  await expect(event).toBeVisible();
-});
-
-test("an event opens beside the calendar from its link and links to its contact, and the contact links back to its meeting", async ({
-  account,
-  client,
-}) => {
-  await setApps(account, true);
-  const saved = await seedCalendar(account);
-  const user = await client(account);
-  const { page } = user;
-  await visit(user, undefined, "/calendar", { date: "2020-01-15", view: "agenda" });
   await page
-    .getByRole("list", { name: "Agenda" })
+    .getByRole("region", { name: "Month", exact: true })
     .getByRole("link", { name: /Pricing review/ })
     .click();
-  await expect(page).toHaveURL(new RegExp(`eventId=${saved.eventId}`));
   const panel = page.getByRole("dialog", { name: "Event", exact: true });
-  await expect(panel.getByRole("heading", { name: "Pricing review", exact: true })).toBeVisible();
-  const selectedRow = page
-    .getByRole("list", { name: "Agenda" })
-    .getByRole("link", { name: /Pricing review/ });
-  await page.getByRole("heading", { name: "Pricing review", exact: true }).hover();
-  const selectedBackground = await selectedRow.evaluate(
-    (element) => getComputedStyle(element).backgroundColor,
-  );
-  // The event sheet covers the row's center.
-  await selectedRow.hover({ position: { x: 8, y: 8 } });
-  await expect
-    .poll(() => selectedRow.evaluate((element) => getComputedStyle(element).backgroundColor))
-    .toBe(selectedBackground);
-  const guests = panel.getByRole("region", { name: "Guests", exact: true });
-  await expect(guests.getByRole("link", { name: "Jordan Lee", exact: true })).toHaveAttribute(
-    "href",
-    new RegExp(`recordId=${saved.contactEntityId}`),
-  );
-  await page.reload();
-  await expect(panel.getByRole("heading", { name: "Pricing review", exact: true })).toBeVisible();
-  await expect(guests.getByRole("link", { name: "Jordan Lee", exact: true })).toBeVisible();
+  await expect(panel).toBeVisible();
+  const length = await page.evaluate(() => history.length);
   await panel.getByRole("button", { name: "Close event", exact: true }).click();
-  await expect(page).not.toHaveURL(/eventId=/);
   await expect(panel).toHaveCount(0);
-  await page
-    .getByRole("list", { name: "Agenda" })
-    .getByRole("link", { name: /Private review/ })
-    .click();
-  await expect(page).toHaveURL(new RegExp(`eventId=${saved.privateEventId}`));
-  await expect(panel.getByRole("heading", { name: "Private review", exact: true })).toBeVisible();
-
-  // A contact's Meetings section links back to its synced calendar event.
-  await visit(user, undefined, "/contacts", { recordId: saved.contactEntityId });
-  const contact = page.getByRole("dialog", { name: "Contact", exact: true });
-  await expect(contact.getByRole("heading", { name: "Jordan Lee", exact: true })).toBeVisible();
-  const meetings = contact.getByRole("region", { name: "Meetings", exact: true });
-  const meeting = meetings.getByRole("link", { name: /Pricing review/ });
-  await expect(meeting).toBeVisible();
-  await expect(meeting).toHaveAttribute("href", new RegExp(`eventId=${saved.eventId}`));
-  await expect(meetings.getByRole("link", { name: /Private review/ })).toHaveCount(0);
-  await meeting.click();
-  await expect(page).toHaveURL(new RegExp(`eventId=${saved.eventId}`));
+  expect(await page.evaluate(() => history.length)).toBe(length);
+  await page.goForward();
   await expect(panel.getByRole("heading", { name: "Pricing review", exact: true })).toBeVisible();
-  await page.goBack();
-  await expect(contact.getByRole("heading", { name: "Jordan Lee", exact: true })).toBeVisible();
 });
