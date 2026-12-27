@@ -12,6 +12,10 @@ import type { RepositoryContext } from "../../core/repository-context";
 import { ValidationError } from "../../errors";
 import { interfaceRepository, requireSources } from "../interfaces/repository";
 import { tablesRepository } from "../tables/repository";
+import { jsonCursor } from "./pagination";
+import { z } from "zod";
+
+const interfaceListCursor = z.strictObject({ name: z.string(), id: z.uuid() });
 
 /** Raw source is authoring material, including static text. Check every declared dependency. */
 async function requireInterfaceSourceAccess(ctx: RepositoryContext, detail: InterfaceDetail) {
@@ -42,14 +46,19 @@ export function mcpInterfaceTools(ctx: RepositoryContext, prepare?: PreparePrevi
       await prepare(definition, tablesRepository(ctx));
       return { total: 0, counts: {}, issues: [] };
     },
-    async list({ query }: McpInput<"list_interfaces">) {
-      const needle = query?.toLowerCase();
-      const items = (await interfaces.list()).filter(
-        (item) =>
-          !needle ||
-          [item.name, item.description].some((text) => text.toLowerCase().includes(needle)),
-      );
-      return { items, nextCursor: null };
+    async list(input: McpInput<"list_interfaces">) {
+      const position = jsonCursor(ctx.scope, "list_interfaces", input, interfaceListCursor);
+      const rows = await interfaces.listPage({
+        query: input.query,
+        after: position.value,
+        limit: input.limit,
+      });
+      const items = rows.slice(0, input.limit);
+      const last = rows.length > input.limit ? items.at(-1) : undefined;
+      return {
+        items,
+        nextCursor: position.next(last && { name: last.name, id: last.interfaceId }),
+      };
     },
     async get(interfaceId: string) {
       return requireInterfaceSourceAccess(ctx, await interfaces.get(interfaceId));

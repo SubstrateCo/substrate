@@ -5,7 +5,7 @@ import {
 } from "../../interfaces/definition.ts";
 import { previewReport } from "../../interfaces/preview.ts";
 import { recordBatch } from "./record-batch.ts";
-import { id, page, queryInput, singleOrBatch, type ToolDefinition } from "./shared.ts";
+import { id, page, pageInput, queryInput, singleOrBatch, type ToolDefinition } from "./shared.ts";
 import { z } from "zod";
 
 const summary = z.object({
@@ -98,9 +98,9 @@ export const interfaceTools = {
   list_interfaces: {
     title: "List interfaces",
     description:
-      "Find readable saved Interfaces by name or description. Returns interfaceId, name, description and version. Open get_record with recordId = interfaceId for the definition before revising it. A saved Interface is a read-only view, rendered with each viewer's current source access.",
+      "Find readable saved Interfaces by name or description, ordered by name then ID. Returns interfaceId, name, description and version. Follow nextCursor with the same query and limit; null ends the list. Open get_record with recordId = interfaceId for the definition before revising it. A saved Interface is a read-only view, rendered with each viewer's current source access.",
     readOnly: true,
-    input: z.strictObject(queryInput),
+    input: z.strictObject({ ...queryInput, ...pageInput }),
     output: page(summary),
   },
   create_interface: {

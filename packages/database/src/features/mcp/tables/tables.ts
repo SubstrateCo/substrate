@@ -1,34 +1,34 @@
-import type { McpInput } from "@substrate/contracts/agent-tools/tools";
+import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
 import { createTable } from "@substrate/contracts/tables/input";
 
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { tablesRepository } from "../../tables/repository";
+import { jsonCursor } from "../pagination";
 import { linkSummary } from "../records/links";
 import { configureTable } from "./configuration";
+import { z } from "zod";
 
-/** A list of at most this many tables carries their columns. */
-const tablesWithColumns = 5;
+const tableListCursor = z.strictObject({ name: z.string(), id: z.uuid() });
 
 export function mcpTableTools(ctx: RepositoryContext, identity: SessionIdentity) {
   const tables = tablesRepository(ctx);
   return {
-    async list(input: McpInput<"list_custom_tables">) {
-      const query = input.query?.toLowerCase();
-      const found = (await tables.list()).filter(
-        (table) =>
-          !query ||
-          [
-            table.name,
-            ...table.aliases,
-            ...table.terms.flatMap((term) => [term.name, term.definition]),
-          ].some((value) => value.toLowerCase().includes(query)),
-      );
-      if (found.length > tablesWithColumns) return { items: found, nextCursor: null };
-      const columns = await tables.columnsOfTables(found.map((table) => table.entityId));
+    async list(input: McpInput<"list_custom_tables">): Promise<McpOutput<"list_custom_tables">> {
+      const position = jsonCursor(ctx.scope, "list_custom_tables", input, tableListCursor);
+      const { rows, includeColumns } = await tables.listPage({
+        query: input.query,
+        after: position.value,
+        limit: input.limit,
+      });
+      const items = rows.slice(0, input.limit);
+      const last = rows.length > input.limit ? items.at(-1) : undefined;
+      const nextCursor = position.next(last && { name: last.name, id: last.entityId });
+      if (!includeColumns) return { items, nextCursor };
+      const columns = await tables.columnsOfTables(items.map((table) => table.entityId));
       return {
-        items: found.map((table) => ({ ...table, columns: columns.get(table.entityId) ?? [] })),
-        nextCursor: null,
+        items: items.map((table) => ({ ...table, columns: columns.get(table.entityId) ?? [] })),
+        nextCursor,
       };
     },
     get: async ({ tableId }: { tableId: string }) => ({

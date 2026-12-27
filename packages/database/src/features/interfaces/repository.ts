@@ -16,6 +16,7 @@ import { objectChanges } from "../../core/objects/events";
 import { readableJoinedEntity } from "../../core/permissions/visibility";
 import type { RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
+import { containsText } from "../../core/search/matching";
 import { AccessDeniedError, AppDisabledError, ConflictError, ValidationError } from "../../errors";
 import { recordActivity } from "../activity/activity";
 import { recordSource } from "../context/source";
@@ -24,7 +25,7 @@ import { changeRecordAccess } from "../resources/sharing";
 import { tablesRepository } from "../tables/repository";
 import { interfaceObject } from "./object";
 import { interfaceVersions, interfaces } from "./schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 
 const header = headerAlias("interface_header");
 const current = and(
@@ -83,6 +84,34 @@ export function interfaceRepository(ctx: RepositoryContext) {
         ),
       )
       .orderBy(header.title, interfaces.entityId);
+  }
+
+  async function listPage(input: {
+    query?: string;
+    after?: { name: string; id: string };
+    limit: number;
+  }): Promise<InterfaceSummary[]> {
+    return db
+      .select(summary)
+      .from(interfaces)
+      .innerJoin(header, headerOn(header, interfaces))
+      .where(
+        and(
+          eq(interfaces.organizationId, scope.organizationId),
+          readableJoinedEntity(scope, header, header, "view", ["interface"]),
+          input.query
+            ? or(
+                containsText(header.title, input.query),
+                containsText(interfaces.description, input.query),
+              )
+            : undefined,
+          input.after
+            ? sql`(${header.title}, ${interfaces.entityId}) > (${input.after.name}, ${input.after.id}::uuid)`
+            : undefined,
+        ),
+      )
+      .orderBy(header.title, interfaces.entityId)
+      .limit(input.limit + 1);
   }
 
   async function forViewer(interfaceId: string) {
@@ -303,5 +332,16 @@ export function interfaceRepository(ctx: RepositoryContext) {
     });
   }
 
-  return { list, get, forViewer, create, update, previewShare, share, archive, delete: remove };
+  return {
+    list,
+    listPage,
+    get,
+    forViewer,
+    create,
+    update,
+    previewShare,
+    share,
+    archive,
+    delete: remove,
+  };
 }
