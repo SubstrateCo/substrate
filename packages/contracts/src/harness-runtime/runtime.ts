@@ -154,7 +154,8 @@ export const commandSchema = z.discriminatedUnion("type", [
     })
     .refine(
       (open) => !open.fresh || !(open.nativeSessionId || open.requireResume || open.replayFrom),
-    ),
+    )
+    .refine((open) => !open.replayFrom || Boolean(open.nativeSessionId)),
   z.strictObject({
     type: z.literal("turn"),
     ...session,
