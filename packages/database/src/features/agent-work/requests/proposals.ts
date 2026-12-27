@@ -1,4 +1,5 @@
 import {
+  createdRecordIds,
   fieldValues,
   mcpCall,
   mcpTools,
@@ -539,7 +540,7 @@ const receiptFor = Effect.fn("receiptFor")(function* (
     };
   }
   const { creates } = definition;
-  const created = creates && fieldValues(output, creates.field)[0];
+  const created = creates && createdRecordIds(output, creates)[0];
   if (creates && created)
     return (yield* recordReceipt(ctx, created, creates.type, false)) ?? { kind: "done", tool };
   const target = definition.targets?.find((entry) => "type" in entry);

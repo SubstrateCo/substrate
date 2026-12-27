@@ -2,6 +2,32 @@ import { fieldValues, type ToolTarget } from "./shared.ts";
 import { taskTools } from "./tasks.ts";
 import { expect, test } from "bun:test";
 
+test("a shared patch checks every task and destination, with no ambiguous second patch", () => {
+  const recordIds = [crypto.randomUUID(), crypto.randomUUID()];
+  const projectId = crypto.randomUUID();
+  const input = {
+    requestId: crypto.randomUUID(),
+    recordIds,
+    changes: { projectId, dueDate: null },
+  };
+  const tool = taskTools.update_tasks;
+  const normalized = tool.input.parse(input);
+  expect(normalized.updates).toEqual(
+    recordIds.map((recordId) => ({ recordId, changes: input.changes })),
+  );
+  expect(new Set(tool.targets.flatMap(({ field }) => fieldValues(normalized, field)))).toEqual(
+    new Set([...recordIds, projectId]),
+  );
+  for (const invalid of [
+    { ...input, changes: {} },
+    { ...input, recordIds: [...recordIds, recordIds[0]] },
+    { ...input, updates: normalized.updates },
+    { ...input, changes: undefined },
+    { ...input, recordIds: undefined },
+  ])
+    expect(tool.input.safeParse(invalid).success).toBe(false);
+});
+
 test("bulk task input rejects empty, oversized, duplicate and empty-patch batches", () => {
   const requestId = crypto.randomUUID();
   const update = () => ({
@@ -80,10 +106,12 @@ test("batch task create declarations cover every source and nested output projec
   ).toEqual([record.sourceMessageId]);
   expect(taskTools.create_tasks.creates).toEqual({
     field: "records[].recordId",
+    compactField: "recordIds[]",
     type: "task",
   });
   expect(taskTools.create_projects.creates).toEqual({
     field: "records[].recordId",
+    compactField: "recordIds[]",
     type: "project",
   });
   const result = {
