@@ -50,6 +50,7 @@ export function ShareDestination({
     initialSelection?.conversationId ?? null,
   );
   const [editedBody, setBody] = useState(draft.body);
+  const [persistedBody, setPersistedBody] = useState(draft.body);
   const [cancelling, setCancelling] = useState(false);
   const workspaceId =
     draft.submission?.organizationId ||
@@ -104,10 +105,11 @@ export function ShareDestination({
   );
 
   useEffect(() => {
-    if (locked || pending || body === draft.body) return;
+    if (locked || pending || body === persistedBody) return;
     const timeout = setTimeout(() => {
       void shareDrafts
         .saveBody(draft.id, userId, body)
+        .then(() => setPersistedBody(body))
         .catch((error: Error) =>
           toast.error(
             actionErrorMessage(error, "Couldn’t preserve your changes. Keep this page open."),
@@ -115,7 +117,7 @@ export function ShareDestination({
         );
     }, 300);
     return () => clearTimeout(timeout);
-  }, [body, draft.body, draft.id, locked, pending, userId]);
+  }, [body, persistedBody, draft.id, locked, pending, userId]);
 
   if (organizations.isPending) return <LoadingState variant="compact" label="Loading workspaces" />;
   if (organizations.error)
@@ -188,6 +190,7 @@ export function ShareDestination({
           if (!locked && !pending)
             void shareDrafts
               .saveBody(draft.id, userId, body)
+              .then(() => setPersistedBody(body))
               .catch((error: Error) =>
                 toast.error(actionErrorMessage(error, "Couldn’t preserve your changes.")),
               );

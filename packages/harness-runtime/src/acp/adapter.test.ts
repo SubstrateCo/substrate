@@ -29,10 +29,7 @@ test("native ACP open locks become a safe code, but generic SQL failures do not"
       ["Failed to execute statement", "native-request"],
     ] as const) {
       await rejects(
-        open(
-          { protocolVersions: [2], v2: { openError: { code: -32603, message } } },
-          { resumeId },
-        ),
+        open({ protocolVersions: [2], v2: { openError: { code: -32603, message } } }, { resumeId }),
         (error: Error & { code?: string }) => {
           expect(error.code).toBe(code);
           if (code === "native-database-locked")
@@ -798,15 +795,18 @@ test("form elicitation opens an input request and validates the response shape",
   await f.adapter.disconnect();
 });
 
-test("a secret form leaves the adapter only as a decline reason", async () => {
+test.each([
+  { message: "Private", field: { type: "string", title: "API key" } },
+  { message: "Enter your API key", field: { type: "string", title: "Answer" } },
+])("a secret form leaves the adapter only as a decline reason (%j)", async ({ message, field }) => {
   const f = await open({
     defaultTurn: [
       {
         elicitation: {
-          message: "Private",
+          message,
           requestedSchema: {
             type: "object",
-            properties: { key: { type: "string", title: "API key" } },
+            properties: { key: field },
           },
         },
       },

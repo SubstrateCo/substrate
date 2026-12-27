@@ -42,13 +42,21 @@ export function DraftUpdateConsent() {
   return asking ? (
     <ConfirmDialog
       title="Discard unsaved drafts?"
-      description="Your unsaved changes will be lost. Copy message drafts first, or discard the drafts to continue."
+      description="The drafts listed below will be lost. Copy the message drafts you need before you continue."
       confirmLabel="Discard drafts and continue"
       cancelLabel="Keep drafts"
       destructive
       onConfirm={() => settle(true)}
       onClose={() => settle(false)}
     >
+      <ul className="list-disc space-y-1 pl-4 text-sm">
+        {asking.map((name) => (
+          <li key={name}>{name}</li>
+        ))}
+      </ul>
+      <p className="text-sm text-muted-foreground">
+        Copy only includes message drafts loaded in this workspace.
+      </p>
       <CopyMessageDrafts />
     </ConfirmDialog>
   ) : null;

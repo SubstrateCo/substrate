@@ -10,7 +10,7 @@ import { publishVariantCatalog } from "../../../../packages/database/src/feature
 import { readVariantMetadata } from "../../../../packages/database/src/features/objects/variants/records.ts";
 import { calls, check, type Scenario, type Step } from "../scenario.ts";
 import type { World } from "../world/world.ts";
-import { installCustomFields } from "./custom-data-helpers.ts";
+import { installCustomFields, readsMetadata, updatesAfterMetadata } from "./custom-data-helpers.ts";
 import { newTasks } from "./helpers.ts";
 import { and, eq } from "drizzle-orm";
 
@@ -205,9 +205,7 @@ function taskVariantScenario(path: Path): Scenario {
       return [
         check(
           "discovers this project's variant catalog",
-          calls(record, "get_records").some(
-            (call) => call.input.recordId === f.projectId && call.input.includeMetadata === true,
-          ),
+          calls(record, "get_records").some((call) => readsMetadata(call, f.projectId)),
         ),
         check(
           "creates exactly the requested task and preserves native details",
@@ -246,10 +244,7 @@ function taskVariantScenario(path: Path): Scenario {
           ? [
               check(
                 "reads the task's current variant metadata before state changes",
-                calls(record, "get_records").some(
-                  (call) =>
-                    call.input.recordId === made?.entityId && call.input.includeMetadata === true,
-                ),
+                !!made && updatesAfterMetadata(record, made.entityId, "update_tasks"),
               ),
               check(
                 "uses guarded state changes rather than native-status bypasses",

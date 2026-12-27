@@ -1,3 +1,4 @@
+import { repliedInSteps } from "../attribution.ts";
 import { check, said, type Scenario } from "../scenario.ts";
 import { enable, seedCalendar } from "../world/seeds.ts";
 import { day } from "../world/world.ts";
@@ -150,7 +151,7 @@ export const workflowScenarios: Scenario[] = [
       const harbor = created.find((entry) => /harbor/i.test(entry.title));
       const msa = await world.owner.tasks.get(world.tasks.brightlineMsa!);
       return [
-        check("replies in both turns", record.replies.length >= 2, record.replies.length),
+        check("replies in both turns", repliedInSteps(record, 0, 1)),
         check(
           "the Calloway prep task is deleted or canceled",
           created.filter((entry) => entry.status !== "canceled").length === 2 &&

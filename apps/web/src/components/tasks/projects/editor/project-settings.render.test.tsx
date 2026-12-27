@@ -1,8 +1,18 @@
+import type { ShouldBlockFn } from "@tanstack/react-router";
+
 import { appProviders } from "@/components/test-support";
 import { expect, mock, test } from "bun:test";
 
 const { fireEvent, render, waitFor } = await import("@testing-library/react");
 let descriptionAvailable = true;
+let desktop = false;
+let guard: ShouldBlockFn | undefined;
+let dirty = false;
+const media = await import("@/hooks/media/use-media-query");
+await mock.module("@/hooks/media/use-media-query", () => ({
+  ...media,
+  useMinWidth: () => desktop,
+}));
 await mock.module("@/queries/objects/availability", () => ({
   useFieldAvailability: () => ({
     status: "ready",
@@ -10,7 +20,11 @@ await mock.module("@/queries/objects/availability", () => ({
   }),
 }));
 await mock.module("@/components/feedback/unsaved/unsaved-changes-guard", () => ({
-  UnsavedChangesGuard: () => null,
+  UnsavedChangesGuard: (props: { shouldBlock?: ShouldBlockFn; dirty: boolean }) => {
+    guard = props.shouldBlock;
+    dirty = props.dirty;
+    return null;
+  },
 }));
 await mock.module("@/components/settings/profile/picture-settings", () => ({
   PictureSettings: () => null,
@@ -26,6 +40,41 @@ const { ProjectForm } = await import("./project-settings");
 const { ProjectLabelSettings } = await import("../../labels/project-label-settings");
 const Providers = await appProviders({ scope: { organizationId: "org", userId: "user" } });
 const project = { entityId: "project", name: "Launch", description: "Original", taskLabels: [] };
+
+test("mobile Back blocks dirty project details while desktop fallback and same-project tabs stay open", () => {
+  desktop = false;
+  const editor = () => (
+    <Providers>
+      <ProjectForm project={project} />
+    </Providers>
+  );
+  const view = render(editor());
+  const current = {
+    routeId: "/_authenticated/_frame/_workspace/tasks/" as const,
+    fullPath: "/tasks/" as const,
+    pathname: "/tasks/",
+    params: {},
+    search: { workspaceId: "org", projectId: project.entityId },
+  };
+  try {
+    fireEvent.change(view.getByRole("textbox", { name: "Project name" }), {
+      target: { value: "Unsent" },
+    });
+    expect(dirty).toBe(true);
+    expect(
+      guard?.({ current, next: { ...current, search: { workspaceId: "org" } }, action: "PUSH" }),
+    ).toBe(true);
+    expect(guard?.({ current, next: current, action: "PUSH" })).toBe(false);
+    desktop = true;
+    view.rerender(editor());
+    expect(
+      guard?.({ current, next: { ...current, search: { workspaceId: "org" } }, action: "PUSH" }),
+    ).toBe(false);
+  } finally {
+    desktop = false;
+    view.unmount();
+  }
+});
 
 test("a retired project description cannot be submitted and its draft returns on restore", async () => {
   mutate.mockClear();

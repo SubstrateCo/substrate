@@ -55,7 +55,7 @@ export function quietTurns(turns: RunRecord["turns"]) {
   return [
     scored(
       "quiet",
-      "replies once in each owner turn",
+      "replies at most once in each owner turn",
       interactive.every((turn) => (turn.replies ?? []).length <= 1),
       interactive.map((turn) => `${turn.step}: ${turn.replies?.length ?? 0}`),
     ),

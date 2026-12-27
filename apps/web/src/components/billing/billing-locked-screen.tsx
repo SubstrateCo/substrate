@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
 
+import { useEffect } from "react";
+
 import { paymentErrorMessage } from "./manage-billing";
 import { AuthFrame } from "@/components/auth/auth-frame";
 import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
@@ -18,6 +20,13 @@ import { billingQueryOptions, useBillingPayment } from "@/queries/billing";
 export function BillingLockedScreen({ organizationId }: { organizationId: string }) {
   const billing = useQuery(billingQueryOptions(organizationId));
   const payment = useBillingPayment(organizationId);
+  const { refetch } = billing;
+  useEffect(() => {
+    // Returning from the system browser can focus a still-visible desktop window.
+    const refresh = () => void refetch();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [refetch]);
   const data = billing.data;
   if (data && data.state !== "locked" && data.state !== "deletion_due")
     return <Navigate to="/messages" replace />;

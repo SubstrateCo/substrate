@@ -1,3 +1,4 @@
+import { ApiError } from "@substrate/contracts/http-result";
 import {
   maxManagedTools,
   type ManagedConnection,
@@ -25,9 +26,10 @@ const probe = mock(async () => ({
   revision: 3,
   hasAssignedAgents: true,
 }));
+let canManage = false;
 await mock.module("@/api/agents/managed-mcp", () => ({
   listManagedMcp: async () => ({
-    connections: [{ ...connection, canManage: false }],
+    connections: [{ ...connection, canManage }],
     canPublish: false,
   }),
   createManagedMcp: async () => {
@@ -41,6 +43,45 @@ const { ManagedMcpSetupDialog } = await import("./managed-mcp-setup-dialog");
 afterEach(() => {
   cleanup();
   probe.mockClear();
+  canManage = false;
+});
+
+test("failed rediscovery keeps selected tools visible and exposes cached-result recovery", async () => {
+  canManage = true;
+  const { Providers, client } = await appProviders({
+    scope: { organizationId: "org", userId: "user" },
+  });
+  const view = render(
+    <Providers>
+      <ManagedMcpSetupDialog tier="workspace" connectionId={connection.id} onClose={() => {}} />
+    </Providers>,
+  );
+  await waitFor(() => expect(view.getAllByRole("checkbox")).toHaveLength(2));
+  fireEvent.click(view.getAllByRole("checkbox")[1]!);
+  let reject!: (error: Error) => void;
+  probe.mockImplementationOnce(
+    () =>
+      new Promise((_resolve, fail) => {
+        reject = fail;
+      }),
+  );
+  fireEvent.click(view.getByRole("button", { name: /Discover again/ }));
+  await waitFor(() => expect(probe).toHaveBeenCalledTimes(2));
+  expect(view.getAllByRole("checkbox")[1]!.getAttribute("aria-checked")).toBe("true");
+  reject(new Error("offline"));
+  await waitFor(() => expect(view.getByText(/Couldn’t refresh read tools/)).toBeDefined());
+  expect(view.getAllByRole("checkbox")[1]!.getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(view.getByRole("button", { name: /Discover again/ }));
+  await waitFor(() => expect(probe).toHaveBeenCalledTimes(3));
+  await waitFor(() => expect(view.queryByText(/Couldn’t refresh read tools/)).toBeNull());
+  expect(view.getAllByRole("checkbox")[1]!.getAttribute("aria-checked")).toBe("true");
+  probe.mockImplementationOnce(async () => {
+    throw new ApiError("FORBIDDEN", "denied", 403);
+  });
+  fireEvent.click(view.getByRole("button", { name: /Discover again/ }));
+  await waitFor(() => expect(view.queryByRole("checkbox")).toBeNull());
+  expect(view.queryByRole("button", { name: "Try again" })).toBeNull();
+  client.clear();
 });
 
 test("setup does not discover or expose tool editing without management access", async () => {

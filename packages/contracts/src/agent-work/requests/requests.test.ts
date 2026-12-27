@@ -1,3 +1,4 @@
+import { agentRequestResponse } from "../../harness-runtime/requests.ts";
 import {
   askRequestPayload,
   agentAsk,
@@ -6,6 +7,59 @@ import {
   type AgentRequestPayload,
 } from "./requests.ts";
 import { expect, test } from "bun:test";
+
+test("closed questions validate optional answers, offered values and single-choice cardinality", () => {
+  for (const optional of [false, true]) {
+    const payload = askRequestPayload(
+      agentAsk.parse({ question: "Which?", options: [{ label: "A" }], allowCustom: false }),
+    );
+    if (payload.type !== "questions") throw new Error("Expected questions");
+    payload.questions[0]!.optional = optional;
+    const matches = (answer: string[]) =>
+      responseMatchesPayload(payload, { type: "questions", answers: { answer } });
+    expect(matches(["A"])).toBe(true);
+    expect(matches(["B"])).toBe(false);
+    expect(matches(["B", "C"])).toBe(false);
+    expect(matches(["A", "A"])).toBe(false);
+    expect(matches([])).toBe(optional);
+  }
+});
+
+test("free text and multiple choices retain their answer semantics", () => {
+  const payload = askRequestPayload(
+    agentAsk.parse({
+      question: "Which?",
+      options: [{ label: "A" }, { label: "B" }],
+      multiSelect: true,
+      allowCustom: false,
+    }),
+  );
+  const response = (answer: string[]) => ({ type: "questions" as const, answers: { answer } });
+  expect(responseMatchesPayload(payload, response(["A", "B"]))).toBe(true);
+  expect(responseMatchesPayload(payload, response(["A", "C"]))).toBe(false);
+  if (payload.type !== "questions") throw new Error("Expected questions");
+  payload.questions[0]!.allowCustom = true;
+  expect(responseMatchesPayload(payload, response(["A", "Custom"]))).toBe(true);
+});
+
+test("required question IDs must have own answers, including after response parsing", () => {
+  for (const id of ["constructor", "toString", "__proto__"]) {
+    const payload = askRequestPayload(agentAsk.parse({ question: "Your answer?" }));
+    if (payload.type !== "questions") throw new Error("Expected questions");
+    payload.questions[0]!.id = id;
+    expect(responseMatchesPayload(payload, { type: "questions", answers: {} })).toBe(false);
+    expect(
+      responseMatchesPayload(
+        payload,
+        agentRequestResponse.parse({ type: "questions", answers: {} }),
+      ),
+    ).toBe(false);
+    expect(
+      responseMatchesPayload(payload, { type: "questions", answers: { [id]: ["Present"] } }),
+    ).toBe(true);
+  }
+});
+
 test("a response must pick an offered option, answer only asked questions, and answer required ones", () => {
   const approval: AgentRequestPayload = {
     type: "approval",

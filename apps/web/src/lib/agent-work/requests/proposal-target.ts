@@ -206,6 +206,8 @@ const typedTools = {
         })),
         parentTask:
           detail && parentId ? parentRecord(lookups.organizationId, detail, parentId) : null,
+        parentChanged: changes.parentTaskId !== undefined || changes.projectId !== undefined,
+        proposedParentTask: optional(changes.parentTaskId, ["task"]),
         assignee: optional(changes.assigneeActorId, ["actor"]),
         destination: optional(changes.projectId, ["project"]),
       };
@@ -451,9 +453,14 @@ function targetRecords(target: ProposalTarget): readonly ProposalRecord[] {
     );
   if (target.type === "update_tasks")
     return target.entries.flatMap((entry) =>
-      [entry.task, entry.project, entry.parentTask, entry.assignee, entry.destination].filter(
-        (record) => record !== null,
-      ),
+      [
+        entry.task,
+        entry.project,
+        entry.parentTask,
+        entry.proposedParentTask,
+        entry.assignee,
+        entry.destination,
+      ].filter((record) => record !== null),
     );
   if (target.type === "archive_records") return target.entries.map((entry) => entry.record);
   if (target.type === "share_records")

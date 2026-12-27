@@ -380,6 +380,38 @@ test("form answers convert to typed elicitation content", () => {
   });
 });
 
+test("standard form choices round-trip distinct values with identical or clipped labels", () => {
+  for (const titles of [
+    ["Same", "Same", "Same (2)"],
+    ["x".repeat(501) + "a", "x".repeat(501) + "b", "Other"],
+  ]) {
+    const data = acpRequestData.parse({
+      mode: "form",
+      requestedSchema: {
+        properties: {
+          pick: {
+            type: "string",
+            oneOf: titles.map((title, index) => ({ const: `value-${index}`, title })),
+          },
+        },
+        required: ["pick"],
+      },
+    });
+    const payload = normalizeAcpRequest("input", data);
+    if (payload?.type !== "questions") throw new Error("Expected questions");
+    const options = payload.questions[0]!.options;
+    expect(new Set(options.map((option) => option.label)).size).toBe(3);
+    options.forEach((option, index) => {
+      expect(
+        acpRequestResponse("input", data, {
+          type: "questions",
+          answers: { pick: [option.label] },
+        }),
+      ).toEqual({ action: "accept", content: { pick: `value-${index}` } });
+    });
+  }
+});
+
 test("a form declines when answers are empty or miss a required field", () => {
   expect(acpRequestResponse("input", form, { type: "questions", answers: {} })).toEqual({
     action: "decline",
@@ -660,4 +692,31 @@ test("forms that ask for a secret cannot be shown", () => {
     }
   }
   expect(asksForSecret(form)).toBe(false);
+});
+
+test("credential prompts in request text cannot open or answer a persisted form", () => {
+  for (const text of [
+    { message: "Enter your API key" },
+    { title: "Enter your password" },
+    { description: "Provide your private key" },
+    { requestedSchema: { title: "Paste your access token" } },
+  ]) {
+    const data = acpRequestData.parse({
+      mode: "form",
+      ...text,
+      requestedSchema: {
+        ...text.requestedSchema,
+        properties: { answer: { type: "string" } },
+        required: ["answer"],
+      },
+    });
+    expect(asksForSecret(data)).toBe(true);
+    expect(normalizeAcpRequest("input", data)).toBeNull();
+    expect(
+      acpRequestResponse("input", data, {
+        type: "questions",
+        answers: { answer: ["synthetic-credential-only"] },
+      }),
+    ).toEqual({ action: "decline" });
+  }
 });
