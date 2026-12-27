@@ -1,9 +1,11 @@
 import type { McpInput } from "@substrate/contracts/agent-tools/tools";
 import type { InterfaceDetail } from "@substrate/contracts/interfaces";
 import {
+  createInterface,
   describeComponents,
   type InterfaceDefinition,
   inspectTree,
+  updateInterface,
 } from "@substrate/contracts/interfaces";
 
 import type { RepositoryContext } from "../../core/repository-context";
@@ -53,10 +55,44 @@ export function mcpInterfaceTools(ctx: RepositoryContext, prepare?: PreparePrevi
       return requireInterfaceSourceAccess(ctx, await interfaces.get(interfaceId));
     },
     async create(input: McpInput<"create_interface">) {
-      return requireInterfaceSourceAccess(ctx, await interfaces.create(input));
+      if (!input.records) {
+        const { records: _, ...single } = input;
+        return requireInterfaceSourceAccess(
+          ctx,
+          await interfaces.create(createInterface.parse(single)),
+        );
+      }
+      return ctx.transaction(async (tx) => {
+        const records = [];
+        for (const item of input.records!) {
+          const detail = await interfaceRepository(tx).create({
+            ...item,
+            requestId: input.requestId,
+          });
+          records.push(await requireInterfaceSourceAccess(tx, detail));
+        }
+        return { ...records[0]!, records };
+      });
     },
     async update(input: McpInput<"update_interface">) {
-      return requireInterfaceSourceAccess(ctx, await interfaces.update(input));
+      if (!input.updates) {
+        const { updates: _, ...single } = input;
+        return requireInterfaceSourceAccess(
+          ctx,
+          await interfaces.update(updateInterface.parse(single)),
+        );
+      }
+      return ctx.transaction(async (tx) => {
+        const records = [];
+        for (const item of input.updates!) {
+          const detail = await interfaceRepository(tx).update({
+            ...item,
+            requestId: input.requestId,
+          });
+          records.push(await requireInterfaceSourceAccess(tx, detail));
+        }
+        return { ...records[0]!, records };
+      });
     },
   };
 }

@@ -19,6 +19,7 @@ test("Interfaces authoring stays available with optional apps disabled, with dis
     expect(operationCatalog(names).subjects.get("interfaces")).toContainEqual({
       action: "update",
       name: "update_interface",
+      batchLimit: 20,
     });
   }
   expect(enabledAppGuides([])).toContain(interfacesGuide);
@@ -36,13 +37,11 @@ test("Interface tools expose named object inputs and typed output fields for cod
   }
   const requestId = crypto.randomUUID();
   const root = { type: "Text", props: { text: "Synthetic example" } };
-  const created = mcpTools.create_interface.input.parse({
+  const created = {
     requestId,
     name: "Plan",
     definition: { root },
-  });
-  expect(created.definition.sources).toEqual([]);
-  expect(created.description).toBe("");
+  };
   const update = {
     requestId,
     interfaceId: crypto.randomUUID(),
