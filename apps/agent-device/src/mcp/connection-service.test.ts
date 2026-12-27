@@ -337,7 +337,7 @@ async function heldRefresh() {
         expires_in: 3600,
       });
     }
-    throw new Error(`Unexpected OAuth request: ${url}`);
+    throw new Error(`Unexpected OAuth request: ${url.href}`);
   });
   await mcp.save({
     connection: {
