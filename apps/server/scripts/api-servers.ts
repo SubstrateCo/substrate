@@ -20,14 +20,15 @@ export async function resetDatabase(connectionString: string) {
     throw new Error("Expected a disposable API test database.");
   const { db, close } = createDatabase({ connectionString, maxConnections: 1 });
   try {
+    const expected = expectedMigrationCount();
     let needsMigrate = true;
     try {
       const rows = await db.execute<{ count: number }>(
         sql`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations`,
       );
-      if (rows.at(0)?.count === expectedMigrationCount()) needsMigrate = false;
-    } catch {
-      // Schema or migration table does not exist yet.
+      needsMigrate = rows.at(0)?.count !== expected;
+    } catch (error) {
+      if (!(error instanceof Error && missingMigrationTable(error))) throw error;
     }
     if (needsMigrate) await migrateDatabase(db);
     // Drop custom storage through its catalog trigger before releasing workspace schemas.
@@ -57,6 +58,32 @@ export async function resetDatabase(connectionString: string) {
   } finally {
     await close();
   }
+}
+
+export function missingMigrationTable(error: Error) {
+  const cause = error.cause ?? error;
+  return (
+    cause instanceof Error && "code" in cause && (cause.code === "3F000" || cause.code === "42P01")
+  );
+}
+
+export function validateStackOrigins(api: string[], web: string[]) {
+  if (
+    api.length !== web.length ||
+    [...api, ...web].some((value) => {
+      const url = URL.parse(value);
+      return (
+        !url ||
+        !["http:", "https:"].includes(url.protocol) ||
+        url.username ||
+        url.password ||
+        url.pathname !== "/" ||
+        url.search ||
+        url.hash
+      );
+    })
+  )
+    throw new Error("E2E_API_URLS and E2E_WEB_URLS must list one origin for each stack.");
 }
 
 /**
