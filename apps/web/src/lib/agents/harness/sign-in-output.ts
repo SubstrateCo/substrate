@@ -7,7 +7,7 @@ export function outputSegments(text: string): OutputSegment[] {
   const segments: OutputSegment[] = [];
   let index = 0;
   for (const match of text.matchAll(urlPattern)) {
-    let url = match[0];
+    let url = match[0].replace(/[.,;:!?]+$/, "");
     const tail = trailing.exec(url)?.[0] ?? "";
     const keepParen = tail.startsWith(")") && url.includes("(");
     if (tail && !keepParen) url = url.slice(0, -tail.length);

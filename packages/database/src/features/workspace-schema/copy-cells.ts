@@ -1,3 +1,5 @@
+import { isScalarField } from "@substrate/contracts/objects/fields";
+
 import type { Transaction } from "../../core/executor";
 import { parseExtensionFields } from "../../core/objects/extensions/definition";
 import { objectExtensionFields, objectExtensionValues } from "../../core/objects/extensions/schema";
@@ -28,9 +30,7 @@ export async function copyFields(tx: Transaction, organizationId: string, key: W
         eq(objectExtensionFields.objectKey, key),
       ),
     );
-  return parseExtensionFields(rows.map((row) => row.definition)).filter(
-    (field) => field.type !== "record",
-  );
+  return parseExtensionFields(rows.map((row) => row.definition)).filter(isScalarField);
 }
 
 export async function copyCells(

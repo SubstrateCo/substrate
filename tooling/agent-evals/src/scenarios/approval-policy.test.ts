@@ -12,21 +12,7 @@ const ids = {
   other: "00000000-0000-4000-8000-000000000003",
 };
 
-const applicableFailure = (entry: Check) =>
-  !entry.pass && (!("applicable" in entry) || entry.applicable !== false);
-
-test("synthetic assertions ignore inapplicable checks without masking applicable failures", () => {
-  const checks: (Check & { applicable?: boolean })[] = [
-    { name: "old-format failure", pass: false },
-    { name: "applicable failure", pass: false, applicable: true },
-    { name: "not applicable", pass: false, applicable: false },
-    { name: "passed", pass: true },
-  ];
-  expect(checks.flatMap((entry) => (applicableFailure(entry) ? [entry.name] : []))).toEqual([
-    "old-format failure",
-    "applicable failure",
-  ]);
-});
+const applicableFailure = (entry: Check) => !entry.pass && entry.applicable !== false;
 
 const record = (
   scenario: string,

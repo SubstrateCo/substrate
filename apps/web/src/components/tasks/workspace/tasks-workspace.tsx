@@ -128,7 +128,7 @@ export function TasksWorkspace({
           key={`${organizationId}:${selectedProjectId}`}
           projectEntityId={selectedProjectId}
           taskId={taskId}
-          tab={taskId ? "tasks" : tab}
+          tab={taskId && tab !== "archived" ? "tasks" : tab}
         />
       ) : (
         <PageContent>

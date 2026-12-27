@@ -1,4 +1,4 @@
-import { grade, markdown, repeatReliability } from "./report.ts";
+import { grade, markdown, repeatReliability, summarize } from "./report.ts";
 import type { RunRecord } from "./runner.ts";
 import { expect, test } from "bun:test";
 
@@ -52,4 +52,46 @@ test("comparisons use shared scenario/model pairs on both sides", () => {
   expect(report).toContain("| terra | 1 | 100% (=)");
   expect(report).toContain("### New scenarios, first measurement");
   expect(report).not.toContain("(+50pt)");
+  expect(report).toContain("old results are not directly comparable");
+});
+
+test("inapplicable checks do not earn passes or hide a failed applicable check", () => {
+  const scenario = { id: "modes", apps: [], budget: 1, steps: [], check: async () => [] };
+  const record: RunRecord = {
+    scenario: "modes",
+    model: "terra",
+    turns: [],
+    replies: [],
+    questions: [],
+    memory: [],
+    handoffs: [],
+  };
+  const run = grade(scenario, record, [
+    { name: "outcome", pass: false },
+    { name: "another mode", pass: true, applicable: false },
+    { name: "unused failure", pass: false, applicable: false },
+  ]);
+  expect(summarize([run])[0]?.checks).toBe(0);
+  expect(run.success).toBe(false);
+  expect(markdown("modes", [run])).not.toContain("  - unused failure");
+  const passed = grade(scenario, record, [
+    { name: "outcome", pass: true },
+    { name: "another mode", pass: false, applicable: false },
+  ]);
+  expect(passed.success).toBe(true);
+  expect(summarize([passed])[0]?.checks).toBe(1);
+  const unmeasured = grade(scenario, record, [{ name: "unused", pass: true, applicable: false }]);
+  expect(unmeasured.success).toBe(false);
+  expect(summarize([unmeasured])[0]?.checks).toBeNull();
+  expect(markdown("modes", [unmeasured])).toContain("– (0/0)");
+  const mixed = [
+    run,
+    grade(scenario, record, [
+      { name: "first", pass: true },
+      { name: "second", pass: false },
+      { name: "third", pass: false },
+    ]),
+  ];
+  expect(summarize(mixed)[0]?.checks).toBe(0.25);
+  expect(markdown("modes", mixed)).toContain("25.0% (1/4)");
 });

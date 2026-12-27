@@ -178,6 +178,40 @@ test("an already current harness may finish successfully without changing versio
   expect(await f.settled(started.jobId)).toMatchObject({ status: "succeeded", version: "2.1.336" });
 });
 
+test.each(["3.2.0", "3.1.0", "2.9.0", "3.3.0"])(
+  "a downgrade to 3.0.0 rejects detected version %s",
+  async (version) => {
+    const f = fixture({
+      detections: [detected("opencode", "3.2.0"), detected("opencode", version)],
+      latest: "3.0.0",
+    });
+    const started = await runLifecycle(f.installs.start({ harness: "opencode", action: "update" }));
+    expect(await f.settled(started.jobId)).toMatchObject({
+      status: "failed",
+      version,
+      error: `The update command finished, but Substrate detects opencode ${version} instead of 3.0.0.`,
+    });
+  },
+);
+
+test("a downgrade succeeds only after the requested version is detected", async () => {
+  const f = fixture({
+    detections: [detected("opencode", "3.2.0"), detected("opencode", "3.0.0")],
+    latest: "3.0.0",
+  });
+  const started = await runLifecycle(f.installs.start({ harness: "opencode", action: "update" }));
+  expect(await f.settled(started.jobId)).toMatchObject({ status: "succeeded", version: "3.0.0" });
+});
+
+test("an upgrade accepts a detected version newer than its target", async () => {
+  const f = fixture({
+    detections: [detected("opencode", "3.0.0"), detected("opencode", "3.2.0")],
+    latest: "3.1.0",
+  });
+  const started = await runLifecycle(f.installs.start({ harness: "opencode", action: "update" }));
+  expect(await f.settled(started.jobId)).toMatchObject({ status: "succeeded", version: "3.2.0" });
+});
+
 test("a timeout fails the job rather than reporting user cancellation", async () => {
   const f = fixture({
     detections: [detected("claude", "2.1.300")],

@@ -75,6 +75,7 @@ import { workflowApprovals } from "./approvals.ts";
 import { collectReplyEvidence, publishedReplies } from "./attribution.ts";
 import { diagnostic, transcriptWriter } from "./evidence.ts";
 import { executionEvidence } from "./execution.ts";
+import { resultBytes } from "./result-bytes.ts";
 import type { Change, Scenario, ScenarioAgent, Step } from "./scenario.ts";
 import { seedWorld, type World } from "./world/world.ts";
 import { and, eq, inArray } from "drizzle-orm";
@@ -416,7 +417,7 @@ export async function runScenario(
         tool,
         input: tool === "upload_file" ? { ...input, data: "[file bytes omitted]" } : input,
         ok: result.success,
-        bytes: JSON.stringify(result.success ? result.data : result.error).length,
+        bytes: resultBytes(result),
         ms: Date.now() - started,
       };
       if (!result.success) {

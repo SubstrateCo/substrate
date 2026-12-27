@@ -84,6 +84,8 @@ type PlainStep =
 export interface Check {
   name: string;
   pass: boolean;
+  /** False when this check does not apply to the scenario's mode. It earns no score. */
+  applicable?: boolean;
   detail?: string;
   /** The part of an evolution scorecard the check counts toward. */
   dimension?: string;

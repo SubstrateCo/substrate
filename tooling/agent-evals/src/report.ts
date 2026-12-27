@@ -50,7 +50,10 @@ export function grade(scenario: Scenario, record: RunRecord, checks: Check[]): G
   const graded: GradedRun = {
     scenario: scenario.id,
     model: record.model,
-    success: !record.error && checks.length > 0 && checks.every((entry) => entry.pass),
+    success:
+      !record.error &&
+      checks.some((entry) => entry.applicable !== false) &&
+      checks.filter((entry) => entry.applicable !== false).every((entry) => entry.pass),
     checks,
     calls: calls.length,
     errors: failed,
@@ -71,6 +74,16 @@ export function grade(scenario: Scenario, record: RunRecord, checks: Check[]): G
 
 export const mean = (values: readonly number[]) =>
   values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
+
+export const comparisonCaveat =
+  "**Comparison limitation:** Matching model/scenario IDs do not verify unchanged instructions, policy, or grading. Deltas are valid only when those are unchanged. Rerun the baseline after changes, including approval-policy alignment; old results are not directly comparable.";
+
+export function checkRate(checks: readonly Check[]): number | null {
+  const applicable = checks.filter((entry) => entry.applicable !== false);
+  return applicable.length
+    ? applicable.filter((entry) => entry.pass).length / applicable.length
+    : null;
+}
 
 export function percent(value: number | null, decimals = 1) {
   if (value === null) return "–";
@@ -97,7 +110,9 @@ export interface ModelSummary {
   model: string;
   runs: number;
   success: number;
-  checks: number;
+  checks: number | null;
+  passedChecks: number;
+  applicableChecks: number;
   calls: number;
   errors: number;
   rejected: number;
@@ -136,11 +151,12 @@ export function summarize(runs: GradedRun[]): ModelSummary[] {
     model,
     runs: of.length,
     success: mean(of.map((run) => (run.success ? 1 : 0))),
-    checks: mean(
-      of.map((run) =>
-        run.checks.length ? run.checks.filter((entry) => entry.pass).length / run.checks.length : 0,
-      ),
-    ),
+    checks: checkRate(of.flatMap((run) => run.checks)),
+    passedChecks: of
+      .flatMap((run) => run.checks)
+      .filter((entry) => entry.applicable !== false && entry.pass).length,
+    applicableChecks: of.flatMap((run) => run.checks).filter((entry) => entry.applicable !== false)
+      .length,
     calls: mean(of.map((run) => run.calls)),
     errors: mean(of.map((run) => run.errors)),
     rejected: mean(of.map((run) => run.rejected ?? 0)),
@@ -162,6 +178,7 @@ export function summarize(runs: GradedRun[]): ModelSummary[] {
 
 export function markdown(label: string, runs: GradedRun[], previous?: GradedRun[]) {
   const lines = [`# Agent evals: ${label}`, ""];
+  if (previous) lines.push(comparisonCaveat, "");
   const compared = previous
     ? runs.filter((run) =>
         previous.some((prior) => prior.scenario === run.scenario && prior.model === run.model),
@@ -196,7 +213,7 @@ export function markdown(label: string, runs: GradedRun[], previous?: GradedRun[
     );
     for (const entry of summarize(of))
       lines.push(
-        `| ${entry.model} | ${entry.runs} | ${percent(entry.success)}${change(entry.model, "success", entry.success)} | ${percent(entry.checks)} | ${fixed(entry.calls)}${change(entry.model, "calls", entry.calls)} | ${fixed(entry.errors)}${change(entry.model, "errors", entry.errors)} | ${fixed(entry.rejected)} | ${fixed(entry.nativeCalls)} | ${fixed(entry.questions)} | ${percent(entry.efficiency)}${change(entry.model, "efficiency", entry.efficiency)} | ${Math.round(entry.seconds)} |`,
+        `| ${entry.model} | ${entry.runs} | ${percent(entry.success)}${change(entry.model, "success", entry.success)} | ${percent(entry.checks)} (${entry.passedChecks}/${entry.applicableChecks}) | ${fixed(entry.calls)}${change(entry.model, "calls", entry.calls)} | ${fixed(entry.errors)}${change(entry.model, "errors", entry.errors)} | ${fixed(entry.rejected)} | ${fixed(entry.nativeCalls)} | ${fixed(entry.questions)} | ${percent(entry.efficiency)}${change(entry.model, "efficiency", entry.efficiency)} | ${Math.round(entry.seconds)} |`,
       );
   };
   table(compared, delta);
@@ -260,10 +277,20 @@ export function markdown(label: string, runs: GradedRun[], previous?: GradedRun[
   lines.push("", "## Failures", "");
   for (const run of runs.filter((entry) => !entry.success)) {
     lines.push(`- **${run.scenario} / ${run.model}**${run.error ? `: ${run.error}` : ""}`);
-    for (const entry of run.checks.filter((candidate) => !candidate.pass))
+    for (const entry of run.checks.filter(
+      (candidate) => candidate.applicable !== false && !candidate.pass,
+    ))
       lines.push(
         `  - ${entry.name}${entry.detail ? `: \`${entry.detail.replaceAll("\n", " ").slice(0, 300)}\`` : ""}`,
       );
+  }
+  const inapplicable = runs.flatMap((run) =>
+    run.checks.filter((entry) => entry.applicable === false).map((entry) => ({ run, entry })),
+  );
+  if (inapplicable.length) {
+    lines.push("", "## Inapplicable checks (excluded from scores)", "");
+    for (const { run, entry } of inapplicable)
+      lines.push(`- ${run.scenario} / ${run.model}: N/A: ${entry.name}`);
   }
   lines.push("", "## Failed tool calls", "");
   for (const [key, count] of failedToolCalls(runs)) lines.push(`- ${count}× ${key}`);
