@@ -1,4 +1,5 @@
 import {
+  marketplaceRoutineDraft,
   marketplaceTemplate,
   marketplaceSkill,
   marketplaceTemplateIds,
@@ -34,6 +35,17 @@ test("launch packages contain six distinct jobs and eight unscheduled drafts", (
   ).toEqual(["research-analyst"]);
   expect(marketplaceTemplate("projects-manager")).toBeUndefined();
   expect(marketplaceTemplate("chief-bot", "99.0.0")).toBeUndefined();
+});
+
+test("marketplace routine draft keys require exactly two path segments", () => {
+  const draft = marketplaceTemplate("chief-bot")?.routines.find(
+    (entry) => entry.id === "daily-priorities",
+  );
+  expect(draft).toBeDefined();
+  expect(marketplaceRoutineDraft("chief-bot/daily-priorities")).toBe(draft);
+  expect(marketplaceRoutineDraft("chief-bot/daily-priorities/extra")).toBeUndefined();
+  expect(marketplaceRoutineDraft("chief-bot/daily-priorities/")).toBeUndefined();
+  expect(marketplaceRoutineDraft("chief-bot")).toBeUndefined();
 });
 
 test("every first-party declaration points to its agent's standard skill directory", async () => {
