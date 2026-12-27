@@ -56,6 +56,7 @@ function setup(
       steps.push("shutdown");
       await prepareInstall?.();
     },
+    onInstallFailure: () => steps.push("relaunch"),
     log: (message, error) => errors.push({ message, error }),
     power,
   });
@@ -331,6 +332,7 @@ describe("Windows updates", () => {
       await requested.promise;
       expect(changes.at(-1)?.state).toEqual({ status: "installing", version: "0.2.0" });
       expect(engine.installs).toEqual([]);
+      engine.emit("error", new Error("Late download error."));
       engine.emit("update-not-available");
       engine.emit("update-downloaded", { version: "0.2.0" });
       await updater.checkForUpdates();
@@ -345,17 +347,28 @@ describe("Windows updates", () => {
   });
 
   test("an installer exception clears restart progress and reports the failure", async () => {
-    const { engine, updater } = setup("automatic");
+    const { engine, updater, steps } = setup("automatic");
     engine.emit("update-downloaded", { version: "0.2.0" });
     engine.quitAndInstall = () => {
       throw new Error("installer unavailable");
     };
     await updater.installNow();
     expect(updater.status().state).toEqual({ status: "error" });
+    expect(steps).toEqual(["shutdown", "relaunch"]);
+  });
+
+  test("a late installer error requests one relaunch after shutdown", async () => {
+    const { engine, updater, steps } = setup("automatic");
+    engine.emit("update-downloaded", { version: "0.2.0" });
+    await updater.installNow();
+    expect(steps).toEqual(["shutdown", "install"]);
+    engine.emit("error", new Error("Installer failed."));
+    engine.emit("error", new Error("Duplicate failure."));
+    expect(steps).toEqual(["shutdown", "install", "relaunch"]);
   });
 
   test("a synchronous installer error permits a later retry", async () => {
-    const { engine, updater, errors } = setup("automatic");
+    const { engine, updater, errors, steps } = setup("automatic");
     const install = engine.quitAndInstall.bind(engine);
     const error = new Error("Installer unavailable.");
     engine.quitAndInstall = () => {
@@ -365,6 +378,7 @@ describe("Windows updates", () => {
     await updater.installNow();
     expect(updater.status().state).toEqual({ status: "error" });
     expect(errors).toEqual([{ message: "Desktop update failed.", error }]);
+    expect(steps).toEqual(["shutdown", "relaunch"]);
     expect(engine.installs).toEqual([]);
 
     engine.quitAndInstall = install;
