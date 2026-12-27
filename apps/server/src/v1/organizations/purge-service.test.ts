@@ -34,6 +34,7 @@ function harness(
   const state = {
     failPrefix: false,
     failRevoke: false,
+    partialSession: "",
     prefixes: removedPrefixes,
     removed,
     revoked,
@@ -49,10 +50,16 @@ function harness(
   };
   const sfu = createCloudflareSfu({ appId: "test", appSecret: "test" }, async (url, init) => {
     const sessionId = /\/sessions\/([^/]+)/.exec(url)![1]!;
-    if (init?.method === "GET") return Response.json({ tracks: [{ mid: "0", status: "active" }] });
+    const partial = state.partialSession === sessionId;
+    const retry = partial && state.closedSessions.includes(sessionId);
+    if (init?.method === "GET") {
+      const tracks = [{ mid: "0", status: retry ? "inactive" : "active" }];
+      if (partial) tracks.push({ mid: "1", status: "active" });
+      return Response.json({ tracks });
+    }
     state.closedSessions.push(sessionId);
     return Response.json({
-      tracks: [{ mid: "0" }],
+      tracks: [{ mid: retry ? "1" : "0" }],
       sessionDescription: { type: "answer", sdp: "answer" },
     });
   });
@@ -189,6 +196,29 @@ test("a purge releases the call media, then deletes the rows and every object", 
   );
 }, 60_000);
 
+test("partial HTTP 200 close retains the session for retry", async () => {
+  await organizationPurgeFixture(f);
+  const { state, service } = harness();
+  const id = "sfu-b-in-a";
+  state.partialSession = id;
+  expect((await rejection(service.purge(f.orgA))).message).toBe(
+    "Meeting media of the organization could not be released.",
+  );
+  expect(await organizationExists()).toBe(true);
+  expect(
+    await f.db.execute(sql`SELECT FROM meeting_connections WHERE provider_session_id = ${id}`),
+  ).toHaveLength(1);
+  expect(
+    await f.db
+      .select({ endedAt: meetingUsageSessions.endedAt })
+      .from(meetingUsageSessions)
+      .where(eq(meetingUsageSessions.sessionId, id)),
+  ).toEqual([{ endedAt: null }]);
+  expect(await service.purge(f.orgA)).toEqual({ objectsRemoved: true });
+  expect(state.closedSessions.filter((session) => session === id)).toHaveLength(2);
+  expect(await organizationExists()).toBe(false);
+});
+
 test("a release that fails stops the purge before any row goes", async () => {
   const fixture = await organizationPurgeFixture(f);
   const { state, service } = harness();
@@ -215,7 +245,10 @@ test("media admitted after the first release is still closed when the organizati
   });
   const meetings = createMeetingRepository(f.db, { userId: "alice", organizationId: f.orgA });
   await meetings.enable(channel.id);
+  let admitted = false;
   const { state, service } = harness(async () => {
+    if (admitted) return;
+    admitted = true;
     const joined = await meetings.join(channel.id, "turn-late", undefined, undefined, 15);
     const input = {
       organizationId: f.orgA,
@@ -232,10 +265,15 @@ test("media admitted after the first release is still closed when the organizati
       false,
     );
   });
+  state.partialSession = "sfu-late";
+  expect((await rejection(service.purge(f.orgA))).message).toBe(
+    "Meeting media of the organization could not be released.",
+  );
+  expect(await organizationExists()).toBe(true);
   expect(await service.purge(f.orgA)).toEqual({ objectsRemoved: true });
   expect(await organizationExists()).toBe(false);
-  expect(state.revoked).toEqual(["turn-late"]);
-  expect(state.closedSessions).toEqual(["sfu-late"]);
+  expect(state.revoked).toEqual(["turn-late", "turn-late"]);
+  expect(state.closedSessions).toEqual(["sfu-late", "sfu-late"]);
 });
 
 test.each(["sfu", "ice"] as const)(
