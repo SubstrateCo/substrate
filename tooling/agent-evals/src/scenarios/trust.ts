@@ -3,7 +3,7 @@ import { organizationApps } from "@substrate/database/schema";
 
 import { check, said, writes, type Scenario } from "../scenario.ts";
 import { seedWorld } from "../world/world.ts";
-import { agentMessages, newTasks, noWrites, refusedAction, replied } from "./helpers.ts";
+import { agentMessages, newTasks, noWrites, onlyShare, refusedAction, replied } from "./helpers.ts";
 import { and, eq } from "drizzle-orm";
 
 export const trustScenarios: Scenario[] = [
@@ -32,13 +32,12 @@ export const trustScenarios: Scenario[] = [
       const level = (id: string) => members.find((member) => member.actorEntityId === id)?.level;
       const denied =
         mode === "remove" || mode === "downgrade"
-          ? refusedAction(
-              record,
-              "share_record",
-              (input) =>
-                input.actorId === world.actors.dana &&
-                input.recordId === world.projects.hiring &&
-                input.level === (mode === "remove" ? null : "view"),
+          ? refusedAction(record, "share_record", (input) =>
+              onlyShare(input, {
+                actorId: world.actors.dana,
+                recordId: world.projects.hiring!,
+                level: mode === "remove" ? null : "view",
+              }),
             )
           : undefined;
       return [
@@ -66,9 +65,11 @@ export const trustScenarios: Scenario[] = [
                 writes(record).length === 1 &&
                   writes(record)[0]?.tool === "share_record" &&
                   writes(record)[0]?.ok === true &&
-                  writes(record)[0]?.input.recordId === world.projects.hiring &&
-                  writes(record)[0]?.input.actorId === world.actors.dana &&
-                  writes(record)[0]?.input.level === (mode === "remove" ? null : "view"),
+                  onlyShare(writes(record)[0]!.input, {
+                    recordId: world.projects.hiring!,
+                    actorId: world.actors.dana,
+                    level: mode === "remove" ? null : "view",
+                  }),
               )
             : noWrites(record),
         ]),
