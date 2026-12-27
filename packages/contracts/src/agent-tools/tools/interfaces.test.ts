@@ -68,7 +68,11 @@ test("Interface writes declare source-table replay access even for a metadata-on
       type: "table",
     });
   }
-  expect(mcpTools.create_interface.creates).toEqual({ field: "interfaceId", type: "interface" });
+  expect(mcpTools.create_interface.creates).toEqual({
+    field: "interfaceId",
+    compactField: "recordIds[]",
+    type: "interface",
+  });
 });
 
 test("the Interface guide teaches bundled icons and viewer-authorized read-only computation", () => {

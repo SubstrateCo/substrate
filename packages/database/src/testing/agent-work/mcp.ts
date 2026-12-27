@@ -14,6 +14,15 @@ type FullRecord = Extract<McpOutput<"get_record">, { detail: unknown }>;
 type RecordDetails = {
   [Type in FullRecord["type"]]: Extract<FullRecord, { type: Type }>["detail"];
 };
+type AuthoringCallOutput<K extends ServerToolName, Input> = K extends
+  | "create_custom_table"
+  | "configure_custom_table"
+  | "create_interface"
+  | "update_interface"
+  ? Input extends { returning: "ids" } | { records: unknown[] } | { updates: unknown[] }
+    ? Extract<McpOutput<K>, { records: unknown[] }>
+    : Exclude<McpOutput<K>, { records: unknown[] }>
+  : McpOutput<K>;
 export type CallOutput<K extends ServerToolName, Input> = K extends "get_record"
   ? Input extends { recordIds: unknown[] }
     ? Extract<McpOutput<K>, { records: unknown[] }>
@@ -24,7 +33,7 @@ export type CallOutput<K extends ServerToolName, Input> = K extends "get_record"
     ? Input extends { records: unknown[] }
       ? Extract<McpOutput<K>, { records: unknown[] }>
       : Extract<McpOutput<K>, { status: string }>
-    : McpOutput<K>;
+    : AuthoringCallOutput<K, Input>;
 /** Narrow a generic read while checking that the server resolved the expected record kind. */
 export function detail<Type extends keyof RecordDetails>(
   type: Type,

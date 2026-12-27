@@ -199,7 +199,13 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
     }
     if (tool === "configure_custom_table") {
       const configuration = mcpTools.configure_custom_table.input.parse(input);
-      yield* step(() => ctx.requireAccess(configuration.tableId, "owner", { type: "table" }));
+      yield* step(() =>
+        ctx.requireAccessAll(
+          configuration.updates?.map((item) => item.tableId) ?? [configuration.tableId!],
+          "owner",
+          { type: "table" },
+        ),
+      );
     }
     return { tool, pending: { requestId: stored.data.approvalPending } };
   }

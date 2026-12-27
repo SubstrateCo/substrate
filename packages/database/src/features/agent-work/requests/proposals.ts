@@ -254,7 +254,7 @@ const precheck = Effect.fn("precheck")(function* (
     yield* step(() =>
       tablesRepository(ctx).requireRows(
         value.tableId,
-        value.mutations.map((mutation) => mutation.rowId),
+        value.updates.map((mutation) => mutation.rowId),
       ),
     );
   }

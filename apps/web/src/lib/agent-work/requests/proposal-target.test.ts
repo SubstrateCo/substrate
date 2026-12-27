@@ -110,6 +110,28 @@ test("table approval resolves field and rule IDs without requesting private reco
   );
 });
 
+test("table configuration batches request all table labels but no schema field labels", () => {
+  const action = call("configure_custom_table", {
+    updates: [
+      {
+        tableId: id(50),
+        expectedSchemaVersion: 1,
+        columns: [
+          {
+            id: id(52),
+            name: "Related",
+            type: "record",
+            types: ["table_row"],
+            targetTableId: id(54),
+          },
+        ],
+      },
+      { tableId: id(54), expectedSchemaVersion: 2, name: "Renewals" },
+    ],
+  });
+  expect(proposalRecordIds(action)).toEqual([id(50), id(54)]);
+});
+
 test("an agent edit previews the exact change without treating its private ID as a record", () => {
   const action: ProposalAction = {
     tool: "update_agent",
@@ -701,6 +723,103 @@ test("generic previews expand shared patches so every record has its exact chang
     ],
   });
   expect(proposalTargetHidden(target)).toBe(true);
+});
+
+describe("custom-row batches", () => {
+  const rowId = id(60);
+  const hiddenRowId = id(61);
+  const rowLookups: ProposalLookups = {
+    ...lookups,
+    label: (entry) =>
+      entry === rowId
+        ? label(rowId, "table_row", "Renewal", { location: id(50) })
+        : lookups.label(entry),
+  };
+
+  for (const tool of ["mutate_custom_rows", "delete_custom_rows"]) {
+    test(`${tool} resolves every row under updates and blocks a later hidden row`, () => {
+      const action = call(tool, {
+        tableId: id(50),
+        expectedSchemaVersion: 1,
+        updates: [rowId, hiddenRowId].map((rowId): ProposalAction["input"] =>
+          tool === "delete_custom_rows"
+            ? { action: "delete", rowId, expectedVersion: 1 }
+            : { action: "update", rowId, expectedVersion: 1, set: { [id(62)]: "Updated" } },
+        ),
+      });
+      expect(proposalRecordIds(action)).toEqual([id(50), rowId, hiddenRowId]);
+      const target = proposalTarget(action, rowLookups);
+      expect(target).toMatchObject({
+        type: "generic",
+        fields: expect.arrayContaining([
+          {
+            label: "Table",
+            kind: "record",
+            recordKind: "record",
+            record: expect.objectContaining({ label: "Deals" }),
+          },
+          {
+            label: "Updates 1: Row",
+            kind: "record",
+            recordKind: "record",
+            record: expect.objectContaining({ label: "Renewal" }),
+          },
+          { label: "Updates 2: Row", kind: "record", recordKind: "record", record: hidden },
+        ]),
+      });
+      expect(proposalTargetHidden(target)).toBe(true);
+      expect(
+        proposalTargetLoading(
+          proposalTarget(action, {
+            ...rowLookups,
+            label: (entry) => (entry === hiddenRowId ? undefined : rowLookups.label(entry)),
+          }),
+        ),
+      ).toBe(true);
+      expect(
+        proposalTargetDeleted(proposalTarget(action, { ...rowLookups, deletedIds: [hiddenRowId] })),
+      ).toBe(true);
+    });
+  }
+
+  test("a shared row patch resolves its rows and linked records without exposing hidden labels", () => {
+    const action = call("mutate_custom_rows", {
+      tableId: id(50),
+      expectedSchemaVersion: 1,
+      patch: {
+        rows: [rowId, hiddenRowId].map((rowId) => ({ rowId, expectedVersion: 1 })),
+        set: { [id(62)]: [ids.launch, ids.secretProject] },
+      },
+    });
+    expect(proposalRecordIds(action)).toEqual([
+      id(50),
+      rowId,
+      hiddenRowId,
+      ids.launch,
+      ids.secretProject,
+    ]);
+    const target = proposalTarget(action, rowLookups);
+    expect(target).toMatchObject({
+      type: "generic",
+      fields: expect.arrayContaining([
+        expect.objectContaining({ record: expect.objectContaining({ label: "Renewal" }) }),
+        expect.objectContaining({ record: expect.objectContaining({ label: "Launch" }) }),
+        expect.objectContaining({ record: hidden }),
+      ]),
+    });
+    expect(proposalTargetHidden(target)).toBe(true);
+    expect(
+      proposalTargetHidden(
+        proposalTarget(action, {
+          ...rowLookups,
+          label: (entry) =>
+            entry === hiddenRowId || entry === ids.secretProject
+              ? label(entry, "table_row", "Available", { location: id(50) })
+              : rowLookups.label(entry),
+        }),
+      ),
+    ).toBe(false);
+  });
 });
 
 describe("attachment batches", () => {

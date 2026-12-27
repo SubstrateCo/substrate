@@ -177,7 +177,13 @@ export function interfaceRepository(ctx: RepositoryContext) {
           },
         );
       await recordRequest(tx, "create_interface", input.requestId, entity.entityId);
-      return repo.get(entity.entityId);
+      return {
+        interfaceId: entity.entityId,
+        name: input.name,
+        description: input.description,
+        definition: input.definition,
+        version: 1,
+      };
     });
   }
 
@@ -241,7 +247,13 @@ export function interfaceRepository(ctx: RepositoryContext) {
         access,
       );
       await recordRequest(tx, "update_interface", input.requestId, input.interfaceId);
-      return repo.get(input.interfaceId);
+      return {
+        interfaceId: input.interfaceId,
+        name: input.name ?? before.name,
+        description: input.description ?? before.description,
+        definition,
+        version,
+      };
     });
   }
 

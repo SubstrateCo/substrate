@@ -545,7 +545,12 @@ function tableOperations(ctx: RepositoryContext) {
       checked,
     );
   }
-  async function create(raw: CreateTable) {
+  async function create(
+    raw: CreateTable,
+    returning: "ids",
+  ): Promise<{ entityId: string; schemaVersion: number }>;
+  async function create(raw: CreateTable): Promise<Awaited<ReturnType<typeof get>>>;
+  async function create(raw: CreateTable, returning?: "ids") {
     const input = createTable.parse(raw);
     return ctx.transaction(async (tx) => {
       const repo = tableOperations(tx);
@@ -557,7 +562,12 @@ function tableOperations(ctx: RepositoryContext) {
         input.requestId,
         requestFingerprint(input),
       );
-      if (previous) return repo.get(previous);
+      if (previous) {
+        const detail = await repo.get(previous);
+        return returning === "ids"
+          ? { entityId: detail.entityId, schemaVersion: detail.schemaVersion }
+          : detail;
+      }
       const metadata = tableMetadata(input);
       validateTableAutomation({
         columns: input.columns,
@@ -594,7 +604,9 @@ function tableOperations(ctx: RepositoryContext) {
         primaryColumnId,
       });
       await recordRequest(tx, "create_table", input.requestId, entity.entityId);
-      return repo.get(entity.entityId);
+      return returning === "ids"
+        ? { entityId: entity.entityId, schemaVersion: 1 }
+        : repo.get(entity.entityId);
     });
   }
   /** Claims the table checked in this transaction, and returns its row after the claim. */
