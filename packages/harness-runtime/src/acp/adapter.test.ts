@@ -994,7 +994,7 @@ test("failed compaction flushes partial output outside the turn", async () => {
     turns: { "/compact": [{ text: "partial" }, { exit: 1 }] },
   });
   try {
-    await expect(f.adapter.compact!()).rejects.toThrow();
+    await rejects(f.adapter.compact!(), { code: "disconnected" });
     expect(f.events).toContainEqual({ body: { type: "text", text: "partial" }, scope: "session" });
   } finally {
     await f.adapter.disconnect();

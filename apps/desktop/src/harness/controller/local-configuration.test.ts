@@ -329,7 +329,7 @@ describe("desktop harness local configuration", () => {
     const f = fixture(undefined, [], {
       agents: [agent],
       accountsDirectory: tmpdir(),
-      pickedWorkspace: () => {
+      pickWorkspace: () => {
         opened.resolve();
         return picked.promise;
       },

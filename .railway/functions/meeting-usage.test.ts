@@ -69,7 +69,7 @@ test("long TURN collection keeps the day leased through publication", async () =
     sessions: [],
     organizationIds: Array.from({ length: 100 }, (_, i) => String(i)),
   });
-  const { turn } = createCloudflareMeetingAnalytics(
+  const analytics = createCloudflareMeetingAnalytics(
     { accountId: "account", apiToken: "test" },
     async () => {
       now += 10_000;
@@ -79,7 +79,7 @@ test("long TURN collection keeps the day leased through publication", async () =
   await runMeetingUsage(
     { ...f.source, turnKeyId: "key" },
     f.store,
-    { ...f.analytics, turn },
+    { ...analytics, sfu: f.analytics.sfu },
     {
       now: () => now,
       send: async () => {
