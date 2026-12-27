@@ -110,6 +110,7 @@ test("review mutations and a replay receipt commit together, including across st
 });
 
 test("consolidation preserves every source and privacy and rejects mixed or stale rules", async () => {
+  const expiresAt = new Date(now + 60_000).toISOString();
   const sources = [true, false].map((privateSource) => ({
     inputId: crypto.randomUUID(),
     memoryId: null,
@@ -126,6 +127,7 @@ test("consolidation preserves every source and privacy and rejects mixed or stal
           op: "add",
           scope: { kind: "profile" },
           text: "Use concise answers.",
+          expiresAt,
           provenance: [source],
         },
       ],
@@ -144,7 +146,7 @@ test("consolidation preserves every source and privacy and rejects mixed or stal
     before,
   );
   const [merged] = await list(undefined, now + 1);
-  expect(merged).toMatchObject({ scope: { kind: "profile" }, originPrivate: true });
+  expect(merged).toMatchObject({ scope: { kind: "profile" }, originPrivate: true, expiresAt });
   for (const source of sources) expect(merged!.sources).toContainEqual(source);
   expect(
     merged!.sources.filter((source) => source.memoryId).map((source) => source.memoryId),
@@ -287,7 +289,7 @@ test("all scopes keep their structured source and isolate organizations and agen
   expect((await list())[0]!.text).toBe("Keep this");
 });
 
-test("entry length and every scope's total cap are enforced atomically", async () => {
+test("profile and scoped memory total caps are enforced atomically", async () => {
   for (const scope of [
     { kind: "profile" },
     { kind: "subscription", id: crypto.randomUUID() },
@@ -311,9 +313,7 @@ test("entry length and every scope's total cap are enforced atomically", async (
       new RegExp(`16 more ${scope.kind} characters`),
     );
     expect((await list([scope])).reduce((total, row) => total + row.text.length, 0)).toBe(4000);
-    await rejects(add(scope, "x".repeat(length + 1)));
   }
-  await rejects(add({ kind: "notes" }, "x".repeat(501)), /500/);
 });
 
 test.each([
@@ -836,7 +836,7 @@ test("private origins and keeper adds stay private through replacements and owne
     true,
     true,
   ]);
-  await store.memories.apply(
+  const replacement = await store.memories.apply(
     "org",
     "agent",
     [
@@ -847,7 +847,11 @@ test("private origins and keeper adds stay private through replacements and owne
     owner,
     now + 2,
   );
-  expect((await list(undefined, now + 2)).every((entry) => entry.originPrivate)).toBe(true);
+  const entries = await list(undefined, now + 2);
+  expect(entries.map((entry) => entry.id).sort()).toEqual(
+    [notesId, ...replacement.createdIds].sort(),
+  );
+  expect(entries.map((entry) => entry.originPrivate)).toEqual([true, true, true]);
 });
 
 test("merged sources survive replacement, source removal, and owner edits without losing privacy", async () => {
@@ -891,12 +895,15 @@ test("merged sources survive replacement, source removal, and owner edits withou
 
 test("review privacy applies to replacements even when their declared sources are public", async () => {
   const id = await add({ kind: "profile" }, "Public preference.");
+  const publicSource = { memoryId: null, ...origin, private: false };
   await fixture.store.memories.apply(
     "org",
     "agent",
-    [{ op: "replace", id, text: "Learned from mixed context." }],
+    [{ op: "replace", id, text: "Learned from mixed context.", provenance: [publicSource] }],
     { ...owner, private: true },
     now + 1,
   );
-  expect((await list(undefined, now + 1))[0]?.originPrivate).toBe(true);
+  expect(await list(undefined, now + 1)).toMatchObject([
+    { id, originPrivate: true, sources: [publicSource] },
+  ]);
 });

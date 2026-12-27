@@ -65,10 +65,7 @@ const ofAgent = (organizationId: string, userAgentId: string) =>
   and(eq(turnEvents.organizationId, organizationId), eq(turnRuns.userAgentId, userAgentId));
 
 export function eventRepository(run: RunTransaction) {
-  /**
-   * Each agent's newest append position, once read. Only append writes events, and positions
-   * only grow because events are never deleted, so append keeps it exact.
-   */
+  /** Cache the latest append position for each agent in each organization. */
   const newest = new Map<string, number>();
   const agentKey = (organizationId: string, userAgentId: string) =>
     JSON.stringify([organizationId, userAgentId]);

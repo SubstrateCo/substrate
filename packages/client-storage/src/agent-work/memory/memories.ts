@@ -306,8 +306,6 @@ export function memoryRepository(
                   origin.private === true ||
                   ordered.some((row) => row.originPrivate) ||
                   sources.some((source) => source.private),
-                // Consolidation must not extend a rule's lifetime.
-                expiresAt: retained.expiresAt,
                 updatedAt: now,
               })
               .where(and(ofAgent(organizationId, userAgentId), eq(memories.id, retained.id)));
