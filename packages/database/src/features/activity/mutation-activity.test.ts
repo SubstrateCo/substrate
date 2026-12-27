@@ -34,12 +34,15 @@ test("company activity records real changes once and stores field names, not sna
 });
 
 test("a caller rollback removes company activity with the record", async () => {
-  await rejection(
-    f.forActor(f.alice).transaction(async (repos) => {
-      await repos.companies.createCompany({ name: "Rolled back" });
-      throw new Error("abort");
-    }),
-  );
+  const rollback = new Error("abort");
+  expect(
+    await rejection(
+      f.forActor(f.alice).transaction(async (repos) => {
+        await repos.companies.createCompany({ name: "Rolled back" });
+        throw rollback;
+      }),
+    ),
+  ).toBe(rollback);
   expect(await f.db.select().from(entityActivity)).toEqual([]);
   expect(await f.forActor(f.alice).companies.listCompanies()).toEqual([]);
 });
