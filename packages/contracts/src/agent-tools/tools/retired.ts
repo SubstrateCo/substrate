@@ -3,6 +3,9 @@
  * rewritten: a stale proposal fails with this hint.
  */
 export const retiredTools = {
+  change_contact_detail: "update_contacts with updates[].changes.details",
+  set_contact_affiliation: "update_contacts with updates[].changes.affiliations",
+  remove_contact_affiliation: "update_contacts with updates[].changes.affiliations",
   list_wakes: "list_scheduled_work with kind wake",
   list_routines: "list_scheduled_work with kind routine",
   archive_project: "archive_records",
