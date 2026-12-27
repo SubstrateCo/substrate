@@ -101,7 +101,11 @@ test("subject discovery distinguishes lifecycle, approval and configuration comm
     batchLimit: 100,
     approval: "owner",
   });
-  expect(actions("table")).toContainEqual({ action: "create", name: "create_custom_table" });
+  expect(actions("table")).toContainEqual({
+    action: "create",
+    name: "create_custom_table",
+    batchLimit: 20,
+  });
 });
 
 test("disabled objects and unavailable operations stay out of both catalogs", () => {

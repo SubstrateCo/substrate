@@ -1,4 +1,5 @@
 import type { McpInput } from "@substrate/contracts/agent-tools/tools";
+import { createTable } from "@substrate/contracts/tables/input";
 
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
@@ -42,10 +43,37 @@ export function mcpTableTools(ctx: RepositoryContext, identity: SessionIdentity)
       ...(await tables.getRow(input.tableId, input.rowId)),
       linked: await linkSummary(ctx, identity, input.rowId),
     }),
-    create: (input: McpInput<"create_custom_table">) => tables.create(input),
+    create: async (input: McpInput<"create_custom_table">) => {
+      if (!input.records) {
+        const { records: _, ...single } = input;
+        return tables.create(createTable.parse(single));
+      }
+      return ctx.transaction(async (tx) => {
+        const records = [];
+        for (const item of input.records!)
+          records.push(await tablesRepository(tx).create({ ...item, requestId: input.requestId }));
+        return { ...records[0]!, records };
+      });
+    },
     update: (input: McpInput<"configure_custom_table">, approved: boolean) =>
       configureTable(ctx, input, approved),
-    mutate: (input: McpInput<"mutate_custom_rows"> | McpInput<"delete_custom_rows">) =>
-      tables.mutate(input),
+    mutate: (input: McpInput<"mutate_custom_rows"> | McpInput<"delete_custom_rows">) => {
+      const patch = "patch" in input ? input.patch : undefined;
+      const mutations = patch
+        ? patch.rows.map((row) => ({
+            action: "update" as const,
+            ...row,
+            set: patch.set,
+            clear: patch.clear,
+            referenceNotes: patch.referenceNotes,
+          }))
+        : input.mutations!;
+      return tables.mutate({
+        requestId: input.requestId,
+        tableId: input.tableId,
+        expectedSchemaVersion: input.expectedSchemaVersion,
+        mutations,
+      });
+    },
   };
 }
