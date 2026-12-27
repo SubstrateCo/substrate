@@ -29,8 +29,15 @@ export function createReminderStore(path: string, now: () => number = Date.now) 
   }
 
   function read(): Stored {
+    let text: string;
     try {
-      return stored.parse(JSON.parse(readFileSync(path, "utf8")));
+      text = readFileSync(path, "utf8");
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+      return { meetingReminders: defaultMeetingReminderSettings, dismissed: {}, snoozed: {} };
+    }
+    try {
+      return stored.parse(JSON.parse(text));
     } catch {
       return { meetingReminders: defaultMeetingReminderSettings, dismissed: {}, snoozed: {} };
     }
@@ -44,20 +51,19 @@ export function createReminderStore(path: string, now: () => number = Date.now) 
     value.snoozed = live(value.snoozed);
   }
 
-  function write() {
-    const value = state();
+  function write(value: Stored) {
     prune(value);
     mkdirSync(dirname(path), { recursive: true });
     const temporary = `${path}.${process.pid}.tmp`;
     writeFileSync(temporary, JSON.stringify(value), { mode: 0o600 });
     renameSync(temporary, path);
+    loaded = value;
   }
 
   return {
     settings: (): MeetingReminderSettings => state().meetingReminders,
     setSettings(value: MeetingReminderSettings) {
-      state().meetingReminders = meetingReminderSettings.parse(value);
-      write();
+      write({ ...state(), meetingReminders: meetingReminderSettings.parse(value) });
       return state().meetingReminders;
     },
     isDismissed(id: string) {
@@ -70,13 +76,14 @@ export function createReminderStore(path: string, now: () => number = Date.now) 
       return until > now() ? until : null;
     },
     dismiss(id: string, until: number) {
-      state().dismissed[key.parse(id)] = until;
-      delete state().snoozed[id];
-      write();
+      const value = state();
+      const snoozed = { ...value.snoozed };
+      delete snoozed[id];
+      write({ ...value, dismissed: { ...value.dismissed, [key.parse(id)]: until }, snoozed });
     },
     snooze(id: string, until: number) {
-      state().snoozed[key.parse(id)] = until;
-      write();
+      const value = state();
+      write({ ...value, snoozed: { ...value.snoozed, [key.parse(id)]: until } });
     },
   };
 }
