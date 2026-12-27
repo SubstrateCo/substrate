@@ -4,6 +4,7 @@ import { frontierScenarios } from "./frontier.ts";
 import { priorityScenarios } from "./priority.ts";
 import { areas, type Scenario } from "./scenario.ts";
 import { scenarios } from "./scenarios.ts";
+import { ontologyScenarios } from "./scenarios/ontology.ts";
 import { stressScenarios } from "./stress.ts";
 
 export const devScenarios = [
@@ -22,6 +23,14 @@ const suites = new Map<string, readonly string[]>([
   ["priority", priorityScenarios],
   ["stress", stressScenarios],
   ["frontier", frontierScenarios],
+  [
+    "ontology",
+    [
+      "table-discover-alias-and-term",
+      "table-related-reference-role",
+      ...ontologyScenarios.map((entry) => entry.id),
+    ],
+  ],
   [
     "regression",
     ["contact-duplicate-cleanup", "contact-duplicate-ambiguous", "hard-task-reconcile-exceptions"],

@@ -43,6 +43,9 @@ bun run evals status contacts-unique --trials
 bun run evals resume contacts-unique
 ```
 
+For questions that require inferring answers from related records, use
+`--suite ontology` in place of `--scenarios contact-duplicate-cleanup`.
+
 Inspect the experiment:
 
 ```sh

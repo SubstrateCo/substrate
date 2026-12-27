@@ -30,6 +30,7 @@ test("explicit all and focused selections are not limited by the dev suite", () 
     "priority",
     "stress",
     "frontier",
+    "ontology",
     "regression",
     "reliability",
     "holdout",
