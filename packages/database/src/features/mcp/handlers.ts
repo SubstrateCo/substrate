@@ -160,8 +160,7 @@ export function serverToolHandlers(
     },
     get_record: (value) => records.get(value),
     list_related: (value) => records.related(value),
-    link_records: (value) => records.link(value),
-    unlink_records: (value) => records.unlink(value),
+    update_record_links: (value) => records.updateLinks(value),
     archive_records: (value) => records.archive(value),
     delete_records: (value) => records.delete(value),
     share_record: (value) => records.share(value),
@@ -197,7 +196,6 @@ export function serverToolHandlers(
       await requireScalarFields(ctx, "update_contacts", value);
       return contacts().update(value);
     },
-    change_contact_detail: async (value) => contacts().changeDetail(value),
     list_notifications: (value) => mcpNotificationTools(ctx, identity).list(value),
     list_companies: async ({ includeMetadata, ...value }) => ({
       ...(await companies().list(value)),
@@ -211,8 +209,6 @@ export function serverToolHandlers(
       await requireScalarFields(ctx, "update_companies", value);
       return companies().update(value);
     },
-    set_contact_affiliation: async (value) => companies().setAffiliation(value),
-    remove_contact_affiliation: async (value) => companies().removeAffiliation(value),
     get_me: () => context.getMe(actor, agent.userName),
     search: (value) => search.search(value),
     list_assignees: (value) => context.listAssignees(value),
@@ -225,8 +221,7 @@ export function serverToolHandlers(
     },
     update_channel: (value) => updateChannels(ctx, identity, value),
     list_sidebar_sections: () => mcpSidebarTools(ctx, identity).list(),
-    move_to_sidebar_section: (value) => mcpSidebarTools(ctx, identity).move(value),
-    update_sidebar_section: (value) => mcpSidebarTools(ctx, identity).update(value),
+    update_sidebar_sections: (value) => mcpSidebarTools(ctx, identity).update(value),
     read_conversation: (value) => messaging.readConversation(value),
     read_thread: (value) => messaging.readThread(value),
     move_messages: (value) => moveMessages(ctx, identity, value),
@@ -241,14 +236,13 @@ export function serverToolHandlers(
     update_projects: (value) => writes.updateProjects(value),
     reply,
     edit_message: (value) => editOwnMessages(ctx, identity, agent, value),
-    list_routines: () => own().listRoutines(),
+    list_scheduled_work: (value) => own().listScheduledWork(value),
     ...mcpAgentTools(ctx, identity, run),
     list_my_work: (value) => own().listMyWork(value),
     create_routine: (value) => own().createRoutine(value),
     update_routine: (value) => own().updateRoutine(value),
     delete_routine: (value) => own().deleteRoutine(value),
     wake_me: (value) => own().wakeMe(value),
-    list_wakes: () => own().listWakes(),
     cancel_wake: (value) => own().cancelWake(value),
     subscribe: (value) => watches().subscribe(value),
     update_subscription: (value) => watches().update_subscription(value),

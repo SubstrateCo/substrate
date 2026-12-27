@@ -64,7 +64,7 @@ export interface ToolDefinition {
    * when the input chooses among several types. compactField names the IDs in an opt-in
    * compact result instead of its full record details.
    */
-  creates?: { field: string; compactField?: string; type?: EntityType };
+  creates?: { field: string; batchField?: string; compactField?: string; type?: EntityType };
   /**
    * Other records the output names. A replayed call returns the stored output only while the
    * agent can still read each of them.
@@ -121,6 +121,7 @@ export function createdRecordIds(
 ) {
   return [
     ...fieldValues(value, creates.field),
+    ...(creates.batchField ? fieldValues(value, creates.batchField) : []),
     ...(creates.compactField ? fieldValues(value, creates.compactField) : []),
   ];
 }

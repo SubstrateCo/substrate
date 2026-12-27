@@ -14,7 +14,7 @@ import { createContactFromMessageInContext } from "../../contacts/from-message";
 import { contactApplicationRepository } from "../../contacts/repository";
 import { supplied } from "../formatting";
 import { afterEntityCursor, pageAfterEntity } from "../pagination";
-import { runRecordBatch } from "../record-batch";
+import { writeThenReadBatch } from "../record-batch";
 import { withRecordExtensions } from "../record-extensions";
 import { linkSummary } from "../records/links";
 import { z } from "zod";
@@ -160,13 +160,7 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
         companyEntityId,
         title,
       });
-      if (sourceMessageId)
-        return {
-          record: { entityId: contactEntityId, ...(await contacts.getContact(contactEntityId)) },
-        };
-      if (!email && !phone && !companyEntityId) return { record: created };
-      const { identifiers, affiliations } = await contacts.getContact(contactEntityId);
-      return { record: { ...created, identifiers, affiliations } };
+      return { record: created };
     },
   );
   const updateContact = withRecordExtensions(
@@ -193,16 +187,7 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
           await contacts.removeAffiliation(entityId, affiliation.companyEntityId);
         }
       }
-      const updated = await contacts.getContact(entityId);
-      return {
-        record: {
-          ...updated.profile,
-          identifiers: updated.identifiers,
-          addresses: updated.addresses,
-          urls: updated.urls,
-          affiliations: updated.affiliations,
-        },
-      };
+      return { record: { entityId } };
     },
   );
   return {
@@ -231,21 +216,54 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
       const record = await contacts.getContact(input.entityId);
       return { record, linked: await linkSummary(context, identity, input.entityId) };
     },
-    create: ({ requestId, records }: McpInput<"create_contacts">) =>
-      runRecordBatch(
+    async create({ requestId, records, returning }: McpInput<"create_contacts">) {
+      const written = new Map<string, Awaited<ReturnType<typeof createContact>>>();
+      return writeThenReadBatch(
         records,
-        (record) => createContact({ ...record, requestId }),
-        (detail) => detail.record.entityId,
-      ),
-    update: ({ updates }: McpInput<"update_contacts">) =>
-      runRecordBatch(
+        async (record) => {
+          const result = await createContact({ ...record, requestId });
+          written.set(result.record.entityId, result);
+          return result.record.entityId;
+        },
+        async (recordId, input) => {
+          const result = written.get(recordId)!;
+          if (input.sourceMessageId)
+            return {
+              ...result,
+              record: { entityId: recordId, ...(await contacts.getContact(recordId)) },
+            };
+          if (!input.email && !input.phone && !input.companyEntityId) return result;
+          const { identifiers, affiliations } = await contacts.getContact(recordId);
+          return { ...result, record: { ...result.record, identifiers, affiliations } };
+        },
+        returning,
+      );
+    },
+    async update({ updates, returning }: McpInput<"update_contacts">) {
+      const written = new Map<string, Awaited<ReturnType<typeof updateContact>>>();
+      return writeThenReadBatch(
         updates,
-        ({ recordId, changes }) => updateContact({ entityId: recordId, ...changes }),
-        (detail) => detail.record.entityId,
-      ),
-    async changeDetail(input: McpInput<"change_contact_detail">) {
-      await changeContactDetail(input);
-      return { record: await contacts.getContact(input.contactEntityId) };
+        async ({ recordId, changes }) => {
+          written.set(recordId, await updateContact({ entityId: recordId, ...changes }));
+          return recordId;
+        },
+        async (recordId, { changes }) => {
+          const result = written.get(recordId)!;
+          if (!changes.details && !changes.affiliations) return result;
+          const updated = await contacts.getContact(recordId);
+          return {
+            ...result,
+            record: {
+              ...updated.profile,
+              identifiers: updated.identifiers,
+              addresses: updated.addresses,
+              urls: updated.urls,
+              affiliations: updated.affiliations,
+            },
+          };
+        },
+        returning,
+      );
     },
   };
 }

@@ -2,6 +2,7 @@ import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import {
   externalDeniedTools,
   mcpTools,
+  retiredToolHint,
   toolApps,
   toolCallPolicy,
   type McpInput,
@@ -118,7 +119,8 @@ export function deniedToolMessage(name: string) {
 
 const unknownTool = (name: string) =>
   new ValidationError(
-    `There is no tool named ${JSON.stringify(name.slice(0, 128))}. Find operations with search, then run one with execute.`,
+    retiredToolHint(name) ??
+      "Operation unavailable on this session. Find operations with search, then run one with execute.",
   );
 
 /**
@@ -291,7 +293,11 @@ async function runServerTool(
           await readAgentObjectConfiguration(ctx, configuration);
         } else {
           const configuration = mcpTools.configure_custom_table.input.parse(input);
-          await ctx.requireAccess(configuration.tableId, "owner", { type: "table" });
+          await ctx.requireAccessAll(
+            configuration.updates?.map((item) => item.tableId) ?? [configuration.tableId!],
+            "owner",
+            { type: "table" },
+          );
         }
       },
     }),

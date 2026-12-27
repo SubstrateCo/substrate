@@ -3,6 +3,15 @@
  * rewritten: a stale proposal fails with this hint.
  */
 export const retiredTools = {
+  change_contact_detail: "update_contacts with updates[].changes.details",
+  set_contact_affiliation: "update_contacts with updates[].changes.affiliations",
+  remove_contact_affiliation: "update_contacts with updates[].changes.affiliations",
+  link_records: "update_record_links with updates[].linked true",
+  unlink_records: "update_record_links with updates[].linked false",
+  list_wakes: "list_scheduled_work with kind wake",
+  list_routines: "list_scheduled_work with kind routine",
+  move_to_sidebar_section: "update_sidebar_sections with updates",
+  update_sidebar_section: "update_sidebar_sections with updates",
   archive_project: "archive_records",
   restore_project: "archive_records with archived false",
   archive_contact: "archive_records",
@@ -34,11 +43,11 @@ export const retiredTools = {
   search_interactions: "search for supported record types; the Interactions app was removed",
   find_contacts: "list_contacts with email or phone",
   move_task: "update_tasks with updates[].changes.projectId or updates[].changes.parentTaskId",
-  add_task_link: "link_records with a relation",
-  remove_task_link: "unlink_records with a relation",
+  add_task_link: "update_record_links with a relation and linked true",
+  remove_task_link: "update_record_links with a relation and linked false",
   get_record_discussion: "reply with to.recordId, and list_related to read it",
-  attach_message: "link_records with messageId",
-  detach_message: "unlink_records with messageId",
+  attach_message: "update_record_links with messageId and linked true",
+  detach_message: "update_record_links with messageId and linked false",
 } as const satisfies Record<string, string>;
 
 type RetiredTool = keyof typeof retiredTools;

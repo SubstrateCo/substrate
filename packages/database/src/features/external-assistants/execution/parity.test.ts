@@ -154,6 +154,7 @@ test("create_channel and attach_file check membership and file access without an
   const assistant = await externalAssistant(f);
   const input = { requestId: requestId(), name: "launch-room", memberActorIds: [f.bob] };
   const channel = await call<McpOutput<"create_channel">>(assistant, "create_channel", input);
+  if ("records" in channel) throw new Error("Expected a single channel result");
   expect(await call(assistant, "create_channel", input)).toEqual(channel);
   expect(channel).toMatchObject({ name: "launch-room", private: false });
   expect(channel.members.map((person) => person.id).toSorted()).toEqual(

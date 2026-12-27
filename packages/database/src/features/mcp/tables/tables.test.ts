@@ -31,8 +31,9 @@ test("custom table creation batches replay once and roll back invalid later defi
     records: ["Batch first", "Batch second"].map((name) => ({ name })),
   };
   const created = await fixture.call("create_custom_table", input, turn);
+  expect("entityId" in created).toBe(false);
   expect(
-    created.records!.map((table) => ({
+    created.records!.map(({ detail: table }) => ({
       name: table.name,
       schemaVersion: table.schemaVersion,
     })),
@@ -74,6 +75,109 @@ test("custom table creation batches replay once and roll back invalid later defi
   ).toEqual(["Batch first", "Batch second"]);
 });
 
+test("compact table creation skips final detail reads and returns usable schema receipts", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const full = await measureDatabaseWork(() =>
+    fixture.call("create_custom_table", { requestId: crypto.randomUUID(), name: "Full" }, turn),
+  );
+  const input = { requestId: crypto.randomUUID(), name: "Compact", returning: "ids" } as const;
+  const compact = await measureDatabaseWork(() => fixture.call("create_custom_table", input, turn));
+  expect(compact.result).toEqual({
+    records: [],
+    recordIds: [expect.any(String)],
+    versions: [{ recordId: compact.result.recordIds![0]!, schemaVersion: 1 }],
+  });
+  expect(compact.statements).toBeLessThan(full.statements);
+  expect(await fixture.call("create_custom_table", input, turn)).toEqual(compact.result);
+  const rows = await fixture.call(
+    "mutate_custom_rows",
+    {
+      requestId: crypto.randomUUID(),
+      tableId: compact.result.recordIds![0]!,
+      expectedSchemaVersion: compact.result.versions![0]!.schemaVersion,
+      updates: [{ action: "create" }],
+      returning: "ids",
+    },
+    turn,
+  );
+  expect(rows.records).toEqual([]);
+  expect(rows.versions).toEqual([{ recordId: rows.recordIds![0]!, version: 1 }]);
+  const row = detail(
+    "table_row",
+    await fixture.call("get_record", { recordId: rows.recordIds![0]! }, turn),
+  );
+  expect(row.version).toBe(1);
+});
+
+test("table configuration batches reject stale schemas without partial changes", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const created = await fixture.call(
+    "create_custom_table",
+    {
+      requestId: crypto.randomUUID(),
+      records: [
+        { name: "First", description: "Keep" },
+        { name: "Second", description: "Keep" },
+      ],
+    },
+    turn,
+  );
+  const updates = created.records.map(({ recordId }) => ({
+    tableId: recordId,
+    expectedSchemaVersion: 1,
+    name: "Changed",
+  }));
+  const input = { requestId: crypto.randomUUID(), updates, returning: "ids" } as const;
+  const result = await fixture.call("configure_custom_table", input, turn);
+  expect(result).toEqual({
+    records: [],
+    recordIds: created.records.map((record) => record.recordId),
+    versions: created.records.map(({ recordId }) => ({ recordId, schemaVersion: 2 })),
+  });
+  expect(await fixture.call("configure_custom_table", input, turn)).toEqual(result);
+  expect(
+    await rejection(
+      fixture.call(
+        "configure_custom_table",
+        {
+          requestId: crypto.randomUUID(),
+          updates: updates.map((item, index) => ({
+            ...item,
+            expectedSchemaVersion: index === 0 ? 2 : 1,
+            name: "Must not persist",
+          })),
+        },
+        turn,
+      ),
+    ),
+  ).toBeInstanceOf(ConflictError);
+  expect(
+    await rejection(
+      fixture.call(
+        "configure_custom_table",
+        {
+          requestId: crypto.randomUUID(),
+          updates: [
+            { ...updates[0]!, expectedSchemaVersion: 2, name: "Must roll back" },
+            {
+              ...updates[1]!,
+              expectedSchemaVersion: 2,
+              primaryColumnId: crypto.randomUUID(),
+            },
+          ],
+        },
+        turn,
+      ),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  for (const { recordId } of created.records) {
+    const saved = detail("table", await fixture.call("get_record", { recordId }, turn)).table;
+    expect(saved).toMatchObject({ name: "Changed", description: "Keep", schemaVersion: 2 });
+  }
+});
+
 test("a shared row patch preserves other cells and rejects a stale row atomically", async () => {
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);
@@ -97,7 +201,7 @@ test("a shared row patch preserves other cells and rejects a stale row atomicall
       requestId: crypto.randomUUID(),
       tableId: table.entityId,
       expectedSchemaVersion: 1,
-      mutations: ["First", "Second"].map((value) => ({
+      updates: ["First", "Second"].map((value) => ({
         action: "create",
         values: { [title]: value, [note]: "Keep" },
       })),
@@ -109,12 +213,17 @@ test("a shared row patch preserves other cells and rejects a stale row atomicall
     tableId: table.entityId,
     expectedSchemaVersion: 1,
     patch: {
-      rows: created.rows.map((row) => ({ rowId: row.entityId, expectedVersion: row.version })),
+      rows: created.records.map(({ detail: row }) => ({
+        rowId: row.entityId,
+        expectedVersion: row.version,
+      })),
       set: { [note]: "Changed" },
     },
   };
   const changed = await fixture.call("mutate_custom_rows", input, turn);
-  expect(changed.rows.map((row) => ({ version: row.version, values: row.values }))).toEqual(
+  expect(
+    changed.records.map(({ detail: row }) => ({ version: row.version, values: row.values })),
+  ).toEqual(
     ["First", "Second"].map((value) => ({
       version: 2,
       values: { [title]: value, [note]: "Changed" },
@@ -129,7 +238,7 @@ test("a shared row patch preserves other cells and rejects a stale row atomicall
           ...input,
           requestId: crypto.randomUUID(),
           patch: {
-            rows: changed.rows.map((row, index) => ({
+            rows: changed.records.map(({ detail: row }, index) => ({
               rowId: row.entityId,
               expectedVersion: index === 0 ? 2 : 1,
             })),
@@ -291,7 +400,7 @@ test("custom rows preserve sparse edits, page queries and reject stale versions"
     requestId: crypto.randomUUID(),
     tableId: table.entityId,
     expectedSchemaVersion: 1,
-    mutations: [1, 2, 3].map((value) => ({
+    updates: [1, 2, 3].map((value) => ({
       action: "create",
       values: { [name]: `Amount ${value}`, [amount]: value },
     })),
@@ -317,20 +426,18 @@ test("custom rows preserve sparse edits, page queries and reject stale versions"
   );
   expect(last.items).toMatchObject([{ title: "Amount 2", values: { [amount]: 2 } }]);
   expect(last.nextCursor).toBeNull();
-  const row = created.rows[0]!;
+  const row = created.records[0]!.detail;
   const update = {
     tableId: table.entityId,
     expectedSchemaVersion: 1,
-    mutations: [
-      { action: "update", rowId: row.entityId, expectedVersion: 1, set: { [amount]: 9 } },
-    ],
+    updates: [{ action: "update", rowId: row.entityId, expectedVersion: 1, set: { [amount]: 9 } }],
   };
   const changed = await fixture.call(
     "mutate_custom_rows",
     { ...update, requestId: crypto.randomUUID() },
     turn,
   );
-  expect(changed.rows[0]!.values).toEqual({ [name]: "Amount 1", [amount]: 9 });
+  expect(changed.records[0]!.detail.values).toEqual({ [name]: "Amount 1", [amount]: 9 });
   expect(
     await rejection(
       fixture.call("mutate_custom_rows", { ...update, requestId: crypto.randomUUID() }, turn),
@@ -340,7 +447,7 @@ test("custom rows preserve sparse edits, page queries and reject stale versions"
     "table_row",
     await fixture.call("get_record", { recordId: row.entityId }, turn),
   );
-  expect(read.values).toEqual(changed.rows[0]!.values);
+  expect(read.values).toEqual(changed.records[0]!.detail.values);
   expect(read.linked).toMatchObject({ messages: [], records: [] });
 });
 
@@ -358,18 +465,18 @@ test("custom row deletion waits for approval and rejects an intervening edit", a
       requestId: crypto.randomUUID(),
       tableId: table.entityId,
       expectedSchemaVersion: 1,
-      mutations: [{ action: "create" }],
+      updates: [{ action: "create" }],
     },
     turn,
   );
-  const row = created.rows[0]!;
+  const row = created.records[0]!.detail;
   const approval = await fixture.pending(
     "delete_custom_rows",
     {
       requestId: crypto.randomUUID(),
       tableId: table.entityId,
       expectedSchemaVersion: 1,
-      mutations: [{ action: "delete", rowId: row.entityId, expectedVersion: 1 }],
+      updates: [{ action: "delete", rowId: row.entityId, expectedVersion: 1 }],
     },
     turn,
   );
@@ -382,7 +489,7 @@ test("custom row deletion waits for approval and rejects an intervening edit", a
       requestId: crypto.randomUUID(),
       tableId: table.entityId,
       expectedSchemaVersion: 1,
-      mutations: [{ action: "update", rowId: row.entityId, expectedVersion: 1, set: {} }],
+      updates: [{ action: "update", rowId: row.entityId, expectedVersion: 1, set: {} }],
     },
     turn,
   );
@@ -403,7 +510,7 @@ test("disabled Tables blocks fresh calls and write receipt replays", async () =>
     requestId: crypto.randomUUID(),
     tableId: table.entityId,
     expectedSchemaVersion: 1,
-    mutations: [{ action: "create" }],
+    updates: [{ action: "create" }],
   };
   const created = await fixture.call("mutate_custom_rows", write, turn);
   await f.db
@@ -419,7 +526,7 @@ test("disabled Tables blocks fresh calls and write receipt replays", async () =>
   expect(await rejection(fixture.call("mutate_custom_rows", write, turn))).toBeInstanceOf(
     AppDisabledError,
   );
-  for (const recordId of [table.entityId, created.rows[0]!.entityId])
+  for (const recordId of [table.entityId, created.records[0]!.recordId])
     expect(await rejection(fixture.call("get_record", { recordId }, turn))).toBeInstanceOf(
       AppDisabledError,
     );
@@ -446,9 +553,9 @@ test("custom row reference writes reject inaccessible records and redact lost ta
     requestId: crypto.randomUUID(),
     tableId: table.entityId,
     expectedSchemaVersion: 1,
-    mutations: [{ action: "create", values: { [fieldId]: [target.entityId] } }],
+    updates: [{ action: "create", values: { [fieldId]: [target.entityId] } }],
   };
-  const row = (await fixture.call("mutate_custom_rows", write, turn)).rows[0]!;
+  const row = (await fixture.call("mutate_custom_rows", write, turn)).records[0]!.detail;
   expect(row.values[fieldId]).toEqual([
     { entityType: "project", entityId: target.entityId, title: "Target" },
   ]);
@@ -462,7 +569,7 @@ test("custom row reference writes reject inaccessible records and redact lost ta
     },
   };
   const noted = await fixture.call("mutate_custom_rows", noteWrite, turn);
-  expect(noted.rows[0]!.values[fieldId]).toEqual([
+  expect(noted.records[0]!.detail.values[fieldId]).toEqual([
     {
       entityType: "project",
       entityId: target.entityId,
@@ -531,11 +638,11 @@ test("custom table tools preserve exact row targets and render read-only lookup 
         requestId: crypto.randomUUID(),
         tableId: target.entityId,
         expectedSchemaVersion: 1,
-        mutations: [{ action: "create", values: { [title]: "Acme" } }],
+        updates: [{ action: "create", values: { [title]: "Acme" } }],
       },
       turn,
     )
-  ).rows[0]!;
+  ).records[0]!.detail;
   const source = await fixture.call(
     "create_custom_table",
     {
@@ -568,11 +675,11 @@ test("custom table tools preserve exact row targets and render read-only lookup 
   const write = {
     tableId: source.entityId,
     expectedSchemaVersion: 1,
-    mutations: [{ action: "create", values: { [reference]: [targetRow.entityId] } }],
+    updates: [{ action: "create", values: { [reference]: [targetRow.entityId] } }],
   };
   const row = (
     await fixture.call("mutate_custom_rows", { ...write, requestId: crypto.randomUUID() }, turn)
-  ).rows[0]!;
+  ).records[0]!.detail;
   expect(row.values[lookup]).toBe("Acme");
   const query = await fixture.call("query_custom_rows", { tableId: source.entityId }, turn);
   expect(query.items[0]!.values[lookup]).toBe("Acme");
@@ -581,7 +688,7 @@ test("custom table tools preserve exact row targets and render read-only lookup 
       await rejection(
         fixture.call(
           "mutate_custom_rows",
-          { ...write, requestId: crypto.randomUUID(), mutations: [{ action: "create", values }] },
+          { ...write, requestId: crypto.randomUUID(), updates: [{ action: "create", values }] },
           turn,
         ),
       ),
@@ -614,7 +721,7 @@ test("custom table tools preserve exact row targets and render read-only lookup 
           ...write,
           requestId: crypto.randomUUID(),
           expectedSchemaVersion: retired.schemaVersion,
-          mutations: [{ action: "create", values: { [note]: "Retired" } }],
+          updates: [{ action: "create", values: { [note]: "Retired" } }],
         },
         turn,
       ),

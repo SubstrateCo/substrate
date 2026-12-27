@@ -41,6 +41,19 @@ test("compact external discovery keeps adapted inputs and loads paging output on
   });
 });
 
+test("external discovery publishes object-root union outputs for single and batch record reads", () => {
+  const schemas = externalToolSchemas(mcpTools.get_record);
+  const { title, description, input } = mcpTools.get_record;
+  const discovered = searchOperations(
+    new Map([["get_record", { title, description, input, schemas }]]),
+    { name: "get_record" },
+  ).tool!;
+  expect(discovered.outputSchema).toMatchObject({ type: "object", anyOf: expect.any(Array) });
+  const output = JSON.stringify(discovered.outputSchema);
+  expect(output).toContain('"records"');
+  expect(output).toContain('"$defs"');
+});
+
 test("every tool input is one strict object with named fields", () => {
   const hidden = Object.entries(tools)
     .filter(([, tool]) => {

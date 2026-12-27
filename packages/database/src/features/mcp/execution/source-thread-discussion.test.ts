@@ -109,10 +109,9 @@ test("a fixed task discussion rejects alternate reply placement and cannot be un
       ),
     ).toBeInstanceOf(ValidationError);
   }
-  await call("unlink_records", {
+  await call("update_record_links", {
     requestId: crypto.randomUUID(),
-    recordId: task.id,
-    messageId: root.id,
+    updates: [{ recordId: task.id, messageId: root.id, linked: false }],
   });
   await call("update_tasks", {
     requestId: crypto.randomUUID(),
