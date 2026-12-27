@@ -114,7 +114,7 @@ void test("installed PWA fallback colors match the dark rail for Android system 
 });
 
 function withoutMasks(css: string) {
-  return css.replace(/(^|[;{}])\s*(?:-webkit-)?mask(?:-image)?\s*:[^;{}]*;/g, "$1");
+  return css.replace(/(^|[;{}])\s*(?:-webkit-)?mask(?:-image)?\s*:[^;{}]*(?=;)/g, "$1");
 }
 
 const gradient = /(?:linear|radial|conic)-gradient\(/;
@@ -128,6 +128,16 @@ void test("gradient checks allow cutout masks but still reject decorative gradie
       assert.match(withoutMasks(`.avatar { ${mask} ${background} }`), gradient, kind);
       assert.match(withoutMasks(`.avatar { ${background} ${mask} }`), gradient, kind);
     }
+  }
+});
+
+void test("consecutive mask declarations do not hide decorative gradient checks", () => {
+  const masks = "mask: linear-gradient(black, transparent); -webkit-mask-image: radial-gradient(black, transparent);";
+  assert.doesNotMatch(withoutMasks(`.avatar { ${masks} }`), gradient);
+  for (const kind of ["linear", "radial", "conic"]) {
+    const background = `background: ${kind}-gradient(red, blue);`;
+    assert.match(withoutMasks(`.avatar { ${masks} ${background} }`), gradient);
+    assert.match(withoutMasks(`.avatar { ${background} ${masks} }`), gradient);
   }
 });
 
