@@ -323,6 +323,26 @@ describe("desktop harness local configuration", () => {
       workspace: null,
     });
   });
+  test("disconnecting during selection leaves the workspace store untouched", async () => {
+    const picked = Promise.withResolvers<string>();
+    const opened = Promise.withResolvers<void>();
+    const f = fixture(undefined, [], {
+      agents: [agent],
+      accountsDirectory: tmpdir(),
+      pickedWorkspace: () => {
+        opened.resolve();
+        return picked.promise;
+      },
+    });
+    await f.controller.run("synchronize");
+    const choosing = f.controller.run("chooseWorkspace", { agentId: agent.id });
+    await opened.promise;
+    f.controller.disconnect();
+    picked.resolve(process.cwd());
+    await rejects(choosing);
+    expect(f.workspaces.size).toBe(0);
+  });
+
   test("a chosen working folder is stored as its real path and shows in the scan", async () => {
     const accounts = await mkdtemp(join(tmpdir(), "substrate-accounts-"));
     const project = await mkdtemp(join(tmpdir(), "substrate-project-"));

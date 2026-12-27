@@ -67,7 +67,7 @@ export function fixture(
     installState?: Partial<HarnessInstallState>;
     failInstall?: HarnessErrorCode;
     accountsDirectory?: string;
-    pickedWorkspace?: string | null;
+    pickedWorkspace?: string | null | (() => Promise<string>);
     skillPackages?: () => SkillPackages;
   } = {},
 ) {
@@ -172,7 +172,10 @@ export function fixture(
         else workspaces.set(key, path);
       },
     },
-    pickWorkspace: async () => options.pickedWorkspace ?? null,
+    pickWorkspace: async () =>
+      typeof options.pickedWorkspace === "function"
+        ? options.pickedWorkspace()
+        : (options.pickedWorkspace ?? null),
     localToolHandler: options.localToolHandler,
     mcpServers: {
       forAgent: async (organizationId, agentId) =>

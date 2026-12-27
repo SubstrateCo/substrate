@@ -220,9 +220,11 @@ export function createHarnessController(options: {
         return;
       }
       case "chooseWorkspace": {
+        const session = capture();
         const { agentId } = rendererLocalSchemas.chooseWorkspace.parse(value);
         const organizationId = await requireAgent(agentId);
         const chosen = await options.pickWorkspace();
+        session.assertCurrent(auth.identity);
         if (chosen === null) return;
         const accountDirectory = join(options.accountsDirectory, auth.accountKey);
         let path: string;
@@ -231,12 +233,15 @@ export function createHarnessController(options: {
         } catch (error) {
           throw new WorkspaceRejected(error instanceof Error ? error.message : undefined);
         }
-        return options.workspaces.set(organizationId, agentId, path);
+        session.assertCurrent(auth.identity);
+        return options.workspaces.set(organizationId, agentId, path, auth.accountKey);
       }
       case "clearWorkspace": {
+        const session = capture();
         const { agentId } = rendererLocalSchemas.clearWorkspace.parse(value);
         const organizationId = await requireAgent(agentId);
-        return options.workspaces.set(organizationId, agentId, null);
+        session.assertCurrent(auth.identity);
+        return options.workspaces.set(organizationId, agentId, null, auth.accountKey);
       }
 
       case "scanConfiguration": {
