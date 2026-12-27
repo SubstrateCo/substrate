@@ -80,7 +80,7 @@ interface StartingTurn {
   keeper: boolean;
   phase?: "recorded" | "live" | "submitted";
   stop?: TurnInterruption;
-  newerAttempt?: boolean;
+  released?: boolean;
 }
 
 interface PendingReport {
@@ -725,7 +725,13 @@ export function createTurnExecutor(
     if (isolated && main) open.fresh = true;
     else if (!isolated && native.nativeSessionId) open.nativeSessionId = native.nativeSessionId;
     if (!context.transportAvailable()) return;
+    // Reconciliation can release the attempt during open or while restoring the session.
+    const released = () => pending.released;
     const connection = yield* Effect.result(handle.open(open));
+    if (released()) {
+      if (Result.isSuccess(connection)) yield* closeNative(session.id);
+      return yield* recordUnstartedEnd(ref, "interrupted");
+    }
     if (Result.isFailure(connection)) {
       const error = connection.failure;
       const failure = classifyFailure(error);
@@ -774,6 +780,10 @@ export function createTurnExecutor(
     // A replacement cannot inherit the old cursor until it receives the restored history.
     const persistSession = !isolated && main && opened.nativeSessionId !== native.nativeSessionId;
     if (!restoreThread && persistSession) yield* recordSession;
+    if (released()) {
+      yield* closeNative(session.id);
+      return yield* recordUnstartedEnd(ref, "interrupted");
+    }
     const stopped = pending.stop;
     if (stopped) return yield* endUnstarted(ref, stopped);
     const place = session.destination ?? session.origin;
@@ -1333,7 +1343,7 @@ export function createTurnExecutor(
         Effect.ensuring(
           Effect.sync(() => {
             starting.delete(id);
-            if (pending.newerAttempt) context.changed({});
+            if (pending.released) context.changed({});
           }),
         ),
       ),
@@ -1370,6 +1380,9 @@ export function createTurnExecutor(
     reconcile: Effect.fn("agentHost.reconcile")(function* (turns: HostTurn[]) {
       const now = context.now();
       const byId = new Map(turns.map((entry) => [entry.turn.id, entry.turn]));
+      for (const [id, pending] of starting) {
+        if (byId.get(id)?.attempt !== pending.ref.attempt) pending.released = true;
+      }
       for (const [id, retry] of recoveries) {
         if (byId.get(id)?.attempt === retry.attempt) continue;
         retry.cancel();
@@ -1397,7 +1410,6 @@ export function createTurnExecutor(
         const startingTurn = starting.get(turn.id);
         if (startingTurn) {
           if (turn.status === "stopping") startingTurn.stop = turn.interruption ?? "stop";
-          if (startingTurn.ref.attempt !== turn.attempt) startingTurn.newerAttempt = true;
           continue;
         }
         const kept = waitUntil.get(turn.id);

@@ -1,4 +1,5 @@
 import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
+import { taskConfigurationLimits } from "@substrate/contracts/tasks/configuration";
 import { standardTaskLayout, type TaskLayout } from "@substrate/contracts/tasks/layouts";
 
 import { useState } from "react";
@@ -150,10 +151,22 @@ export function LayoutEditor({
                           )}
                           {wide ? "Narrow sheet" : "Wide sheet"}
                         </Button>
-                        <Button type="button" variant="ghost" size="sm" onClick={onDuplicate}>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={onDuplicate}
+                          disabled={configuration.layouts.length >= taskConfigurationLimits.layouts}
+                        >
                           <Copy aria-hidden="true" />
                           Duplicate layout
                         </Button>
+                        {configuration.layouts.length >= taskConfigurationLimits.layouts && (
+                          <p className="text-sm text-muted-foreground">
+                            Layout limit reached ({taskConfigurationLimits.layouts}). Edit an
+                            existing layout, or discard unsaved changes to add a different layout.
+                          </p>
+                        )}
                         <Button
                           type="button"
                           variant="ghost"

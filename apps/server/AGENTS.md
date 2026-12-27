@@ -18,6 +18,8 @@ See [Data access and new systems](../../docs/data-layer.md) for authorized HTTP/
 - Stay compatible with supported installed desktop clients. Prefer additive contracts and coordinate breaking API and database changes.
 - Export the Hono application type for the renderer's typed RPC client. Client imports of server types must be type-only.
 - Test application contracts, status/error mapping, validation boundaries, access policies, and workflows. Do not test Hono or Better Auth internals. Keep unit tests beside their domain.
+- Skip Better Auth's rate-limit counters, encryption round trips, and Ajv's built-in keyword checks. Cover API key isolation, secret version selection, and which schema drafts the server accepts.
+- Skip environment tests that only repeat Zod trimming, numeric coercion, or field passthrough. Test which credentials must be supplied together and which settings production forbids.
 
 ## Agent work
 

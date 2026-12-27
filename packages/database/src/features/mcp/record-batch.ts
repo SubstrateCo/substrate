@@ -1,3 +1,5 @@
+import type { RecordBatchReturning } from "@substrate/contracts/agent-tools/tools";
+
 /** The MCP transaction owns the entire batch, including its one request receipt. */
 export async function runRecordBatch<Input, Detail>(
   items: readonly Input[],
@@ -17,9 +19,12 @@ export async function writeThenReadBatch<Input, Detail>(
   items: readonly Input[],
   write: (item: Input) => Promise<string>,
   read: (recordId: string, item: Input) => Promise<Detail>,
-) {
+  returning?: RecordBatchReturning,
+): Promise<{ records: { recordId: string; detail: Detail }[]; recordIds?: string[] }> {
   const written = [];
   for (const item of items) written.push({ recordId: await write(item), item });
+  if (returning === "ids")
+    return { records: [], recordIds: written.map(({ recordId }) => recordId) };
   return runRecordBatch(
     written,
     ({ recordId, item }) => read(recordId, item),

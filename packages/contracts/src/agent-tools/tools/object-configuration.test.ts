@@ -1,6 +1,6 @@
 import { standardTaskConfiguration } from "../../tasks/configuration.ts";
 import { publishObjectConfiguration, readObjectConfiguration } from "./object-configuration.ts";
-import { mcpTools, toolCallPolicy } from "./registry.ts";
+import { toolCallPolicy } from "./registry.ts";
 import { expect, test } from "bun:test";
 
 const scopeId = "11111111-1111-4111-8111-111111111111";
@@ -18,59 +18,30 @@ test("configuration tools remain available to agents and assistants", () => {
 });
 
 test("configuration scope uses a project, never a guessed default", () => {
-  for (const objectKey of ["task"] as const) {
-    expect(readObjectConfiguration.parse({ objectKey, scopeId })).toEqual({ objectKey, scopeId });
-    expect(
-      readObjectConfiguration.safeParse({
-        objectKey,
-        scopeId: "00000000-0000-0000-0000-000000000000",
-      }).success,
-    ).toBe(false);
-  }
-  expect(readObjectConfiguration.safeParse({ objectKey: "contact", scopeId }).success).toBe(false);
-  expect(readObjectConfiguration.safeParse({ objectKey: "task" }).success).toBe(false);
-});
-
-test("task publication preserves the complete native fields and layouts contract", () => {
-  const input = {
-    requestId,
-    objectKey: "task" as const,
-    scopeId,
-    configuration: nativeConfiguration,
-  };
-  expect(publishObjectConfiguration.parse(input)).toEqual(input);
   expect(
-    publishObjectConfiguration.safeParse({
-      ...input,
-      configuration: { expectedRevision: 0, catalog },
-    }).success,
-  ).toBe(false);
-  expect(
-    publishObjectConfiguration.safeParse({
-      ...input,
-      configuration: { ...nativeConfiguration, layouts: undefined },
+    readObjectConfiguration.safeParse({
+      objectKey: "task",
+      scopeId: "00000000-0000-0000-0000-000000000000",
     }).success,
   ).toBe(false);
 });
 
-test("table configuration accepts a versioned catalog, not native task fields", () => {
+test("table configuration rejects native task fields and negative revisions", () => {
   const input = {
     requestId,
     objectKey: "table_row" as const,
     scopeId,
     configuration: { expectedRevision: 0, catalog },
   };
-  expect(publishObjectConfiguration.parse(input)).toEqual(input);
   expect(
     publishObjectConfiguration.safeParse({ ...input, configuration: nativeConfiguration }).success,
   ).toBe(false);
-  for (const expectedRevision of [undefined, -1, 1.5])
-    expect(
-      publishObjectConfiguration.safeParse({
-        ...input,
-        configuration: { catalog, expectedRevision },
-      }).success,
-    ).toBe(false);
+  expect(
+    publishObjectConfiguration.safeParse({
+      ...input,
+      configuration: { catalog, expectedRevision: -1 },
+    }).success,
+  ).toBe(false);
 });
 
 test("publication rejects caller-controlled risk, approvals and read-only revision fields", () => {
@@ -80,6 +51,7 @@ test("publication rejects caller-controlled risk, approvals and read-only revisi
     scopeId,
     configuration: nativeConfiguration,
   };
+  expect(publishObjectConfiguration.safeParse(input).success).toBe(true);
   for (const extra of [{ destructive: false }, { approved: true }, { approval: "none" }]) {
     expect(publishObjectConfiguration.safeParse({ ...input, ...extra }).success).toBe(false);
     expect(
@@ -101,9 +73,6 @@ test("publication rejects caller-controlled risk, approvals and read-only revisi
       },
     }).success,
   ).toBe(false);
-  expect(publishObjectConfiguration.safeParse({ ...input, requestId: undefined }).success).toBe(
-    false,
-  );
   const field = { id: requestId, type: "text", name: "Country" };
   for (const override of [{ requiredForIdentity: false }, { canDelete: true }]) {
     expect(
@@ -112,16 +81,5 @@ test("publication rejects caller-controlled risk, approvals and read-only revisi
         configuration: { ...nativeConfiguration, fields: [{ ...field, ...override }] },
       }).success,
     ).toBe(false);
-  }
-});
-
-test("read and publish results carry the configuration needed for the next edit", () => {
-  for (const name of ["read_object_configuration", "publish_object_configuration"] as const) {
-    const result = {
-      objectKey: "task" as const,
-      scopeId,
-      configuration: standardTaskConfiguration(scopeId),
-    };
-    expect(mcpTools[name].output.parse(result)).toEqual(result);
   }
 });

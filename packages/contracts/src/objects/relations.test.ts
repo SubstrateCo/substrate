@@ -1,10 +1,9 @@
-import { patchRelationsInput, relationField, searchRelationPeopleInput } from "./relations.ts";
+import { patchRelationsInput, relationField } from "./relations.ts";
 import { expect, test } from "bun:test";
 
 test("relation fields bind exactly one supported object and People cannot select an object", () => {
   const field = { id: crypto.randomUUID(), name: "Client", multiple: true };
-  const record = { ...field, type: "record", targetObjectKey: "contact" } as const;
-  expect(relationField.parse(record)).toEqual(record);
+  const record = relationField.parse({ ...field, type: "record", targetObjectKey: "contact" });
   for (const targetObjectKey of ["file", "actor", "table", ["contact", "company"], undefined])
     expect(relationField.safeParse({ ...record, targetObjectKey }).success).toBe(false);
   expect(relationField.safeParse({ ...record, type: "actor" }).success).toBe(false);
@@ -34,13 +33,4 @@ test("relation patches reject duplicate identities, ambiguous clears and oversiz
     { clear: [field, field] },
   ])
     expect(patchRelationsInput.safeParse({ ...base, ...patch }).success).toBe(false);
-});
-
-test("people search accepts an empty query and caps the result size", () => {
-  expect(searchRelationPeopleInput.parse({ query: "", limit: "50" })).toEqual({
-    query: "",
-    limit: 50,
-  });
-  for (const limit of ["0", "1.5", "51"])
-    expect(searchRelationPeopleInput.safeParse({ query: "", limit }).success).toBe(false);
 });

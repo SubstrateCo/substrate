@@ -37,6 +37,8 @@ for (const cancelDuringStartup of [false, true]) {
     const bridge = {
       synchronize: async () => ({ organizationId: "org" }),
       status: async () => ({
+        connected: true,
+        organizationId: "org",
         harnesses: [
           {
             harness: "claude",

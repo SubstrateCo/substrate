@@ -133,15 +133,42 @@ export function mcpFileTools(
 
   return {
     async attach(input: McpInput<"attach_file">): Promise<McpOutput<"attach_file">> {
-      const resolved = await resolveAgentAttachments(ctx, identity, [input.file]);
+      if (input.attachments)
+        return ctx.transaction(async (tx) => {
+          const results = [];
+          const pairs = new Set<string>();
+          for (const attachment of input.attachments!) {
+            const resolved = await resolveAgentAttachments(tx, identity, [attachment.file]);
+            const pair = `${attachment.recordId}:${resolved.fileIds[0]}`;
+            if (pairs.has(pair))
+              throw new ValidationError(
+                "Supply each destination and file pair only once, even through different sources.",
+              );
+            pairs.add(pair);
+            const { id, changed } = await createAttachmentRepository(tx).addResolvedFile(
+              attachment.recordId,
+              resolved.fileIds[0]!,
+              resolved.reusedFileIds.length > 0,
+            );
+            const ref = (
+              await recordFiles(tx.db, tx.scope.organizationId, attachment.recordId)
+            ).find(
+              (file) => file.file.type === "record_attachment" && file.file.attachmentId === id,
+            )!;
+            results.push({ ...ref, changed });
+          }
+          return { results };
+        });
+      const recordId = input.recordId!;
+      const resolved = await resolveAgentAttachments(ctx, identity, [input.file!]);
       const { id, changed } = await createAttachmentRepository(ctx).addResolvedFile(
-        input.recordId,
+        recordId,
         resolved.fileIds[0]!,
         resolved.reusedFileIds.length > 0,
       );
       const { ref } = await resolve({
         type: "record_attachment",
-        recordId: input.recordId,
+        recordId,
         attachmentId: id,
       });
       return { ...ref, changed };

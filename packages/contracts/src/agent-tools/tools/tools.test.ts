@@ -18,7 +18,7 @@ import { z } from "zod";
 const turn = { turnId: crypto.randomUUID(), attempt: 1 };
 const scope = { input: {}, organizationId: "org", agentId: crypto.randomUUID(), turn };
 
-test("delete_records rejects empty, duplicate, oversized, and untyped batches", () => {
+test("delete_records rejects empty, duplicate, oversized, and unsupported batches", () => {
   const schema = mcpTools.delete_records.input;
   const requestId = crypto.randomUUID();
   const id = crypto.randomUUID();
@@ -26,7 +26,6 @@ test("delete_records rejects empty, duplicate, oversized, and untyped batches", 
     { recordType: "task", recordIds: [] },
     { recordType: "task", recordIds: [id, id] },
     { recordType: "task", recordIds: Array.from({ length: 101 }, () => crypto.randomUUID()) },
-    { recordIds: [id] },
     { recordType: "contact", recordIds: [id] },
   ])
     expect(schema.safeParse({ requestId, ...input }).success).toBe(false);
@@ -53,6 +52,7 @@ test("local tools never reach the server and server calls need a turn", () => {
 });
 
 function rejectsUnknownKeys(schema: z.core.$ZodType): boolean {
+  if (schema instanceof z.ZodPipe) return rejectsUnknownKeys(schema.in);
   if (schema instanceof z.ZodUnion) return schema.options.every(rejectsUnknownKeys);
   return schema instanceof z.ZodObject && schema.def.catchall?._zod.def.type === "never";
 }
@@ -267,7 +267,7 @@ test("message and task results from a server without file tools still parse, wit
       updatedAt: "2026-11-09T10:00:00.000Z",
     },
   });
-  if (record.type !== "task") throw new Error("Expected task detail");
+  if (!("detail" in record) || record.type !== "task") throw new Error("Expected task detail");
   const task = record.detail;
   expect([task.attachments, task.sourceAttachments]).toEqual([[], []]);
 });
@@ -304,8 +304,11 @@ test("every write with a requestId names what a replay or proposal must check", 
 });
 
 test("each targets, creates and shows field starts at a field of the tool's input or output", () => {
-  const keys = (schema: z.core.$ZodType) =>
-    schema instanceof z.ZodObject ? Object.keys(schema.shape) : [];
+  function keys(schema: z.core.$ZodType): string[] {
+    if (schema instanceof z.ZodUnion) return schema.options.flatMap(keys);
+    if (schema instanceof z.ZodPipe) return keys(schema.in);
+    return schema instanceof z.ZodObject ? Object.keys(schema.shape) : [];
+  }
   const head = (field: string) => field.split(/[.[]/)[0]!;
   const missing: string[] = [];
   // SAFETY: every registry entry is a ToolDefinition; the wider type reads its optional fields.

@@ -3,7 +3,7 @@ import type { OperatorDirectoryUser, OperatorUserStatus } from "@substrate/contr
 import { user } from "../../core/authentication/schema";
 import type { DatabaseExecutor } from "../../core/executor";
 import { member, organization } from "../../core/organizations/schema";
-import { and, asc, count, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 
 const operatorPageSize = 25;
 const contains = (value: string) => `%${value.replace(/[\\%_]/g, "\\$&")}%`;
@@ -24,7 +24,13 @@ export async function operatorOrganizations(db: DatabaseExecutor, query: string,
     })
     .from(organization)
     .where(where)
-    .orderBy(asc(organization.name), asc(organization.id))
+    .orderBy(
+      ...(query
+        ? [desc(sql`${organization.id} = ${query} OR ${organization.slug} = ${query}`)]
+        : []),
+      asc(organization.name),
+      asc(organization.id),
+    )
     .limit(operatorPageSize)
     .offset(offset);
   const [total] = await db.select({ count: count() }).from(organization).where(where);

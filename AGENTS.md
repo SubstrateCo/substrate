@@ -65,6 +65,7 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
 
 ## Testing
 
+- Run `bun run lint:tests` to find tests whose assertions only check parsing. Review each whole test, including helpers. Remove checks that repeat a library declaration. Keep custom validation, trust boundaries, and tests that exercise the consumer. Regular lint rejects self-comparisons, unchanged parse round trips, and immediate cache write/read assertions.
 - Start with the smallest existing test that covers the change. If coverage is missing, add a focused regression test to the appropriate suite. Reuse its fixtures and helpers.
 - Use the root test commands and their filters. For example, run `bun run test:e2e -- -- e2e/tasks/` for tasks or `bun run test:e2e` to reuse cached groups. Use `--force` only when you need fresh execution.
 - Use a custom script or inline probe only when the existing tools cannot answer a specific question. State the gap first. Keep temporary scripts untracked and remove them when done. Put lasting regression coverage in the standard suite.

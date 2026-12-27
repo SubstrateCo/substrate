@@ -3,23 +3,6 @@ import { retiredToolHint } from "./retired.ts";
 import { tableTools } from "./tables.ts";
 import { expect, test } from "bun:test";
 
-test("custom table list schemas retain archive state", () => {
-  const listed = {
-    items: [
-      {
-        entityId: crypto.randomUUID(),
-        name: "Archived tracker",
-        archived: true,
-        schemaVersion: 1,
-        rowCount: 0,
-        views: [{ id: crypto.randomUUID(), name: "All rows" }],
-      },
-    ],
-    nextCursor: null,
-  };
-  expect(tableTools.list_custom_tables.output.parse(listed)).toEqual(listed);
-});
-
 test("custom table edits and approved deletes keep their mutation actions separate", () => {
   const base = {
     requestId: crypto.randomUUID(),
@@ -36,9 +19,6 @@ test("custom table edits and approved deletes keep their mutation actions separa
     { ...create, values: {} },
     { ...update, set: {}, clear: [] },
   ]);
-  expect(
-    tableTools.delete_custom_rows.input.parse({ ...base, mutations: [remove] }).mutations,
-  ).toEqual([remove]);
   expect(
     tableTools.mutate_custom_rows.input.safeParse({ ...base, mutations: [remove] }).success,
   ).toBe(false);

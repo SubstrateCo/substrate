@@ -45,7 +45,9 @@ export async function connectionInvitationHints(
   // The target's admins see the request in Focus, also from their other workspaces.
   for (const admin of admins)
     if (admin.organizationId === target) effects.hint(attentionHint(admin.userId, target));
-  const people = await db.select({ id: user.id }).from(user).where(eq(user.email, invite.email));
+  const people = invite.recipientUserId
+    ? [{ id: invite.recipientUserId }]
+    : await db.select({ id: user.id }).from(user).where(eq(user.email, invite.email));
   for (const person of people)
     effects.hint({ audience: realtimeKeys.user(person.id), domain: "access" });
 }
@@ -254,9 +256,13 @@ export function connectionInboxCondition(scope: SessionIdentity) {
     gt(connectionInvitations.expiresAt, new Date()),
     or(
       eq(connectionInvitations.targetOrganizationId, scope.organizationId),
-      eq(
-        connectionInvitations.email,
-        sql`(select ${user.email} from ${user} where ${user.id} = ${scope.userId})`,
+      eq(connectionInvitations.recipientUserId, scope.userId),
+      and(
+        isNull(connectionInvitations.recipientUserId),
+        eq(
+          connectionInvitations.email,
+          sql`(select ${user.email} from ${user} where ${user.id} = ${scope.userId})`,
+        ),
       ),
     ),
   );

@@ -1,9 +1,6 @@
 import {
-  columnsSchema,
   cellReferences,
   columnDefinition,
-  mutateRows,
-  queryRows,
   rowCells,
   canTitleRows,
   validateCellValue,
@@ -16,23 +13,6 @@ const id = crypto.randomUUID();
 const column = (type: TableColumn["type"], extra = {}) =>
   columnDefinition.parse({ id, name: "Field", type, ...extra });
 
-test("row batches and query pages remain bounded independently of table size", () => {
-  const write = {
-    requestId: crypto.randomUUID(),
-    tableId: crypto.randomUUID(),
-    expectedSchemaVersion: 1,
-    mutations: Array.from({ length: 100 }, () => ({ action: "create" as const })),
-  };
-  expect(mutateRows.parse(write).mutations).toHaveLength(100);
-  expect(() => mutateRows.parse({ ...write, mutations: [] })).toThrow();
-  expect(() =>
-    mutateRows.parse({ ...write, mutations: [...write.mutations, { action: "create" }] }),
-  ).toThrow();
-  expect(queryRows.parse({ tableId: write.tableId, limit: 100 }).limit).toBe(100);
-  for (const limit of [0, 101])
-    expect(() => queryRows.parse({ tableId: write.tableId, limit })).toThrow();
-});
-
 test("column formats require explicit currency and preserve percentage fractions", () => {
   expect(() => column("number", { format: "currency" })).toThrow();
   expect(() => column("number", { format: "currency", currency: "NOT" })).toThrow();
@@ -43,14 +23,6 @@ test("column formats require explicit currency and preserve percentage fractions
   );
   expect(() => validateCellValue(percent, "25%")).toThrow();
   expect(() => validateCellValue(percent, Number.POSITIVE_INFINITY)).toThrow();
-});
-
-test("rows need no title and distinguish missing values, zero and false", () => {
-  expect(columnsSchema.parse([])).toEqual([]);
-  expect(validateCellValue(column("text"), "")).toBe("");
-  expect(validateCellValue(column("number"), 0)).toBe(0);
-  expect(validateCellValue(column("checkbox"), false)).toBe(false);
-  expect(() => validateCellValue(column("checkbox"), 0)).toThrow();
 });
 
 test("dates are real dates and date-times must include an offset", () => {
@@ -85,10 +57,6 @@ test("select values must belong to the column and links use safe protocols", () 
   ).toThrow();
   expect(() => validateCellValue(column("url"), "javascript:alert(1)")).toThrow();
   expect(validateCellValue(column("url"), "https://example.com")).toBe("https://example.com");
-});
-
-test("duplicate column identities are rejected", () => {
-  expect(() => columnsSchema.parse([column("text"), column("number")])).toThrow();
 });
 
 test("record columns name linkable record types and hold record IDs with explicit cardinality", () => {

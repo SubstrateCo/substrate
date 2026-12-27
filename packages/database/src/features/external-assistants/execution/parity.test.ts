@@ -62,7 +62,12 @@ test("request_access requests the human owner's grant and checks both kinds of r
     level: "view",
     reason: "Review the launch.",
   };
-  const request = () => call<McpOutput<"request_access">>(assistant, "request_access", input);
+  const request = () =>
+    call<Extract<McpOutput<"request_access">, { status: string }>>(
+      assistant,
+      "request_access",
+      input,
+    );
   const pending = await request();
   expect(pending).toEqual({ status: "pending", accessRequestId: expect.any(String) });
   expect(await request()).toEqual(pending);
@@ -96,7 +101,9 @@ test("share_record runs with the owner's access without an inbox item", async ()
   const members = async () =>
     detail(
       "project",
-      await call<McpOutput<"get_record">>(assistant, "get_record", { recordId: project.entityId }),
+      await call<Extract<McpOutput<"get_record">, { detail: unknown }>>(assistant, "get_record", {
+        recordId: project.entityId,
+      }),
     ).members.map((row) => row.actor.id);
   expect(await members()).not.toContain(f.bob);
 

@@ -8,6 +8,7 @@ import { messagingParticipants } from "../../messaging/schema";
 import { notifications } from "../schema";
 import { createFeedService } from "../service";
 import { initializeNotificationPreviews } from "./preferences";
+import { notificationPreferences } from "./preferences.schema";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 
@@ -16,6 +17,25 @@ const account = async (userId: string) =>
   (await createRepositories(f.db).forOwnerSession({ userId })).notifications;
 const feed = (userId: string) => createFeedService(f.db, { userId, organizationId: f.orgA });
 const hour = () => new Date(Date.now() + 60 * 60 * 1000).toISOString();
+
+test("PostgreSQL accepts absent and complete schedules but rejects all partial combinations", async () => {
+  const write = (mask: number) =>
+    f.db.insert(notificationPreferences).values({
+      userId: "alice",
+      scheduleDays: mask & 1 ? 1 : null,
+      scheduleStart: mask & 2 ? 480 : null,
+      scheduleEnd: mask & 4 ? 960 : null,
+      scheduleTimeZone: mask & 8 ? "UTC" : null,
+    });
+  for (let mask = 1; mask < 15; mask++) {
+    expect(await rejection(write(mask))).toMatchObject({
+      cause: { code: "23514", constraint_name: "notification_schedule_check" },
+    });
+  }
+  await write(0);
+  await f.db.delete(notificationPreferences).where(eq(notificationPreferences.userId, "alice"));
+  await write(15);
+});
 
 test("signup enables full previews only for the new account and preserves saved choices", async () => {
   const settings = await account("bob");

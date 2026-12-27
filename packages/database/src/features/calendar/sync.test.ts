@@ -112,6 +112,34 @@ function setCalendarApp(enabled: boolean) {
     );
 }
 
+test("replacing a calendar credential revokes the old sync and starts a full sync", async () => {
+  const { calendar } = await connectAlice();
+  await syncCalendarEvents(f.db, calendar.entityId, []);
+  const claim = await leaseCalendar(f.db, calendar.entityId);
+  const alice = await f.forSession("alice", f.orgA);
+  const credentialAccountId = await linkCalendarAccount(f.db, "alice");
+  await alice.calendar.connect({
+    credentialAccountId,
+    calendars: [
+      {
+        providerCalendarId: "primary@example.com",
+        name: "Primary",
+        color: null,
+        timeZone: "UTC",
+        isPrimary: true,
+      },
+    ],
+  });
+  const result = { fullSync: true, events: [], cancelledEventIds: [], nextCursor: "next" };
+  expect((await commitCalendarSync(f.db, { claim, result })).result.committed).toBe(false);
+  expect(await calendarRow(calendar.entityId)).toMatchObject({
+    syncCursor: null,
+    syncLeaseToken: null,
+  });
+  const next = await leaseCalendar(f.db, calendar.entityId);
+  expect((await commitCalendarSync(f.db, { claim: next, result })).result.committed).toBe(true);
+});
+
 test("a commit with a lost lease writes nothing", async () => {
   const { calendar } = await connectAlice();
   const claim = await leaseCalendar(f.db, calendar.entityId);

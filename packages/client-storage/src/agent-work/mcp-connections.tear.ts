@@ -30,7 +30,7 @@ const storage = host({
           error.cause.message.includes("injected attachment failure"),
       );
     } else {
-      const saved = await repo.save(
+      const { connection: saved } = await repo.save(
         "org",
         input,
         app.sequence,

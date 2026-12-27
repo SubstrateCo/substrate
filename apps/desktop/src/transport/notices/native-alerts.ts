@@ -47,6 +47,7 @@ export function nativeAlerts(options: {
     preview: () => preferences.preview,
     async refreshPreferences(current: () => boolean) {
       const revision = ++preferenceRevision;
+      preferences = { ...preferences, preview: "hidden" };
       const read = await options.readPreferences().catch(() => null);
       if (read && revision === preferenceRevision && current()) preferences = read;
     },

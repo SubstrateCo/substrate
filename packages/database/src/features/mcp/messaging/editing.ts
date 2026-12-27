@@ -1,4 +1,4 @@
-import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
+import { mcpTools, type McpInput, type McpOutput } from "@substrate/contracts/agent-tools/tools";
 import type { ActorType } from "@substrate/contracts/records";
 
 import type { RepositoryContext } from "../../../core/repository-context";
@@ -7,13 +7,14 @@ import { ValidationError } from "../../../errors";
 import { requireMessage } from "../../messaging/access";
 import { mutateMessageAs } from "../../messaging/messages/editing/message-mutations";
 import { iso } from "../formatting";
+import { messagingBatch } from "./batch";
 
 /** An agent edits only messages its own actor posted. */
 export async function editOwnMessage(
   ctx: RepositoryContext,
   identity: SessionIdentity,
   agent: { entityId: string; type: ActorType },
-  input: McpInput<"edit_message">,
+  input: { messageId: string; body: string },
 ): Promise<McpOutput<"edit_message">> {
   const { message } = await requireMessage(ctx.db, identity, input.messageId);
   if (message.authorActorEntityId !== agent.entityId)
@@ -29,4 +30,23 @@ export async function editOwnMessage(
     threadId: updated.threadId,
     editedAt: updated.editedAt ? iso(updated.editedAt) : null,
   };
+}
+
+export function editOwnMessages(
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  agent: { entityId: string; type: ActorType },
+  input: McpInput<"edit_message">,
+) {
+  const { requestId: _requestId, updates, ...single } = input;
+  const items = updates ?? [
+    mcpTools.edit_message.input.shape.updates.unwrap().element.parse(single),
+  ];
+  return messagingBatch(
+    ctx,
+    items,
+    !!updates,
+    (tx, item) => editOwnMessage(tx, identity, agent, item),
+    (item) => item.messageId,
+  );
 }

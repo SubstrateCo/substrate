@@ -2,6 +2,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { commit } from "../../../core/effects";
 import { ValidationError } from "../../../errors";
+import { ownedAgent } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { assistantSettings } from "../identity/test-support";
@@ -61,6 +62,14 @@ test("an ended webhook shows why, with its last outcome", async () => {
     lastDeliveryAt: verifiedAt.toISOString(),
     lastStatus: "refused",
   });
+});
+
+test("an owned harness agent cannot be selected for webhook changes", async () => {
+  const { agentId } = await ownedAgent(f);
+  expect(
+    (await rejection(channels().setWebhook(agentId, { url, secretCiphertext: sealed }))).name,
+  ).toBe("AccessDeniedError");
+  expect((await rejection(channels().removeWebhook(agentId))).name).toBe("AccessDeniedError");
 });
 
 test("a provider without webhooks is refused, and another owner's assistant is not found", async () => {

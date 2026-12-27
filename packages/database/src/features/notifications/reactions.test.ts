@@ -1,3 +1,8 @@
+import {
+  notificationGroupEventsInput,
+  notificationGroupReadInput,
+} from "@substrate/contracts/context/notification-groups";
+import { messagingLimits, reactionInput } from "@substrate/contracts/messaging/input";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { commit } from "../../core/effects";
@@ -12,6 +17,41 @@ import { eq } from "drizzle-orm";
 const f = setupDatabase();
 const feed = (userId: string, organizationId = f.orgA) =>
   createFeedService(f.db, { userId, organizationId });
+
+test("persisted reaction keys round-trip through event and read contracts at the input limit", async () => {
+  const channel = await f.messaging("alice").createConversation({
+    kind: "channel",
+    name: "long-reactions",
+    emails: ["bob@example.com"],
+  });
+  const message = await f.messaging("alice").sendMessage(channel.id, "Ready?");
+  const emojis = ["👍", "❤".repeat(33), "❤".repeat(messagingLimits.emoji)];
+  for (const emoji of emojis) {
+    const input = reactionInput.parse({ organizationId: f.orgA, messageId: message.id, emoji });
+    await f.messaging("bob").toggleReaction(input.messageId, input.emoji);
+  }
+  const service = feed("alice");
+  const groups = await service.groups({ limit: 20, filter: "unread", kinds: "reaction" });
+  expect(groups.items).toHaveLength(emojis.length);
+  for (const group of groups.items) {
+    const events = notificationGroupEventsInput.parse({
+      organizationId: f.orgA,
+      groupKey: group.groupKey,
+    });
+    expect((await service.groupEvents(events)).items.map((item) => item.reactionEmoji)).toEqual([
+      group.reactionEmoji,
+    ]);
+    const read = notificationGroupReadInput.parse({
+      organizationId: f.orgA,
+      groupKey: group.groupKey,
+      through: group.newestCursor,
+    });
+    await service.markGroupRead(read);
+  }
+  expect((await service.groups({ limit: 20, filter: "unread", kinds: "reaction" })).items).toEqual(
+    [],
+  );
+});
 
 test("reactions notify only the author, group per message and emoji, and never alert or change message unreads", async () => {
   const alice = f.messaging("alice");

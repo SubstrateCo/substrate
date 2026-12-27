@@ -11,6 +11,7 @@ import { AttentionEntryBody } from "../../attention/attention-entry-body";
 import { optionField, useAgentsSearch } from "../../work-hooks";
 import { AttentionAgentAvatar, WorkStatusTag } from "../../work-ui";
 import { WorkList, type WorkListGroup } from "../work-list";
+import { isAccessFailure } from "@/api/access-failure";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
 import { PageBody, WorkConsoleLayout } from "@/components/layout/page-layout";
@@ -22,6 +23,7 @@ import { actorFilterOptions } from "@/components/people/actor-filter-options";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { actorIdentity } from "@/lib/actors/identity";
 import {
@@ -293,6 +295,28 @@ export function NeedsYou({
             variant="pane"
             leading={<PageMobileBackButton label="Back to agents" />}
             title="Needs you"
+            actions={
+              labels.error && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={labels.isFetching || isAccessFailure(labels.error)}
+                      onClick={() => void labels.refetch()}
+                    >
+                      {isAccessFailure(labels.error)
+                        ? "Record names unavailable"
+                        : "Retry record names"}
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    Couldn’t load record names. Decisions are still available.
+                  </TooltipContent>
+                </Tooltip>
+              )
+            }
           />
           {(count > 0 || agents.length > 1) && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">

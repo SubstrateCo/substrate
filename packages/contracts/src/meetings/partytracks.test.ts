@@ -1,4 +1,4 @@
-import { partytracksSourceHeaders, partytracksTracks } from "./partytracks";
+import { partytracksSourceHeaders } from "./partytracks";
 import { expect, test } from "bun:test";
 
 test("MID source headers reject invalid JSON, unknown sources and oversized mappings", () => {
@@ -32,13 +32,4 @@ test("only the sending announce header marks a client that reports its media", (
   expect(announce("sending")).toBe(true);
   expect(announce("yes")).toBe(false);
   expect(announce()).toBe(false);
-});
-
-test("SDK track requests retain native SFU locators for service authorization", () => {
-  const input = {
-    tracks: [
-      { location: "remote" as const, trackName: "native-track", sessionId: "provider-session" },
-    ],
-  };
-  expect(partytracksTracks.parse(input)).toEqual(input);
 });

@@ -29,9 +29,10 @@ export function ConversationTarget({
   const relocatedConversationId =
     redirectMoved &&
     target.error &&
+    location.isSuccess &&
     !location.isFetching &&
-    location.data?.conversationId !== conversationId
-      ? location.data?.conversationId
+    location.data.conversationId !== conversationId
+      ? location.data.conversationId
       : undefined;
   if (relocatedConversationId && messageId)
     return (

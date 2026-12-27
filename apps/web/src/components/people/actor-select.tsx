@@ -26,6 +26,9 @@ export function ActorSelect({
   searchLabel = "Search people and agents",
   unassigned = "Unassigned",
   disabled,
+  query,
+  onQueryChange,
+  status,
 }: {
   value: string | null;
   actors: readonly SelectableActor[];
@@ -35,6 +38,9 @@ export function ActorSelect({
   searchLabel?: string;
   unassigned?: string | false;
   disabled?: boolean;
+  query?: string;
+  onQueryChange?: (query: string) => void;
+  status?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const option = (actor: SelectableActor): Option => ({
@@ -60,6 +66,10 @@ export function ActorSelect({
       triggerContent={children}
       searchLabel={searchLabel}
       empty="No one matches."
+      query={query}
+      onQueryChange={onQueryChange}
+      shouldFilter={!onQueryChange}
+      status={status}
     >
       {groups.map((group) => (
         <CommandGroup key={group.value} heading={group.label}>

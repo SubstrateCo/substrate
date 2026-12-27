@@ -221,8 +221,35 @@ const typedTools = {
     })),
   }),
   share_record: (input: ToolInput<"share_record">, { record }: Resolver) => ({
-    record: record(input.recordId, targetTypes.share_record),
-    person: record(input.actorId, ["actor"]),
+    entries: (
+      input.shares ?? [
+        {
+          recordId: input.recordId!,
+          actorId: input.actorId!,
+          level: input.level!,
+        },
+      ]
+    ).map((input) => ({
+      input,
+      record: record(input.recordId, targetTypes.share_record),
+      person: record(input.actorId, ["actor"]),
+    })),
+  }),
+  attach_file: (input: ToolInput<"attach_file">, { record }: Resolver) => ({
+    entries: (
+      input.attachments ?? [
+        {
+          recordId: input.recordId!,
+          file: input.file!,
+        },
+      ]
+    ).map((input) => {
+      let source: ProposalRecord | null = null;
+      if (input.file.type === "message_attachment")
+        source = record(input.file.messageId, ["message"]);
+      else if (input.file.type !== "uploaded_file") source = record(input.file.recordId);
+      return { input, record: record(input.recordId), source };
+    }),
   }),
 };
 
@@ -231,30 +258,32 @@ type TypedAction = { [K in TypedTool]: { tool: K; input: ToolInput<K> } }[TypedT
 type TypedTarget = {
   [K in TypedTool]: { type: K; input: ToolInput<K> } & ReturnType<(typeof typedTools)[K]>;
 }[TypedTool];
-type ParsedInput = { success: true; data: Record<string, Json> } | { success: false };
-type OmittableToolInput = {
-  omit: (mask: { requestId: true }) => {
-    safeParse: (input: ProposalAction["input"]) => ParsedInput;
-  };
-};
+// A proposal stores the call without its retry key. Parse the full schema so transforms
+// (including shared patches) run just as they do for execution; never change the stored call.
+const previewRequestId = "00000000-0000-4000-8000-000000000000";
 
-// SAFETY: Object.keys returns the exact keys of typedTools.
-const typedSchemas = new Map(
-  (Object.keys(typedTools) as TypedTool[]).map((tool) => {
-    const schema: OmittableToolInput = mcpTools[tool].input;
-    return [tool, schema.omit({ requestId: true })] as const;
-  }),
-);
+function normalizedInput(action: ProposalAction) {
+  if (!Object.hasOwn(mcpTools, action.tool)) return action.input;
+  // SAFETY: hasOwn checked that the name is a key of mcpTools.
+  const schema = mcpTools[action.tool as keyof typeof mcpTools].input;
+  const parsed = schema.safeParse({ ...action.input, requestId: previewRequestId });
+  if (!parsed.success) return action.input;
+  const json = jsonObject.safeParse(parsed.data);
+  if (!json.success) return action.input;
+  const { requestId: _requestId, ...input } = json.data;
+  return input;
+}
 
 function typedAction(action: ProposalAction): TypedAction | null {
   if (!Object.hasOwn(typedTools, action.tool)) return null;
   // SAFETY: hasOwn checked that the name is a key of typedTools.
   const tool = action.tool as TypedTool;
-  const parsed = typedSchemas.get(tool)?.safeParse(action.input);
-  if (!parsed?.success) return null;
+  const parsed = mcpTools[tool].input.safeParse({ ...action.input, requestId: previewRequestId });
+  if (!parsed.success) return null;
   if (tool === "reply" && !("to" in parsed.data && parsed.data.to)) return null;
+  const { requestId: _requestId, ...input } = parsed.data;
   // SAFETY: the input was parsed with the schema of the same tool.
-  return { tool, input: parsed.data } as TypedAction;
+  return { tool, input } as TypedAction;
 }
 
 type Json = ProposalAction["input"][string];
@@ -357,6 +386,27 @@ function genericFields(input: JsonObject, lookups: ProposalLookups, names?: Map<
 
 export function proposalRecordIds(action: ProposalAction): string[] {
   if (action.agentReview) return [];
+  const typed = typedAction(action);
+  if (typed?.tool === "remove_message_attachments")
+    return [...new Set(typed.input.attachments.map((entry) => entry.messageId))];
+  if (typed?.tool === "attach_file") {
+    const attachments = typed.input.attachments ?? [
+      {
+        recordId: typed.input.recordId!,
+        file: typed.input.file!,
+      },
+    ];
+    return [
+      ...new Set(
+        attachments.flatMap(({ recordId, file }) => [
+          recordId,
+          ...(file.type === "uploaded_file"
+            ? []
+            : [file.type === "message_attachment" ? file.messageId : file.recordId]),
+        ]),
+      ),
+    ];
+  }
   const table = proposalTable(action);
   if (table)
     return [
@@ -402,6 +452,12 @@ function targetRecords(target: ProposalTarget): readonly ProposalRecord[] {
       ),
     );
   if (target.type === "archive_records") return target.entries.map((entry) => entry.record);
+  if (target.type === "share_record")
+    return target.entries.flatMap((entry) => [entry.record, entry.person]);
+  if (target.type === "attach_file")
+    return target.entries.flatMap((entry) =>
+      entry.source ? [entry.record, entry.source] : [entry.record],
+    );
   const { type: _type, input: _input, ...fields } = target;
   const records: ProposalRecord[] = [];
   for (const value of Object.values(fields)) {
@@ -462,6 +518,10 @@ export function proposalTarget(action: ProposalAction, lookups: ProposalLookups)
   return {
     type: "generic" as const,
     title: toolTitle(action.tool),
-    fields: genericFields(action.input, lookups, table && tableLabels(table, lookups.table)),
+    fields: genericFields(
+      normalizedInput(action),
+      lookups,
+      table && tableLabels(table, lookups.table),
+    ),
   };
 }

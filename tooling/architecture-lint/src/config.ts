@@ -78,6 +78,14 @@ export const architectureConfig = {
   },
   overrides: [
     {
+      files: ["**/*.{test,spec,tear,sandbox}.{ts,tsx}"],
+      rules: {
+        "architecture/no-trivial-assertions": "error",
+        "architecture/schema-only-test":
+          process.env.REVIEW_TEST_ASSERTIONS === "1" ? "warn" : "off",
+      },
+    },
+    {
       files: ["packages/database/src/**", "packages/client-storage/src/**"],
       rules: {
         "architecture/machine-transitions": "error",
