@@ -1,6 +1,5 @@
 import { seedCalendar } from "../test-support/calendar";
 import { test, visit, type Actor } from "../test-support/fixtures";
-import { captureScreenshot } from "../test-support/screenshots";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 async function openCalendarFilter(page: Page) {
@@ -83,12 +82,10 @@ test("calendar settings show each sync state and include the past year in view",
   await expect(teamSettings.getByText(/^Next sync imports events since/)).toBeVisible();
   const pastYear = teamSettings.getByRole("button", { name: "Include the past year", exact: true });
   await expect(pastYear).toBeVisible();
-  await captureScreenshot(page, "calendar-settings-connected");
 
   await pastYear.click();
   const dialog = page.getByRole("dialog", { name: "Include the past year of Team planning?" });
   await expect(dialog).toBeVisible();
-  await captureScreenshot(page, "calendar-settings-past-year-dialog");
   await dialog.getByRole("button", { name: "Include the past year", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await team.getByRole("button", { name: "Settings for Team planning" }).click();
@@ -112,7 +109,6 @@ test("calendar settings show each sync state and include the past year in view",
     .filter({ hasText: "Google stopped sharing these calendars" });
   await expect(accessNotice.getByRole("button", { name: "Reconnect Google" })).toBeVisible();
   await expect(accountCard.getByRole("button", { name: "Add calendars" })).toHaveCount(0);
-  await captureScreenshot(page, "calendar-settings-reconnect-needed");
 
   // A reconnect that Google ended early says so in the account's one notice, not a second warning.
   await visit(user, undefined, "/calendar", { section: "settings", link: "failed" });
@@ -120,7 +116,6 @@ test("calendar settings show each sync state and include the past year in view",
   await expect(
     accountCard.getByRole("alert").filter({ hasText: "Google didn’t finish connecting" }),
   ).toBeVisible();
-  await captureScreenshot(page, "calendar-settings-reconnect-failed");
 
   // A reconnect that returned without restoring access does not claim success.
   await visit(user, undefined, "/calendar", { section: "settings", link: "connected" });
@@ -130,13 +125,11 @@ test("calendar settings show each sync state and include the past year in view",
       .filter({ hasText: "Google still isn’t sharing these calendars" }),
   ).toBeVisible();
   await expect(page.getByText(/account connected/)).toHaveCount(0);
-  await captureScreenshot(page, "calendar-settings-reconnect-still-lost");
 
   await page.getByRole("link", { name: "Back to calendar" }).click();
   // The warning sits in the toolbar, so it never pushes the calendar down.
   const reconnect = page.getByRole("link", { name: "Reconnect calendar", exact: true });
   await expect(reconnect).toHaveAccessibleDescription(/needs to be reconnected/);
-  await captureScreenshot(page, "calendar-reconnect-banner");
   await openCalendarFilter(page);
   await expect(
     page.getByRole("option", { name: /Customer meetings Reconnect needed/ }),
@@ -197,7 +190,6 @@ test("calendar history restores its view, month view persists and shares event s
   await picker.getByRole("tab", { name: "Agenda" }).click();
   await visit(user, undefined, "/calendar", { date: "2020-01-15" });
   await expect(selectedView).toHaveText("Agenda");
-  await captureScreenshot(page, "calendar-view-switcher");
   await picker.getByRole("tab", { name: "Month" }).click();
   const month = page.getByRole("region", { name: "Month", exact: true });
   await expect(month).toBeVisible();
@@ -208,7 +200,6 @@ test("calendar history restores its view, month view persists and shares event s
   await expect(event).toHaveAttribute("aria-current", "page");
   const panel = page.getByRole("dialog", { name: "Event", exact: true });
   await expect(panel.getByRole("heading", { name: "Pricing review", exact: true })).toBeVisible();
-  await captureScreenshot(page, "calendar-month-selected-event");
   await page.reload();
   await expect(month).toBeVisible();
   await expect(event).toHaveAttribute("aria-current", "page");
@@ -283,7 +274,6 @@ test("calendar history restores its view, month view persists and shares event s
       true,
     );
     await expect(assertAligned).toPass();
-    await captureScreenshot(page, "calendar-week-aligned-columns");
     const initialEdges = await columnEdges(timed);
     const initialScrollTop = await scroller.evaluate((element) => element.scrollTop);
     await scroller.evaluate((element) => {

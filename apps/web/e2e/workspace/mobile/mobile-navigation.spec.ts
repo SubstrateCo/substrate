@@ -1,5 +1,4 @@
 import { conversation, test, visit } from "../../test-support/fixtures";
-import { captureScreenshot, capturingScreenshots } from "../../test-support/screenshots";
 import { project } from "../../test-support/tasks";
 import { expect } from "@playwright/test";
 
@@ -67,7 +66,6 @@ test("phone app tabs reopen the last destination and preserve the chat draft", a
   await expect(
     page.getByRole("heading", { name: selectedProject.name, exact: true }),
   ).toBeVisible();
-  await captureScreenshot(page, "mobile-navigation-project", { fullPage: false });
   await chatTab.tap();
   await expect(page).toHaveURL(new RegExp(`conversationId=${channel.id}`));
   await expect(editor).toHaveText("Keep this draft while I check the tasks.");
@@ -95,16 +93,8 @@ test("phone app tabs reopen the last destination and preserve the chat draft", a
   await expect(apps).toBeVisible();
   await expect(apps.getByRole("button", { name: /^Signed in as/ })).toBeVisible();
   await expect(apps.getByRole("link", { name: "Contacts", exact: true })).toBeVisible();
-  await captureScreenshot(page, "mobile-app-switcher", { fullPage: false });
   await apps.getByRole("link", { name: "Contacts", exact: true }).tap();
   await expect(apps).toBeHidden();
   await expect(page).toHaveURL(/\/contacts/);
   await expect(allApps).toHaveAttribute("aria-current", "page");
-  await captureScreenshot(page, "mobile-navigation-contacts", { fullPage: false });
-
-  if (capturingScreenshots) {
-    await page.setViewportSize({ width: 320, height: 640 });
-    await allApps.tap();
-    await captureScreenshot(page, "mobile-app-switcher-320", { fullPage: false });
-  }
 });

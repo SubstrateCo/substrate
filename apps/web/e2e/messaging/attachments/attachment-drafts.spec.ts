@@ -1,5 +1,4 @@
 import { conversation, test, visit } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
 import { expect } from "@playwright/test";
 
 declare global {
@@ -51,7 +50,6 @@ test("pending images show local previews, keep file fallbacks, and release previ
   await expect(drafts.getByText("notes.txt", { exact: true })).toBeVisible();
   await expect(drafts.getByText("broken.png", { exact: true })).toBeVisible();
   await expect(drafts.getByText("Ready to attach", { exact: true })).toHaveCount(3);
-  await captureScreenshot(page, "composer-image-attachment-previews", { fullPage: false });
   const removedUrl = (await preview.getAttribute("src"))!;
   expect(removedUrl).toMatch(/^blob:/);
   await drafts.getByRole("button", { name: "Remove screenshot.png", exact: true }).click();

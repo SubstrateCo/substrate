@@ -1,7 +1,6 @@
 import { coreAppIds } from "@substrate/contracts/apps";
 
 import { conversation, post, test, visit } from "../test-support/fixtures";
-import { captureScreenshot } from "../test-support/screenshots";
 import { expect } from "@playwright/test";
 
 test("organize files, preview, link records, and pick a file mention", async ({
@@ -65,7 +64,6 @@ test("organize files, preview, link records, and pick a file mention", async ({
     },
   ]);
   await expect(page.getByRole("link", { name: "Action items.csv", exact: true })).toBeVisible();
-  await captureScreenshot(page, "files-folder-desktop");
   await page.getByRole("link", { name: "Product sync transcript.txt", exact: true }).click();
   await expect(
     page.getByText("Maya: The launch is on track for Friday.", { exact: false }),
@@ -81,7 +79,6 @@ test("organize files, preview, link records, and pick a file mention", async ({
     page.getByRole("link", { name: "Review Product sync decisions", exact: true }),
   ).toBeVisible();
   await page.getByRole("heading", { name: "Product sync transcript.txt", exact: true }).click();
-  await captureScreenshot(page, "files-transcript-preview");
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const rename = page.getByRole("dialog", { name: "Rename", exact: true });
   await rename.getByLabel("Name", { exact: true }).fill("Product sync — transcript.txt");
@@ -141,11 +138,8 @@ test("organize files, preview, link records, and pick a file mention", async ({
   });
   await visit(user, undefined, "/files");
   await expect(page.getByRole("link", { name: "Meetings", exact: true })).toBeVisible();
-  await captureScreenshot(page, "files-root-desktop");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole("link", { name: "Meetings", exact: true })).toBeVisible();
-  await captureScreenshot(page, "files-root-mobile");
   await page.getByRole("link", { name: "Meetings", exact: true }).click();
   await expect(page.getByRole("link", { name: "Launch brief.md", exact: true })).toBeVisible();
-  await captureScreenshot(page, "files-folder-mobile");
 });
