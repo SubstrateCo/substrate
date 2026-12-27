@@ -38,7 +38,7 @@ async function bugFixture() {
   const x = await fixture();
   const metadata = async (recordId: string) =>
     variantMetadata.parse(
-      (await x.call("get_record", { recordId, includeMetadata: true })).metadata?.variants,
+      (await x.call("get_records", { recordId, includeMetadata: true })).metadata?.variants,
     );
   const defaultVariantId = crypto.randomUUID();
   const defaultLifecycleId = crypto.randomUUID();
@@ -134,7 +134,7 @@ async function bugFixture() {
     expectedVersion: selection(current).version,
   });
   const snapshot = async (taskId: string) => ({
-    record: await x.call("get_record", { recordId: taskId, includeMetadata: true }),
+    record: await x.call("get_records", { recordId: taskId, includeMetadata: true }),
     activity: await x.call("list_activity", { recordId: taskId }),
   });
   return {
@@ -156,7 +156,7 @@ async function bugFixture() {
 
 test("a server-provisioned project default selects Task and exposes its lifecycle through MCP", async () => {
   const x = await bugFixture();
-  const project = await x.call("get_record", {
+  const project = await x.call("get_records", {
     recordId: x.project.entityId,
     includeMetadata: true,
   });
@@ -172,7 +172,7 @@ test("a server-provisioned project default selects Task and exposes its lifecycl
     [...taskStatusValues].sort(),
   );
   const task = await x.createTask({ title: "Ordinary task" });
-  const read = await x.call("get_record", { recordId: task.id, includeMetadata: true });
+  const read = await x.call("get_records", { recordId: task.id, includeMetadata: true });
   const initial = variantMetadata.parse(read.metadata?.variants);
   expect(selection(initial)).toMatchObject({
     variantId: configured.catalog.defaultVariantId,
@@ -194,7 +194,7 @@ test("a server-provisioned project default selects Task and exposes its lifecycl
       },
     ],
   });
-  const completed = await x.call("get_record", { recordId: task.id, includeMetadata: true });
+  const completed = await x.call("get_records", { recordId: task.id, includeMetadata: true });
   const final = variantMetadata.parse(completed.metadata?.variants);
   expect(selection(final).stateId).toBe(
     lifecycle?.states.find(({ category }) => category === "completed")?.id,

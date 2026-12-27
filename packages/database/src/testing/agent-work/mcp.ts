@@ -10,25 +10,34 @@ import { callerOf, dmTurn, type TurnSpec } from "./turns";
 type Fixture = ReturnType<typeof setupDatabase>;
 type AgentFixture = Awaited<ReturnType<typeof agentWorkFixture>>;
 
-type FullRecord = Extract<McpOutput<"get_record">, { detail: unknown }>;
+type FullRecord = Extract<McpOutput<"get_records">, { detail: unknown }>;
 type RecordDetails = {
   [Type in FullRecord["type"]]: Extract<FullRecord, { type: Type }>["detail"];
 };
-export type CallOutput<K extends ServerToolName, Input> = K extends "get_record"
+type AuthoringCallOutput<K extends ServerToolName, Input> = K extends
+  | "create_custom_tables"
+  | "update_custom_tables"
+  | "create_interfaces"
+  | "update_interfaces"
+  ? Input extends { returning: "ids" } | { records: unknown[] } | { updates: unknown[] }
+    ? Extract<McpOutput<K>, { records: unknown[] }>
+    : Exclude<McpOutput<K>, { records: unknown[] }>
+  : McpOutput<K>;
+export type CallOutput<K extends ServerToolName, Input> = K extends "get_records"
   ? Input extends { recordIds: unknown[] }
     ? Extract<McpOutput<K>, { records: unknown[] }>
     : Input extends { projection: "header" }
       ? Exclude<McpOutput<K>, { records: unknown[] } | { detail: unknown }>
       : FullRecord
-  : K extends "request_access"
-    ? Input extends { requests: unknown[] }
-      ? Extract<McpOutput<K>, { requests: unknown[] }>
+  : K extends "request_record_access"
+    ? Input extends { records: unknown[] }
+      ? Extract<McpOutput<K>, { records: unknown[] }>
       : Extract<McpOutput<K>, { status: string }>
-    : McpOutput<K>;
+    : AuthoringCallOutput<K, Input>;
 /** Narrow a generic read while checking that the server resolved the expected record kind. */
 export function detail<Type extends keyof RecordDetails>(
   type: Type,
-  record: McpOutput<"get_record">,
+  record: McpOutput<"get_records">,
 ): RecordDetails[Type] {
   if (!("detail" in record)) throw new Error(`Expected full ${type} detail`);
   if (record.type !== type) throw new Error(`Expected ${type}, received ${record.type}`);

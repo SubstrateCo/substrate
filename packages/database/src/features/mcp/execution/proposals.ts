@@ -73,13 +73,13 @@ export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function
         : review.name;
     summary = `${summary}: ${name}`;
   }
-  if (action.tool === "share_record") {
-    const input = mcpTools.share_record.input.parse({
+  if (action.tool === "share_records") {
+    const input = mcpTools.share_records.input.parse({
       ...action.input,
       requestId: crypto.randomUUID(),
     });
     const summaries = [];
-    for (const { recordId, actorId, level } of input.shares ?? [
+    for (const { recordId, actorId, level } of input.updates ?? [
       { recordId: input.recordId!, actorId: input.actorId!, level: input.level },
     ]) {
       const [details] = yield* step(() =>
@@ -103,31 +103,32 @@ export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function
     }
     summary = summaries.join("; ").slice(0, 2000);
   }
-  if (action.tool === "subscribe") {
-    const watch = mcpTools.subscribe.input.parse({
+  if (action.tool === "create_subscriptions") {
+    const { records } = mcpTools.create_subscriptions.input.parse({
       ...action.input,
       requestId: crypto.randomUUID(),
     });
-    const target = watch.recordId ?? watch.conversationId ?? watch.recordTypes?.join(", ");
-    const duration = watch.stopOnCompletion
-      ? " until the completion report (no reopening alerts)"
-      : "";
-    summary =
-      `Watch ${watch.scope} ${target}${duration} and report privately: ${watch.instructions}`.slice(
-        0,
-        2000,
-      );
+    summary = records
+      .map((watch) => {
+        const target = watch.recordId ?? watch.conversationId ?? watch.recordTypes?.join(", ");
+        const duration = watch.stopOnCompletion
+          ? " until the completion report (no reopening alerts)"
+          : "";
+        return `Watch ${watch.scope} ${target}${duration} and report privately: ${watch.instructions}`;
+      })
+      .join("; ")
+      .slice(0, 2000);
   }
-  if (action.tool === "update_subscription" || action.tool === "unsubscribe") {
+  if (action.tool === "update_subscriptions" || action.tool === "delete_subscriptions") {
     summary = `${summary}: ${JSON.stringify(action.input)}`.slice(0, 2000);
   }
-  if (action.tool === "attach_file") {
-    const input = mcpTools.attach_file.input.parse({
+  if (action.tool === "attach_files") {
+    const input = mcpTools.attach_files.input.parse({
       ...action.input,
       requestId: crypto.randomUUID(),
     });
     const summaries = [];
-    for (const { recordId, file } of input.attachments ?? [
+    for (const { recordId, file } of input.records ?? [
       { recordId: input.recordId!, file: input.file! },
     ]) {
       if (file.type !== "uploaded_file") return yield* failWork(new AccessDeniedError());

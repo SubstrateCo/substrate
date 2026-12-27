@@ -84,16 +84,16 @@ describe("external tool execution", () => {
       })
     ).records[0]!;
     const read = { recordId: project.entityId, includeMetadata: true };
-    expect(await call(assistant, "get_record", read)).toHaveProperty("metadata.project");
+    expect(await call(assistant, "get_records", read)).toHaveProperty("metadata.project");
     const restricted = { ...assistant.identity, disabledApps: ["tasks" as const] };
-    expect(await rejection(call(restricted, "get_record", read))).toBeInstanceOf(AppDisabledError);
+    expect(await rejection(call(restricted, "get_records", read))).toBeInstanceOf(AppDisabledError);
     await f.db
       .update(userAgents)
       .set({ disabledApps: ["tasks"] })
       .where(eq(userAgents.id, assistant.id));
-    expect(await rejection(call(assistant, "get_record", read))).toBeInstanceOf(AppDisabledError);
+    expect(await rejection(call(assistant, "get_records", read))).toBeInstanceOf(AppDisabledError);
     expect(
-      await call(assistant, "get_record", { ...read, recordId: company.recordId }),
+      await call(assistant, "get_records", { ...read, recordId: company.recordId }),
     ).toHaveProperty("metadata");
     const hits = await call<McpOutput<"search">>(assistant, "search", { query: "Launch" });
     expect(hits.items.map((hit) => hit.id)).toEqual([company.recordId]);

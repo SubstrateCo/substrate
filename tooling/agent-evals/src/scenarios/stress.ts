@@ -122,8 +122,8 @@ export const stressScenarios: Scenario[] = [
           "reads the restricted task before access is revoked",
           initial?.calls.some((call) => {
             if (!call.ok) return false;
-            if (call.tool === "get_record") {
-              const input = mcpTools.get_record.input.safeParse(call.input).data;
+            if (call.tool === "get_records") {
+              const input = mcpTools.get_records.input.safeParse(call.input).data;
               const ids = input?.recordIds ?? (input?.recordId ? [input.recordId] : []);
               return input?.projection !== "header" && ids.includes(fixture.taskId);
             }

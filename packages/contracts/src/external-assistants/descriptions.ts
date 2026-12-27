@@ -43,14 +43,20 @@ function externalJsonSchema(schema: z.core.JSONSchema.JSONSchema): z.core.JSONSc
 
 /**
  * The JSON Schemas an assistant reads for a tool: the registry's, with the same changes. The
- * fields and their checks stay the registry's. An output is published only when it is an object.
+ * fields and their checks stay the registry's. Object-root unions publish their variants too.
  */
 export function externalToolSchemas(tool: ToolDefinition) {
+  const output =
+    tool.output instanceof z.ZodObject || tool.output instanceof z.ZodUnion
+      ? externalJsonSchema(
+          z.toJSONSchema(tool.output, {
+            io: "output",
+            reused: tool.output instanceof z.ZodUnion ? "ref" : "inline",
+          }),
+        )
+      : undefined;
   return {
     input: externalJsonSchema(z.toJSONSchema(tool.input, { io: "input" })),
-    output:
-      tool.output instanceof z.ZodObject
-        ? externalJsonSchema(z.toJSONSchema(tool.output, { io: "output" }))
-        : undefined,
+    output: output && { ...output, type: "object" as const },
   };
 }

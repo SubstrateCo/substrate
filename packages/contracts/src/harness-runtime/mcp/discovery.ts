@@ -192,7 +192,7 @@ function queryScope(query: string, catalog?: DiscoveryCatalog) {
 export function searchOperations(
   operations: ReadonlyMap<string, DiscoverableTool>,
   input: JsonObject,
-  unavailable: (name: string) => string = unavailableOperation,
+  unavailable: (name: string) => string | undefined = unavailableOperation,
   catalog?: DiscoveryCatalog,
 ): SearchResult {
   const request = searchInput.parse(input);
@@ -203,7 +203,7 @@ export function searchOperations(
       throw new DiscoveryError("Use either name or names, not both.");
     const tools = [...new Set(request.names ?? [request.name!])].map((name) => {
       const tool = operations.get(name);
-      if (!tool) throw new DiscoveryError(unavailable(name));
+      if (!tool) throw new DiscoveryError(unavailable(name) ?? unavailableOperation());
       const schema = operationSchemas(tool);
       return {
         name,
@@ -275,10 +275,11 @@ export function searchOperations(
 export function selectOperation<Tool extends DiscoverableTool>(
   operations: ReadonlyMap<string, Tool>,
   input: JsonObject,
+  unavailable: (name: string) => string | undefined = unavailableOperation,
 ) {
   const request = executeInput.parse(input);
   const tool = operations.get(request.name);
-  if (!tool) throw new DiscoveryError(unavailableOperation());
+  if (!tool) throw new DiscoveryError(unavailable(request.name) ?? unavailableOperation());
   const parsed = tool.input.safeParse(request.input);
   if (!parsed.success) {
     if (tool.inputError) throw new DiscoveryError(tool.inputError(parsed.error));

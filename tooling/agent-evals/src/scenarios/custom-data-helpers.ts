@@ -9,8 +9,8 @@ type UpdateTool = "update_tasks" | "update_companies" | "update_contacts";
 type Call = RunRecord["turns"][number]["calls"][number];
 
 export function readsMetadata(call: Call, id: string) {
-  if (!call.ok || call.tool !== "get_record") return false;
-  const input = mcpTools.get_record.input.safeParse(call.input).data;
+  if (!call.ok || call.tool !== "get_records") return false;
+  const input = mcpTools.get_records.input.safeParse(call.input).data;
   return (
     input?.includeMetadata === true &&
     (input.recordId === id || input.recordIds?.includes(id) === true)

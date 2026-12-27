@@ -76,7 +76,17 @@ export function freshInput(totals: UsageTotals) {
 
 const modelId = (row: UsageRow) => JSON.stringify(row.model);
 
-export function summarizeUsage(report: UsageReport, filters: UsageFilters) {
+export function summarizeUsage(
+  report: UsageReport,
+  filters: UsageFilters,
+  previousColors?: ReadonlyMap<string, string>,
+) {
+  const modelColors = new Map(previousColors);
+  for (const id of [...new Set(report.rows.map(modelId))].sort()) {
+    if (!modelColors.has(id)) {
+      modelColors.set(id, `var(--chart-${[1, 2, 4, 3, 5][modelColors.size % 5]})`);
+    }
+  }
   const rows = filterUsage(report.rows, filters);
   const grouped = new Map<string, UsageRow[]>();
   for (const row of rows) {
@@ -88,13 +98,10 @@ export function summarizeUsage(report: UsageReport, filters: UsageFilters) {
   const models: ModelUsage[] = [...grouped].map(([id, group]) => ({
     id,
     model: group[0]!.model ?? "Unknown model",
-    color: "",
+    color: modelColors.get(id)!,
     ...usageTotals(group),
   }));
   models.sort((a, b) => b.costUsd - a.costUsd || b.turns - a.turns || a.id.localeCompare(b.id));
-  models.forEach((model, index) => {
-    model.color = `var(--chart-${[1, 2, 4, 3, 5][index % 5]})`;
-  });
   const byBucket = new Map<number, Map<string, UsageRow[]>>();
   for (const row of rows) {
     const bucket = byBucket.get(row.bucket) ?? new Map<string, UsageRow[]>();
@@ -109,7 +116,7 @@ export function summarizeUsage(report: UsageReport, filters: UsageFilters) {
       [...(byBucket.get(bucket) ?? [])].map(([id, group]) => [id, usageTotals(group)]),
     ),
   }));
-  return { totals: usageTotals(rows), models, buckets };
+  return { totals: usageTotals(rows), models, buckets, modelColors };
 }
 
 export const formatCount = (value: number) =>

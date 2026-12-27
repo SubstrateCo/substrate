@@ -27,7 +27,7 @@ test("object discovery searches aliases and terminology and shares metadata with
     terms: [{ name: "MQL", definition: "Marketing qualified lead" }],
   };
   const table = await fixture.call(
-    "create_custom_table",
+    "create_custom_tables",
     {
       requestId: crypto.randomUUID(),
       name: "Pipeline",
@@ -51,7 +51,7 @@ test("object discovery searches aliases and terminology and shares metadata with
     ]);
   }
   const read = await fixture.call(
-    "get_record",
+    "get_records",
     { recordId: table.entityId, includeMetadata: true },
     turn,
   );
@@ -59,7 +59,7 @@ test("object discovery searches aliases and terminology and shares metadata with
     { ...metadata, fields: [{ id: field, description: "Customer name" }] },
   ]);
   const changed = await fixture.call(
-    "configure_custom_table",
+    "update_custom_tables",
     {
       requestId: crypto.randomUUID(),
       tableId: table.entityId,
@@ -70,18 +70,18 @@ test("object discovery searches aliases and terminology and shares metadata with
   );
   expect(changed).toMatchObject({ ...metadata, description: "Updated intake" });
   const row = await fixture.call(
-    "mutate_custom_rows",
+    "update_custom_rows",
     {
       requestId: crypto.randomUUID(),
       tableId: table.entityId,
       expectedSchemaVersion: changed.schemaVersion,
-      mutations: [{ action: "create", values: { [field]: "Acme" } }],
+      updates: [{ action: "create", values: { [field]: "Acme" } }],
     },
     turn,
   );
   const rowRead = await fixture.call(
-    "get_record",
-    { recordId: row.rows[0]!.entityId, includeMetadata: true },
+    "get_records",
+    { recordId: row.records[0]!.recordId, includeMetadata: true },
     turn,
   );
   expect(rowRead.metadata?.objects).toMatchObject([
@@ -117,7 +117,7 @@ test("discovery hides private tables and redacts exact targets after access is r
   });
   const reference = crypto.randomUUID();
   const source = await fixture.call(
-    "create_custom_table",
+    "create_custom_tables",
     {
       requestId: crypto.randomUUID(),
       name: "Orders",
@@ -149,7 +149,7 @@ test("discovery hides private tables and redacts exact targets after access is r
   });
   expect(JSON.stringify(discovery)).not.toContain(target.entityId);
   const read = await fixture.call(
-    "get_record",
+    "get_records",
     { recordId: source.entityId, includeMetadata: true },
     turn,
   );
@@ -160,7 +160,7 @@ test("discovery hides private tables and redacts exact targets after access is r
   });
   expect(
     await rejection(
-      fixture.call("get_record", { recordId: target.entityId, includeMetadata: true }, turn),
+      fixture.call("get_records", { recordId: target.entityId, includeMetadata: true }, turn),
     ),
   ).toBeInstanceOf(AccessDeniedError);
   const foreign = new RepositoryContext(f.db, {
@@ -179,7 +179,7 @@ test("discovery filters before pagination and excludes disabled custom definitio
   const ids: string[] = [];
   for (const name of ["First", "Second"]) {
     const table = await fixture.call(
-      "create_custom_table",
+      "create_custom_tables",
       { requestId: crypto.randomUUID(), name, aliases: ["Shared alias"] },
       turn,
     );

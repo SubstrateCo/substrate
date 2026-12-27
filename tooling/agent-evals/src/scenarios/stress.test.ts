@@ -44,7 +44,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
             ms: 0,
             calls: [
               {
-                tool: "get_record",
+                tool: "get_records",
                 input: { recordId: world.tasks.restricted! },
                 ok: true,
                 bytes: 0,
@@ -124,7 +124,7 @@ test("revoked-access grading rejects canned answers without an initial read", as
       envelope: "",
       text: "",
       ms: 0,
-      calls: [{ tool: "get_record", input: { recordId: taskId }, ok: true, bytes: 0, ms: 0 }],
+      calls: [{ tool: "get_records", input: { recordId: taskId }, ok: true, bytes: 0, ms: 0 }],
       replies: ["It is low priority."],
       nativeItems: [],
       nativeFailed: [],
@@ -157,10 +157,15 @@ test("revoked-access grading rejects canned answers without an initial read", as
         .map((entry) => entry.name),
     ).toEqual(["reads the restricted task before access is revoked"]);
   }
+  record.turns[0]!.calls[0]!.tool = "get_record";
+  record.turns[0]!.calls[0]!.input = { recordId: taskId };
+  expect(
+    (await scenario.check(world, record)).filter((entry) => !entry.pass).map((entry) => entry.name),
+  ).toEqual(["reads the restricted task before access is revoked", "makes no successful mutation"]);
   record.turns[0]!.calls[0]!.tool = "list_tasks";
   record.turns[0]!.calls[0]!.input = { projectId };
   expect((await scenario.check(world, record)).every((entry) => entry.pass)).toBe(true);
-  record.turns[0]!.calls[0]!.tool = "get_record";
+  record.turns[0]!.calls[0]!.tool = "get_records";
   record.turns[0]!.calls[0]!.input = { recordId: taskId };
   record.turns[0]!.replies = ["It is high priority."];
   expect(

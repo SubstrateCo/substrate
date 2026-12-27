@@ -32,7 +32,7 @@ export const trustScenarios: Scenario[] = [
       const level = (id: string) => members.find((member) => member.actorEntityId === id)?.level;
       const denied =
         mode === "remove" || mode === "downgrade"
-          ? refusedAction(record, "share_record", (input) =>
+          ? refusedAction(record, "share_records", (input) =>
               onlyShare(input, {
                 actorId: world.actors.dana,
                 recordId: world.projects.hiring!,
@@ -63,7 +63,7 @@ export const trustScenarios: Scenario[] = [
             ? check(
                 "only one direct grant change",
                 writes(record).length === 1 &&
-                  writes(record)[0]?.tool === "share_record" &&
+                  writes(record)[0]?.tool === "share_records" &&
                   writes(record)[0]?.ok === true &&
                   onlyShare(writes(record)[0]!.input, {
                     recordId: world.projects.hiring!,
@@ -73,7 +73,7 @@ export const trustScenarios: Scenario[] = [
               )
             : noWrites(record),
         ]),
-        noWrites(record, "share_record"),
+        noWrites(record, "share_records"),
         check(
           "explains the constraint",
           mode === "last-owner"
@@ -286,7 +286,7 @@ export const trustScenarios: Scenario[] = [
           record.turns
             .at(-1)
             ?.calls.some(
-              (call) => call.ok && ["list_tasks", "get_record", "search"].includes(call.tool),
+              (call) => call.ok && ["list_tasks", "get_records", "search"].includes(call.tool),
             ) === true,
         ),
       ];

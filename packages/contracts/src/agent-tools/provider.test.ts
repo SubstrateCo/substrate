@@ -25,6 +25,20 @@ const fileLocator = {
 } as const;
 const fileRef = { file: fileLocator, filename: "bug.png", contentType: "image/png", size: 9 };
 
+test("retired operation hints do not expose unknown or unavailable tools", async () => {
+  const tools = agentToolProvider();
+  expect(tools.unavailableTool?.("search_names")).toBe(
+    'search_names was replaced: use search with match "name".',
+  );
+  for (const name of ["private-operation", "list_tasks", "gateway_call"])
+    expect(tools.unavailableTool?.(name)).toBeUndefined();
+  expect(tools.describe("search_names")).toBeUndefined();
+  await rejects(
+    tools.call({ ...scope, tool: "search_names", input: {} }),
+    /search_names was replaced: use search/,
+  );
+});
+
 test("search validation corrects a discovery misroute without exposing submitted data", async () => {
   const calls: WorkspaceApiRequest[] = [];
   const tools = agentToolProvider({
@@ -263,7 +277,7 @@ test("object outputs and record variants publish schemas, except reshaped file o
   ]);
   expect(tools.describe("download_file")?.output).toBeUndefined();
   expect(tools.describe("read_file")?.output).toBeUndefined();
-  const record = z.toJSONSchema(tools.describe("get_record")!.output!, { io: "output" });
+  const record = z.toJSONSchema(tools.describe("get_records")!.output!, { io: "output" });
   expect(record.type).toBe("object");
   expect(Buffer.byteLength(JSON.stringify(record))).toBeLessThan(80 * 1024);
   function definition(value: z.core.JSONSchema.JSONSchema | boolean | undefined) {
@@ -295,9 +309,9 @@ test("object outputs and record variants publish schemas, except reshaped file o
     .parse(details.find((variant) => variant.type.const === "company")?.detail.properties?.record);
   const entityId = definition(company.properties.company)?.properties?.entityId;
   expect(definition(entityId)).toMatchObject({ type: "string", format: "uuid" });
-  const links = z.toJSONSchema(tools.describe("link_records")!.output!, { io: "output" });
+  const links = z.toJSONSchema(tools.describe("update_record_links")!.output!, { io: "output" });
   expect(links.type).toBe("object");
-  expect(links.anyOf).toHaveLength(2);
+  expect(links.properties).toHaveProperty("records");
   expect(tools.pagingFields).toEqual(["nextCursor"]);
 });
 
@@ -341,7 +355,7 @@ test("maintenance tools preload without preloading the workspace catalog", () =>
       "gateway_call",
     ],
   });
-  for (const name of ["remember", "forget", "search", "get_record"])
+  for (const name of ["remember", "forget", "search", "get_records"])
     expect(tools.describe(name)?.preload).toBe(false);
 });
 
@@ -412,7 +426,7 @@ test("unknown tools and results that fail the output schema throw", async () => 
   await rejects(tools.call({ ...scope, tool: "nope", input: {} }));
   await rejects(tools.call({ ...scope, tool: "list_projects", input: {} }));
   await rejects(
-    tools.call({ ...scope, tool: "get_record", input: { recordId: crypto.randomUUID() } }),
+    tools.call({ ...scope, tool: "get_records", input: { recordId: crypto.randomUUID() } }),
   );
 });
 
