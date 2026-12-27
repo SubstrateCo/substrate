@@ -177,7 +177,6 @@ test("a proposal whose record was deleted says so and offers only Dismiss", asyn
   const card = await root.findByRole("region", { name: "Research Muse proposes" });
   expect(await within(card).findByText("A deleted record")).toBeTruthy();
   expect(card.textContent).toContain("The record was deleted. This request can no longer run.");
-  expect(card.textContent).toContain("A deleted record");
   // The effect cannot happen, so the card does not describe it.
   expect(card.textContent).not.toContain("Effect");
   expect(card.textContent).not.toContain("can’t open");
@@ -192,7 +191,6 @@ test("a proposal whose record the owner cannot open keeps the can’t-open wordi
   const root = within(view.getByRole("region", { name: "Root message" }));
   const card = await root.findByRole("region", { name: "Research Muse proposes" });
   expect(await within(card).findByText(/so you can’t approve it/)).toBeTruthy();
-  expect(card.textContent).toContain("so you can’t approve it");
   expect(card.textContent).not.toContain("was deleted");
   expect(card.textContent).toContain("Effect");
   expect(within(card).getByRole("button", { name: "Decline" })).toBeTruthy();
@@ -204,12 +202,12 @@ test("conversation cards stay fresh with one conversation-work observer", async 
   const view = render(<Thread />);
   const reply = within(view.getByRole("region", { name: "Assistant reply" }));
   expect(await reply.findByRole("region", { name: "Research Muse has a question" })).toBeTruthy();
-  expect(
+  const observers = () =>
     client
       .getQueryCache()
       .find({ queryKey: ["conversation-work"] })
-      ?.getObserversCount(),
-  ).toBe(1);
+      ?.getObserversCount();
+  expect(observers()).toBe(1);
   await act(async () => {
     assistantRequests = [
       assistantRequest({
@@ -221,17 +219,7 @@ test("conversation cards stay fresh with one conversation-work observer", async 
     client.setQueryData(["conversation-work"], work());
   });
   expect(await reply.findByText("Your answer: Yes, archive them")).toBeTruthy();
-  expect(
-    client
-      .getQueryCache()
-      .find({ queryKey: ["conversation-work"] })
-      ?.getObserversCount(),
-  ).toBe(1);
+  expect(observers()).toBe(1);
   view.unmount();
-  expect(
-    client
-      .getQueryCache()
-      .find({ queryKey: ["conversation-work"] })
-      ?.getObserversCount(),
-  ).toBe(0);
+  expect(observers()).toBe(0);
 });
