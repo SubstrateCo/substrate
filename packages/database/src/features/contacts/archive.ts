@@ -1,10 +1,12 @@
+import type { contactRecordTypes } from "@substrate/contracts/contacts/records";
+
 import { setArchived } from "../../core/entities/archive";
 import type { RepositoryContext } from "../../core/repository-context";
 import { recordContactActivity } from "./activity";
 
 export function archiveContactRecord(
   context: RepositoryContext,
-  type: "contact" | "company",
+  type: keyof typeof contactRecordTypes,
   id: string,
   archived: boolean,
 ) {
