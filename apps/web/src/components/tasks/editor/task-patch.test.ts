@@ -1,6 +1,31 @@
 import { changedTaskFields, newTaskFields } from "./task-patch";
 import { expect, test } from "bun:test";
 
+test("unconfigured task creation keeps native defaults and a board's initial status", () => {
+  const draft = {
+    title: "Title-only work",
+    labelIds: [],
+    description: "",
+    status: "not_started" as const,
+    priority: "none" as const,
+    dueDate: null,
+    assigneeActorEntityId: null,
+  };
+  expect(newTaskFields(draft, () => true)).toEqual(draft);
+  expect(newTaskFields({ ...draft, status: "in_progress" }, () => true)).toEqual({
+    ...draft,
+    status: "in_progress",
+  });
+  expect(newTaskFields(draft, () => true, true)).toEqual({
+    title: draft.title,
+    labelIds: [],
+    description: "",
+    priority: "none",
+    dueDate: null,
+    assigneeActorEntityId: null,
+  });
+});
+
 test("unrelated task changes leave omitted and restricted relation values untouched", () => {
   const task = {
     entityId: "task",

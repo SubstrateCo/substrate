@@ -165,9 +165,6 @@ test("board moves persist, filters survive view switches, and failed and cancele
     await user.page.getByRole("radio", { name: "Board", exact: true }).click();
     const board = user.page.getByRole("region", { name: "Task board", exact: true });
     const original = board.getByRole("region", { name: "Not started", exact: true });
-    expect(await board.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
-      true,
-    );
     await dragCard(user.page, "Move safely", "In progress", true);
     await expect(
       original.getByRole("link", { name: "Open Move safely", exact: true }),

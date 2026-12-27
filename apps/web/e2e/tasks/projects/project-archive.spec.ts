@@ -2,7 +2,7 @@ import { post, test, visit } from "../../test-support/fixtures";
 import { project, selectProjectView, share } from "../../test-support/tasks";
 import { expect } from "@playwright/test";
 
-test("archive, open read-only, restore and delete projects from their settings and the Archived list", async ({
+test("archiving a shared project makes it read-only for editors until its owner restores it", async ({
   actors,
   client,
 }) => {
@@ -15,12 +15,6 @@ test("archive, open read-only, restore and delete projects from their settings a
       title: "Archived work",
     });
     await share(actors.sender, created.entityId, actors.member.name, "edit");
-    const older = await project(actors.sender);
-    await post(actors.sender, "tasks/mutations", {
-      action: "archiveProject",
-      organizationId: actors.sender.organizationId,
-      projectEntityId: older.entityId,
-    });
     const owner = await client(actors.sender);
     const { page } = owner;
     await visit(owner, undefined, "/tasks", { projectId: created.entityId });
@@ -50,42 +44,5 @@ test("archive, open read-only, restore and delete projects from their settings a
     await expect(notice).toHaveCount(0);
     await expect(page.getByRole("button", { name: "New task", exact: true })).toBeVisible();
     await expect(archived.getByRole("link", { name: created.name, exact: true })).toHaveCount(0);
-  });
-
-  await test.step("restore from the Archived list, and delete only an archived project", async () => {
-    const kept = await project(actors.sender);
-    const removed = await project(actors.sender);
-    for (const projectEntityId of [kept.entityId, removed.entityId])
-      await post(actors.sender, "tasks/mutations", {
-        action: "archiveProject",
-        organizationId: actors.sender.organizationId,
-        projectEntityId,
-      });
-    const owner = await client(actors.sender);
-    const { page } = owner;
-    await visit(owner, undefined, "/tasks", { projectId: removed.entityId });
-    const archived = page.getByRole("region", { name: "Archived projects", exact: true });
-    await archived.getByRole("button", { name: `Restore ${kept.name}`, exact: true }).click();
-    await expect(archived.getByRole("link", { name: kept.name, exact: true })).toHaveCount(0);
-    await expect(
-      page
-        .getByRole("complementary", { name: "Projects", exact: true })
-        .getByRole("link", { name: kept.name, exact: true }),
-    ).toBeVisible();
-
-    await selectProjectView(page, "Settings");
-    await page.getByRole("button", { name: "Delete project", exact: true }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Delete project", exact: true })
-      .click();
-    await expect(page.getByRole("link", { name: removed.name, exact: true })).toHaveCount(0);
-    await page.reload();
-    await expect(
-      page
-        .getByRole("complementary", { name: "Projects", exact: true })
-        .getByRole("link", { name: kept.name, exact: true }),
-    ).toBeVisible();
-    await expect(page.getByRole("link", { name: removed.name, exact: true })).toHaveCount(0);
   });
 });

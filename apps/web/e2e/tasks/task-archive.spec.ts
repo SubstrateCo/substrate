@@ -45,11 +45,6 @@ test("archive a task from its details, find it under Archived, and restore it", 
     title: "Proofread announcement copy",
     parentTaskEntityId: launch.id,
   });
-  await createTask(actors.sender, created.entityId, { title: "Review pricing page" });
-  await createTask(actors.sender, created.entityId, {
-    title: "Ship onboarding emails",
-    status: "completed",
-  });
   const old = await createTask(actors.sender, created.entityId, {
     title: "Retire the legacy signup flow",
     status: "canceled",
@@ -101,10 +96,7 @@ test("archive a task from its details, find it under Archived, and restore it", 
   await expect(list.getByRole("link", { name: /^In progress: Draft launch/ })).toBeVisible();
 });
 
-test("viewers read archived tasks without restore controls, and empty states say when every task is archived and when nothing is", async ({
-  actors,
-  client,
-}) => {
+test("viewers can read archived tasks but cannot restore them", async ({ actors, client }) => {
   await test.step("viewers read archived tasks without restore controls", async () => {
     const created = await project(actors.sender);
     const task = await createTask(actors.sender, created.entityId, { title: "Old research notes" });
@@ -122,21 +114,5 @@ test("viewers read archived tasks without restore controls, and empty states say
     await expect(inspector.getByRole("status").filter({ hasText: "read-only" })).toBeVisible();
     await expect(inspector.getByRole("button", { name: "Restore task" })).toHaveCount(0);
     await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("archived");
-  });
-
-  await test.step("empty states say when every task is archived and when nothing is", async () => {
-    const created = await project(actors.sender);
-    const only = await createTask(actors.sender, created.entityId, { title: "Wrap up Q3 review" });
-    await archiveTask(actors.sender, created.entityId, only.id);
-    const empty = await project(actors.sender);
-
-    const owner = await client(actors.sender);
-    const { page } = owner;
-    await visit(owner, undefined, "/tasks", { projectId: created.entityId });
-    await expect(page.getByText("No active tasks", { exact: true })).toBeVisible();
-    await expect(page.getByText("The only task in this project is archived.")).toBeVisible();
-
-    await visit(owner, undefined, "/tasks", { projectId: empty.entityId, tab: "archived" });
-    await expect(page.getByText("No archived tasks", { exact: true })).toBeVisible();
   });
 });

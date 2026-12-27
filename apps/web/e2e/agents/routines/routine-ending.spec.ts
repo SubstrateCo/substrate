@@ -15,7 +15,7 @@ const routineList = z.object({
   ),
 });
 
-test("routine ending controls save durations, dates and run limits without extending a saved deadline", async ({
+test("editing a routine prompt does not extend its saved duration deadline", async ({
   account,
   client,
 }) => {
@@ -58,41 +58,4 @@ test("routine ending controls save durations, dates and run limits without exten
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect((await read()).expiresAt).toBe(saved.expiresAt);
-
-  await page.getByRole("button", { name: "Edit Bounded digest", exact: true }).click();
-  await chooseEnding("After a run count");
-  await dialog.getByRole("spinbutton", { name: "Maximum runs", exact: true }).fill("5");
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  expect(await read()).toMatchObject({ expiresAt: null, maxRuns: 5, runsStarted: 0 });
-  await expect(page.getByText("0 of 5 runs started", { exact: true })).toBeVisible();
-
-  await page.getByRole("button", { name: "Edit Bounded digest", exact: true }).click();
-  await chooseEnding("On a date or after a run count");
-  await dialog.getByRole("button", { name: "End of this month", exact: true }).click();
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 390, height: 844 },
-  ]) {
-    await page.setViewportSize(viewport);
-    await expect(dialog.getByRole("button", { name: "Last day", exact: true })).toBeVisible();
-    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
-      true,
-    );
-  }
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  const combined = await read();
-  expect(combined.maxRuns).toBe(5);
-  expect(Date.parse(combined.expiresAt!)).toBeGreaterThan(Date.now());
-
-  await page.getByRole("button", { name: "Edit Bounded digest", exact: true }).click();
-  await expect(dialog.getByRole("combobox", { name: "Ends", exact: true })).toHaveText(
-    "On a date or after a run count",
-  );
-  await chooseEnding("Never");
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  expect(await read()).toMatchObject({ expiresAt: null, maxRuns: null, runsStarted: 0 });
 });

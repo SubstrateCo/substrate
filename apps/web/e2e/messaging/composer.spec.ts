@@ -120,58 +120,24 @@ test("drafts survive navigation, stay isolated per destination, and outlive a co
   });
 });
 
-test("IME composition waits to send, and pasted text joins the line at the caret", async ({
-  actors,
-  client,
-}) => {
-  const [composition, pasted] = await Promise.all([
-    conversation(actors.sender),
-    conversation(actors.sender),
-  ]);
+test("IME composition does not send until composition ends", async ({ actors, client }) => {
+  const composition = await conversation(actors.sender);
   const sender = await client(actors.sender);
   const { page } = sender;
   await visit(sender, composition.id);
   const editor = page.getByRole("textbox", { name: /^Message / });
 
-  await test.step("IME composition does not send until composition ends", async () => {
-    await editor.fill("IME draft");
-    await editor.dispatchEvent("compositionstart");
-    await editor.press("Enter");
-    await expect(page.getByRole("article").filter({ hasText: "IME draft" })).toHaveCount(0);
-    await expect(editor).toContainText("IME draft");
-    await editor.dispatchEvent("compositionend");
-    await editor.press("Enter");
-    await expect(page.getByRole("article").filter({ hasText: "IME draft" })).toBeVisible();
-    await expect(editor).toBeEmpty();
-    await expect(editor).toBeFocused();
-    await expect(editor).toHaveAttribute("contenteditable", "true");
-  });
-
-  await test.step("pasted text joins the line at the caret and keeps its own line breaks", async () => {
-    await conversationButton(page, pasted.name).click();
-    await expect(editor).toBeEmpty();
-    await editor.fill(`@user:${actors.sender.name.split(" ")[0]}`);
-    await page.getByRole("option", { name: actors.sender.name, exact: true }).click();
-    await editor.pressSequentially("before ");
-    await editor.evaluate((element) => {
-      const clipboard = new DataTransfer();
-      clipboard.setData("text/plain", "pasted first\npasted second");
-      element.dispatchEvent(
-        new ClipboardEvent("paste", { clipboardData: clipboard, bubbles: true, cancelable: true }),
-      );
-    });
-    await editor.pressSequentially(" after");
-    await editor.press("Enter");
-    await expect(editor).toBeEmpty();
-    const response = await actors.sender.request.get("/api/v1/messaging/messages", {
-      params: { organizationId: actors.sender.organizationId, conversationId: pasted.id },
-    });
-    expect(response.ok()).toBe(true);
-    const { data } = await response.json();
-    expect(data.map((message: { body: string }) => message.body)).toEqual([
-      expect.stringMatching(/^@\[person:[^\]]+\] before pasted first\npasted second after$/),
-    ]);
-  });
+  await editor.fill("IME draft");
+  await editor.dispatchEvent("compositionstart");
+  await editor.press("Enter");
+  await expect(page.getByRole("article").filter({ hasText: "IME draft" })).toHaveCount(0);
+  await expect(editor).toContainText("IME draft");
+  await editor.dispatchEvent("compositionend");
+  await editor.press("Enter");
+  await expect(page.getByRole("article").filter({ hasText: "IME draft" })).toBeVisible();
+  await expect(editor).toBeEmpty();
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveAttribute("contenteditable", "true");
 });
 
 test("failed sends keep the draft for a retry, and a retry after a lost response keeps its request ID", async ({

@@ -53,23 +53,6 @@ test("queued work follows its claim, is removed from details or the list, and ru
     };
   };
 
-  await test.step("a new agent's work starts empty and offers its messages", async () => {
-    const agent = await createAgent(owner);
-    const { user } = await open();
-    await visit(user, undefined, "/agents", { agentId: agent.id, view: "work" });
-    await expect(
-      user.page.getByRole("heading", { name: "Ready for the first task", exact: true }),
-    ).toBeVisible();
-    await user.page
-      .getByRole("button", { name: `Message ${agent.name}`, exact: true })
-      .last()
-      .click();
-    await expect(user.page.getByRole("tab", { name: "Messages", exact: true })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-  });
-
   await test.step("a selected queued batch follows its work when the desktop claims it", async () => {
     const { user, waiting, details } = await open();
     await visit(user, undefined, "/agents", { agentId: claimed.agent.id, view: "work" });

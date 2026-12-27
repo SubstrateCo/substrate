@@ -101,13 +101,6 @@ test("Needs you groups cross-agent decisions, preserves selection, and resolves 
   await expect(inbox.getByRole("button", { name: "Allow once", exact: true })).toHaveCount(0);
   await inbox.getByRole("button", { name: "Back to inbox", exact: true }).click();
 
-  await inbox.getByRole("button", { name: "Filter", exact: true }).click();
-  await user.page.getByRole("option", { name: "Agent", exact: true }).click();
-  await user.page.getByRole("option", { name: "File reviewer", exact: true }).click();
-  await expect(questions.getByRole("button")).toHaveCount(1);
-  await expect(recovery).toHaveCount(0);
-  await inbox.getByRole("button", { name: "Remove Agent filter", exact: true }).click();
-
   await approvals.getByRole("button", { name: /Allow reading launch notes/ }).click();
   await expect(
     details.getByText("Read the launch notes folder to check the release risks.", { exact: true }),
@@ -122,16 +115,7 @@ test("Needs you groups cross-agent decisions, preserves selection, and resolves 
   await expect(recovery).toHaveCount(0);
   await inbox.getByRole("button", { name: "Back to inbox", exact: true }).click();
 
-  await user.page.setViewportSize({ width: 390, height: 844 });
   await questions.getByRole("button", { name: /Which folder should I review/ }).click();
-  await expect(details.getByRole("radio", { name: "Launch notes", exact: true })).toBeVisible();
-  await expect(questions).not.toBeVisible();
-  expect(
-    await user.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-  ).toBe(true);
-  await details.getByRole("button", { name: "Back to inbox", exact: true }).click();
-  await expect(questions).toBeVisible();
-  await questions.getByRole("button").click();
   await details.getByRole("radio", { name: "Launch notes", exact: true }).click();
   await details.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(

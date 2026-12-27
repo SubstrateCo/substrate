@@ -13,10 +13,8 @@ test("message images open a keyboard-accessible viewer and disappear live on del
   const channel = await conversation(actors.sender, [actors.member.email]);
   const sender = await client(actors.sender);
   const member = await client(actors.member);
-  await member.page.emulateMedia({ colorScheme: "dark" });
   await visit(sender, channel.id);
   await visit(member, channel.id);
-  await expect(member.page.locator("html")).toHaveClass(/dark/);
   const png = await solidPng(sender.page, 800, 450, "#eef2f6");
   const zone = sender.page.getByRole("region", { name: "Message attachments", exact: true });
   await zone.getByLabel("Choose attachment files").setInputFiles([

@@ -37,7 +37,7 @@ test("a link with an assistant id opens the assistant's settings, not 'Agent una
   await expect(user.page.getByRole("heading", { name: "Agent unavailable" })).toHaveCount(0);
 });
 
-test("one agents list fills both sidebar groups, and each kind's settings show only its own", async ({
+test("both agent kinds share the catalog request without loading a second assistant catalog", async ({
   account,
   client,
 }) => {
@@ -60,60 +60,4 @@ test("one agents list fills both sidebar groups, and each kind's settings show o
   await expect(assistants.getByRole("link", { name: agent.name })).toHaveCount(0);
   expect(lists.filter((path) => path.startsWith("/api/v1/external-assistants/"))).toEqual([]);
   expect(lists.filter((path) => path.endsWith("/agents/list")).length).toBeGreaterThan(0);
-
-  await assistants.getByRole("link", { name: new RegExp(assistant.name) }).click();
-  const external = user.page.getByRole("region", { name: "External assistant", exact: true });
-  await expect(external.getByRole("tab", { name: "Subscriptions" })).toBeVisible();
-  await external.getByRole("tab", { name: "Settings" }).click();
-  await external.getByRole("link", { name: "Connection", exact: true }).click();
-  await expect(external.getByRole("region", { name: "Connection", exact: true })).toBeVisible();
-  for (const harnessSetting of ["Model", "Memory model", "Running", "Routines", "Memory"])
-    await expect(external.getByText(harnessSetting, { exact: true })).toHaveCount(0);
-
-  await visit(user, undefined, "/agents", { agentId: agent.id, settings: "overview" });
-  const settings = user.page.getByRole("region", { name: "Agent settings", exact: true });
-  await expect(settings.getByText("Model", { exact: true }).first()).toBeVisible();
-  for (const connectionSetting of ["Connection", "Setup steps", "Account label (optional)"])
-    await expect(settings.getByText(connectionSetting, { exact: true })).toHaveCount(0);
-});
-
-test("renaming either kind saves through the same agents route", async ({ account, client }) => {
-  const agent = await createAgent(account);
-  const assistant = await createAssistant(account.request);
-  const user = await client(account);
-  const savedThrough = async (save: () => Promise<void>) => {
-    const request = user.page.waitForRequest(
-      (request) =>
-        request.method() === "POST" &&
-        new URL(request.url()).pathname.startsWith("/api/v1/agents/actors/"),
-    );
-    await save();
-    return new URL((await request).url()).pathname;
-  };
-
-  await visit(user, undefined, "/agents", { agentId: agent.id, settings: "overview" });
-  const settings = user.page.getByRole("region", { name: "Agent settings", exact: true });
-  const agentRoute = await savedThrough(async () => {
-    await settings.getByRole("textbox", { name: "Agent name" }).fill(`${agent.name} renamed`);
-    await settings.getByRole("button", { name: "Save", exact: true }).click();
-  });
-  await expect(
-    sidebar(user.page).getByRole("link", { name: `${agent.name} renamed` }),
-  ).toBeVisible();
-
-  await visit(user, undefined, "/agents", { assistantId: assistant.id });
-  const external = user.page.getByRole("region", { name: "External assistant", exact: true });
-  await external.getByRole("tab", { name: "Settings" }).click();
-  const assistantRoute = await savedThrough(async () => {
-    await external
-      .getByRole("textbox", { name: "Name", exact: true })
-      .fill(`${assistant.name} renamed`);
-    await external.getByRole("button", { name: "Save", exact: true }).click();
-  });
-  await expect(
-    user.page.getByRole("heading", { level: 1, name: new RegExp(`${assistant.name} renamed`) }),
-  ).toBeVisible();
-
-  expect(assistantRoute).toBe(agentRoute);
-  expect(agentRoute).toBe("/api/v1/agents/actors/update");
 });

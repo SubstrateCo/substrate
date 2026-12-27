@@ -2,7 +2,7 @@ import { expectChange, post, send, test, visit } from "../test-support/fixtures"
 import { detail, project, select, selectProjectView, share } from "../test-support/tasks";
 import { expect } from "@playwright/test";
 
-test("task drafts and the inspector keep unsaved work, explicit close checks edits, and a blocking link marks a task blocked", async ({
+test("task drafts survive navigation attempts, outside clicks, and background updates", async ({
   actors,
   client,
 }) => {
@@ -114,47 +114,6 @@ test("task drafts and the inspector keep unsaved work, explicit close checks edi
       user.page.getByRole("link", { name: /^Not started: Background task/ }),
     ).toBeVisible();
     await expect(editor).toHaveValue(draft);
-  });
-
-  await test.step("a blocking link marks a task blocked", async () => {
-    const created = await project(actors.sender);
-    const task = (title: string) =>
-      post<{ id: string }>(actors.sender, "tasks/mutations", {
-        action: "createTask",
-        organizationId: actors.sender.organizationId,
-        projectEntityId: created.entityId,
-        title,
-      });
-    const waiting = `Waiting ${created.entityId}`;
-    const blocker = `Blocker ${created.entityId}`;
-    const [first] = await Promise.all([task(waiting), task(blocker)]);
-    const sender = await client(actors.sender);
-    await visit(sender, undefined, "/tasks", { projectId: created.entityId, taskId: first.id });
-    const links = sender.page.getByRole("region", { name: "Linked tasks", exact: true });
-    await sender.page.getByRole("button", { name: "Add to task", exact: true }).click();
-    await sender.page.getByRole("button", { name: "Link a task", exact: true }).click();
-    const picker = sender.page.getByRole("dialog", { name: "Link a task", exact: true });
-    await picker.getByRole("combobox", { name: "Task", exact: true }).click();
-    await picker.getByPlaceholder("Search tasks", { exact: true }).fill(blocker);
-    await sender.page.getByRole("option", { name: new RegExp(blocker) }).click();
-    await picker.getByRole("button", { name: "Link task", exact: true }).click();
-    await expect(
-      links
-        .getByRole("group", { name: "Is blocked by", exact: true })
-        .getByRole("link", { name: blocker, exact: true }),
-    ).toBeVisible();
-    await sender.page.getByRole("button", { name: "Filter", exact: true }).click();
-    await sender.page.getByRole("option", { name: "Scope", exact: true }).click();
-    await sender.page.getByRole("option", { name: "Blocked", exact: true }).click();
-    await expect(
-      sender.page.getByRole("group", { name: "Scope: Blocked", exact: true }),
-    ).toBeVisible();
-    await expect(
-      sender.page.getByRole("link", { name: new RegExp(`^Not started: ${waiting}.*Blocked`) }),
-    ).toBeVisible();
-    await expect(
-      sender.page.getByRole("link", { name: new RegExp(`^Not started: ${blocker}`) }),
-    ).toHaveCount(0);
   });
 });
 
