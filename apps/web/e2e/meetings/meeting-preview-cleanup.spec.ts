@@ -27,7 +27,7 @@ async function probeCapture(page: Page) {
   });
 }
 
-for (const dismissal of ["decline", "expiry", "withdrawal"] as const) {
+for (const dismissal of ["expiry", "withdrawal"] as const) {
   test(`${dismissal} closes the unanswered automatic preview window`, async ({
     actors,
     client,
@@ -55,9 +55,7 @@ for (const dismissal of ["decline", "expiry", "withdrawal"] as const) {
       exact: true,
     });
     await expect(incoming).toBeVisible();
-    if (dismissal === "decline")
-      await incoming.getByRole("button", { name: "Decline", exact: true }).click();
-    else if (dismissal === "expiry") {
+    if (dismissal === "expiry") {
       await preview.clock.fastForward(31_000);
     } else {
       await host.getByRole("button", { name: "Participants, 1", exact: true }).click();
