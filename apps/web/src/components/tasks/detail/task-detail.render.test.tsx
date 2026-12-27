@@ -5,7 +5,7 @@ import {
   type ProjectTaskConfiguration,
 } from "@substrate/contracts/tasks/configuration";
 
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import type { ProjectDetail, Task } from "../types";
 import { expect, mock, test } from "bun:test";
@@ -54,9 +54,15 @@ const router = await import("@tanstack/react-router");
 await mock.module("@tanstack/react-router", () => ({
   ...router,
   Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+  useNavigate: () => () => {},
 }));
 await mock.module("@/queries/tasks/use-project", () => ({
   useLoadedProject: loadedProject,
+  useProject: () => ({
+    resource: { data: { ...detail, currentActorEntityId: "actor" } },
+    query: {},
+    capabilities: { canEdit: false },
+  }),
 }));
 await mock.module("@/queries/tasks/use-task-configuration", () => ({
   useTaskConfiguration: () => ({ data: configuration }),
@@ -80,6 +86,7 @@ await mock.module("@/components/feedback/unsaved/unsaved-changes-guard", () => (
 await mock.module("../archive/archive-actions", () => ({
   archivedByName: () => undefined,
   useTaskArchive: () => ({ pendingId: null, archive: () => {}, restore: () => {} }),
+  useProjectRestore: () => ({ pendingId: null, restore: () => {} }),
 }));
 await mock.module("../editor/task-form", () => ({
   TaskEditForm: () => <Input aria-label="Task draft" defaultValue="Draft" />,
@@ -164,8 +171,35 @@ await mock.module("@/api/tasks/requests", () => ({
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { WorkspaceScopeContext } = await import("@/components/workspace/workspace-scope-context");
-const { TaskDetail, TaskDetailContent } = await import("./task-detail");
+const { TaskDetailContent } = await import("./task-detail");
+function TaskDetail(props: Omit<ComponentProps<typeof TaskDetailContent>, "detail" | "task">) {
+  return (
+    <TaskDetailContent
+      {...props}
+      detail={{ ...detail, currentActorEntityId: "actor" }}
+      task={task}
+    />
+  );
+}
 const { TaskLinks } = await import("../links/task-links");
+await mock.module("../list/task-list", () => ({ TaskList: () => null }));
+await mock.module("../archive/archived-task-list", () => ({
+  ArchivedTaskList: () => null,
+  ArchivedNotice: () => null,
+}));
+await mock.module("../projects/configuration/project-settings", () => ({
+  ProjectSettings: () => null,
+}));
+await mock.module("../projects/sharing/project-sharing", () => ({ ProjectSharing: () => null }));
+await mock.module("@/components/layout/sheet/use-panel-return", () => ({
+  usePanelReturn: () => () => {},
+}));
+await mock.module("@/components/feedback/unsaved/unsaved-drafts", () => ({
+  UnsavedDraftsProvider: ({ children }: { children: ReactNode }) => children,
+}));
+const { ProjectPane } = await import("../projects/project-pane");
+const { PageLayout } = await import("@/components/layout/page-layout");
+const { queryKeys } = await import("@/queries/keys");
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 function setup() {
   retired.clear();
@@ -228,6 +262,76 @@ test("retiring fields removes stale task detail values and controls from a confi
     retired.clear();
     ui.rerender(tree());
     expect(ui.getByDisplayValue("24")).toBeDefined();
+  } finally {
+    ui.unmount();
+    f.client.clear();
+  }
+});
+
+test("project pane passes the resolved task through transitions with one task selection observer", async () => {
+  const f = setup();
+  const key = queryKeys.projectTask("org", "project", task.entityId);
+  const tree = (taskId?: string) =>
+    f.wrap(
+      <PageLayout id="tasks" aria-label="Tasks">
+        <ProjectPane projectEntityId="project" taskId={taskId} tab="tasks" />
+      </PageLayout>,
+    );
+  const ui = render(tree(task.entityId));
+  try {
+    await ui.findByRole("heading", { name: "Child" });
+    expect(f.client.getQueryCache().find({ queryKey: key, exact: true })?.getObserversCount()).toBe(
+      1,
+    );
+    expect(loadedProject).not.toHaveBeenCalled();
+    const archived = { ...task, title: "Archived child", archivedAt: "2026-12-01" };
+    act(() => {
+      f.client.setQueryData(key, archived);
+    });
+    detail = { ...detail, tasks: [] };
+    ui.rerender(tree(task.entityId));
+    await ui.findByRole("heading", { name: "Archived child" });
+    expect(ui.queryByRole("button", { name: "Edit task" })).toBeNull();
+    detail = { ...detail, tasks: [{ ...task, title: "Restored child" }] };
+    ui.rerender(tree(task.entityId));
+    await ui.findByRole("heading", { name: "Restored child" });
+    expect(ui.getByRole("button", { name: "Edit task" })).toBeDefined();
+    ui.rerender(tree());
+    expect(ui.queryByRole("heading", { name: "Restored child" })).toBeNull();
+    ui.rerender(tree(task.entityId));
+    await ui.findByRole("heading", { name: "Restored child" });
+    expect(f.client.getQueryCache().find({ queryKey: key, exact: true })?.getObserversCount()).toBe(
+      1,
+    );
+    ui.rerender(tree());
+    const missing = Promise.withResolvers<Task | null>();
+    const missingRead = f.client.query({
+      queryKey: queryKeys.projectTask("org", "project", "missing"),
+      queryFn: () => missing.promise,
+    });
+    ui.rerender(tree("missing"));
+    expect(ui.getByRole("status", { name: "Loading task" })).toBeDefined();
+    await act(async () => {
+      missing.resolve(null);
+      await missingRead;
+    });
+    await ui.findByText("Task unavailable");
+    expect(ui.queryByRole("heading", { name: "Restored child" })).toBeNull();
+    ui.rerender(tree());
+    const failed = Promise.withResolvers<Task | null>();
+    const failedRead = f.client
+      .query({
+        queryKey: queryKeys.projectTask("org", "project", "failed"),
+        queryFn: () => failed.promise,
+      })
+      .catch(() => {});
+    ui.rerender(tree("failed"));
+    await act(async () => {
+      failed.reject(new Error("Offline"));
+      await failedRead;
+    });
+    await ui.findByText("Couldn’t load task");
+    expect(ui.getByRole("button", { name: "Try again" })).toBeDefined();
   } finally {
     ui.unmount();
     f.client.clear();

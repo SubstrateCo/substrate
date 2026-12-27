@@ -66,7 +66,6 @@ import { taskSourceAttachmentsOptions } from "@/queries/files/attachments";
 import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { projectTaskOptions, taskQueryOptions } from "@/queries/tasks/options";
-import { useLoadedProject } from "@/queries/tasks/use-project";
 import { useTaskConfiguration } from "@/queries/tasks/use-task-configuration";
 import { ChevronRight, Pencil, Share2 } from "lucide-react";
 
@@ -103,22 +102,6 @@ type TaskSelection = {
   onSubtask?: () => void;
   visible: boolean;
 };
-
-export function TaskDetail(props: TaskSelection) {
-  const { projectEntityId, taskId, visible } = props;
-  const { organizationId } = useWorkspaceScope();
-  const detail = useLoadedProject(organizationId, projectEntityId).resource.data;
-  const listed = detail?.tasks.find((candidate) => candidate.entityId === taskId);
-  const unlisted = useQuery({
-    ...projectTaskOptions(organizationId, projectEntityId, taskId),
-    enabled: visible && !!detail && !listed,
-  });
-  const task = listed ?? unlisted.data ?? undefined;
-  const unlistedLoading = !!detail && !listed && unlisted.isPending;
-  if (visible && unlistedLoading) return <RecordDetailLoading label="task" />;
-  if (!detail || !task) return null;
-  return <TaskDetailContent {...props} detail={detail} task={task} />;
-}
 
 export type TaskInspectorDetail = Pick<
   ProjectDetail,
