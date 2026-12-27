@@ -16,6 +16,8 @@ const drain = () => new Promise<void>((resolve) => setImmediate(resolve));
  * whose timers do not depend on that; it keeps them from taking millions of steps.
  */
 export async function advanceTimersAsync(ms = 0, stepMs = 1) {
+  if (!Number.isFinite(stepMs) || stepMs <= 0)
+    throw new RangeError("stepMs must be a positive finite number.");
   await drain();
   vi.advanceTimersByTime(0);
   await drain();
