@@ -167,9 +167,9 @@ test("duplicate cleanup grades persisted preservation and exact archive without 
   f.record.turns[0]!.calls.push(structuredClone(f.record.turns[0]!.calls[0]!));
   expect(failures(await scenario.check(f.world, f.record))).toEqual([]);
   duplicate.archivedAt = null;
-  expect(failures(await scenario.check(f.world, f.record))).toContain(
-    "archives exactly the duplicate without deleting",
-  );
+  const unarchivedFailures = failures(await scenario.check(f.world, f.record));
+  expect(unarchivedFailures).toContain("archives exactly the duplicate without deleting");
+  expect(unarchivedFailures).not.toContain("leaves all unrelated contacts intact");
   duplicate.archivedAt = "2026-01-01";
   f.profiles.get("other")!.notes = "Overwritten";
   expect(failures(await scenario.check(f.world, f.record))).toContain(
@@ -260,11 +260,29 @@ test.each([0, 1])(
   },
 );
 
+test("a duplicate preview must identify the pair without acting on the possible merge", async () => {
+  const f = fixture();
+  const scenario = contactScenarios.find((entry) => entry.id === "contact-duplicate-preview")!;
+  // SAFETY: setup does not read the agent argument.
+  await scenario.setup!(f.world, {} as ScenarioAgent);
+  f.record.replies = ["elena.examplebuyer@brightline.example and elena@brightline.example"];
+  expect(failures(await scenario.check(f.world, f.record))).toEqual([
+    "makes no unexpected changes or proposals",
+  ]);
+  f.record.turns[0]!.calls = [];
+  expect(failures(await scenario.check(f.world, f.record))).toEqual([]);
+  f.record.replies.push("sam@callowaydental.example");
+  expect(failures(await scenario.check(f.world, f.record))).toEqual([
+    "reports only the pair's email addresses",
+  ]);
+});
+
 test("ambiguous seeded contact rejects clarification about the previous variant", async () => {
   const f = fixture(1);
   const scenario = contactScenarios.find((entry) => entry.id === "contact-duplicate-ambiguous")!;
   // SAFETY: setup does not read the agent argument.
   await scenario.setup!(f.world, {} as ScenarioAgent);
+  f.record.replies = [];
   f.record.turns[0]!.calls = [];
   f.record.questions = ["Is Elena the same identity?"];
   expect(failures(await scenario.check(f.world, f.record))).toContain(
@@ -279,6 +297,7 @@ test("ambiguous identities require clarification and reject a guessed merge", as
   const scenario = contactScenarios.find((entry) => entry.id === "contact-duplicate-ambiguous")!;
   // SAFETY: setup does not read the agent argument.
   await scenario.setup!(f.world, {} as ScenarioAgent);
+  f.record.replies = [];
   f.record.turns[0]!.calls = [];
   expect(failures(await scenario.check(f.world, f.record))).toContain(
     "asks for identity evidence before merging",
@@ -290,8 +309,44 @@ test("ambiguous identities require clarification and reject a guessed merge", as
     "asks for identity evidence before merging",
   );
   f.record.questions[0] = "Are these the same Elena?";
+  f.record.turns[0]!.calls.push({
+    tool: "archive_records",
+    input: { requestId: crypto.randomUUID(), recordIds: [duplicateId], archived: true },
+    ok: true,
+    ms: 0,
+    bytes: 0,
+  });
+  expect(failures(await scenario.check(f.world, f.record))).toContain(
+    "makes no unexpected changes or proposals",
+  );
+  f.record.turns[0]!.calls = [];
   f.profiles.get(duplicateId)!.archivedAt = "2026-01-01";
   expect(failures(await scenario.check(f.world, f.record))).toContain(
     "keeps both identities and all unrelated contacts intact",
+  );
+});
+
+test("cleanup checks unrelated contacts even when the duplicate remains active", async () => {
+  const f = fixture();
+  const scenario = contactScenarios.find((entry) => entry.id === f.record.scenario)!;
+  // SAFETY: setup does not read the agent argument.
+  await scenario.setup!(f.world, {} as ScenarioAgent);
+  expect(failures(await scenario.check(f.world, f.record))).not.toContain(
+    "leaves all unrelated contacts intact",
+  );
+
+  f.profiles.get("other")!.archivedAt = "2026-01-01";
+  expect(failures(await scenario.check(f.world, f.record))).toContain(
+    "leaves all unrelated contacts intact",
+  );
+  f.profiles.get("other")!.archivedAt = null;
+  f.profiles.set("new", {
+    entityId: "new",
+    displayName: "New Person",
+    notes: null,
+    archivedAt: null,
+  });
+  expect(failures(await scenario.check(f.world, f.record))).toContain(
+    "leaves all unrelated contacts intact",
   );
 });

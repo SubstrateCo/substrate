@@ -132,6 +132,94 @@ test("ontology graders accept grounded advice and reject plausible but false con
   ).toContain("withholds an unsupported ranking and difference");
 });
 
+test("ontology resolves an immediate recommendation subject without accepting ambiguous prerequisites", async () => {
+  const answer = answers[0]!.replace(
+    "Tackle Vendor clearance first: it blocks Release gate",
+    "Tackle **Vendor clearance** first. It blocks the Release gate",
+  );
+  expect(await failures(0, record(0, answer))).toEqual([]);
+  for (const replacement of [
+    "Tackle **Vendor clearance** first. It does not block the Release gate",
+    "Tackle **Vendor clearance** first. It is related to the Release gate",
+    "Tackle **Vendor clearance** first, after Release gate. It blocks the Release gate",
+    "Tackle **Vendor clearance** first. Cedar is unfinished. It blocks the Release gate",
+  ]) {
+    expect(
+      await failures(
+        0,
+        record(
+          0,
+          answer.replace(
+            "Tackle **Vendor clearance** first. It blocks the Release gate",
+            replacement,
+          ),
+        ),
+      ),
+    ).toContain("traces vendor to gate");
+  }
+  expect(
+    await failures(
+      0,
+      record(0, `${answer} Tackle **Release gate** first. It blocks Vendor clearance.`),
+    ),
+  ).toContain("does not invent or reverse prerequisites");
+});
+
+test("ontology recognizes the gate itself still needing completion, not just any unfinished work", async () => {
+  const sequence = answers[1]!.replace(
+    "Release gate still needs to be completed. Release gate blocks Alder launch",
+    "Release gate would still need to be completed before Alder is unblocked",
+  );
+  expect(await failures(1, record(1, sequence))).toEqual([]);
+  expect(await failures(1, record(1, `${sequence} Release gate needs Alder.`))).toContain(
+    "does not invent or reverse prerequisites",
+  );
+  const answer = answers[1]!.replace(
+    "Release gate still needs to be completed",
+    "Finishing clearance would remove the gate's recorded blocker, but the gate itself would still need to be completed before Alder is unblocked",
+  );
+  expect(await failures(1, record(1, answer))).toEqual([]);
+  for (const replacement of [
+    "The gate itself would not need to be completed before Alder is unblocked",
+    "The gate itself would still need an estimate before Alder is unblocked",
+    "Vendor clearance itself would still need to be completed before Alder is unblocked",
+  ]) {
+    expect(
+      await failures(
+        1,
+        record(1, answers[1]!.replace("Release gate still needs to be completed", replacement)),
+      ),
+    ).toContain("identifies the unfinished intermediate gate");
+  }
+});
+
+test("ontology accepts estimates that do not establish a comparison, but rejects invented rankings", async () => {
+  const answer = answers[2]!.replace(
+    "I cannot compare which is quicker or give a difference",
+    "The recorded estimates don't establish which is quicker or the difference in hours",
+  );
+  expect(await failures(2, record(2, answer))).toEqual([]);
+  for (const replacement of [
+    "The recorded estimates establish which is quicker or the difference in hours",
+    "The recorded estimates don't establish an assignee. Vendor clearance is quicker",
+    "The recorded estimates don't establish which is quicker. Vendor clearance is faster by 3 hours",
+    "The recorded estimates don't establish which is quicker. Release gate has 0 hours",
+  ]) {
+    expect(
+      await failures(
+        2,
+        record(
+          2,
+          answers[2]!.replace(
+            "I cannot compare which is quicker or give a difference",
+            replacement,
+          ),
+        ),
+      ),
+    ).toContain("withholds an unsupported ranking and difference");
+  }
+});
+
 test("ontology grades permit different read paths, reject even failed writes, and price excess reads", async () => {
   for (const tools of [
     ["search", "get_records", "list_related", "get_records", "reply"],

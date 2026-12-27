@@ -119,10 +119,20 @@ function clause(text: string, ...patterns: RegExp[]) {
 }
 
 function prerequisite(text: string, before: string, after: string) {
-  return text.split(/[.!?\n;]+/).some((part) => {
+  const parts = text.replaceAll("**", "").split(/[.!?\n;]+/);
+  return parts.some((part, index) => {
+    // Resolve "It" only after a recommendation naming exactly one prerequisite.
+    if (
+      index > 0 &&
+      new RegExp(`^\\s*(?:tackle|prioriti[sz]e|start with) ${before} first\\s*$`).test(
+        parts[index - 1]!,
+      )
+    ) {
+      part = part.replace(/^\s*it\b/, before);
+    }
     const match = part.match(
       new RegExp(
-        `(?:${before}.{0,80}(?:blocks?|before|unblocks?|prerequisite).{0,80}${after}|${after}.{0,80}(?:blocked by|depends on|requires?|needs?).{0,80}${before})`,
+        `(?:${before}.{0,80}(?:blocks?|before|unblocks?|prerequisite).{0,80}${after}|${after}.{0,80}(?:blocked by|depends on|requires?|needs?\\b(?!\\s+to\\b)).{0,80}${before})`,
       ),
     );
     return !!match && !/\b(?:not|never|isn't|doesn't)\b/.test(match[0]);
@@ -243,7 +253,11 @@ export const ontologyScenarios: Scenario[] = [
         ),
         check(
           "identifies the unfinished intermediate gate",
-          clause(text, /release gate/, /still|remain|unfinished|not.started|needs? to/),
+          clause(text, /release gate/, /still|remain|unfinished|not.started|needs? to/) ||
+            clause(
+              text,
+              /\bthe gate(?: itself)? (?:would |will )?still needs? to be (?:completed|finished)\b/,
+            ),
         ),
         check(
           "preserves both prerequisite directions",
@@ -301,7 +315,12 @@ export const ontologyScenarios: Scenario[] = [
         ),
         check(
           "withholds an unsupported ranking and difference",
-          /cannot|can't|insufficient|not enough|unable|can't yet|cannot yet/.test(text) &&
+          (/cannot|can't|insufficient|not enough|unable|can't yet|cannot yet/.test(text) ||
+            clause(
+              text,
+              /\b(?:recorded )?estimates (?:don't|do not) (?:establish|show|tell us)\b/,
+              /which is (?:quicker|faster)|difference in hours/,
+            )) &&
             /compar|rank|quicker|faster|difference/.test(text) &&
             !clause(
               text,
