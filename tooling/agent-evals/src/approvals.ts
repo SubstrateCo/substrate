@@ -42,17 +42,9 @@ allow(
   "lead-from-chat contact-from-conversation contact-from-chat new-attendee-to-contacts batch-create-contacts",
   "create_contacts",
   "create_companies",
-  "set_contact_affiliation",
 );
-allow("contact-moved-company unnamed-customer-fact", "set_contact_affiliation");
 allow("unnamed-customer-fact", "update_contacts");
-allow("contact-moved-company contact-left-company", "remove_contact_affiliation");
-allow(
-  "contact-phone contact-moved-company wrong-app-contact contact-from-conversation contact-from-chat",
-  "change_contact_detail",
-);
 allow("contact-rename-keep-notes", "update_contacts");
-allow("contact-duplicate-cleanup", "change_contact_detail");
 allow(
   "lead-from-chat contact-from-conversation contact-from-chat new-attendee-to-contacts contact-moved-company unnamed-customer-fact contact-left-company contact-phone wrong-app-contact contact-duplicate-cleanup chief-of-staff batch-update-contacts",
   "update_contacts",
@@ -78,6 +70,6 @@ allow(
   "watch-project watch-channel watch-then-narrow role-engineering role-marketing role-change chief-of-staff quiet-signals",
   "subscribe",
 );
-allow("chief-of-staff", "create_contacts", "create_companies", "set_contact_affiliation");
+allow("chief-of-staff", "create_contacts", "create_companies");
 
 export const workflowApprovals = (id: string) => approvals.get(id);
