@@ -1,9 +1,5 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
-import {
-  mcpTools,
-  type McpOutput,
-  type ServerToolName,
-} from "@substrate/contracts/agent-tools/tools";
+import { mcpTools, type ServerToolName } from "@substrate/contracts/agent-tools/tools";
 import { variantMetadata, type VariantMetadata } from "@substrate/contracts/objects/variants";
 
 import { RepositoryContext } from "../../../core/repository-context";
@@ -11,6 +7,7 @@ import { ValidationError } from "../../../errors";
 import { agentSubscriptions, entityActivity } from "../../../schema";
 import { executionFixture } from "../../../testing/agent-work/execution";
 import { hostFixture } from "../../../testing/agent-work/host";
+import type { CallOutput } from "../../../testing/agent-work/mcp";
 import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
@@ -80,7 +77,10 @@ async function configuredTasks() {
   });
   // Unlike executionFixture.call, this is a model/host call, not executeOwnerInstruction.
   const turn = await execution.contextFor(x.identity, execution.turn);
-  async function call<K extends ServerToolName>(tool: K, input: WorkspaceApiRequest["input"]) {
+  async function call<K extends ServerToolName, const Input extends WorkspaceApiRequest["input"]>(
+    tool: K,
+    input: Input,
+  ) {
     const { result } = await executeAgentTool(
       f.db,
       { ...x.identity, installationId: execution.turn.installationId },
@@ -90,7 +90,7 @@ async function configuredTasks() {
     );
     if ("pending" in result) throw new Error(`${tool} unexpectedly requires approval`);
     // SAFETY: execution and this parse use the output schema registered for the same tool K.
-    return mcpTools[tool].output.parse(result.output) as McpOutput<K>;
+    return mcpTools[tool].output.parse(result.output) as CallOutput<K, Input>;
   }
   const metadata = async () =>
     variantMetadata.parse(

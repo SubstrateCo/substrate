@@ -223,6 +223,7 @@ const fileResultTools: ReadonlySet<McpToolName> = new Set(["download_file", "rea
 function published<Schema extends z.ZodType>(schema: Schema, io: "input" | "output"): Schema {
   const { $schema: _, ...json } = z.toJSONSchema(schema, {
     io,
+    reused: io === "output" && schema instanceof z.ZodUnion ? "ref" : "inline",
     unrepresentable: "any",
     override({ jsonSchema }) {
       if (jsonSchema.format) delete jsonSchema.pattern;
@@ -237,14 +238,14 @@ function published<Schema extends z.ZodType>(schema: Schema, io: "input" | "outp
   return schema.meta(json);
 }
 
-/** MCP requires an object root. Record variants already return objects; keep their exact schema. */
+/** MCP requires an object root. Single and batch variants both return objects. */
 function publishedOutput(name: McpToolName, output: z.ZodType) {
-  if (name === "get_record") {
-    const schema = z.toJSONSchema(published(output, "output"), { io: "output" });
-    const { $schema: _, ...variants } = schema;
+  if (output instanceof z.ZodUnion) {
+    // Re-serializing the union would replace its shared definitions with a new set of IDs.
+    const variants = published(output, "output").meta();
     return z
       .object({})
-      .catchall(z.json())
+      .catchall(z.unknown())
       .meta({ ...variants, type: "object" });
   }
   return output instanceof ZodObject && !fileResultTools.has(name)

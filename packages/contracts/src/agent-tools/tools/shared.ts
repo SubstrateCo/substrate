@@ -52,7 +52,7 @@ export interface ToolDefinition {
    * Other records the output names. A replayed call returns the stored output only while the
    * agent can still read each of them.
    */
-  shows?: readonly { field: string; type: EntityType }[];
+  shows?: readonly { field: string; type: EntityType | readonly EntityType[] }[];
 }
 
 /**

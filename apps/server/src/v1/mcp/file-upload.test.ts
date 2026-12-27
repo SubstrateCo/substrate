@@ -152,6 +152,7 @@ test("an agent uploads once, publishes exact bytes, and can reuse the result on 
   const record = mcpTools.get_record.output.parse(
     data(await call("get_record", { recordId: contact.record.entityId })),
   );
+  if (!("attachments" in record)) throw new Error("Expected full contact details.");
   expect(record.attachments).toEqual([
     { file: attached.file, filename: "report.txt", contentType: "text/plain", size: 6 },
   ]);
