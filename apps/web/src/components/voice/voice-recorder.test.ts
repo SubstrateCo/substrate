@@ -125,7 +125,23 @@ test("a muted microphone stops capture and keeps the final chunk for review", as
   ]);
 });
 
-test("cancel discards queued audio and oversize notes never reach the uploader", async () => {
+test("cancel discards accepted audio and late chunks without uploading", async () => {
+  const f = fixture();
+  f.permission.resolve(f.stream);
+  await f.service.start();
+  f.data(10);
+  f.service.cancel();
+  expect(f.stopped).toHaveBeenCalledTimes(1);
+  expect(f.recorder.state).toBe("inactive");
+  expect(f.states.at(-1)).toBe("idle");
+  expect(f.streamChanged.mock.calls.map(([stream]) => stream)).toEqual([f.stream, null]);
+  f.data(5);
+  f.end();
+  expect(f.recorded).not.toHaveBeenCalled();
+  expect(f.failed).not.toHaveBeenCalled();
+});
+
+test("oversize notes never reach the uploader", async () => {
   const f = fixture();
   f.permission.resolve(f.stream);
   await f.service.start();

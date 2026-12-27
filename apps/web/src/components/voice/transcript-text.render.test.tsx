@@ -21,10 +21,14 @@ test("expanding a long transcript keeps a bounded excerpt and opens the complete
     </QueryClientProvider>,
   );
   const excerpt = view.container.querySelector("p")!;
-  expect(excerpt.textContent!.length).toBeLessThanOrEqual(361);
+  const normalized = text.replace(/\s+/gu, " ");
+  expect(excerpt.textContent).toBe(normalized.slice(0, 360));
   expect(excerpt.textContent).not.toContain("Final decision");
-  fireEvent.click(view.getByRole("button", { name: "Show more" }));
-  expect(excerpt.textContent!.length).toBeLessThanOrEqual(1201);
+  const toggle = view.getByRole("button", { name: "Show more" });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(toggle);
+  expect(excerpt.textContent).toBe(normalized.slice(0, 1200));
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(excerpt.textContent).not.toContain("Final decision");
   fireEvent.click(view.getByRole("button", { name: "Open full transcript" }));
   expect(
@@ -38,4 +42,7 @@ test("expanding a long transcript keeps a bounded excerpt and opens the complete
   fireEvent.click(within(view.getByRole("dialog")).getByRole("button", { name: "Close" }));
   expect(view.queryByRole("dialog")).toBeNull();
   expect(excerpt.textContent).not.toContain("Final decision");
+  fireEvent.click(view.getByRole("button", { name: "Show less" }));
+  expect(excerpt.textContent).toBe(normalized.slice(0, 360));
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
 });
