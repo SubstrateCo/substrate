@@ -1,0 +1,27 @@
+name: Compare desktop validation
+on:
+  push:
+    branches: [test/prune-redundant-coverage]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [base, head]
+        sample: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.version == 'base' && '200e68f3d9109a79dd1053dcb5a1226b0e2a7132' || github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run --filter @substrate/desktop typecheck
+      - run: bun run test ${{ matrix.version == 'head' && '--parallel=2' || '' }}
+        working-directory: apps/desktop
