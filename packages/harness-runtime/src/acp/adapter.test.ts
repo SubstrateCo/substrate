@@ -987,6 +987,20 @@ test("v1 opens without waiting and applies commands announced during a turn", as
   expect(events).not.toContain("acp.session.waiting");
 });
 
+test("failed compaction flushes partial output outside the turn", async () => {
+  const f = await open({
+    protocolVersions: [2],
+    commands: ["compact"],
+    turns: { "/compact": [{ text: "partial" }, { exit: 1 }] },
+  });
+  try {
+    await expect(f.adapter.compact!()).rejects.toThrow();
+    expect(f.events).toContainEqual({ body: { type: "text", text: "partial" }, scope: "session" });
+  } finally {
+    await f.adapter.disconnect();
+  }
+});
+
 test("compact is available only when the session lists it, and reports the compaction", async () => {
   const plain = await open({});
   expect(plain.adapter.capabilities.compact).toBe(false);

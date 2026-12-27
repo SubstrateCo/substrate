@@ -88,7 +88,7 @@ export function promptText(prompt: { type: string; text?: string }[]) {
 }
 
 export function fakeSteps(script: FakeAgentScript, text: string): FakeStep[] {
-  return text === "/compact" && script.commands?.includes("compact")
+  return text === "/compact" && script.commands?.includes("compact") && !script.turns?.[text]
     ? [{ compaction: "in_progress" }, { compaction: "completed" }]
     : (script.turns?.[text] ?? script.defaultTurn ?? [{ text: "ok" }]);
 }
