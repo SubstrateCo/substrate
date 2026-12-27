@@ -220,8 +220,8 @@ Markdown escape for `|`. Write a plain `|` in the config.
 | Go (chi, gin, echo) | `\.(?<method>GET\|POST\|PUT\|PATCH\|DELETE\|Get\|Post\|Put\|Patch\|Delete)\(\s*"(?<path>[^"]*)"` | `\.(?:Route\|Group)\(\s*"(?<prefix>[^"]+)"\s*,\s*(?<factory>\w+)` |
 | Rails | In `config/routes.rb`: `^\s*(?<method>get\|post\|put\|patch\|delete)\s+["'](?<path>[^"']+)` | `resources` and `namespace`: let the agent resolve them |
 
-- If a mount is in the route file itself, it wins over mounts found in
-  other files.
+- A same-file mount adds its prefix to that file's routes, after prefixes
+  from parent files. It does not add that prefix to separately mounted files.
 - With a `mount` configured, a route whose file has no matching mount is
   listed as `(unmounted)`. Resolve it by hand.
 - File-based routers (Next.js `app/**/route.ts`, SvelteKit, Remix) take

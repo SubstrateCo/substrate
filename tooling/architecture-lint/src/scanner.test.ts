@@ -34,7 +34,7 @@ void test("scanner follows nested and variable mounts at both API prefixes", () 
         import { createHost } from "./host-routes";
         export function createWork() {
           const owner = new Hono().get("/status", handler);
-          return app.route("/", owner).route("/host", createHost());
+          return app.route("/owner", owner).route("/host", createHost());
         }
       `,
       "work/host-routes.ts": `
@@ -86,7 +86,7 @@ void test("scanner follows nested and variable mounts at both API prefixes", () 
     const expected = ["/api/v1", "/api/mobile"].flatMap((prefix) => [
       `GET ${prefix}/tasks/project`,
       `POST ${prefix}/tasks/mutations`,
-      `GET ${prefix}/work/status`,
+       `GET ${prefix}/work/owner/status`,
       `POST ${prefix}/work/host/claim`,
       `GET ${prefix}/realtime`,
     ]);

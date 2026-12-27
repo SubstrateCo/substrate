@@ -214,18 +214,32 @@ const FIELDS = {
   config: ["$schema", "root", "scanner", "languages", "sourceRoots", "include", "ignore", "entrypoints", "layers", "rules", "exceptions"],
   layer: ["name", "files", "specifiers", "mayImport"],
   entrypoint: ["name", "files", "route", "mount"],
+  mount: ["files", "pattern", "roots", "bindings"],
 };
 
 function validateConfig(config: Config) {
   const problems: string[] = [];
+  const object = (value: unknown): value is Record<string, unknown> =>
+    value !== null && typeof value === "object" && !Array.isArray(value);
+  const strings = (value: unknown, where: string) => {
+    if (!Array.isArray(value) || !value.every((item) => typeof item === "string"))
+      problems.push(`${where}: must be an array of strings`);
+  };
   const unknownFields = (value: object, known: string[], where: string) => {
     for (const key of Object.keys(value)) {
       if (!known.includes(key)) problems.push(`${where}: unknown field "${key}"`);
     }
   };
+  if (!object(config)) fail(["config: must be an object"]);
   unknownFields(config, FIELDS.config, "config");
   for (const key of ["layers", "entrypoints"] as const) {
     if (!Array.isArray(config[key])) problems.push(`config: "${key}" must be an array`);
+  }
+  if (problems.length) fail(problems);
+  for (const key of ["layers", "entrypoints"] as const) {
+    config[key].forEach((value, index) => {
+      if (!object(value)) problems.push(`${key}[${index}]: must be an object`);
+    });
   }
   if (problems.length) fail(problems);
 
@@ -233,13 +247,40 @@ function validateConfig(config: Config) {
   config.layers.forEach((layer, index) => {
     const where = `layers[${index}] (${layer.name})`;
     unknownFields(layer, FIELDS.layer, where);
+    strings(layer.files, `${where}.files`);
+    if (layer.mayImport !== undefined) strings(layer.mayImport, `${where}.mayImport`);
+    if (layer.specifiers !== undefined) strings(layer.specifiers, `${where}.specifiers`);
+    if (problems.length) return;
     for (const name of layer.mayImport ?? []) {
       if (!layerNames.has(name)) problems.push(`${where}: mayImport names unknown layer "${name}"`);
     }
   });
-  config.entrypoints.forEach((group, index) =>
-    unknownFields(group, FIELDS.entrypoint, `entrypoints[${index}] (${group.name})`),
-  );
+  config.entrypoints.forEach((group, index) => {
+    const where = `entrypoints[${index}]`;
+    unknownFields(group, FIELDS.entrypoint, where);
+    strings(group.files, `${where}.files`);
+    if (typeof group.route !== "string") problems.push(`${where}.route: must be a string`);
+    if (group.mount === undefined) return;
+    const mountWhere = `${where}.mount`;
+    if (!object(group.mount)) {
+      problems.push(`${mountWhere}: must be an object`);
+      return;
+    }
+    unknownFields(group.mount, FIELDS.mount, mountWhere);
+    strings(group.mount.files, `${mountWhere}.files`);
+    if (typeof group.mount.pattern !== "string") problems.push(`${mountWhere}.pattern: must be a string`);
+    if (group.mount.roots !== undefined) strings(group.mount.roots, `${mountWhere}.roots`);
+    if (group.mount.bindings !== undefined) {
+      if (!object(group.mount.bindings)) problems.push(`${mountWhere}.bindings: must be an object`);
+      else for (const [file, bindings] of Object.entries(group.mount.bindings)) {
+        if (!object(bindings)) problems.push(`${mountWhere}.bindings[${file}]: must be an object`);
+        else for (const [name, target] of Object.entries(bindings)) {
+          if (typeof target !== "string")
+            problems.push(`${mountWhere}.bindings[${file}][${name}]: must be a string`);
+        }
+      }
+    }
+  });
   if (problems.length) fail(problems);
 }
 
@@ -392,7 +433,10 @@ function main() {
         const assignment = new RegExp(
           `\\b(?:const|let|var)\\s+${escapeRegExp(name)}\\s*=\\s*(\\w+)\\s*\\(`,
         ).exec(text);
-        if (assignment) return targetOf(file, assignment[1], seen);
+        if (assignment) {
+          const target = targetOf(file, assignment[1], seen);
+          if (target) return target;
+        }
         for (const match of text.matchAll(/\bimport\s+(?:type\s+)?\{([^}]+)\}\s+from\s+["']([^"']+)["']/g)) {
           const names = match[1].split(",").map((part) => part.trim().replace(/^type\s+/, "").split(/\s+as\s+/));
           if (names.some((parts) => parts.at(-1) === name)) {
@@ -410,14 +454,14 @@ function main() {
           const prefix = match.groups?.prefix ?? "";
           const factory = match.groups?.factory;
           const target = factory && targetOf(file, factory);
-          if (target && target !== file) mounts.push({ prefix, target, file });
+          if (target) mounts.push({ prefix, target, file });
         }
       }
     }
     const roots = matcher(group.mount?.roots ?? group.mount?.files ?? []);
     function prefixesOf(file: string, seen = new Set<string>()): string[] {
       if (seen.has(file)) return [];
-      const parents = mounts.filter((mount) => mount.target === file);
+      const parents = mounts.filter((mount) => mount.target === file && mount.file !== file);
       if (!parents.length) return roots(file) ? [""] : [];
       const visited = new Set([...seen, file]);
       return [...new Set(parents.flatMap((mount) =>
@@ -427,7 +471,11 @@ function main() {
     const routePattern = new RegExp(group.route, "g");
     for (const file of files.filter(matcher(group.files))) {
       const text = sources.get(file) ?? "";
-      const prefixes = group.mount ? prefixesOf(file) : [];
+      const parents = group.mount ? prefixesOf(file) : [];
+      const local = mounts.filter((mount) => mount.file === file && mount.target === file);
+      const prefixes = local.length
+        ? (parents.length ? parents : [""]).flatMap((prefix) => local.map((mount) => `${prefix}/${mount.prefix}`))
+        : parents;
       for (const match of text.matchAll(routePattern)) {
         const method = (match.groups?.method ?? "ANY").toUpperCase();
         const routePath = match.groups?.path ?? "";
