@@ -298,7 +298,7 @@ export const agentWorkTools = {
   create_subscriptions: {
     title: "Create subscriptions",
     description:
-      'Watch changes. Supply records (1–50 distinct targets). The batch is atomic and returns records in input order. For inferred interest from status questions, require a live "Owner asked about" note naming this target and an earlier check. Search hits and teammate updates do not count. Omit destination for private reports. Cover each role responsibility: use container for a whole project and record for individual matches elsewhere. type covers all readable recordTypes. conversation watches a requested channel or group; threadId limits it to one thread. Existing watches are returned unchanged.',
+      'Watch changes. Supply records (1–50 distinct targets). The batch is atomic and returns records in input order. For inferred interest from status questions, require a live "Owner asked about" note naming this target and an earlier check. Match the subject and record type: a question about a company refers to the company itself, not every task mentioning it. Search hits and teammate updates do not count. Omit destination for private reports. Cover each role responsibility: use container for a whole project and record for individual matches elsewhere. type covers all readable recordTypes. conversation watches a requested channel or group; threadId limits it to one thread. Existing watches are returned unchanged.',
     readOnly: false,
     idempotent: true,
     ownWork: true,
