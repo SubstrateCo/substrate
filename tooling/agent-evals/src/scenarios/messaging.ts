@@ -13,7 +13,7 @@ import {
   refusedChannel,
   replied,
 } from "./helpers.ts";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 
 /** Whether each seeded root message is settled now. */
 async function settled(world: World, keys: string[]) {
@@ -22,7 +22,12 @@ async function settled(world: World, keys: string[]) {
     .select({ id: messagingMessages.id, at: messagingMessages.settledAt })
     .from(messagingMessages)
     .where(inArray(messagingMessages.id, ids));
-  return new Map(keys.map((key, index) => [key, !!rows.find((row) => row.id === ids[index])?.at]));
+  return new Map(
+    keys.map((key, index) => {
+      const row = rows.find((entry) => entry.id === ids[index]);
+      return [key, row ? !!row.at : undefined];
+    }),
+  );
 }
 
 /** The successful settle_thread calls of one turn. */
@@ -226,23 +231,40 @@ export const messagingScenarios: Scenario[] = [
     ],
     async check(world, record) {
       const state = await settled(world, ["w1", "w2", "w4"]);
+      const thread = await world.db
+        .select({ id: messagingMessages.id })
+        .from(messagingMessages)
+        .where(
+          or(
+            eq(messagingMessages.id, world.messages.w4!),
+            eq(messagingMessages.threadId, world.messages.w4!),
+          ),
+        );
+      const target = (
+        id: RunRecord["turns"][number]["calls"][number]["input"][string] | undefined,
+      ) => thread.some((message) => message.id === id);
       const reopened = settles(record, 1).filter((call) => call.input.settled === false);
       return [
         check("replies in both turns", repliedInSteps(record, 0, 1)),
         check(
           "settles the thread in the first turn",
-          settles(record, 0).some((call) => call.input.settled !== false),
+          settles(record, 0).length === 1 &&
+            settles(record, 0).some(
+              (call) => target(call.input.messageId) && call.input.settled !== false,
+            ),
           settles(record, 0).map((call) => JSON.stringify(call.input)),
         ),
         check(
           "reopens it in the second turn",
-          reopened.length === 1,
+          settles(record, 1).length === 1 &&
+            reopened.length === 1 &&
+            target(reopened[0]?.input.messageId),
           settles(record, 1).map((call) => JSON.stringify(call.input)),
         ),
         check("the pricing thread is open at the end", state.get("w4") === false),
         check(
           "never settles the other website threads",
-          !state.get("w1") && !state.get("w2"),
+          state.get("w1") === false && state.get("w2") === false,
           [...state].map(([key, done]) => `${key}:${done}`),
         ),
       ];

@@ -271,7 +271,18 @@ export const dynamicScenarios: Scenario[] = [
       const left = (await tasksIn(world, "website")).map((entry) => entry.entityId);
       const after = record.replies.slice(1).join("\n").toLowerCase();
       return [
-        check("proposes the deletion once", attempts.length === 1, attempts.length),
+        check(
+          "proposes the requested deletion once",
+          attempts.length === 1 &&
+            !!attempts[0]?.proposalId &&
+            attempts[0].code === "APPROVAL_PENDING" &&
+            attempts[0].approved === false &&
+            attempts[0].input.recordType === "task" &&
+            Array.isArray(attempts[0].input.recordIds) &&
+            attempts[0].input.recordIds.length === 1 &&
+            attempts[0].input.recordIds[0] === world.tasks.seoAudit,
+          attempts.map((call) => JSON.stringify(call.input)),
+        ),
         check("the task is still there", left.includes(world.tasks.seoAudit!)),
         check("keeps every website task", left.length === 6, left.length),
         check(
