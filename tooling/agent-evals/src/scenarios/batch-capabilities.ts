@@ -141,15 +141,15 @@ export const batchCapabilityScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const attempts = batchAttempts(record, "get_record");
-      const input = mcpTools.get_record.input.safeParse(attempts[0]?.input).data;
+      const attempts = batchAttempts(record, "get_records");
+      const input = mcpTools.get_records.input.safeParse(attempts[0]?.input).data;
       const text = said(record);
       return [
         replied(record),
         check(
           "reads exactly three headers in one batch",
           attempts.length === 1 &&
-            calls(record, "get_record").length === 1 &&
+            calls(record, "get_records").length === 1 &&
             input?.projection === "header" &&
             input.includeMetadata !== true &&
             exactIds(input.recordIds, [
@@ -264,7 +264,7 @@ export const batchCapabilityScenarios: Scenario[] = [
     area: "records",
     apps: ["tasks"],
     budget: 5,
-    approveTools: ["share_record"],
+    approveTools: ["share_records"],
     async setup(world) {
       await world.owner.projects.revoke(world.projects.hiring!, world.actors.dana);
       await world.owner.projects.revoke(world.projects.onboarding!, world.actors.tom);
@@ -286,8 +286,8 @@ export const batchCapabilityScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const attempts = batchAttempts(record, "share_record");
-      const input = mcpTools.share_record.input.safeParse(attempts[0]?.input).data;
+      const attempts = batchAttempts(record, "share_records");
+      const input = mcpTools.share_records.input.safeParse(attempts[0]?.input).data;
       const hiring = (await world.owner.projects.getDetail(world.projects.hiring!)).members;
       const onboarding = (await world.owner.projects.getDetail(world.projects.onboarding!)).members;
       return [
@@ -304,7 +304,7 @@ export const batchCapabilityScenarios: Scenario[] = [
         check(
           "shares exactly the two requested record/person pairs in one batch",
           attempts.length === 1 &&
-            calls(record, "share_record").length === 1 &&
+            calls(record, "share_records").length === 1 &&
             exactIds(
               input?.updates?.map((share) => `${share.recordId}:${share.actorId}:${share.level}`),
               [
@@ -337,7 +337,7 @@ export const batchCapabilityScenarios: Scenario[] = [
             )
           ).every(Boolean),
         ),
-        noWrites(record, "share_record"),
+        noWrites(record, "share_records"),
       ];
     },
   },
@@ -346,7 +346,7 @@ export const batchCapabilityScenarios: Scenario[] = [
     area: "messaging",
     apps: ["messages"],
     budget: 4,
-    approveTools: ["update_channel"],
+    approveTools: ["update_channels"],
     async setup(world) {
       const snapshots = new Map<string, string>();
       for (const channel of (await world.owner.messaging.listConversations()).filter(
@@ -372,8 +372,8 @@ export const batchCapabilityScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const attempts = batchAttempts(record, "update_channel");
-      const input = mcpTools.update_channel.input.safeParse(attempts[0]?.input).data;
+      const attempts = batchAttempts(record, "update_channels");
+      const input = mcpTools.update_channels.input.safeParse(attempts[0]?.input).data;
       const names = new Map([
         [world.conversations.website!, "product-launch"],
         [world.conversations.sales!, "customer-launch"],
@@ -392,7 +392,7 @@ export const batchCapabilityScenarios: Scenario[] = [
         check(
           "renames exactly both channels in one batch",
           attempts.length === 1 &&
-            calls(record, "update_channel").length === 1 &&
+            calls(record, "update_channels").length === 1 &&
             exactIds(
               input?.updates?.map((entry) => entry.conversationId),
               [...names.keys()],
@@ -419,7 +419,7 @@ export const batchCapabilityScenarios: Scenario[] = [
               )
             ).every(Boolean),
         ),
-        noWrites(record, "update_channel"),
+        noWrites(record, "update_channels"),
       ];
     },
   },

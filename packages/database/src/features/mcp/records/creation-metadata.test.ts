@@ -124,7 +124,7 @@ for (const objectKey of ["company", "contact"] as const) {
       set: { [field.id]: optionId },
     });
     const read = await fixture.call(
-      "get_record",
+      "get_records",
       { recordId: record.entityId, includeMetadata: true },
       turn,
     );
@@ -134,13 +134,13 @@ for (const objectKey of ["company", "contact"] as const) {
       fields: [field],
       values: { [field.id]: optionId },
     });
-    const defaultRead = await fixture.call("get_record", { recordId: record.entityId }, turn);
+    const defaultRead = await fixture.call("get_records", { recordId: record.entityId }, turn);
     expect(Object.hasOwn(defaultRead, "metadata")).toBe(false);
     const foreignRecord = await recordFixtures[objectKey](context(f.orgB));
     expect(
       await rejection(
         fixture.call(
-          "get_record",
+          "get_records",
           { recordId: foreignRecord.entityId, includeMetadata: true },
           turn,
         ),

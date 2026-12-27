@@ -132,7 +132,7 @@ export function mcpFileTools(
   }
 
   return {
-    async attach(input: McpInput<"attach_file">): Promise<McpOutput<"attach_file">> {
+    async attach(input: McpInput<"attach_files">): Promise<McpOutput<"attach_files">> {
       if (input.records)
         return ctx.transaction(async (tx) => {
           const results = [];

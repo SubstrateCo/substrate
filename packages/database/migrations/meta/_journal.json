@@ -845,8 +845,15 @@
     {
       "idx": 120,
       "version": "7",
+      "when": 1798389785886,
+      "tag": "0120_retired_batch_operations",
+      "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
       "when": 1798389786000,
-      "tag": "0120_agent_devices",
+      "tag": "0121_agent_devices",
       "breakpoints": true
     }
   ]

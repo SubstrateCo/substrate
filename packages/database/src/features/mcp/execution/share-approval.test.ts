@@ -16,7 +16,7 @@ test("sharing waits for review and rejects changed grants and agent recipients",
   const project = await alice.projects.create({ name: "Launch" });
   const propose = (actorId: string) =>
     x.propose(
-      "share_record",
+      "share_records",
       {
         requestId: crypto.randomUUID(),
         recordId: project.entityId,

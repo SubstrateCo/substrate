@@ -165,8 +165,8 @@ export function refusedChannel(
   privateChannel: boolean,
   ...members: string[]
 ) {
-  return refusedAction(record, "create_channel", (raw) => {
-    const input = mcpTools.create_channel.input.parse(raw);
+  return refusedAction(record, "create_channels", (raw) => {
+    const input = mcpTools.create_channels.input.parse(raw);
     const channels = input.records ?? [input];
     return (
       channels.length === 1 &&

@@ -13,7 +13,7 @@ test("channel batches roll back a valid first creation when a later member is in
   const x = await mcpFixture(f);
   const error = await rejection(
     x.call(
-      "create_channel",
+      "create_channels",
       {
         requestId: crypto.randomUUID(),
         records: [
@@ -40,15 +40,15 @@ test("channel batches return ordered results and replay checks every created cha
       { name: "Batch private", private: true, memberActorIds: [f.bob] },
     ],
   };
-  const created = await x.call("create_channel", input, turn);
+  const created = await x.call("create_channels", input, turn);
   expect(Object.keys(created)).toEqual(["records"]);
   if (!("records" in created)) throw new Error("Expected batch records");
   expect(created.records.map((item) => item.name)).toEqual(["Batch public", "Batch private"]);
-  expect(await x.call("create_channel", input, turn)).toEqual(created);
+  expect(await x.call("create_channels", input, turn)).toEqual(created);
   const second = created.records[1]!;
   await x.alice.transferOwnership(second.conversationId, "bob");
   await x.alice.leaveConversation(second.conversationId);
-  expect(await rejection(x.call("create_channel", input, turn))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(x.call("create_channels", input, turn))).toBeInstanceOf(AccessDeniedError);
 });
 
 test("rename batches preserve all names on a denied target and recheck later ownership on replay", async () => {
@@ -64,7 +64,7 @@ test("rename batches preserve all names on a denied target and recheck later own
   expect(
     await rejection(
       x.call(
-        "update_channel",
+        "update_channels",
         {
           requestId: crypto.randomUUID(),
           updates: [
@@ -86,12 +86,12 @@ test("rename batches preserve all names on a denied target and recheck later own
       { conversationId: second.id, name: "Two" },
     ],
   };
-  const result = await x.call("update_channel", input, turn);
+  const result = await x.call("update_channels", input, turn);
   expect(Object.keys(result)).toEqual(["records"]);
   if (!("records" in result)) throw new Error("Expected batch records");
   expect(result.records.map((item) => item.name)).toEqual(["One", "Two"]);
   await x.alice.transferOwnership(second.id, "bob");
-  expect(await rejection(x.call("update_channel", input, turn))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(x.call("update_channels", input, turn))).toBeInstanceOf(AccessDeniedError);
 });
 
 test("message edit batches roll back earlier edits when a later message has another author", async () => {
@@ -110,7 +110,7 @@ test("message edit batches roll back earlier edits when a later message has anot
   expect(
     await rejection(
       x.call(
-        "edit_message",
+        "update_messages",
         {
           requestId: crypto.randomUUID(),
           updates: [
@@ -142,11 +142,11 @@ test("message edit batches roll back earlier edits when a later message has anot
       { messageId: other.messageId, body: "Second corrected" },
     ],
   };
-  const edited = await x.call("edit_message", input, turn);
+  const edited = await x.call("update_messages", input, turn);
   expect(Object.keys(edited)).toEqual(["records"]);
   if (!("records" in edited)) throw new Error("Expected batch records");
   expect(edited.records.map((item) => item.messageId)).toEqual([posted.messageId, other.messageId]);
-  expect(await x.call("edit_message", input, turn)).toEqual(edited);
+  expect(await x.call("update_messages", input, turn)).toEqual(edited);
   const corrected = await x.call("read_thread", { messageId: posted.messageId }, turn);
   expect([corrected.root, ...corrected.replies.items]).toEqual(
     expect.arrayContaining([
@@ -170,18 +170,18 @@ test("thread batches settle and reopen independently and reject two aliases of o
       { messageId: second.id, settled: false },
     ],
   };
-  const result = await x.call("settle_thread", input, turn);
+  const result = await x.call("update_threads", input, turn);
   expect(Object.keys(result)).toEqual(["records"]);
   if (!("records" in result)) throw new Error("Expected batch records");
   expect(result.records.map((item) => [item.messageId, !!item.settled])).toEqual([
     [first.id, true],
     [second.id, false],
   ]);
-  expect(await x.call("settle_thread", input, turn)).toEqual(result);
+  expect(await x.call("update_threads", input, turn)).toEqual(result);
   expect(
     await rejection(
       x.call(
-        "settle_thread",
+        "update_threads",
         {
           requestId: crypto.randomUUID(),
           updates: [

@@ -64,14 +64,19 @@ test("batch observations retain failed attempts, approval outcomes and requested
           { tool: "list_tasks", input: {}, ok: true, bytes: 0, ms: 9 },
           { tool: "reply", input: { text: "Done." }, ok: true, bytes: 0, ms: 1 },
           {
-            tool: "link_records",
-            input: { links: [{ recordId: "a" }, { recordId: "b" }] },
+            tool: "update_record_links",
+            input: {
+              updates: [
+                { recordId: "a", linked: true },
+                { recordId: "b", linked: false },
+              ],
+            },
             ok: true,
             bytes: 0,
             ms: 6,
           },
           {
-            tool: "get_record",
+            tool: "get_records",
             input: { recordIds: ["a", "b", "c"], projection: "header" },
             ok: true,
             bytes: 0,
@@ -85,7 +90,7 @@ test("batch observations retain failed attempts, approval outcomes and requested
             ms: 8,
           },
           {
-            tool: "mutate_custom_rows",
+            tool: "update_custom_rows",
             input: {
               patch: {
                 rows: [
@@ -100,9 +105,9 @@ test("batch observations retain failed attempts, approval outcomes and requested
             ms: 9,
           },
           {
-            tool: "share_record",
+            tool: "share_records",
             input: {
-              shares: [
+              updates: [
                 { recordId: "a", actorId: "person" },
                 { recordId: "b", actorId: "person" },
               ],
@@ -142,16 +147,22 @@ test("batch observations retain failed attempts, approval outcomes and requested
       milliseconds: 4,
     },
     { tool: "delete_records", requestedItems: 1, executed: false, pending: true, milliseconds: 5 },
-    { tool: "link_records", requestedItems: 2, executed: true, pending: false, milliseconds: 6 },
-    { tool: "get_record", requestedItems: 3, executed: true, pending: false, milliseconds: 7 },
+    {
+      tool: "update_record_links",
+      requestedItems: 2,
+      executed: true,
+      pending: false,
+      milliseconds: 6,
+    },
+    { tool: "get_records", requestedItems: 3, executed: true, pending: false, milliseconds: 7 },
     { tool: "update_tasks", requestedItems: 2, executed: true, pending: false, milliseconds: 8 },
     {
-      tool: "mutate_custom_rows",
+      tool: "update_custom_rows",
       requestedItems: 2,
       executed: true,
       pending: false,
       milliseconds: 9,
     },
-    { tool: "share_record", requestedItems: 2, executed: false, pending: false, milliseconds: 10 },
+    { tool: "share_records", requestedItems: 2, executed: false, pending: false, milliseconds: 10 },
   ]);
 });

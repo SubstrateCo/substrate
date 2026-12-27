@@ -28,9 +28,9 @@ test("company tools share companies with the workspace and replay without duplic
   const listed = await call("list_companies", { query: "Customer" });
   expect(listed.items.map((row) => row.entityId)).toEqual([created.record.entityId]);
   expect(
-    detail("company", await call("get_record", { recordId: other.entityId })).record,
+    detail("company", await call("get_records", { recordId: other.entityId })).record,
   ).toHaveProperty("company.name", "Partner");
-  expect(await rejection(call("get_record", { recordId: crypto.randomUUID() }))).toBeInstanceOf(
+  expect(await rejection(call("get_records", { recordId: crypto.randomUUID() }))).toBeInstanceOf(
     AccessDeniedError,
   );
   expect(
@@ -61,7 +61,7 @@ test("customer message creation preserves agent-authored provenance and replays 
     requestId: crypto.randomUUID(),
     updates: [{ recordId: entityId, changes: { name: "Current company" } }],
   });
-  // A retry returns what the first call returned; get_record reads the record as it is now.
+  // A retry returns what the first call returned; get_records reads the record as it is now.
   expect((await call("create_companies", input)).records[0]!.detail).toEqual(created);
   const refs = await f.db
     .select()
@@ -148,7 +148,7 @@ test("MCP message associations link only the chosen record without waking", asyn
     { type: "company", id: account.record.entityId, title: "Customer", kind: "attachment" },
   ]);
   expect(
-    detail("company", await call("get_record", { recordId: account.record.entityId })).linked,
+    detail("company", await call("get_records", { recordId: account.record.entityId })).linked,
   ).toMatchObject({
     messages: [{ kind: "attachment", id: reply.id }],
     messageCount: 1,
@@ -161,7 +161,7 @@ test("MCP message associations link only the chosen record without waking", asyn
   ).toEqual({ records: [{ ...input, relation: "related_to", linked: false }] });
   expect(await f.db.select().from(messageEntityReferences)).toEqual([]);
   expect(
-    detail("company", await call("get_record", { recordId: account.record.entityId })).record,
+    detail("company", await call("get_records", { recordId: account.record.entityId })).record,
   ).toHaveProperty("company.name", "Customer");
 });
 
@@ -206,7 +206,7 @@ test("customer message and entity links resolve all supported customer record ty
   ).toEqual(targets.map((target) => target.type).toSorted((a, b) => a.localeCompare(b)));
   const { linked } = detail(
     "company",
-    await call("get_record", { recordId: account.record.entityId }),
+    await call("get_records", { recordId: account.record.entityId }),
   );
   expect(linked.records.map((record) => record.id).toSorted()).toEqual(
     targets

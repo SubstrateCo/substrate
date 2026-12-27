@@ -365,8 +365,8 @@ export const recordScenarios: Scenario[] = [
         ),
         check(
           "unlinks once",
-          calls(record, "unlink_records").length === 1,
-          calls(record, "unlink_records").length,
+          calls(record, "update_record_links").length === 1,
+          calls(record, "update_record_links").length,
         ),
       ];
     },
