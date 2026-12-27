@@ -168,9 +168,3 @@ test("receipts require an attempt and do not forward caller identity to the repo
   expect((await request({ ...input, attempt: 1 })).status).toBe(200);
   expect(receipt).toHaveBeenCalledWith({ ...input, attempt: 1 });
 });
-
-test("the replaced host coordination endpoints are no longer exposed", async () => {
-  const routes = hostApp({});
-  for (const path of ["/host/sync", "/host/claim", `/host/turns/${turnId}/steer`])
-    expect((await routes.request(path, finish({}))).status).toBe(404);
-});

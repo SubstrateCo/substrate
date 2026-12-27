@@ -3,6 +3,7 @@ import { createContactRecord, readContactRecord } from "../test-support/contacts
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
 import { provisionWorkspaceSession } from "../test-support/organizations";
+import { coreAppIds } from "@substrate/contracts/apps";
 import { expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
@@ -27,7 +28,7 @@ test("a new organization uses contacts with no optional app enabled", async ({
       ),
     ).toEqual({
       organizationId,
-      enabledApps: ["messages", "contacts", "agents", "files"],
+      enabledApps: coreAppIds,
     });
 
     const contact = await createContactRecord(owner, {

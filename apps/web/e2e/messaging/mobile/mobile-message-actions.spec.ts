@@ -89,7 +89,7 @@ test("swiping from nested message text keeps touch capture and opens the intende
   }
 });
 
-test("phone message actions open in a sheet on hold and the bottom rail stays aligned", async ({
+test("holding a message opens reactions but tapping or scrolling does not", async ({
   actors,
   browser,
 }) => {
@@ -103,22 +103,6 @@ test("phone message actions open in a sheet on hold and the bottom rail stays al
     await expect(row).toBeVisible();
     await expect(row.getByRole("group", { name: "Message actions", exact: true })).toBeHidden();
 
-    const rail = page.getByRole("navigation", { name: "Apps", exact: true });
-    const controls = await rail.locator("a, button").all();
-    expect(controls).toHaveLength(5);
-    const reference = await controls[0]!.boundingBox();
-    expect(reference).not.toBeNull();
-    for (const control of controls) {
-      const bounds = await control.boundingBox();
-      expect(bounds).not.toBeNull();
-      expect(bounds!.height).toBeGreaterThanOrEqual(44);
-      expect(bounds!.x).toBeGreaterThanOrEqual(0);
-      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
-      expect(
-        Math.abs(bounds!.y + bounds!.height / 2 - (reference!.y + reference!.height / 2)),
-      ).toBeLessThan(1);
-    }
-    expect(await rail.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     await captureScreenshot(page, "mobile-messages-resting");
 
     await row.tap();

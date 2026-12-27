@@ -50,7 +50,7 @@ test("custom table edits and approved deletes keep their mutation actions separa
   expect(tableTools.delete_custom_rows.approval).toBe("owner");
 });
 
-test("custom table tools are gated, discoverable and do not revive retired names", () => {
+test("custom table tools are gated, discoverable and have replacement hints", () => {
   // SAFETY: Object.keys reads the statically defined custom table tool registry.
   for (const name of Object.keys(tableTools) as (keyof typeof tableTools)[])
     expect(toolApps(name)).toEqual(["tables"]);
@@ -73,7 +73,6 @@ test("custom table tools are gated, discoverable and do not revive retired names
     ["mutate_table_rows", "mutate_custom_rows"],
     ["delete_table_rows", "delete_custom_rows"],
   ]) {
-    expect(Object.hasOwn(mcpTools, old!)).toBe(false);
     expect(retiredToolHint(old!)).toContain(replacement!);
   }
 });

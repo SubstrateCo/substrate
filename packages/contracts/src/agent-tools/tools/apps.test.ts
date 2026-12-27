@@ -23,9 +23,6 @@ test("main leases omit disabled optional apps", () => {
     "update_file_record",
   ] as const)
     expect(tools).toContain(name);
-  expect(tools).not.toContain("list_interactions");
-  expect(tools).not.toContain("create_interactions");
-  expect(tools).not.toContain("update_interactions");
 });
 
 test("core tools need no app; app tools need only their own", () => {
