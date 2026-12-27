@@ -1,5 +1,6 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 
+import { observeBatches, type BatchObservation } from "./batch-metrics.ts";
 import type { RunRecord } from "./runner.ts";
 import type { Check, Scenario } from "./scenario.ts";
 
@@ -20,6 +21,7 @@ export interface GradedRun {
   seconds: number;
   error?: string;
   record: RunRecord;
+  batches?: BatchObservation[];
 }
 
 export function grade(scenario: Scenario, record: RunRecord, checks: Check[]): GradedRun {
@@ -61,6 +63,7 @@ export function grade(scenario: Scenario, record: RunRecord, checks: Check[]): G
     outputTokens: sum((turn) => turn.usage?.outputTokens ?? 0),
     seconds: Math.round(sum((turn) => turn.ms) / 1000),
     record,
+    batches: observeBatches(record),
   };
   if (record.error) graded.error = record.error.split("\n").at(0);
   return graded;
@@ -275,6 +278,29 @@ export function markdown(label: string, runs: GradedRun[], previous?: GradedRun[
       .map(([tool, count]) => `${tool} ${count}`)
       .join(", "),
   );
+  const batches = runs.flatMap((run) =>
+    (run.batches ?? observeBatches(run.record)).map((batch) => ({ ...batch, run })),
+  );
+  if (batches.length) {
+    lines.push(
+      "",
+      "## Observed tool batches",
+      "",
+      "Counts use the tool registry and recorded inputs, including reads, failed attempts and pending approvals. Shared patches count their target rows or recordIds. Unknown sizes are shown as unknown. Executed means success or approved execution, not independently verified persisted effects. Tool time excludes approval wait and approval execution. These are not database-write, transaction, or wire-traffic measurements.",
+      "",
+      "| Scenario / model | Tool | Attempt sizes | Executed calls | Pending calls | Tool milliseconds |",
+      "|---|---|---|---|---|---|",
+    );
+    for (const run of runs) {
+      const observed = batches.filter((batch) => batch.run === run);
+      for (const tool of new Set(observed.map((batch) => batch.tool))) {
+        const of = observed.filter((batch) => batch.tool === tool);
+        lines.push(
+          `| ${run.scenario} / ${run.model} | ${tool} | ${of.map((batch) => batch.requestedItems ?? "unknown").join(", ")} | ${of.filter((batch) => batch.executed).length} | ${of.filter((batch) => batch.pending).length} | ${of.reduce((sum, batch) => sum + batch.milliseconds, 0)} |`,
+        );
+      }
+    }
+  }
   const worked = new Set(
     runs.flatMap((run) =>
       run.record.turns.flatMap((turn) =>

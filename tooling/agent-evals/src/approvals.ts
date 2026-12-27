@@ -18,10 +18,10 @@ allow(
   "post-to-channel task-note review-then-act announce-top-level thanks-in-thread tag-the-owner discussion-keeps-origin fix-posted-message reply-in-a-list watch-thread-report-in-place",
   "reply",
 );
-allow("project-setup handoff-continues", "create_projects");
+allow("project-setup handoff-continues batch-create-projects", "create_projects");
 allow("project-setup share-project interface-share handoff-continues", "share_record");
 allow("archive-project restore-archived-project batch-archive-projects", "archive_records");
-allow("move-and-rename project-task-labels", "update_projects");
+allow("move-and-rename project-task-labels batch-update-projects", "update_projects");
 allow("project-task-labels", "create_projects", "create_tasks");
 allow(
   "task-from-chat thread-follow-up project-setup break-down-task second-message unnamed-reminder meeting-prep-tasks meeting-follow-through prep-tasks-then-revise thread-meeting-task todo-list-is-a-task track-is-a-task handoff-continues task-keeps-bug-report-thread frontier-task-provenance-after-handoff messages-in-a-row owner-corrects-mid-turn",
@@ -39,7 +39,7 @@ allow(
 allow("task-keeps-bug-report-thread", "reply");
 allow("unblock-task", "unlink_records");
 allow(
-  "lead-from-chat contact-from-conversation contact-from-chat new-attendee-to-contacts",
+  "lead-from-chat contact-from-conversation contact-from-chat new-attendee-to-contacts batch-create-contacts",
   "create_contacts",
   "create_companies",
   "set_contact_affiliation",
@@ -53,6 +53,10 @@ allow(
 );
 allow("contact-rename-keep-notes", "update_contacts");
 allow("contact-duplicate-cleanup", "change_contact_detail");
+allow(
+  "lead-from-chat contact-from-conversation contact-from-chat new-attendee-to-contacts contact-moved-company unnamed-customer-fact contact-left-company contact-phone wrong-app-contact contact-duplicate-cleanup chief-of-staff batch-update-contacts",
+  "update_contacts",
+);
 allow("company-rebrand", "update_companies");
 allow("create-missing-companies", "create_companies");
 allow("file-log", "attach_file");
