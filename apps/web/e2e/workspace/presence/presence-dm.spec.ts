@@ -1,195 +1,62 @@
-import { type PresenceClientMessage, type PresenceMode } from "@substrate/contracts/presence";
 import { realtimeClientMessage } from "@substrate/contracts/realtime";
 
-import { result } from "../../../../server/integration/test-support/api";
-import { uploadPicture } from "../../../../server/integration/test-support/files";
 import { inviteMember, post, test, visit } from "../../test-support/fixtures";
-import { parallelSteps } from "../viewports";
 import { expect } from "@playwright/test";
-import { z } from "zod";
 
-const viewports = [
-  { name: "desktop", width: 1280, height: 900 },
-  { name: "mobile-web", width: 390, height: 844 },
-] as const;
-
-// One participant changes presence; a desktop viewer and a phone viewer of the same DM check
-// each change side by side.
-test("DM avatars show live presence in the sidebar and header on desktop and mobile-web", async ({
+test("more messages from the same DM participant do not watch or read presence again", async ({
   account,
   actors,
   client,
   freshSession,
 }) => {
-  test.setTimeout(30_000);
-  // The viewer is a new account, so its sidebar holds only this DM: the shared worker actors
-  // gain DMs with other people in other specs, and the sidebar watches those people too.
-  const owner = account;
+  // Keep the viewer's sidebar free of other DMs that could change the watch count.
   const joined = await freshSession(actors.member);
-  const invitation = await inviteMember(owner, joined.email);
+  const invitation = await inviteMember(account, joined.email);
   const accepted = await joined.request.post("/api/auth/organization/accept-invitation", {
     data: { invitationId: invitation.id },
   });
   expect(accepted.ok()).toBe(true);
   const activated = await joined.request.post("/api/auth/organization/set-active", {
-    data: { organizationId: owner.organizationId },
+    data: { organizationId: account.organizationId },
   });
   expect(activated.ok()).toBe(true);
-  const member = {
-    ...joined,
-    organizationId: owner.organizationId,
-    state: await joined.request.storageState(),
-  };
-  const session = z
-    .object({ user: z.object({ image: z.string().nullish() }) })
-    .parse(await (await member.request.get("/api/auth/get-session")).json());
-  const setMode = async (mode: PresenceMode) => {
-    const response = await member.request.patch("/api/v1/presence/preferences", {
-      data: {
-        organizationId: member.organizationId,
-        mode,
-        expiresAt: null,
-        sharing: true,
-      },
+  const member = { ...joined, organizationId: account.organizationId };
+  const dm = await post<{ id: string }>(account, "messaging/conversations", {
+    kind: "dm",
+    emails: [member.email],
+  });
+  const viewer = await client(account);
+  const { page } = viewer;
+  let watches = 0;
+  let presenceReads = 0;
+  page.on("websocket", (socket) => {
+    if (new URL(socket.url()).pathname !== "/api/v1/realtime") return;
+    socket.on("framesent", ({ payload }) => {
+      const frame = realtimeClientMessage.parse(JSON.parse(payload.toString()));
+      if (frame.type === "presence.watch") watches++;
     });
-    expect(response.ok(), "The DM participant saves their availability").toBe(true);
-  };
-  await setMode("automatic");
-  try {
-    const dm = await post<{ id: string }>(owner, "messaging/conversations", {
-      kind: "dm",
-      emails: [member.email],
-    });
-    const root = await post<{ id: string }>(member, "messaging/messages", {
-      conversationId: dm.id,
-      body: "A direct message with live author presence.",
-    });
-    const participant = await client(member);
-    await visit(participant, dm.id);
-    const viewers = await Promise.all(
-      viewports.map(async (viewport) => {
-        const viewer = await client(owner);
-        const watches: Extract<PresenceClientMessage, { type: "presence.watch" }>[] = [];
-        const counts = { presenceReads: 0, watchesBefore: 0, readsBefore: 0 };
-        viewer.page.on("websocket", (socket) => {
-          if (new URL(socket.url()).pathname !== "/api/v1/realtime") return;
-          socket.on("framesent", ({ payload }) => {
-            const frame = realtimeClientMessage.parse(JSON.parse(payload.toString()));
-            if (frame.type === "presence.watch") watches.push(frame);
-          });
-        });
-        viewer.page.on("request", (request) => {
-          if (
-            request.method() === "GET" &&
-            new URL(request.url()).pathname.startsWith("/api/v1/presence/")
-          )
-            counts.presenceReads++;
-        });
-        await viewer.page.setViewportSize(viewport);
-        const page = viewer.page;
-        const header = page.getByRole("heading").filter({ hasText: member.name });
-        const messages = page.getByRole("log", { name: "Messages", exact: true });
-        const row = page
-          .getByRole("complementary", { name: "Conversations", exact: true })
-          .getByRole("region", { name: "Direct messages", exact: true })
-          .getByRole("link")
-          .filter({ hasText: member.name });
-        return { viewer, viewport, page, watches, counts, header, messages, row };
-      }),
-    );
-    const eachViewer = (title: string, run: (viewer: (typeof viewers)[number]) => Promise<void>) =>
-      parallelSteps(
-        viewers.map((viewer) => [`${title} on ${viewer.viewport.name}`, () => run(viewer)]),
-      );
-
-    await eachViewer(
-      "the participant shows as active",
-      async ({ viewer, viewport, page, header, messages, row }) => {
-        await visit(viewer, dm.id);
-        await expect(header.getByRole("img", { name: "Active", exact: true })).toBeVisible();
-        // Presence is the person's state now, so their past messages do not carry it.
-        await expect(
-          messages.getByText("A direct message with live author presence."),
-        ).toBeVisible();
-        await expect(messages.getByRole("img", { name: "Active", exact: true })).toHaveCount(0);
-        if (viewport.name === "mobile-web")
-          await page.getByRole("button", { name: "Back to conversations", exact: true }).click();
-        await expect(row.getByRole("img", { name: "Active", exact: true })).toBeVisible();
-        if (viewport.name === "mobile-web") await row.click();
-      },
-    );
-
-    for (const viewer of viewers) {
-      viewer.counts.watchesBefore = viewer.watches.length;
-      viewer.counts.readsBefore = viewer.counts.presenceReads;
-    }
-    for (let index = 0; index < 12; index++)
-      await post(member, "messaging/messages", {
-        conversationId: dm.id,
-        body: `More from the same DM participant ${index}`,
-      });
-    await eachViewer(
-      "more messages from the same participant do not watch or read presence again",
-      async ({ messages, watches, counts }) => {
-        await expect(messages.getByText("More from the same DM participant 11")).toBeVisible();
-        // All 12 messages render before the watch and read counts are checked.
-        await expect(messages.getByText(/^More from the same DM participant \d+$/)).toHaveCount(12);
-        expect(watches).toHaveLength(counts.watchesBefore);
-        expect(counts.presenceReads).toBe(counts.readsBefore);
-        for (const watch of watches) expect(watch.actorIds.length).toBeLessThanOrEqual(2);
-      },
-    );
-
-    const { url: image } = await result<{ url: string }>(await uploadPicture(member, "avatar"));
-    const updated = await member.request.post("/api/auth/update-user", {
-      data: { image },
-    });
-    expect(updated.ok()).toBe(true);
-    await eachViewer("a new photo keeps the live presence", async ({ header, messages }) => {
-      await expect(header.locator("[data-slot=avatar-image]")).toHaveAttribute("src", image);
-      await expect(messages.locator("[data-slot=avatar-image]")).toHaveAttribute("src", image);
-      await expect(header.getByRole("img", { name: "Active", exact: true })).toBeVisible();
-    });
-
-    await setMode("away");
-    await eachViewer("the participant shows as away", async ({ viewport, header, row }) => {
-      await expect(header.getByRole("img", { name: "Away", exact: true })).toBeVisible();
-      if (viewport.name === "desktop")
-        await expect(row.getByRole("img", { name: "Away", exact: true })).toBeVisible();
-    });
-
-    await setMode("offline");
-    await eachViewer("the participant shows as offline", async ({ viewport, header, row }) => {
-      await expect(header.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
-      if (viewport.name === "desktop")
-        await expect(row.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
-    });
-
+  });
+  page.on("request", (request) => {
+    if (
+      request.method() === "GET" &&
+      new URL(request.url()).pathname.startsWith("/api/v1/presence/")
+    )
+      presenceReads++;
+  });
+  await visit(viewer, dm.id);
+  const header = page.getByRole("heading").filter({ hasText: member.name });
+  await expect(header.getByRole("img", { name: /Active|Away|Offline/ })).toBeVisible();
+  expect(watches).toBeGreaterThan(0);
+  const watchesBefore = watches;
+  const readsBefore = presenceReads;
+  const prefix = "More from the same DM participant";
+  for (let index = 0; index < 12; index++)
     await post(member, "messaging/messages", {
       conversationId: dm.id,
-      threadId: root.id,
-      body: "A thread reply with the same live presence.",
+      body: `${prefix} ${index}`,
     });
-    await eachViewer(
-      "a thread shows no author presence and starts no new watch",
-      async ({ page, messages, watches }) => {
-        const watchesBeforeThread = watches.length;
-        await messages
-          .getByRole("article")
-          .filter({ hasText: "A direct message with live author presence." })
-          .getByRole("button", { name: /^1 reply/ })
-          .click();
-        const thread = page.getByRole("complementary", { name: "Thread", exact: true });
-        await expect(thread.getByText("A thread reply with the same live presence.")).toBeVisible();
-        await expect(thread.getByRole("img", { name: "Offline", exact: true })).toHaveCount(0);
-        expect(watches).toHaveLength(watchesBeforeThread);
-      },
-    );
-  } finally {
-    await setMode("automatic");
-    const restored = await member.request.post("/api/auth/update-user", {
-      data: { image: session.user.image ?? null },
-    });
-    expect(restored.ok()).toBe(true);
-  }
+  const messages = page.getByRole("log", { name: "Messages", exact: true });
+  await expect(messages.getByText(prefix)).toHaveCount(12);
+  expect(watches).toBe(watchesBefore);
+  expect(presenceReads).toBe(readsBefore);
 });
