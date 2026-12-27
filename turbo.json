@@ -79,6 +79,11 @@
       "outputLogs": "errors-only",
       "outputs": []
     },
+    "//#test:scripts": {
+      "inputs": ["scripts/**", ".github/workflows/desktop-release.yml", "tsconfig.json"],
+      "outputLogs": "errors-only",
+      "outputs": []
+    },
     "//#test:web-routing": {
       "inputs": ["deploy/web/**", "apps/server/src/shared/rate-limit/identity.ts", "tsconfig.json"],
       "passThroughEnv": [
