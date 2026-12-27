@@ -64,6 +64,11 @@ export function isolateContext(page: Page) {
   changedContexts.add(page.context());
 }
 
+export function grantClipboard(page: Page) {
+  isolateContext(page);
+  return page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+}
+
 const trustedOrigin = () => ({
   origin: process.env.PLAYWRIGHT_BASE_URL!,
   ...testClientHeaders(),
@@ -508,10 +513,16 @@ export async function sharePartnerChannel(host: Actor, partner: Actor, conversat
       partnerOrganizationId: partner.organizationId,
     },
   });
-  expect(
-    shared.ok() || shared.status() === 400,
-    "the channel is shared, or was already shared",
-  ).toBe(true);
+  if (!shared.ok()) {
+    expect(shared.status()).toBe(400);
+    expect(await shared.json()).toMatchObject({
+      success: false,
+      error: {
+        code: "INVALID_INPUT",
+        message: "This channel is already shared with this organization.",
+      },
+    });
+  }
   const added = await host.request.post("/api/v1/messaging/members", {
     data: { organizationId: host.organizationId, conversationId, emails: [partner.email] },
   });
