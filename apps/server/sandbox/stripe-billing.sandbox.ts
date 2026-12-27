@@ -767,7 +767,8 @@ describe("Stripe sandbox", () => {
     expect(syncs.filter((sync) => !sync.ok)).toEqual([]);
     const relevantSyncs = syncs.filter((sync) => customers.includes(sync.customerId));
     // Matched customers converge in 2–4 reads; rows removed by later cases take zero.
-    expect(relevantSyncs.filter((sync) => sync.synced).length).toBeGreaterThan(0);
+    // Automated cases only expire Checkout sessions; that event does not trigger a sync.
+    if (manual) expect(relevantSyncs.some((sync) => sync.synced)).toBe(true);
     for (const sync of relevantSyncs) {
       if (sync.synced) expect(sync.reads).toBeGreaterThanOrEqual(2);
       else expect(sync.reads).toBe(0);

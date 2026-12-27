@@ -241,17 +241,19 @@ test("media admitted after the first release is still closed when the organizati
 test.each(["sfu", "ice"] as const)(
   "a purge retains provider references when %s configuration has been removed",
   async (missing) => {
-    await organizationPurgeFixture(f);
+    const fixture = await organizationPurgeFixture(f);
     const { state, service } = harness(undefined, missing);
 
-    expect(
-      await service.purge(f.orgA).then(
-        () => false,
-        () => true,
-      ),
-    ).toBe(true);
+    expect((await rejection(service.purge(f.orgA))).message).toBe(
+      "Meeting media of the organization could not be released.",
+    );
     expect(await organizationExists()).toBe(true);
     expect(state.prefixes).toEqual([]);
+    const restored = harness();
+    expect(await restored.service.purge(f.orgA)).toEqual({ objectsRemoved: true });
+    expect(restored.state.revoked.sort()).toEqual(fixture.turnUsernames.sort());
+    expect(restored.state.closedSessions.sort()).toEqual(fixture.providerSessionIds.sort());
+    expect(await organizationExists()).toBe(false);
   },
 );
 

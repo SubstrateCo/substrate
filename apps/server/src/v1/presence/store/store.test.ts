@@ -208,9 +208,9 @@ test("presence stale SQL preferences become offline at the hard deadline despite
   await f.client.send("ZADD", [`${f.prefix}due`, "1", f.person.userId]);
   await f.store.sweep();
   expect(await f.client.send("HGET", [f.key, "state"])).toBe("offline");
-  expect(Number(await f.client.send("ZSCORE", [`${f.prefix}due`, f.person.userId]))).toBeGreaterThan(
-    Date.now(),
-  );
+  expect(
+    Number(await f.client.send("ZSCORE", [`${f.prefix}due`, f.person.userId])),
+  ).toBeGreaterThan(Date.now());
   expect(await f.store.mutate(f.person, "renew", "one", 2, "active")).toBe("offline");
   const stored = z
     .object({ checkedAt: z.number() })
