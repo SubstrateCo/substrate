@@ -1,5 +1,5 @@
 {
-  "id": "68356c00-1835-485e-bfd7-7c48c9996ef2",
+  "id": "6e8fc2a6-d1df-4b16-84e2-90d676c47f40",
   "prevId": "d50a7a9b-a3c7-4e82-8ba2-5a4012ef7dac",
   "version": "7",
   "dialect": "postgresql",
@@ -3672,7 +3672,7 @@
           "primaryKey": false,
           "notNull": false,
           "generated": {
-            "as": "NULL::entity_type",
+            "as": "CASE WHEN kind <> 'record' THEN 'table_row'::entity_type END",
             "type": "stored"
           }
         },
@@ -4484,7 +4484,7 @@
         },
         "user_agents_kind_check": {
           "name": "user_agents_kind_check",
-          "value": "(\"user_agents\".\"kind\" = 'harness') = (\"user_agents\".\"harness\" IS NOT NULL)\n        AND (\"user_agents\".\"kind\" = 'external') = (\"user_agents\".\"provider\" IS NOT NULL)\n        AND (\"user_agents\".\"kind\" = 'harness' OR (NOT \"user_agents\".\"is_default\" AND \"user_agents\".\"home_device_id\" IS NULL\n          AND \"user_agents\".\"model\" IS NULL AND \"user_agents\".\"memory_model\" IS NULL))"
+          "value": "(\"user_agents\".\"harness\" IS NOT NULL OR \"user_agents\".\"provider\" IS NOT NULL)\n        AND (\"user_agents\".\"kind\" = 'harness') = (\"user_agents\".\"harness\" IS NOT NULL)\n        AND (\"user_agents\".\"kind\" = 'external') = (\"user_agents\".\"provider\" IS NOT NULL)\n        AND (\"user_agents\".\"kind\" = 'harness' OR (NOT \"user_agents\".\"is_default\" AND \"user_agents\".\"home_device_id\" IS NULL\n          AND \"user_agents\".\"model\" IS NULL AND \"user_agents\".\"memory_model\" IS NULL))"
         }
       },
       "isRLSEnabled": false
@@ -4602,76 +4602,11 @@
           "primaryKey": false,
           "notNull": true
         },
-        "custom_name": {
-          "name": "custom_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "platform": {
           "name": "platform",
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "device_kind": {
-          "name": "device_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'desktop_bundled'"
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "protocol_version": {
-          "name": "protocol_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "runtime_version": {
-          "name": "runtime_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "runtime_epoch": {
-          "name": "runtime_epoch",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "public_key_thumbprint": {
-          "name": "public_key_thumbprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "capabilities": {
-          "name": "capabilities",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{\"harnesses\":[],\"interfacePreview\":false,\"filesystemBrowse\":false}'::jsonb"
-        },
-        "direct_endpoints": {
-          "name": "direct_endpoints",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "endpoints_observed_at": {
-          "name": "endpoints_observed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "background_paused": {
           "name": "background_paused",
@@ -4749,354 +4684,11 @@
           "name": "desktop_devices_name_check",
           "value": "length(trim(\"desktop_devices\".\"name\")) BETWEEN 1 AND 200"
         },
-        "desktop_devices_custom_name_check": {
-          "name": "desktop_devices_custom_name_check",
-          "value": "\"desktop_devices\".\"custom_name\" is null or length(trim(\"desktop_devices\".\"custom_name\")) BETWEEN 1 AND 200"
-        },
         "desktop_devices_platform_check": {
           "name": "desktop_devices_platform_check",
           "value": "length(\"desktop_devices\".\"platform\") BETWEEN 1 AND 40"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.device_pairing_requests": {
-      "name": "device_pairing_requests",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "user_code": {
-          "name": "user_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "device_code_hash": {
-          "name": "device_code_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "descriptor": {
-          "name": "descriptor",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "device_id": {
-          "name": "device_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "consumed_at": {
-          "name": "consumed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "device_pairing_requests_user_id_user_id_fk": {
-          "name": "device_pairing_requests_user_id_user_id_fk",
-          "tableFrom": "device_pairing_requests",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "device_pairing_requests_device_id_desktop_devices_id_fk": {
-          "name": "device_pairing_requests_device_id_desktop_devices_id_fk",
-          "tableFrom": "device_pairing_requests",
-          "tableTo": "desktop_devices",
-          "columnsFrom": [
-            "device_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "device_pairing_requests_user_code_unique": {
-          "name": "device_pairing_requests_user_code_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "user_code"
-          ]
-        },
-        "device_pairing_requests_device_code_hash_unique": {
-          "name": "device_pairing_requests_device_code_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "device_code_hash"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.device_credentials": {
-      "name": "device_credentials",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "device_id": {
-          "name": "device_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "family_id": {
-          "name": "family_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "access_token_hash": {
-          "name": "access_token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "refresh_token_hash": {
-          "name": "refresh_token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "access_expires_at": {
-          "name": "access_expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "refresh_expires_at": {
-          "name": "refresh_expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "rotated_at": {
-          "name": "rotated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "device_credentials_device_idx": {
-          "name": "device_credentials_device_idx",
-          "columns": [
-            {
-              "expression": "device_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "device_credentials_family_idx": {
-          "name": "device_credentials_family_idx",
-          "columns": [
-            {
-              "expression": "family_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "device_credentials_device_id_desktop_devices_id_fk": {
-          "name": "device_credentials_device_id_desktop_devices_id_fk",
-          "tableFrom": "device_credentials",
-          "tableTo": "desktop_devices",
-          "columnsFrom": [
-            "device_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "device_credentials_access_token_hash_unique": {
-          "name": "device_credentials_access_token_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "access_token_hash"
-          ]
-        },
-        "device_credentials_refresh_token_hash_unique": {
-          "name": "device_credentials_refresh_token_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "refresh_token_hash"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.device_organization_grants": {
-      "name": "device_organization_grants",
-      "schema": "",
-      "columns": {
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "device_id": {
-          "name": "device_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "device_organization_grants_device_idx": {
-          "name": "device_organization_grants_device_idx",
-          "columns": [
-            {
-              "expression": "device_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "device_organization_grants_organization_id_user_id_member_organization_id_user_id_fk": {
-          "name": "device_organization_grants_organization_id_user_id_member_organization_id_user_id_fk",
-          "tableFrom": "device_organization_grants",
-          "tableTo": "member",
-          "columnsFrom": [
-            "organization_id",
-            "user_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "user_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "device_organization_grants_user_id_device_id_desktop_devices_user_id_id_fk": {
-          "name": "device_organization_grants_user_id_device_id_desktop_devices_user_id_id_fk",
-          "tableFrom": "device_organization_grants",
-          "tableTo": "desktop_devices",
-          "columnsFrom": [
-            "user_id",
-            "device_id"
-          ],
-          "columnsTo": [
-            "user_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "device_organization_grants_organization_id_device_id_pk": {
-          "name": "device_organization_grants_organization_id_device_id_pk",
-          "columns": [
-            "organization_id",
-            "device_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.contact_identifiers": {
@@ -7146,7 +6738,7 @@
       "checkConstraints": {
         "stored_file_owner": {
           "name": "stored_file_owner",
-          "value": "(\"stored_files\".\"purpose\" = 'avatar' AND \"stored_files\".\"owner_user_id\" IS NOT NULL AND \"stored_files\".\"organization_id\" IS NULL AND \"stored_files\".\"uploaded_by\" = \"stored_files\".\"owner_user_id\") OR (\"stored_files\".\"purpose\" IN ('organization-logo', 'file') AND \"stored_files\".\"organization_id\" IS NOT NULL AND \"stored_files\".\"owner_user_id\" IS NULL)"
+          "value": "(\"stored_files\".\"purpose\" = 'avatar' AND \"stored_files\".\"owner_user_id\" IS NOT NULL AND \"stored_files\".\"organization_id\" IS NULL AND \"stored_files\".\"uploaded_by\" IS NOT DISTINCT FROM \"stored_files\".\"owner_user_id\") OR (\"stored_files\".\"purpose\" IN ('organization-logo', 'file') AND \"stored_files\".\"organization_id\" IS NOT NULL AND \"stored_files\".\"owner_user_id\" IS NULL)"
         },
         "stored_file_size": {
           "name": "stored_file_size",
@@ -11466,7 +11058,7 @@
       "checkConstraints": {
         "table_columns_reference_target_check": {
           "name": "table_columns_reference_target_check",
-          "value": "\"table_columns\".\"reference_target_table_id\" IS NULL OR\n        (\"table_columns\".\"reference_target_table_id\" <> '00000000-0000-0000-0000-000000000000'::uuid\n          AND \"table_columns\".\"definition\"->>'type' = 'record'\n          AND \"table_columns\".\"definition\"->'types' = '[\"table_row\"]'::jsonb)"
+          "value": "\"table_columns\".\"reference_target_table_id\" IS NULL OR\n        (\"table_columns\".\"reference_target_table_id\" <> '00000000-0000-0000-0000-000000000000'::uuid\n          AND \"table_columns\".\"definition\"->>'type' = 'record'\n          AND \"table_columns\".\"definition\"->'types' = '[\"table_row\"]'::jsonb) IS TRUE"
         }
       },
       "isRLSEnabled": false
@@ -13321,7 +12913,7 @@
         },
         "notification_schedule_check": {
           "name": "notification_schedule_check",
-          "value": "(\"notification_preferences\".\"schedule_days\" IS NULL AND \"notification_preferences\".\"schedule_start\" IS NULL AND \"notification_preferences\".\"schedule_end\" IS NULL AND \"notification_preferences\".\"schedule_time_zone\" IS NULL)\n        OR (\"notification_preferences\".\"schedule_days\" BETWEEN 1 AND 127\n          AND \"notification_preferences\".\"schedule_start\" BETWEEN 0 AND 1439\n          AND \"notification_preferences\".\"schedule_end\" BETWEEN 0 AND 1439\n          AND \"notification_preferences\".\"schedule_start\" <> \"notification_preferences\".\"schedule_end\"\n          AND length(\"notification_preferences\".\"schedule_time_zone\") BETWEEN 1 AND 100)"
+          "value": "(\"notification_preferences\".\"schedule_days\" IS NULL AND \"notification_preferences\".\"schedule_start\" IS NULL AND \"notification_preferences\".\"schedule_end\" IS NULL AND \"notification_preferences\".\"schedule_time_zone\" IS NULL)\n        OR (\"notification_preferences\".\"schedule_days\" BETWEEN 1 AND 127\n          AND \"notification_preferences\".\"schedule_start\" BETWEEN 0 AND 1439\n          AND \"notification_preferences\".\"schedule_end\" BETWEEN 0 AND 1439\n          AND \"notification_preferences\".\"schedule_start\" <> \"notification_preferences\".\"schedule_end\"\n          AND length(\"notification_preferences\".\"schedule_time_zone\") BETWEEN 1 AND 100) IS TRUE"
         }
       },
       "isRLSEnabled": false

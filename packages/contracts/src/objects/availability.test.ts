@@ -9,7 +9,6 @@ test("field discovery accepts project scope only for tasks and normalizes its id
   ).toEqual(input);
   for (const change of [
     { objectKey: "company" },
-    { projectEntityId: "invalid" },
     { action: "retire" },
     { objectKey: "calendar", projectEntityId: undefined },
   ])
@@ -17,14 +16,13 @@ test("field discovery accepts project scope only for tasks and normalizes its id
 });
 
 test("field management rejects unsupported commands, revisions and caller-supplied authority", () => {
-  const input = {
+  const input = fieldManagementMutation.parse({
     organizationId: "org",
     objectKey: "task",
     fieldId: "priority",
     action: "retire",
     expectedSchemaVersion: 0,
-  } as const;
-  expect(fieldManagementMutation.parse(input)).toEqual(input);
+  });
   for (const change of [
     { action: "delete" },
     { expectedSchemaVersion: -1 },

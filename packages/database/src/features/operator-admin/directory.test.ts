@@ -1,9 +1,41 @@
 import { user } from "../../core/authentication/schema";
+import { organization } from "../../core/organizations/schema";
 import { setupDatabase } from "../../testing/database/database";
-import { operatorUsers } from "./directory";
+import { operatorOrganizations, operatorUsers } from "./directory";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
+
+test.each(["id", "slug", "collision"] as const)(
+  "exact organization %s matches precede partial matches before directory pagination",
+  async (kind) => {
+    const query = "lookup-target";
+    const partials = Array.from({ length: 28 }, (_, index) => ({
+      id: `partial-${index}`,
+      name: `A ${query} ${String(index).padStart(2, "0")}`,
+      slug: `partial-${index}`,
+    }));
+    const exact = [
+      ...(kind !== "slug"
+        ? [
+            {
+              id: query,
+              name: kind === "collision" ? "0 ID match" : "Z ID match",
+              slug: "exact-id",
+            },
+          ]
+        : []),
+      ...(kind !== "id" ? [{ id: "exact-slug", name: "Z Slug match", slug: query }] : []),
+    ];
+    await f.db.insert(organization).values([...partials, ...exact]);
+    const first = await operatorOrganizations(f.db, query, 0);
+    const second = await operatorOrganizations(f.db, query, 25);
+    expect(first.organizations).toEqual([...exact, ...partials.slice(0, 25 - exact.length)]);
+    expect(second.organizations).toEqual(partials.slice(25 - exact.length));
+    expect(first.total).toBe(28 + exact.length);
+    expect(second.total).toBe(first.total);
+  },
+);
 
 test("status filtering applies before pagination and counts only matching users", async () => {
   await f.db.insert(user).values([

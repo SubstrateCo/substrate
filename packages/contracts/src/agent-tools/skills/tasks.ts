@@ -50,6 +50,7 @@ Set \`completed\` only when the work is really finished. If someone must check i
 ## Creating tasks
 
 - Use \`create_tasks { requestId, records: [{ projectId, title, ... }] }\` for one task or several. Each batch takes 1 to 100 records and succeeds completely or changes nothing. Results are \`records: [{ recordId, detail }]\` in input order; \`detail\` contains the full task.
+- For task and project creates or updates, set \`returning: "ids"\` when you only need confirmation or IDs for later calls. It skips detail reads and returns \`{ records: [], recordIds: [...] }\` in input order. Omit returning (or use \`"detail"\`) when you need full final details. Do not read every record afterwards just to verify a successful compact receipt.
 - Write a short title that starts with a verb, for example "Write launch checklist".
 - Put context, links and acceptance criteria in the description. It accepts Markdown.
 - If the task comes from a message, set \`sourceMessageId\`, as the substrate-records skill says.
@@ -64,6 +65,7 @@ Set \`completed\` only when the work is really finished. If someone must check i
 ## Updating tasks
 
 - \`update_tasks { requestId, updates: [{ recordId, changes }] }\` changes only supplied fields for one task or several. Select explicit IDs with search or list_tasks first, including all pages needed. For example, give each selected task \`changes: { dueDate: "2026-12-11", assigneeActorId: "owner" }\`.
+- For the same patch on every selected task, use \`update_tasks { requestId, recordIds: [...], changes: { ... }, returning: "ids" }\` instead of repeating the patch. Do not combine recordIds/changes with updates. Use explicit IDs, not an inferred filter.
 - A batch takes 1 to 100 distinct task IDs and succeeds completely or changes nothing. Patches run in input order; the result's \`records: [{ recordId, detail }]\` contains final details in that order. Check the result. Reuse requestId only for identical input; after correcting a failed batch, use a new requestId. More than 100 tasks need separate batches, which are not atomic together.
 - Null removes the assignee or the due date.
 - For requested custom-field changes, read the task with \`includeMetadata: true\`. Use \`metadata.extensions.schemaVersion\` and \`version\` as \`changes.extensions.expectedSchemaVersion\` and \`expectedVersion\`, with \`set\` for supplied scalar fields and \`clear\` for removed field IDs. The same optional patch goes in each \`update_tasks\` entry's \`changes.extensions\`. On a version conflict, reload and compare before retrying; do not guess revisions.
@@ -125,6 +127,7 @@ export const tasksGuide: AppGuide = {
   rules: [
     'Assign humans only. Use "owner" directly. Search named tasks by title. Verification alone never authorizes edits; report discrepancies.',
     "One to-do: use the closest existing project. Different deliverable or revision means a new task, even for the same customer.",
+    'For task/project writes use returning: "ids" unless you need detail.',
     "For requested checks on a single fix, create a record watch with stopOnCompletion: true unless reopening matters. Use the requested accessible destination.",
     "Channel mentions: use typed task/project search, list_projects and project-scoped list_assignees. Only shared results are available. Use an explicit task reference directly for a discussion note, citing the source thread.",
   ],
@@ -132,10 +135,9 @@ export const tasksGuide: AppGuide = {
     "list_tasks { projectId?, archived?, assigneeActorId?, statuses?, priorities?, dueFrom?, dueBefore?, updatedSince?, sourceRecordId? }",
     "list_assignees { projectId, query? }",
     "get_record { recordId, includeMetadata: true } for custom fields",
-    "create_tasks { requestId, records: [{ projectId, title, description?, assigneeActorId?, dueDate?, priority?, labelIds?, parentTaskId?, sourceMessageId?, useSourceThreadAsDiscussion?, sourceRecordId?, extensions?, variant? }] }",
-    "update_tasks { requestId, updates: [{ recordId, changes: { title?, status?, priority?, assigneeActorId?, dueDate?, description?, labelIds?, projectId?, parentTaskId?, extensions?, variant? } }] }",
-    "create_projects { requestId, records: [{ name, description?, taskLabels?: [{ name, color }] }] }",
-    "update_projects { requestId, updates: [{ recordId, changes: { name?, description?, taskLabelChanges?: { add?, update?, remove? } } }] }",
+    "create_tasks { requestId, records: [{ projectId, title, assigneeActorId?, dueDate?, priority?, sourceMessageId?, useSourceThreadAsDiscussion?, sourceRecordId? }] }",
+    "create_projects { requestId, records: [{ name, description?, taskLabels? }] }",
+    "update_tasks and update_projects { requestId, updates: [{ recordId, changes }] } or { requestId, recordIds, changes } for one shared patch.",
     'read_object_configuration { objectKey: "task", scopeId: projectId }',
   ],
   skill: tasksSkill,

@@ -8,11 +8,12 @@ async function readStatus(organizationId: string, refresh = false) {
   if (!bridge) throw new Error("Open Substrate on your desktop to check harnesses.");
   const result = await bridge.status(refresh ? { refresh: true } : undefined);
   if (result.connected && result.organizationId === organizationId) return result.harnesses ?? [];
-  return withHarnessSession(
-    organizationId,
-    async (current) =>
-      (await current.status(refresh ? { refresh: true } : undefined)).harnesses ?? [],
-  );
+  return withHarnessSession(organizationId, async (current) => {
+    const snapshot = await current.status(refresh ? { refresh: true } : undefined);
+    if (!snapshot.connected || snapshot.organizationId !== organizationId)
+      throw new Error("Workspace changed.");
+    return snapshot.harnesses ?? [];
+  });
 }
 
 export const harnessStatusQueryOptions = (userId: string, organizationId: string) =>

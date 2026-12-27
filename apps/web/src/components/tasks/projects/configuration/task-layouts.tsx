@@ -1,4 +1,5 @@
 import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
+import { taskConfigurationLimits } from "@substrate/contracts/tasks/configuration";
 import { standardTaskLayout, type TaskLayout } from "@substrate/contracts/tasks/layouts";
 
 import { useState } from "react";
@@ -19,6 +20,7 @@ export function TaskLayouts({
 }) {
   const [openedId, setOpenedId] = useState<string>();
   const opened = value.layouts.find((layout) => layout.id === openedId);
+  const atCapacity = value.layouts.length >= taskConfigurationLimits.layouts;
   const change = (next: TaskLayout) => {
     if (value.canEdit)
       onChange({
@@ -27,7 +29,7 @@ export function TaskLayouts({
       });
   };
   const create = (source?: TaskLayout) => {
-    if (!value.canEdit) return;
+    if (!value.canEdit || atCapacity) return;
     const id = crypto.randomUUID();
     const next: TaskLayout = source
       ? {
@@ -64,13 +66,19 @@ export function TaskLayouts({
           type="button"
           variant="outline"
           size="sm"
-          disabled={!value.canEdit}
+          disabled={!value.canEdit || atCapacity}
           onClick={() => create()}
         >
           <Plus aria-hidden="true" />
           New layout
         </Button>
       </div>
+      {atCapacity && (
+        <p className="text-sm text-muted-foreground">
+          Layout limit reached ({taskConfigurationLimits.layouts}). Edit an existing layout, or
+          discard unsaved changes to add a different layout.
+        </p>
+      )}
       {!value.canEdit && (
         <p className="text-sm text-muted-foreground">
           You can view these layouts, but you cannot change them.

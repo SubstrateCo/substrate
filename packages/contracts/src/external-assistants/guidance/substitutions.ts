@@ -44,11 +44,6 @@ const backgroundTurns: readonly ExternalSubstitution[] = [
  */
 const localFiles: readonly ExternalSubstitution[] = [
   {
-    source: "apps",
-    find: "uses a locator from upload_file or a readable attachment",
-    replace: "uses a locator from complete_upload or a readable attachment",
-  },
-  {
     source: "substrate-files",
     find: "Upload a generated local file with upload_file, then save_file to keep it in Files. An upload alone is temporary.\n",
     replace:

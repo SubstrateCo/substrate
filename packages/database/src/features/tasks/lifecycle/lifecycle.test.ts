@@ -1,3 +1,4 @@
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { entities } from "../../../core/entities/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { ActorRepositories } from "../../../repositories";
@@ -243,6 +244,24 @@ test("moving a subtree keeps its IDs, discussion, and access container aligned",
   );
   const [entity] = await f.db.select().from(entities).where(eq(entities.entityId, child.entityId));
   expect(entity?.accessEntityId).toBe(destination.entityId);
+});
+
+test("disabling Tasks blocks new assignments and moves with an existing agent assignee", async () => {
+  const agent = await ownedAgent(f);
+  const { repos, project, task, child } = await tree();
+  const destination = await repos.projects.create({ name: "Destination" });
+  const assignment = { assigneeActorEntityId: agent.actorId };
+  await repos.tasks.update(task.entityId, assignment);
+  await f.db
+    .update(userAgents)
+    .set({ disabledApps: ["tasks"] })
+    .where(eq(userAgents.id, agent.agentId));
+  expect(await rejection(repos.tasks.update(child.entityId, assignment))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  expect(
+    await rejection(repos.tasks.move(task.entityId, project.entityId, destination.entityId, null)),
+  ).toBeInstanceOf(ValidationError);
 });
 
 test("descriptive edits and a subtree move keep native access and do not wake an assignee twice", async () => {

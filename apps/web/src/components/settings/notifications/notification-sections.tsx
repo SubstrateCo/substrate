@@ -75,7 +75,7 @@ export function AlertSettings({ preferences, pending, onChange }: AccountSetting
   const scheduleDisabled = pending || !preferences.alertsEnabled;
   const saveSchedule = (change: Partial<Omit<NotificationSchedule, "timeZone">>) =>
     onChange({
-      schedule: { ...(schedule ?? defaultSchedule), ...change, timeZone: localTimeZone() },
+      schedule: { timeZone: localTimeZone(), ...(schedule ?? defaultSchedule), ...change },
     });
   return (
     <SettingsSection title="Alerts">

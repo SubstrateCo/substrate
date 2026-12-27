@@ -586,7 +586,11 @@ test("host removal bans rejoin for the call; ordinary rejoin invalidates an old 
   expect(
     await rejection(meetings("bob").reserve(b, "subscribe", { ...b, trackIds: [] })),
   ).toBeInstanceOf(AccessDeniedError);
-  await meetings().remove({ ...a, participantId: replacement.participantId });
+  expect(
+    await rejection(meetings().remove({ ...a, participantId: b.participantId })),
+  ).toBeInstanceOf(AccessDeniedError);
+  const current = await meetings("bob").join(a.conversationId);
+  await meetings().remove({ ...a, participantId: current.participantId });
   expect(await rejection(meetings("bob").join(a.conversationId))).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(meetings("bob").end(a))).toBeInstanceOf(AccessDeniedError);
 });
@@ -772,6 +776,31 @@ test("discard and failed allocation retire only their connection generation, not
       .from(meetingConnections)
       .where(eq(meetingConnections.id, receiver.connection.id)),
   ).toMatchObject([{ retiredAt: null, providerSessionId: "healthy-receiver" }]);
+});
+
+test("a retired sender cannot close its replacement's publication", async () => {
+  const { a, b } = await joinedPair();
+  await meetings("bob").heartbeat({
+    ...b,
+    receiveAudio: true,
+    receiveVideo: false,
+    receiveScreen: false,
+    demands: [{ participantId: a.participantId, kind: "audio" }],
+  });
+  const old = await publication(a);
+  await meetings().attachSession(a.connectionId, old.operationId, "old", "test");
+  await meetings().fail(a.connectionId, old.operationId);
+  const replacement = await meetings().reserve(a, "connect", undefined, "send");
+  const current = { ...a, connectionId: replacement.connection.id };
+  await meetings().attachSession(current.connectionId, replacement.operationId, "current", "test");
+  await meetings().finish(current, replacement.operationId, [], false);
+  const reserved = await publication(current);
+  const id = reserved.allocations[0]!.id;
+  await meetings().finish(current, reserved.operationId, [{ id, mid: "0" }], false);
+  await rejection(meetings().close({ ...a, direction: "send", trackIds: [id] }));
+  const [track] = await fixture.db.select().from(meetingTracks).where(eq(meetingTracks.id, id));
+  expect(track?.state).toBe("active");
+  await meetings().close({ ...current, direction: "send", trackIds: [id] });
 });
 
 test("a closing publication cannot be replaced until provider cleanup confirms closure", async () => {

@@ -89,7 +89,7 @@ export const tableColumns = pgTable(
       sql`${table.referenceTargetTableId} IS NULL OR
         (${table.referenceTargetTableId} <> '00000000-0000-0000-0000-000000000000'::uuid
           AND ${table.definition}->>'type' = 'record'
-          AND ${table.definition}->'types' = '["table_row"]'::jsonb)`,
+          AND ${table.definition}->'types' = '["table_row"]'::jsonb) IS TRUE`,
     ),
     foreignKey({
       columns: [table.organizationId, table.tableEntityId],

@@ -444,9 +444,15 @@ test("activity pages through the agent's turns, newest first; the first page has
     refreshInMs: null,
   });
   expect(second.turns[0]!.id).toBe(ids[0]!);
-  expect(await rejection(x.owner.agentActivity(x.agent.agentId, "nope"))).toBeInstanceOf(
-    ValidationError,
-  );
+  for (const cursor of [
+    "nope",
+    `0:${"-".repeat(36)}`,
+    `8640000000000001:${ids[0]}`,
+    `-8640000000000001:${ids[0]}`,
+  ])
+    expect(await rejection(x.owner.agentActivity(x.agent.agentId, cursor))).toBeInstanceOf(
+      ValidationError,
+    );
 });
 
 test("routine history filters dates before pagination without hiding older current work", async () => {

@@ -18,12 +18,12 @@ export function createAgentNotifications(
   let sessionKey = "";
   let seen = new Set<string>();
   let initialized = false;
-  let feed = createAlertFeed(reconcile);
+  let feed = createAlertFeed(() => reconcile(false));
   const current = (owner: typeof feed) => feed === owner && options.sessionKey() === sessionKey;
 
   function reset() {
     feed.close();
-    feed = createAlertFeed(reconcile);
+    feed = createAlertFeed(() => reconcile(false));
     sessionKey = "";
     seen = new Set();
     initialized = false;
@@ -40,7 +40,7 @@ export function createAgentNotifications(
       if (current(epoch)) options.open(target);
     });
   }
-  function reconcile(): Promise<void> {
+  function reconcile(ready = true): Promise<void> {
     if (options.sessionKey() !== sessionKey) {
       reset();
       sessionKey = options.sessionKey();
@@ -51,7 +51,7 @@ export function createAgentNotifications(
       if (!current(epoch)) return;
       const [rows] = await Promise.all([
         options.read(signal),
-        initialized ? null : alerts.refreshPreferences(() => current(epoch)),
+        ready || !initialized ? alerts.refreshPreferences(() => current(epoch)) : null,
       ]);
       if (!current(epoch)) return;
       const present = new Set(rows.map((row) => row.key));

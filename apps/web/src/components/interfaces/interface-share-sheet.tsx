@@ -18,6 +18,7 @@ import { InlineNotice } from "@/components/feedback/inline-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { SelectField } from "@/components/forms/select-field";
+import type { SelectableActor } from "@/components/people/actor-select";
 import { ActorSelectField } from "@/components/people/actor-select-field";
 import { AccessSheet, AccessSheetBody } from "@/components/records/management/access-sheet";
 import { Button } from "@/components/ui/button";
@@ -72,8 +73,10 @@ export function InterfaceShareSheet({
   name: string;
   onClose: () => void;
 }) {
-  const peopleQuery = useQuery(interfaceSharePeopleQueryOptions(organizationId));
-  const [recipientId, setRecipientId] = useState<string | null>(null);
+  const [peopleSearch, setPeopleSearch] = useState("");
+  const peopleQuery = useQuery(interfaceSharePeopleQueryOptions(organizationId, peopleSearch));
+  const [recipient, setRecipient] = useState<SelectableActor | null>(null);
+  const recipientId = recipient?.entityId ?? null;
   const [action, setAction] = useState<ShareAction>("view");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [status, setStatus] = useState("");
@@ -84,7 +87,10 @@ export function InterfaceShareSheet({
     name: person.title,
     type: "human" as const,
   }));
-  const recipient = actors.find((actor) => actor.entityId === recipientId) ?? null;
+  const selectableActors =
+    recipient && !actors.some((actor) => actor.entityId === recipientId)
+      ? [...actors, recipient]
+      : actors;
   const removing = action === "remove";
 
   const preview = useQuery({
@@ -111,10 +117,25 @@ export function InterfaceShareSheet({
       })
     : "";
 
+  let peopleStatus: ReactNode;
+  if (peopleQuery.error) {
+    peopleStatus = (
+      <ErrorState
+        title="Couldn’t search workspace people"
+        variant="compact"
+        onRetry={isAccessFailure(peopleQuery.error) ? undefined : () => void peopleQuery.refetch()}
+      />
+    );
+  } else if (peopleQuery.isFetching) {
+    peopleStatus = "Searching people…";
+  } else if (actors.length === 50) {
+    peopleStatus = "Showing 50 matches. Refine your search to find someone else.";
+  }
+
   let body: ReactNode;
-  if (peopleQuery.isPending) {
+  if (peopleQuery.isPending && !peopleSearch && !recipient) {
     body = <LoadingState label="Loading workspace people" variant="compact" rows={2} />;
-  } else if (peopleQuery.error) {
+  } else if (peopleQuery.error && !peopleSearch && !recipient) {
     body = (
       <ErrorState
         title="Couldn’t load workspace people"
@@ -132,10 +153,14 @@ export function InterfaceShareSheet({
             searchLabel="Search people"
             unassigned={false}
             value={recipientId}
-            actors={actors}
+            actors={selectableActors}
+            query={peopleSearch}
+            onQueryChange={setPeopleSearch}
+            status={peopleStatus}
             disabled={share.isPending}
             onChange={(value) => {
-              setRecipientId(value);
+              setRecipient(selectableActors.find((actor) => actor.entityId === value) ?? null);
+              setPeopleSearch("");
               setStatus("");
               share.reset();
             }}

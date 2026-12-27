@@ -36,6 +36,7 @@
     "knip": "knip",
     "lint": "bun run tokens:check && effect-tsgo oxlint --type-aware --fix",
     "lint:check": "bun run tokens:check && effect-tsgo oxlint --type-aware",
+    "lint:tests": "REVIEW_TEST_ASSERTIONS=1 bun run lint:check",
     "lint:files": "effect-tsgo oxlint --type-aware --fix",
     "lint:redundancy": "bun run lint:check -W eslint/no-useless-return -W eslint/no-useless-catch -W eslint/no-unneeded-ternary -W eslint/no-extra-boolean-cast -W unicorn/no-useless-spread -W unicorn/no-useless-promise-resolve -W typescript/no-redundant-type-constituents -W typescript/no-unnecessary-type-arguments",
     "package:desktop": "bun run --filter @substrate/desktop package",

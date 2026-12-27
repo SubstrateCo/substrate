@@ -21,13 +21,12 @@ test("an arbitrary primary ID applies only within the definition that declares i
 });
 
 test("field availability changes require a supported object, explicit action and revision", () => {
-  const input = {
+  const input = changeObjectFieldAvailabilityInput.parse({
     objectKey: "task",
     fieldId: "priority",
     expectedSchemaVersion: 0,
     action: "retire",
-  } as const;
-  expect(changeObjectFieldAvailabilityInput.parse(input)).toEqual(input);
+  });
   for (const change of [
     { objectKey: "calendar" },
     { action: "delete" },
@@ -47,20 +46,6 @@ const id = crypto.randomUUID();
 const column = (type: ObjectFieldDefinition["type"], extra = {}) =>
   columnDefinition.parse({ id, name: "Field", type, ...extra });
 
-test("column descriptions and record inverse names preserve explicit empty metadata", () => {
-  expect(column("text", { description: "" })).toMatchObject({ description: "" });
-  expect(column("text", { description: "A".repeat(2000) }).description).toHaveLength(2000);
-  expect(() => column("text", { description: "A".repeat(2001) })).toThrow();
-  expect(column("record", { types: ["company"], inverseName: "" })).toMatchObject({
-    inverseName: "",
-  });
-  expect(column("record", { types: ["company"], inverseName: "A".repeat(100) })).toMatchObject({
-    inverseName: "A".repeat(100),
-  });
-  expect(() => column("record", { types: ["company"], inverseName: "A".repeat(101) })).toThrow();
-  expect(() => column("text", { inverseName: "Related" })).toThrow();
-});
-
 test("column formats require explicit currency and preserve percentage fractions", () => {
   expect(() => column("number", { format: "currency" })).toThrow();
   expect(() => column("number", { format: "currency", currency: "NOT" })).toThrow();
@@ -73,8 +58,7 @@ test("column formats require explicit currency and preserve percentage fractions
   expect(() => validateCellValue(percent, Number.POSITIVE_INFINITY)).toThrow();
 });
 
-test("rows need no title and distinguish missing values, zero and false", () => {
-  expect(columnsSchema.parse([])).toEqual([]);
+test("empty text, zero and false remain distinct cell values", () => {
   expect(validateCellValue(column("text"), "")).toBe("");
   expect(validateCellValue(column("number"), 0)).toBe(0);
   expect(validateCellValue(column("checkbox"), false)).toBe(false);

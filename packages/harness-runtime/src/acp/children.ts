@@ -44,6 +44,7 @@ export class SessionChildren {
   associate(parent: string, child: string) {
     const root = this.ownedRoot(parent);
     if (!root || child === parent || this.roots.has(child)) return;
+    if (parent !== root && this.turns.has(root) && !this.root(parent)) return;
     const owner = this.owners.get(child);
     // Association patches cannot transfer ownership or change the immediate parent.
     if (owner && (owner.root !== root || owner.parent !== parent)) return;

@@ -1,17 +1,10 @@
 import { appIds } from "../apps/index.ts";
-import {
-  searchOperations,
-  searchTool,
-  selectOperation,
-  type SearchResult,
-} from "../harness-runtime/mcp/discovery.ts";
+import { searchOperations, selectOperation } from "../harness-runtime/mcp/discovery.ts";
 import type { JsonObject } from "../harness-runtime/mcp/tools.ts";
-import { runtimePolicy } from "./policy.ts";
 import { agentToolProvider } from "./provider.ts";
 import { operationCatalog } from "./tools/operations.ts";
-import { externalServerTools, leaseTools } from "./tools/registry.ts";
+import { externalServerTools, leaseTools, toolBatches } from "./tools/registry.ts";
 import { expect, test } from "bun:test";
-import { runInNewContext } from "node:vm";
 
 const provider = agentToolProvider();
 const operations = new Map(
@@ -19,13 +12,20 @@ const operations = new Map(
 );
 const catalog = operationCatalog([...operations.keys()]);
 
-// Run the example agents receive, including JSON serialization at the output boundary.
-function emit(results: SearchResult[], keep: string[] = []) {
-  const recipe = runtimePolicy.match(/```js\n([\s\S]*?)\n```/)?.[1];
-  if (!recipe) throw new Error("Missing discovery example");
-  const json = runInNewContext(`JSON.stringify((() => {${recipe}})())`, { results, keep });
-  return searchTool.output.array().parse(JSON.parse(json));
-}
+test("advertised batch limits match the public input each agent receives", () => {
+  for (const [name, batch] of Object.entries(toolBatches)) {
+    const result = searchOperations(operations, { name, includeOutputSchema: false });
+    expect(result.tool?.inputSchema).toMatchObject({
+      properties: { [batch.field]: { type: "array", maxItems: batch.limit } },
+    });
+  }
+});
+
+test("opening a known record needs less than 2 KiB of discovery JSON", () => {
+  const result = searchOperations(operations, { name: "get_record", includeOutputSchema: false });
+  expect(result.tool?.inputSchema).toMatchObject({ properties: { recordId: { format: "uuid" } } });
+  expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThan(2048);
+});
 
 test("batched discovery fits 32 KiB with complete inputs for all four operations", () => {
   const id = crypto.randomUUID();
@@ -43,31 +43,33 @@ test("batched discovery fits 32 KiB with complete inputs for all four operations
   } satisfies Record<string, JsonObject>;
   const calls = Object.entries(inputs);
   const full = calls.map(([name]) => searchOperations(operations, { name }));
-  const compact = emit(full);
-  const bytes = (value: SearchResult[]) => Buffer.byteLength(JSON.stringify(value));
+  const compact = searchOperations(operations, {
+    names: calls.map(([name]) => name),
+    includeOutputSchema: false,
+  });
+  const bytes = (value: typeof compact | typeof full) => Buffer.byteLength(JSON.stringify(value));
   const emittedBytes = bytes(compact);
   expect(emittedBytes).toBeLessThanOrEqual(32 * 1024);
   expect(emittedBytes).toBeLessThan(bytes(full));
   for (const [index, [name, input]] of calls.entries()) {
     const { description, inputSchema } = full[index]!.tool!;
-    const tool = compact[index]!.tool!;
+    const tool = compact.tools![index]!;
     expect(tool).toEqual({ name, description, inputSchema });
     expect(selectOperation(operations, { name: tool.name, input })).toEqual({ name, input });
   }
 });
 
-test("discovery keeps requested paging schemas, preview counts and subject actions", () => {
-  const results = [
-    searchOperations(operations, { query: "update", limit: 1 }),
-    searchOperations(operations, { subject: "tasks" }, undefined, catalog),
-    searchOperations(operations, { name: "search_memory" }),
-    searchOperations(operations, { name: "update_tasks" }),
-  ];
-  const emitted = emit(results, ["search_memory"]);
-  expect(emitted.slice(0, 3)).toEqual(results.slice(0, 3));
-  expect(emitted[3]!.tool).toMatchObject({ name: "update_tasks" });
-  expect(emitted[3]!.tool!.outputSchema).toBeUndefined();
-  expect(emitted[2]!.tool!.outputSchema).toMatchObject({
+test("compact discovery can load paging output separately without changing complete input schemas", () => {
+  const compact = searchOperations(operations, {
+    names: ["search_memory", "update_tasks"],
+    includeOutputSchema: false,
+  });
+  const paging = searchOperations(operations, {
+    name: "search_memory",
+    includeOutputSchema: true,
+  }).tool!;
+  expect(paging.inputSchema).toEqual(compact.tools![0]!.inputSchema);
+  expect(paging.outputSchema).toMatchObject({
     properties: { nextCursor: { type: ["string", "null"] } },
   });
 });
@@ -99,7 +101,11 @@ test("subject discovery distinguishes lifecycle, approval and configuration comm
     batchLimit: 100,
     approval: "owner",
   });
-  expect(actions("table")).toContainEqual({ action: "create", name: "create_custom_table" });
+  expect(actions("table")).toContainEqual({
+    action: "create",
+    name: "create_custom_table",
+    batchLimit: 20,
+  });
 });
 
 test("disabled objects and unavailable operations stay out of both catalogs", () => {
@@ -148,6 +154,23 @@ test.each([
   ["create companies", "create_companies"],
   ["update tasks", "update_tasks"],
   ["update task", "update_tasks"],
+  ["insert table rows", "mutate_custom_rows"],
+  ["insert rows", "mutate_custom_rows"],
+  ["batch insert rows", "mutate_custom_rows"],
+  ["update contacts in bulk", "update_contacts"],
+  ["edit contacts", "update_contacts"],
+  ["remove tasks", "delete_records"],
 ])("discovery ranks the relevant operation first for %s", (query, name) => {
   expect(searchOperations(operations, { query }, undefined, catalog).items[0]?.name).toBe(name);
 });
+
+test.each(["delete contacts", "bulk delete companies", "batch remove contacts"])(
+  "unsupported action discovery cannot suggest another operation for %s",
+  (query) => {
+    expect(searchOperations(operations, { query }, undefined, catalog)).toEqual({
+      items: [],
+      total: 0,
+      truncated: false,
+    });
+  },
+);

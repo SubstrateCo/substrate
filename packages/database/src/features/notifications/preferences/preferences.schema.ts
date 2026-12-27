@@ -48,7 +48,7 @@ export const notificationPreferences = pgTable(
           AND ${table.scheduleStart} BETWEEN 0 AND 1439
           AND ${table.scheduleEnd} BETWEEN 0 AND 1439
           AND ${table.scheduleStart} <> ${table.scheduleEnd}
-          AND length(${table.scheduleTimeZone}) BETWEEN 1 AND 100)`,
+          AND length(${table.scheduleTimeZone}) BETWEEN 1 AND 100) IS TRUE`,
     ),
   ],
 );

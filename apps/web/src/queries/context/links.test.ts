@@ -9,6 +9,7 @@ import {
   messageLocationOptions,
   messageTargetCache,
   recordLabelsCache,
+  recordLabelsOptions,
   relatedContextCache,
 } from "./links";
 import type { getMessagePage, MessagePageContext } from "@/api/context/links";
@@ -45,6 +46,61 @@ const fakeMessagePageServer = (row = (id: string) => pageRow(id)) => {
     messagePageOptions("org", conversationId, messageIds, getPage);
   return { requests, page };
 };
+
+test.each([1, 50, 51, 100])(
+  "record label lookup resolves %i distinct targets once within the 50-ID request limit",
+  async (count) => {
+    const ids = Array.from({ length: count }, (_, index) => `record-${index}`);
+    const batches: string[][] = [];
+    const lookup = spyOn(requests, "getRecordLabels").mockImplementation(async ({ data }) => {
+      batches.push(data.ids);
+      if (data.ids.length > 50) throw new Error("Too many reference targets");
+      return data.ids.map((id) => ({
+        id,
+        type: "task" as const,
+        title: `Title ${id}`,
+        location: null,
+        conversationId: null,
+      }));
+    });
+    const client = new QueryClient();
+    try {
+      const labels = await client.query(recordLabelsOptions("org", [...ids, ids[0]!]));
+      expect(labels.map((label) => label.id)).toEqual(ids.toSorted());
+      expect(labels.at(-1)?.title).toBe(`Title ${ids.toSorted().at(-1)}`);
+      expect(batches).toHaveLength(Math.ceil(count / 50));
+      expect(batches.flat()).toEqual(ids.toSorted());
+    } finally {
+      lookup.mockRestore();
+      client.clear();
+    }
+  },
+);
+
+test("record label lookup exposes a failed later batch instead of publishing partial labels", async () => {
+  const ids = Array.from({ length: 51 }, (_, index) => `record-${index}`);
+  let batch = 0;
+  const lookup = spyOn(requests, "getRecordLabels").mockImplementation(async () => {
+    if (++batch === 2) throw new Error("Second batch unavailable");
+    return [];
+  });
+  const client = new QueryClient();
+  const options = recordLabelsOptions("org", ids);
+  try {
+    let failure;
+    try {
+      await client.query(options);
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure).toEqual(new Error("Second batch unavailable"));
+    expect(client.getQueryState(options.queryKey)?.status).toBe("error");
+    expect(client.getQueryData(options.queryKey)).toBeUndefined();
+  } finally {
+    lookup.mockRestore();
+    client.clear();
+  }
+});
 
 test("a later lookup resolves a message that moved again instead of reusing its previous location", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });

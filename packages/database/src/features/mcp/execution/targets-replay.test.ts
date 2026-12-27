@@ -1,9 +1,5 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
-import {
-  mcpTools,
-  type McpOutput,
-  type ServerToolName,
-} from "@substrate/contracts/agent-tools/tools";
+import { mcpTools, type ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
 import { RepositoryContext } from "../../../core/repository-context";
 import { requestFingerprint } from "../../../core/requests/once";
@@ -19,6 +15,7 @@ import {
   userAgents,
 } from "../../../schema";
 import { executionFixture } from "../../../testing/agent-work/execution";
+import type { CallOutput } from "../../../testing/agent-work/mcp";
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
@@ -36,7 +33,10 @@ const transports = ["agent", "external"] as const;
 async function tools(transport: (typeof transports)[number] = "agent") {
   if (transport === "agent") return (await fixture()).call;
   const assistant = await externalAssistant(f);
-  return async <K extends ServerToolName>(tool: K, input: WorkspaceApiRequest["input"]) =>
+  return async <K extends ServerToolName, const Input extends WorkspaceApiRequest["input"]>(
+    tool: K,
+    input: Input,
+  ) =>
     // SAFETY: the result is parsed with the output schema registered for tool K.
     mcpTools[tool].output.parse(
       (
@@ -47,7 +47,7 @@ async function tools(transport: (typeof transports)[number] = "agent") {
           { serverUrl: "https://api.example.test/" },
         )
       ).result,
-    ) as McpOutput<K>;
+    ) as CallOutput<K, Input>;
 }
 
 async function leave(conversationId: string) {
