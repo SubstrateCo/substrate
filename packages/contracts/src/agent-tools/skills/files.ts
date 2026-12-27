@@ -10,7 +10,7 @@ export const filesGuide: AppGuide = {
   ],
   inputs: [
     "list_file_records { query?, parentFolderId?, kind?, view?, cursor?, limit? }; omit parentFolderId to search all locations, null for the root.",
-    "create_folder and save_file take { requestId, records }; update_file_record takes { requestId, updates }. Use file locators; overwrite replaces content.",
+    "Writes need requestId: create_folder/save_file use records; update_file_record uses updates [{recordId,changes}].",
   ],
   skill: {
     id: "substrate-files",
@@ -24,7 +24,7 @@ Upload a generated local file with upload_file, then save_file to keep it in Fil
 To update a saved file, such as a report you write again each week, call save_file with overwrite true and the same name and parentFolderId. The file keeps its ID, links and access, and takes the new content; the old content is gone. The name matches without case. If nothing has that name there, the call saves a new file. Without overwrite, a save always makes another file, so a repeated report would pile up copies. Use overwrite only when your owner wants the file replaced; to keep both versions, save under a new name.
 Use parentFolderId to choose a folder. Folders have one parent and cannot contain themselves.
 Use update_file_record to rename or move. Omitted fields stay unchanged. Editors can move files and folders within the same top-level folder (matching accessEntityId). Any destination folder needs edit access.
-For several folders or saves, use records; for several renames or moves, use updates. Batches take 1–100 items and run in input order in one transaction: any failure rolls back every item. Results add { records: [{ recordId, detail }] } in input order, with final state after all changes; top-level fields describe the first result. Single calls still return the file or folder directly. Reuse the same requestId and exact input for a retry; do not reorder items or change fields under that ID. Item receipts are distinct, including when several saves overwrite the same file. Batch items cannot refer to an earlier result by alias: create a parent folder first when its ID is not known.
+For several folders or saves, use records; for several renames or moves, use updates [{ recordId, changes }], or recordIds with shared changes. For one rename or move, use recordId and changes. Batches take 1–100 items and run in input order in one transaction: any failure rolls back every item. All writes return { records: [{ recordId, detail }] } in input order, with final state after all changes, and no duplicate top-level record fields. Set returning to "ids" when only IDs are needed: the result is { records: [], recordIds }, without final detail reads. Reuse the same requestId and exact input for a retry; do not reorder items or change fields under that ID. Item receipts are distinct, including when several saves overwrite the same file. Batch items cannot refer to an earlier result by alias: create a parent folder first when its ID is not known.
 Moving to another access root or to My files (parentFolderId null) requires ownership of the item. Set confirmAccessChange true only when your owner requests that change. Do not ask again for a move the owner already requested.
 Use link_records to connect a saved file to a meeting, task or other record. Use list_related for backlinks.
 A contextual link does not share content. attach_file explicitly shares bytes with a record's readers; use it only when the owner asks for that sharing.

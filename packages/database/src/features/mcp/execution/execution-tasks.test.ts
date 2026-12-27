@@ -285,19 +285,24 @@ test("task tools use the owner's access, attribute writes and keep the source me
   const activity = await call("list_activity", { recordId: created.id });
   expect(activity.items).toHaveLength(3);
   expect(activity.items.every((item) => item.actor.type === "agent")).toBe(true);
-  const link = () => ({
+  const link = (linked: boolean) => ({
     requestId: crypto.randomUUID(),
-    messageId: message.id,
-    recordId: created.id,
+    updates: [{ messageId: message.id, recordId: created.id, linked }],
   });
-  const attached = [await call("link_records", link()), await call("link_records", link())];
-  expect(attached).toEqual([{ linked: true }, { linked: true }]);
+  const attached = [
+    await call("update_record_links", link(true)),
+    await call("update_record_links", link(true)),
+  ];
+  const result = { ...link(true).updates[0]!, relation: "related_to" as const };
+  expect(attached).toEqual([{ records: [result] }, { records: [result] }]);
   const messageRecords = async () =>
     (await call("read_thread", { messageId: message.id })).root.records;
   expect(
     (await messageRecords()).map((record) => `${record.kind}:${record.id}`).toSorted(),
   ).toEqual([`attachment:${created.id}`, `origin:${created.id}`]);
-  expect(await call("unlink_records", link())).toEqual({ linked: false });
+  expect(await call("update_record_links", link(false))).toEqual({
+    records: [{ ...result, linked: false }],
+  });
   expect(
     detail("task", await call("get_record", { recordId: created.id })).linked.messages.map(
       (item) => item.kind,

@@ -280,7 +280,7 @@ test("search returns an operation's schema by name and never offers a denied too
     },
   });
   expect(errorText(await callTool(app, key, "search", { name: "create_routine" }))).toContain(
-    "not available to external assistants",
+    "Operation unavailable on this session.",
   );
   const found = await callTool(app, key, "search", { query: "routine", limit: 8 });
   const { items } = z

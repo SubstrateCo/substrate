@@ -5,9 +5,8 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { companiesRepository } from "../../contacts/companies";
 import { createContactFromMessageInContext } from "../../contacts/from-message";
-import { contactApplicationRepository } from "../../contacts/repository";
 import { supplied } from "../formatting";
-import { runRecordBatch } from "../record-batch";
+import { writeThenReadBatch } from "../record-batch";
 import { withRecordExtensions } from "../record-extensions";
 import { linkSummary } from "../records/links";
 import { form, pageEntityList } from "./contacts";
@@ -15,7 +14,6 @@ import { form, pageEntityList } from "./contacts";
 /** Companies and affiliations are core: every workspace has them. */
 export function mcpCompanyTools(context: RepositoryContext, identity: SessionIdentity) {
   const companies = companiesRepository(context);
-  const contacts = contactApplicationRepository(context);
   const createCompany = withRecordExtensions(
     context,
     "company",
@@ -41,8 +39,18 @@ export function mcpCompanyTools(context: RepositoryContext, identity: SessionIde
           fields,
         }),
       );
-      return { record: (await companies.getCompany(entityId)).company };
+      return { record: { entityId } };
     },
+  );
+  const updateCompany = withRecordExtensions(
+    context,
+    "company",
+    async ({
+      recordId,
+      ...fields
+    }: McpInput<"update_companies">["updates"][number]["changes"] & {
+      recordId: string;
+    }) => ({ record: await companies.updateCompany(recordId, supplied(fields)) }),
   );
   return {
     list: (input: McpInput<"list_companies">) =>
@@ -57,29 +65,36 @@ export function mcpCompanyTools(context: RepositoryContext, identity: SessionIde
       const record = await companies.getCompany(input.entityId);
       return { record, linked: await linkSummary(context, identity, input.entityId) };
     },
-    create: ({ requestId, records }: McpInput<"create_companies">) =>
-      runRecordBatch(
+    async create({ requestId, records, returning }: McpInput<"create_companies">) {
+      const written = new Map<string, Awaited<ReturnType<typeof createCompany>>>();
+      return writeThenReadBatch(
         records,
-        (record) => createCompany({ ...record, requestId }),
-        (detail) => detail.record.entityId,
-      ),
-    update: ({ updates }: McpInput<"update_companies">) =>
-      runRecordBatch(
-        updates,
-        async ({ recordId, changes }) =>
-          withRecordExtensions(context, "company", async (fields: typeof changes) => ({
-            record: await companies.updateCompany(recordId, supplied(fields)),
-          }))(changes),
-        (detail) => detail.record.entityId,
-      ),
-    async setAffiliation(input: McpInput<"set_contact_affiliation">) {
-      const { requestId: _request, ...affiliation } = input;
-      await contacts.setAffiliation(affiliation);
-      return { record: await contacts.getContact(input.contactEntityId) };
+        async (record) => {
+          const result = await createCompany({ ...record, requestId });
+          written.set(result.record.entityId, result);
+          return result.record.entityId;
+        },
+        async (recordId, input) => {
+          const result = written.get(recordId)!;
+          return input.sourceMessageId
+            ? { ...result, record: (await companies.getCompany(recordId)).company }
+            : result;
+        },
+        returning,
+      );
     },
-    async removeAffiliation(input: McpInput<"remove_contact_affiliation">) {
-      await contacts.removeAffiliation(input.contactEntityId, input.companyEntityId);
-      return { record: await contacts.getContact(input.contactEntityId) };
+    async update({ updates, returning }: McpInput<"update_companies">) {
+      const written = new Map<string, Awaited<ReturnType<typeof updateCompany>>>();
+      return writeThenReadBatch(
+        updates,
+        async ({ recordId, changes }) => {
+          const result = await updateCompany({ recordId, ...changes });
+          written.set(recordId, result);
+          return recordId;
+        },
+        async (recordId) => written.get(recordId)!,
+        returning,
+      );
     },
   };
 }

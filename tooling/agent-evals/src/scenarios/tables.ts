@@ -117,12 +117,12 @@ export const tableScenarios: Scenario[] = [
           attempts.length === 1 &&
             calls(record, "mutate_custom_rows").length === 1 &&
             input?.tableId === tableId &&
-            !!input.mutations &&
+            !!input.updates &&
             exactIds(
-              input.mutations.map((entry) => (entry.action === "update" ? entry.rowId : "")),
+              input.updates.map((entry) => (entry.action === "update" ? entry.rowId : "")),
               targets,
             ) &&
-            input.mutations.every(
+            input.updates.every(
               (entry) =>
                 entry.action === "update" &&
                 entry.clear.length === 0 &&
@@ -187,7 +187,7 @@ export const tableScenarios: Scenario[] = [
           attempts.length === 1 &&
             calls(record, "mutate_custom_rows").length === 1 &&
             input?.tableId === tableId &&
-            input.mutations === undefined &&
+            input.updates === undefined &&
             exactIds(
               input.patch?.rows.map((row) => row.rowId),
               expectedIds,
@@ -235,8 +235,8 @@ export const tableScenarios: Scenario[] = [
       const docs = rows.get("Example Docs");
       const attempts = batchAttempts(record, "mutate_custom_rows");
       const input = mcpTools.mutate_custom_rows.input.safeParse(attempts[0]?.input).data;
-      const creates = input?.mutations?.filter((entry) => entry.action === "create") ?? [];
-      const updates = input?.mutations?.filter((entry) => entry.action === "update") ?? [];
+      const creates = input?.updates?.filter((entry) => entry.action === "create") ?? [];
+      const updates = input?.updates?.filter((entry) => entry.action === "update") ?? [];
       return [
         replied(record),
         check(
@@ -260,7 +260,7 @@ export const tableScenarios: Scenario[] = [
           attempts.length === 1 &&
             calls(record, "mutate_custom_rows").length === 1 &&
             input?.tableId === tableId &&
-            input.mutations?.length === 3 &&
+            input.updates?.length === 3 &&
             creates.length === 1 &&
             creates[0]?.values[columns.vendor] === "Example Storage" &&
             creates[0].values[columns.status] === statuses.Approved &&
@@ -326,7 +326,7 @@ export const tableScenarios: Scenario[] = [
           attempts.length === 1 &&
             input?.tableId === tableId &&
             exactIds(
-              input.mutations.map((entry) => entry.rowId),
+              input.updates.map((entry) => entry.rowId),
               [seededRows["Example Calls"]!, seededRows["Example Video"]!],
             ) &&
             attempts[0]?.code === "APPROVAL_PENDING" &&
@@ -601,7 +601,7 @@ export const tableScenarios: Scenario[] = [
       const inputs = attempts.flatMap(
         (call) => mcpTools.delete_custom_rows.input.safeParse(call.input).data ?? [],
       );
-      const targets = inputs.flatMap((input) => input.mutations.map((entry) => entry.rowId));
+      const targets = inputs.flatMap((input) => input.updates.map((entry) => entry.rowId));
       const rows = await rowsBy(world, tableId, columns.vendor);
       return [
         replied(record),

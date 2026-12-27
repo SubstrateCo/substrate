@@ -1,4 +1,9 @@
-import type { ToolCall, ToolCallResult, ToolProvider } from "@substrate/contracts/harness-runtime";
+import type {
+  JsonObject,
+  ToolCall,
+  ToolCallResult,
+  ToolProvider,
+} from "@substrate/contracts/harness-runtime";
 
 import { runLifecycle } from "../native.ts";
 import {
@@ -54,10 +59,11 @@ async function connected(
   discovery?: ToolProvider["discovery"],
   available?: ToolProvider<TestBinding>["available"],
   replaySafe?: ToolProvider<TestBinding>["replaySafe"],
+  unavailableTool?: ToolProvider<TestBinding>["unavailableTool"],
 ) {
   const tools = testToolProvider(handle);
   const host = await runLifecycle(
-    createStartupMcp({ ...tools.provider, discovery, available, replaySafe }),
+    createStartupMcp({ ...tools.provider, discovery, available, replaySafe, unavailableTool }),
   );
   const lease = host.issue(options);
   const { url, token } = await runLifecycle(lease.http());
@@ -180,6 +186,49 @@ test("discovery returns previews, then exact schemas, and dispatches only leased
     const bounded = await mcp.client.callTool({ name: "find", arguments: { limit: 2 } });
     expect(bounded.structuredContent).toMatchObject({ total: 6, truncated: true });
     expect(JSON.parse(text(bounded)).items).toHaveLength(2);
+  } finally {
+    await mcp.close();
+  }
+});
+
+test("the host can explain retired operations without exposing tools outside the lease", async () => {
+  const message = "old_read was replaced: use read_private.";
+  const mcp = await connected(
+    undefined,
+    leaseOptions(),
+    discovery,
+    undefined,
+    undefined,
+    (name) => (name === "old_read" ? message : undefined),
+  );
+  const { lease } = mcp;
+  try {
+    lease.bind(turn);
+    const requests: Array<[string, JsonObject]> = [
+      ["find", { name: "old_read" }],
+      ["find", { names: ["old_read"] }],
+      ["run", { name: "old_read", input: {} }],
+      ["old_read", {}],
+    ];
+    for (const [tool, input] of requests) {
+      const result = await lease.endpoint!.call(tool, input);
+      expect(result.isError).toBe(true);
+      expect(text(result)).toContain(message);
+      if (tool !== "old_read") {
+        const remote = await mcp.client.callTool({ name: tool, arguments: input });
+        expect(remote.isError).toBe(true);
+        expect(text(remote)).toContain(message);
+      }
+    }
+    for (const name of ["private_operation", "disabled_operation"]) {
+      const result = await lease.endpoint!.call("run", { name, input: {} });
+      const message = text(result);
+      expect(message).toContain("Operation unavailable on this session.");
+      expect(message).not.toContain(name);
+    }
+    expect(mcp.calls).toHaveLength(0);
+    lease.unbind();
+    expect(text(await lease.endpoint!.call("old_read", {}))).not.toContain(message);
   } finally {
     await mcp.close();
   }

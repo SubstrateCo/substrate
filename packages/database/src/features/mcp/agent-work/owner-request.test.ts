@@ -1,7 +1,7 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { ValidationError } from "../../../errors";
-import { agentTurns, agentWorkItems } from "../../../schema";
+import { agentSubscriptions, agentTurns, agentWorkItems } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn } from "../../../testing/agent-work/turns";
@@ -72,36 +72,58 @@ test("owner-paused watches can be resumed or deleted on a fresh owner request", 
     projectEntityId: project.entityId,
     title: "Check",
   });
-  const watch = await x.call(
+  const {
+    records: [watch],
+  } = await x.call(
     "subscribe",
     {
       requestId: crypto.randomUUID(),
-      scope: "record",
-      recordId: task.entityId,
-      instructions: "Watch progress.",
+      records: [{ scope: "record", recordId: task.entityId, instructions: "Watch progress." }],
     },
     x.spec,
   );
-  await x.work.updateSubscription(watch.subscriptionId, { paused: true });
+  const pause = async () => {
+    const paused = await x.work.updateSubscription(watch!.subscriptionId, { paused: true });
+    expect(paused.result).toMatchObject({ status: "paused", pauseReason: "owner" });
+    const [row] = await f.db
+      .select()
+      .from(agentSubscriptions)
+      .where(eq(agentSubscriptions.id, watch!.subscriptionId));
+    return row!;
+  };
+  await pause();
   const resume = () =>
     x.call(
       "update_subscription",
-      { requestId: crypto.randomUUID(), subscriptionId: watch.subscriptionId, paused: false },
+      {
+        requestId: crypto.randomUUID(),
+        updates: [{ recordId: watch!.subscriptionId, changes: { paused: false } }],
+      },
       x.spec,
     );
   expect(await rejection(resume())).toBeInstanceOf(ValidationError);
-  await x.addInput(await x.alice.sendMessage(x.dm.id, "Resume that watch."));
-  expect(await resume()).toMatchObject({ paused: false });
-  await x.work.updateSubscription(watch.subscriptionId, { paused: true });
+  const resumedBy = await x.alice.sendMessage(x.dm.id, "Resume that watch.");
+  await x.addInput(resumedBy);
+  expect(await resume()).toMatchObject({ records: [{ paused: false }] });
+  const pausedAgain = await pause();
+  expect(pausedAgain.pausedAt!.getTime()).toBeGreaterThanOrEqual(resumedBy.createdAt.getTime());
   const remove = () =>
     x.call(
       "unsubscribe",
-      { requestId: crypto.randomUUID(), subscriptionId: watch.subscriptionId },
+      { requestId: crypto.randomUUID(), recordIds: [watch!.subscriptionId] },
       x.spec,
     );
   expect(await rejection(remove())).toBeInstanceOf(ValidationError);
+  expect(
+    await f.db
+      .select()
+      .from(agentSubscriptions)
+      .where(eq(agentSubscriptions.id, watch!.subscriptionId)),
+  ).toMatchObject([{ status: "paused", pauseReason: "owner", pausedAt: pausedAgain.pausedAt }]);
   await x.addInput(await x.alice.sendMessage(x.dm.id, "Delete that paused watch."));
-  expect(await remove()).toEqual({ deleted: true });
+  expect(await remove()).toEqual({
+    records: [{ subscriptionId: watch!.subscriptionId, deleted: true }],
+  });
 });
 
 test("an auto-ending watch starts directly from a shared thread and reports there", async () => {
@@ -123,16 +145,20 @@ test("an auto-ending watch starts directly from a shared thread and reports ther
       "subscribe",
       {
         requestId: crypto.randomUUID(),
-        scope: "record",
-        recordId: task.entityId,
-        events: ["progress"],
-        instructions: "Report completion.",
-        stopOnCompletion: true,
-        destination,
+        records: [
+          {
+            scope: "record",
+            recordId: task.entityId,
+            events: ["progress"],
+            instructions: "Report completion.",
+            stopOnCompletion: true,
+            destination,
+          },
+        ],
       },
       spec,
     ),
-  ).toMatchObject({ created: true, stopOnCompletion: true, destination });
+  ).toMatchObject({ records: [{ created: true, stopOnCompletion: true, destination }] });
 });
 
 test("standing-watch status and destination changes need current owner input", async () => {
@@ -142,18 +168,24 @@ test("standing-watch status and destination changes need current owner input", a
     projectEntityId: project.entityId,
     title: "Fix",
   });
-  const watch = await x.call(
+  const {
+    records: [watch],
+  } = await x.call(
     "subscribe",
     {
       requestId: crypto.randomUUID(),
-      scope: "record",
-      recordId: task.entityId,
-      events: ["progress"],
-      instructions: "Report progress.",
+      records: [
+        {
+          scope: "record",
+          recordId: task.entityId,
+          events: ["progress"],
+          instructions: "Report progress.",
+        },
+      ],
     },
     x.spec,
   );
-  await x.work.updateSubscription(watch.subscriptionId, { standing: true });
+  await x.work.updateSubscription(watch!.subscriptionId, { standing: true });
   const channel = await x.alice.createConversation({ kind: "channel", name: "Reports" });
   const root = await x.alice.sendMessage(channel.id, "Reports here.");
   const destination = { conversationId: channel.id, threadId: root.id };
@@ -162,10 +194,16 @@ test("standing-watch status and destination changes need current owner input", a
       "update_subscription",
       {
         requestId: crypto.randomUUID(),
-        subscriptionId: watch.subscriptionId,
-        taskStatus: "completed",
-        destination,
-        instructions: "Report completed work here.",
+        updates: [
+          {
+            recordId: watch!.subscriptionId,
+            changes: {
+              taskStatus: "completed",
+              destination,
+              instructions: "Report completed work here.",
+            },
+          },
+        ],
       },
       x.spec,
     );
@@ -173,5 +211,7 @@ test("standing-watch status and destination changes need current owner input", a
   await x.addInput(
     await x.alice.sendMessage(x.dm.id, "Change the watch to completed work and report in Reports."),
   );
-  expect(await change()).toMatchObject({ taskStatus: "completed", destination, standing: true });
+  expect(await change()).toMatchObject({
+    records: [{ taskStatus: "completed", destination, standing: true }],
+  });
 });
