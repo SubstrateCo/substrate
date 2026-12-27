@@ -4,9 +4,8 @@ import { createCommittedPublisher } from "./committed";
 import { withSecurityContext } from "./security/events";
 import { expect, test } from "bun:test";
 
-test("field availability audits reach the security log independently of realtime delivery", async () => {
-  const lines: string[] = [];
-  const publish = createCommittedPublisher({
+function fixture(overrides: Partial<Parameters<typeof createCommittedPublisher>[0]> = {}) {
+  return createCommittedPublisher({
     publish: async () => {},
     sharingMail: { trigger: () => {} },
     wakes: { trigger: () => {} },
@@ -14,7 +13,13 @@ test("field availability audits reach the security log independently of realtime
     push: { trigger: () => {}, queueAgentWork: () => {} },
     routines: { wake: () => {} },
     analytics: { track: () => {} },
+    ...overrides,
   });
+}
+
+test("field availability audits reach the security log independently of realtime delivery", async () => {
+  const lines: string[] = [];
+  const publish = fixture();
   await withSecurityContext(
     { requestId: "request", method: "POST" },
     () =>
@@ -57,13 +62,8 @@ test("committed effects enqueue analytics without waiting for realtime delivery"
     organizationId: "org",
     properties: { agent_id: "agent", enabled: true },
   };
-  const publish = createCommittedPublisher({
+  const publish = fixture({
     publish: () => realtime.promise,
-    sharingMail: { trigger: () => {} },
-    wakes: { trigger: () => {} },
-    threadDecisions: { wake: () => {} },
-    push: { trigger: () => {}, queueAgentWork: () => {} },
-    routines: { wake: () => {} },
     analytics: {
       track: (events) => {
         tracked.push(events);
@@ -78,14 +78,8 @@ test("committed effects enqueue analytics without waiting for realtime delivery"
 
 test("agent-work hints queue agent pushes for their users, but turn progress does not", async () => {
   const queued: string[][] = [];
-  const publish = createCommittedPublisher({
-    publish: async () => {},
-    sharingMail: { trigger: () => {} },
-    wakes: { trigger: () => {} },
-    threadDecisions: { wake: () => {} },
+  const publish = fixture({
     push: { trigger: () => {}, queueAgentWork: (userIds) => queued.push(userIds) },
-    routines: { wake: () => {} },
-    analytics: { track: () => {} },
   });
   await publish({
     result: null,
@@ -108,14 +102,9 @@ test("agent-work hints queue agent pushes for their users, but turn progress doe
 test("committed wake effects notify their workers only when requested", async () => {
   let wakes = 0;
   let decisions = 0;
-  const publish = createCommittedPublisher({
-    publish: async () => {},
-    sharingMail: { trigger: () => {} },
+  const publish = fixture({
     wakes: { trigger: () => wakes++ },
     threadDecisions: { wake: () => decisions++ },
-    push: { trigger: () => {}, queueAgentWork: () => {} },
-    routines: { wake: () => {} },
-    analytics: { track: () => {} },
   });
   await publish({ result: null, hints: [] });
   expect([wakes, decisions]).toEqual([0, 0]);
