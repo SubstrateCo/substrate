@@ -9,7 +9,7 @@ import {
 } from "../../core/contacts/record";
 import { contactRepository } from "../../core/contacts/repository";
 import { workspaceContacts } from "../../core/contacts/workspace";
-import { archiveFilter, requireUnarchived, setArchived } from "../../core/entities/archive";
+import { archiveFilter, requireUnarchived } from "../../core/entities/archive";
 import { prepareObjectPatch, readObjectValues } from "../../core/objects";
 import { requireActiveFields } from "../../core/objects/availability";
 import { objectChanges } from "../../core/objects/events";
@@ -24,6 +24,7 @@ import { parseInput } from "../../core/validation";
 import { AccessDeniedError } from "../../errors";
 import { recordContactActivity } from "./activity";
 import { affiliationRepository } from "./affiliations";
+import { archiveContactRecord } from "./archive";
 import type { RecordListOptions } from "./companies";
 import { mutateContactDetail } from "./contact-detail-actions";
 import { namePage } from "./name-page";
@@ -264,15 +265,7 @@ export function contactApplicationRepository(context: RepositoryContext) {
       };
     },
     archive(id: string, archived: boolean) {
-      return context.transaction(async (ctx) => {
-        const access = await ctx.authorize(id, "archive", { type: "contact" });
-        const written = await setArchived(ctx, access, archived);
-        if (written)
-          await recordContactActivity(ctx, access.entity, {
-            action: archived ? "archived" : "restored",
-          });
-        return { entityId: id };
-      });
+      return archiveContactRecord(context, "contact", id, archived);
     },
   };
 }

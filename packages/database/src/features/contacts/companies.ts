@@ -11,7 +11,7 @@ import {
   type CompanyRow,
 } from "../../core/contacts/record";
 import { workspaceContacts } from "../../core/contacts/workspace";
-import { archiveFilter, setArchived } from "../../core/entities/archive";
+import { archiveFilter } from "../../core/entities/archive";
 import { prepareObjectPatch, readObjectValues } from "../../core/objects";
 import { fieldActive, requireActiveFields } from "../../core/objects/availability";
 import { objectChanges } from "../../core/objects/events";
@@ -21,6 +21,7 @@ import { containsText } from "../../core/search/matching";
 import { parseInput } from "../../core/validation";
 import { ConflictError } from "../../errors";
 import { recordContactActivity } from "./activity";
+import { archiveContactRecord } from "./archive";
 import { companyPageWhere, readAuthorizedCompany } from "./company-queries";
 import { namePage } from "./name-page";
 import { and, asc, eq, or, sql } from "drizzle-orm";
@@ -203,15 +204,7 @@ export function companiesRepository(context: RepositoryContext) {
       return { company, level: access.level, contacts: people };
     },
     archiveCompany(id: string, archived: boolean) {
-      return context.transaction(async (ctx) => {
-        const access = await ctx.authorize(id, "archive", { type: "company" });
-        const written = await setArchived(ctx, access, archived);
-        if (written)
-          await recordContactActivity(ctx, access.entity, {
-            action: archived ? "archived" : "restored",
-          });
-        return { entityId: id };
-      });
+      return archiveContactRecord(context, "company", id, archived);
     },
   };
 }
