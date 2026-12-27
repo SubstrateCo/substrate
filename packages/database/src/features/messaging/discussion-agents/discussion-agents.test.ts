@@ -4,7 +4,7 @@ import { commit } from "../../../core/effects";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError } from "../../../errors";
 import { ActorRepositories } from "../../../repositories";
-import { entityGrants, messagingParticipants } from "../../../schema";
+import { entityGrants, messagingParticipants, userAgents } from "../../../schema";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordFixtures } from "../../../testing/records";
@@ -62,6 +62,22 @@ test("a project agent joins its open task discussions and each one opened later"
   expect(await f.messaging("alice").listDiscussionAgents(project.entityId)).toEqual([
     expect.objectContaining({ actorId: agent.actorId, name: "Research", agentId: agent.agentId }),
   ]);
+});
+
+test("an agent with Tasks disabled cannot join project discussions automatically or by hand", async () => {
+  const { alice, project, task } = await projectWithTask();
+  const agent = await ownedAgent(f);
+  const chat = f.messaging("alice");
+  await chat.addDiscussionAgent(project.entityId, agent.agentId);
+  await f.db
+    .update(userAgents)
+    .set({ disabledApps: ["tasks"] })
+    .where(eq(userAgents.id, agent.agentId));
+  const opened = await alice.tasks.ensureDiscussion(task.entityId);
+  expect(await activeMembers(opened)).not.toContain(agent.actorId);
+  expect(await rejection(chat.addDiscussionAgent(project.entityId, agent.agentId))).toBeInstanceOf(
+    AccessDeniedError,
+  );
 });
 
 test("a discussion another person opens still gets the project agent", async () => {
