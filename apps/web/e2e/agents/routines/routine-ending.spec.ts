@@ -1,6 +1,5 @@
 import { createAgent } from "../../test-support/agents/agent-work";
 import { test, visit } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
 import { expect } from "@playwright/test";
 import { z } from "zod";
 
@@ -80,7 +79,6 @@ test("routine ending controls save durations, dates and run limits without exten
     expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
       true,
     );
-    await captureScreenshot(page, `routine-ending-${viewport.width}`);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await dialog.getByRole("button", { name: "Save", exact: true }).click();

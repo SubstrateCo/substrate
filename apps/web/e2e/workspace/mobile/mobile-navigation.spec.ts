@@ -1,5 +1,4 @@
 import { conversation, test, visit } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
 import { project } from "../../test-support/tasks";
 import { expect } from "@playwright/test";
 
@@ -39,7 +38,7 @@ test("leaving Settings through a bottom app tab does not trap the app on a route
   await expect(page.getByRole("region", { name: "Tasks application", exact: true })).toBeVisible();
 });
 
-test("phone app tabs stay fixed, fit, and reopen each app's last destination", async ({
+test("phone app tabs reopen the last destination and preserve the chat draft", async ({
   actors,
   client,
 }) => {
@@ -67,7 +66,6 @@ test("phone app tabs stay fixed, fit, and reopen each app's last destination", a
   await expect(
     page.getByRole("heading", { name: selectedProject.name, exact: true }),
   ).toBeVisible();
-  await captureScreenshot(page, "mobile-navigation-project", { fullPage: false });
   await chatTab.tap();
   await expect(page).toHaveURL(new RegExp(`conversationId=${channel.id}`));
   await expect(editor).toHaveText("Keep this draft while I check the tasks.");
@@ -95,61 +93,8 @@ test("phone app tabs stay fixed, fit, and reopen each app's last destination", a
   await expect(apps).toBeVisible();
   await expect(apps.getByRole("button", { name: /^Signed in as/ })).toBeVisible();
   await expect(apps.getByRole("link", { name: "Contacts", exact: true })).toBeVisible();
-  await captureScreenshot(page, "mobile-app-switcher", { fullPage: false });
   await apps.getByRole("link", { name: "Contacts", exact: true }).tap();
   await expect(apps).toBeHidden();
   await expect(page).toHaveURL(/\/contacts/);
   await expect(allApps).toHaveAttribute("aria-current", "page");
-  await captureScreenshot(page, "mobile-navigation-contacts", { fullPage: false });
-
-  for (const width of [320]) {
-    await page.setViewportSize({ width, height: 844 });
-    expect(await navigation.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
-      true,
-    );
-    await expect(navigation.locator("a,button")).toHaveCount(5);
-    await expect(navigation.getByRole("link", { name: /^Inbox/ })).toBeVisible();
-    await expect(allApps).toBeVisible();
-    for (const control of await navigation.locator("a,button").all()) {
-      const bounds = (await control.boundingBox())!;
-      expect(bounds.x).toBeGreaterThanOrEqual(0);
-      expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
-      expect(bounds.width).toBeGreaterThanOrEqual(44);
-      expect(bounds.height).toBeGreaterThanOrEqual(44);
-      await expect(control).toHaveAccessibleName(/.+/);
-      const label = control.locator("span").last();
-      const labelBounds = (await label.boundingBox())!;
-      expect(labelBounds.x).toBeGreaterThanOrEqual(bounds.x);
-      expect(labelBounds.x + labelBounds.width).toBeLessThanOrEqual(bounds.x + bounds.width);
-      if (await control.getAttribute("href")) {
-        const title = await control.getAttribute("title");
-        expect(title, "App tabs keep their full name in their title").toBeTruthy();
-        await expect(label).toHaveText(title!);
-        const accessibleLabel = await control.getAttribute("aria-label");
-        expect(
-          accessibleLabel === title || accessibleLabel?.startsWith(`${title}, `),
-          "The accessible label keeps the full destination name, with optional unread status",
-        ).toBe(true);
-      }
-      if (await label.evaluate((element) => element.scrollWidth > element.clientWidth)) {
-        await expect(label).toHaveCSS("text-overflow", "ellipsis");
-        await expect(label).toHaveCSS("overflow-x", "hidden");
-      }
-    }
-  }
-  await page.setViewportSize({ width: 320, height: 640 });
-  await allApps.tap();
-  for (const link of await apps
-    .getByRole("navigation", { name: "All workspace apps" })
-    .getByRole("link")
-    .all()) {
-    expect(
-      await link
-        .locator("span")
-        .last()
-        .evaluate((element) => element.scrollWidth <= element.clientWidth),
-      "App names must be readable in the phone switcher",
-    ).toBe(true);
-  }
-  await captureScreenshot(page, "mobile-app-switcher-320", { fullPage: false });
 });

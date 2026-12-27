@@ -334,8 +334,6 @@ export function buildBackendHashIndex(
   const envEntries = [
     "CI",
     "E2E_RECORD_VIDEO",
-    "E2E_CAPTURE_SCREENSHOTS",
-    "E2E_SCREENSHOTS_DIR",
     ...Object.keys(process.env).filter((k) => k.startsWith("VITE_")),
   ]
     .sort()

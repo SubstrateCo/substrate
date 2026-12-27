@@ -1,3 +1,5 @@
+import { coreAppIds } from "@substrate/contracts/apps";
+
 import { concurrently, result } from "../test-support/api";
 import { createContactRecord, readContactRecord } from "../test-support/contacts";
 import { appOrigin } from "../test-support/environment";
@@ -27,7 +29,7 @@ test("a new organization uses contacts with no optional app enabled", async ({
       ),
     ).toEqual({
       organizationId,
-      enabledApps: ["messages", "contacts", "agents", "files"],
+      enabledApps: coreAppIds,
     });
 
     const contact = await createContactRecord(owner, {

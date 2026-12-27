@@ -1,5 +1,4 @@
 import { expectChange, post, send, test, visit } from "../test-support/fixtures";
-import { captureScreenshot } from "../test-support/screenshots";
 import { detail, project, select, selectProjectView, share } from "../test-support/tasks";
 import { expect } from "@playwright/test";
 
@@ -268,7 +267,6 @@ test("project sharing needs confirmation and revocation removes cached private c
     .fill(actors.member.name);
   await sender.page.getByRole("option").filter({ hasText: actors.member.name }).click();
   await select(sender.page, "Access", "Can view");
-  await captureScreenshot(sender.page, "sharing-project-selected");
   expect(
     (await detail(actors.sender, created.entityId)).members.map((item) => item.name),
   ).not.toContain(actors.member.name);
@@ -280,7 +278,6 @@ test("project sharing needs confirmation and revocation removes cached private c
   await expect(
     sender.page.getByRole("list", { name: "People with access", exact: true }),
   ).toContainText(actors.member.name);
-  await captureScreenshot(sender.page, "sharing-project-access");
   await sender.page.getByRole("button", { name: "Close", exact: true }).click();
   await member.page.getByRole("link", { name: created.name, exact: true }).click();
   await member.page.getByRole("link", { name: new RegExp(`^Not started: ${title}`) }).click();

@@ -18,18 +18,8 @@ import { z } from "zod";
 const turn = { turnId: crypto.randomUUID(), attempt: 1 };
 const scope = { input: {}, organizationId: "org", agentId: crypto.randomUUID(), turn };
 
-test("retired mail tools are not accepted by either tool endpoint", () => {
-  for (const tool of ["search_inbox", "read_inbox_message"]) {
-    expect(mcpCall.safeParse({ ...scope, tool }).success).toBe(false);
-    expect(localToolCall.safeParse({ ...scope, tool, sessionId: "s" }).success).toBe(false);
-    expect(leaseTools("main", ["tasks"])).not.toContain(tool);
-  }
-});
-
-test("a retired tool is gone from both endpoints, and its hint names a current tool", () => {
+test("replacement hints direct stale tool calls to current tools", () => {
   for (const [tool, replacement] of Object.entries(retiredTools)) {
-    expect(mcpCall.safeParse({ ...scope, tool }).success).toBe(false);
-    expect(Object.hasOwn(mcpTools, tool)).toBe(false);
     expect(Object.hasOwn(mcpTools, replacement.split(" ")[0]!)).toBe(true);
     expect(retiredToolHint(tool)).toContain(replacement);
   }

@@ -1,20 +1,7 @@
 import { isolateContext, post, type Actor } from "../test-support/fixtures";
-import { captureScreenshot } from "../test-support/screenshots";
 import { expect, type Locator, type Page } from "@playwright/test";
 
-const meetingThemes = ["light", "dark"] as const;
-export type MeetingTheme = (typeof meetingThemes)[number];
-
-/**
- * Media and layout do not depend on the theme, so a normal run uses one theme per spec. Specs
- * alternate between light and dark, so `captureMeetingScreen` asserts both theme classes. Review
- * captures need every state in both themes, so a capture run repeats each spec per theme.
- */
-export function reviewThemes(theme: MeetingTheme): readonly MeetingTheme[] {
-  return process.env.E2E_CAPTURE_SCREENSHOTS || process.env.E2E_SCREENSHOTS_DIR
-    ? meetingThemes
-    : [theme];
-}
+type MeetingTheme = "light" | "dark";
 
 export async function meetingChannel(actor: Actor, members: Actor[] = [], name = "Product review") {
   return post<{ id: string; name: string }>(actor, "messaging/conversations", {
@@ -105,11 +92,10 @@ export async function expectStagedVideo(page: Page, portrait: boolean) {
     .toBe(true);
 }
 
-export async function captureMeetingScreen(page: Page, theme: MeetingTheme, state: string) {
+export async function expectMeetingViewport(page: Page, theme: MeetingTheme, state: string) {
   await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`));
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     `${state} fits the renderer viewport`,
   ).toBe(true);
-  await captureScreenshot(page, `meeting-${state}-${theme}`, { fullPage: false });
 }

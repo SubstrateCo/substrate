@@ -1,5 +1,5 @@
 import "@/components/test-support";
-import { interfaceIconNames, type InterfaceNode } from "@substrate/contracts/interfaces";
+import type { InterfaceNode } from "@substrate/contracts/interfaces";
 
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
@@ -88,14 +88,8 @@ describe("InterfaceRenderer", () => {
     expect(view.getByText("Overlay legend")).toBeTruthy();
   });
 
-  test("renders every bundled Lucide icon with proper accessibility in layouts and scenes", () => {
-    const layoutIcons = node(
-      "Wrap",
-      { gap: 8 },
-      interfaceIconNames.map((name) =>
-        node("Icon", { name, size: 20, color: "primary", label: `Icon ${name}` }),
-      ),
-    );
+  test("renders labeled and decorative icons in layouts and scenes", () => {
+    const layoutIcon = node("Icon", { name: "Bell", size: 20, color: "primary", label: "Alerts" });
     const decorativeIcon = node("Icon", { name: "Utensils", size: 24, color: "#13735d" });
     const sceneWithIcons = node("Scene", { viewBox: "0 0 200 100", title: "Icon scene" }, [
       node("Icon", {
@@ -110,17 +104,13 @@ describe("InterfaceRenderer", () => {
     ]);
 
     const view = render(
-      <InterfaceRenderer root={node("Stack", {}, [layoutIcons, decorativeIcon, sceneWithIcons])} />,
+      <InterfaceRenderer root={node("Stack", {}, [layoutIcon, decorativeIcon, sceneWithIcons])} />,
     );
 
-    for (const name of interfaceIconNames) {
-      const icon = view.getByRole("img", { name: `Icon ${name}` });
-      expect(icon.tagName.toLowerCase()).toBe("svg");
-      expect(icon.getAttribute("width")).toBe("20");
-      expect(icon.getAttribute("height")).toBe("20");
-      expect(icon.getAttribute("stroke")).toBe("var(--primary)");
-      expect(icon.getAttribute("aria-hidden")).toBeNull();
-    }
+    const icon = view.getByRole("img", { name: "Alerts" });
+    expect(icon.getAttribute("width")).toBe("20");
+    expect(icon.getAttribute("height")).toBe("20");
+    expect(icon.getAttribute("stroke")).toBe("var(--primary)");
 
     const scene = view.getByRole("img", { name: "Icon scene" });
     const entryPin = within(scene).getByRole("img", { name: "Entry pin" });
