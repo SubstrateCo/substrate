@@ -48,7 +48,7 @@ export function FilterPicker<Id extends string>({
       }}
     >
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="sm">
+        <Button type="button" variant="outline" size="sm" touchTarget="coarse">
           <ListFilter aria-hidden="true" />
           Filter
         </Button>
