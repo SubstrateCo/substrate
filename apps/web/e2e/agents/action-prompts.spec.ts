@@ -62,6 +62,7 @@ test("contextual action chips retain their record IDs through editing and sendin
   });
   const user = await client(account);
   await visit(user, undefined, "/contacts", { record: contact.entityId });
+  await user.page.getByRole("button", { name: "Add to contact", exact: true }).click();
   await user.page.getByRole("button", { name: "Add contact method", exact: true }).click();
   const editor = user.page.getByRole("textbox", {
     name: `Start a new topic with ${agent.name}`,

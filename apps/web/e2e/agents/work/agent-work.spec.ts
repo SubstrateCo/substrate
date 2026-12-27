@@ -185,20 +185,16 @@ test("the owner answers an agent's question from another window; members see onl
   const thread = await client(owner);
   await visit(thread, channel.id, "/messages", { messageId: reply.messageId });
   const pane = thread.page.getByRole("complementary", { name: "Thread" });
-  await thread.page.locator("[data-workspace-attention-dock]").click();
+  const decision = { name: "Needs you, 1 pending decision", exact: true };
+  await thread.page.getByRole("button", decision).click();
   const card = thread.page.getByRole("region", { name: "The agent has a question" });
   await expect(card.getByText("Blue or green?")).toBeVisible();
-  await expect(
-    thread.page.getByRole("img", { name: "Agent needs you", exact: true }).first(),
-  ).toBeVisible();
   const member = await client(actors.member);
   await visit(member, channel.id, "/messages", { messageId: reply.messageId });
   const memberPane = member.page.getByRole("complementary", { name: "Thread" });
   await expect(memberPane.getByText("I need one detail first.")).toBeVisible();
   await expect(memberPane.getByText("Blue or green?")).toHaveCount(0);
-  await expect(member.page.getByRole("img", { name: "Agent needs you", exact: true })).toHaveCount(
-    0,
-  );
+  await expect(member.page.getByRole("button", decision)).toHaveCount(0);
   await expect(
     member.page
       .getByRole("navigation", { name: "Apps" })
