@@ -10,7 +10,12 @@ import { callManagedTool, discoverManagedTools } from "../../integrations/mcp/di
 import { validateToolArguments } from "../../integrations/mcp/tool-policy";
 import type { DeviceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
-import { connectionHeaders, connectionView, upstream } from "../mcp-connections/service";
+import {
+  ConnectionChangedError,
+  connectionHeaders,
+  connectionView,
+  upstream,
+} from "../mcp-connections/service";
 import { headerSecrets, redactRemoteResult } from "./redaction";
 import { createHash } from "node:crypto";
 
@@ -43,7 +48,7 @@ export function createManagedGatewayService({ db }: { db: Database }) {
     const assertCurrent = async () => {
       const current = await managedMcp.authorize(db, authorization);
       if (current.revision !== connection.revision || current.grantVersion !== grantVersion)
-        throw new ServiceError("CONFLICT", "The connection changed. Try again.");
+        throw new ConnectionChangedError();
     };
     if (connection.auth === "oauth") await assertCurrent();
     const excel = excelOAuthTenant(connection) !== undefined;
@@ -88,6 +93,7 @@ export function createManagedGatewayService({ db }: { db: Database }) {
       requestId: input.requestId,
       fingerprint,
     });
+    let outcome: "succeeded" | "failed" = "failed";
     try {
       await assertCurrent();
       const result = await upstream(() =>
@@ -100,13 +106,16 @@ export function createManagedGatewayService({ db }: { db: Database }) {
           beforeDispatch: assertCurrent,
         }),
       );
+      outcome = "succeeded";
       await assertCurrent();
-      const safeResult = redactRemoteResult(result, secrets);
-      await managedMcp.settle(db, { ...context, requestId: input.requestId, outcome: "succeeded" });
-      return { result: safeResult };
-    } catch (error) {
-      await managedMcp.settle(db, { ...context, requestId: input.requestId, outcome: "failed" });
-      throw error;
+      return { result: redactRemoteResult(result, secrets) };
+    } finally {
+      try {
+        await managedMcp.settle(db, { ...context, requestId: input.requestId, outcome });
+      } catch {
+        // A lost acknowledgement can leave either a reservation or a committed outcome.
+        console.warn("Managed MCP settlement unconfirmed.", outcome);
+      }
     }
   }
   return {

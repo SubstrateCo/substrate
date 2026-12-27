@@ -101,6 +101,35 @@ test("Google gateway list, describe, call, and management probe share the review
   expect(f.generic).not.toHaveBeenCalled();
 });
 
+test("lost settlement acknowledgement preserves the completed Google read", async () => {
+  const f = fixture();
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  f.settle.mockRejectedValue(new Error("private database error"));
+  expect(await f.gateway.call(f.scope, f.input)).toMatchObject({
+    success: true,
+    data: { result: { content: [{ text: "read result" }] } },
+  });
+  expect(f.call).toHaveBeenCalledTimes(1);
+  expect(f.settle.mock.calls.map(([, input]) => input.outcome)).toEqual(["succeeded"]);
+  expect(warn.mock.calls).toEqual([["Managed MCP settlement unconfirmed.", "succeeded"]]);
+});
+
+test("failed settlement cannot mask a revision conflict at dispatch", async () => {
+  const f = fixture();
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  f.call.mockImplementation(async (input) => {
+    f.connection.revision++;
+    await input.beforeDispatch?.();
+    throw new Error("Unexpected provider dispatch");
+  });
+  f.settle.mockRejectedValue(new Error("private database error"));
+  expect(await f.gateway.call(f.scope, f.input)).toMatchObject({
+    success: false,
+    error: { code: "CONFLICT" },
+  });
+  expect(warn.mock.calls).toEqual([["Managed MCP settlement unconfirmed.", "failed"]]);
+});
+
 test("a substituted Google destination is rejected before loading or sending the grant", async () => {
   const f = fixture();
   f.connection.endpoint = "https://attacker.example/mcp";
