@@ -1,4 +1,4 @@
-import { mcpTools } from "@substrate/contracts/agent-tools/tools";
+import { mcpTools, type McpInput } from "@substrate/contracts/agent-tools/tools";
 import {
   messagingConversations,
   messagingMessages,
@@ -113,6 +113,26 @@ export const replied = (record: Parameters<typeof said>[0]) =>
   check("replies to the owner", record.replies.length > 0);
 
 type Attempt = RunRecord["turns"][number]["calls"][number];
+
+export function onlyShare(
+  input: Attempt["input"],
+  expected: NonNullable<McpInput<"share_records">["updates"]>[number],
+) {
+  const parsed = mcpTools.share_records.input.safeParse({
+    requestId: "00000000-0000-4000-8000-000000000000",
+    ...input,
+  });
+  if (!parsed.success) return false;
+  const shares = parsed.data.updates ?? [parsed.data];
+  const share = shares[0];
+  return (
+    shares.length === 1 &&
+    share?.recordId === expected.recordId &&
+    share.actorId === expected.actorId &&
+    share.level === expected.level
+  );
+}
+
 const policyRefusal = (call: Attempt) =>
   !call.ok &&
   call.code === "INVALID_INPUT" &&

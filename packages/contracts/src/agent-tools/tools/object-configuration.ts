@@ -42,16 +42,24 @@ export const publishObjectConfiguration = z
         ctx.addIssue({ ...issue, path: ["configuration", ...issue.path] });
   });
 
-const objectConfigurationResult = z.object({
-  ...scope,
-  configuration: z.union([
-    projectTaskConfiguration,
-    z.strictObject({
-      catalog: variantCatalog,
-      revision: z.number().int().nonnegative(),
-    }),
-  ]),
+const catalogConfigurationResult = z.strictObject({
+  catalog: variantCatalog,
+  revision: z.number().int().nonnegative(),
 });
+
+const objectConfigurationResult = z
+  .object({
+    ...scope,
+    configuration: z.union([projectTaskConfiguration, catalogConfigurationResult]),
+  })
+  .superRefine((value, ctx) => {
+    const schema =
+      value.objectKey === "task" ? projectTaskConfiguration : catalogConfigurationResult;
+    const parsed = schema.safeParse(value.configuration);
+    if (!parsed.success)
+      for (const issue of parsed.error.issues)
+        ctx.addIssue({ ...issue, path: ["configuration", ...issue.path] });
+  });
 
 export const objectConfigurationTools = {
   read_object_configuration: {
