@@ -31,6 +31,31 @@ test("a synchronous hint during admission waits for the active cycle", async () 
   }
 });
 
+test("a completed cycle releases admission for the next wake", async () => {
+  const work = createRuntimeWork(() => {});
+  let runs = 0;
+  const cycle = createRuntimeCycle(
+    work,
+    Effect.sync(() => {
+      runs++;
+    }),
+    () => true,
+    "Could not reconcile.",
+  );
+  try {
+    cycle.wake();
+    await Effect.runPromise(cycle.idle);
+    expect(runs).toBe(1);
+    expect(cycle.busy()).toBe(false);
+    cycle.wake();
+    await Effect.runPromise(cycle.idle);
+    expect(runs).toBe(2);
+    expect(cycle.busy()).toBe(false);
+  } finally {
+    await Effect.runPromise(work.close);
+  }
+});
+
 test("wakes during a failed cycle coalesce into one non-overlapping follow-up", async () => {
   const failures: string[] = [];
   const work = createRuntimeWork((message) => failures.push(message));
