@@ -399,24 +399,27 @@ test("a removed meeting returning late is no longer treated as previously seen",
 test("failed calendar reads and applies are reported without being treated as revocation", async () => {
   const { clock, reminders, state, center, cards } = setup([event({ startsAt: at(1) })]);
   const warning = spyOn(console, "warn").mockImplementation(() => {});
-  const failure = new Error("calendar read failed");
+  const privateText = "synthetic-private-calendar-detail";
+  const failure = new Error(`calendar read failed: ${privateText}`);
   try {
     await reminders.connect("org");
     state.error = failure;
     await reminders.refresh();
     state.error = undefined;
-    expect(warning.mock.calls).toEqual([["Notification feed refresh failed.", failure]]);
+    expect(warning.mock.calls.flat().map(String).join("\n")).not.toContain(privateText);
+    expect(warning.mock.calls).toEqual([["Notification feed refresh failed."]]);
     expect(cards()).toEqual([[id(at(1)), "upcoming"]]);
 
     clock.advance(minute);
     state.rows = [event({ startsAt: at(1), title: "Updated" })];
-    const applyFailure = new Error("center update failed");
+    const applyFailure = new Error(`center update failed: ${privateText}`);
     const update = spyOn(center, "update").mockImplementation(() => {
       throw applyFailure;
     });
     await reminders.refresh();
     update.mockRestore();
-    expect(warning.mock.calls.at(-1)).toEqual(["Notification feed refresh failed.", applyFailure]);
+    expect(warning.mock.calls.flat().map(String).join("\n")).not.toContain(privateText);
+    expect(warning.mock.calls.at(-1)).toEqual(["Notification feed refresh failed."]);
 
     const warnings = warning.mock.calls.length;
     state.rows = null;

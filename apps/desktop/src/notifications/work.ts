@@ -19,8 +19,8 @@ export function createNotificationFeed() {
         scope,
         reads.withPermit(
           Effect.promise((signal) =>
-            read(signal).catch((error) => {
-              if (!signal.aborted) console.warn("Notification feed refresh failed.", error);
+            read(signal).catch(() => {
+              if (!signal.aborted) console.warn("Notification feed refresh failed.");
             }),
           ),
         ),
