@@ -624,6 +624,7 @@ export async function runtimeFixture(
   /** Whether realtime hints reach the desktop. */
   const realtime = { live: false };
   const closedOrganizations: string[] = [];
+  const logs: string[] = [];
   const synchronizations = { count: 0 };
 
   const server: AgentWorkServer = {
@@ -824,7 +825,7 @@ export async function runtimeFixture(
         },
         enabledApps: async () => apps.enabledApps,
         now: () => now,
-        log: () => {},
+        log: (message) => logs.push(message),
       },
       {
         device: { name: "Laptop", platform: "win32" },
@@ -987,6 +988,7 @@ export async function runtimeFixture(
       timers: timers.filter((timer) => !timer.cleared && timer.source === "runtime").length,
     }),
     closedOrganizations,
+    logs,
     realtime,
     requestPosts,
     /** The statuses of the server requests the host closed, in order. */
