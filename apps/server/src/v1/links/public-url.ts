@@ -31,7 +31,9 @@ function publicAddress({ address, family }: Address) {
 export async function resolvePublicUrl(
   href: string,
   resolve: ResolveAddresses = (hostname) => lookup(hostname, { all: true, order: "verbatim" }),
+  signal?: AbortSignal,
 ): Promise<PublicTarget | null> {
+  signal?.throwIfAborted();
   let url: URL;
   try {
     url = new URL(href);
@@ -46,11 +48,20 @@ export async function resolvePublicUrl(
   const unsupportedTarget =
     !["https:", "http:"].includes(url.protocol) || !!isIP(hostname.replace(/^\[|\]$/g, ""));
   if (unsafeAuthority || localHostname || unsupportedTarget) return null;
+  let abort: (() => void) | undefined;
   try {
-    const addresses = await resolve(hostname);
+    const addresses = await new Promise<Address[]>((resolved, reject) => {
+      abort = () => reject(signal?.reason);
+      signal?.addEventListener("abort", abort, { once: true });
+      resolve(hostname).then(resolved, reject);
+    });
+    signal?.throwIfAborted();
     if (!addresses.length || addresses.some((address) => !publicAddress(address))) return null;
     return { url, address: addresses[0]! };
   } catch {
+    signal?.throwIfAborted();
     return null;
+  } finally {
+    if (abort) signal?.removeEventListener("abort", abort);
   }
 }

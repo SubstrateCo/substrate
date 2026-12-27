@@ -94,11 +94,10 @@ export function createMetadataFetch(resolve?: ResolveAddresses): ClientMetadataR
     if (request.method !== "GET") throw new TypeError("Metadata requests use GET.");
     if (new URL(request.url).protocol !== "https:")
       throw new TypeError("Metadata requests use HTTPS.");
-    const target = await resolvePublicUrl(request.url, resolve);
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(timeoutMs)]);
+    const target = await resolvePublicUrl(request.url, resolve, signal);
+    signal.throwIfAborted();
     if (!target) throw new TypeError("Metadata host is not public.");
-    const signal = init?.signal
-      ? AbortSignal.any([init.signal, AbortSignal.timeout(timeoutMs)])
-      : AbortSignal.timeout(timeoutMs);
     return requestMetadata(target, request.headers, signal);
   };
 }
