@@ -24,7 +24,6 @@ import {
   useDesktopSignIn,
   usesOAuth,
 } from "./connection-labels";
-import { resolveDevice } from "@/api/device/runtime";
 import { DevicePicker } from "@/components/devices/device-picker";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -59,7 +58,6 @@ export function McpConnections() {
   useDeviceRuntime();
   const { userId, organizationId } = useWorkspaceScope();
   const controller = desktopMcpConnections(organizationId);
-  const legacy = resolveDevice(organizationId).kind === "legacy";
   const available = !!controller;
   const list = useQuery(mcpConnectionsOptions(userId, organizationId, controller));
   const logos = useCatalogLogos();
@@ -146,7 +144,7 @@ export function McpConnections() {
   return (
     <div ref={container} tabIndex={-1}>
       <SettingsSection
-        title={legacy ? "This desktop's connections" : "Device connections"}
+        title="Device connections"
         actions={
           <>
             <DevicePicker organizationId={organizationId} />
@@ -186,7 +184,7 @@ export function McpConnections() {
             </p>
           }
         >
-          <SettingsList label={legacy ? "This desktop's connections" : "Device connections"}>
+          <SettingsList label="Device connections">
             {shown.length ? (
               shown.map((view) => {
                 const { connection } = view;

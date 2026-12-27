@@ -1,35 +1,35 @@
-import { desktopInstallationHeader } from "@substrate/contracts/desktop/links";
-import { AccessDeniedError } from "@substrate/database";
-
+import { deviceAuthHeaders, devicePrincipal } from "../../shared/scope/device-test-support";
 import { createTestEndpoints, createTestScopes, createTestServices } from "../../test-support";
 import { createAgentWorkRoutes } from "./routes";
 import { expect, mock, test } from "bun:test";
 
-test("heartbeat rejects missing or mismatched installation headers and unregistered devices", async () => {
+test("device registration and heartbeat reject cookie-only callers and bind bearer installation", async () => {
   const installationId = crypto.randomUUID();
-  const touch = mock(async () => {
-    throw new AccessDeniedError();
+  const touch = mock(async () => ({ result: devicePrincipal(installationId), hints: [] }));
+  const scopes = createTestScopes({
+    repositories: {
+      authenticateDevice: async () => devicePrincipal(installationId),
+      forOwnerDevices: () => ({ touch }),
+    },
   });
-  const scopes = createTestScopes({ repositories: { forOwnerDevices: () => ({ touch }) } });
-  const services = createTestServices();
-  const app = createAgentWorkRoutes(services.agentWork, createTestEndpoints(scopes));
-
-  for (const header of [undefined, crypto.randomUUID(), installationId]) {
-    const headers = new Headers({ "content-type": "application/json" });
-    if (header) headers.set(desktopInstallationHeader, header);
-    const response = await app.request("/device/heartbeat", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ installationId }),
-    });
-    expect(response.status).toBe(header === installationId ? 404 : 403);
-    expect(await response.json()).toMatchObject({
-      success: false,
-      error: {
-        code: header === installationId ? "NOT_FOUND" : "FORBIDDEN",
-      },
-    });
+  const app = createAgentWorkRoutes(createTestServices().agentWork, createTestEndpoints(scopes));
+  for (const path of ["register", "heartbeat"]) {
+    const body =
+      path === "register"
+        ? { installationId, name: "Device", platform: "linux" }
+        : { installationId };
+    const call = (headers: Record<string, string>, data = body) =>
+      app.request(`/device/${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify(data),
+      });
+    expect((await call({ "x-substrate-installation": installationId })).status).toBe(401);
+    expect(
+      (await call(deviceAuthHeaders, { ...body, installationId: crypto.randomUUID() })).status,
+    ).toBe(403);
+    expect((await call(deviceAuthHeaders)).status).toBe(200);
   }
-  expect(touch).toHaveBeenCalledTimes(1);
+  expect(touch).toHaveBeenCalledTimes(2);
   expect(touch).toHaveBeenCalledWith(installationId);
 });

@@ -2,6 +2,7 @@ export interface ServiceConfiguration {
   executable: string;
   dataDir: string;
   apiUrl?: string;
+  localBootstrapFile?: string;
 }
 const xml = (value: string) =>
   value
@@ -15,6 +16,7 @@ const args = (config: ServiceConfiguration) => [
   "--data-dir",
   config.dataDir,
   ...(config.apiUrl ? ["--api-url", config.apiUrl] : []),
+  ...(config.localBootstrapFile ? ["--local-bootstrap-file", config.localBootstrapFile] : []),
 ];
 const systemdQuote = (value: string) =>
   '"' +

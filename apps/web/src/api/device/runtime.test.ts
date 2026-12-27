@@ -8,6 +8,7 @@ import {
   setDeviceIdentity,
   syncDeviceHomes,
   syncManagedDevices,
+  syncLocalDeviceStatus,
 } from "./runtime";
 import { createDeviceSkillPackages } from "./skills";
 import { deviceA, deviceB, managedDevice } from "./test-support";
@@ -47,7 +48,7 @@ function setup() {
     },
   });
   setDeviceIdentity("user", "org");
-  syncDeviceHomes("user", new Map([["agent", deviceB]]), deviceA);
+  syncDeviceHomes("user", new Map([["agent", deviceB]]));
   syncManagedDevices("user", [
     managedDevice({ deviceId: deviceA, deviceKind: "desktop_bundled", directEndpoints: [] }),
     managedDevice({
@@ -80,11 +81,26 @@ test("remote network failures never fall back to this Electron desktop, includin
   expect(requested.every((url) => url.startsWith("https://home.example/"))).toBe(true);
 });
 
-test("the pre-Phase-4 Electron shell keeps its native bridge when the selected target is local", async () => {
-  const localReads = setup();
-  expect(resolveDevice("org", deviceA).kind).toBe("legacy");
-  expect(await readHomedAgents("org", deviceA)).toEqual([]);
-  expect(localReads()).toBe(1);
+test("the local shell connects through DeviceClient with the loopback bootstrap credential", () => {
+  setup();
+  syncLocalDeviceStatus("user", {
+    mode: "bundled_local",
+    state: "running",
+    ownership: "bundled",
+    deviceId: deviceA,
+    endpoint: "http://127.0.0.1:43121",
+    bootstrapToken: "bootstrap-token".repeat(3),
+    backgroundPersistence: false,
+    legacyInstallationId: null,
+    error: null,
+  });
+  const target = resolveDevice("org", deviceA);
+  expect(target.kind).toBe("device");
+  if (target.kind !== "device") throw new Error("Local DeviceClient unavailable.");
+  expect(target.connection.target).toMatchObject({
+    endpoint: "http://127.0.0.1:43121",
+    bootstrapToken: "bootstrap-token".repeat(3),
+  });
 });
 
 test("unknown, ungranted, revoked, and remote loopback-only targets cannot use local data", async () => {

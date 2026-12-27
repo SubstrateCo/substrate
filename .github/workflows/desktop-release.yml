@@ -37,7 +37,7 @@ env:
   SUBSTRATE_API_URL: https://api.substrateco.xyz
   SUBSTRATE_WEB_URL: https://app.substrateco.xyz
   S3_ENDPOINT: https://t3.storageapi.dev
-  BUN_VERSION: 1.4.4
+  BUN_VERSION: 1.5.0
   ELECTRON_CACHE: ${{ github.workspace }}/.ci-cache/electron
   ELECTRON_BUILDER_CACHE: ${{ github.workspace }}/.ci-cache/electron-builder
   SUBSTRATE_RELEASES_OWNER: ${{ github.repository_owner }}
@@ -174,11 +174,14 @@ jobs:
           # Each job packages on its own OS and CPU, so Electron and any staged native files match.
           - platform: windows
             os: windows-latest
+            device-target: win32-x64
           - platform: macos-arm64
             os: macos-15
+            device-target: darwin-arm64
             channel: latest
           - platform: macos-x64
             os: macos-15-intel
+            device-target: darwin-x64
             channel: latest-x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -204,6 +207,17 @@ jobs:
           restore-keys: |
             electron-v1-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
+      - name: Compile bundled Agent Device
+        id: device
+        uses: ./.github/actions/compile-agent-device
+        with:
+          target: ${{ matrix.device-target }}
+          bun-version: "1.5.0"
+          smoke: "true"
+      - name: Stage bundled Agent Device
+        run: |
+          mkdir -p "apps/desktop/device-resources/${{ matrix.device-target }}"
+          cp "${{ steps.device.outputs.binary-path }}" "apps/desktop/device-resources/${{ matrix.device-target }}/"
       - name: Verify the committed app version
         run: |
           bun -e '

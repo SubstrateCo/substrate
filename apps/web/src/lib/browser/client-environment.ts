@@ -1,5 +1,5 @@
 import { isAppleMobile, isMobileBrowser } from "./platform";
-import { agentWorkBridge, attentionBridge, harnessBridge, isDesktop } from "@/lib/desktop/bridges";
+import { localDeviceBridge, attentionBridge, isDesktop } from "@/lib/desktop/bridges";
 
 export type ClientDisplayMode = "browser" | "standalone" | "fullscreen";
 
@@ -17,8 +17,8 @@ export function getClientEnvironment(displayMode = currentDisplayMode()) {
     mobilePlatform: isMobileBrowser(navigator),
     appleMobile: isAppleMobile(navigator),
     capabilities: {
-      localHarness: !!harnessBridge(),
-      localAgentWork: !!agentWorkBridge(),
+      localHarness: !!localDeviceBridge(),
+      localAgentWork: !!localDeviceBridge(),
       desktopAttention: !!attentionBridge(),
     },
   };

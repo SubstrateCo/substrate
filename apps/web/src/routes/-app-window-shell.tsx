@@ -3,7 +3,6 @@ import { useLocation } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
-import { HarnessAuthUpdates } from "@/components/agents/sign-in/harness-auth-updates";
 import { DesktopUpdateNotice } from "@/components/desktop-updates/desktop-updates";
 import { MeetingWorkspaceProvider } from "@/components/meetings/meeting-workspace-provider";
 import { EnableNotificationsPrompt } from "@/components/pwa/enable-notifications-prompt";
@@ -53,10 +52,6 @@ export function AppWindowShell({
       organizationId={billingLocked ? null : (session.session.activeOrganizationId ?? null)}
     >
       <DesktopUpdateNotice />
-      <HarnessAuthUpdates
-        userId={session.user.id}
-        organizationId={session.session.activeOrganizationId ?? null}
-      />
       <InstallAppNotice />
       <EnableNotificationsPrompt key={session.user.id} userId={session.user.id} />
       <MeetingWorkspaceProvider key={session.user.id} userId={session.user.id}>

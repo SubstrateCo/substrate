@@ -21,7 +21,7 @@ See [Data access and new systems](../../docs/data-layer.md) for authorized HTTP/
 
 ## Agent work
 
-- Agent-work device and host routes (`/agent-work/device/*`, `/agent-work/host/*`) require a verified session, a trusted origin, and a registered device, resolved once by `scopes.device`. Host wire contracts live in `@substrate/contracts/agent-work/control`.
+- Agent-work device and host routes (`/agent-work/device/*`, `/agent-work/host/*`) require a verified `sda_` device bearer credential, its matching installation and current runtime epoch, resolved by the device scopes. Browser cookies never authorize host execution. Owner UI APIs remain on verified Better Auth sessions. Host wire contracts live in `@substrate/contracts/agent-work/control`.
 - MCP calls require a `TurnContext` (`turnId`, `attempt`) for every tool, read or write. The turn must be live, in that attempt, and leased by the agent's home device, which must be the installation in the request header.
 - Heartbeats renew the device's turn leases. A one-minute timer in `main.ts` ends turns whose host went away. A 30-second timer fires due routines; their work waits in the queue until the home host claims it.
 - Owner work routes (`work-routes.ts`: activity, conversation work, turns, routines, and the turn, item and new-topic commands) are workspace scoped and reach only the caller's own agents. Their views and inputs live in `@substrate/contracts/agent-work`.

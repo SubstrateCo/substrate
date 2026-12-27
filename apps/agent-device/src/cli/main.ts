@@ -5,6 +5,7 @@ import { manageService, type ServiceAction } from "../service-manager/service.ts
 import { acquireDataLock } from "../storage/lock.ts";
 import { readPairing } from "../storage/state.ts";
 import { openFileVault } from "../vault/cipher.ts";
+import { localBootstrap } from "./local-bootstrap.ts";
 import { pairDevice } from "./pair.ts";
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { Console, Effect, Layer, Option } from "effect";
@@ -46,6 +47,14 @@ const pair = Command.make(
   { dataDir, apiUrl: Flag.String("api-url") },
   ({ dataDir, apiUrl }) => pairDevice(resolve(dataDir), apiUrl).pipe(Effect.scoped),
 );
+const bootstrap = Command.make(
+  "local-bootstrap",
+  { dataDir, pairingFile: Flag.String("pairing-file").pipe(Flag.optional) },
+  ({ dataDir, pairingFile }) =>
+    localBootstrap(resolve(dataDir), Option.getOrUndefined(pairingFile)).pipe(
+      Effect.flatMap((identity) => Console.log(JSON.stringify(identity))),
+    ),
+);
 const status = Command.make(
   "status",
   { dataDir },
@@ -83,7 +92,12 @@ const executable = Flag.String("executable").pipe(Flag.withDefault(process.execP
 const serviceCommand = (action: ServiceAction) =>
   Command.make(
     action,
-    { dataDir, apiUrl, executable },
+    {
+      dataDir,
+      apiUrl,
+      executable,
+      localBootstrapFile: Flag.String("local-bootstrap-file").pipe(Flag.optional),
+    },
     Effect.fn(function* (options) {
       if (!isAbsolute(options.executable))
         throw new Error("Service executable must be an absolute compiled binary path.");
@@ -97,6 +111,7 @@ const serviceCommand = (action: ServiceAction) =>
             executable: options.executable,
             dataDir: resolve(options.dataDir),
             apiUrl: Option.getOrUndefined(options.apiUrl),
+            localBootstrapFile: Option.getOrUndefined(options.localBootstrapFile),
           }),
         ),
       );
@@ -110,7 +125,7 @@ const service = Command.make("service").pipe(
   ]),
 );
 export const command = Command.make("substrate-device").pipe(
-  Command.withSubcommands([serve, pair, status, unpair, service]),
+  Command.withSubcommands([serve, pair, bootstrap, status, unpair, service]),
 );
 
 export async function runCli() {

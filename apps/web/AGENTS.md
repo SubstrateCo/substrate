@@ -49,7 +49,7 @@
 
 - Show agent work and approvals only to the agent's owner. Other members who can open a conversation see only a read-only presence of agents working there: the agent, and whether it works or waits, from the `presence` field of the conversation-work read. Never show them activity, controls, transcripts, requests, the queue or errors.
 - Read and change agent work over HTTP on every device: activity, conversation work, turn summaries, routines, Needs you, and every command. Realtime `agent-work` hints refresh the server keys.
-- Read only transcripts, the agents homed here and their memory through the `substrateAgentWork` bridge on the home desktop. Memory edits also go through the bridge. Keep their query keys apart from server keys; bridge change hints refresh only them. Elsewhere, show where to open the transcript.
+- Read transcripts, homed agents, memory, harnesses and MCP connections through `DeviceConnectionManager` and the Device API on every device. Electron supplies local daemon discovery through `substrateLocalDevice`; it has no agent data bridge. Keep device query keys scoped by platform, owner, organization and execution device, apart from server keys.
 - Place work under its outputs, then under its newest accessible source message. Work without an anchor appears only in the Agents app.
 - Notify only for Needs-you items, not for working, finished, quiet, or routine progress.
 - Show records the viewer cannot open as placeholders, such as "A conversation you can't open". Never show their names.

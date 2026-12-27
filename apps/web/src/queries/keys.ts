@@ -24,6 +24,7 @@ const workspaceItem =
     [...organization(organizationId), ...parts, ...(id ? [id] : [])] as const;
 
 export const queryKeys = {
+  localDevice: userKey("local-device"),
   tables: workspaceKey("tables"),
   interfaces: workspaceKey("interfaces"),
   meetings: workspaceKey("meetings"),

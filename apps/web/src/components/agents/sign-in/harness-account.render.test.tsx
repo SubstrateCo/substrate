@@ -1,5 +1,6 @@
 import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 
+import { installHarnessDeviceFixture, clearHarnessDeviceFixture } from "@/api/device/test-support";
 import { appProviders } from "@/components/test-support";
 import { Button } from "@/components/ui/button";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
@@ -10,8 +11,9 @@ const { useHarnessReadiness } = await import("../runtime/use-harness-readiness")
 const { queryKeys } = await import("@/queries/keys");
 
 afterEach(() => {
+  clearHarnessDeviceFixture();
   cleanup();
-  Reflect.deleteProperty(window, "substrateHarness");
+  clearHarnessDeviceFixture();
 });
 
 function RuntimeStep() {
@@ -59,7 +61,7 @@ test("successful harness sign-in rechecks native readiness and clears the setup 
       };
     },
   };
-  Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
+  installHarnessDeviceFixture(bridge);
   const { Providers, client } = await appProviders({
     scope: { organizationId: "org", userId: "user" },
   });

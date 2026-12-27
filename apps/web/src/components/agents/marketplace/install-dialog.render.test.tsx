@@ -1,5 +1,6 @@
-import "@/components/test-support";
 import type { SaveAgentInput, UpdateAgentInput } from "@substrate/contracts/agents";
+
+import "@/components/test-support";
 import {
   marketplaceTemplates,
   type MarketplaceTemplate,
@@ -8,6 +9,7 @@ import { harnessKinds, type HarnessKind } from "@substrate/contracts/harness-run
 import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 import type { ManagedConnection } from "@substrate/contracts/mcp-connections";
 
+import { installHarnessDeviceFixture, clearHarnessDeviceFixture } from "@/api/device/test-support";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 
@@ -59,8 +61,9 @@ const { queryKeys } = await import("@/queries/keys");
 const { MarketplaceInstallDialog } = await import("./install-dialog");
 
 afterEach(() => {
+  clearHarnessDeviceFixture();
   cleanup();
-  Reflect.deleteProperty(window, "substrateHarness");
+  clearHarnessDeviceFixture();
   listManagedMcp.mockReset();
   listManagedMcp.mockImplementation(async () => ({ connections: [], canPublish: true }));
   assign.mockClear();
@@ -127,7 +130,7 @@ for (const { failure, harness, label } of [
         save: async () => ({ id: "exa" }),
       },
     };
-    Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
+    installHarnessDeviceFixture(bridge, harness);
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     });
@@ -245,7 +248,7 @@ function managedConnection(
 
 function renderCapabilities(template: MarketplaceTemplate) {
   const bridge = capabilityBridge();
-  Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
+  installHarnessDeviceFixture(bridge);
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });

@@ -1,7 +1,6 @@
 import type { AgentWorkTurnView } from "@substrate/contracts/agent-work";
 import { liveTurnStatuses } from "@substrate/contracts/agent-work";
 
-import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import { useRef } from "react";
@@ -10,11 +9,6 @@ import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import type { FilterOption } from "@/components/filters";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import {
-  homedAgentsOptions,
-  localWorkEnabled,
-  turnRunsOptions,
-} from "@/queries/agent-work/bridge/local";
 import { useItemCommand, useStop } from "@/queries/agent-work/mutations";
 import { useTranscriptDevice } from "@/queries/device/transcript";
 import type { LucideIcon } from "lucide-react";
@@ -49,28 +43,9 @@ export function useLocalTranscript(
   turn?: AgentWorkTurnView,
 ) {
   const remote = useTranscriptDevice(organizationId, turn);
-  const enabled = remote.legacy && localWorkEnabled(userId) && !!turn?.placeVisible;
-  const homed = useQuery({ ...homedAgentsOptions(userId, organizationId), enabled });
-  const home = homed.data?.some((agent) => agent.userAgentId === turn?.userAgentId);
-  const runs = useQuery({
-    ...turnRunsOptions(
-      userId,
-      organizationId,
-      turn?.id ?? "",
-      turn?.executionDeviceId ?? undefined,
-      turn?.userAgentId,
-    ),
-    enabled: enabled && !home && !homed.isPending,
-  });
   if (!turn) return undefined;
-  if (!remote.legacy) {
-    if (remote.unavailable || remote.target.kind !== "device") return false;
-    return remote.state?.status === "connected" ? true : undefined;
-  }
-  if (!enabled) return false;
-  if (home || runs.data?.length) return true;
-  if (homed.isPending || runs.isPending) return undefined;
-  return false;
+  if (!turn.placeVisible || remote.unavailable || remote.target.kind !== "device") return false;
+  return remote.state?.status === "connected" ? true : undefined;
 }
 
 export function useUncertainItemActions(itemId: string) {

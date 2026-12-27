@@ -1,6 +1,6 @@
-import "@/components/test-support";
 import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 
+import "@/components/test-support";
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 
 import type { ReactNode } from "react";
@@ -8,12 +8,12 @@ import type { ReactNode } from "react";
 import { queryKeys } from "../../keys";
 import { useHarnessInstallMutations } from "./install";
 import { harnessStatusQueryOptions, useHarnessRecheck } from "./status";
+import { installHarnessDeviceFixture, clearHarnessDeviceFixture } from "@/api/device/test-support";
 import { act, renderHook } from "@testing-library/react";
 import { expect, test } from "bun:test";
 
 test("a delayed harness recheck rereads the current native snapshot instead of overwriting a newer hint", async () => {
   const client = new QueryClient();
-  const options = harnessStatusQueryOptions("user", "org");
   type Status = Awaited<ReturnType<HarnessAPI["status"]>>;
   const old: Status = {
     connected: true,
@@ -31,10 +31,8 @@ test("a delayed harness recheck rereads the current native snapshot instead of o
     ...old,
     harnesses: old.harnesses!.map((entry) => ({ ...entry, available: true })),
   };
-  client.setQueryData(options.queryKey, old.harnesses);
   const response = Promise.withResolvers<Status>();
   const dispatched = Promise.withResolvers<void>();
-  const original = Object.getOwnPropertyDescriptor(window, "substrateHarness");
   let reads = 0;
   const bridge: Pick<HarnessAPI, "status"> = {
     status: async (input) => {
@@ -46,7 +44,9 @@ test("a delayed harness recheck rereads the current native snapshot instead of o
       return current;
     },
   };
-  Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
+  installHarnessDeviceFixture(bridge);
+  const options = harnessStatusQueryOptions("user", "org");
+  client.setQueryData(options.queryKey, old.harnesses);
   const observer = new QueryObserver(client, options);
   const stop = observer.subscribe(() => {});
   const view = renderHook(() => useHarnessRecheck("user", "org"), {
@@ -72,8 +72,7 @@ test("a delayed harness recheck rereads the current native snapshot instead of o
     view.unmount();
     stop();
     client.clear();
-    if (original) Object.defineProperty(window, "substrateHarness", original);
-    else Reflect.deleteProperty(window, "substrateHarness");
+    clearHarnessDeviceFixture();
   }
 });
 

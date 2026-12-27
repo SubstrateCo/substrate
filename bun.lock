@@ -83,11 +83,8 @@
       "dependencies": {
         "@better-auth/core": "1.7.30",
         "@better-auth/electron": "catalog:auth",
-        "@modelcontextprotocol/sdk": "^1.32.2",
-        "@substrate/agent-host": "workspace:*",
         "@substrate/client-storage": "workspace:*",
         "@substrate/contracts": "workspace:*",
-        "@substrate/harness-runtime": "workspace:*",
         "@substrate/realtime-client": "workspace:*",
         "better-auth": "catalog:auth",
         "conf": "^16.0.0",
@@ -98,6 +95,7 @@
       },
       "devDependencies": {
         "@types/bun": "catalog:tooling",
+        "@types/node": "catalog:tooling",
         "@types/ws": "^8.18.2",
         "electron": "^43.0.0",
         "electron-builder": "^26.0.12",

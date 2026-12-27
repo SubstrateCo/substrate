@@ -19,11 +19,8 @@
   "dependencies": {
     "@better-auth/core": "1.7.30",
     "@better-auth/electron": "catalog:auth",
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "@substrate/agent-host": "workspace:*",
     "@substrate/client-storage": "workspace:*",
     "@substrate/contracts": "workspace:*",
-    "@substrate/harness-runtime": "workspace:*",
     "@substrate/realtime-client": "workspace:*",
     "better-auth": "catalog:auth",
     "conf": "^16.0.0",
@@ -34,6 +31,7 @@
   },
   "devDependencies": {
     "@types/bun": "catalog:tooling",
+    "@types/node": "catalog:tooling",
     "@types/ws": "^8.18.2",
     "electron": "^43.0.0",
     "electron-builder": "^26.0.12"
@@ -55,10 +53,7 @@
     "afterPack": "./scripts/packaging/after-pack.mjs",
     "asarUnpack": [
       "workspace-cache-worker.mjs",
-      "workspace-cache-migrations/**",
-      "harness-worker-entry.mjs",
-      "client-storage-migrations/**",
-      "node_modules/**/*"
+      "workspace-cache-migrations/**"
     ],
     "npmRebuild": false,
     "protocols": [
@@ -80,7 +75,16 @@
       "target": [
         "nsis"
       ],
-      "executableName": "Substrate"
+      "executableName": "Substrate",
+      "extraResources": [
+        {
+          "from": "device-resources/win32-${arch}/",
+          "to": "agent-device",
+          "filter": [
+            "substrate-device*"
+          ]
+        }
+      ]
     },
     "nsis": {
       "include": "scripts/packaging/installer.nsh",
@@ -101,10 +105,33 @@
       "target": [
         "dmg",
         "zip"
+      ],
+      "extraResources": [
+        {
+          "from": "device-resources/darwin-${arch}/",
+          "to": "agent-device",
+          "filter": [
+            "substrate-device*"
+          ]
+        }
+      ],
+      "binaries": [
+        "Contents/Resources/agent-device/substrate-device"
       ]
     },
     "dmg": {
       "artifactName": "${productName}-mac-${arch}.${ext}"
+    },
+    "linux": {
+      "extraResources": [
+        {
+          "from": "device-resources/linux-${arch}/",
+          "to": "agent-device",
+          "filter": [
+            "substrate-device*"
+          ]
+        }
+      ]
     }
   }
 }

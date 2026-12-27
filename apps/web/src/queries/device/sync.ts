@@ -2,9 +2,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useEffect } from "react";
 
-import { agentCatalogQueryOptions, agentDevicesOptions } from "../agents/catalog";
+import { agentCatalogQueryOptions } from "../agents/catalog";
+import { useLocalDevice } from "../devices/local-device";
 import { managedDevicesOptions } from "../devices/options";
-import { createDeviceEventBatcher } from "./events";
+import { createDeviceEventBatcher, invalidateDeviceEventQueries } from "./events";
 import { matchesDeviceQuery } from "./keys";
 import {
   deviceConnections,
@@ -15,17 +16,19 @@ import {
   setDeviceIdentity,
   syncDeviceHomes,
   syncManagedDevices,
+  syncLocalDeviceStatus,
 } from "@/api/device/runtime";
 
 export function useDeviceSessionSync(userId: string, organizationId: string) {
   const client = useQueryClient();
   const devices = useQuery(managedDevicesOptions(userId));
   const catalog = useQuery(agentCatalogQueryOptions(userId));
-  const legacy = useQuery(agentDevicesOptions(userId));
+  const local = useLocalDevice(userId);
   useEffect(() => {
     setDeviceIdentity(userId, organizationId);
   }, [userId, organizationId]);
   useEffect(() => {
+    if (local.data) syncLocalDeviceStatus(userId, local.data);
     if (!devices.data) return;
     if (catalog.data)
       syncDeviceHomes(
@@ -35,7 +38,6 @@ export function useDeviceSessionSync(userId: string, organizationId: string) {
             entry.homeDevice ? [[entry.agentId, entry.homeDevice.id] as const] : [],
           ),
         ),
-        legacy.data?.find((device) => device.current)?.id,
       );
     const previous = getDeviceRuntime().devices;
     syncManagedDevices(userId, devices.data);
@@ -70,7 +72,7 @@ export function useDeviceSessionSync(userId: string, organizationId: string) {
       const target = resolveDevice(org, device.deviceId);
       if (target.kind !== "device") continue;
       const batcher = createDeviceEventBatcher(target.connection.target, (matches) => {
-        void client.invalidateQueries({ predicate: ({ queryKey }) => matches(queryKey) });
+        invalidateDeviceEventQueries(client, matches);
       });
       unsubscribe.push(
         target.connection.subscribe(() => {
@@ -93,7 +95,7 @@ export function useDeviceSessionSync(userId: string, organizationId: string) {
     return () => {
       for (const stop of unsubscribe) stop();
     };
-  }, [client, devices.data, userId, catalog.data, legacy.data]);
+  }, [client, devices.data, userId, catalog.data, local.data]);
   useEffect(
     () => () => {
       if (userId) deviceConnections.disconnectAll();

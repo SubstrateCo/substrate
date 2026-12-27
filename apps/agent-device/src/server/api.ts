@@ -20,6 +20,7 @@ export function createDeviceApi(options: {
   hosts: readonly string[];
   origins: readonly string[];
   handlers: DeviceHandlers;
+  stopLocal?(token: string): boolean;
 }) {
   const app = new Hono<{ Variables: { session: ClientSession } }>();
   app.use("*", async (c, next) => {
@@ -38,11 +39,21 @@ export function createDeviceApi(options: {
     if (c.req.method === "OPTIONS") {
       c.header("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
       c.header("Access-Control-Allow-Headers", "Authorization, Content-Type");
+      if (origin && c.req.header("access-control-request-private-network") === "true")
+        c.header("Access-Control-Allow-Private-Network", "true");
       return c.body(null, 204);
     }
     await next();
   });
   app.get("/v1/descriptor", (c) => c.json(options.descriptor()));
+  app.post("/v1/local/shutdown", async (c) => {
+    const input = z
+      .strictObject({ token: z.string().min(32).max(200) })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!input.success || !options.stopLocal?.(input.data.token))
+      return c.json({ error: "UNAUTHENTICATED" }, 401);
+    return c.json({ stopped: true });
+  });
   app.post("/v1/auth/redeem", async (c) => {
     try {
       return c.json(await options.sessions.redeem(redeemInput.parse(await c.req.json())));

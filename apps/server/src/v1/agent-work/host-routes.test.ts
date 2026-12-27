@@ -1,7 +1,7 @@
 import type { hostFinishInput } from "@substrate/contracts/agent-work/control";
-import { desktopInstallationHeader } from "@substrate/contracts/desktop/links";
 import { ConflictError } from "@substrate/database";
 
+import { deviceAuthHeaders, devicePrincipal } from "../../shared/scope/device-test-support";
 import type { DeviceScope } from "../../shared/scope/types";
 import { createTestEndpoints, createTestScopes, createTestServices } from "../../test-support";
 import { createAgentWorkRoutes } from "./routes";
@@ -18,6 +18,7 @@ function app(finish: (...args: unknown[]) => Promise<never>) {
 function hostApp(host: Partial<DeviceScope["device"]["host"]>) {
   const scopes = createTestScopes({
     repositories: {
+      authenticateDevice: async () => devicePrincipal(installationId),
       // SAFETY: each test supplies the host methods its route reaches.
       forDeviceSession: async () => ({ host }) as never,
     },
@@ -28,7 +29,7 @@ function hostApp(host: Partial<DeviceScope["device"]["host"]>) {
 
 const finish = (body: Partial<z.input<typeof hostFinishInput>> | { status: "running" }) => ({
   method: "POST",
-  headers: { "content-type": "application/json", [desktopInstallationHeader]: installationId },
+  headers: { "content-type": "application/json", ...deviceAuthHeaders },
   body: JSON.stringify({ organizationId: "org", installationId, attempt: 1, ...body }),
 });
 
@@ -105,6 +106,7 @@ test("reflect validates the host contract and submits only the agent and transcr
   }));
   const scopes = createTestScopes({
     repositories: {
+      authenticateDevice: async () => devicePrincipal(installationId),
       // SAFETY: this route reaches only host.submitReflect.
       forDeviceSession: async () => ({ host: { submitReflect } }) as never,
     },
@@ -114,7 +116,7 @@ test("reflect validates the host contract and submits only the agent and transcr
   const request = (through: string) =>
     routes.request("/host/reflect", {
       method: "POST",
-      headers: { "content-type": "application/json", [desktopInstallationHeader]: installationId },
+      headers: { "content-type": "application/json", ...deviceAuthHeaders },
       body: JSON.stringify({ organizationId: "org", installationId, userAgentId, through }),
     });
   const invalid = await request("");
@@ -139,7 +141,7 @@ test("reconciliation publishes one committed decision and accepts only execution
   const request = (body: typeof facts & { deviceCap?: number }) =>
     routes.request("/host/reconcile", {
       method: "POST",
-      headers: { "content-type": "application/json", [desktopInstallationHeader]: installationId },
+      headers: { "content-type": "application/json", ...deviceAuthHeaders },
       body: JSON.stringify({ organizationId: "org", installationId, ...body }),
     });
   expect((await request({ ...facts, deviceCap: 999 })).status).toBe(400);
@@ -160,7 +162,7 @@ test("receipts require an attempt and do not forward caller identity to the repo
   const request = (body: typeof input & { attempt?: number }) =>
     routes.request("/host/receipts", {
       method: "POST",
-      headers: { "content-type": "application/json", [desktopInstallationHeader]: installationId },
+      headers: { "content-type": "application/json", ...deviceAuthHeaders },
       body: JSON.stringify({ organizationId: "org", installationId, ...body }),
     });
   expect((await request(input)).status).toBe(400);

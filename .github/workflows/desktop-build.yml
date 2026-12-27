@@ -19,11 +19,14 @@ jobs:
         include:
           - platform: windows-x64
             os: windows-latest
+            device-target: win32-x64
           - platform: macos-arm64
             os: macos-15
+            device-target: darwin-arm64
             channel: latest
           - platform: macos-x64
             os: macos-15-intel
+            device-target: darwin-x64
             channel: latest-x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -38,7 +41,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - name: Cache Electron packaging tools
         uses: actions/cache@v6
         with:
@@ -54,6 +57,17 @@ jobs:
       - name: Test the desktop app
         working-directory: apps/desktop
         run: bun run test ${{ matrix.platform == 'macos-x64' && '--timeout 20000' || '' }}
+      - name: Compile bundled Agent Device
+        id: device
+        uses: ./.github/actions/compile-agent-device
+        with:
+          target: ${{ matrix.device-target }}
+          bun-version: "1.5.0"
+          smoke: "true"
+      - name: Stage bundled Agent Device
+        run: |
+          mkdir -p "apps/desktop/device-resources/${{ matrix.device-target }}"
+          cp "${{ steps.device.outputs.binary-path }}" "apps/desktop/device-resources/${{ matrix.device-target }}/"
       - name: Build the app
         working-directory: apps/desktop
         env:

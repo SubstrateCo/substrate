@@ -286,6 +286,7 @@ export class DeviceConnectionManager {
       connection &&
       (connection.isClosed ||
         connection.target.endpoint !== target.endpoint ||
+        connection.target.bootstrapToken !== target.bootstrapToken ||
         JSON.stringify(connection.target.organizationIds) !==
           JSON.stringify(target.organizationIds))
     ) {

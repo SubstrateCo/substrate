@@ -7,7 +7,7 @@ import type {
 } from "@substrate/contracts/messaging/input";
 import type { ServiceResult } from "@substrate/contracts/result";
 
-import { claimOne, host, registerDevice } from "../test-support/agent-work";
+import { claimOne, host, registerDevice, deviceHeaders } from "../test-support/agent-work";
 import { concurrently, result } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test, type Actor } from "../test-support/fixtures";
@@ -142,7 +142,7 @@ test("an agent's owner edits and deletes its messages, and other members cannot"
     true,
   );
   const published = await owner.request.post("/api/v1/mcp/call", {
-    headers,
+    headers: { ...headers, ...deviceHeaders(owner.request, installationId) },
     data: {
       organizationId: owner.organizationId,
       agentId: agent.id,

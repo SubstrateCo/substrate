@@ -5,7 +5,7 @@ import type {
   ManagedGatewayRequest,
 } from "@substrate/contracts/mcp-connections";
 
-import { claimOne, host, registerDevice } from "../test-support/agent-work";
+import { claimOne, host, registerDevice, deviceHeaders } from "../test-support/agent-work";
 import { appOrigin } from "../test-support/environment";
 import { expect, type APIRequestContext } from "@playwright/test";
 
@@ -115,7 +115,7 @@ export function dispatch(
   } = {},
 ) {
   return request.post(`/api/v1/mcp-gateway/${operation}`, {
-    headers: { ...headers, "x-substrate-installation": context.installationId },
+    headers: { ...headers, ...deviceHeaders(request, context.installationId) },
     data: { ...context, requestId: crypto.randomUUID(), ...input },
   });
 }

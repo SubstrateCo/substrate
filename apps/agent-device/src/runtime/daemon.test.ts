@@ -4,7 +4,7 @@ import { openFileVault } from "../vault/cipher.ts";
 import { serveDevice } from "./daemon.ts";
 import { expect, test } from "bun:test";
 import { Effect, Fiber } from "effect";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -49,8 +49,18 @@ test("daemon starts both granted host loops without UI clients, authenticates re
   fixture.state.platformOrigin = platform.url.origin;
   const cipher = await openFileVault(directory.path);
   await savePairing(directory.path, cipher, fixture.state);
+  const bootstrapToken = "desktop-bootstrap-token".repeat(3);
+  const bootstrapFile = join(directory.path, "bootstrap-token");
+  await writeFile(bootstrapFile, bootstrapToken, { mode: 0o600 });
   const fiber = Effect.runFork(
-    Effect.scoped(serveDevice({ host: "127.0.0.1", port: 0, dataDir: directory.path })),
+    Effect.scoped(
+      serveDevice({
+        host: "127.0.0.1",
+        port: 0,
+        dataDir: directory.path,
+        localBootstrapFile: bootstrapFile,
+      }),
+    ),
   );
   try {
     await Promise.race([reported.promise, Effect.runPromise(Fiber.join(fiber))]);
@@ -67,6 +77,16 @@ test("daemon starts both granted host loops without UI clients, authenticates re
       ready: true,
       capabilities: { interfacePreview: false },
     });
+    expect(manifest.bootstrapToken).toBe(bootstrapToken);
+    const stop = (token: string) =>
+      fetch(`${manifest.url}/v1/local/shutdown`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+    expect((await stop("wrong-token".repeat(4))).status).toBe(401);
+    expect((await stop(bootstrapToken)).status).toBe(200);
+    await Effect.runPromise(Fiber.await(fiber));
   } finally {
     await Effect.runPromise(Fiber.interrupt(fiber));
     await platform.stop(true);

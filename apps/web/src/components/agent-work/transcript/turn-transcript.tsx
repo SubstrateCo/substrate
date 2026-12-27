@@ -120,7 +120,7 @@ function TurnTranscript({
   work,
   agentId,
   agentName,
-  device,
+  device: _device,
   requests,
   onClose,
 }: {
@@ -194,7 +194,7 @@ function TurnTranscript({
           unavailable: hidden
             ? "You no longer have access to the source of this work."
             : (unavailable ?? (turn ? executionDevice.unavailable : undefined)),
-          device: executionDevice.legacy ? device : executionDevice.name,
+          device: executionDevice.name,
           turn: { loading: work.isPending, loaded: !!turn, finishedAt: turn?.finishedAt },
           local,
           events: { loaded: !!events.data, pending: events.isPending },

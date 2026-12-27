@@ -6,6 +6,7 @@ import { sessionFixture } from "../../auth/test-support";
 import { createTestScopes, scopeFixture } from "../../test-support";
 import { respond, v } from "../http";
 import { securityRequests } from "../security/request";
+import { deviceAuthHeaders, devicePrincipal } from "./device-test-support";
 import type { ScopeDependencies, ScopeEnv } from "./scope";
 import type { SettingsScope, UserScope } from "./types";
 import { expect, mock, test } from "bun:test";
@@ -123,7 +124,7 @@ test("owner scope works without an active workspace and parses only the installa
   });
 });
 
-test("device scope binds the validated installation to a registered device of the session user", async () => {
+test("device scope rejects browser cookies even with the matching installation header", async () => {
   const installationId = crypto.randomUUID();
   const forDeviceSession = mock(async () => {
     throw new AccessDeniedError();
@@ -144,14 +145,9 @@ test("device scope binds the validated installation to a registered device of th
       headers,
       body: JSON.stringify({ organizationId: "org", installationId }),
     });
-    expect(response.status).toBe(header === installationId ? 404 : 403);
+    expect(response.status).toBe(401);
   }
-  expect(forDeviceSession).toHaveBeenCalledTimes(1);
-  expect(forDeviceSession).toHaveBeenCalledWith({
-    userId: "user-1",
-    organizationId: "org",
-    installationId,
-  });
+  expect(forDeviceSession).not.toHaveBeenCalled();
   expect(service).not.toHaveBeenCalled();
 });
 
@@ -229,7 +225,10 @@ test("device scope serves the agent host in an organization that is not the acti
       getSession: async () => sessionFixture({ organizationId: "active" }),
       getActiveMemberRole: async () => ({ role: "owner" }),
     },
-    repositories: { forDeviceSession },
+    repositories: {
+      forDeviceSession,
+      authenticateDevice: async () => devicePrincipal(installationId),
+    },
   });
   const app = new Hono().post(
     "/",
@@ -239,7 +238,7 @@ test("device scope serves the agent host in an organization that is not the acti
   );
   const response = await app.request("/", {
     method: "POST",
-    headers: { "content-type": "application/json", [desktopInstallationHeader]: installationId },
+    headers: { "content-type": "application/json", ...deviceAuthHeaders },
     body: JSON.stringify({ organizationId: "other", installationId }),
   });
   expect(await response.json()).toEqual({ organizationId: "other" });
@@ -247,6 +246,8 @@ test("device scope serves the agent host in an organization that is not the acti
     userId: "user-1",
     organizationId: "other",
     installationId,
+    deviceId: devicePrincipal(installationId).id,
+    runtimeEpoch: undefined,
   });
 });
 
@@ -282,7 +283,12 @@ test("device middleware constructs only the registered-device repository", async
       >,
   );
   const scopes = createTestScopes({
-    repositories: { forSession, forVerifiedOwner, forDeviceSession },
+    repositories: {
+      forSession,
+      forVerifiedOwner,
+      forDeviceSession,
+      authenticateDevice: async () => devicePrincipal(installationId),
+    },
   });
   const app = new Hono().post(
     "/",
@@ -292,7 +298,7 @@ test("device middleware constructs only the registered-device repository", async
   );
   const response = await app.request("/", {
     method: "POST",
-    headers: { "content-type": "application/json", [desktopInstallationHeader]: installationId },
+    headers: { "content-type": "application/json", ...deviceAuthHeaders },
     body: JSON.stringify({ organizationId: "org", installationId }),
   });
   expect(await response.json()).toEqual({ userId: "user-1" });

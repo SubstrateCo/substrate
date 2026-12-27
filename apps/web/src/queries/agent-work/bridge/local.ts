@@ -4,7 +4,6 @@ import { turnEventsPageSize } from "@substrate/contracts/agent-work/desktop";
 import { queryOptions, skipToken } from "@tanstack/react-query";
 
 import { queryKeys } from "../../keys";
-import { agentWorkBridge, hasAgentWorkBridge } from "./bridge";
 import {
   readDeviceUsage,
   readHomedAgents,
@@ -12,7 +11,7 @@ import {
   readDeviceTranscript,
   deviceWorkAvailable,
 } from "@/api/device/agent-work";
-import { resolveDevice } from "@/api/device/runtime";
+import { getDeviceRuntime } from "@/api/device/runtime";
 
 export const localWorkEnabled = (
   userId: string,
@@ -21,7 +20,9 @@ export const localWorkEnabled = (
   agentId?: string,
 ) =>
   !!userId &&
-  (organizationId ? deviceWorkAvailable(organizationId, deviceId, agentId) : hasAgentWorkBridge());
+  (organizationId
+    ? deviceWorkAvailable(organizationId, deviceId, agentId)
+    : !!getDeviceRuntime().devices.length);
 
 const localRead = (userId: string) => ({ enabled: localWorkEnabled(userId), retry: false });
 
@@ -100,20 +101,14 @@ export const turnEventsOptions = (
     structuralSharing: false,
     queryFn: turnId
       ? ({ client, queryKey, signal }) =>
-          resolveDevice(organizationId, deviceId, agentId).kind !== "legacy"
-            ? readDeviceTranscript(
-                organizationId,
-                turnId,
-                agentId,
-                deviceId,
-                signal,
-                client.getQueryData<TurnEventView[]>(queryKey),
-              )
-            : loadTurnEvents(
-                (after) => agentWorkBridge().turnEvents(turnId, after),
-                client.getQueryData<TurnEventView[]>(queryKey),
-                signal,
-              )
+          readDeviceTranscript(
+            organizationId,
+            turnId,
+            agentId,
+            deviceId,
+            signal,
+            client.getQueryData<TurnEventView[]>(queryKey),
+          )
       : skipToken,
     ...localRead(userId),
     enabled: localWorkEnabled(userId, organizationId, deviceId, agentId),

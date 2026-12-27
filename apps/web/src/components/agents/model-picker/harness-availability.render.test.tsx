@@ -1,6 +1,7 @@
 import type { HarnessInspection } from "@substrate/contracts/harness-runtime";
 import type { HarnessChange } from "@substrate/contracts/harness/ipc";
 
+import { installHarnessDeviceFixture, clearHarnessDeviceFixture } from "@/api/device/test-support";
 import { appProviders } from "@/components/test-support";
 import { Button } from "@/components/ui/button";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
@@ -10,11 +11,14 @@ const { HarnessAvailability } = await import("./harness-availability");
 const { useHarnessReadiness } = await import("../runtime/use-harness-readiness");
 const { queryKeys } = await import("@/queries/keys");
 const { canUseHarness } = await import("@/lib/agents/harness/harness-readiness");
-const { HarnessAuthUpdates } = await import("../sign-in/harness-auth-updates");
+const { createDeviceEventBatcher, invalidateDeviceEventQueries } =
+  await import("@/queries/device/events");
+const { getDeviceRuntime, platformOrigin } = await import("@/api/device/runtime");
 
 afterEach(() => {
+  clearHarnessDeviceFixture();
   cleanup();
-  Reflect.deleteProperty(window, "substrateHarness");
+  clearHarnessDeviceFixture();
 });
 
 function RuntimeStep() {
@@ -51,7 +55,7 @@ test("checking again after installing Codex clears its cached unavailable catalo
       models: [],
     }),
   };
-  Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
+  installHarnessDeviceFixture(bridge);
   const { Providers, client } = await appProviders({
     scope: { organizationId: "org", userId: "user" },
   });
@@ -120,13 +124,31 @@ test("a fast harness unlocks agent creation while siblings check, even when its 
       return { harness, status: "ready", models: [] };
     },
   };
-  Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
+  installHarnessDeviceFixture(bridge);
   const { Providers, client } = await appProviders({
     scope: { organizationId: "org", userId: "user" },
   });
+  const batcher = createDeviceEventBatcher(
+    {
+      platformOrigin: platformOrigin(),
+      userId: "user",
+      deviceId: getDeviceRuntime().localDeviceId!,
+    },
+    (matches) => {
+      invalidateDeviceEventQueries(client, matches);
+    },
+  );
+  notify = (change) => {
+    batcher.receive({
+      version: 1,
+      id: crypto.randomUUID(),
+      type: "resync",
+      organizationId: change.organizationId,
+    });
+    batcher.flush();
+  };
   const view = render(
     <Providers>
-      <HarnessAuthUpdates userId="user" organizationId="org" />
       <RuntimeStep />
     </Providers>,
   );
@@ -148,7 +170,7 @@ test("a fast harness unlocks agent creation while siblings check, even when its 
     expect(probes).toEqual(["codex"]);
     // Two snapshot reads, but only model discovery synchronizes configuration.
     expect(reads).toBe(2);
-    expect(synchronizations).toBe(1);
+    expect(synchronizations).toBe(0);
   } finally {
     first.resolve({ connected: true, organizationId: "org", harnesses: [] });
     await act(async () => {

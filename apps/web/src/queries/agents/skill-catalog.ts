@@ -1,17 +1,12 @@
 import type { HarnessKind, SkillUpdateFrequency } from "@substrate/contracts/harness-runtime";
 
-import { queryOptions, skipToken, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, skipToken, type QueryClient } from "@tanstack/react-query";
 
-import { useEffect } from "react";
-
-import { matchesDeviceQuery } from "../device/keys";
 import { useInvalidatingMutation, useSettlingMutation } from "../invalidation";
 import { queryKeys } from "../keys";
 import { invalidateLocalConfiguration } from "./local-configuration";
 import { searchSkills } from "@/api/agents/skill-catalog";
-import { getDeviceRuntime, platformOrigin } from "@/api/device/runtime";
 import { createDeviceSkillPackages } from "@/api/device/skills";
-import { harnessBridge } from "@/lib/desktop/bridges";
 
 export const skillSearchOptions = (userId: string, query: string) =>
   queryOptions({
@@ -38,43 +33,6 @@ export const skillPackagesOptions = (
     queryFn: controller ? controller.scan : skipToken,
     retry: false,
   });
-
-/**
- * The desktop announces each change of an agent's skill packages (install, remove, update, a
- * scheduled update, frequency); this refreshes that agent's local configuration and packages.
- * Returns the unsubscribe function, or undefined outside the desktop.
- */
-export function subscribeSkillChanges(
-  client: QueryClient,
-  userId: string,
-  organizationId: string,
-  bridge = harnessBridge(),
-) {
-  return bridge?.onSkillsChange((change) => {
-    if (change.organizationId !== organizationId) return;
-    void client.invalidateQueries({
-      queryKey: [...queryKeys.localAgentConfigurations(userId), organizationId, change.agentId],
-      predicate: ({ queryKey }) =>
-        matchesDeviceQuery(
-          queryKey,
-          {
-            platformOrigin: platformOrigin(),
-            userId,
-            deviceId: getDeviceRuntime().localDeviceId ?? "legacy-desktop",
-          },
-          organizationId,
-        ),
-    });
-  });
-}
-
-export function useSkillChangeSync(userId: string, organizationId: string) {
-  const client = useQueryClient();
-  useEffect(
-    () => subscribeSkillChanges(client, userId, organizationId),
-    [client, userId, organizationId],
-  );
-}
 
 export const skillSourceOptions = (
   userId: string,

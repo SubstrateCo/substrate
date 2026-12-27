@@ -6,7 +6,6 @@ import type {
 } from "@substrate/contracts/harness-runtime";
 import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 
-import { harnessBridge, withHarnessSession } from "../bridges";
 import { getDeviceControllers } from "./device-controllers";
 
 type WithOptionalId<T> = T extends { id: string } ? Omit<T, "id"> & { id?: string } : never;
@@ -43,19 +42,5 @@ export function desktopMcpConnections(
   agentId?: string,
 ): McpConnectionsController | undefined {
   const remote = getDeviceControllers()?.mcp(organizationId, agentId);
-  if (remote) return remote.controller;
-  if (!organizationId || !harnessBridge()) return undefined;
-  const call = <T>(fn: (mcp: HarnessAPI["mcp"]) => Promise<T>) =>
-    withHarnessSession(organizationId, (bridge) => fn(bridge.mcp));
-  return {
-    list: () => call((mcp) => mcp.list({})),
-    save: (input) => call((mcp) => mcp.save(input)),
-    delete: (id) => call((mcp) => mcp.delete({ id })),
-    setAgent: (input) => call((mcp) => mcp.setAgent(input)),
-    test: (id) => call((mcp) => mcp.test({ id })),
-    signIn: (id) => call((mcp) => mcp.signIn({ id })),
-    cancelSignIn: (id) => call((mcp) => mcp.cancelSignIn({ id })),
-    signOut: (id) => call((mcp) => mcp.signOut({ id })),
-    catalogLogos: () => call((mcp) => mcp.catalogLogos({})),
-  };
+  return remote?.controller;
 }

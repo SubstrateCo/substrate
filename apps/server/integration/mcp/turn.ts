@@ -1,7 +1,7 @@
 import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 import type { JsonObject } from "@substrate/contracts/harness-runtime";
 
-import { claimOne, host, registerDevice } from "../test-support/agent-work";
+import { claimOne, host, registerDevice, deviceHeaders } from "../test-support/agent-work";
 import { result, type WorkspaceClient } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { expect } from "@playwright/test";
@@ -35,7 +35,7 @@ export async function startToolCall({ request, organizationId }: WorkspaceClient
   expect((await home(`host/turns/${turnId}/start`, { attempt })).ok()).toBe(true);
   return (tool: ServerToolName, input: JsonObject) =>
     request.post("/api/v1/mcp/call", {
-      headers,
+      headers: { ...headers, ...deviceHeaders(request, installationId) },
       data: { organizationId, agentId: agent.id, turn: { turnId, attempt }, tool, input },
     });
 }

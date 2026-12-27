@@ -1,4 +1,4 @@
-import { claimOne, host, registerDevice } from "../test-support/agent-work";
+import { claimOne, host, registerDevice, deviceHeaders } from "../test-support/agent-work";
 import { concurrently } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
@@ -39,7 +39,7 @@ test("MCP calls require a verified owner, active workspace, trusted origin and s
   expect((await home(`host/turns/${claimed.turn.id}/start`, { attempt: 1 })).ok()).toBe(true);
   const turn = { turnId: claimed.turn.id, attempt: claimed.turn.attempt };
   const data = { organizationId: workspace.id, agentId, tool: "list_projects", input: {}, turn };
-  const headers = { origin, "x-substrate-installation": installationId };
+  const headers = { origin, ...deviceHeaders(owner, installationId) };
   const { turn: _turn, ...withoutTurn } = data;
   // list_projects only reads, so every call runs together.
   await concurrently(
@@ -73,7 +73,7 @@ test("MCP calls require a verified owner, active workspace, trusted origin and s
             data: { ...data, organizationId: otherWorkspace.id },
           })
         ).status(),
-      ).toBe(404),
+      ).toBe(401),
     async () =>
       expect(
         (

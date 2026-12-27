@@ -18,7 +18,7 @@ import {
   SettingsToggle,
 } from "@/components/layout/settings";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { harnessBridge } from "@/lib/desktop/bridges";
+import { localDeviceBridge } from "@/lib/desktop/bridges";
 import { agentActivityOptions, agentWorkRefetch } from "@/queries/agent-work/server";
 import { agentDevicesOptions } from "@/queries/agents/catalog";
 import { useAgentConfigurationMutations } from "@/queries/agents/configuration-mutations";
@@ -191,7 +191,7 @@ export function AgentWorkingFolder({
   const [browsing, setBrowsing] = useState(false);
   const remote =
     target.kind === "device" &&
-    (target.device.deviceId !== runtime.localDeviceId || !harnessBridge());
+    (target.device.deviceId !== runtime.localDeviceId || !localDeviceBridge());
   const local = localAgentConfiguration(
     userId,
     organizationId,
