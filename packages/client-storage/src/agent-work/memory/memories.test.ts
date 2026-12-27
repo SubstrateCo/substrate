@@ -176,6 +176,16 @@ test("consolidation preserves every source and privacy and rejects mixed or stal
   );
 });
 
+test("cached scopes expire at their last memory deadline without a write", async () => {
+  const scope = { kind: "routine" as const, id: crypto.randomUUID() };
+  await add(scope, "expires", new Date(now + 60000).toISOString());
+  const refs = (at: number) => fixture.store.memories.scopedRefs("org", ["agent"], at);
+  expect(await refs(now)).toHaveLength(1);
+  expect(await refs(now + 60000)).toEqual([]);
+  await fixture.store.memories.purgeExpired(now + 60000);
+  expect(await refs(now + 60000)).toEqual([]);
+});
+
 test("cleanup scope references stay isolated and refresh after memory writes and removals", async () => {
   const refs = () => fixture.store.memories.scopedRefs("org", ["agent"], now);
   expect(await refs()).toEqual([]);
