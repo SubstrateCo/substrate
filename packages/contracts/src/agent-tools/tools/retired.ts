@@ -3,6 +3,8 @@
  * rewritten: a stale proposal fails with this hint.
  */
 export const retiredTools = {
+  list_wakes: "list_scheduled_work with kind wake",
+  list_routines: "list_scheduled_work with kind routine",
   archive_project: "archive_records",
   restore_project: "archive_records with archived false",
   archive_contact: "archive_records",

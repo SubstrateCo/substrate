@@ -231,15 +231,17 @@ export const agentWorkTools = {
       .strict(),
     output: z.object({ wakeId: id, at: timestamp, note: z.string() }),
   },
-  list_wakes: {
-    title: "List wakes",
-    description: "List the wakes you set that have not run yet, soonest first.",
+  list_scheduled_work: {
+    title: "List scheduled work",
+    description:
+      "List your routines and waiting wakes. kind defaults to all; routine returns only routines, wake only wakes. Results use separate routines and wakes arrays; an unrequested array is omitted. Routines start background turns and post to their destinations. Wakes are listed soonest first and exclude those that already ran or were cancelled.",
     readOnly: true,
-    input: z.object({}).strict(),
+    input: z.strictObject({ kind: z.enum(["routine", "wake", "all"]).default("all") }),
     output: z.object({
-      items: z.array(
-        z.object({ wakeId: id, at: timestamp, note: z.string(), createdAt: timestamp }),
-      ),
+      routines: z.array(routine).optional(),
+      wakes: z
+        .array(z.object({ wakeId: id, at: timestamp, note: z.string(), createdAt: timestamp }))
+        .optional(),
     }),
   },
   cancel_wake: {
@@ -250,18 +252,10 @@ export const agentWorkTools = {
     input: z.object({ wakeId: id }).strict(),
     output: z.object({ cancelled: z.literal(true) }),
   },
-  list_routines: {
-    title: "List routines",
-    description:
-      "List your routines: scheduled work that starts a background turn and posts to the routine's destination.",
-    readOnly: true,
-    input: z.object({}).strict(),
-    output: z.object({ items: z.array(routine) }),
-  },
   create_routine: {
     title: "Create routine",
     description:
-      "Create authorized scheduled work. It runs from its next scheduled time without a second approval. Check list_routines first so you do not create a duplicate.",
+      "Create authorized scheduled work. It runs from its next scheduled time without a second approval. Check list_scheduled_work with kind routine first so you do not create a duplicate.",
     readOnly: false,
     input: z
       .object({
