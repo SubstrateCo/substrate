@@ -1,3 +1,4 @@
+import { settleWorkers } from "./lifetime.ts";
 import { positiveInteger, runLabel } from "./options.ts";
 import { runDirectory, runScenario, type ModelTarget, type RunRecord } from "./runner.ts";
 import type { Check, Scenario } from "./scenario.ts";
@@ -82,7 +83,13 @@ export async function runBatch<S extends Scenario, R>(config: {
   const { options, scenarios, checkOnError = false } = config;
   await prepareRunDirectory(options.out, options.label);
   const accounts = await accountsDirectory(options.label);
-  const database = await createEvalDatabase();
+  let database;
+  try {
+    database = await createEvalDatabase();
+  } catch (error) {
+    await rm(accounts, { recursive: true, force: true });
+    throw error;
+  }
   const jobs = scenarios.flatMap((scenario) =>
     options.picked.flatMap((target) =>
       Array.from({ length: options.repeat }, (_, index) => ({ scenario, target, index })),
@@ -120,10 +127,13 @@ export async function runBatch<S extends Scenario, R>(config: {
     }
   }
   try {
-    await Promise.all(Array.from({ length: options.concurrency }, worker));
+    await settleWorkers(Array.from({ length: options.concurrency }, worker));
   } finally {
-    await database.close();
-    await rm(accounts, { recursive: true, force: true }).catch(() => {});
+    try {
+      await database.close();
+    } finally {
+      await rm(accounts, { recursive: true, force: true });
+    }
   }
   recorded.sort((a, b) => {
     if (a.file < b.file) return -1;
