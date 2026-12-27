@@ -97,7 +97,6 @@ const filterSubscriptionItemsEffect = Effect.fn("filterSubscriptionItems")(funct
   db: DatabaseExecutor,
   group: SessionClaimGroup,
   subscriptions: ReadonlyMap<string, ClaimSubscriptionState>,
-  hasRotation: boolean,
   now: Date,
 ): Effect.fn.Return<ItemRow[], WorkFailure> {
   const subRef = group.items.find((item) => item.source === "subscription_event")?.sourceRef;
@@ -117,7 +116,7 @@ const filterSubscriptionItemsEffect = Effect.fn("filterSubscriptionItems")(funct
   }
 
   const earliestStart = subscriptionEarliestStart(subscription.scope, subscription.burstFullAt);
-  if (!hasRotation && earliestStart && earliestStart > now) {
+  if (earliestStart && earliestStart > now) {
     yield* deferSubscriptionItemsEffect(db, group.session.id, earliestStart);
     return group.items.filter((item) => item.source !== "subscription_event");
   }
@@ -125,16 +124,11 @@ const filterSubscriptionItemsEffect = Effect.fn("filterSubscriptionItems")(funct
 });
 
 /** Selects a compatible batch of items for a single turn according to trigger priority rules. */
-function selectClaimBatch(
-  items: ItemRow[],
-  limit: number,
-  rotation: ItemRow | undefined,
-): ItemRow[] {
+function selectClaimBatch(items: ItemRow[], limit: number): ItemRow[] {
   const requested = items.filter(({ sourceRef }) => isOwnerRequestedRef(sourceRef));
   const subRef = items.find((item) => item.source === "subscription_event")?.sourceRef;
   let batch = items.slice(0, limit);
-  if (rotation) batch = [rotation];
-  else if (requested.length) batch = requested.slice(0, limit);
+  if (requested.length) batch = requested.slice(0, limit);
   else if (
     batch[0]?.source === "routine" ||
     batch[0]?.source === "subscription_review" ||
@@ -187,17 +181,16 @@ export const prepareSessionClaimEffect = Effect.fn("prepareSessionClaim")(functi
   now: Date,
 ): Effect.fn.Return<PreparedSessionClaim | null, WorkFailure> {
   const rotation = group.items.find((item) => item.source === "epoch");
-  const liveItems = yield* filterSubscriptionItemsEffect(
-    db,
-    group,
-    subscriptions,
-    Boolean(rotation),
-    now,
+  const liveItems = yield* filterSubscriptionItemsEffect(db, group, subscriptions, now);
+  const work = selectClaimBatch(
+    liveItems.filter((item) => item.source !== "epoch"),
+    limit,
   );
-  if (!liveItems.length) return null;
+  if (!work.length) return null;
+  if (rotation && !(yield* refreshWeeklyReviewForClaimEffect(db, group.session, work[0]!, now)))
+    return null;
 
-  const batch = selectClaimBatch(liveItems, limit, rotation);
-  if (!batch.length) return null;
+  const batch = rotation ? [rotation] : work;
 
   const interactive =
     group.session.kind !== "memory" &&
