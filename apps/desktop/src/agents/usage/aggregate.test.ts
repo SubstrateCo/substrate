@@ -360,7 +360,7 @@ test("inclusive aggregate counters do not double count cache or reasoning", () =
     reasoning: 50,
     pricedTurns: 1,
   });
-  expect(row!.costUsd).toBeCloseTo((400 * 3 + 500 * 0.3 + 100 * 3.75 + 200 * 15) / 1e6);
+  expect(row!.costUsd).toBeCloseTo((400 * 3 + 500 * 0.3 + 100 * 3.75 + 200 * 15) / 1e6, 10);
 });
 
 test("corrects verified raw aggregate cache counts only at read time", () => {
@@ -645,7 +645,7 @@ test("repeated model rows add tokens but count the attempt once per model", () =
     now,
   ).rows;
   expect(row).toMatchObject({ turns: 1, pricedTurns: 1, input: 300, output: 30, tokens: 330 });
-  expect(row!.costUsd).toBeCloseTo((300 * 3 + 30 * 15) / 1e6);
+  expect(row!.costUsd).toBeCloseTo((300 * 3 + 30 * 15) / 1e6, 10);
 });
 
 test("retains known subtotals and exposes attempts with missing totals separately", () => {
@@ -692,7 +692,7 @@ test("canonical aggregate counters override native metadata even for a single mo
     tokens: 1_234,
     cacheRead: 300,
   });
-  expect(row!.costUsd).toBeCloseTo((700 * 2 + 300 * 0.2 + 200 * 10) / 1e6);
+  expect(row!.costUsd).toBeCloseTo((700 * 2 + 300 * 0.2 + 200 * 10) / 1e6, 10);
 });
 
 test("partial native breakdowns preserve known counts but do not price the attempt", () => {
@@ -785,9 +785,8 @@ test("does not price unknown model variants, missing breakdowns or impossible ca
     { model: "claude-sonnet-5", inputTokens: 10, outputTokens: 2, cachedInputTokens: 11 },
     { modelUsage: [{ model: "claude-sonnet-5" }, { model: "gpt-5.3-codex" }] },
   ]) {
-    expect(
-      aggregateUsage([attempt(usage)], 1, now).rows.every((row) => row.pricedTurns === 0),
-    ).toBe(true);
+    const rows = aggregateUsage([attempt(usage)], 1, now).rows;
+    expect(rows.map((row) => row.pricedTurns)).toEqual([0]);
   }
 });
 
@@ -804,7 +803,7 @@ test("recognizes explicit provider prefixes and dated Claude model IDs", () => {
     now,
   ).rows;
   expect(row!.pricedTurns).toBe(1);
-  expect(row!.costUsd).toBeCloseTo(0.00015);
+  expect(row!.costUsd).toBeCloseTo(0.00015, 10);
 });
 
 test("does not guess native counter conventions for an unknown harness", () => {

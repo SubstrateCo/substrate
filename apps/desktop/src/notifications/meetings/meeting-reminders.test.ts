@@ -61,11 +61,11 @@ function setup(initial: CalendarFeedEvent[] = [event()]) {
   const state: FakeAccount = { rows: initial, cookie: "session=one", reads: 0 };
   const opened: string[] = [];
   const targets: CalendarEventTarget[] = [];
+  const ranges: { from: Date; until: Date }[] = [];
   const reminders = createMeetingReminders({
     read: async (_organizationId, range) => {
       state.reads++;
-      expect(range.from.getTime()).toBe(clock.now() - 15 * minute);
-      expect(range.until.getTime()).toBe(clock.now() + 12 * 60 * minute);
+      ranges.push(range);
       return state.rows;
     },
     sessionKey: () => state.cookie,
@@ -76,9 +76,20 @@ function setup(initial: CalendarFeedEvent[] = [event()]) {
     clock,
   });
   const cards = () => center.list().map((card) => [card.id, card.payload.phase]);
-  return { clock, store, center, events, state, opened, targets, reminders, cards };
+  return { clock, store, center, events, state, opened, targets, reminders, cards, ranges };
 }
 const id = (startsAt = at(10)) => `meeting:${entity}:${startsAt}`;
+
+test("calendar reads use the current fifteen-minute past and twelve-hour future window", async () => {
+  const { clock, reminders, ranges } = setup();
+  await reminders.connect("org");
+  clock.advance(minute);
+  await reminders.refresh();
+  expect(ranges.map(({ from, until }) => [from.getTime(), until.getTime()])).toEqual([
+    [start - 15 * minute, start + 12 * 60 * minute],
+    [start - 14 * minute, start + (12 * 60 + 1) * minute],
+  ]);
+});
 
 test("ten quiet minutes with an empty live feed need no reminder checks, then arrivals still alert", async () => {
   const { clock, reminders, store, state, cards } = setup([]);
@@ -231,12 +242,29 @@ test("disabling reminders retracts cards and stops posting", async () => {
   expect(cards()).toEqual([]);
 });
 
-test("a context hint refetches after a debounce; other organizations are ignored", async () => {
+for (const [name, hint] of [
+  ["other organizations", { domain: "context", organizationId: "other" }],
+  [
+    "non-calendar records",
+    { domain: "records", organizationId: "org", entityType: "task", entityId: entity },
+  ],
+] as const) {
+  test(`hints for ${name} do not refetch the calendar`, async () => {
+    const { clock, reminders, state } = setup();
+    await reminders.connect("org");
+    const reads = state.reads;
+    await reminders.receive({ version: 1, type: "change", id: entity, ...hint });
+    clock.advance(2_000);
+    await Bun.sleep(0);
+    expect(state.reads).toBe(reads);
+  });
+}
+
+test("a context hint refetches after a debounce", async () => {
   const { clock, reminders, state } = setup();
   await reminders.connect("org");
   const reads = state.reads;
   const hint = { version: 1, type: "change", id: entity, domain: "context" } as const;
-  await reminders.receive({ ...hint, organizationId: "other" });
   await reminders.receive({ ...hint, organizationId: "org" });
   await reminders.receive({ ...hint, organizationId: "org" });
   clock.advance(1_999);
@@ -263,7 +291,6 @@ test("while realtime is ready, calendar hints replace the five-minute feed read"
   state.rows = [event({ startsAt: at(320), endsAt: at(350) })];
   const hint = { version: 1, type: "change", id: entity, organizationId: "org" } as const;
   await reminders.receive({ ...hint, domain: "records", entityType: "calendar", entityId: entity });
-  await reminders.receive({ ...hint, domain: "records", entityType: "task", entityId: entity });
   clock.advance(2_000);
   await settle();
   expect(state.reads).toBe(4);
