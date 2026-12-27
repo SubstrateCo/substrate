@@ -54,6 +54,7 @@ test("companies are shared with the workspace, and mutations need a trusted orig
     async () =>
       rejected(await readContactRecord(outsider, "company", { entityId: account.entityId }), [
         name,
+        "Renamed",
       ]),
     async () =>
       expect(

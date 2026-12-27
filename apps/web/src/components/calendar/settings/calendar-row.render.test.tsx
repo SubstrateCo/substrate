@@ -16,7 +16,6 @@ function setup(syncStatus: CalendarSyncStatus = "pending") {
     onBackfill,
     onSync: () => {},
     onDisconnect: () => {},
-    onReconnect: () => {},
     onAddCalendars: () => {},
     onRemoveAccount: () => {},
     onReconnectAccess: () => {},
@@ -25,6 +24,7 @@ function setup(syncStatus: CalendarSyncStatus = "pending") {
   const calendar = calendarView({
     name: "Team",
     syncStatus,
+    ...(syncStatus === "disconnected" && { credentialAccountId: null }),
     syncWindowStart: "2026-11-20T00:00:00.000Z",
   });
   const ui = render(

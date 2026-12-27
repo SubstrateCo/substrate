@@ -96,6 +96,6 @@ test("table HTTP mutations publish committed repository results and preserve ver
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ success: true, data: written });
   const { organizationId: _, action: __, ...mutationInput } = input;
-  expect(inputs).toEqual([mutationInput]);
+  expect(inputs).toEqual([{ ...mutationInput, mutations: [{ ...input.mutations[0], set: {} }] }]);
   expect(published).toEqual([written]);
 });

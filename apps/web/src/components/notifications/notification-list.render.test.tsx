@@ -8,6 +8,7 @@ import type { ComponentProps, ReactNode } from "react";
 
 import type { FocusAccessRequest } from "./inbox-model";
 import { Button } from "@/components/ui/button";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import type { GroupRead } from "@/queries/context/notifications/groups";
 import { queryKeys } from "@/queries/keys";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
@@ -37,7 +38,10 @@ let focusResponse = focus;
 const needsYou = { requests: [], turns: [], items: [] };
 const agents: AgentStatusView[] = [];
 const unread = { unread: true };
-const updates = { items: [], nextCursor: null };
+const updates = {
+  items: [{ ...notice, newestCursor: "updates-cursor" }],
+  nextCursor: null,
+};
 const scope = { organizationId: "org", userId: "viewer" };
 const apps = { enabled: () => true };
 const needsYouQuery = { queryKey: ["needs-you"], queryFn: async () => needsYou };
@@ -119,7 +123,23 @@ await mock.module("@/components/layout/page-layout", () => ({
   ),
 }));
 await mock.module("./inbox-assigned", () => ({ AssignedWork: () => null }));
-await mock.module("./inbox-updates", () => ({ InboxUpdates: () => null }));
+type UpdatesModule = typeof import("./inbox-updates");
+await mock.module("./inbox-updates", () => ({
+  InboxUpdates: ({ items, onOpen, onRead }: ComponentProps<UpdatesModule["InboxUpdates"]>) => (
+    <>
+      {items.map((item) => (
+        <div key={item.id}>
+          <Button type="button" onClick={() => onOpen(item.id)}>
+            Open source
+          </Button>
+          <Button type="button" onClick={() => onRead(item.id, true)}>
+            Read update
+          </Button>
+        </div>
+      ))}
+    </>
+  ),
+}));
 type FocusModule = typeof import("./inbox-focus");
 await mock.module("./inbox-focus", () => ({
   InboxFocus: ({
@@ -135,11 +155,15 @@ await mock.module("./inbox-focus", () => ({
       <p>{error ? "Missing Focus rows" : "Focus rows retained"}</p>
       {messages.map((message) => (
         <div key={message.id}>
+          <span>{message.unreadCount} unread</span>
           <Button type="button" onClick={() => onOpenMessage(message.id)}>
             Open source
           </Button>
           <Button type="button" onClick={() => onReadMessage(message.id, true)}>
             Read update
+          </Button>
+          <Button type="button" onClick={() => onReadMessage(message.id, false)}>
+            Unread update
           </Button>
         </div>
       ))}
@@ -206,50 +230,84 @@ function setup() {
   const view = render(
     <QueryClientProvider client={client}>
       <WorkspaceScopeContext value={scope}>
-        <NotificationList />
+        <TooltipProvider>
+          <NotificationList />
+        </TooltipProvider>
       </WorkspaceScopeContext>
     </QueryClientProvider>,
   );
   return { client, view };
 }
 
-for (const realtime of [false, true])
-  test(`opening a source reads quietly; triage and undo keep the original cursor (live: ${realtime})`, async () => {
-    live = realtime;
-    const { client, view } = setup();
-    const invalidates = spyOn(client, "invalidateQueries");
-    try {
-      fireEvent.click(view.getByRole("button", { name: "Open source" }));
-      expect(mutate.mock.calls[0]?.[0]).toEqual({
-        groupKey: "thread:root",
-        through: "original-cursor",
-        read: true,
-      });
-      expect(success).not.toHaveBeenCalled();
-      fireEvent.click(view.getByRole("button", { name: "Read update" }));
-      expect(success).toHaveBeenCalledTimes(1);
-      act(() => {
-        focusResponse = {
-          ...focus,
-          updates: [{ ...notice, newestCursor: "later-arrival" }],
-        };
-        client.setQueryData(focusQuery.queryKey, focusResponse);
-      });
-      act(() => success.mock.calls[0]![1]!.action.onClick());
-      expect(mutate.mock.calls.at(-1)?.[0]).toEqual({
-        groupKey: "thread:root",
-        through: "original-cursor",
-        read: false,
-      });
-      expect(invalidates.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
-        realtime ? [] : Array(3).fill(queryKeys.attention("viewer")),
-      );
-    } finally {
-      invalidates.mockRestore();
-      view.unmount();
-      client.clear();
-    }
-  });
+for (const section of ["Focus", "Updates"] as const)
+  for (const realtime of [false, true])
+    test(`opening a source reads quietly; triage and undo keep the original cursor (${section}, live: ${realtime})`, async () => {
+      live = realtime;
+      const { client, view } = setup();
+      const invalidates = spyOn(client, "invalidateQueries");
+      const through = section === "Focus" ? "new-focus-cursor" : "updates-cursor";
+      try {
+        fireEvent.mouseDown(view.getByRole("tab", { name: "Updates" }), {
+          button: 0,
+          ctrlKey: false,
+        });
+        if (section === "Focus") {
+          fireEvent.mouseDown(view.getByRole("tab", { name: /^Focus/ }), {
+            button: 0,
+            ctrlKey: false,
+          });
+          act(() => {
+            client.setQueryData(focusQuery.queryKey, {
+              ...focus,
+              updates: [{ ...notice, newestCursor: through, unreadCount: 2 }],
+            });
+          });
+          await view.findByText("2 unread");
+          fireEvent.click(view.getByRole("button", { name: "Unread update" }));
+          expect(mutate).not.toHaveBeenCalled();
+          expect(success).not.toHaveBeenCalled();
+        }
+        fireEvent.click(view.getByRole("button", { name: "Open source" }));
+        expect(mutate.mock.calls[0]?.[0]).toEqual({
+          groupKey: "thread:root",
+          through,
+          read: true,
+        });
+        expect(success).not.toHaveBeenCalled();
+        fireEvent.click(view.getByRole("button", { name: "Read update" }));
+        expect(mutate.mock.calls[1]?.[0]).toEqual({
+          groupKey: "thread:root",
+          through,
+          read: true,
+        });
+        expect(success).toHaveBeenCalledTimes(1);
+        expect(success.mock.calls[0]![1]!.action.label).toBe("Undo");
+        act(() => {
+          focusResponse = {
+            ...focus,
+            updates: [{ ...notice, newestCursor: "later-arrival" }],
+          };
+          client.setQueryData(focusQuery.queryKey, focusResponse);
+          client.setQueryData(updatesQuery.queryKey, {
+            pages: [{ ...updates, items: [{ ...notice, newestCursor: "later-update" }] }],
+            pageParams: [null],
+          });
+        });
+        act(() => success.mock.calls[0]![1]!.action.onClick());
+        expect(mutate.mock.calls.at(-1)?.[0]).toEqual({
+          groupKey: "thread:root",
+          through,
+          read: false,
+        });
+        expect(invalidates.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
+          realtime ? [] : Array(3).fill(queryKeys.attention("viewer")),
+        );
+      } finally {
+        invalidates.mockRestore();
+        view.unmount();
+        client.clear();
+      }
+    });
 
 test("failed refreshes retain loaded Focus rows, but missing data reports the failure", async () => {
   const { client, view } = setup();

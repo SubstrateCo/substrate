@@ -1,4 +1,4 @@
-import { resetDatabase, superviseServers } from "./api-servers";
+import { resetDatabase, superviseServers, validateStackOrigins } from "./api-servers";
 import { offlineBillingEnvironment } from "./offline-billing";
 import { startSkillsCatalogStub } from "./skills-catalog-stub";
 import { testEnvironment } from "./test-environment";
@@ -14,8 +14,7 @@ if (process.env.NODE_ENV !== "test") throw new Error("E2E requires NODE_ENV=test
 
 const apiURLs = (process.env.E2E_API_URLS ?? process.env.SUBSTRATE_API_URL ?? "").split(",");
 const webURLs = (process.env.E2E_WEB_URLS ?? process.env.SUBSTRATE_WEB_URL ?? "").split(",");
-if (apiURLs.length !== webURLs.length || apiURLs.some((url) => !URL.canParse(url)))
-  throw new Error("E2E_API_URLS and E2E_WEB_URLS must list one origin for each stack.");
+validateStackOrigins(apiURLs, webURLs);
 
 // The dedicated E2E servers never reuse a running server or the unit-test database.
 await resetDatabase(connectionString);

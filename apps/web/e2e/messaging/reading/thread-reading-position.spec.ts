@@ -12,7 +12,6 @@ import { expect, type Locator, type Page } from "@playwright/test";
 const detail =
   "A detailed update with enough text to wrap differently when the thread pane opens. ".repeat(5);
 
-/** Rows 14, 15, 23, and 24 keep their places; the filler around them lands in any order. */
 async function seedHistory(actor: Actor, conversationId: string, threadId?: string) {
   const say = (from: number, to: number) =>
     postAll(

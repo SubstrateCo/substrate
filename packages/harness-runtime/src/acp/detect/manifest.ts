@@ -7,7 +7,6 @@ type AcpLocate =
   | { kind: "adapter"; cli: string; package: string; bin: string; cliEnv: string };
 
 export interface AcpManifestEntry {
-  registryId: string;
   minVersion?: string;
   prefixChannel: AcpPrefixChannel;
   env?: Record<string, string>;
@@ -16,7 +15,6 @@ export interface AcpManifestEntry {
 
 export const acpManifest = {
   claude: {
-    registryId: "claude-acp",
     prefixChannel: "systemPrompt",
     locate: {
       kind: "adapter",
@@ -28,7 +26,6 @@ export const acpManifest = {
     },
   },
   codex: {
-    registryId: "codex-acp",
     prefixChannel: "systemPrompt",
     // codex-acp defaults to mode "agent" (approvalsReviewer: "auto_review"), which spawns the
     // Codex Guardian subagent on routine tool calls. "workspace-write" uses user approvals.
@@ -43,13 +40,11 @@ export const acpManifest = {
     },
   },
   opencode: {
-    registryId: "opencode",
     minVersion: "2.3.2",
     prefixChannel: "instructions",
     locate: { kind: "native", cli: "opencode", args: ["acp"] },
   },
   antigravity: {
-    registryId: "antigravity-acp",
     // 1.5.26 stopped storing client-provided MCP credentials in saved conversations.
     minVersion: "1.5.26",
     prefixChannel: "systemPrompt",

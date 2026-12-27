@@ -69,18 +69,23 @@ export async function agent(request: APIRequestContext, installationId: string, 
   return (await response.json()).data.id as string;
 }
 
-export async function runningTurn(request: APIRequestContext, organizationId: string) {
+export async function runningTurn(
+  request: APIRequestContext,
+  organizationId: string,
+  body = "Read it.",
+) {
   const installationId = crypto.randomUUID();
   const agentId = await agent(request, installationId);
+  const turnHeaders = { ...headers, "x-substrate-installation": installationId };
   const conversation = await request.post("/api/v1/messaging/conversations", {
-    headers,
+    headers: turnHeaders,
     data: { organizationId, kind: "agent_dm", agentIds: [agentId] },
   });
   expect(conversation.ok(), await conversation.text()).toBe(true);
   const conversationId: string = (await conversation.json()).data.id;
   const sent = await request.post("/api/v1/messaging/messages", {
-    headers,
-    data: { organizationId, conversationId, body: "Read it." },
+    headers: turnHeaders,
+    data: { organizationId, conversationId, body },
   });
   expect(sent.ok(), await sent.text()).toBe(true);
   const home = host(request, organizationId, installationId);

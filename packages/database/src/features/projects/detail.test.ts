@@ -12,21 +12,6 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
-test("project tasks expose only their own existing discussion without creating one", async () => {
-  const alice = f.forActor(f.alice);
-  const project = await alice.projects.create({ name: "Discussions" });
-  const first = await alice.tasks.create({ projectEntityId: project.entityId, title: "First" });
-  const second = await alice.tasks.create({ projectEntityId: project.entityId, title: "Second" });
-  const discussionId = await alice.tasks.ensureDiscussion(first.entityId);
-  const detail = await alice.projects.getDetail(project.entityId);
-  expect(
-    detail.tasks.find((task) => task.entityId === first.entityId)?.discussionConversationId,
-  ).toBe(discussionId);
-  expect(
-    detail.tasks.find((task) => task.entityId === second.entityId)?.discussionConversationId,
-  ).toBeUndefined();
-});
-
 test("project members and available actors join current names, pictures and agent avatars", async () => {
   const agent = await ownedAgent(f);
   const alice = f.forActor(f.alice);

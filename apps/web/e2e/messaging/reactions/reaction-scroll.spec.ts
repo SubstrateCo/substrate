@@ -1,5 +1,4 @@
 import { conversation, post, test, visit } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
 import { numbered, postAll } from "../seed-messages";
 import { expect } from "@playwright/test";
 
@@ -80,5 +79,4 @@ test("latest reactions stay fully visible without moving readers of older messag
   await jump.click();
   await expect.poll(bottomGap).toBeLessThan(2);
   await expect(reaction).toBeInViewport({ ratio: 1 });
-  await captureScreenshot(page, "messaging-latest-reaction-visible");
 });

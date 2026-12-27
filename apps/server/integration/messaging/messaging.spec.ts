@@ -1,33 +1,17 @@
-import type { conversationInput, messageInput } from "@substrate/contracts/messaging/input";
-import type { ServiceResult } from "@substrate/contracts/result";
-
 import { concurrently } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test, type Actor } from "../test-support/fixtures";
+import { createMessaging, type CreateEndpoint, type CreateInput } from "../test-support/messaging";
 import { expect } from "@playwright/test";
 import { randomBytes, randomUUID } from "node:crypto";
-import type { z } from "zod";
 
 const origin = appOrigin;
 
 const uniqueWord = () =>
   Array.from(randomBytes(12), (byte) => String.fromCharCode(97 + (byte % 26))).join("");
 
-type Mutation =
-  | Omit<z.input<typeof conversationInput>, "organizationId">
-  | Omit<z.input<typeof messageInput>, "organizationId">;
-
-async function post<T>(actor: Actor, endpoint: "conversations" | "messages", input: Mutation) {
-  const response = await actor.request.post(`/api/v1/messaging/${endpoint}`, {
-    headers: { origin },
-    data: { organizationId: actor.organizationId, ...input },
-  });
-  expect(response.ok()).toBe(true);
-  const result: ServiceResult<T> = await response.json();
-  expect(result.success).toBe(true);
-  if (!result.success) throw new Error(result.error.message);
-  return result.data;
-}
+const post = <T>(actor: Actor, endpoint: CreateEndpoint, input: CreateInput) =>
+  createMessaging<T>(actor, endpoint, input);
 
 test("reaction lookup lists reactors only to participants of a private conversation", async ({
   actors: { owner, member, outsider },

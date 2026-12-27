@@ -9,9 +9,8 @@ import {
   type DeletionRow,
 } from "./deletion";
 import { organizationBilling } from "./schema";
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 
-const f = setupDatabase();
 const hour = 60 * 60_000;
 const day = 24 * hour;
 const now = new Date("2026-12-07T12:00:00.000Z");
@@ -19,7 +18,7 @@ const at = (ms: number) => new Date(now.getTime() + ms);
 
 function row(change: Partial<DeletionRow>): DeletionRow {
   return {
-    organizationId: f.orgA,
+    organizationId: "org-a",
     trialEndsAt: now,
     complimentary: false,
     complimentaryUntil: null,
@@ -93,43 +92,52 @@ test("a new lock period starts over; a lease delays the step; open and complimen
   ).toBeNull();
 });
 
-test("the schedule is one read-only statement and lists due and coming steps, earliest first", async () => {
-  await f.db.insert(organizationBilling).values([
-    // Due for its final warning.
-    { organizationId: f.orgA, trialEndsAt: at(-6 * day), notifiedLockAt: at(-6 * day) },
-    // A trial that ends within the horizon.
-    { organizationId: f.orgB, trialEndsAt: at(30 * 60_000) },
-  ]);
-  const { result, statements } = await measureDatabaseWork(() => deletionSchedule(f.db, now, hour));
-  expect(statements).toBe(1);
-  expect(
-    result.map(({ organizationId, step: { kind, at } }) => ({ organizationId, kind, at })),
-  ).toEqual([
-    { organizationId: f.orgA, kind: "final_warning", at: at(-day) },
-    { organizationId: f.orgB, kind: "lock_notice", at: at(90 * 60_000) },
-  ]);
-  // Beyond the horizon, a trial is not read at all; a paying organization never is.
-  expect(await deletionSchedule(f.db, at(-2 * hour), hour)).toHaveLength(1);
-});
+describe("persisted deletion scheduling", () => {
+  const f = setupDatabase();
 
-test("only one of two concurrent claims gets the row, and a notice is recorded only under the lease", async () => {
-  await f.db.insert(organizationBilling).values({ organizationId: f.orgA, trialEndsAt: now });
-  const lease = (instance: number) => at(hour + instance);
-  const claims = await Promise.all([1, 2].map((i) => claimDeletion(f.db, f.orgA, now, lease(i))));
-  const winners = claims.flatMap((claim, index) => (claim ? [index + 1] : []));
-  expect(winners).toHaveLength(1);
-  const loser = winners[0] === 1 ? 2 : 1;
-  const notice = { notifiedLockAt: now, finalWarningSentAt: null };
-  expect(await recordDeletionNotice(f.db, f.orgA, lease(loser), notice)).toBe(false);
-  expect(await recordDeletionNotice(f.db, f.orgA, lease(winners[0]!), notice)).toBe(true);
-  // The lease ended with the record, so the next step can be claimed.
-  expect(await claimDeletion(f.db, f.orgA, now, lease(3))).toMatchObject({ notifiedLockAt: now });
-});
-
-test("owners are the members with the owner role, read with the organization's name", async () => {
-  expect(await organizationOwners(f.db, f.orgA)).toEqual({
-    name: "A",
-    emails: ["alice@example.com"],
+  test("one schedule read orders steps by deadline and applies the horizon to trial ends", async () => {
+    await f.db.insert(organizationBilling).values([
+      // Due for its final warning.
+      { organizationId: f.orgA, trialEndsAt: at(-6 * day), notifiedLockAt: at(-6 * day) },
+      // A trial that ends within the horizon.
+      { organizationId: f.orgB, trialEndsAt: at(30 * 60_000) },
+    ]);
+    const { result, statements } = await measureDatabaseWork(() =>
+      deletionSchedule(f.db, now, hour),
+    );
+    expect(statements).toBe(1);
+    expect(
+      result.map(({ organizationId, step: { kind, at } }) => ({ organizationId, kind, at })),
+    ).toEqual([
+      { organizationId: f.orgA, kind: "final_warning", at: at(-day) },
+      { organizationId: f.orgB, kind: "lock_notice", at: at(90 * 60_000) },
+    ]);
+    expect(
+      (await deletionSchedule(f.db, at(-2 * hour), hour)).map((row) => row.organizationId),
+    ).toEqual([f.orgA]);
+    await f.db.update(organizationBilling).set({ subscriptionStatus: "active", everPaid: true });
+    expect(await deletionSchedule(f.db, now, hour)).toEqual([]);
   });
-  expect(await organizationOwners(f.db, "missing")).toBeNull();
+
+  test("only one of two concurrent claims gets the row, and a notice is recorded only under the lease", async () => {
+    await f.db.insert(organizationBilling).values({ organizationId: f.orgA, trialEndsAt: now });
+    const lease = (instance: number) => at(hour + instance);
+    const claims = await Promise.all([1, 2].map((i) => claimDeletion(f.db, f.orgA, now, lease(i))));
+    const winners = claims.flatMap((claim, index) => (claim ? [index + 1] : []));
+    expect(winners).toHaveLength(1);
+    const loser = winners[0] === 1 ? 2 : 1;
+    const notice = { notifiedLockAt: now, finalWarningSentAt: null };
+    expect(await recordDeletionNotice(f.db, f.orgA, lease(loser), notice)).toBe(false);
+    expect(await recordDeletionNotice(f.db, f.orgA, lease(winners[0]!), notice)).toBe(true);
+    // The lease ended with the record, so the next step can be claimed.
+    expect(await claimDeletion(f.db, f.orgA, now, lease(3))).toMatchObject({ notifiedLockAt: now });
+  });
+
+  test("owners are the members with the owner role, read with the organization's name", async () => {
+    expect(await organizationOwners(f.db, f.orgA)).toEqual({
+      name: "A",
+      emails: ["alice@example.com"],
+    });
+    expect(await organizationOwners(f.db, "missing")).toBeNull();
+  });
 });

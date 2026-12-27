@@ -6,47 +6,20 @@ import type postgres from "postgres";
 
 class Rollback extends Error {}
 
-/**
- * Deletes the conversation in a transaction that rolls back, and returns what its foreign-key
- * checks and cascades read from the table: by sequential scan, and as index entries.
- */
 async function deleteConversation<T>(
   conversation: string,
   table: string,
   check: (sql: postgres.TransactionSql) => Promise<T>,
 ) {
-  let reads = { seqScans: 0, seqRows: 0, indexEntries: 0 };
   let after: T | undefined;
-  await testDatabase.$client
-    .begin(async (sql) => {
-      const counts = async () => {
-        const [row] = await sql<{ seq_scan: string; seq_tup_read: string; entries: string }[]>`
-          SELECT seq_scan, seq_tup_read, (SELECT sum(pg_stat_get_xact_tuples_returned(indexrelid))
-            FROM pg_index WHERE indrelid = relid) AS entries
-          FROM pg_stat_xact_user_tables WHERE relname = ${table}`;
-        return {
-          seqScans: Number(row!.seq_scan),
-          seqRows: Number(row!.seq_tup_read),
-          indexEntries: Number(row!.entries),
-        };
-      };
-      // These counters also hold what this connection's earlier transactions read, until the
-      // server flushes them, which it does at most about once a second. Count from here.
-      const before = await counts();
-      await sql`DELETE FROM messaging_conversations WHERE id = ${conversation}`;
-      const done = await counts();
-      reads = {
-        seqScans: done.seqScans - before.seqScans,
-        seqRows: done.seqRows - before.seqRows,
-        indexEntries: done.indexEntries - before.indexEntries,
-      };
+  const reads = await deleteReads(
+    [table],
+    (sql) => sql`DELETE FROM messaging_conversations WHERE id = ${conversation}`,
+    async (sql) => {
       after = await check(sql);
-      throw new Rollback();
-    })
-    .catch((error: Error) => {
-      if (!(error instanceof Rollback)) throw error;
-    });
-  return { reads, after };
+    },
+  );
+  return { reads: reads.get(table)!, after };
 }
 
 async function conversationWithMessages(f: ReturnType<typeof setupDatabase>, count: number) {
@@ -144,6 +117,7 @@ type Reads = { seqScans: number; seqRows: number; indexEntries: number };
 async function deleteReads(
   tables: string[],
   remove: (sql: postgres.TransactionSql) => Promise<postgres.RowList<postgres.Row[]>>,
+  observe?: (sql: postgres.TransactionSql) => Promise<void>,
 ) {
   const reads = new Map<string, Reads>();
   await testDatabase.$client
@@ -179,6 +153,7 @@ async function deleteReads(
           indexEntries: end.indexEntries - start.indexEntries,
         });
       }
+      await observe?.(sql);
       throw new Rollback();
     })
     .catch((error: Error) => {

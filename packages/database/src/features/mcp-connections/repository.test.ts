@@ -230,11 +230,17 @@ test("live admission permits a self-rooted owner turn but rejects stale attempts
   await f.db.update(agentTurns).set({ status: "waiting" }).where(eq(agentTurns.id, input.turnId));
   expect(await rejection(managedMcp.authorize(f.db, call))).toBeInstanceOf(AccessDeniedError);
   await f.db.update(agentTurns).set({ status: "running" }).where(eq(agentTurns.id, input.turnId));
+  expect((await managedMcp.authorize(f.db, call)).id).toBe(c.connectionId);
   await f.db
     .update(userAgents)
     .set({ homeDeviceId: null })
     .where(eq(userAgents.id, x.agent.agentId));
   expect(await rejection(managedMcp.authorize(f.db, call))).toBeInstanceOf(AccessDeniedError);
+  await f.db
+    .update(userAgents)
+    .set({ homeDeviceId: x.agent.device.id })
+    .where(eq(userAgents.id, x.agent.agentId));
+  expect((await managedMcp.authorize(f.db, call)).id).toBe(c.connectionId);
   await f.db
     .delete(member)
     .where(and(eq(member.organizationId, f.orgA), eq(member.userId, "alice")));

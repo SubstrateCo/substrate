@@ -42,7 +42,7 @@ type PropValue = InterfaceNode["props"][string] | undefined;
 
 const iconNameSchema = z.enum(interfaceIconNames);
 
-export const INTERFACE_ICONS: Record<InterfaceIconName, LucideIcon> = {
+const INTERFACE_ICONS: Record<InterfaceIconName, LucideIcon> = {
   Activity,
   ArrowDown,
   ArrowUp,

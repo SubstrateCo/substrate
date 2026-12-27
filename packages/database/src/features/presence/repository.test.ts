@@ -110,8 +110,12 @@ test("presence watches reject unrelated partners and unverified, disabled or del
   expect(initial).not.toContain(f.outsider);
   await f.db.update(user).set({ emailVerified: false }).where(eq(user.id, "bob"));
   expect(await watched()).not.toContain(f.bob);
+  await f.db.update(user).set({ emailVerified: true }).where(eq(user.id, "bob"));
+  expect(await watched()).toContain(f.bob);
   await f.db.update(actors).set({ disabledAt: new Date() }).where(eq(actors.entityId, f.bob));
   expect(await watched()).not.toContain(f.bob);
+  await f.db.update(actors).set({ disabledAt: null }).where(eq(actors.entityId, f.bob));
+  expect(await watched()).toContain(f.bob);
   await f.db.update(entities).set({ deletedAt: new Date() }).where(eq(entities.entityId, f.bob));
   expect(await watched()).not.toContain(f.bob);
   expect(

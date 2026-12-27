@@ -187,7 +187,6 @@ test("wall inactivity still controls sleep without advancing paused animation ph
   expect(avatar.currentMood).toBe("waiting");
 });
 
-// One test per body keeps each test well inside the timeout.
 test.each(AVAILABLE_BODIES)(
   "every %s variant freezes its complete frame and resumes at the same animation phase",
   (body) => {

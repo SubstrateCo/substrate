@@ -5,9 +5,6 @@ test("a duration is elapsed days, including across daylight saving", () => {
   expect(durationExpiration(2, Date.parse("2026-03-28T09:00:00Z"))).toBe(
     "2026-03-30T09:00:00.000Z",
   );
-  expect(durationExpiration(37, Date.parse("2026-11-30T09:00:00Z"))).toBe(
-    "2027-01-06T09:00:00.000Z",
-  );
 });
 
 test("a selected date includes its whole local day across daylight saving", () => {

@@ -46,10 +46,17 @@ export function connectionView(connection: ManagedConnection): ManagedConnection
   };
 }
 
+export class ConnectionChangedError extends ServiceError {
+  constructor() {
+    super("CONFLICT", "The connection changed. Try again.");
+  }
+}
+
 export async function upstream<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {
+    if (error instanceof ConnectionChangedError) throw error;
     if (error instanceof ManagedOAuthError) {
       throw new ServiceError(
         error.code === "oauth_unavailable" ? "SERVICE_UNAVAILABLE" : "FORBIDDEN",

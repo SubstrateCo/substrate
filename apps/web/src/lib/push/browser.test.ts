@@ -1,5 +1,5 @@
-import { syncPush } from "./browser";
-import { expect, test } from "bun:test";
+import { disablePush, readPushState, syncPush } from "./browser";
+import { expect, mock, test } from "bun:test";
 
 function memoryStorage(entries: Record<string, string> = {}) {
   const values = new Map(Object.entries(entries));
@@ -9,6 +9,42 @@ function memoryStorage(entries: Record<string, string> = {}) {
     removeItem: (key: string) => void values.delete(key),
   };
 }
+
+test("reading and disabling push each resolve one current worker registration", async () => {
+  const close = mock(() => {});
+  const getSubscription = mock(async () => null);
+  const getRegistration = mock(async () => ({
+    getNotifications: async () => [{ close }],
+    pushManager: { getSubscription },
+  }));
+  const notification = { permission: "granted" };
+  const globals = {
+    navigator: { serviceWorker: { getRegistration } },
+    window: { PushManager: {}, Notification: notification },
+    Notification: notification,
+    matchMedia: () => ({ matches: false }),
+    localStorage: memoryStorage({ "substrate:push-owner": "user" }),
+  };
+  const previous = new Map(
+    Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]),
+  );
+  try {
+    for (const [key, value] of Object.entries(globals))
+      Object.defineProperty(globalThis, key, { configurable: true, value });
+    expect(await readPushState("user", "key")).toBe("off");
+    expect(getRegistration).toHaveBeenCalledTimes(1);
+    await disablePush();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(globals.localStorage.getItem("substrate:push-owner")).toBeNull();
+    expect(getSubscription).toHaveBeenCalledTimes(2);
+    expect(getRegistration).toHaveBeenCalledTimes(2);
+  } finally {
+    for (const [key, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});
 
 function browser(owner: string) {
   const storage = memoryStorage({ "substrate:push-owner": owner });

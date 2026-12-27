@@ -38,6 +38,7 @@ export default {
       // Runtime scripts and the public API export are discovered from package.json.
       entry: [
         "{src,scripts}/**/*.test.ts",
+        "src/**/*.tear.ts",
         "scripts/seed-calendar-e2e.ts",
         "scripts/start-integration.ts",
         "scripts/integration-mcp-egress.ts",
@@ -55,11 +56,7 @@ export default {
     },
     "apps/web": {
       // Bun discovery misses src in `bun test --parallel src scripts`.
-      entry: [
-        "{src,scripts}/**/*.test.{ts,tsx}",
-        "src/**/*.tear.ts",
-        "e2e/test-support/screenshots.ts",
-      ],
+      entry: ["{src,scripts}/**/*.test.{ts,tsx}", "src/**/*.tear.ts"],
       project: [
         ...productionSources("src/**/*.{ts,tsx,css}"),
         "e2e/**/*.ts",

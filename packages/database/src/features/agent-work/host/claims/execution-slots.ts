@@ -3,7 +3,7 @@ import type { DatabaseExecutor } from "../../../../core/executor";
 import { agentTurns } from "../../turns/turns.schema";
 import { runWorkflow, step } from "../../workflow";
 import { liveStatuses } from "../held-turn";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, inArray } from "drizzle-orm";
 import { Effect } from "effect";
 
 /** Return the first free slot and two alternatives for racing claims, even for unlimited agents. */
@@ -18,7 +18,7 @@ export function availableSlots(live: { slot: number }[], limit: number | null) {
   return slots;
 }
 
-/** `availableAgentSlots` of several agents in two reads. */
+/** `availableAgentSlots` of several agents in at most two reads. */
 export const availableAgentSlotsOfEffect = Effect.fn("availableAgentSlotsOf")(function* (
   db: DatabaseExecutor,
   userAgentIds: string[],
@@ -30,6 +30,7 @@ export const availableAgentSlotsOfEffect = Effect.fn("availableAgentSlotsOf")(fu
       .from(userAgents)
       .where(inArray(userAgents.id, userAgentIds)),
   );
+  if (!agents.length) return new Map<string, number[]>();
   const live = yield* step(() =>
     db
       .select({ userAgentId: agentTurns.userAgentId, slot: agentTurns.executionSlot })
@@ -57,22 +58,8 @@ export const availableAgentSlotsEffect = Effect.fn("availableAgentSlots")(functi
   db: DatabaseExecutor,
   userAgentId: string,
 ) {
-  const [agent] = yield* step(() =>
-    db
-      .select({ limit: userAgents.maxConcurrentTurns })
-      .from(userAgents)
-      .where(eq(userAgents.id, userAgentId)),
-  );
-  if (!agent) return [];
-  const live = yield* step(() =>
-    db
-      .select({ slot: agentTurns.executionSlot })
-      .from(agentTurns)
-      .where(
-        and(eq(agentTurns.userAgentId, userAgentId), inArray(agentTurns.status, liveStatuses)),
-      ),
-  );
-  return availableSlots(live, agent.limit);
+  const slots = yield* availableAgentSlotsOfEffect(db, [userAgentId]);
+  return slots.get(userAgentId) ?? [];
 });
 
 export function availableAgentSlots(...args: Parameters<typeof availableAgentSlotsEffect>) {

@@ -8,13 +8,11 @@ function isDesktop(frontendURL: string, options: LinkOptions) {
 
 export function frontendAuthLink(value: string, frontendURL: string) {
   const source = new URL(value);
-  const mobileCallback = source.searchParams.get("callbackURL");
+  const callback = source.searchParams.get("callbackURL");
   // Keep native token validation on the API. Better Auth performs the final app redirect.
-  if (mobileCallback?.startsWith("substrate-mobile://")) return source.toString();
-  const origin = frontendURL;
-  const url = new URL(`${source.pathname}${source.search}${source.hash}`, origin);
-  const callback = url.searchParams.get("callbackURL");
-  if (callback) url.searchParams.set("callbackURL", new URL(callback, origin).toString());
+  if (callback?.startsWith("substrate-mobile://")) return source.toString();
+  const url = new URL(`${source.pathname}${source.search}${source.hash}`, frontendURL);
+  if (callback) url.searchParams.set("callbackURL", new URL(callback, frontendURL).toString());
   return url.toString();
 }
 

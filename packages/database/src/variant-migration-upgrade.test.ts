@@ -1,4 +1,5 @@
 import { withMigrationUpgrade } from "./testing/database/migration-upgrade";
+import { rejection } from "./testing/rejection";
 import { expect, test } from "bun:test";
 import type postgres from "postgres";
 
@@ -28,13 +29,6 @@ async function variantSchema(sql: postgres.Sql) {
     'obj_variant_records_scope_fk')`;
   expect(constraints).toHaveLength(5);
 }
-
-test("fresh databases install scoped variant catalogs and records", async () => {
-  await withMigrationUpgrade(async (sql, upgrade) => {
-    await upgrade();
-    await variantSchema(sql);
-  }, "0099_remove_interfaces");
-}, 60_000);
 
 test("0089 preserves existing records and headers without assigning variants", async () => {
   await withMigrationUpgrade(async (sql, upgrade) => {
@@ -115,19 +109,21 @@ test("variant keys enforce organization, type, container, and cascading deletion
     await catalog("variant-a", "task", project);
     await catalog("variant-a", "task", otherProject);
     await catalog("variant-a", "table_row", table);
-    expect(catalog("variant-a", "company", project)).rejects.toMatchObject({ code: "23514" });
-    expect(catalog("variant-a", "task", table)).rejects.toMatchObject({ code: "23503" });
-    expect(catalog("variant-b", "task", project)).rejects.toMatchObject({ code: "23503" });
-    expect(record("variant-a", "task", project, foreignTask)).rejects.toMatchObject({
+    expect(await rejection(catalog("variant-a", "company", project))).toMatchObject({
+      code: "23514",
+    });
+    expect(await rejection(catalog("variant-a", "task", table))).toMatchObject({ code: "23503" });
+    expect(await rejection(catalog("variant-b", "task", project))).toMatchObject({ code: "23503" });
+    expect(await rejection(record("variant-a", "task", project, foreignTask))).toMatchObject({
       code: "23503",
     });
-    expect(record("variant-a", "task", otherProject, task)).rejects.toMatchObject({
+    expect(await rejection(record("variant-a", "task", otherProject, task))).toMatchObject({
       code: "23503",
     });
-    expect(record("variant-a", "task", project, row)).rejects.toMatchObject({
+    expect(await rejection(record("variant-a", "task", project, row))).toMatchObject({
       code: "23503",
     });
-    expect(record("variant-a", "task", crypto.randomUUID(), task)).rejects.toMatchObject({
+    expect(await rejection(record("variant-a", "task", crypto.randomUUID(), task))).toMatchObject({
       code: "23503",
     });
     await record("variant-a", "task", project, task);

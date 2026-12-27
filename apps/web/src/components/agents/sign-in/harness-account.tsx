@@ -27,11 +27,12 @@ import { useHarnessTarget } from "@/queries/device/harness";
 import { ChevronDown, LogIn, LogOut } from "lucide-react";
 import { toast } from "sonner";
 
-export type StartSignIn = (harness: HarnessKind, method: HarnessAuthMethod) => void;
+type StartSignIn = (harness: HarnessKind, method: HarnessAuthMethod) => void;
 
 type ActiveSignIn = {
   harness: HarnessKind;
   method: HarnessAuthMethod;
+  attempt: AbortController;
   loginId?: string;
   deviceId?: string;
 };
@@ -105,7 +106,7 @@ export function HarnessAccount({
 }: {
   agentId?: string;
   harness: HarnessKind;
-  children: (signIn: StartSignIn | undefined) => ReactNode;
+  children: ReactNode;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const target = useHarnessTarget(organizationId, agentId);
@@ -154,16 +155,21 @@ export function HarnessAccount({
   const begin: StartSignIn = (nextHarness, method) => {
     send.reset();
     cancel.reset();
-    setActive({ harness: nextHarness, method, deviceId: target.deviceId });
-    start.mutate(
-      { harness: nextHarness, methodId: method.id },
-      {
-        onSuccess: (state) =>
+    const attempt = new AbortController();
+    setActive({ harness: nextHarness, method, attempt, deviceId: target.deviceId });
+    // Mutation observer callbacks are dropped when Cancel resets the pending mutation.
+    void start
+      .mutateAsync({ harness: nextHarness, methodId: method.id })
+      .then((state) => {
+        if (attempt.signal.aborted) {
+          cancel.mutate(state.loginId);
+        } else {
           setActive((current) =>
-            current?.method.id === method.id ? { ...current, loginId: state.loginId } : current,
-          ),
-      },
-    );
+            current?.attempt === attempt ? { ...current, loginId: state.loginId } : current,
+          );
+        }
+      })
+      .catch(() => {});
   };
 
   const cliSignIn =
@@ -177,7 +183,7 @@ export function HarnessAccount({
 
   return (
     <>
-      {children(desktop ? begin : undefined)}
+      {children}
       {auth && catalog.data?.status === "ready" && (
         <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground">
           <div className="grid min-w-0 gap-1">
@@ -244,6 +250,7 @@ export function HarnessAccount({
             if (active.loginId) await send.mutateAsync({ loginId: active.loginId, text });
           }}
           onCancel={() => {
+            active.attempt.abort();
             if (active.loginId) cancel.mutate(active.loginId);
             close();
           }}

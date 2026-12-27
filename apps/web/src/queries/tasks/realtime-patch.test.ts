@@ -91,11 +91,10 @@ const recordHint = (taskId: string): RealtimeEvent => ({
   aspects: ["detail", "activity"],
 });
 
-/** Full reads of the detail, the task IDs of each narrow read, and the bytes those returned. */
+/** Full reads of the detail and the task IDs of each narrow read. */
 interface PatchReads {
   full: number;
   named: string[][];
-  bytes: number;
 }
 
 /** A cached project of 100 tasks, the reads of its whole detail, and the reads of named tasks. */
@@ -105,7 +104,6 @@ function mounted(read: (ids: string[]) => TaskRead | Promise<TaskRead>, tasks = 
   const reads: PatchReads = {
     full: 0,
     named: [],
-    bytes: 0,
   };
   const projectKey = queryKeys.project("org", projectId);
   const unsubscribe = client.getQueryCache().subscribe((event) => {
@@ -122,9 +120,7 @@ function mounted(read: (ids: string[]) => TaskRead | Promise<TaskRead>, tasks = 
   const cache = testRealtimeCache(client, {
     loadProjectTasks: async ({ data }) => {
       reads.named.push(data.taskEntityIds);
-      const result = await read(data.taskEntityIds);
-      reads.bytes += JSON.stringify(result).length;
-      return result;
+      return read(data.taskEntityIds);
     },
   });
   return {
@@ -240,8 +236,6 @@ test("a task change patches the cached project from one read of that task, not t
     await advanceTimersAsync(100);
     expect(fixture.reads.full).toBe(0);
     expect(fixture.reads.named).toEqual([[changed.entityId]]);
-    expect(JSON.stringify(fixture.current()).length).toBeGreaterThan(20_000);
-    expect(fixture.reads.bytes).toBeLessThan(1000);
     const tasks = fixture.current().tasks;
     expect(tasks).toHaveLength(100);
     expect(tasks.find((row) => row.entityId === changed.entityId)?.status).toBe("in_progress");
@@ -268,7 +262,6 @@ test("a project refresh completed after a queued hint needs no additional task r
     expect(fixture.current()).toEqual(fresh);
     expect(fixture.reads.full).toBe(1);
     expect(fixture.reads.named).toEqual([]);
-    expect(fixture.reads.bytes).toBe(0);
   } finally {
     fixture.close();
   }

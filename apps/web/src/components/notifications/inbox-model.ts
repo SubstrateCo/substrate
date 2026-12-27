@@ -44,7 +44,6 @@ export type Notification = {
   count?: number;
   unreadCount?: number;
   otherActorCount?: number;
-  mixedKinds?: boolean;
 };
 
 export type FocusWork = Focus["work"][number];

@@ -85,8 +85,8 @@ test("the sign-in page sends a valid request, and signs in normally with a refus
     send: signedQuery,
     checking: false,
   });
-  // Invalid or expired at load: the notice, and a normal sign-in without the request.
-  for (const status of ["invalid", "expired"] as const)
+  // Invalid, expired or used at load: the notice, and a normal sign-in without the request.
+  for (const status of ["invalid", "expired", "used"] as const)
     expect(connectionSignIn({ request: signedQuery, status })).toEqual({
       line: undefined,
       notice: invalidRequestNotice,
@@ -171,11 +171,4 @@ test("the consent page checks the request before the session, and asks to sign i
   expect(consentPageStep({ status: "valid", session: "signed-out" })).toBe("sign-in");
   expect(consentPageStep({ status: "valid", session: "signed-in" })).toBe("consent");
   expect(consentPageStep({ status: "valid", session: "pending" })).toBe("loading");
-});
-
-test("a used request on the sign-in page is refused like an expired one", () => {
-  expect(connectionSignIn({ request: signedQuery, status: "used" })).toMatchObject({
-    notice: invalidRequestNotice,
-    send: undefined,
-  });
 });

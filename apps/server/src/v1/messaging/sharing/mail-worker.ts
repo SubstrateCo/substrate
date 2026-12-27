@@ -21,7 +21,6 @@ interface Dependencies {
   reportFailure(message: string): void;
 }
 
-/** The most invitations one run attempts. */
 export const sharingMailBatch = 30;
 
 export const createSharingMailWorker = (

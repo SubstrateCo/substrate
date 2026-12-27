@@ -24,7 +24,6 @@ async function started() {
     emails: ["bob@example.com"],
   });
   const conversationId = channel.result.id;
-  await alice.meetings.enable(conversationId);
   const joined = await alice.meetings.join(conversationId);
   await f.db.delete(meetingRings).where(eq(meetingRings.callId, joined.result.snapshot.call!.id));
   const a = {

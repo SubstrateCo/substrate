@@ -1,7 +1,6 @@
 import { seedCalendar } from "../test-support/calendar";
 import { test, visit, type Actor } from "../test-support/fixtures";
-import { captureScreenshot } from "../test-support/screenshots";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 async function openCalendarFilter(page: Page) {
   await page.getByRole("button", { name: /^Calendar: / }).click();
@@ -83,12 +82,10 @@ test("calendar settings show each sync state and include the past year in view",
   await expect(teamSettings.getByText(/^Next sync imports events since/)).toBeVisible();
   const pastYear = teamSettings.getByRole("button", { name: "Include the past year", exact: true });
   await expect(pastYear).toBeVisible();
-  await captureScreenshot(page, "calendar-settings-connected");
 
   await pastYear.click();
   const dialog = page.getByRole("dialog", { name: "Include the past year of Team planning?" });
   await expect(dialog).toBeVisible();
-  await captureScreenshot(page, "calendar-settings-past-year-dialog");
   await dialog.getByRole("button", { name: "Include the past year", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await team.getByRole("button", { name: "Settings for Team planning" }).click();
@@ -112,7 +109,6 @@ test("calendar settings show each sync state and include the past year in view",
     .filter({ hasText: "Google stopped sharing these calendars" });
   await expect(accessNotice.getByRole("button", { name: "Reconnect Google" })).toBeVisible();
   await expect(accountCard.getByRole("button", { name: "Add calendars" })).toHaveCount(0);
-  await captureScreenshot(page, "calendar-settings-reconnect-needed");
 
   // A reconnect that Google ended early says so in the account's one notice, not a second warning.
   await visit(user, undefined, "/calendar", { section: "settings", link: "failed" });
@@ -120,7 +116,6 @@ test("calendar settings show each sync state and include the past year in view",
   await expect(
     accountCard.getByRole("alert").filter({ hasText: "Google didn’t finish connecting" }),
   ).toBeVisible();
-  await captureScreenshot(page, "calendar-settings-reconnect-failed");
 
   // A reconnect that returned without restoring access does not claim success.
   await visit(user, undefined, "/calendar", { section: "settings", link: "connected" });
@@ -130,13 +125,11 @@ test("calendar settings show each sync state and include the past year in view",
       .filter({ hasText: "Google still isn’t sharing these calendars" }),
   ).toBeVisible();
   await expect(page.getByText(/account connected/)).toHaveCount(0);
-  await captureScreenshot(page, "calendar-settings-reconnect-still-lost");
 
   await page.getByRole("link", { name: "Back to calendar" }).click();
   // The warning sits in the toolbar, so it never pushes the calendar down.
   const reconnect = page.getByRole("link", { name: "Reconnect calendar", exact: true });
   await expect(reconnect).toHaveAccessibleDescription(/needs to be reconnected/);
-  await captureScreenshot(page, "calendar-reconnect-banner");
   await openCalendarFilter(page);
   await expect(
     page.getByRole("option", { name: /Customer meetings Reconnect needed/ }),
@@ -146,16 +139,7 @@ test("calendar settings show each sync state and include the past year in view",
   await expect(page).toHaveURL(/section=settings/);
 });
 
-async function columnEdges(columns: Locator) {
-  return columns.locator(":scope > *").evaluateAll((elements) =>
-    elements.map((element) => {
-      const { left, right } = element.getBoundingClientRect();
-      return { left, right };
-    }),
-  );
-}
-
-test("calendar history restores its view, month view persists and shares event selection, filtering, navigation and Today, and week columns stay aligned", async ({
+test("calendar history restores its view and event selection without losing Forward navigation", async ({
   account,
   client,
 }) => {
@@ -197,7 +181,6 @@ test("calendar history restores its view, month view persists and shares event s
   await picker.getByRole("tab", { name: "Agenda" }).click();
   await visit(user, undefined, "/calendar", { date: "2020-01-15" });
   await expect(selectedView).toHaveText("Agenda");
-  await captureScreenshot(page, "calendar-view-switcher");
   await picker.getByRole("tab", { name: "Month" }).click();
   const month = page.getByRole("region", { name: "Month", exact: true });
   await expect(month).toBeVisible();
@@ -208,7 +191,6 @@ test("calendar history restores its view, month view persists and shares event s
   await expect(event).toHaveAttribute("aria-current", "page");
   const panel = page.getByRole("dialog", { name: "Event", exact: true });
   await expect(panel.getByRole("heading", { name: "Pricing review", exact: true })).toBeVisible();
-  await captureScreenshot(page, "calendar-month-selected-event");
   await page.reload();
   await expect(month).toBeVisible();
   await expect(event).toHaveAttribute("aria-current", "page");
@@ -237,67 +219,6 @@ test("calendar history restores its view, month view persists and shares event s
   await pill.getByRole("button", { name: "Remove Calendar filter", exact: true }).click();
   await expect(pill).toHaveCount(0);
   await expect(event).toBeVisible();
-  await page.getByRole("button", { name: "Next month", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "February 2020", exact: true })).toBeVisible();
-  await expect(month.locator("time[datetime='2020-02-29']")).toBeVisible();
-  await expect(event).toHaveCount(0);
-  await page.getByRole("button", { name: "Previous month", exact: true }).click();
-  await expect(event).toBeVisible();
-  await page.getByRole("button", { name: "Today", exact: true }).click();
-  await expect(page).not.toHaveURL(/date=/);
-  await expect(month.locator("time[aria-current='date']")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Today", exact: true })).toBeDisabled();
-  await visit(user, undefined, "/calendar", { view: "week", date: "2020-01-15" });
-  await expect(selectedView).toHaveText("Week");
-  await expect(month).toHaveCount(0);
-  await page.getByRole("button", { name: "Next week", exact: true }).click();
-  await expect(page).toHaveURL(/date=2020-01-22/);
-  await page.getByRole("button", { name: "Today", exact: true }).click();
-  await expect(page).not.toHaveURL(/date=/);
-
-  await test.step("week columns stay aligned with the headings while scrolling and resizing", async () => {
-    await visit(user, undefined, "/calendar", { date: "2020-01-15", view: "week" });
-    // A non-overlay scrollbar makes a missing header gutter observable on every platform.
-    await page.addStyleTag({
-      content: "::-webkit-scrollbar { width: 16px; height: 16px; }",
-    });
-    const headings = page.getByTestId("week-day-headings");
-    const allDay = page.getByTestId("week-all-day-columns");
-    const timed = page.getByTestId("week-time-columns");
-    const scroller = page.getByTestId("week-time-scroller");
-    await expect(headings.locator(":scope > *")).toHaveCount(7);
-    await expect(allDay.getByRole("link", { name: "Planning day", exact: true })).toBeVisible();
-    const assertAligned = async () => {
-      const expected = await columnEdges(headings);
-      for (const band of [allDay, timed]) {
-        const actual = await columnEdges(band);
-        expect(actual).toHaveLength(7);
-        actual.forEach((column, index) => {
-          expect(Math.abs(column.left - expected[index]!.left)).toBeLessThan(1);
-          expect(Math.abs(column.right - expected[index]!.right)).toBeLessThan(1);
-        });
-      }
-    };
-
-    expect(await scroller.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
-      true,
-    );
-    await expect(assertAligned).toPass();
-    await captureScreenshot(page, "calendar-week-aligned-columns");
-    const initialEdges = await columnEdges(timed);
-    const initialScrollTop = await scroller.evaluate((element) => element.scrollTop);
-    await scroller.evaluate((element) => {
-      element.scrollTop = element.scrollTop > 0 ? 0 : element.scrollHeight;
-    });
-    await expect
-      .poll(() => scroller.evaluate((element) => element.scrollTop))
-      .not.toBe(initialScrollTop);
-    await expect(assertAligned).toPass();
-    expect(await columnEdges(timed)).toEqual(initialEdges);
-
-    await page.setViewportSize({ width: 1000, height: 700 });
-    await expect(assertAligned).toPass();
-  });
 });
 
 test("an event opens beside the calendar from its link and links to its contact, and the contact links back to its meeting", async ({

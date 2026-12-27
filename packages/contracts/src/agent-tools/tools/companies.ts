@@ -9,6 +9,9 @@ import { z } from "zod";
 const contactResult = z.object({
   record: contactDetail.describe("The full contact record after the affiliation change."),
 });
+const companyBatchResult = recordBatchResult(
+  z.object({ record: companyRecord, extensions: scalarExtensionResult.optional() }),
+);
 const mutations = byAction([...companyWrite.options, ...contactWrite.options]);
 
 /** Companies and which company a contact works at. They are core: every workspace has them. */
@@ -56,9 +59,7 @@ export const companyTools = {
         ),
       })
       .strict(),
-    output: recordBatchResult(
-      z.object({ record: companyRecord, extensions: scalarExtensionResult.optional() }),
-    ),
+    output: companyBatchResult,
   },
   update_companies: {
     targets: batchTargets("updates", [{ field: "recordId", access: "edit", type: "company" }]),
@@ -74,9 +75,7 @@ export const companyTools = {
         extensions: scalarExtensionWrite.optional(),
       }),
     ),
-    output: recordBatchResult(
-      z.object({ record: companyRecord, extensions: scalarExtensionResult.optional() }),
-    ),
+    output: companyBatchResult,
   },
   set_contact_affiliation: {
     targets: [

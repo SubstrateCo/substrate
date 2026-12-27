@@ -4,7 +4,7 @@ import type { TagTone } from "@/components/feedback/badges/tag";
 import { z } from "zod";
 
 export const MAX_RENDER_DEPTH = 24;
-export const DEFAULT_VIEWBOX = "0 0 520 300";
+const DEFAULT_VIEWBOX = "0 0 520 300";
 
 const MAX_PATH_LENGTH = 8192;
 const HEX_COLOR_RE = /^#(?:[\da-fA-F]{3}|[\da-fA-F]{6})$/;
@@ -218,17 +218,6 @@ export function extractSearchText(node: InterfaceNode, depth = 0): string {
     if (nested) parts.push(nested);
   }
   return parts.join(" ");
-}
-
-export function numericMetricValue(node: InterfaceNode): number {
-  const direct = finiteNumberSchema.safeParse(node.props.value);
-  if (direct.success) return direct.data;
-  const text = stringProp(node, "value");
-  if (text !== undefined) {
-    const parsed = Number.parseFloat(text.replaceAll(",", ""));
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return 0;
 }
 
 export function childKey(node: InterfaceNode, path: string, index: number): string {

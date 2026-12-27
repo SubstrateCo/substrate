@@ -58,8 +58,8 @@ test("app shortcuts navigate without overriding typing, and macOS can open searc
         await expect(rail(page, "Messages")).toHaveAttribute("aria-current", "page");
         await page
           .getByRole("button", { name: `Signed in as ${account.name}`, exact: true })
-          .click();
-        const menu = page.getByRole("dialog");
+          .press("Enter");
+        const menu = page.getByRole("dialog", { name: "User actions" });
         await menu.getByRole("link", { name: "User settings", exact: true }).focus();
         await page.keyboard.press("g");
         await page.keyboard.press("t");

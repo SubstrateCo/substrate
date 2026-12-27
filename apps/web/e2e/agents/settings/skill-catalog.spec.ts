@@ -2,7 +2,7 @@ import { createAgent } from "../../test-support/agents/agent-work";
 import { test, visit } from "../../test-support/fixtures";
 import { expect } from "@playwright/test";
 
-test("skills catalog searches through the backend, supports direct repository import, and does not retry a rate-limited search", async ({
+test("remote skill catalog searches cannot bypass the home-desktop import boundary", async ({
   account,
   client,
 }) => {
@@ -25,26 +25,21 @@ test("skills catalog searches through the backend, supports direct repository im
     /^stub-layout-auditsubstrate-e2e\/catalog-fixtures34 installs/,
   ];
   await expect(results.getByRole("listitem")).toHaveText(stubResults);
-  await user.page.setViewportSize({ width: 390, height: 900 });
-  await sheet.getByRole("tab", { name: "Browse skills", exact: true }).click();
-  await sheet.getByRole("searchbox", { name: "Search skill catalog" }).fill("web-design");
-  await expect(results.getByRole("listitem")).toHaveText(stubResults);
-  const input = sheet.getByRole("searchbox", { name: "Search skill catalog" });
-  const bounds = await input.boundingBox();
-  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
-  await user.page.setViewportSize({ width: 1440, height: 900 });
-  await sheet.getByRole("tab", { name: "Browse skills", exact: true }).click();
   await sheet.getByRole("textbox", { name: "GitHub repository" }).fill("vercel-labs/agent-skills");
   await sheet.getByRole("button", { name: "Import", exact: true }).click();
   await expect(
     sheet.getByText("Open this agent on its home desktop to preview and add skills."),
   ).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Add skill", exact: true })).toHaveCount(0);
+});
 
-  // Catalog search does not retry a rate-limited request. As at HEAD, this starts from its own
-  // agent and a new page that has made no search yet.
+test("changing a skill search does not bypass an active rate-limit cooldown", async ({
+  account,
+  client,
+}) => {
   const writer = await createAgent(account, "Writing partner");
   const limited = await client(account);
+  await limited.page.clock.install();
   let calls = 0;
   // A transport failure fixture, not a substitute catalog/backend workflow.
   await limited.page.route("**/api/v1/agents/skills/search", async (route) => {
@@ -58,10 +53,12 @@ test("skills catalog searches through the backend, supports direct repository im
   await visit(limited, undefined, "/agents", { agentId: writer.id, settings: "skills" });
   await limited.page.getByRole("tab", { name: "Browse skills", exact: true }).click();
   await limited.page.getByRole("searchbox", { name: "Search skill catalog" }).fill("writing");
+  await limited.page.clock.runFor(450);
   await expect(
     limited.page.getByText("Search is paused to respect rate limits. Try again shortly."),
   ).toBeVisible();
   await limited.page.getByRole("searchbox", { name: "Search skill catalog" }).fill("testing");
+  await limited.page.clock.runFor(10_000);
   await expect(
     limited.page.getByText("Search is paused to respect rate limits. Try again shortly."),
   ).toBeVisible();

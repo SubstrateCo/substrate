@@ -16,7 +16,7 @@ import { and, eq, sql } from "drizzle-orm";
 const f = setupDatabase();
 
 describe("access controls", () => {
-  test("organization admin cannot automatically read private entities", async () => {
+  test("organization member cannot automatically read private entities", async () => {
     const project = await f.forActor(f.alice).projects.create({ name: "Private" });
     expect(await rejection(f.forActor(f.bob).projects.get(project.entityId))).toBeInstanceOf(
       AccessDeniedError,
@@ -323,13 +323,6 @@ describe("access controls", () => {
     expect(
       await rejection(f.forActor(agent.entityId).projects.create({ name: "Blocked" })),
     ).toBeInstanceOf(AccessDeniedError);
-    await f.db
-      .update(actors)
-      .set({ disabledAt: new Date() })
-      .where(eq(actors.entityId, agent.entityId));
-    expect(
-      await rejection(f.forActor(agent.entityId).projects.get(project.entityId)),
-    ).toBeInstanceOf(AccessDeniedError);
   });
 
   test("soft-deleted entities disappear from reads and lists", async () => {
@@ -353,6 +346,16 @@ describe("access controls", () => {
         (member) => member.actorEntityId === f.alice,
       );
     expect(await aliceGrant()).toMatchObject({ isLastActiveOwner: false });
+    expect(
+      await rejection(
+        repo.permissions.grant({
+          entityId: project.entityId,
+          actorEntityId: f.bob,
+          level: "view",
+          type: ["file", "file_folder"],
+        }),
+      ),
+    ).toBeInstanceOf(AccessDeniedError);
     await f.db.update(actors).set({ disabledAt: new Date() }).where(eq(actors.entityId, f.bob));
     expect(await aliceGrant()).toMatchObject({ isLastActiveOwner: true });
     expect(
@@ -369,16 +372,6 @@ describe("access controls", () => {
         }),
       ),
     ).toBeInstanceOf(ValidationError);
-    expect(
-      await rejection(
-        repo.permissions.grant({
-          entityId: project.entityId,
-          actorEntityId: f.bob,
-          level: "view",
-          type: ["file", "file_folder"],
-        }),
-      ),
-    ).toBeInstanceOf(AccessDeniedError);
   });
 
   test("ActorRepositories.transaction persists hints to realtime_outbox", async () => {

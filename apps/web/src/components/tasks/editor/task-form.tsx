@@ -416,7 +416,6 @@ export function TaskEditForm({
       }
       setDraftError(undefined);
       const changes = changedTaskFields(task, {
-        ...task,
         title: draft.title === initial.current.title ? task.title : draft.title,
         description:
           !editable("description") || draft.description === initial.current.description

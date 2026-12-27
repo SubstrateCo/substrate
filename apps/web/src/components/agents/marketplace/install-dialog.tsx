@@ -57,7 +57,11 @@ export function MarketplaceInstallDialog({
   const [name, setName] = useState(template.name);
   const [adding, setAdding] = useState<{ requirementId: string; preset: ManagedMcpPreset }>();
   const connections = useCapabilityConnections(userId, organizationId, template.requirements);
-  const [created, setCreated] = useState<{ id: string; harness: HarnessKind }>();
+  const [created, setCreated] = useState<{
+    id: string;
+    harness: HarnessKind;
+    avatarSaved?: boolean;
+  }>();
   const { readiness, harness, model, models, setModel, selectHarness } = useRuntimeSelection({
     lockedHarness: created?.harness,
   });
@@ -76,7 +80,11 @@ export function MarketplaceInstallDialog({
         });
         agent = { id: saved.id, harness: runtime };
         setCreated(agent);
-        await updateAgent({ id: saved.id, avatar: template.avatar });
+      }
+      if (!agent.avatarSaved) {
+        await updateAgent({ id: agent.id, avatar: template.avatar });
+        agent = { ...agent, avatarSaved: true };
+        setCreated(agent);
       }
       const local = desktopLocalConfiguration(agent.harness, agent.id);
       const packages = skillPackageController(agent.id, agent.harness, true);

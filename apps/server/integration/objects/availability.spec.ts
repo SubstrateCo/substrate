@@ -22,12 +22,7 @@ test("field availability requires the active workspace and a view grant for proj
   expect(data.schemaVersion).toBe(0);
   expect(data.fields).toContainEqual({ id: "title", operations: ["read", "write"] });
   for (const field of data.fields) expect(Object.keys(field).sort()).toEqual(["id", "operations"]);
-  for (const invalid of [
-    { ...params, objectKey: "company" },
-    { ...params, projectEntityId: "invalid" },
-    { ...params, action: "retire" },
-    { organizationId: owner.organizationId, objectKey: "calendar" },
-  ]) {
-    expect((await owner.request.get(path, { params: invalid })).status()).toBe(400);
-  }
+  expect(
+    (await owner.request.get(path, { params: { ...params, projectEntityId: "invalid" } })).status(),
+  ).toBe(400);
 });

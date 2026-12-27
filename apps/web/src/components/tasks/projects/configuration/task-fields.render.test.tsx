@@ -161,10 +161,11 @@ test("relations keep one active target and lookups use only saved relations and 
     view.rerender(<Editor />);
     expect(view.getByLabelText("Related record type").closest("fieldset")?.disabled).toBe(true);
     fireEvent.click(view.getByRole("button", { name: "New field" }));
+    const lookupId = current.fields[1]!.id;
     choose(view, "Field type", "Lookup");
     choose(view, "Field to show", "Website");
     expect(current.fields[1]).toEqual({
-      id: current.fields[1]!.id,
+      id: lookupId,
       name: "New field",
       type: "lookup",
       referenceFieldId: id,

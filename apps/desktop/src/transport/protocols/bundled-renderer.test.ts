@@ -122,9 +122,6 @@ describe("bundled assets and responses", () => {
     const hashed = await serve(new Request(`${bundledApplicationURL}/assets/main-abc123.js`));
     expect(hashed.status).toBe(200);
     expect(hashed.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
-    expect(await (await serve(new Request(`${bundledApplicationURL}/app.js`))).text()).toBe(
-      "console.log('workspace')",
-    );
     expect((await serve(new Request(`${bundledApplicationURL}/missing.js`))).status).toBe(404);
     expect((await serve(new Request(`${bundledApplicationURL}/linked/private.txt`))).status).toBe(
       404,
@@ -140,11 +137,8 @@ describe("bundled assets and responses", () => {
     }
   });
 
-  test("serves the overlay entry itself and never falls back to the workspace for an HTML file", async () => {
+  test("never falls back to the workspace for a missing HTML file", async () => {
     const serve = handler();
-    expect(await (await serve(new Request(`${bundledApplicationURL}/overlay.html`))).text()).toBe(
-      "<h1>Overlay</h1>",
-    );
     expect((await serve(new Request(`${bundledApplicationURL}/missing.html`))).status).toBe(404);
   });
 

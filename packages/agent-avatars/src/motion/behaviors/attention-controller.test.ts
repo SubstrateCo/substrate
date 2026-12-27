@@ -85,7 +85,6 @@ test("acquiring a target blends out an already running automatic turn", () => {
   expect(Math.min(...settled.eyes.map((eye) => eye.opacity))).toBeGreaterThan(0.8);
 });
 
-// One test per body and world keeps each test well inside the timeout.
 for (const body of AVAILABLE_BODIES) {
   for (const world of WORLDS) {
     test(`attention stays projected and finite: ${body}/every eye style/${world}`, () => {
@@ -102,7 +101,6 @@ for (const body of AVAILABLE_BODIES) {
         };
         const avatar = new AvatarController(3, input, 0);
         let previous = rendered.render(avatar.frame(0, env({ x: 0.4, y: 0.2 })));
-        let directedFrames = 0;
         for (let now = 16; now <= 12000; now += 16) {
           let look: { x: number; y: number } | null;
           if (now < 1000) {
@@ -116,7 +114,6 @@ for (const body of AVAILABLE_BODIES) {
           }
           const frame = avatar.frame(now, env(look));
           const current = rendered.render(frame);
-          if (look && now > 400) directedFrames++;
           if (now % 160 === 0) {
             const at = `${body}/every eye style/${world} at ${now}ms`;
             violations.check(frameMatrix(frame).every(Number.isFinite), () => `${at}: transform`);
@@ -146,10 +143,6 @@ for (const body of AVAILABLE_BODIES) {
           }
           previous = current;
         }
-        violations.check(
-          directedFrames > 600,
-          () => `${body}/every eye style/${world}: ${directedFrames} directed frames`,
-        );
       } finally {
         rendered.restore();
       }

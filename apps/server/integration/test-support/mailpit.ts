@@ -23,8 +23,10 @@ export class Mailpit {
     );
   }
 
-  async messageIds(recipient: string): Promise<string[]> {
-    return (await this.messages(recipient)).map((message) => message.ID);
+  async messageIds(recipient: string, subject?: string): Promise<string[]> {
+    return (await this.messages(recipient))
+      .filter((message) => subject === undefined || message.Subject === subject)
+      .map((message) => message.ID);
   }
 
   async link(

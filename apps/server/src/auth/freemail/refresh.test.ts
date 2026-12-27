@@ -113,11 +113,13 @@ test("a fresh saved snapshot loads on restart without a provider request", async
   await stop();
   let requests = 0;
   let idle = Effect.void;
+  const policy = createFreemailPolicy();
+  expect(() => policy.check("alice@saved.test")).not.toThrow();
   await using clock = await effectClock(0, () => idle);
   const restarted = await clock.run(
     createFreemailRefresh({
       store: f.store,
-      replace: f.policy.replace,
+      replace: policy.replace,
       reportFailure: () => {},
       fetch: async () => {
         requests++;
@@ -127,11 +129,11 @@ test("a fresh saved snapshot loads on restart without a provider request", async
   );
   idle = restarted.idle;
   await clock.run(restarted.idle);
-  expect(() => f.policy.check("alice@saved.test")).toThrow();
+  expect(() => policy.check("alice@saved.test")).toThrow();
   expect(requests).toBe(0);
   await clock.advance(24 * 3_600_000);
   expect(requests).toBe(1);
-  expect(() => f.policy.check("alice@fresh.test")).toThrow();
+  expect(() => policy.check("alice@fresh.test")).toThrow();
 });
 
 test.each([

@@ -59,7 +59,6 @@ export function OrganizationGeneral({
           )}
         </ResourceBoundary>
         <PictureSettings
-          layout="row"
           state={resource.status}
           title="Logo"
           description="Shown in the workspace switcher for everyone in it."

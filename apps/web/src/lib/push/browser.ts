@@ -23,20 +23,20 @@ async function registration() {
 }
 
 /** Safari on iPhone and iPad has no push manager until the app is on the Home Screen. */
-async function pushManager() {
-  const worker = await registration();
+function pushManager(worker: ServiceWorkerRegistration | null) {
   return worker && "PushManager" in window ? worker.pushManager : null;
 }
 
 const permission = () => ("Notification" in window ? Notification.permission : null);
 
 export async function readPushState(userId: string, publicKey: string | null): Promise<PushState> {
-  const manager = await pushManager();
+  const worker = await registration();
+  const manager = pushManager(worker);
   const subscription = await manager?.getSubscription();
   const environment = getClientEnvironment();
   return pushState({
     configured: publicKey !== null,
-    serviceWorker: (await registration()) !== null,
+    serviceWorker: worker !== null,
     pushManager: manager !== null,
     permission: permission(),
     appleMobile: environment.appleMobile,
@@ -50,7 +50,7 @@ export async function enablePush(userId: string, publicKey: string) {
   if (compatibilityBlocked()) return;
   if ((await Notification.requestPermission()) !== "granted") return;
   if (compatibilityBlocked()) return;
-  const manager = await pushManager();
+  const manager = pushManager(await registration());
   if (!manager) throw new Error("This browser cannot subscribe to push.");
   if (compatibilityBlocked()) return;
   const subscription =
@@ -70,7 +70,7 @@ export async function disablePush() {
     notification.close();
   localStorage.removeItem(ownerKey);
   localStorage.removeItem(savedKey);
-  const subscription = await (await pushManager())?.getSubscription();
+  const subscription = await pushManager(worker)?.getSubscription();
   if (!subscription || compatibilityBlocked()) return;
   const { endpoint } = subscription;
   await subscription.unsubscribe();
@@ -93,7 +93,7 @@ export async function syncPush(
   sessionId: string,
   {
     granted = () => permission() === "granted",
-    subscription = async () => (await pushManager())?.getSubscription() ?? null,
+    subscription = async () => pushManager(await registration())?.getSubscription() ?? null,
     save = savePushSubscription,
     storage = localStorage,
   }: {

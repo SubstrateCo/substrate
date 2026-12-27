@@ -151,16 +151,14 @@ async function signIn({ auth, app }: Fixture, userId: string, email: string) {
   return cookie;
 }
 
-/** A product API request body: the input fields of one route. */
 type RequestBody = Record<string, string | boolean>;
 type Envelope<T> = { success: true; data: T } | { success: false; error: { code: string } };
-const envelope = z.object({
+const envelope = z.strictObject({
   success: z.boolean(),
   data: z.unknown().optional(),
   error: z.object({ code: z.string() }).optional(),
 });
 
-/** One product API call as the signed-in browser makes it; the data is checked with `data`. */
 async function call<T>(
   { app }: Fixture,
   cookie: string,
@@ -424,7 +422,6 @@ test("an OAuth assistant connects end to end, and disconnect, re-consent and rem
   const settings = await call(
     fx,
     alice,
-    // The agents' one list shows an assistant's connection.
     "/api/v1/agents/list",
     {},
     z.object({
@@ -460,7 +457,6 @@ test("an OAuth assistant connects end to end, and disconnect, re-consent and rem
   const legacy = await seen(await mcp(fx, first.access_token, "/mcp", "tools/list"));
   expect(legacy).toMatchObject({ status: 401, challenge: 'Bearer error="invalid_token"' });
 
-  // Off refuses the token; on again accepts it.
   await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, dotsId));
   expect((await mcp(fx, first.access_token, ownPath, "tools/list")).status).toBe(401);
   await f.db.update(userAgents).set({ enabled: true }).where(eq(userAgents.id, dotsId));
@@ -490,7 +486,6 @@ test("an OAuth assistant connects end to end, and disconnect, re-consent and rem
   if (!issued.success) throw new Error("No key");
   expect((await mcp(fx, issued.data.key, `/mcp/a/${museId}`, "tools/list")).status).toBe(200);
 
-  // Removal deletes the resource and refuses the tokens.
   expect(await call(fx, alice, "/api/v1/agents/actors/delete", { id: dotsId }, z.null())).toEqual({
     success: true,
     data: null,
@@ -750,7 +745,6 @@ test("the sign-in hand-off keeps the signed request intact at every hop and cont
     data: { assistant: { id: dotsId, name: "Dots" } },
   });
 
-  // Signed in already: straight to consent.
   const direct = await authorize(fx, cookie, mcpUrl, pkce().challenge);
   expect(`${direct.origin}${direct.pathname}`).toBe(`${api}/oauth/consent`);
 
@@ -768,7 +762,7 @@ test("the sign-in hand-off keeps the signed request intact at every hop and cont
   ).toMatchObject({ success: false, error: { code: "NOT_FOUND" } });
 });
 
-const requestStatus = z.object({ status: z.enum(["valid", "expired", "used", "invalid"]) });
+const requestStatus = z.strictObject({ status: z.enum(["valid", "expired", "used", "invalid"]) });
 /** Past the provider's 10-minute lifetime of a signed request. */
 const afterExpiry = () => setSystemTime(new Date(Date.now() + 11 * 60_000));
 afterEach(() => setSystemTime());
@@ -782,7 +776,6 @@ test("the sign-in page learns whether a request is valid, expired or invalid, an
     fx,
     await authorize(fx, undefined, externalMcpUrl(api, dotsId), pkce().challenge),
   );
-  // Public: no session is sent.
   const status = (query: string) =>
     call(fx, "", "/oauth/request-status", { oauthQuery: query }, requestStatus);
   expect(await status(oauthQuery)).toEqual({ success: true, data: { status: "valid" } });

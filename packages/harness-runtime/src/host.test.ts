@@ -1633,14 +1633,15 @@ test("a configuration the host rejects leaves the open sessions running", async 
   }
 });
 
-test("a session that was opening when its agent was disabled closes instead of opening", async () => {
+async function gatedHost(clock?: HostClock) {
   const native = fakeNative();
-  const connecting = Promise.withResolvers<void>();
+  const connecting = Promise.withResolvers<AdapterContext>();
   const release = Promise.withResolvers<void>();
   let disconnected = false;
   const f = await host({
+    clock,
     connect: async (...args) => {
-      connecting.resolve();
+      connecting.resolve(args[1]);
       await release.promise;
       const adapter = await native.connect(...args);
       return {
@@ -1651,13 +1652,18 @@ test("a session that was opening when its agent was disabled closes instead of o
       };
     },
   });
+  return { f, connecting, release, disconnected: () => disconnected };
+}
+
+test("a session that was opening when its agent was disabled closes instead of opening", async () => {
+  const { f, connecting, release, disconnected } = await gatedHost();
   try {
     const opened = f.host.execute(open).catch((error: Error) => error);
     await connecting.promise;
     await f.host.configure({ organizationId: "org-a", agents: [agent({ enabled: false })] });
     release.resolve();
     expect(await opened).toMatchObject({ code: "not-connected" });
-    expect(disconnected).toBe(true);
+    expect(disconnected()).toBe(true);
     expect(closedEvents(f.events)).toEqual([["session-a", "configuration"]]);
     await rejects(f.host.execute(turn), { code: "not-connected" });
   } finally {
@@ -1805,23 +1811,7 @@ test("reopen waits for disconnect and repeated closes share terminal cleanup", a
 });
 
 test("close cancels a pending open and revokes its MCP lease", async () => {
-  const native = fakeNative();
-  const connecting = Promise.withResolvers<AdapterContext>();
-  const release = Promise.withResolvers<void>();
-  let disconnected = false;
-  const f = await host({
-    connect: async (...args) => {
-      connecting.resolve(args[1]);
-      await release.promise;
-      const adapter = await native.connect(...args);
-      return {
-        ...adapter,
-        disconnect: async () => {
-          disconnected = true;
-        },
-      };
-    },
-  });
+  const { f, connecting, release, disconnected } = await gatedHost();
   try {
     const opened = f.host.execute(open);
     const outcome = opened.catch((error: Error) => error);
@@ -1837,7 +1827,7 @@ test("close cancels a pending open and revokes its MCP lease", async () => {
     expect(response.status).toBe(401);
     expect(await outcome).toMatchObject({ code: "not-connected" });
     await closing;
-    expect(disconnected).toBe(true);
+    expect(disconnected()).toBe(true);
     expect(closedEvents(f.events)).toEqual([["session-a", "closed"]]);
   } finally {
     release.resolve();
@@ -1846,23 +1836,7 @@ test("close cancels a pending open and revokes its MCP lease", async () => {
 });
 
 test("concurrent disposals wait for pending opens and their native cleanup", async () => {
-  const native = fakeNative();
-  const connecting = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  let disconnected = false;
-  const f = await host({
-    connect: async (...args) => {
-      connecting.resolve();
-      await release.promise;
-      const adapter = await native.connect(...args);
-      return {
-        ...adapter,
-        disconnect: async () => {
-          disconnected = true;
-        },
-      };
-    },
-  });
+  const { f, connecting, release, disconnected } = await gatedHost();
   const opened = f.host.execute(open);
   const outcome = opened.catch((error: Error) => error);
   await connecting.promise;
@@ -1879,7 +1853,7 @@ test("concurrent disposals wait for pending opens and their native cleanup", asy
   await Promise.all([first, second]);
   expect(await outcome).toMatchObject({ code: "disposed" });
   expect(beforeRelease).toBe(0);
-  expect(disconnected).toBe(true);
+  expect(disconnected()).toBe(true);
   expect(disposed).toBe(2);
   expect(closedEvents(f.events)).toEqual([["session-a", "closed"]]);
 });
@@ -2374,25 +2348,8 @@ test("late native completion cannot end a turn twice after interrupt escalation"
 
 for (const action of ["close", "organization", "dispose"] as const) {
   test(`${action} bounds a stuck pending open and cleans up its late adapter`, async () => {
-    const native = fakeNative();
     const clock = manualClock();
-    const connecting = Promise.withResolvers<AdapterContext>();
-    const release = Promise.withResolvers<void>();
-    let disconnected = false;
-    const f = await host({
-      clock: clock.clock,
-      connect: async (...args) => {
-        connecting.resolve(args[1]);
-        await release.promise;
-        const adapter = await native.connect(...args);
-        return {
-          ...adapter,
-          disconnect: async () => {
-            disconnected = true;
-          },
-        };
-      },
-    });
+    const { f, connecting, release, disconnected } = await gatedHost(clock.clock);
     try {
       const opened = f.host.execute(open).catch((error: Error) => error);
       const adapterContext = await connecting.promise;
@@ -2413,7 +2370,7 @@ for (const action of ["close", "organization", "dispose"] as const) {
       expect(finished).toBe(false);
       clock.advance(1);
       expect(await outcome).toMatchObject({ code: "request-timeout" });
-      expect(disconnected).toBe(false);
+      expect(disconnected()).toBe(false);
       if (action !== "dispose") {
         const response = await fetch(lease.url, {
           method: "POST",
@@ -2426,7 +2383,7 @@ for (const action of ["close", "organization", "dispose"] as const) {
       expect(await opened).toMatchObject({
         code: action === "dispose" ? "disposed" : "not-connected",
       });
-      expect(disconnected).toBe(true);
+      expect(disconnected()).toBe(true);
       await rejects(f.host.execute(turn), {
         code: action === "dispose" ? "disposed" : "not-connected",
       });

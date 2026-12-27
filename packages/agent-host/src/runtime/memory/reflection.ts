@@ -61,7 +61,6 @@ const transcript = Effect.fn("agentHost.transcript")(function* (
   ))
     .flat()
     .filter((run) => run.userAgentId === agentId);
-  runs.sort((a, b) => a.createdAt - b.createdAt || a.attempt - b.attempt);
   return { events, runs };
 });
 
@@ -389,7 +388,7 @@ export function createReflection(
         );
         const after = completed?.through ?? "0";
         const through = yield* runtimeCall(() => context.store.events.cursor(org, agent.id));
-        const check: Check = { at: now, through, after, readyAt: Infinity };
+        const check: Check = { at: now, through, after, readyAt: now };
         checked.set(agent.id, check);
         if (through === after) continue;
         const unchanged = last?.through === through && last.after === after;
@@ -420,6 +419,7 @@ export function createReflection(
             )
           ) {
             check.blockedVersion = version;
+            check.readyAt = Infinity;
             continue;
           }
           capacityRestored = { turnId: lastReviewEnd.turnId, attempt: lastReviewEnd.attempt };
@@ -432,6 +432,7 @@ export function createReflection(
           continue;
         }
         const finished = ends.filter((end) => end.session !== null && end.session !== "memory");
+        check.readyAt = Infinity;
         if (!finished.length) continue;
         const backlog = completed && finished.some((end) => end.createdAt < completed.reflectedAt);
         // Epoch handoffs and routines are housekeeping/recurring turns; they never justify a cold keeper.
@@ -439,6 +440,7 @@ export function createReflection(
         const newest = triggerable.at(-1);
         if (!newest) {
           if (!backlog) {
+            check.readyAt = now;
             yield* runtimeCall(() =>
               context.store.memoryReflections.completed(org, agent.id, through, now),
             );

@@ -12,10 +12,7 @@ import { interfaceRepository, requireSources } from "../interfaces/repository";
 import { tablesRepository } from "../tables/repository";
 
 /** Raw source is authoring material, including static text. Check every declared dependency. */
-export async function requireInterfaceSourceAccess(
-  ctx: RepositoryContext,
-  detail: InterfaceDetail,
-) {
+async function requireInterfaceSourceAccess(ctx: RepositoryContext, detail: InterfaceDetail) {
   const ids = [...new Set(detail.definition.sources.map((source) => source.tableId))];
   if (ids.length) await ctx.requireAccessAll(ids, "view", { type: "table" });
   return detail;

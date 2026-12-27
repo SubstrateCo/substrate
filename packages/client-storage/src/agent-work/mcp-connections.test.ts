@@ -210,13 +210,16 @@ test("the upgrade turns each agent's servers into connections that agent uses", 
     await writeFile(journalPath, JSON.stringify(journal));
     const path = join(root, "agent-work.sqlite");
     const old = await openLocalDatabase(path, before);
-    await old.database.run(sql`INSERT INTO agent_mcp_servers
+    try {
+      await old.database.run(sql`INSERT INTO agent_mcp_servers
       (organization_id, agent_id, id, name, transport, command, args, environment, url, created_at, updated_at)
       VALUES
       ('org-1', 'agent-1', 'files', 'Files', 'stdio', 'files-mcp', '["--root","."]', '{"LOG":"1"}', NULL, 1, 2),
       ('org-1', 'agent-1', 'docs', 'Docs', 'http', NULL, '[]', '{}', 'https://docs.example/mcp', 3, 4),
       ('org-1', 'agent-2', 'docs', 'Other docs', 'http', NULL, '[]', '{}', 'https://other.example/mcp', 5, 6)`);
-    old.close();
+    } finally {
+      old.close();
+    }
     const store = await AgentWorkStore.open(path);
     try {
       expect(await store.mcpConnections.forAgent("org-1", "agent-1")).toEqual([

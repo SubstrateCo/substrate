@@ -11,7 +11,7 @@ import type { DatabaseExecutor } from "../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../core/session/device";
 import { claimTurns, type ClaimOptions } from "../../features/agent-work/host/claims/claim";
 import { ensureSession, type EnsureSessionInput } from "../../features/agent-work/queue/sessions";
-import { agentRoutines, agentTurns, agentWorkItems, userAgents } from "../../schema";
+import { agentRoutines, agentTurns, agentWorkItems } from "../../schema";
 import type { setupDatabase } from "../database/database";
 import { agentWorkFixture } from "./agent-work";
 import { ownedAgent } from "./agents";
@@ -43,14 +43,8 @@ export async function hostFixture(f: Fixture, name = "Research") {
     (await commit(f.db, work)).result;
   const claim = (options: ClaimOptions = {}, now = soon(), as = identity) =>
     run((tx) => claimTurns(tx, as, options, now));
-  const sibling = async (name: string) => {
-    const agent = await ownedAgent(f, "alice", name);
-    await f.db
-      .update(userAgents)
-      .set({ homeDeviceId: x.agent.device.id })
-      .where(eq(userAgents.id, agent.agentId));
-    return { ...agent, device: x.agent.device, identity: x.agent.identity };
-  };
+  const sibling = (name: string) =>
+    ownedAgent(f, "alice", name, f.orgA, { installationId: x.agent.identity.installationId });
   const session = (
     input: EnsureSessionInput,
     agent: Pick<Agent, "agentId" | "actorId"> = x.agent,

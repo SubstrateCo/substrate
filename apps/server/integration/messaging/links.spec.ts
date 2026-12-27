@@ -1,25 +1,11 @@
-import type { conversationInput, messageInput } from "@substrate/contracts/messaging/input";
 import type { ServiceResult } from "@substrate/contracts/result";
 
-import { appOrigin } from "../test-support/environment";
 import { test, type Actor } from "../test-support/fixtures";
+import { createMessaging, type CreateEndpoint, type CreateInput } from "../test-support/messaging";
 import { expect } from "@playwright/test";
-import type { z } from "zod";
 
-type CreateInput =
-  | Omit<z.input<typeof conversationInput>, "organizationId">
-  | Omit<z.input<typeof messageInput>, "organizationId">;
-
-async function create(actor: Actor, endpoint: string, input: CreateInput) {
-  const response = await actor.request.post(`/api/v1/messaging/${endpoint}`, {
-    headers: { origin: appOrigin },
-    data: { organizationId: actor.organizationId, ...input },
-  });
-  expect(response.status(), `${endpoint}: ${await response.text()}`).toBe(200);
-  const result: ServiceResult<{ id: string }> = await response.json();
-  if (!result.success) throw new Error(result.error.message);
-  return result.data;
-}
+const create = (actor: Actor, endpoint: CreateEndpoint, input: CreateInput) =>
+  createMessaging(actor, endpoint, input, 200);
 
 test("link discovery checks conversation and workspace access before returning metadata", async ({
   actors: { owner, member, outsider },

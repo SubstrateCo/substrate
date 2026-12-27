@@ -1,7 +1,7 @@
 import { actors } from "../../../../core/actors/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { messagingConversations, messagingParticipants } from "../../schema";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 export function directMessageKey(
@@ -30,9 +30,13 @@ export async function directConversationId(
       and(
         eq(viewer.conversationId, messagingConversations.id),
         eq(viewer.actorEntityId, viewerActorEntityId),
+        isNull(viewer.leftAt),
       ),
     )
-    .innerJoin(target, eq(target.conversationId, messagingConversations.id))
+    .innerJoin(
+      target,
+      and(eq(target.conversationId, messagingConversations.id), isNull(target.leftAt)),
+    )
     .innerJoin(
       targetActor,
       and(eq(targetActor.entityId, target.actorEntityId), eq(targetActor.userId, userId)),

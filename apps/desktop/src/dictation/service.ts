@@ -34,14 +34,16 @@ export function createDictationService(options: {
     update({ installed, enabled: installed && (options.preference() ?? true) });
     return status;
   }
-  async function cancel(id?: string) {
+  async function cancel(id?: string, error?: string) {
     const current = active;
     if (!current || (id && current.id !== id)) return;
     active = undefined;
     clearInterval(current.heartbeat);
-    update({ phase: "idle", operation: null });
+    update({ phase: "idle", operation: null, error: error ?? status.error });
     if (current.client && current.recording)
-      await current.client.cancel(current.recording).catch(() => {});
+      await current.client.cancel(current.recording).catch(() => {
+        console.warn("Could not cancel the Hex recording.", { recordingId: current.recording?.id });
+      });
   }
   return {
     get,
@@ -73,8 +75,7 @@ export function createDictationService(options: {
             .heartbeat(current.recording)
             .catch(async () => {
               if (active !== current || status.phase !== "recording") return;
-              await cancel(id);
-              update({ error: "The connection to Hex was lost. Please try again." });
+              await cancel(id, "The connection to Hex was lost. Please try again.");
             })
             .finally(() => {
               current.renewing = false;
@@ -86,8 +87,7 @@ export function createDictationService(options: {
             ? error.message
             : "Could not start Hex dictation. Open Hex and check its setup.";
         if (active === current) {
-          await cancel(id);
-          update({ error: message });
+          await cancel(id, message);
         }
         throw new Error(message);
       }
@@ -104,7 +104,6 @@ export function createDictationService(options: {
       try {
         const text = await current.client.finish(current.recording);
         if (active !== current) throw new HexError("Dictation was cancelled.");
-        clearInterval(current.heartbeat);
         active = undefined;
         update({ phase: "idle", operation: null });
         return text;
@@ -117,6 +116,6 @@ export function createDictationService(options: {
         );
       }
     },
-    cancel,
+    cancel: (id?: string) => cancel(id),
   };
 }

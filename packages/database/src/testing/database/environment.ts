@@ -1,3 +1,11 @@
+function databaseIdentity(url: URL) {
+  return JSON.stringify([
+    url.hostname.toLowerCase(),
+    url.port || "5432",
+    decodeURIComponent(url.pathname),
+  ]);
+}
+
 export function testDatabaseURL(env: Record<string, string | undefined> = process.env) {
   if (env.BUN_TEST_WORKER_ID && !env.TEST_DATABASE_WORKER_URLS)
     throw new Error(
@@ -11,7 +19,7 @@ export function testDatabaseURL(env: Record<string, string | undefined> = proces
     throw new Error("TEST_DATABASE_URL is required. Use the dedicated test database.");
   const url = new URL(connectionString);
   if (!url.pathname.endsWith("_test")) throw new Error("The test database name must end in _test.");
-  if (env.DATABASE_URL && connectionString === env.DATABASE_URL) {
+  if (env.DATABASE_URL && databaseIdentity(url) === databaseIdentity(new URL(env.DATABASE_URL))) {
     throw new Error("Tests must not use DATABASE_URL.");
   }
   return url;

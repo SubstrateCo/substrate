@@ -95,7 +95,6 @@ function useSourceName(source: MessageSource) {
 
 type Subject = NonNullable<Conversation["subject"]>;
 
-/** The icon of a record discussion's record. */
 export function DiscussionSubjectIcon({ subject }: { subject: Subject }) {
   const { icon: Icon } = entityKinds[subject.entityType];
   return <Icon aria-hidden="true" className="size-4 shrink-0" />;

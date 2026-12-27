@@ -19,7 +19,7 @@ export type ProjectTaskState =
 export function projectTaskState(
   detail: Pick<ProjectData, "tasks">,
   taskId: string,
-  read: { data?: ProjectTask | null; isPending: boolean; error: Error | null },
+  read: { data?: ProjectTask | null; error: Error | null },
 ): ProjectTaskState {
   const listed = detail.tasks.find((task) => task.entityId === taskId);
   if (listed) return { status: "ready", task: listed };
@@ -32,7 +32,6 @@ export function projectTaskState(
   return { status: "loading" };
 }
 
-/** An opened task of a loaded project detail, listed or read on its own. */
 export function useProjectTask(
   organizationId: string,
   projectEntityId: string,

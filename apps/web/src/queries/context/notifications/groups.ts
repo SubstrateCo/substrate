@@ -90,17 +90,20 @@ export function markNotificationGroupsRead(
     return event.at < cutoff.at || (event.at === cutoff.at && event.id <= cutoff.id);
   }
   const undo: (() => void)[] = [];
-  function write<T>(key: QueryKey, previous: T, next: T) {
+  function write<T>(key: QueryKey, previous: T | undefined, next: T) {
     const cache = client.getQueryCache();
     const { queryHash } = client.defaultQueryOptions({ queryKey: key });
-    const query = cache.get(queryHash);
-    if (!query) return;
-    const version = query.state.dataUpdateCount + 1;
+    const original = cache.get(queryHash);
+    const version = (original?.state.dataUpdateCount ?? 0) + 1;
     client.setQueryData(key, next);
+    const query = original ?? cache.get(queryHash);
+    if (!query) return;
     // A failed toggle must not recreate a cleared feed or undo a newer response.
     undo.push(() => {
-      if (cache.get(queryHash) === query && query.state.dataUpdateCount === version)
-        client.setQueryData(key, previous);
+      if (cache.get(queryHash) !== query || query.state.dataUpdateCount !== version) return;
+      if (previous !== undefined) client.setQueryData(key, previous);
+      else if (original || query.getObserversCount()) query.reset();
+      else cache.remove(query);
     });
   }
   type Groups = InfiniteData<NotificationGroupPage>;
@@ -144,8 +147,7 @@ export function markNotificationGroupsRead(
   if (!read || target === null) {
     const key = notificationUnreadOptions(organizationId).queryKey;
     const previous = client.getQueryData(key);
-    if (!previous) client.setQueryData(key, { unread: !read });
-    else if (previous.unread !== !read) write(key, previous, { unread: !read });
+    if (previous?.unread !== !read) write(key, previous, { unread: !read });
   }
   return () => {
     for (const restore of undo) restore();

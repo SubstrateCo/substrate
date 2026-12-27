@@ -51,7 +51,6 @@ export function SignIn({ onSecondFactor }: { onSecondFactor: () => void }) {
             type="email"
             autoComplete="username"
             required
-            data-missing-message="Enter your email."
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             disabled={mutation.isPending}
@@ -64,7 +63,6 @@ export function SignIn({ onSecondFactor }: { onSecondFactor: () => void }) {
             type="password"
             autoComplete="current-password"
             required
-            data-missing-message="Enter your password."
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             disabled={mutation.isPending}

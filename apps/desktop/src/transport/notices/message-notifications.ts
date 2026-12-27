@@ -28,7 +28,7 @@ export function createMessageNotifications(
   let seen = new Set<string>();
   let newest = "";
   let initialized = false;
-  const resume = new Map<string, string>();
+  const resume = new Map<string, { newest: string; seen: Set<string> }>();
   let feed = createAlertFeed(reconcile);
   const current = (owner: typeof feed) => feed === owner && options.sessionKey() === sessionKey;
   const resumeKey = () => `${sessionKey}\n${organizationId}`;
@@ -38,14 +38,14 @@ export function createMessageNotifications(
     if (organizationId && initialized) {
       const key = resumeKey();
       resume.delete(key);
-      resume.set(key, newest);
+      resume.set(key, { newest, seen });
       if (resume.size > maxResumeEntries) {
         const oldest = resume.keys().next().value;
         if (oldest !== undefined) resume.delete(oldest);
       }
     }
     organizationId = null;
-    seen.clear();
+    seen = new Set();
     newest = "";
     initialized = false;
     alerts.closeAll();
@@ -65,12 +65,21 @@ export function createMessageNotifications(
   }
   function baseline(id: string, epoch: typeof feed, rows: MessageNotice[]) {
     const since = sessionKey ? resume.get(resumeKey()) : undefined;
-    seen = new Set(rows.map((row) => row.id));
-    newest = rows.reduce((at, row) => (row.createdAt > at ? row.createdAt : at), "");
+    newest = rows.reduce(
+      (at, row) => (row.createdAt > at ? row.createdAt : at),
+      since?.newest ?? "",
+    );
+    seen = new Set(newest === since?.newest ? since.seen : []);
+    for (const row of rows) if (row.createdAt === newest) seen.add(row.id);
     initialized = true;
     if (since === undefined) return;
     const missed = rows.filter(
-      (row) => row.alert && !row.readAt && row.createdAt > since && noticeTarget(row, id),
+      (row) =>
+        row.alert &&
+        !row.readAt &&
+        (row.createdAt > since.newest ||
+          (row.createdAt === since.newest && !since.seen.has(row.id))) &&
+        noticeTarget(row, id),
     );
     if (missed.length) summary(id, epoch, new Set(missed.map((row) => row.id)), missed);
   }
@@ -114,11 +123,14 @@ export function createMessageNotifications(
       }
       const unread = new Set<string>();
       const arrivals: MessageNotice[] = [];
-      const nextSeen = new Set<string>();
       let latestAt = newest;
+      const nextSeen = new Set(seen);
       for (const row of rows) {
-        nextSeen.add(row.id);
-        if (row.createdAt > latestAt) latestAt = row.createdAt;
+        if (row.createdAt > latestAt) {
+          latestAt = row.createdAt;
+          nextSeen.clear();
+        }
+        if (row.createdAt === latestAt) nextSeen.add(row.id);
         if (row.readAt) continue;
         unread.add(row.id);
         if (seen.has(row.id) || row.createdAt < newest) continue;

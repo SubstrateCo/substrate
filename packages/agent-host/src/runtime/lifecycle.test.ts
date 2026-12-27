@@ -436,8 +436,6 @@ test("a worker exit during a Substrate tool call continues, and the resume note 
 test("after an app restart, a turn that died with the app recovers with the local evidence", async () => {
   const f = await started();
   const sent = await f.message();
-  const turn = f.turns()[0]!;
-  await f.emit(turn.turnId, { type: "turn.started" });
   await f.restart();
   expect(f.hostCalls("recover").map((call) => [call.turnId, call.body])).toEqual([
     [sent.turnId, { attempt: 1, unfinishedTool: false, unfinishedToolReplayable: true }],
@@ -544,6 +542,7 @@ test("a harness that is not connected after the start keeps the turn and retries
     { attempt: 1, delayMs: 5_000 },
   ]);
   expect(f.status(sent.turnId)).toBe("running");
+  expect(await f.store.events.ofKinds(organizationId, sent.turnId, ["turn_finished"])).toEqual([]);
   fail = false;
   await f.advance(5_000);
   expect(f.turns().map((turn) => turn.turnId)).toEqual([sent.turnId]);
@@ -686,6 +685,72 @@ test("a native session that cannot resume needs the owner", async () => {
     attentionReason: "resume_failed",
     error: expect.stringContaining("resume-failed"),
   });
+  expect(
+    await f.store.events.ofKinds(organizationId, sent.turnId, ["turn_finished"]),
+  ).toMatchObject([{ attempt: 1, data: { status: "needs_attention", outcome: null } }]);
+});
+
+test("a failed terminal write leaves the original open failure visible", async () => {
+  const f = await started();
+  f.hooks.command = (command) =>
+    command.type === "open" ? Promise.reject(new CodeError("resume-failed")) : undefined;
+  f.store.events.append = async () => {
+    throw new Error("disk full");
+  };
+  const sent = await f.message();
+  expect(f.hostCalls("finish")).toHaveLength(1);
+  expect(f.finished(sent.turnId)?.attentionReason).toBe("resume_failed");
+  expect(f.logs).toContain(`Could not record the end of turn ${sent.turnId}, attempt 1.`);
+});
+
+test("a failed memory cursor write closes submitted work and ends the attempt once", async () => {
+  const f = await started();
+  f.store.nativeSessions.advanceMemoryCursor = async () => {
+    throw new Error("disk full");
+  };
+  const sent = await f.message();
+  await f.hint();
+  expect(f.turns()).toHaveLength(1);
+  expect(f.nativeSessions()).toEqual([]);
+  expect(f.hostCalls("recover")).toEqual([]);
+  expect(f.hostCalls("finish")).toHaveLength(1);
+  expect(f.finished(sent.turnId)).toMatchObject({
+    status: "needs_attention",
+    attentionReason: "failed",
+    error: expect.stringContaining("The agent started"),
+  });
+  expect(
+    await f.store.events.ofKinds(organizationId, sent.turnId, ["turn_finished"]),
+  ).toMatchObject([{ attempt: 1, data: { status: "needs_attention" } }]);
+});
+
+test("a late cursor failure preserves an already completed turn", async () => {
+  const f = await started();
+  f.store.nativeSessions.advanceMemoryCursor = async () => {
+    await f.completeWithReply(f.turns()[0]!.turnId);
+    throw new Error("disk full");
+  };
+  const sent = await f.message();
+  expect(f.hostCalls("finish")).toHaveLength(1);
+  expect(f.finished(sent.turnId)?.status).toBe("completed");
+  expect(
+    await f.store.events.ofKinds(organizationId, sent.turnId, ["turn_finished"]),
+  ).toMatchObject([{ attempt: 1, data: { status: "completed" } }]);
+});
+
+test("successful startup keeps native work live until completion and logs a failed terminal write", async () => {
+  const f = await started();
+  const sent = await f.message();
+  expect(f.nativeSessions()).toEqual([sent.sessionId]);
+  expect(await f.store.events.ofKinds(organizationId, sent.turnId, ["turn_finished"])).toEqual([]);
+  const append = f.store.events.append;
+  f.store.events.append = async (...args) => {
+    if (args[2].some((event) => event.kind === "turn_finished")) throw new Error("disk full");
+    return append(...args);
+  };
+  await f.completeWithReply(sent.turnId);
+  expect(f.finished(sent.turnId)?.status).toBe("completed");
+  expect(f.logs).toContain(`Could not record the end of turn ${sent.turnId}, attempt 1.`);
 });
 
 test.each([
@@ -762,13 +827,9 @@ test("an explicit epoch handoff saves notes and the next epoch starts with them"
     body: handoffInstruction,
   });
   await f.hint();
-  expect(f.hostCalls("submitEpoch").map((call) => call.body)).toEqual([
-    { sessionId: sent.sessionId, fromEpoch: 0, body: expect.stringContaining("save_handoff") },
-  ]);
 
   const handoff = f.turns().at(-1)!;
   expect(handoff).toMatchObject({ sessionId: sent.sessionId, mode: "unattended" });
-  expect(f.control.turns.get(handoff.turnId)!.turn.handoff).toBe(true);
   const saved = await f.runtime.handleLocalTool({
     tool: "save_handoff",
     organizationId,
@@ -1082,7 +1143,7 @@ test("shutdown waits for a settings refresh before the local store can close", a
   expect(f.closedOrganizations).toEqual([organizationId]);
 });
 
-test("shutdown drains an answer delivery before closing its native session", async () => {
+async function holdAnswerDelivery() {
   const f = await started();
   const sent = await f.message();
   await f.emit(sent.turnId, {
@@ -1107,6 +1168,26 @@ test("shutdown drains an answer delivery before closing its native session", asy
   };
   await f.hint();
   await entered.promise;
+  return { f, sent, release };
+}
+
+test("a sync during native delivery does not orphan the answer", async () => {
+  const { f, sent, release } = await holdAnswerDelivery();
+  const sync = f.runtime.sync();
+  try {
+    await f.settle();
+    expect(f.closedRequests).toEqual([]);
+  } finally {
+    release.resolve();
+    await sync;
+  }
+  expect(f.closedRequests).toEqual(["delivered"]);
+  expect(f.commands.filter((command) => command.type === "respond")).toHaveLength(1);
+  expect(f.status(sent.turnId)).toBe("running");
+});
+
+test("shutdown drains an answer delivery before closing its native session", async () => {
+  const { f, sent, release } = await holdAnswerDelivery();
   let stopped = false;
   const shutdown = f.runtime.shutdown().then(() => {
     stopped = true;

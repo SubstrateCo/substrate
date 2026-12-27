@@ -1,0 +1,92 @@
+import "@/components/test-support";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+import { act, renderHook } from "@testing-library/react";
+import { expect, mock, spyOn, test } from "bun:test";
+
+const downloadError = new Error("Download failed");
+const download = mock(async () => {
+  throw downloadError;
+});
+const release = mock(async () => Response.json({ success: true, data: null }));
+await mock.module("@/api/client", () => ({
+  api: {
+    files: {
+      attachments: {
+        messages: {
+          transcription: {
+            $post: async () => Response.json({ success: true, data: { started: true } }),
+            $put: release,
+          },
+          content: { $get: download },
+        },
+      },
+    },
+  },
+}));
+const { useTranscribeAttachment } = await import("./transcription");
+
+test.each(["released", "release failed", "cancel failed"] as const)(
+  "keeps the download outcome when cleaning up a transcription: %s",
+  async (outcome) => {
+    const target = {
+      organizationId: "org",
+      conversationId: "c",
+      messageId: "m",
+      attachmentId: "a",
+    };
+    const unused = async (): Promise<never> => {
+      throw new Error("Unexpected native call");
+    };
+    const cancel = mock(async () => {});
+    const bridge = {
+      get: unused,
+      setEnabled: unused,
+      start: unused,
+      finish: unused,
+      cancel,
+      transcribe: unused,
+      onChange: () => () => {},
+    };
+    release.mockClear();
+    if (outcome === "release failed") release.mockRejectedValueOnce(new Error("private details"));
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const client = new QueryClient();
+    const hook = renderHook(() => useTranscribeAttachment(target, bridge, 1), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    try {
+      await act(async () => {
+        if (outcome === "cancel failed") {
+          cancel.mockRejectedValueOnce(new Error("private details"));
+          download.mockImplementationOnce(async () => {
+            hook.unmount();
+            throw downloadError;
+          });
+          await hook.result.current.mutateAsync();
+          expect(cancel).toHaveBeenCalledTimes(1);
+        } else {
+          expect(await hook.result.current.mutateAsync().catch((error: Error) => error)).toBe(
+            downloadError,
+          );
+        }
+      });
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(release).toHaveBeenCalledWith({
+        json: { ...target, requestId: expect.any(String), text: null },
+      });
+      const warnings = {
+        released: [],
+        "release failed": [["Could not release the transcription claim."]],
+        "cancel failed": [["Could not cancel the desktop transcription."]],
+      };
+      expect(warn.mock.calls).toEqual(warnings[outcome]);
+    } finally {
+      hook.unmount();
+      client.clear();
+      warn.mockRestore();
+    }
+  },
+);

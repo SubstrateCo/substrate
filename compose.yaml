@@ -94,6 +94,8 @@ services:
       retries: 30
   postgres-test:
     image: postgres:18-alpine
+    # Parallel test databases share the cluster lock table during migrations and fixture resets.
+    command: ["postgres", "-c", "max_locks_per_transaction=256"]
     profiles: [test]
     environment:
       POSTGRES_USER: substrate_test

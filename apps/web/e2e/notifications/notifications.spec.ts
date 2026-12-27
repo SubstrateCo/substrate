@@ -40,7 +40,15 @@ test("groups replies, preserves unread state while expanding, and opening the so
   await expect(
     list.getByText("Please review the final release checklist.", { exact: true }),
   ).toBeVisible();
+  await user.page.getByRole("button", { name: "Filter", exact: true }).click();
+  await user.page.getByRole("option", { name: "Type", exact: true }).click();
+  await user.page.getByRole("option", { name: "Replies", exact: true }).click();
+  await user.page.keyboard.press("Escape");
+  const expanded = user.page.waitForRequest((request) =>
+    request.url().includes("/context/notifications/events?"),
+  );
   await list.getByRole("button", { name: "Show all 2 updates", exact: true }).click();
+  expect(new URL((await expanded).url()).searchParams.get("kinds")).toBe("reply");
   const events = list.getByRole("list", { name: "Group events" });
   await expect(events.getByRole("listitem")).toHaveCount(2);
   const unread = () =>
@@ -127,8 +135,7 @@ test("mark all clears unread groups beyond the loaded page", async ({
   await page.getByRole("tab", { name: "Updates", exact: true }).click();
   const list = page.getByRole("region", { name: "Notification activity" });
   await expect(list.getByRole("listitem")).toHaveCount(20);
-  await page.getByRole("button", { name: "Show older", exact: true }).click();
-  await expect(list.getByRole("listitem")).toHaveCount(21);
+  await expect(page.getByRole("button", { name: "Show older", exact: true })).toBeVisible();
   // The inbox shows "caught up" from its optimistic update before the server handles the
   // request, so the server state is read only after the read-all response.
   const readAll = page.waitForResponse(
@@ -143,6 +150,10 @@ test("mark all clears unread groups beyond the loaded page", async ({
     params: { organizationId: account.organizationId },
   });
   expect((await unread.json()).data).toEqual({ unread: false });
+  await page.getByRole("button", { name: "Show all updates", exact: true }).click();
+  await page.getByRole("button", { name: "Show older", exact: true }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(21);
+  await expect(list.getByRole("button", { name: "Mark as unread", exact: true })).toHaveCount(21);
 });
 
 test("an access failure removes cached update previews instead of showing stale private content", async ({

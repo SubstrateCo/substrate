@@ -5,11 +5,8 @@ import { externalAssistantLimits, externalJoinKinds, externalProviders } from ".
 import { z } from "zod";
 
 const id = z.uuid();
-// The name and instructions are every agent's fields, with the agents' rules.
-const name = agentName;
 /** The account label of an external agent: connection data, beside the agent's own fields. */
 export const externalLabel = z.string().trim().min(1).max(externalAssistantLimits.labelLength);
-const instructions = agentInstructions;
 
 /** active: the assistant has a live signal URL. ended: its last URL ended. */
 export const signalUrlStatuses = ["active", "missing", "ended"] as const;
@@ -66,9 +63,9 @@ export type ExternalAssistantConfiguration = z.output<typeof externalAssistantCo
 
 export const createExternalAssistantInput = z.strictObject({
   provider: z.enum(externalProviders),
-  name,
+  name: agentName,
   label: externalLabel.optional(),
-  instructions: instructions.optional(),
+  instructions: agentInstructions.optional(),
 });
 export type CreateExternalAssistantInput = z.input<typeof createExternalAssistantInput>;
 export type CreateExternalAssistantValues = z.output<typeof createExternalAssistantInput>;

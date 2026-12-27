@@ -177,6 +177,11 @@ test("the reset email completes recovery, revokes every existing session and sen
       "/forgot-password",
       beforeMail,
     );
+    expect(
+      (await mail.messageIds(account.email, "Your Substrate password changed")).filter(
+        (id) => !beforeMail.includes(id),
+      ),
+    ).toHaveLength(1);
     const afterMail = await mail.messageIds(account.email);
     expect((await reset()).ok()).toBe(false);
     expect(await mail.messageIds(account.email)).toEqual(afterMail);

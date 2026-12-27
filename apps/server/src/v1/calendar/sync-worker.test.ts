@@ -83,12 +83,15 @@ test("a failing calendar is recorded and the rest of the batch still syncs", asy
     queue: ["expired", "revoked", "invalid", "healthy"],
     fetch: (claim) => {
       if (claim === "expired")
-        return Effect.fail(new CalendarCursorExpired("provider_gone", "Expired."));
+        return Effect.fail(new CalendarCursorExpired("provider_gone", "Expired: token=secret"));
       if (claim === "revoked")
-        return Effect.fail(new CalendarAccessRequired("reauth_required", "Revoked."));
+        return Effect.fail(new CalendarAccessRequired("reauth_required", "Revoked: token=secret"));
       if (claim === "invalid")
         return Effect.fail(
-          new CalendarProviderFailure("provider_invalid_response", "Invalid response."),
+          new CalendarProviderFailure(
+            "provider_invalid_response",
+            "Invalid response: token=secret",
+          ),
         );
       return Effect.succeed(synced);
     },
@@ -121,12 +124,17 @@ test("a failed commit does not record a provider failure or stop the batch", asy
 
 test("a failed claim does not block later runs", async () => {
   let fail = true;
-  const { run, log } = fixture({
-    claim: () => (fail ? Effect.fail(persistenceFailure("claim")) : Effect.succeed(null)),
+  const { run, log, queue } = fixture({
+    queue: ["recovered"],
+    claim: () =>
+      fail ? Effect.fail(persistenceFailure("claim")) : Effect.sync(() => queue.shift() ?? null),
   });
   await run();
+  expect(log.committed).toEqual([]);
   fail = false;
   await run();
+  expect(log.committed).toEqual(["recovered"]);
+  expect(queue).toEqual([]);
   expect(log.failures).toHaveLength(1);
 });
 

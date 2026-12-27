@@ -1,7 +1,6 @@
 import { createContactRecord } from "../../../../server/integration/test-support/contacts";
 import { createAgent } from "../../test-support/agents/agent-work";
 import { post, test, visit } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
 import { expect } from "@playwright/test";
 
 test("task and company discussions add and remove an owned agent without human membership controls", async ({
@@ -48,9 +47,12 @@ test("task and company discussions add and remove an owned agent without human m
       const dialog = user.page.getByRole("dialog");
       const picker = dialog.getByRole("combobox", { name: "People and agents", exact: true });
       await expect(picker).toHaveAttribute("placeholder", "Search your agents");
+      await picker.fill(actors.member.name);
+      await expect(dialog.getByText("No one here matches.", { exact: true })).toBeVisible();
+      await expect(dialog.getByRole("option").filter({ hasText: actors.member.name })).toHaveCount(
+        0,
+      );
       await picker.fill(agent.name);
-      await expect(dialog.getByRole("option").filter({ hasText: owner.name })).toHaveCount(0);
-      await captureScreenshot(user.page, `${kind}-discussion-add-agent`);
       await dialog.getByRole("option").filter({ hasText: agent.name }).click();
       await dialog.getByRole("button", { name: "Add 1 agent", exact: true }).click();
       await expect(dialog).toHaveCount(0);
@@ -58,7 +60,6 @@ test("task and company discussions add and remove an owned agent without human m
       await members.click();
       const row = user.page.getByRole("listitem").filter({ hasText: agent.name });
       await expect(row).toBeVisible();
-      await captureScreenshot(user.page, `${kind}-discussion-agent-added`);
       await row.getByRole("button", { name: `Remove ${agent.name}`, exact: true }).click();
       const remove = user.page.getByRole("dialog");
       await remove.getByRole("button", { name: "Remove member", exact: true }).click();
