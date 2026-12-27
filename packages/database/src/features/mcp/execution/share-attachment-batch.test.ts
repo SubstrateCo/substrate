@@ -38,7 +38,7 @@ test("a blocked interface source review leaves every grant in a share batch unch
     }],
   });
   if (!("records" in created)) throw new Error("Expected batch interfaces");
-  const view = created.records![0]!;
+  const view = created.records[0]!.detail;
   const project = await alice.projects.create({ name: "First" });
   expect(
     await x.call("share_record", {

@@ -81,7 +81,6 @@ type BatchCapabilities = {
 const creates = { field: "records", limit: maxRecordBatch } as const;
 const updates = { field: "updates", limit: maxRecordBatch } as const;
 const byId = { field: "recordIds", limit: maxRecordBatch } as const;
-const rows = { field: "mutations", limit: maxRecordBatch } as const;
 const smallCreates = { field: "records", limit: 20 } as const;
 const smallUpdates = { field: "updates", limit: 50 } as const;
 export const toolBatches: BatchCapabilities = {
@@ -104,6 +103,7 @@ export const toolBatches: BatchCapabilities = {
   create_interface: smallCreates,
   update_interface: { field: "updates", limit: 20 },
   create_custom_table: smallCreates,
+  configure_custom_table: { field: "updates", limit: 20 },
   create_channel: smallCreates,
   update_channel: smallUpdates,
   edit_message: smallUpdates,
@@ -111,8 +111,8 @@ export const toolBatches: BatchCapabilities = {
   update_sidebar_sections: smallUpdates,
   archive_records: byId,
   delete_records: byId,
-  mutate_custom_rows: rows,
-  delete_custom_rows: rows,
+  mutate_custom_rows: updates,
+  delete_custom_rows: updates,
   move_messages: { field: "messageIds", limit: 100 },
   remove_message_attachments: { field: "attachments", limit: 100 },
 };

@@ -293,7 +293,11 @@ async function runServerTool(
           await readAgentObjectConfiguration(ctx, configuration);
         } else {
           const configuration = mcpTools.configure_custom_table.input.parse(input);
-          await ctx.requireAccess(configuration.tableId, "owner", { type: "table" });
+          await ctx.requireAccessAll(
+            configuration.updates?.map((item) => item.tableId) ?? [configuration.tableId!],
+            "owner",
+            { type: "table" },
+          );
         }
       },
     }),

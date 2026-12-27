@@ -335,8 +335,10 @@ function tableLabels(input: ToolInput<"configure_custom_table">, table: Proposal
 
 export function proposalTable(action: ProposalAction) {
   if (action.tool !== "configure_custom_table") return;
-  return mcpTools.configure_custom_table.input.omit({ requestId: true }).safeParse(action.input)
-    .data;
+  return mcpTools.configure_custom_table.input.safeParse({
+    ...action.input,
+    requestId: previewRequestId,
+  }).data;
 }
 
 function genericFields(input: JsonObject, lookups: ProposalLookups, names?: Map<string, string>) {
@@ -410,12 +412,14 @@ export function proposalRecordIds(action: ProposalAction): string[] {
   const table = proposalTable(action);
   if (table)
     return [
-      ...new Set([
-        table.tableId,
-        ...(table.columns ?? []).flatMap((column) =>
-          column.type === "record" && column.targetTableId ? [column.targetTableId] : [],
-        ),
-      ]),
+      ...new Set(
+        (table.updates ?? [table]).flatMap((table) => [
+          ...(table.tableId ? [table.tableId] : []),
+          ...(table.columns ?? []).flatMap((column) =>
+            column.type === "record" && column.targetTableId ? [column.targetTableId] : [],
+          ),
+        ]),
+      ),
     ];
   const ids = new Set<string>();
   const visit = (value: Json) => {
