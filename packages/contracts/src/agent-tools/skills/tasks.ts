@@ -125,7 +125,7 @@ export const tasksGuide: AppGuide = {
   purpose:
     'Work in projects: reminders, tickets, follow-ups, "put it on my list", "who is doing what". A note to do something is a task.',
   rules: [
-    'Assign humans only. Use "owner" directly. Search named tasks by title. Verification alone never authorizes edits; report discrepancies.',
+    'Assign people or your owner\'s agents when authorized. Use actorId from list_agents. Use "owner" directly. Find tasks by title. Verification alone never authorizes edits; report discrepancies.',
     "One to-do: use the closest existing project. Different deliverable or revision means a new task, even for the same customer.",
     'For task/project writes use returning: "ids" unless you need detail.',
     "For requested checks on a single fix, create a record watch with stopOnCompletion: true unless reopening matters. Use the requested accessible destination.",
