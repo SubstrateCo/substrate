@@ -1,3 +1,4 @@
+import { integrationDatabaseURL } from "./database";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -34,7 +35,11 @@ export function setOrganizationBilling(organizationId: string, state: "locked" |
   `;
   execFileSync("bun", ["-e", script], {
     cwd: fileURLToPath(new URL("../..", import.meta.url)),
-    env: { ...process.env, BILLING_INPUT: JSON.stringify({ organizationId, values }) },
+    env: {
+      ...process.env,
+      INTEGRATION_DATABASE_URL: integrationDatabaseURL(),
+      BILLING_INPUT: JSON.stringify({ organizationId, values }),
+    },
     stdio: ["ignore", "inherit", "inherit"],
   });
 }

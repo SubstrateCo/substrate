@@ -8,6 +8,7 @@ interface RequestMeasurement {
   outcome: "pending" | "finished" | "failed";
   status: number | null;
   failure: string | null;
+  measurementError: string | null;
   requestHeadersBytes: number | null;
   requestBodyBytes: number | null;
   responseHeadersBytes: number | null;
@@ -50,6 +51,7 @@ export function requestsOf({ page }: Client) {
       outcome: "pending",
       status: null,
       failure: null,
+      measurementError: null,
       requestHeadersBytes: null,
       requestBodyBytes: null,
       responseHeadersBytes: null,
@@ -67,8 +69,8 @@ export function requestsOf({ page }: Client) {
     const measurement = pending.get(request);
     if (!measurement) return;
     measurement.outcome = failed ? "failed" : "finished";
-    measurement.failure = request.failure()?.errorText ?? null;
     try {
+      measurement.failure = request.failure()?.errorText ?? null;
       const response = await request.response();
       measurement.status = response?.status() ?? null;
       if (response) {
@@ -85,6 +87,8 @@ export function requestsOf({ page }: Client) {
         measurement.responseHeadersBytes = sizes.responseHeadersSize;
         measurement.responseBodyBytes = sizes.responseBodySize;
       }
+    } catch (error) {
+      measurement.measurementError = error instanceof Error ? error.message : String(error);
     } finally {
       pending.delete(request);
       last = Date.now();
@@ -92,10 +96,10 @@ export function requestsOf({ page }: Client) {
   }
 
   page.on("requestfinished", (request) => {
-    void complete(request, false).catch(() => {});
+    void complete(request, false);
   });
   page.on("requestfailed", (request) => {
-    void complete(request, true).catch(() => {});
+    void complete(request, true);
   });
 
   return {

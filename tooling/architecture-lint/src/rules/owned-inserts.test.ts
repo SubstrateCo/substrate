@@ -19,6 +19,15 @@ ruleTester.run("owned-inserts", ownedInserts(root), {
     },
   ],
   invalid: [
+    ...[
+      'import { inbox as queue } from "./schema"; db.insert(queue);',
+      'import * as schema from "./schema"; db.insert(schema.inbox);',
+    ].map((code) => ({
+      code,
+      filename: at("store/turns.ts"),
+      options,
+      errors: [{ messageId: "owned", data: { table: "inbox", use: "`enqueue()`" } }],
+    })),
     {
       code: `${importInbox}await db.insert(inbox).values(item);`,
       filename: at("store/turns.ts"),

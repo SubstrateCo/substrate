@@ -9,6 +9,7 @@ import {
   readSpecTrace,
   recordSpecPass,
   traceFromRunResult,
+  wholeSpecRun,
   type SpecRunResult,
 } from "./e2e-cache";
 import { e2eDistDir, ensureBuiltBundle } from "./start-e2e";
@@ -45,54 +46,7 @@ if (useTurboDirect || process.env.E2E_RECORD_VIDEO) {
   process.exit(await runTurbo(args));
 }
 
-const nonCacheableExactFlags = new Set([
-  "-g",
-  "--grep",
-  "--grep-invert",
-  "--shard",
-  "--project",
-  "--list",
-  "--ui",
-  "--debug",
-  "--headed",
-]);
-const nonCacheablePrefixFlags = ["--grep=", "--grep-invert=", "--shard=", "--project="];
-const valueFlags = new Set([
-  "-g",
-  "--grep",
-  "--grep-invert",
-  "--shard",
-  "--project",
-  "--reporter",
-  "-j",
-  "--workers",
-]);
-
-function isNonCacheableFlag(arg: string) {
-  return (
-    nonCacheableExactFlags.has(arg) ||
-    nonCacheablePrefixFlags.some((prefix) => arg.startsWith(prefix))
-  );
-}
-
-// Separate Playwright flags from positional spec/directory filters.
-const playwrightFlags: string[] = [];
-const positionals: string[] = [];
-let hasNonCacheableFilter = false;
-for (let i = 0; i < args.length; i++) {
-  const arg = args[i]!;
-  if (arg === "--" || arg === "--force" || arg === "-f") continue;
-  if (arg.startsWith("-")) {
-    playwrightFlags.push(arg);
-    if (isNonCacheableFlag(arg)) hasNonCacheableFilter = true;
-    // Consume the flag's value if passed as a separate token.
-    if (valueFlags.has(arg) && i + 1 < args.length) {
-      playwrightFlags.push(args[++i]!);
-    }
-  } else {
-    positionals.push(arg);
-  }
-}
+const positionals = args.filter((arg) => !["--", "--force", "-f"].includes(arg));
 
 // Expand positional filters (files, directories, or substrings) to canonical `e2e/.../*.spec.ts` paths.
 const allSpecs = [...new Glob("e2e/**/*.spec.ts").scanSync({ cwd: webDir, onlyFiles: true })]
@@ -103,8 +57,6 @@ function resolveTargetSpecs(): string[] | null {
   if (!positionals.length) return allSpecs;
   const matched = new Set<string>();
   for (const raw of positionals) {
-    // Line-number filters (`foo.spec.ts:42`) run a subset of tests in a file; never cache them.
-    if (/:\d+$/.test(raw)) return null;
     const normalized = raw
       .replaceAll("\\", "/")
       .replace(/^\.\//, "")
@@ -128,10 +80,9 @@ function resolveTargetSpecs(): string[] | null {
   return matched.size ? [...matched].sort() : null;
 }
 
-const targetSpecs = hasNonCacheableFilter ? null : resolveTargetSpecs();
+const targetSpecs = wholeSpecRun(positionals) ? resolveTargetSpecs() : null;
 if (!targetSpecs) {
-  const pwArgs = [...playwrightFlags, ...positionals];
-  const code = await Bun.spawn(["bun", "run", "test:e2e", ...pwArgs], {
+  const code = await Bun.spawn(["bun", "run", "test:e2e", ...positionals], {
     cwd: webDir,
     stdout: "inherit",
     stderr: "inherit",
@@ -181,11 +132,7 @@ const traceDir = join(tmpdir(), `substrate-e2e-trace-${crypto.randomUUID()}`);
 mkdirSync(traceDir, { recursive: true });
 
 const isFullSuite = pending.length === allSpecs.length;
-const pwArgs = [
-  ...playwrightFlags,
-  ...(isFullSuite && !positionals.length ? ["--forbid-only"] : []),
-  ...(isFullSuite ? [] : pending),
-];
+const pwArgs = ["--forbid-only", ...(isFullSuite ? [] : pending)];
 
 let status = 1;
 try {
@@ -199,15 +146,13 @@ try {
     stderr: "inherit",
   }).exited;
 
-  // Record every passing spec into the content-addressed cache, even on partial suite failure.
   const resultsPath = join(traceDir, "results.json");
-  if (existsSync(resultsPath)) {
+  if (status === 0 && existsSync(resultsPath)) {
     const results: Record<string, SpecRunResult> = JSON.parse(readFileSync(resultsPath, "utf8"));
     let recorded = 0;
     for (const [spec, result] of Object.entries(results)) {
-      if (!result.passed) continue;
-      const closure =
-        specClosures.get(spec) ?? hashSpecClosure(webDir, repoRoot, spec, runtimeHasher);
+      const closure = specClosures.get(spec);
+      if (!closure || !result.passed || !pending.includes(spec)) continue;
       const trace = traceFromRunResult(result, frontend);
       const key = computeSpecCacheKey({
         specRel: spec,

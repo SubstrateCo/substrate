@@ -47,7 +47,10 @@ test("partial GraphQL errors never become a successful zero-usage import", async
   const analytics = createCloudflareMeetingAnalytics(
     { accountId: "account", apiToken: "secret" },
     async () =>
-      Response.json({ data: { viewer: { accounts: [] } }, errors: [{ message: "private" }] }),
+      Response.json({
+        data: { viewer: { accounts: [{ total: [], sessions: [] }] } },
+        errors: [{ message: "private" }],
+      }),
   );
   await rejects(analytics.sfu("2026-12-07", "app"), /Cloudflare meeting analytics failed/);
 });

@@ -1,9 +1,23 @@
-import { isImportBinding, type Rule } from "../ast.ts";
+import { literalString, resolveVariable, type AstNode, type Context, type Rule } from "../ast.ts";
 import { globMatcher } from "../layers/model.ts";
 import { relative, sep } from "node:path";
 
 export interface OwnedInsertsOptions {
   tables: Record<string, { files: string[]; use: string }>;
+}
+
+function importedTable(context: Context, table: AstNode) {
+  const local = table.type === "MemberExpression" ? table.object : table;
+  if (local.type !== "Identifier") return;
+  const binding = resolveVariable(context, local, local.name)?.defs[0]?.node;
+  if (table.type === "MemberExpression") {
+    if (binding?.type !== "ImportNamespaceSpecifier") return;
+    if (table.computed) return literalString(table.property);
+    return table.property.type === "Identifier" ? table.property.name : undefined;
+  }
+  if (binding?.type === "ImportDefaultSpecifier") return local.name;
+  if (binding?.type !== "ImportSpecifier") return;
+  return binding.imported.type === "Identifier" ? binding.imported.name : binding.imported.value;
 }
 
 export function ownedInserts(root: string): Rule {
@@ -53,10 +67,10 @@ export function ownedInserts(root: string): Rule {
           if (callee.type !== "MemberExpression" || callee.computed) return;
           if (callee.property.type !== "Identifier" || callee.property.name !== "insert") return;
           const table = node.arguments.at(0);
-          if (table?.type !== "Identifier") return;
-          const use = owned.get(table.name);
-          if (!use || !isImportBinding(context, table, table.name)) return;
-          context.report({ node, messageId: "owned", data: { table: table.name, use } });
+          const name = table && importedTable(context, table);
+          if (!name) return;
+          const use = owned.get(name);
+          if (use) context.report({ node, messageId: "owned", data: { table: name, use } });
         },
       };
     },

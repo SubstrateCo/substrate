@@ -1,5 +1,6 @@
 import {
   buildFrontendHashIndex,
+  buildBackendHashIndex,
   computeSpecCacheKey,
   createRuntimeFileHasher,
   hasSpecPass,
@@ -7,6 +8,7 @@ import {
   readSpecTrace,
   recordSpecPass,
   traceFromRunResult,
+  wholeSpecRun,
   type BackendHashIndex,
   type ManifestChunk,
 } from "./e2e-cache";
@@ -25,6 +27,56 @@ function makeDistFixture(files: Record<string, string>, manifest: Record<string,
   writeFileSync(join(dir, ".vite/manifest.json"), JSON.stringify(manifest), "utf8");
   return dir;
 }
+
+test("file and directory runs can use the cache, partial discovery cannot", () => {
+  const spec = "e2e/tasks/discussion.spec.ts";
+  expect(wholeSpecRun([])).toBe(true);
+  expect(wholeSpecRun(["e2e/tasks/", spec])).toBe(true);
+  for (const filter of [
+    "--last-failed",
+    "--grep=one",
+    "--shard=1/2",
+    "--test-list=subset.txt",
+    `${spec}:10`,
+  ])
+    expect(wholeSpecRun([spec, filter])).toBe(false);
+});
+
+test("HTML and stable media changes invalidate traced entries", () => {
+  const dir = makeDistFixture(
+    {
+      "index.html": "one",
+      "interface-preview.html": "two",
+      "assets/font.woff2": "old",
+      "assets/main.js": "main",
+    },
+    { "index.html": { file: "assets/main.js", isEntry: true } },
+  );
+  try {
+    const entry = () => buildFrontendHashIndex(dir).chunkHashes.get("index.html");
+    for (const file of ["index.html", "interface-preview.html", "assets/font.woff2"]) {
+      const before = entry();
+      writeFileSync(join(dir, file), "changed");
+      expect(entry()).not.toBe(before);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the subprocess calendar seed contributes to the backend fingerprint", () => {
+  const dir = mkdtempSync(join(tmpdir(), "calendar-seed-"));
+  try {
+    mkdirSync(join(dir, "apps/server/scripts"), { recursive: true });
+    const hash = () =>
+      buildBackendHashIndex(dir, createRuntimeFileHasher(join(dir, "cache.json"))).coreHash;
+    const before = hash();
+    writeFileSync(join(dir, "apps/server/scripts/seed-calendar-e2e.ts"), "seed(1)");
+    expect(hash()).not.toBe(before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("per-spec chunk and API route tracing isolates single-domain edits and retains multi-key CAS history", () => {
   const manifestA = {
