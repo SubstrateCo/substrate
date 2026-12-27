@@ -1,6 +1,21 @@
-import type { DatabaseExecutor } from "../core/executor";
+import type { DatabaseExecutor, Transaction } from "../core/executor";
 import { testDatabase } from "./database/connection";
 import { sql } from "drizzle-orm";
+
+/** Start the competing request while the winning change is still invisible to other sessions. */
+export async function raceCommit<T>(
+  change: (tx: Transaction) => Promise<unknown>,
+  compete: () => Promise<T>,
+) {
+  let pending!: Promise<T>;
+  await testDatabase.transaction(async (tx) => {
+    await change(tx);
+    const holder = await backendOf(tx);
+    pending = compete();
+    await untilBlockedBy(holder, pending);
+  });
+  return pending;
+}
 
 /** The backend of a transaction, so a test can wait for statements that its locks block. */
 export async function backendOf(tx: DatabaseExecutor) {
