@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { OperatorContext } from "@/components/auth/operator-context";
+import { operatorKeys } from "@/queries/operator/queries";
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 
@@ -15,31 +16,38 @@ const person = {
 let blockers: string[] = [];
 const blockedUsers = new Map<string, string[]>();
 const failedUsers = new Set<string>();
+let impactError = false;
 const bans: { id: string; input: Parameters<typeof api.banUser>[1] }[] = [];
 const deletions: unknown[] = [];
 const api = await import("@/api/operator");
 await mock.module("@/api/operator", () => ({
   ...api,
-  readBanImpact: async (id: string) => ({
-    user: { ...person, id },
-    blockers: blockedUsers.get(id) ?? blockers,
-    agents: 2,
-    calendars: 1,
-  }),
+  readBanImpact: async (id: string) => {
+    if (impactError) throw new Error("Impact refresh failed.");
+    return {
+      user: { ...person, id },
+      blockers: blockedUsers.get(id) ?? blockers,
+      agents: 2,
+      calendars: 1,
+    };
+  },
   banUser: async (id: string, input: Parameters<typeof api.banUser>[1]) => {
     bans.push({ id, input });
     if (failedUsers.has(id)) throw new Error("Account ownership changed.");
     return null;
   },
-  readDeletionImpact: async () => ({
-    id: "org",
-    name: "Acme",
-    slug: "acme",
-    members: 3,
-    records: 4,
-    agents: 2,
-    files: 5,
-  }),
+  readDeletionImpact: async () => {
+    if (impactError) throw new Error("Impact refresh failed.");
+    return {
+      id: "org",
+      name: "Acme",
+      slug: "acme",
+      members: 3,
+      records: 4,
+      agents: 2,
+      files: 5,
+    };
+  },
   deleteOrganization: async (id: string, input: Parameters<typeof api.deleteOrganization>[1]) => {
     deletions.push({ id, input });
     return { objectsRemoved: false };
@@ -56,17 +64,17 @@ afterEach(() => {
   failedUsers.clear();
   bans.length = 0;
   deletions.length = 0;
+  impactError = false;
 });
 
-function wrap(children: React.ReactNode) {
+function wrap(
+  children: React.ReactNode,
+  client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  }),
+) {
   return (
-    <QueryClientProvider
-      client={
-        new QueryClient({
-          defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-        })
-      }
-    >
+    <QueryClientProvider client={client}>
       <OperatorContext
         value={{
           user: { id: "operator", name: "Operator", email: "operator@example.com" },
@@ -123,6 +131,48 @@ test("ownership blockers disable the ban action without typed confirmation", asy
   await view.findByText(blockers[0]!);
   expect(view.getByRole("button", { name: "Ban user" }).hasAttribute("disabled")).toBe(true);
 });
+
+test.each(["ban", "delete"] as const)(
+  "%s confirmation stays blocked after a failed impact refresh with cached data",
+  async (action) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      wrap(
+        action === "ban" ? (
+          <BanUserDialog user={person} onClose={() => {}} onBanned={() => {}} />
+        ) : (
+          <DeleteOrganizationDialog
+            organization={{ id: "org", name: "Acme", slug: "acme" }}
+            onClose={() => {}}
+            onDeleted={() => {}}
+          />
+        ),
+        client,
+      ),
+    );
+    await view.findByLabelText("Affected resources");
+    if (action === "delete") {
+      fireEvent.change(view.getByLabelText("Reason"), { target: { value: "Test workspace" } });
+      fireEvent.change(view.getByLabelText("Type acme to confirm"), { target: { value: "acme" } });
+    }
+    const confirm = view.getByRole("button", {
+      name: action === "ban" ? "Ban user" : "Delete organization",
+    });
+    await waitFor(() => expect(confirm.hasAttribute("disabled")).toBe(false));
+    impactError = true;
+    await client.invalidateQueries({ queryKey: operatorKeys.all });
+    await view.findByRole("alert");
+    expect(view.getByLabelText("Affected resources")).toBeTruthy();
+    expect(confirm.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(confirm);
+    expect(bans).toEqual([]);
+    expect(deletions).toEqual([]);
+    impactError = false;
+    await client.invalidateQueries({ queryKey: operatorKeys.all });
+    await waitFor(() => expect(confirm.hasAttribute("disabled")).toBe(false));
+    client.clear();
+  },
+);
 
 test("bulk bans bind each selected account and skip ownership blockers", async () => {
   const alice = { ...person, id: "alice", name: "Alice", email: "alice@example.com" };
