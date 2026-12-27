@@ -14,7 +14,9 @@ test("history replay requires a native session and cannot replace it with a fres
     replayFrom: "start",
   };
   expect(commandSchema.safeParse(replay).success).toBe(false);
-  expect(commandSchema.safeParse({ ...replay, nativeSessionId: "native-session" }).success).toBe(true);
+  expect(commandSchema.safeParse({ ...replay, nativeSessionId: "native-session" }).success).toBe(
+    true,
+  );
   expect(
     commandSchema.safeParse({ ...replay, nativeSessionId: "native-session", fresh: true }).success,
   ).toBe(false);
