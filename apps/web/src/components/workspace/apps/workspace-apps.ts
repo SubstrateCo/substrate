@@ -23,20 +23,22 @@ type WorkspaceApp = {
   shortcut: ShortcutId;
 };
 
-function railApp<Id extends AppId, Label extends string>(id: Id, label: Label, icon: LucideIcon) {
-  return { id, label, icon, to: `/${id}`, shortcut: `app.${id}` } as const;
-}
+// Declaration order is the workspace rail order.
+export const appDetails = {
+  messages: { label: "Messages", icon: MessageSquare },
+  agents: { label: "Agents", icon: Bot },
+  tasks: { label: "Tasks", icon: ListTodo },
+  tables: { label: "Tables", icon: Table2 },
+  files: { label: "Files", icon: Folder },
+  interfaces: { label: "Interfaces", icon: LayoutDashboard },
+  calendar: { label: "Calendar", icon: CalendarDays },
+  contacts: { label: "Contacts", icon: Contact },
+} satisfies Record<AppId, Pick<WorkspaceApp, "label" | "icon">>;
 
-export const workspaceApps = [
-  railApp("messages", "Messages", MessageSquare),
-  railApp("agents", "Agents", Bot),
-  railApp("tasks", "Tasks", ListTodo),
-  railApp("tables", "Tables", Table2),
-  railApp("files", "Files", Folder),
-  railApp("interfaces", "Interfaces", LayoutDashboard),
-  railApp("calendar", "Calendar", CalendarDays),
-  railApp("contacts", "Contacts", Contact),
-] as const satisfies ReadonlyArray<WorkspaceApp & { id: string }>;
+// SAFETY: The literal above contains exactly the contract's app IDs.
+export const workspaceApps = (Object.keys(appDetails) as AppId[]).map(
+  (id) => ({ id, ...appDetails[id], to: `/${id}`, shortcut: `app.${id}` }) as const,
+) satisfies ReadonlyArray<WorkspaceApp & { id: AppId }>;
 
 export const notificationsApp = {
   label: "Inbox",

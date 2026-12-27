@@ -37,83 +37,32 @@ const STANDALONE_FRAME_CLASS =
   "flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card p-3";
 const EMBEDDED_FRAME_CLASS = "flex min-w-0 flex-col gap-2";
 
-function fullChartContainerClass(embedded: boolean): string {
-  return embedded ? EMBEDDED_FRAME_CLASS : STANDALONE_FRAME_CLASS;
-}
+const CHARTS = {
+  BarChart: { define: interfaceBarChartDefinition, label: "Bar chart" },
+  LineChart: { define: interfaceLineChartDefinition, label: "Line chart" },
+  Sparkline: { define: interfaceSparklineDefinition, label: "Sparkline" },
+};
 
-export function InterfaceBarChart({ node, path, embedded = false }: InterfaceChartProps) {
-  const { selected, select } = useInterfaceRendererContext();
-  const title = stringProp(node, "title") ?? stringProp(node, "label");
-  const defaultColor =
-    resolveSeriesColor(node.props.color ?? node.props.fill ?? node.props.stroke) ??
-    "var(--chart-1)";
-
-  const points = useMemo(
-    () => extractChartPoints(node, path, defaultColor, true),
-    [node, path, defaultColor],
-  );
-
-  const selectedId =
-    selected && points.some((point) => point.id === selected.id) ? selected.id : null;
-
-  const definition = useMemo(
-    () =>
-      points.length > 0
-        ? interfaceBarChartDefinition(points, { title, selectedId, onSelect: select })
-        : null,
-    [points, title, selectedId, select],
-  );
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape" && selectedId !== null) {
-      select(null);
-    }
-  };
-
-  if (!definition) {
-    return (
-      <div className={fullChartContainerClass(embedded)}>
-        {title && (
-          <Heading level={3} variant="title">
-            {title}
-          </Heading>
-        )}
-        <p className="text-xs text-muted-foreground">No chart data</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className={fullChartContainerClass(embedded)} onKeyDown={handleKeyDown}>
-      {title && (
-        <Heading level={3} variant="title">
-          {title}
-        </Heading>
-      )}
-      <div className="w-full min-w-0">
-        <Chart
-          definition={definition}
-          height={FULL_CHART_HEIGHT}
-          ariaLabel={title ?? "Bar chart"}
-          ariaDescription={CHART_INTERACTION_DESCRIPTION}
-          className="text-xs text-muted-foreground"
-          style={CHART_STYLE}
-        />
-      </div>
-    </div>
-  );
-}
-
-export function InterfaceLineChart({ node, path, embedded = false }: InterfaceChartProps) {
+export function InterfaceChart({
+  node,
+  path,
+  embedded = false,
+  variant,
+}: InterfaceChartProps & { variant: keyof typeof CHARTS }) {
+  const isBar = variant === "BarChart";
+  const isSparkline = variant === "Sparkline";
   const { selected, select } = useInterfaceRendererContext();
   const title = stringProp(node, "title") ?? stringProp(node, "label");
   const lineColor =
-    resolveSeriesColor(node.props.stroke ?? node.props.color ?? node.props.fill) ??
-    "var(--chart-1)";
+    resolveSeriesColor(
+      isBar
+        ? (node.props.color ?? node.props.fill ?? node.props.stroke)
+        : (node.props.stroke ?? node.props.color ?? node.props.fill),
+    ) ?? "var(--chart-1)";
 
   const points = useMemo(
-    () => extractChartPoints(node, path, lineColor, false),
-    [node, path, lineColor],
+    () => extractChartPoints(node, path, lineColor, isBar),
+    [node, path, lineColor, isBar],
   );
 
   const selectedId =
@@ -122,14 +71,14 @@ export function InterfaceLineChart({ node, path, embedded = false }: InterfaceCh
   const definition = useMemo(
     () =>
       points.length > 0
-        ? interfaceLineChartDefinition(points, {
+        ? CHARTS[variant].define(points, {
             title,
             lineColor,
             selectedId,
             onSelect: select,
           })
         : null,
-    [points, title, lineColor, selectedId, select],
+    [points, title, lineColor, selectedId, select, variant],
   );
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -138,75 +87,7 @@ export function InterfaceLineChart({ node, path, embedded = false }: InterfaceCh
     }
   };
 
-  if (!definition) {
-    return (
-      <div className={fullChartContainerClass(embedded)}>
-        {title && (
-          <Heading level={3} variant="title">
-            {title}
-          </Heading>
-        )}
-        <p className="text-xs text-muted-foreground">No chart data</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className={fullChartContainerClass(embedded)} onKeyDown={handleKeyDown}>
-      {title && (
-        <Heading level={3} variant="title">
-          {title}
-        </Heading>
-      )}
-      <div className="w-full min-w-0">
-        <Chart
-          definition={definition}
-          height={FULL_CHART_HEIGHT}
-          ariaLabel={title ?? "Line chart"}
-          ariaDescription={CHART_INTERACTION_DESCRIPTION}
-          className="text-xs text-muted-foreground"
-          style={CHART_STYLE}
-        />
-      </div>
-    </div>
-  );
-}
-
-export function InterfaceSparkline({ node, path }: InterfaceChartProps) {
-  const { selected, select } = useInterfaceRendererContext();
-  const title = stringProp(node, "title") ?? stringProp(node, "label");
-  const lineColor =
-    resolveSeriesColor(node.props.stroke ?? node.props.color ?? node.props.fill) ??
-    "var(--chart-1)";
-
-  const points = useMemo(
-    () => extractChartPoints(node, path, lineColor, false),
-    [node, path, lineColor],
-  );
-
-  const selectedId =
-    selected && points.some((point) => point.id === selected.id) ? selected.id : null;
-
-  const definition = useMemo(
-    () =>
-      points.length > 0
-        ? interfaceSparklineDefinition(points, {
-            title,
-            lineColor,
-            selectedId,
-            onSelect: select,
-          })
-        : null,
-    [points, title, lineColor, selectedId, select],
-  );
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape" && selectedId !== null) {
-      select(null);
-    }
-  };
-
-  if (!definition) {
+  if (isSparkline && !definition) {
     return (
       <div
         role="img"
@@ -218,16 +99,34 @@ export function InterfaceSparkline({ node, path }: InterfaceChartProps) {
     );
   }
 
-  return (
-    <div className="w-full min-w-0" onKeyDown={handleKeyDown}>
+  const chart = definition ? (
+    <div className="w-full min-w-0" onKeyDown={isSparkline ? handleKeyDown : undefined}>
       <Chart
         definition={definition}
-        height={SPARKLINE_HEIGHT}
-        ariaLabel={title ?? "Sparkline"}
+        height={isSparkline ? SPARKLINE_HEIGHT : FULL_CHART_HEIGHT}
+        ariaLabel={title ?? CHARTS[variant].label}
         ariaDescription={CHART_INTERACTION_DESCRIPTION}
         className="text-xs text-muted-foreground"
         style={CHART_STYLE}
       />
+    </div>
+  ) : (
+    <p className="text-xs text-muted-foreground">No chart data</p>
+  );
+
+  if (isSparkline) return chart;
+
+  return (
+    <div
+      className={embedded ? EMBEDDED_FRAME_CLASS : STANDALONE_FRAME_CLASS}
+      onKeyDown={definition ? handleKeyDown : undefined}
+    >
+      {title && (
+        <Heading level={3} variant="title">
+          {title}
+        </Heading>
+      )}
+      {chart}
     </div>
   );
 }

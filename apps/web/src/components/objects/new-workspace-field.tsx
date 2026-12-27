@@ -10,7 +10,7 @@ import { fieldObjects } from "./field-labels";
 import { FieldTypeSettings } from "./field-type-settings";
 import { isAccessFailure } from "@/api/access-failure";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
-import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
+import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 import { NativeField } from "@/components/forms/native-form";
 import { SettingsRow } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
@@ -45,8 +45,11 @@ export function NewWorkspaceField({
   const { objectKey, schemaVersion } = catalog;
   const apps = useOrganizationApps();
   const create = useCreateWorkspaceField({ ...identity, objectKey });
-  const dialog = useStateDialog<number>();
-  const [field, setField] = useState<Draft>();
+  const focus = useFocusReturn();
+  const [draft, setDraft] = useState<{ field: Draft; schemaVersion: number }>();
+  const field = draft?.field;
+  const close = () => setDraft(undefined);
+  const setField = (field: Draft) => setDraft((draft) => draft && { ...draft, field });
   if (!apps.entityEnabled(objectKey) || isAccessFailure(create.error)) return null;
   const sources = (catalog.lookupTargets ?? []).flatMap(({ referenceFieldId, fields }) => {
     const relation = catalog.fields.find(
@@ -55,7 +58,7 @@ export function NewWorkspaceField({
     return relation && fields.length ? [{ value: relation.id, label: relation.label, fields }] : [];
   });
   const stale =
-    dialog.value !== schemaVersion ||
+    draft?.schemaVersion !== schemaVersion ||
     (create.error instanceof ApiError && create.error.status === 409);
   const unavailable =
     (field?.type === "relation" && !apps.entityEnabled(field.target)) ||
@@ -76,14 +79,17 @@ export function NewWorkspaceField({
             disabled={refreshing || create.isPending}
             onClick={() => {
               create.reset();
-              setField({
-                id: crypto.randomUUID(),
-                name: "",
-                type: "relation",
-                target: objectKey,
-                multiple: false,
+              focus.remember();
+              setDraft({
+                schemaVersion,
+                field: {
+                  id: crypto.randomUUID(),
+                  name: "",
+                  type: "relation",
+                  target: objectKey,
+                  multiple: false,
+                },
               });
-              dialog.open(schemaVersion);
             }}
           >
             <Plus />
@@ -91,7 +97,7 @@ export function NewWorkspaceField({
           </Button>
         }
       />
-      {dialog.value !== undefined && field && (
+      {field && (
         <FormDialog
           title="New field"
           description={`This field applies to all ${fieldObjects[objectKey].toLowerCase()} in this workspace. Its type cannot change after saving.`}
@@ -102,8 +108,8 @@ export function NewWorkspaceField({
             stale ? "Fields changed. Close this dialog and review the updated list." : create.error
           }
           errorDescription="Couldn’t create the field. Review its settings and try again."
-          onRestoreFocus={dialog.restoreFocus}
-          onClose={dialog.close}
+          onRestoreFocus={focus.restore}
+          onClose={close}
           nativeValidation
           onSubmit={() => {
             if (disabled) return;
@@ -112,7 +118,7 @@ export function NewWorkspaceField({
                 field: workspaceField(field),
                 expectedSchemaVersion: schemaVersion,
               },
-              { onSuccess: dialog.close },
+              { onSuccess: close },
             );
           }}
         >

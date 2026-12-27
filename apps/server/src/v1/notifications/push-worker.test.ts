@@ -206,6 +206,30 @@ test("a later claim failure does not lose retries from saved deliveries", async 
   expect(f.warnings).toEqual(["Web Push is unavailable; pending alerts will be retried."]);
 });
 
+test("a later finish failure retains saved retries and leaves remaining claims alone", async () => {
+  let sends = 0;
+  let finishes = 0;
+  const f = fixture({
+    claim: () => Effect.succeed([claimed, { ...claimed, id: "n2" }, { ...claimed, id: "n3" }]),
+    send: () =>
+      Effect.sync(() => {
+        sends++;
+        return 201;
+      }),
+    finish: () =>
+      Effect.suspend(() =>
+        ++finishes === 1
+          ? Effect.succeed(60_000)
+          : Effect.fail(
+              new PushPersistenceError({ operation: "finish", cause: new Error("database") }),
+            ),
+      ),
+  });
+  expect(await Effect.runPromise(f.work)).toEqual({ retryAt: 60_000, backlog: false });
+  expect(sends).toBe(2);
+  expect(f.warnings).toEqual(["Web Push is unavailable; pending alerts will be retried."]);
+});
+
 test("the flush stops at ten batches and retains the earliest retry", async () => {
   let claims = 0;
   let finishes = 0;

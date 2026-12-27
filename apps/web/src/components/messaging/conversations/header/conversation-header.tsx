@@ -1,3 +1,5 @@
+import { personFilter } from "@substrate/contracts/people/picker";
+
 import { useQuery } from "@tanstack/react-query";
 
 import { useRef, useState, type ReactNode, type RefObject } from "react";
@@ -27,7 +29,7 @@ import { useMinWidth } from "@/hooks/media/use-media-query";
 import { actorIdentity } from "@/lib/actors/identity";
 import type { Conversation, ConversationVisibility } from "@/lib/messaging/conversations";
 import { membersByOwner } from "@/lib/messaging/members-by-owner";
-import { matchesPerson, peopleFilterThreshold } from "@/lib/people/people-list";
+import { peopleFilterThreshold } from "@/lib/people/people-list";
 import { resourceState } from "@/lib/resource-state";
 import { conversationMembersOptions } from "@/queries/messaging/options";
 import { cn } from "cn";
@@ -176,10 +178,11 @@ function MemberRows({
       remove={memberRemoval?.(member)}
     />
   );
+  const matches = personFilter(long ? query : "");
   const groups = ownOrganizationFirst(organizations).flatMap((org) => {
     const owners = membersByOwner(
       members.filter((m) => m.organizationId === org.id),
-      (m) => !long || matchesPerson(m, query),
+      matches,
     );
     return owners.length ? [{ org, owners }] : [];
   });

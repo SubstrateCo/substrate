@@ -1,5 +1,4 @@
 import type { CalendarAccountView, CalendarView } from "@substrate/contracts/calendar";
-import type { GoogleLinkOutcome } from "@substrate/contracts/integrations/google-link";
 
 import { ProviderIcon } from "../provider-icon";
 import { CalendarRow } from "./calendar-row";
@@ -17,14 +16,16 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Heading } from "@/components/ui/heading";
+import type { CalendarConnectionState } from "@/lib/calendar/connection-machine";
 import { calendarAccountName } from "@/lib/calendar/groups";
 import { canSyncNow, providerLabels } from "@/lib/calendar/labels";
 import { accountAccess, type AccountAccess } from "@/lib/calendar/reconnect";
+import type { CalendarSyncTarget } from "@/queries/calendar/mutations";
 import { ArrowUpRight, Plus, RefreshCw, RotateCcw, TriangleAlert, Unlink } from "lucide-react";
 
 export interface CalendarAccountActions {
   onUpdate: (calendar: CalendarView, change: { paused: boolean }) => void;
-  onSync: (calendars: CalendarView[], accountId: string | null) => void;
+  onSync: (target: CalendarSyncTarget) => void;
   onBackfill: (calendar: CalendarView) => void;
   onDisconnect: (calendar: CalendarView) => void;
   onReconnect: (calendar: CalendarView) => void;
@@ -34,11 +35,15 @@ export interface CalendarAccountActions {
   onCancelReconnect: () => void;
 }
 
-function accessMessage(access: AccountAccess, provider: string, outcome: GoogleLinkOutcome | null) {
-  if (outcome === "failed") return `${provider} didn’t finish connecting. Try again.`;
+function accessMessage(
+  access: AccountAccess,
+  provider: string,
+  phase: CalendarConnectionState["phase"],
+) {
+  if (phase === "failed") return `${provider} didn’t finish connecting. Try again.`;
   if (access === "missing_scope")
     return "This account was linked without calendar access. Reconnect to choose calendars.";
-  if (outcome === "connected")
+  if (phase === "still_lost")
     return `${provider} still isn’t sharing these calendars. Reconnect and allow calendar access.`;
   return `${provider} stopped sharing these calendars. Reconnect to resume sync.`;
 }
@@ -48,19 +53,18 @@ export function CalendarAccountCard({
   now,
   pendingCalendarId,
   syncingAccount,
-  reconnecting,
-  reconnect,
+  connectionPhase,
   actions,
 }: {
   account: CalendarAccountView;
   now: number;
   pendingCalendarId: string | null;
   syncingAccount: boolean;
-  reconnecting: boolean;
-  reconnect: "browser" | GoogleLinkOutcome | null;
+  connectionPhase: CalendarConnectionState["phase"];
   actions: CalendarAccountActions;
 }) {
   const provider = providerLabels[account.provider];
+  const reconnecting = connectionPhase === "opening";
   const name = calendarAccountName(account);
   const access = accountAccess(account);
   const needsAccess = access !== "ok";
@@ -98,7 +102,13 @@ export function CalendarAccountCard({
               {syncable.length > 0 && (
                 <DropdownMenuItem
                   disabled={syncingAccount || syncable.every((calendar) => calendar.syncing)}
-                  onSelect={() => actions.onSync(syncable, account.credentialAccountId)}
+                  onSelect={() =>
+                    actions.onSync({
+                      kind: "account",
+                      accountId: account.credentialAccountId,
+                      calendarEntityIds: syncable.map((calendar) => calendar.entityId),
+                    })
+                  }
                 >
                   <RefreshCw />
                   Sync now
@@ -121,7 +131,7 @@ export function CalendarAccountCard({
         </div>
       </header>
       {needsAccess &&
-        (reconnect === "browser" ? (
+        (connectionPhase === "browser" ? (
           <InlineNotice
             icon={ArrowUpRight}
             action={
@@ -153,7 +163,7 @@ export function CalendarAccountCard({
               </PendingButton>
             }
           >
-            {accessMessage(access, provider, reconnect)}
+            {accessMessage(access, provider, connectionPhase)}
           </InlineNotice>
         ))}
       <div className="-mx-4 -mb-4 sm:-mx-5 sm:-mb-5">
