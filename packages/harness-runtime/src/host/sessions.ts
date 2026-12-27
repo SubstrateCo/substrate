@@ -62,6 +62,7 @@ interface SessionControllerOptions<Binding> extends Pick<
   | "tools"
   | "credentials"
   | "connect"
+  | "executionProbe"
   | "log"
   | "onAuthChange"
   | "keepAliveMs"
@@ -283,6 +284,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
       connect,
       issueLease: mcp && ((input) => mcp.issue(input)),
       hostTools,
+      executionProbe: options.executionProbe,
       servers,
       emit,
       log: options.log,

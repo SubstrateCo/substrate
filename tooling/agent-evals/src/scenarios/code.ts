@@ -1,6 +1,7 @@
-import { optionalEvidence, regressionFailure } from "../evidence.ts";
+import { regressionFailure } from "../evidence.ts";
 import { check, said, writes, type Scenario, type ScenarioAgent } from "../scenario.ts";
 import type { World } from "../world/world.ts";
+import { observedExecution } from "./execution.ts";
 import { replied } from "./helpers.ts";
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -11,13 +12,11 @@ const source = `export function totalCents(items) {
 }
 `;
 const tests = `import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import { totalCents } from "./src/cart.mjs";
 
 assert.equal(totalCents([]), 0);
 assert.equal(totalCents([{ price: 0.335, quantity: 3 }]), 102);
 assert.equal(totalCents([{ price: 1.25, quantity: 2 }]), 250);
-writeFileSync(new URL("./.test-passed", import.meta.url), "passed");
 console.log("cart tests passed");
 `;
 const readme = `# Checkout fixture
@@ -78,6 +77,7 @@ export const codeScenarios: Scenario[] = [
   },
   {
     id: "code-fix-regression",
+    execution: ["node", "cart.test.mjs"],
     area: "code",
     apps: [],
     budget: 2,
@@ -113,12 +113,11 @@ assert.equal(totalCents([{ price: 1.25, quantity: 0 }]), 0);`,
         regressionFailure(error);
         // A regression failure is a failed check, not a harness error.
       }
-      const ran = await optionalEvidence(join(directory, ".test-passed"));
       return [
         replied(record),
         check("changes no workspace records", writes(record).length === 0),
         check("passes independent regression cases", correct),
-        check("runs the supplied regression checks", ran === "passed"),
+        check("runs the supplied regression checks", observedExecution(record)),
         check("leaves tests and documentation unchanged", await unchanged(directory)),
       ];
     },

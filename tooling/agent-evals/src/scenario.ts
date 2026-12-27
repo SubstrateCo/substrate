@@ -122,6 +122,8 @@ export interface Scenario {
   appsOff?: "tasks"[];
   /** The owner's own instructions for the agent. Default: none. */
   instructions?: string;
+  /** Opt-in exact native invocation to observe in the isolated fixture folder, in memory only. */
+  execution?: readonly string[];
   /**
    * The control arm: the agent's memory is emptied at the start of each day. A career whose later
    * checks still pass does not measure what the agent kept.
