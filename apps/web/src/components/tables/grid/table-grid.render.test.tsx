@@ -161,6 +161,83 @@ test("literal Not set text stays visible and saves as text instead of an empty c
   }
 });
 
+test.each(["select", "multi_select", "actor", "record"] as const)(
+  "%s cells distinguish literal Not set labels from absent and empty values",
+  (type) => {
+    const optionId = crypto.randomUUID();
+    const chosenId = crypto.randomUUID();
+    const base = { id: "value", name: "Value" };
+    let column: TableColumn;
+    if (type === "actor") column = { ...base, type, multiple: true };
+    else if (type === "record") column = { ...base, type, types: ["project"], multiple: true };
+    else
+      column = {
+        ...base,
+        type,
+        options: [
+          { id: optionId, name: "Not set" },
+          { id: chosenId, name: "Chosen" },
+        ],
+      };
+    function value(entityId: string, title: string) {
+      if (type === "select") return entityId;
+      if (type === "record") return [{ entityId, entityType: "project" as const, title }];
+      return [entityId];
+    }
+    const rows: DataRow[] = [
+      { entityId: "absent", tableEntityId: "table", title: "Absent", version: 1, values: {} },
+      {
+        entityId: "literal",
+        tableEntityId: "table",
+        title: "Literal",
+        version: 1,
+        values: { value: value(optionId, "Not set") },
+      },
+      {
+        entityId: "chosen",
+        tableEntityId: "table",
+        title: "Chosen",
+        version: 1,
+        values: { value: value(chosenId, "Chosen") },
+      },
+    ];
+    if (type !== "select")
+      rows.push({
+        entityId: "empty",
+        tableEntityId: "table",
+        title: "Empty",
+        version: 1,
+        values: { value: [] },
+      });
+    const { ui, client } = mount(column, rows, [
+      {
+        entityId: optionId,
+        name: "Not set",
+        email: "not-set@example.test",
+        image: null,
+        type: "human",
+      },
+      {
+        entityId: chosenId,
+        name: "Chosen",
+        email: "chosen@example.test",
+        image: null,
+        type: "human",
+      },
+    ]);
+    try {
+      const cells = ui.getAllByRole("button", { name: "Edit Value: Not set" });
+      expect(cells.map((cell) => cell.textContent.trim())).toEqual(
+        type === "select" ? ["", "Not set"] : ["", "Not set", ""],
+      );
+      expect(ui.getByRole("button", { name: "Edit Value: Chosen" }).textContent).toBe("Chosen");
+    } finally {
+      ui.unmount();
+      client.clear();
+    }
+  },
+);
+
 test("table cells mount zero MutationObserver instances at rest regardless of grid size", () => {
   const column: TableColumn = {
     id: crypto.randomUUID(),

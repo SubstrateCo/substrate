@@ -49,11 +49,45 @@ function versionAt(ref: string): string {
   return (JSON.parse(run("git", "show", `${ref}:${manifestPath}`)) as { version: string }).version;
 }
 
-function getPull(repo: string, branch: string): PullRequest | undefined {
+export function getPull(repo: string, branch: string, request = api): PullRequest | undefined {
   const owner = repo.split("/")[0];
-  return api<PullRequest[]>(
-    `repos/${repo}/pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}&base=main`,
-  )[0];
+  for (let page = 1; ; page++) {
+    const pulls = request<Array<{ number: number; state: string; merged_at: string | null }>>(
+      `repos/${repo}/pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}&base=main&per_page=100&page=${page}`,
+    );
+    const usable =
+      pulls.find((pull) => pull.state === "open") ?? pulls.find((pull) => pull.merged_at);
+    if (usable) return request<PullRequest>(`repos/${repo}/pulls/${usable.number}`);
+    if (pulls.length < 100) return undefined;
+  }
+}
+
+export function hasPendingRelease(repo: string, request = api): boolean {
+  for (let page = 1; ; page++) {
+    const pulls = request<Array<{ head: { ref: string } }>>(
+      `repos/${repo}/pulls?state=open&base=main&per_page=100&page=${page}`,
+    );
+    if (pulls.some((pull) => pull.head.ref.startsWith("release/desktop-"))) return true;
+    if (pulls.length < 100) return false;
+  }
+}
+
+export function ensurePull(
+  repo: string,
+  branch: string,
+  version: string,
+  workflowURL: string,
+  request = api,
+): PullRequest {
+  return (
+    getPull(repo, branch, request) ??
+    request<PullRequest>(`repos/${repo}/pulls`, {
+      head: branch,
+      base: "main",
+      title: `chore(desktop): release ${version}`,
+      body: `Automated desktop release ${version}.\n\nBoth platform builds must succeed before this workflow merges and tags the source, then publishes the installers.\n\nWorkflow: ${workflowURL}`,
+    })
+  );
 }
 
 async function prepare(): Promise<void> {
@@ -73,8 +107,6 @@ async function prepare(): Promise<void> {
     if (existing?.merged) {
       run("git", "checkout", "--detach", existing.head.sha);
     } else {
-      if (existing?.state === "closed")
-        throw new Error("The release PR was closed without merging.");
       const currentVersion = versionAt("origin/main");
       const releaseVersion = versionAt("HEAD");
       const base = run("git", "merge-base", "HEAD", "origin/main");
@@ -87,10 +119,7 @@ async function prepare(): Promise<void> {
       run("git", "push", "origin", `HEAD:refs/heads/${branch}`);
     }
   } else {
-    const pending = api<Array<{ head: { ref: string } }>>(
-      `repos/${repo}/pulls?state=open&base=main&per_page=100`,
-    );
-    if (pending.some((pull) => pull.head.ref.startsWith("release/desktop-"))) {
+    if (hasPendingRelease(repo)) {
       throw new Error(
         "Another desktop release PR is open. Rerun that release or close its PR first.",
       );
@@ -113,15 +142,12 @@ async function prepare(): Promise<void> {
     run("git", "push", "origin", `HEAD:refs/heads/${branch}`);
   }
   const version = versionAt("HEAD");
-  let pull = getPull(repo, branch);
-  if (!pull) {
-    pull = api<PullRequest>(`repos/${repo}/pulls`, {
-      head: branch,
-      base: "main",
-      title: `chore(desktop): release ${version}`,
-      body: `Automated desktop release ${version}.\n\nBoth platform builds must succeed before this workflow merges and tags the source, then publishes the installers.\n\nWorkflow: ${env("GITHUB_SERVER_URL")}/${repo}/actions/runs/${env("GITHUB_RUN_ID")}`,
-    });
-  }
+  const pull = ensurePull(
+    repo,
+    branch,
+    version,
+    `${env("GITHUB_SERVER_URL")}/${repo}/actions/runs/${env("GITHUB_RUN_ID")}`,
+  );
   output({
     version,
     sha: run("git", "rev-parse", "HEAD"),

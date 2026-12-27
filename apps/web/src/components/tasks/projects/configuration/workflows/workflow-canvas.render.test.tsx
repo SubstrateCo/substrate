@@ -1,8 +1,14 @@
 import "@/components/test-support";
 import type { Lifecycle } from "@substrate/contracts/objects/variants";
+import {
+  standardTaskConfiguration,
+  type ProjectTaskConfiguration,
+} from "@substrate/contracts/tasks/configuration";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
+import { useWorkflowHistory } from "./use-workflow-history";
+import { arrangeWorkflowGraph } from "./workflow-arrangement";
 import { appProviders } from "@/components/test-support";
 import { fireEvent, render } from "@testing-library/react";
 import type { FitViewOptions, ReactFlowProps } from "@xyflow/react";
@@ -41,6 +47,22 @@ await mock.module("@xyflow/react", () => ({
           {node.id}
         </Button>
       ))}
+      <Button
+        onClick={(event) => {
+          const node = props.nodes?.[0];
+          if (node)
+            props.onNodeDragStop?.(
+              event.nativeEvent,
+              {
+                ...node,
+                position: { x: node.position.x + 80, y: node.position.y + 40 },
+              },
+              [node],
+            );
+        }}
+      >
+        Drag status
+      </Button>
       <Button
         onClick={(event) => {
           const edge = props.edges?.[0];
@@ -112,6 +134,59 @@ await mock.module("@/components/theme/theme-context", () => ({
 }));
 const { WorkflowCanvas } = await import("./workflow-canvas");
 const wrapper = await appProviders();
+
+test.each([true, false])(
+  "workflow canvas fits once after auto arrange (already arranged: %s), not after a later drag",
+  (alreadyArranged) => {
+    const configuration = {
+      ...standardTaskConfiguration("00000000-0000-4000-8000-000000000000"),
+      canEdit: true,
+    };
+    const workflow = configuration.catalog.lifecycles[0]!;
+    const arranged = arrangeWorkflowGraph(workflow);
+    const initialPositions = alreadyArranged
+      ? arranged
+      : { [workflow.initialStateId]: { x: -500, y: -500 } };
+    const changes = mock((_value: ProjectTaskConfiguration) => {});
+    function Fixture() {
+      const [value, setValue] = useState({ ...configuration, positions: initialPositions });
+      const { commit } = useWorkflowHistory(value, (next) => {
+        changes(next);
+        setValue(next);
+      });
+      return (
+        <WorkflowCanvas
+          workflow={workflow}
+          positions={value.positions}
+          editable
+          onWorkflow={() => {}}
+          onEdge={() => {}}
+          onStatus={() => {}}
+          onClear={() => {}}
+          onPositions={(positions) => commit({ ...value, positions })}
+        />
+      );
+    }
+    fitRequests.length = 0;
+    const ui = render(<Fixture />, { wrapper });
+    try {
+      fireEvent.click(ui.getByRole("button", { name: "Auto arrange" }));
+      expect(fitRequests).toEqual([{ padding: "32px", maxZoom: 1 }]);
+      expect(changes).toHaveBeenCalledTimes(alreadyArranged ? 0 : 1);
+      if (!alreadyArranged) expect(changes.mock.calls[0]?.[0].positions).toEqual(arranged);
+
+      fireEvent.click(ui.getByRole("button", { name: "Drag status" }));
+      const first = workflow.states[0]!;
+      expect(changes.mock.calls.at(-1)?.[0].positions[first.id]).toEqual({
+        x: arranged[first.id]!.x + 80,
+        y: arranged[first.id]!.y + 40,
+      });
+      expect(fitRequests).toHaveLength(1);
+    } finally {
+      ui.unmount();
+    }
+  },
+);
 
 function setup(overrides: Partial<Parameters<typeof WorkflowCanvas>[0]> = {}) {
   const workflow: Lifecycle = {

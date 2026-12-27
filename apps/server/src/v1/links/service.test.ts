@@ -36,6 +36,45 @@ test("deduplicates public title requests and keeps cached data scoped to the wor
   expect(requests).toBe(2);
 });
 
+test.each([
+  { title: "Release notes", delay: 0, expectedReads: 1 },
+  { title: null, delay: 0, expectedReads: 1 },
+  { title: "Release notes", delay: 60 * 60_000, expectedReads: 2 },
+  { title: null, delay: 5 * 60_000, expectedReads: 2 },
+])(
+  "staggered quota admissions reuse only fresh metadata: %j",
+  async ({ title, delay, expectedReads }) => {
+    const admissions = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    let consumed = 0;
+    let reads = 0;
+    let time = 0;
+    const service = createLinkMetadataService({
+      rateLimiter: {
+        consume: async () => {
+          await admissions[consumed++]!.promise;
+          return { allowed: true, retryAfterSeconds: 0 };
+        },
+      },
+      now: () => time,
+      read: async () => {
+        reads++;
+        return { title };
+      },
+    });
+    const scope = { userId: "owner", organizationId: "workspace" };
+    const input = { href: "https://example.com/page" };
+    const first = service.metadata(scope, input);
+    const second = service.metadata(scope, input);
+    admissions[0]!.resolve();
+    expect(await first).toEqual({ success: true, data: { title } });
+    time = delay;
+    admissions[1]!.resolve();
+    expect(await second).toEqual({ success: true, data: { title } });
+    expect(consumed).toBe(2);
+    expect(reads).toBe(expectedReads);
+  },
+);
+
 test("a batch and cached read retain description, thumbnail, and author profile metadata", async () => {
   let reads = 0;
   const metadata = {

@@ -13,6 +13,7 @@ import { fieldColumnName, workspaceSchemaName } from "../../core/objects/storage
 import { RepositoryContext } from "../../core/repository-context";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
+import { readObjectExtensions } from "../objects/extensions/repository";
 import { copyWorkspaceTables } from "./copy";
 import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
@@ -155,6 +156,47 @@ test("copy preserves archived children, hidden cells, versions and ordered refer
       cells: { [hidden.id]: false, [choice.id]: options[0]!.id, [choices.id]: selected },
     },
   ]);
+});
+
+test("copy preserves virtual lookup dependencies and live values across retries", async () => {
+  const { parent, child } = await seed();
+  const lookup = field("lookup", { referenceFieldId: reference.id, targetFieldId: "title" });
+  await f.db.insert(objectExtensionFields).values({
+    organizationId: f.orgA,
+    objectKey: "task",
+    fieldId: lookup.id,
+    owner: "workspace",
+    definition: lookup,
+  });
+  const catalog = () =>
+    f.db.select().from(objectExtensionFields).orderBy(objectExtensionFields.fieldId);
+  const before = await catalog();
+  const references = await f.db.select().from(objectExtensionReferences);
+  const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+  await ctx.updateHeader(parent.entityId, { title: "Parent" });
+  const read = () =>
+    readObjectExtensions(ctx, {
+      objectKey: "task",
+      entityId: child.entityId,
+      fieldIds: [lookup.id],
+    });
+
+  expect(await copyWorkspaceTables(f.db, f.orgA)).toEqual({ projects: 1, tasks: 2 });
+  expect((await read()).values).toEqual({ [lookup.id]: { type: "lookup", values: ["Parent"] } });
+  expect(await catalog()).toEqual(before);
+  expect(await f.db.select().from(objectExtensionReferences)).toEqual(references);
+  expect(
+    await f.db.execute(sql`SELECT attname FROM pg_attribute
+      WHERE attrelid = ${`${workspaceSchemaName({ organizationId: f.orgA })}.tasks`}::regclass
+        AND attname IN (${fieldColumnName(lookup.id)}, ${fieldColumnName(reference.id)})
+        AND NOT attisdropped`),
+  ).toHaveLength(0);
+
+  await ctx.updateHeader(parent.entityId, { title: "Renamed parent" });
+  expect(await copyWorkspaceTables(f.db, f.orgA)).toEqual({ projects: 0, tasks: 0 });
+  expect((await read()).values).toEqual({
+    [lookup.id]: { type: "lookup", values: ["Renamed parent"] },
+  });
 });
 
 test("retries preserve local edits ahead of a shared anchor and edits without an anchor", async () => {
