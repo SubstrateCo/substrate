@@ -29,16 +29,39 @@ let handle = 0;
 let averageCost = 0;
 
 function loop(now: number) {
+  const current = handle;
   const start = performance.now();
+  const errors: unknown[] = [];
   for (const task of tasks) {
-    if (task.due(now, tasks.size)) due.push(task);
+    try {
+      if (task.due(now, tasks.size)) due.push(task);
+    } catch (error) {
+      errors.push(error);
+    }
   }
-  for (const task of due) task.read?.(now);
-  for (const task of due) task.write(now);
+  let ready = 0;
+  for (const task of due) {
+    try {
+      task.read?.(now);
+      due[ready++] = task;
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  due.length = ready;
+  for (const task of due) {
+    try {
+      task.write(now);
+    } catch (error) {
+      errors.push(error);
+    }
+  }
   // The loop may stop here. Don't retain the last frame's controllers and SVG nodes.
   due.length = 0;
   averageCost += (performance.now() - start - averageCost) * 0.05;
-  handle = tasks.size > 0 ? requestAnimationFrame(loop) : 0;
+  if (handle === current) handle = tasks.size > 0 ? requestAnimationFrame(loop) : 0;
+  if (errors.length === 1) throw errors[0];
+  if (errors.length > 1) throw new AggregateError(errors, "Frame tasks failed");
 }
 
 export function subscribeFrames(task: FrameTask): () => void {
