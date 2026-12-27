@@ -37,6 +37,8 @@ export function recordTargets(organizationId: string, record: RecordDetail): Que
       ...tableLookupTargets(organizationId, { tableId: entityId, recordIds: record.rowIds }),
     );
   const detail = aspects.includes("detail");
+  if ((entityType === "task" || entityType === "project") && (detail || aspects.includes("count")))
+    targets.push({ queryKey: queryKeys.inboxZero(organizationId) });
   if (!detail && !aspects.includes("count")) return targets;
 
   if (detail) {

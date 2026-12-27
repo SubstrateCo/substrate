@@ -47,7 +47,7 @@ test("presence, records, record sidebars and meetings leave attention unchanged"
   const refreshed: string[] = [];
   for (const domain of realtimeDomain.options)
     if (await refreshesAttention(change(domain, "org"))) refreshed.push(domain);
-  const quiet = ["presence-preferences", "records", "record-sidebar", "meetings"];
+  const quiet = ["presence-preferences", "records", "record-sidebar", "inbox-zero", "meetings"];
   expect(refreshed.toSorted()).toEqual(
     realtimeDomain.options.filter((domain) => !quiet.includes(domain)).toSorted(),
   );

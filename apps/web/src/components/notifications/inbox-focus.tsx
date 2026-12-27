@@ -250,7 +250,15 @@ export function InboxFocus({
   );
 }
 
-function FocusCompletion({ work, onCompleted }: { work: FocusWork; onCompleted: () => void }) {
+export function FocusCompletion({
+  work,
+  onCompleted,
+  variant,
+}: {
+  work: Pick<FocusWork, "entityId" | "location" | "completion">;
+  onCompleted: () => void;
+  variant?: "outline";
+}) {
   const { organizationId } = useWorkspaceScope();
   const complete = useTaskUpdate(organizationId, work.location, {
     errorMessage: "Couldn’t complete the task.",
@@ -260,6 +268,7 @@ function FocusCompletion({ work, onCompleted }: { work: FocusWork; onCompleted: 
   return (
     <PendingButton
       size="sm"
+      variant={variant}
       pending={complete.isPending}
       onClick={() => complete.mutate(patch, { onSuccess: onCompleted })}
     >

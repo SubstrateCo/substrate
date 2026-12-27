@@ -1,6 +1,44 @@
-import { post, test, visit } from "../test-support/fixtures";
+import { conversation, post, test, visit } from "../test-support/fixtures";
 import { detail, share } from "../test-support/tasks";
 import { expect } from "@playwright/test";
+
+test("removing channel access clears an open Inbox Zero settings draft and the thread preview", async ({
+  actors: { sender, member },
+  client,
+}) => {
+  const { organizationId } = member;
+  const { id: conversationId } = await conversation(sender, [member.email]);
+  const body = "Confirm the private release date";
+  await post(sender, "messaging/messages", { conversationId, body });
+  const name = "Confidential release discussions";
+  const saved = await member.request.put("/api/v1/inbox-zero", {
+    data: {
+      organizationId,
+      revision: 0,
+      defaultView: false,
+      sources: [{ id: crypto.randomUUID(), kind: "channel", conversationId, enabled: true, name }],
+    },
+  });
+  expect(saved.ok()).toBe(true);
+  const user = await client(member);
+  const { page } = user;
+  await visit(user, undefined, "/notifications", { tab: "zero" });
+  await expect(page.getByRole("link", { name: body })).toBeVisible();
+  await page.getByRole("button", { name: "Configure" }).click();
+  await expect(page.getByRole("dialog").getByText(name)).toBeVisible();
+  const members = await sender.request.get("/api/v1/messaging/conversations/members", {
+    params: { organizationId, conversationId },
+  });
+  const { data } = await members.json();
+  const actorId = data.find((actor: { name: string }) => actor.name === member.name).actorId;
+  const revoked = await sender.request.post("/api/v1/messaging/members/remove", {
+    data: { organizationId, conversationId, actorId },
+  });
+  expect(revoked.ok()).toBe(true);
+  await expect(page.getByText(body)).toHaveCount(0);
+  await expect(page.getByText(name)).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Inbox Zero 0" })).toBeVisible();
+});
 
 test("revoking access clears private Inbox names and links, including expanded history", async ({
   actors,
