@@ -1,9 +1,11 @@
 import type { StorageUsage } from "@substrate/contracts/files/input";
-import type { ListLibrary } from "@substrate/contracts/files/library";
+import type { LibraryRecord, ListLibrary } from "@substrate/contracts/files/library";
 
 import { Link } from "@tanstack/react-router";
 
 import { fileViews } from "./file-presentation";
+import { filesNavigationSearch } from "./files-navigation";
+import { FilesNavigationSheet } from "./files-navigation-sheet";
 import { storageMeter } from "./storage-level";
 import { StorageAddIcon, StorageUsageIndicator } from "./storage-usage";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
@@ -34,6 +36,7 @@ import {
 export function FilesMobileHeader({
   organizationId,
   folder,
+  view,
   onSearch,
   searching,
   canEdit,
@@ -46,7 +49,8 @@ export function FilesMobileHeader({
   storage,
 }: {
   organizationId: string;
-  folder?: { name: string; parentFolderId?: string | null };
+  folder?: LibraryRecord;
+  view: ListLibrary["view"];
   onSearch: () => void;
   searching: boolean;
   canEdit: boolean;
@@ -61,13 +65,17 @@ export function FilesMobileHeader({
   return (
     <PageHeader
       variant="pane"
-      title={folder?.name ?? "Files"}
+      title={<FilesNavigationSheet organizationId={organizationId} folder={folder} view={view} />}
       leading={
         folder && (
           <IconAction label="Back to parent folder" size="icon-touch" asChild>
             <Link
               to="/files"
-              search={{ workspaceId: organizationId, folderId: folder.parentFolderId ?? undefined }}
+              search={filesNavigationSearch(
+                organizationId,
+                view,
+                folder.parentFolderId ?? undefined,
+              )}
             >
               <ArrowLeft aria-hidden="true" />
             </Link>

@@ -32,9 +32,9 @@ import { releaseDeletedRecords } from "../../resources/deleted-records";
 import { resolveAgentAttachments } from "../agent-attachments";
 import { fileObject } from "../objects";
 import { publishFiles } from "../publication";
-import { folderHasChildren, folderSubtreeIds, requireFolder } from "./folder-tree";
+import { folderHasChildren, folderPath, folderSubtreeIds, requireFolder } from "./folder-tree";
 import { fileFolders, libraryFiles } from "./library.schema";
-import { and, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 
@@ -54,10 +54,19 @@ export function libraryRepository(ctx: RepositoryContext) {
       "contentType",
       "size",
     ]);
+    const fields = {
+      ...detail,
+      path: folderPath(
+        ctx,
+        folder
+          ? sql`${fileFolders.parentFolderEntityId}`
+          : sql`${libraryFiles.parentFolderEntityId}`,
+      ),
+    };
     const [row] = folder
-      ? await db.select(detail).from(fileFolders).where(on(fileFolders, recordId))
+      ? await db.select(fields).from(fileFolders).where(on(fileFolders, recordId))
       : await db
-          .select(detail)
+          .select(fields)
           .from(libraryFiles)
           .innerJoin(storedFiles, eq(storedFiles.id, libraryFiles.storedFileId))
           .where(on(libraryFiles, recordId));
@@ -67,6 +76,7 @@ export function libraryRepository(ctx: RepositoryContext) {
       entityType: folder ? "file_folder" : "file",
       name: entity.title,
       parentFolderId: row.parentFolderId,
+      path: row.path,
       accessEntityId: entity.accessEntityId,
       level,
       archived: !!entity.archivedAt || !!container.archivedAt,
@@ -94,12 +104,27 @@ export function libraryRepository(ctx: RepositoryContext) {
       string | null
     >`coalesce(${fileFolders.parentFolderEntityId}, ${libraryFiles.parentFolderEntityId})`;
     let location;
-    if (input.parentFolderId === null)
+    if (input.parentFolderId === null && !input.query)
       location = and(
         isNull(fileFolders.parentFolderEntityId),
         isNull(libraryFiles.parentFolderEntityId),
       );
-    else if (input.parentFolderId !== undefined)
+    else if (input.parentFolderId && input.query)
+      location = sql`${entities.entityId} IN (
+        WITH RECURSIVE folders AS (
+          SELECT entity_id FROM ${fileFolders}
+          WHERE organization_id = ${org} AND entity_id = ${input.parentFolderId}
+          UNION
+          SELECT child.entity_id FROM ${fileFolders} child
+          JOIN folders parent ON child.parent_folder_entity_id = parent.entity_id
+          WHERE child.organization_id = ${org}
+        )
+        SELECT entity_id FROM folders WHERE entity_id <> ${input.parentFolderId}
+        UNION ALL
+        SELECT entity_id FROM ${libraryFiles} WHERE organization_id = ${org}
+          AND parent_folder_entity_id IN (SELECT entity_id FROM folders)
+      )`;
+    else if (input.parentFolderId)
       location = sql`${entities.entityId} IN (
         SELECT ${fileFolders.entityId} FROM ${fileFolders}
         WHERE ${fileFolders.organizationId} = ${org}
@@ -111,6 +136,20 @@ export function libraryRepository(ctx: RepositoryContext) {
       )`;
     const container = alias(entities, "library_container");
     const grant = alias(entityGrants, "library_grant");
+    const folderRank = sql<number>`CASE WHEN ${entities.entityType} = 'file_folder' THEN 0 ELSE 1 END`;
+    const nameOrder = sql<string>`lower(${entities.title})`;
+    const cursorEntity = alias(entities, "library_cursor");
+    const afterCursor = input.cursor
+      ? sql`(${folderRank}, ${nameOrder}, ${entities.entityId}) > (
+          SELECT CASE WHEN ${cursorEntity.entityType} = 'file_folder' THEN 0 ELSE 1 END,
+            lower(${cursorEntity.title}), ${cursorEntity.entityId}
+          FROM ${entities} library_cursor
+          WHERE ${cursorEntity.organizationId} = ${org}
+            AND ${cursorEntity.entityId} = ${input.cursor}
+            AND ${inArray(cursorEntity.entityType, types)}
+            AND ${ctx.readable(cursorEntity.entityId)}
+        )`
+      : undefined;
     let viewFilter;
     if (input.view === "mine") viewFilter = eq(grant.level, "owner");
     else if (input.view === "shared") viewFilter = ne(grant.level, "owner");
@@ -136,6 +175,7 @@ export function libraryRepository(ctx: RepositoryContext) {
         entityType: entities.entityType,
         ...objectProjection(fileObject(org, "file"), ["name", "contentType", "size"]),
         parentFolderId: parentId,
+        path: folderPath(ctx, parentId),
         accessEntityId: entities.accessEntityId,
         level: access.level,
         archived: sql<boolean>`${entities.archivedAt} IS NOT NULL OR ${access.rootArchivedAt} IS NOT NULL`,
@@ -164,10 +204,10 @@ export function libraryRepository(ctx: RepositoryContext) {
             : undefined,
           input.query ? containsText(entities.title, input.query) : undefined,
           location,
-          input.cursor ? gt(entities.entityId, input.cursor) : undefined,
+          afterCursor,
         ),
       )
-      .orderBy(entities.entityId)
+      .orderBy(folderRank, nameOrder, entities.entityId)
       .limit(input.limit + 1);
     return {
       items: rows.slice(0, input.limit).map((row): LibraryRecord => ({
