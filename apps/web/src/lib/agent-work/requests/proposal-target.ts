@@ -231,30 +231,32 @@ type TypedAction = { [K in TypedTool]: { tool: K; input: ToolInput<K> } }[TypedT
 type TypedTarget = {
   [K in TypedTool]: { type: K; input: ToolInput<K> } & ReturnType<(typeof typedTools)[K]>;
 }[TypedTool];
-type ParsedInput = { success: true; data: Record<string, Json> } | { success: false };
-type OmittableToolInput = {
-  omit: (mask: { requestId: true }) => {
-    safeParse: (input: ProposalAction["input"]) => ParsedInput;
-  };
-};
+// A proposal stores the call without its retry key. Parse the full schema so transforms
+// (including shared patches) run just as they do for execution; never change the stored call.
+const previewRequestId = "00000000-0000-4000-8000-000000000000";
 
-// SAFETY: Object.keys returns the exact keys of typedTools.
-const typedSchemas = new Map(
-  (Object.keys(typedTools) as TypedTool[]).map((tool) => {
-    const schema: OmittableToolInput = mcpTools[tool].input;
-    return [tool, schema.omit({ requestId: true })] as const;
-  }),
-);
+function normalizedInput(action: ProposalAction) {
+  if (!Object.hasOwn(mcpTools, action.tool)) return action.input;
+  // SAFETY: hasOwn checked that the name is a key of mcpTools.
+  const schema = mcpTools[action.tool as keyof typeof mcpTools].input;
+  const parsed = schema.safeParse({ ...action.input, requestId: previewRequestId });
+  if (!parsed.success) return action.input;
+  const json = jsonObject.safeParse(parsed.data);
+  if (!json.success) return action.input;
+  const { requestId: _requestId, ...input } = json.data;
+  return input;
+}
 
 function typedAction(action: ProposalAction): TypedAction | null {
   if (!Object.hasOwn(typedTools, action.tool)) return null;
   // SAFETY: hasOwn checked that the name is a key of typedTools.
   const tool = action.tool as TypedTool;
-  const parsed = typedSchemas.get(tool)?.safeParse(action.input);
-  if (!parsed?.success) return null;
+  const parsed = mcpTools[tool].input.safeParse({ ...action.input, requestId: previewRequestId });
+  if (!parsed.success) return null;
   if (tool === "reply" && !("to" in parsed.data && parsed.data.to)) return null;
+  const { requestId: _requestId, ...input } = parsed.data;
   // SAFETY: the input was parsed with the schema of the same tool.
-  return { tool, input: parsed.data } as TypedAction;
+  return { tool, input } as TypedAction;
 }
 
 type Json = ProposalAction["input"][string];
@@ -462,6 +464,10 @@ export function proposalTarget(action: ProposalAction, lookups: ProposalLookups)
   return {
     type: "generic" as const,
     title: toolTitle(action.tool),
-    fields: genericFields(action.input, lookups, table && tableLabels(table, lookups.table)),
+    fields: genericFields(
+      normalizedInput(action),
+      lookups,
+      table && tableLabels(table, lookups.table),
+    ),
   };
 }

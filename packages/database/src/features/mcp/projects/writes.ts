@@ -71,6 +71,7 @@ export function agentWrites(
           input.records,
           async (record) => (await createTask(tx, record, input.requestId)).entityId,
           (id, record) => taskDetail(tx, id, record.extensions),
+          input.returning,
         );
       });
     },
@@ -84,10 +85,11 @@ export function agentWrites(
             return update.recordId;
           },
           (id, update) => taskDetail(tx, id, update.changes.extensions),
+          input.returning,
         );
       });
     },
-    async createProjects({ records }: McpInput<"create_projects">) {
+    async createProjects({ records, returning }: McpInput<"create_projects">) {
       return ctx.transaction((tx) => {
         const actions = agentActions(tx, identity, agent);
         const queries = mcpTaskQueries(tx, identity);
@@ -95,10 +97,11 @@ export function agentWrites(
           records,
           async (record) => (await actions.createProject(record)).entityId,
           (projectId) => queries.getProject({ projectId }),
+          returning,
         );
       });
     },
-    async updateProjects({ updates }: McpInput<"update_projects">) {
+    async updateProjects({ updates, returning }: McpInput<"update_projects">) {
       return ctx.transaction((tx) => {
         const actions = agentActions(tx, identity, agent);
         const queries = mcpTaskQueries(tx, identity);
@@ -109,6 +112,7 @@ export function agentWrites(
             return recordId;
           },
           (projectId) => queries.getProject({ projectId }),
+          returning,
         );
       });
     },
