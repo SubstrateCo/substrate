@@ -1,7 +1,6 @@
 import type { TaskPriority, TaskStatus } from "@substrate/contracts/tasks";
 
 import { post, test, visit, type Actor } from "../test-support/fixtures";
-import { captureScreenshot } from "../test-support/screenshots";
 import { project, selectProjectView, share } from "../test-support/tasks";
 import { expect } from "@playwright/test";
 
@@ -63,13 +62,11 @@ test("archive a task from its details, find it under Archived, and restore it", 
   const list = page.getByRole("region", { name: "Project tasks", exact: true });
   await expect(list.getByRole("link", { name: /^In progress: Draft launch/ })).toBeVisible();
   await expect(list.getByRole("button", { name: /Retire the legacy signup flow/ })).toHaveCount(0);
-  await captureScreenshot(page, "task-archive-01-task-list");
 
   await list.getByRole("link", { name: /^In progress: Draft launch/ }).click();
   const inspector = page.getByRole("region", { name: "Task details", exact: true });
   await inspector.getByRole("button", { name: "More actions", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Archive task", exact: true })).toBeVisible();
-  await captureScreenshot(page, "task-archive-02-actions-menu", { fullPage: false });
   await page.getByRole("menuitem", { name: "Archive task", exact: true }).click();
 
   const notice = inspector.getByRole("status").filter({ hasText: "read-only" });
@@ -85,13 +82,11 @@ test("archive a task from its details, find it under Archived, and restore it", 
       name: /^Not started: Proofread announcement copy\s*, subtask of Draft launch announcement/,
     }),
   ).toBeVisible();
-  await captureScreenshot(page, "task-archive-03-archived-task-details", { fullPage: false });
 
   await selectProjectView(page, "Archived");
   const archived = page.getByRole("region", { name: "Archived tasks", exact: true });
   await expect(archived.getByRole("link", { name: /^In progress: Draft launch/ })).toBeVisible();
   await expect(archived.getByRole("link", { name: /^Canceled: Retire the legacy/ })).toBeVisible();
-  await captureScreenshot(page, "task-archive-04-archived-tab");
 
   await archived
     .getByRole("button", { name: "Restore Draft launch announcement", exact: true })
@@ -140,10 +135,8 @@ test("viewers read archived tasks without restore controls, and empty states say
     await visit(owner, undefined, "/tasks", { projectId: created.entityId });
     await expect(page.getByText("No active tasks", { exact: true })).toBeVisible();
     await expect(page.getByText("The only task in this project is archived.")).toBeVisible();
-    await captureScreenshot(page, "task-archive-05-all-archived");
 
     await visit(owner, undefined, "/tasks", { projectId: empty.entityId, tab: "archived" });
     await expect(page.getByText("No archived tasks", { exact: true })).toBeVisible();
-    await captureScreenshot(page, "task-archive-06-archived-empty");
   });
 });

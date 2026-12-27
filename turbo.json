@@ -142,12 +142,12 @@
         "$TURBO_ROOT$/.env.e2e",
         "$TURBO_ROOT$/.env.e2e.local"
       ],
-      "env": ["CI", "E2E_RECORD_VIDEO", "E2E_CAPTURE_SCREENSHOTS", "E2E_SCREENSHOTS_DIR", "VITE_*"]
+      "env": ["CI", "E2E_RECORD_VIDEO", "VITE_*"]
     },
     "test:e2e": {
       "dependsOn": ["e2e-shared"],
       "inputs": ["e2e/**"],
-      "env": ["CI", "E2E_RECORD_VIDEO", "E2E_CAPTURE_SCREENSHOTS", "E2E_SCREENSHOTS_DIR", "VITE_*"],
+      "env": ["CI", "E2E_RECORD_VIDEO", "VITE_*"],
       "passThroughEnv": [
         "PLAYWRIGHT_*",
         "E2E_DATABASE_URL",
