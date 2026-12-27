@@ -74,6 +74,7 @@ const LANGUAGES = {
         const named = /^\{([^}]*)\}$/.exec(match[2].trim());
         const allTypes =
           named !== null &&
+          named[1].trim().length > 0 &&
           named[1]
             .split(",")
             .map((part) => part.trim())
@@ -85,7 +86,8 @@ const LANGUAGES = {
         found.push({ index: match.index, specifier: match[1], typeOnly: false });
       }
       for (const match of text.matchAll(/\b(?:import|require)\(\s*["']([^"']+)["']\s*\)/g)) {
-        found.push({ index: match.index, specifier: match[1], typeOnly: false });
+        const typeOnly = match[0].startsWith("import") && /\btypeof\s*$/.test(text.slice(0, match.index));
+        found.push({ index: match.index, specifier: match[1], typeOnly });
       }
       return found;
     },
@@ -284,8 +286,8 @@ function manifestName(path: string): string | undefined {
   try {
     const manifest: { name?: string } = JSON.parse(readFileSync(path, "utf8"));
     return manifest.name;
-  } catch {
-    return undefined;
+  } catch (error) {
+    return fail([`cannot read package manifest ${path}: ${error instanceof Error ? error.message : error}`]);
   }
 }
 
@@ -481,7 +483,10 @@ function main() {
         example: { file, line: record.line, specifier: record.specifier },
       };
       if (record.typeOnly) cell.type++;
-      else cell.runtime++;
+      else {
+        if (!cell.runtime) cell.example = { file, line: record.line, specifier: record.specifier };
+        cell.runtime++;
+      }
       row.set(record.target, cell);
     }
   }
