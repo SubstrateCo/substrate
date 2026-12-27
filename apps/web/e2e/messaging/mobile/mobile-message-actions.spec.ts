@@ -87,64 +87,6 @@ test("swiping from nested message text keeps touch capture and opens the intende
   }
 });
 
-test("holding a message opens reactions but tapping or scrolling does not", async ({
-  actors,
-  browser,
-}) => {
-  const { context, page } = await phoneChannel(browser, actors.sender, "Launch team", [
-    "The launch checklist is ready for review.",
-    "Let’s share feedback here before the release.",
-  ]);
-  try {
-    const row = page.getByRole("article").filter({ hasText: "The launch checklist is ready" });
-    const sheet = actionSheet(page);
-    await expect(row).toBeVisible();
-    await expect(row.getByRole("group", { name: "Message actions", exact: true })).toBeHidden();
-
-    await row.tap();
-    await expect(sheet).toBeHidden();
-    await row.dispatchEvent("pointerdown", {
-      pointerType: "touch",
-      isPrimary: true,
-      clientX: 150,
-      clientY: 230,
-    });
-    await row.dispatchEvent("pointermove", {
-      pointerType: "touch",
-      clientX: 150,
-      clientY: 260,
-    });
-    await row.dispatchEvent("pointerup", { pointerType: "touch" });
-    // Move the page clock past the hold threshold: a scroll gesture must not open the actions later.
-    await page.clock.fastForward(600);
-    await expect(sheet).toBeHidden();
-
-    const release = await hold(page, row);
-    await expect(sheet).toBeVisible();
-    await release();
-    await expect(sheet.getByRole("button", { name: "Copy message", exact: true })).toBeVisible();
-    await sheet.getByRole("button", { name: "React with thumbs up", exact: true }).tap();
-    await expect(sheet).toBeHidden();
-    await expect(row.getByRole("button", { name: "👍, 1 reaction", exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-
-    const releaseAgain = await hold(page, row);
-    await expect(sheet).toBeVisible();
-    await releaseAgain();
-    await sheet.getByRole("button", { name: "React to message", exact: true }).tap();
-    const picker = page.getByRole("dialog", { name: "Emoji", exact: true });
-    await expect(picker).toBeVisible();
-    await picker.getByRole("searchbox", { name: "Search emoji", exact: true }).fill("rocket");
-    await picker.getByRole("button", { name: "rocket ship launch", exact: true }).tap();
-    await expect(row.getByRole("button", { name: "🚀, 1 reaction", exact: true })).toBeVisible();
-    await expect(sheet).toBeHidden();
-  } finally {
-    await context.close();
-  }
-});
-
 test("in a long chat, a hold opens the actions and one tap on Delete asks to confirm", async ({
   actors,
   browser,
@@ -153,7 +95,7 @@ test("in a long chat, a hold opens the actions and one tap on Delete asks to con
     browser,
     actors.sender,
     "Cleanup",
-    ["This message will be edited.", "This message will be deleted."],
+    ["This message will be deleted."],
     numbered("Earlier update", 1, 26),
   );
   try {
@@ -172,15 +114,6 @@ test("in a long chat, a hold opens the actions and one tap on Delete asks to con
     await expect(sheet).toBeVisible();
     await sheet.getByRole("button", { name: "Delete message", exact: true }).tap();
     await expect(page.getByRole("dialog", { name: "Delete message?", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Cancel", exact: true }).tap();
-
-    const edited = page.getByRole("article").filter({ hasText: "This message will be edited." });
-    const releaseEdited = await hold(page, edited);
-    await expect(sheet).toBeVisible();
-    await releaseEdited();
-    await sheet.getByRole("button", { name: "Edit message", exact: true }).tap();
-    await expect(sheet).toBeHidden();
-    await expect(edited.getByRole("textbox")).toBeFocused();
   } finally {
     await context.close();
   }

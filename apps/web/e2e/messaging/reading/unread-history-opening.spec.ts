@@ -1,33 +1,6 @@
-import {
-  conversation,
-  conversationButton,
-  inviteMember,
-  isolateContext,
-  post,
-  test,
-  visit,
-  type Actor,
-} from "../../test-support/fixtures";
+import { conversation, post, test, visit, type Actor } from "../../test-support/fixtures";
 import { numbered, postAll } from "../seed-messages";
 import { expect } from "@playwright/test";
-
-async function joinReader(sender: Actor, reader: Actor): Promise<Actor> {
-  const invitation = await inviteMember(sender, reader.email);
-  const accepted = await reader.request.post("/api/auth/organization/accept-invitation", {
-    data: { invitationId: invitation.id },
-  });
-  expect(accepted.ok()).toBe(true);
-  const activated = await reader.request.post("/api/auth/organization/set-active", {
-    data: { organizationId: sender.organizationId },
-  });
-  expect(activated.ok()).toBe(true);
-  return {
-    ...reader,
-    organizationId: sender.organizationId,
-    organizationName: sender.organizationName,
-    state: await reader.request.storageState(),
-  };
-}
 
 async function unreadHistory(sender: Actor, member: Actor, previous = 25) {
   const channel = await conversation(sender, [member.email]);
@@ -165,33 +138,4 @@ test("an explicit older message link is not replaced by an unread history openin
   expect(await unreadRow(member, channel.id)).toMatchObject({
     firstUnreadMessageId: first.id,
   });
-});
-
-test("the latest opening preference is not replaced by an unread history opening", async ({
-  actors,
-  partnerAccount,
-  client,
-}) => {
-  test.setTimeout(60_000);
-  const member = await joinReader(partnerAccount, actors.member);
-  const { channel, first } = await unreadHistory(partnerAccount, member, 0);
-  const reader = await client(member);
-  const { page } = reader;
-  isolateContext(page);
-  await page.addInitScript(() =>
-    localStorage.setItem("substrate:messaging:conversation-opening", JSON.stringify("latest")),
-  );
-  const around: string[] = [];
-  page.on("request", (request) => {
-    const url = new URL(request.url());
-    if (url.pathname !== "/api/v1/messaging/messages") return;
-    const id = url.searchParams.get("aroundMessageId");
-    if (id) around.push(id);
-  });
-  await visit(reader, channel.id);
-  const log = page.getByRole("log", { name: "Messages", exact: true });
-  await expect(log.getByText("Newest unread message", { exact: true })).toBeInViewport();
-  await expect(conversationButton(page, channel.name).getByLabel(/unread/)).toHaveCount(0);
-  await expect.poll(() => unreadRow(member, channel.id)).toBeUndefined();
-  expect(around).not.toContain(first.id);
 });

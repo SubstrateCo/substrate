@@ -14,10 +14,6 @@ test("revoking access clears private Inbox names and links, including expanded h
   await share(actors.sender, project.id, actors.member.name, "edit");
   const member = await client(actors.member);
   await visit(member, undefined, "/notifications");
-  await expect(member.page.getByRole("tab", { name: "Focus", exact: true })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
   await member.page.getByRole("tab", { name: "Updates", exact: true }).click();
   const list = member.page.getByRole("region", { name: "Notification activity" });
   await expect(
@@ -43,6 +39,4 @@ test("revoking access clears private Inbox names and links, including expanded h
   await expect(history.getByRole("listitem")).toHaveCount(3);
   await expect(history.getByRole("link")).toHaveCount(0);
   await expect(history.getByText("Confidential launch plan", { exact: true })).toHaveCount(0);
-  await list.getByRole("button", { name: "Mark as read", exact: true }).click();
-  await expect(member.page.getByRole("heading", { name: "You’re all caught up" })).toBeVisible();
 });

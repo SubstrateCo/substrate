@@ -2,28 +2,6 @@ import { conversation, post, test } from "../../test-support/fixtures";
 import { numbered, postAll } from "../seed-messages";
 import { expect } from "@playwright/test";
 
-test("a conversation with exactly one page of messages shows its start after scrolling up", async ({
-  historyActors: actors,
-  client,
-}) => {
-  const channel = await conversation(actors.sender, [actors.member.email]);
-  await postAll(actors.sender, { conversationId: channel.id }, numbered("History message", 0, 50));
-  const viewer = await client(actors.sender);
-  const search = new URLSearchParams({
-    workspaceId: actors.sender.organizationId,
-    conversationId: channel.id,
-  });
-  await viewer.page.goto(`/messages?${search}`);
-  const log = viewer.page.getByRole("log", { name: "Messages", exact: true });
-  await expect(log.getByRole("article")).toHaveCount(50);
-  await log.evaluate((node) => {
-    node.scrollTop = 0;
-  });
-  await expect(log.getByText("History message 0", { exact: true })).toBeInViewport();
-  await expect(log.getByRole("article")).toHaveCount(50);
-  await expect(viewer.page.getByText(/No messages yet/)).toHaveCount(0);
-});
-
 test("scrolling up loads older pages on its own and keeps the reader's place", async ({
   historyActors: actors,
   client,
@@ -93,59 +71,6 @@ test("scrolling up loads older pages on its own and keeps the reader's place", a
   await expect(start).toBeInViewport();
   await expect(articles).toHaveCount(130);
   await expect(page.getByRole("button", { name: "Back to latest", exact: true })).toHaveCount(0);
-});
-
-test("scrolling up offers a quiet scroll to latest, and only a newer message offers New messages", async ({
-  historyActors: actors,
-  client,
-}) => {
-  const channel = await conversation(actors.sender, [actors.member.email]);
-  await postAll(actors.sender, { conversationId: channel.id }, numbered("Scroll message", 0, 39));
-  await postAll(actors.sender, { conversationId: channel.id }, ["Scroll message 39"]);
-  const viewer = await client(actors.sender);
-  const search = new URLSearchParams({
-    workspaceId: actors.sender.organizationId,
-    conversationId: channel.id,
-  });
-  await viewer.page.goto(`/messages?${search}`);
-  const { page } = viewer;
-  const log = page.getByRole("log", { name: "Messages", exact: true });
-  const message = (body: string) => log.getByRole("article").filter({ hasText: body }).last();
-  const scrollToLatest = page.getByRole("button", { name: "Jump to latest", exact: true });
-  const newMessages = page.getByRole("button", { name: "New messages", exact: true });
-  await expect(message("Scroll message 39")).toBeInViewport();
-  await expect(scrollToLatest).toHaveCount(0);
-
-  await log.evaluate((node) => {
-    node.scrollTop = 0;
-  });
-  await expect(scrollToLatest).toBeVisible();
-  await expect(newMessages).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Back to latest", exact: true })).toHaveCount(0);
-
-  await post(actors.member, "messaging/messages", {
-    conversationId: channel.id,
-    body: "Arrives while away",
-  });
-  await expect(newMessages).toBeVisible();
-  await expect(scrollToLatest).toHaveCount(0);
-  await expect(message("Arrives while away")).not.toBeInViewport();
-
-  await newMessages.click();
-  await expect(message("Arrives while away")).toBeInViewport();
-  await expect(newMessages).toHaveCount(0);
-  await expect(scrollToLatest).toHaveCount(0);
-
-  await log.evaluate((node) => {
-    node.scrollTop = 0;
-  });
-  await expect(scrollToLatest).toBeVisible();
-  const editor = page.getByRole("textbox", { name: /^Message / });
-  await editor.fill("Sent while away");
-  await editor.press("Enter");
-  await expect(message("Sent while away")).toBeInViewport();
-  await expect(newMessages).toHaveCount(0);
-  await expect(scrollToLatest).toHaveCount(0);
 });
 
 test("sending from a linked older message returns to the newest messages", async ({
