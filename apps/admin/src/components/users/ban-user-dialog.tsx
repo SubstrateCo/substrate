@@ -42,7 +42,11 @@ export function BanUserDialog({
       pending={mutation.isPending}
       error={mutation.error ?? impact.error}
       confirmDisabled={
-        !impact.data || impact.isFetching || blockers.length > 0 || impact.data.user.banned
+        !impact.data ||
+        impact.isFetching ||
+        impact.isError ||
+        blockers.length > 0 ||
+        impact.data.user.banned
       }
       onClose={onClose}
       onConfirm={() => mutation.mutate()}

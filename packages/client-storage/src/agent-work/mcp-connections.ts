@@ -238,7 +238,7 @@ export function mcpConnectionRepository(run: RunTransaction) {
               and(secretsWhere(organizationId, connection.id), inArray(mcpSecrets.name, stale)),
             );
         if (options.agentId) await attach(tx, organizationId, options.agentId, id, now);
-        return connection;
+        return { connection, updatedAt: revision };
       }),
     delete: (organizationId: string, id: string) =>
       run((tx) => removeConnectionRows(tx, organizationId, id)),
@@ -315,9 +315,12 @@ export function mcpConnectionRepository(run: RunTransaction) {
     /**
      * Keeps the icon the server named in its serverInfo. Not an edit: sessions don't reopen.
      */
-    setIcon: (organizationId: string, id: string, icon: string | null) =>
+    setIcon: (organizationId: string, id: string, revision: number, icon: string | null) =>
       run(async (tx) => {
-        await tx.update(mcpConnections).set({ icon }).where(connectionWhere(organizationId, id));
+        await tx
+          .update(mcpConnections)
+          .set({ icon })
+          .where(and(connectionWhere(organizationId, id), eq(mcpConnections.updatedAt, revision)));
       }),
     /**
      * Token refresh keeps the revision. Explicit sign-in and sign-out reset it so sessions

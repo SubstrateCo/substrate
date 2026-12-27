@@ -126,6 +126,11 @@ test("a failed report keeps its cursor and all mappings for retry across restart
   expect(retry.leaseId).not.toBe(claim.leaseId);
   expect(await f.db.select().from(meetingUsageSessions)).toHaveLength(4);
   await rejects(store.finish(claim, now), /lease expired/);
+  await rejects(store.renew(claim, now), /lease expired/);
+  await store.renew(retry, new Date(now.getTime() + 10 * 60_000));
+  expect(
+    await store.claim(source, "2026-12-07", new Date(now.getTime() + 16 * 60_000)),
+  ).toBeUndefined();
   expect(await f.db.select().from(meetingUsageSessions)).toHaveLength(4);
 });
 

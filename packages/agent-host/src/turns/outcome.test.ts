@@ -108,6 +108,20 @@ test("every created task is a record output and updated tasks are none", () => {
   expect(toolOutputs(call("update_tasks"), { success: true, data })).toEqual([]);
 });
 
+test("compact task/project creates keep record outputs without details", () => {
+  const recordIds = [ids.task, ids.project];
+  for (const [create, update, entityType] of [
+    ["create_tasks", "update_tasks", "task"],
+    ["create_projects", "update_projects", "project"],
+  ] as const) {
+    const data = { records: [], recordIds };
+    expect(toolOutputs(call(create), { success: true, data })).toEqual(
+      recordIds.map((id) => ({ kind: "record", entityType, id })),
+    );
+    expect(toolOutputs(call(update), { success: true, data })).toEqual([]);
+  }
+});
+
 test("failed calls, read tools and unknown result shapes produce nothing", () => {
   expect(
     toolOutputs(call("reply"), { success: false, error: { code: "X", message: "x" } }),

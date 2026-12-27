@@ -22,6 +22,38 @@ type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 const normalize = (event: Json) => normalizeGoogleEvent(googleEvent.parse(event));
 
 describe("Google event normalization", () => {
+  test("impossible date-only starts and ends cannot become provider timestamps", () => {
+    for (const date of [
+      "2026-02-31",
+      "2026-02-29",
+      "1900-02-29",
+      "2026-04-31",
+      "2026-00-12",
+      "2026-13-01",
+      "2026-01-00",
+      "not a date",
+    ]) {
+      expect(normalize({ id: "invalid-start", start: { date } })).toBeUndefined();
+      expect(
+        normalize({
+          id: "invalid-end",
+          start: { date: "2026-01-01" },
+          end: { date },
+        }),
+      ).toBeUndefined();
+    }
+  });
+
+  test("valid leap-day all-day events retain UTC date boundaries", () => {
+    for (const date of ["2024-02-29", "2000-02-29", "0096-02-29"]) {
+      expect(normalize({ id: "leap-day", start: { date } })).toMatchObject({
+        startsAt: `${date}T00:00:00.000Z`,
+        endsAt: `${date}T00:00:00.000Z`,
+        allDay: true,
+      });
+    }
+  });
+
   test("a timed meeting keeps its people, roles, responses and video link", () => {
     expect(
       normalize({

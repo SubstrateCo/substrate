@@ -68,6 +68,22 @@ test("recovery charges the interrupted attempt once and starts a fresh usage sam
   expect((await x.turnRow(id)).goalTokens).toBe(321);
 });
 
+test("a delayed requeue cannot cancel a replacement assigned attempt", async () => {
+  const x = await claimed(false);
+  const id = x.turn.turn.id;
+  const old = await x.turnRow(id);
+  await x.host.start(id, { attempt: 1, droppedItemIds: [] });
+  await x.recover(1);
+  const late = x.run((tx) =>
+    runWorkflow(
+      recoverTurnEffect(tx, old, { unfinishedTool: false }, x.identity.deviceId, new Date()),
+    ),
+  );
+  expect(await rejection(late)).toBeInstanceOf(ConflictError);
+  await x.host.start(id, { attempt: 2, droppedItemIds: [] });
+  expect(await x.turnRow(id)).toMatchObject({ status: "running", attempt: 2 });
+});
+
 test("late recovery evidence from an old attempt cannot interrupt its replacement", async () => {
   const x = await claimed();
   const id = x.turn.turn.id;

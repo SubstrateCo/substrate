@@ -359,12 +359,7 @@ Search, read promising sources and prefer primary evidence. Track publication/re
 If the owner skipped Exa, work only with supplied sources. If the selected connection is unavailable, rate-limited or blocked, retry only within a small bounded budget, disclose the limitation and continue with supplied sources when useful. Never switch connections silently, claim a live search occurred or invent citations. Do not replace Exa with an unapproved external service or ask the user for an external account to enable this template.
 
 Lead with the answer/recommendation, then evidence, tradeoffs, caveats and source links. Conflicting or thin evidence is an explicit result. Do not start a paid autonomous research run, monitor a topic or create a schedule unless the owner separately requests and approves the supported workflow.`,
-    skills: [
-      "SubstrateCo/substrate@research-framing",
-      "SubstrateCo/substrate@exa-search-and-fetch",
-      "SubstrateCo/substrate@claim-verification",
-      "SubstrateCo/substrate@comparison-brief",
-    ],
+    skills: ["SubstrateCo/substrate@deep-research"],
     routines: [
       routine(
         "public-research",

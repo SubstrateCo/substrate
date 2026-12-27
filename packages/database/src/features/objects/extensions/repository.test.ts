@@ -85,7 +85,17 @@ test("public exact extension fields persist the same discriminator used by refer
     kind: storedField!.kind,
     referencedEntityId: row.entityId,
     referencedTableEntityId: access.entity.accessEntityId,
+    referencedEntityType: "table_row",
   });
+  // The table itself shares the row's access container, but is not a row.
+  expect(
+    await rejection(
+      f.db
+        .update(objectExtensionReferences)
+        .set({ referencedEntityId: access.entity.accessEntityId })
+        .where(eq(objectExtensionReferences.fieldId, reference.id)),
+    ),
+  ).toMatchObject({ cause: { code: "23503", constraint_name: "obj_ext_refs_target_type_fk" } });
 });
 
 test("every supported built-in stores extensions on its existing entity", async () => {

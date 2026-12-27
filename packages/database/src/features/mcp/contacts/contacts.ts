@@ -90,6 +90,19 @@ function isDetailChange(change: ContactWrite): change is ContactWrite & DetailCh
 
 export function mcpContactTools(context: RepositoryContext, identity: SessionIdentity) {
   const contacts = contactApplicationRepository(context);
+  const changeContactDetail = async (input: { [field: string]: JsonValue | undefined }) => {
+    const change = form(contactWrite, {
+      ...input,
+      organizationId: context.scope.organizationId,
+    });
+    if (
+      (change.action === "addIdentifier" || change.action === "updateIdentifier") &&
+      change.type === "phone"
+    )
+      requireDialable(change.value, change.countryCode);
+    if (!isDetailChange(change)) throw new ValidationError("Use a contact detail action.");
+    await contacts.mutateContactDetail(change);
+  };
   const addContactDetails = async (
     contactEntityId: string,
     { email, phone, phoneCountryCode, companyEntityId, title }: z.output<typeof contactExtras>,
@@ -161,10 +174,36 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
     "contact",
     async ({
       entityId,
+      details,
+      affiliations,
       ...changes
     }: McpInput<"update_contacts">["updates"][number]["changes"] & {
       entityId: string;
-    }) => ({ record: await contacts.updateContact(entityId, changes) }),
+    }) => {
+      if (!details && !affiliations)
+        return { record: await contacts.updateContact(entityId, changes) };
+      if (Object.keys(supplied(changes)).length) await contacts.updateContact(entityId, changes);
+      for (const detail of details ?? [])
+        await changeContactDetail({ ...detail, contactEntityId: entityId });
+      for (const affiliation of affiliations ?? []) {
+        if (affiliation.action === "setAffiliation") {
+          const { action: _action, ...fields } = affiliation;
+          await contacts.setAffiliation({ ...fields, contactEntityId: entityId });
+        } else {
+          await contacts.removeAffiliation(entityId, affiliation.companyEntityId);
+        }
+      }
+      const updated = await contacts.getContact(entityId);
+      return {
+        record: {
+          ...updated.profile,
+          identifiers: updated.identifiers,
+          addresses: updated.addresses,
+          urls: updated.urls,
+          affiliations: updated.affiliations,
+        },
+      };
+    },
   );
   return {
     async list({ email, phone, countryCode, cursor, query, ...input }: McpInput<"list_contacts">) {
@@ -205,17 +244,7 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
         (detail) => detail.record.entityId,
       ),
     async changeDetail(input: McpInput<"change_contact_detail">) {
-      const change = form(contactWrite, {
-        ...input,
-        organizationId: context.scope.organizationId,
-      });
-      if (
-        (change.action === "addIdentifier" || change.action === "updateIdentifier") &&
-        change.type === "phone"
-      )
-        requireDialable(change.value, change.countryCode);
-      if (!isDetailChange(change)) throw new ValidationError("Use a contact detail action.");
-      await contacts.mutateContactDetail(change);
+      await changeContactDetail(input);
       return { record: await contacts.getContact(input.contactEntityId) };
     },
   };

@@ -35,8 +35,8 @@ test("the policy text changes only together with POLICY_VERSION", () => {
     version: POLICY_VERSION,
     hash: createHash("sha256").update(runtimePolicy).digest("hex"),
   }).toEqual({
-    version: 69,
-    hash: "ab581a4e8f9f51609e4ecf717070ad7553aa08f74726e1755e052ef751bcdf59",
+    version: 70,
+    hash: "29160c96991acdcf0f6dc87cbfd6b1dd1f2cee2ffee1073f5f244e3037b8363c",
   });
 });
 
@@ -58,8 +58,8 @@ test("a session receives one current catch-up and no update when already current
   const latest = policyChangesSince(POLICY_VERSION - 1).join("\n");
   expect(missed).toHaveLength(1);
   expect(missed[0]).toStartWith(`Updates to your rules (policy version ${POLICY_VERSION}):`);
-  expect(latest).toContain("unattended agent edits and edits to another agent require approval");
-  expect(latest).toContain("interactive edits to your own instructions");
+  expect(latest).toContain("includeOutputSchema: false");
+  expect(latest).toContain("up to 8 names");
   expect(latest).not.toContain("## Composing tools");
   expect(policyChangesSince(POLICY_VERSION)).toEqual([]);
 });

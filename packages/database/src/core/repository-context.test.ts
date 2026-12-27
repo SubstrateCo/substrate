@@ -1,7 +1,9 @@
 import { AccessDeniedError, ValidationError } from "../errors";
+import { agentIdentity } from "../testing/agent-work/agents";
 import { setupDatabase } from "../testing/database/database";
 import { rejection } from "../testing/rejection";
 import { actors } from "./actors/schema";
+import { userAgents } from "./actors/user-agents.schema";
 import { entities } from "./entities/schema";
 import { entityGrants } from "./permissions/schema";
 import { RepositoryContext } from "./repository-context";
@@ -22,6 +24,20 @@ test("actor filtering keeps only grants at or above the requested level", async 
   expect(await context.actorsWithAccess(candidates, project.entityId, "comment")).toEqual(
     new Set([f.alice]),
   );
+});
+
+test("an agent needs its own Tasks switch as well as its owner's project grant", async () => {
+  const { agentId, actor } = await agentIdentity(f);
+  const project = await f.forActor(f.alice).projects.create({ name: "Shared" });
+  const context = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+  const eligible = () =>
+    context.actorsWithAccess([f.alice, actor.entityId], project.entityId, "edit");
+  expect(await eligible()).toEqual(new Set([f.alice, actor.entityId]));
+  await f.db
+    .update(userAgents)
+    .set({ disabledApps: ["tasks"] })
+    .where(eq(userAgents.id, agentId));
+  expect(await eligible()).toEqual(new Set([f.alice]));
 });
 
 test("a root is its own owned container, and children share the root's container without grants", async () => {

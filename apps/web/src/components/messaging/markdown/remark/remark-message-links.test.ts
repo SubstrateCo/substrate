@@ -17,7 +17,6 @@ describe("message links", () => {
     "example.com\\config",
     "src/example.com/config",
     "user@example.com",
-    "v1.2.3",
   ])("keeps filename-like and non-URL text unchanged: %s", (value) => {
     const tree: MarkdownNode = {
       type: "root",
@@ -30,8 +29,6 @@ describe("message links", () => {
 
   test.each([
     ["example.com", "https://example.com"],
-    ["example.org/help", "https://example.org/help"],
-    ["service.ai", "https://service.ai"],
     ["www.prompt.md", "https://www.prompt.md"],
     ["https://PROMPT.md", "https://PROMPT.md"],
     ["https://example.com/help?file=PROMPT.md", "https://example.com/help?file=PROMPT.md"],

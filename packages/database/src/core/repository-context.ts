@@ -14,6 +14,7 @@ import { recordTypes, type EntityType, type RecordType } from "@substrate/contra
 import { AccessDeniedError, AppDisabledError, ConflictError, ValidationError } from "../errors";
 import { activeActorCondition, permissionActorEntityId } from "./actors/access";
 import { actors } from "./actors/schema";
+import { userAgents } from "./actors/user-agents.schema";
 import { requireAppsEnabled } from "./apps/access";
 import { collectedEffects, effectExecutor, effectsFor, type RepositoryEffects } from "./effects";
 import { requireOpenAccess } from "./entities/archive";
@@ -421,13 +422,18 @@ export class RepositoryContext {
 
   async actorsWithAccess(actorEntityIds: string[], entityId: string, minimum: PermissionLevel) {
     if (!actorEntityIds.length || !permissionLevels.includes(minimum)) return new Set<string>();
-    const scope = { organizationId: this.scope.organizationId, actorEntityId: actors.entityId };
+    const scope = {
+      organizationId: this.scope.organizationId,
+      actorEntityId: actors.entityId,
+      disabledApps: userAgents.disabledApps,
+    };
     const rows = await this.db
       .select({
         entityId: actors.entityId,
         level: sql<PermissionLevel | null>`${entityAccessLevel(scope, entityId)}`,
       })
       .from(actors)
+      .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
       .innerJoin(
         entities,
         and(

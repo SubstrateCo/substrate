@@ -1,4 +1,4 @@
-import type { OrganizationRole } from "../auth/permissions.ts";
+import { roles } from "../auth/permissions.ts";
 import { z } from "zod";
 
 export const createOrganizationFormSchema = z.object({
@@ -19,5 +19,6 @@ export const invitationFormSchema = z.object({
     .trim()
     .min(1, "Enter an email address to invite.")
     .pipe(z.email("Enter a complete email address, like name@company.com.")),
-  role: z.custom<OrganizationRole>(),
+  // SAFETY: roles is the nonempty, fixed owner/admin/member registry; its keys are OrganizationRole.
+  role: z.enum(Object.keys(roles) as [keyof typeof roles, ...(keyof typeof roles)[]]),
 });

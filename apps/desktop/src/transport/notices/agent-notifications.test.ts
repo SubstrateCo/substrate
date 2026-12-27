@@ -36,6 +36,7 @@ function harness(
     preferences,
     cookie: "better-auth.session_token=account",
     reads: 0,
+    preferenceError: false,
     shown,
     opened,
   };
@@ -44,7 +45,10 @@ function harness(
       state.reads++;
       return state.rows;
     },
-    readPreferences: async () => state.preferences,
+    readPreferences: async () => {
+      if (state.preferenceError) throw new Error("Preferences unavailable");
+      return state.preferences;
+    },
     sessionKey: () => sessionTokenCookie(state.cookie),
     show: (alert, click) => {
       const entry = { alert, click, open: true };
@@ -138,6 +142,41 @@ test("a hidden preview shows neither the agent nor the text", async () => {
     silent: true,
     flash: "never",
   });
+});
+
+test("reconnect reloads preview preferences without reseeding unseen agent items", async () => {
+  const { state, notifications } = harness([]);
+  await notifications.reconcile();
+  notifications.disconnect();
+  state.preferences = { preview: "hidden", sound: false, flash: "never" };
+  state.rows = [item("request:offline")];
+  await notifications.reconcile();
+  expect(state.shown.map((entry) => entry.alert)).toEqual([
+    {
+      title: "An agent has a question",
+      body: "Open Substrate to see it.",
+      silent: true,
+      flash: "never",
+    },
+  ]);
+});
+
+test("failed preference reads hide previously full previews and successful changes recover", async () => {
+  const { state, notifications } = harness([]);
+  await notifications.reconcile();
+  state.preferenceError = true;
+  await notifications.receive({ ...hint, domain: "notification-preferences" });
+  state.rows = [item("request:private")];
+  await notifications.reconcile();
+  expect(state.shown[0]!.alert.body).toBe("Open Substrate to see it.");
+  expect(state.shown[0]!.alert.title).toBe("An agent has a question");
+
+  state.preferenceError = false;
+  await notifications.receive({ ...hint, domain: "notification-preferences" });
+  state.rows = [...state.rows, item("request:recovered")];
+  await notifications.reconcile();
+  expect(state.shown[1]!.alert.body).toBe("Which week?");
+  expect(state.shown[1]!.alert.title).toBe("Research has a question");
 });
 
 test("a workspace switch keeps the session; sign-out and another account clear it", async () => {

@@ -1,5 +1,7 @@
 import type { EntityType } from "@substrate/contracts/records";
 
+import { useMemo } from "react";
+
 import { isAccessFailure } from "@/api/access-failure";
 import type { MessagePageContext } from "@/api/context/links";
 import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
@@ -86,5 +88,15 @@ export function messageReferences(
 export function useMessageReferences(context: MessageContextState): WorkspaceReference[] {
   const { organizationId } = useWorkspaceScope();
   const apps = useOrganizationApps();
-  return messageReferences(organizationId, apps.entityEnabled, context);
+  const { data, error } = context;
+  return useMemo(
+    () =>
+      messageReferences(organizationId, apps.entityEnabled, {
+        data,
+        error,
+        loading: false,
+        onRetry: () => {},
+      }),
+    [organizationId, apps.entityEnabled, data, error],
+  );
 }

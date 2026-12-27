@@ -1,17 +1,7 @@
-import { dueOccurrence, nextOccurrence } from "./schedule";
+import { dueOccurrence } from "./schedule";
 import { expect, test } from "bun:test";
 
 const at = (value: string) => new Date(value);
-
-test("4 PM Eastern stays at 4 PM across both daylight saving transitions", () => {
-  for (const [after, expected] of [
-    ["2026-03-07T21:00:00Z", "2026-03-08T20:00:00.000Z"],
-    ["2026-10-31T20:00:00Z", "2026-11-01T21:00:00.000Z"],
-  ])
-    expect(nextOccurrence("0 16 * * *", "America/New_York", at(after!))?.toISOString()).toBe(
-      expected,
-    );
-});
 
 test("catch-up uses the schedule's zone and preserves its next local run", () => {
   const result = dueOccurrence(

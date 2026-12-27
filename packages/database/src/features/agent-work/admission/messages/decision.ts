@@ -55,6 +55,7 @@ type EvidenceSnapshot = {
 };
 
 const bareAgentMention = "^(@\\[agent:[^]]+\\]\\s*)+$";
+const evidencePageSize = 9;
 
 function buildAddressPacket(input: {
   senderIsAgent: boolean;
@@ -177,11 +178,40 @@ const evidence = Effect.fn("evidence")(function* (
         ),
       )
       .orderBy(desc(messagingMessages.createdAt), desc(messagingMessages.id))
-      .limit(9),
+      .limit(evidencePageSize),
   );
   // An explicit targeted resend can replace the same input. Other speakers cannot.
   if (history[0]?.id !== message.id) return;
   const messages = collectPendingFragments(message, history.slice(1));
+  let pageLength = history.length;
+  // A full context page is not proof that the pending request starts on that page.
+  while (
+    pageLength === evidencePageSize &&
+    messages.length === history.length &&
+    fragmentPattern.test(messages[0]!.body)
+  ) {
+    const oldest = history.at(-1)!;
+    const page = yield* step(() =>
+      db
+        .select()
+        .from(messagingMessages)
+        .where(
+          and(
+            eq(messagingMessages.conversationId, message.conversationId),
+            or(eq(messagingMessages.threadId, threadId), eq(messagingMessages.id, threadId)),
+            isNull(messagingMessages.deletedAt),
+            sql`(${messagingMessages.createdAt}, ${messagingMessages.id}) <
+              (select created_at, id from ${messagingMessages} where id = ${oldest.id})`,
+          ),
+        )
+        .orderBy(desc(messagingMessages.createdAt), desc(messagingMessages.id))
+        .limit(evidencePageSize),
+    );
+    pageLength = page.length;
+    history.push(...page);
+    const predecessors = collectPendingFragments(oldest, page);
+    messages.unshift(...predecessors.slice(0, -1));
+  }
   const reply = messages
     .map((item) => addressedText(item.body))
     .join("\n")

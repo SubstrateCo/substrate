@@ -1,4 +1,5 @@
 import {
+  createdRecordIds,
   fieldValues,
   mcpTools,
   type ServerToolName,
@@ -135,7 +136,7 @@ export const requireReplayTargets = Effect.fn("requireReplayTargets")(function* 
   for (const target of definition.targets ?? [])
     if (target.replay !== false) yield* requireTarget(ctx, identity, target, input, "view");
   const { creates } = definition;
-  if (creates) yield* requireRecords(ctx, fieldValues(output, creates.field), "view", creates.type);
+  if (creates) yield* requireRecords(ctx, createdRecordIds(output, creates), "view", creates.type);
   for (const shown of definition.shows ?? [])
     yield* requireRecords(ctx, fieldValues(output, shown.field), "view", shown.type);
   if (tool === "mutate_custom_rows") yield* step(() => requireTableRowReplay(ctx, output));
