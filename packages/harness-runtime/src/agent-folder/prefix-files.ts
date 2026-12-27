@@ -3,7 +3,7 @@ import { runtimeLimits } from "../limits.ts";
 import { nativeCall } from "../native.ts";
 import { Effect } from "effect";
 import { createHash } from "node:crypto";
-import { readdir, stat, unlink } from "node:fs/promises";
+import { lstat, readdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 
 export const { prefixFileMinAgeMs } = runtimeLimits.files;
@@ -30,14 +30,31 @@ export const prunePrefixFiles = Effect.fnUntraced(function* (
   now: number,
 ) {
   const directory = join(folder, ".substrate", "prefixes");
+  for (const path of [folder, join(folder, ".substrate"), directory]) {
+    const managed = yield* nativeCall(() => lstat(path)).pipe(
+      Effect.match({
+        onSuccess: (found) => found.isDirectory() && !found.isSymbolicLink(),
+        onFailure: () => false,
+      }),
+    );
+    if (!managed) return 0;
+  }
 
   let removed = 0;
   for (const entry of yield* nativeCall(() => entriesOf(directory))) {
     if (!entry.isFile() || used.has(`.substrate/prefixes/${entry.name}`)) continue;
-    if (!entry.name.endsWith(".md") && !entry.name.endsWith(".tmp")) continue;
+    if (
+      !/^[a-f0-9]{64}\.md(?:\.[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.tmp)?$/.test(
+        entry.name,
+      )
+    )
+      continue;
     const file = join(directory, entry.name);
-    const changed = yield* nativeCall(() => stat(file)).pipe(
-      Effect.match({ onSuccess: (found) => found.mtimeMs, onFailure: () => now }),
+    const changed = yield* nativeCall(() => lstat(file)).pipe(
+      Effect.match({
+        onSuccess: (found) => (found.isFile() ? found.mtimeMs : now),
+        onFailure: () => now,
+      }),
     );
     if (now - changed < prefixFileMinAgeMs) continue;
     if (yield* Effect.isSuccess(nativeCall(() => unlink(file)))) removed++;
