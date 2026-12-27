@@ -305,7 +305,8 @@ async function prepareTemporary(location: TrialLocation, exclusive: boolean) {
 function dockerContext(location: TrialLocation, host: NodeJS.ProcessEnv, seed: number) {
   const { temporary, project, out } = location;
   const env: NodeJS.ProcessEnv = {};
-  for (const name of ["PATH", "SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "COMSPEC"])
+  // Docker Desktop discovers the Compose plugin under %ProgramFiles%\Docker\cli-plugins.
+  for (const name of ["PATH", "SystemRoot", "SYSTEMROOT", "ProgramFiles", "TEMP", "TMP", "COMSPEC"])
     if (host[name]) env[name] = host[name];
   Object.assign(env, {
     HOME: temporary,

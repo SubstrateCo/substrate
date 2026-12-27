@@ -37,6 +37,7 @@ async function fixture(
   const dependencies: Parameters<typeof createIsolatedTrialRunner>[0] = {
     env: {
       PATH: "test-path",
+      ProgramFiles: "C:\\Program Files",
       SECRET_HOST_TOKEN: "never",
       COMPOSE_FILE: "host.yaml",
       EVALS_PROJECT: "shared",
@@ -144,6 +145,7 @@ describe("isolated Docker trials", () => {
         "--wait-timeout",
       );
       expect(run.env.SECRET_HOST_TOKEN).toBeUndefined();
+      expect(run.env.ProgramFiles).toBe("C:\\Program Files");
       expect(run.env.COMPOSE_FILE).toBeUndefined();
       expect(run.env.EVALS_PROJECT).toBeUndefined();
       expect(run.env.EVALS_SRC).not.toContain(input.out);
