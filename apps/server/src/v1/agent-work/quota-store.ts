@@ -4,6 +4,7 @@ import {
   type HarnessKind,
   type QuotaSnapshot,
 } from "@substrate/contracts/harness-runtime";
+import { utcTimestamp } from "@substrate/contracts/timestamps";
 
 import { environment } from "../../environment";
 import { RedisClient } from "bun";
@@ -21,6 +22,12 @@ const storedQuota = quotaSnapshotSchema.extend({
   receivedAt: z.iso.datetime({ offset: true }),
 });
 
+function observationTime(value: string) {
+  const at = utcTimestamp.parse(value);
+  const fraction = at.slice(20, -1).replace(/0+$/, "").padEnd(3, "0");
+  return `${at.slice(0, 20)}${fraction}Z`;
+}
+
 // Expiry is renewed by the home host's backstop cycle, without inventing a new observation time.
 const write = `
 local old = redis.call('GET', KEYS[1])
@@ -31,7 +38,9 @@ if ARGV[1] == '' then
   end
   return 0
 end
-if old and cjson.decode(old).receivedAt > cjson.decode(ARGV[1]).receivedAt then return 0 end
+-- Reports use UTC with normalized fractional precision. Remove Z so a shorter
+-- fractional prefix sorts before a later submillisecond observation.
+if old and string.sub(cjson.decode(old).receivedAt, 1, -2) > string.sub(cjson.decode(ARGV[1]).receivedAt, 1, -2) then return 0 end
 redis.call('SET', KEYS[1], ARGV[1], 'EX', 900)
 if old == ARGV[1] then return 0 end
 return 1
@@ -61,10 +70,14 @@ export function createQuotaStore(options: { url?: string; prefix?: string } = {}
           .array(z.string().nullable())
           .parse(values)
           .map((value) => {
-            const parsed = value ? storedQuota.safeParse(JSON.parse(value)) : undefined;
-            return parsed?.success
-              ? { pools: parsed.data.pools, receivedAt: parsed.data.receivedAt }
-              : null;
+            try {
+              const parsed = value ? storedQuota.safeParse(JSON.parse(value)) : undefined;
+              return parsed?.success
+                ? { pools: parsed.data.pools, receivedAt: parsed.data.receivedAt }
+                : null;
+            } catch {
+              return null;
+            }
           });
       } catch {
         // Usage is unknown during a cache outage; agent work is not failed.
@@ -86,7 +99,7 @@ export function createQuotaStore(options: { url?: string; prefix?: string } = {}
           : JSON.stringify({
               ...input.snapshot,
               connectionId: input.connectionId,
-              receivedAt: input.receivedAt,
+              receivedAt: observationTime(input.receivedAt),
             });
       return (
         Number(
