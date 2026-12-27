@@ -780,12 +780,19 @@ test("reflection completion stores only the covered position, scoped to organiza
   expect(await memoryReflections.get("org", "agent")).toBeUndefined();
   await memoryReflections.completed("org", "agent", "10", now);
   await memoryReflections.completed("org", "agent", "20", now + 1);
-  expect(await memoryReflections.get("org", "agent")).toEqual({
-    organizationId: "org",
-    userAgentId: "agent",
-    through: "20",
-    reflectedAt: now + 1,
-  });
+  await memoryReflections.completed("org", "agent", "9", now + 2);
+  expect((await memoryReflections.get("org", "agent"))?.through).toBe("20");
+  const reopened = await AgentWorkStore.open(fixture.path);
+  try {
+    expect(await reopened.memoryReflections.get("org", "agent")).toEqual({
+      organizationId: "org",
+      userAgentId: "agent",
+      through: "20",
+      reflectedAt: now + 1,
+    });
+  } finally {
+    reopened.close();
+  }
   expect(await memoryReflections.get("other", "agent")).toBeUndefined();
   expect(await memoryReflections.get("org", "other")).toBeUndefined();
 });
