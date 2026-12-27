@@ -1,9 +1,18 @@
 import { readResult, ApiError, NetworkError } from "./http-result";
 import type { ServiceResult } from "./result";
 import { expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
 
 function envelope(body: ServiceResult<unknown>, init: { status?: number } = {}) {
   return { status: init.status ?? 200, json: async () => body };
+}
+
+function rejectsApiError(result: Promise<unknown>, fields: Partial<ApiError>) {
+  return rejects(result, (error) => {
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject(fields);
+    return true;
+  });
 }
 
 test("API failures preserve admission cooldowns for callers", async () => {
@@ -18,7 +27,7 @@ test("API failures preserve admission cooldowns for callers", async () => {
       ),
     ),
   );
-  await expect(result).rejects.toMatchObject({
+  await rejectsApiError(result, {
     code: "RATE_LIMITED",
     status: 429,
     retryAfterSeconds: 12,
@@ -49,7 +58,7 @@ test("preserves compatibility recovery metadata on API failures", async () => {
       ),
     ),
   );
-  await expect(result).rejects.toMatchObject({
+  await rejectsApiError(result, {
     code: "CLIENT_INCOMPATIBLE",
     status: 409,
     compatibility,
@@ -63,31 +72,20 @@ test("rejects error envelopes with their code, message, and HTTP status", async 
       { status: 403 },
     ),
   );
-  try {
-    await readResult(response);
-    throw new Error("Expected an API error");
-  } catch (error) {
-    expect(error).toBeInstanceOf(ApiError);
-    expect(error).toMatchObject({
-      code: "FORBIDDEN",
-      message: "Workspace access denied.",
-      status: 403,
-    });
-  }
+  await rejectsApiError(readResult(response), {
+    code: "FORBIDDEN",
+    message: "Workspace access denied.",
+    status: 403,
+  });
 });
 
 test("rejects an error envelope even when HTTP status is successful", async () => {
-  try {
-    await readResult(
-      Promise.resolve(
-        envelope({ success: false, error: { code: "CONFLICT", message: "Already exists." } }),
-      ),
-    );
-    throw new Error("Expected an API error");
-  } catch (error) {
-    expect(error).toBeInstanceOf(ApiError);
-    expect(error).toMatchObject({ code: "CONFLICT" });
-  }
+  const result = readResult(
+    Promise.resolve(
+      envelope({ success: false, error: { code: "CONFLICT", message: "Already exists." } }),
+    ),
+  );
+  await rejectsApiError(result, { code: "CONFLICT" });
 });
 
 test("preserves public copy and structured reasons", async () => {
@@ -107,8 +105,7 @@ test("preserves public copy and structured reasons", async () => {
       ),
     ),
   );
-  await expect(result).rejects.toBeInstanceOf(ApiError);
-  await expect(result).rejects.toMatchObject({
+  await rejectsApiError(result, {
     code: "FORBIDDEN",
     status: 403,
     userMessage: "Verify your email to continue.",
@@ -117,46 +114,44 @@ test("preserves public copy and structured reasons", async () => {
 });
 
 test("classifies rejected requests but not response parsing failures as connectivity failures", async () => {
-  expect(
-    await readResult(Promise.reject(new TypeError("Failed to fetch"))).catch((error) => error),
-  ).toBeInstanceOf(NetworkError);
+  await rejects(readResult(Promise.reject(new TypeError("Failed to fetch"))), NetworkError);
   const parsingError = new TypeError("Broken response handler");
-  expect(
-    await readResult(
+  await rejectsApiError(
+    readResult(
       Promise.resolve({
         status: 200,
         json: async () => {
           throw parsingError;
         },
       }),
-    ).catch((error) => error),
-  ).toMatchObject({ code: "INTERNAL_ERROR", status: 200 });
+    ),
+    { code: "INTERNAL_ERROR", status: 200 },
+  );
   const cancellation = new DOMException("Aborted", "AbortError");
-  expect(await readResult(Promise.reject(cancellation)).catch((error) => error)).toBe(cancellation);
+  await rejects(readResult(Promise.reject(cancellation)), (error) => error === cancellation);
 });
 
 test("non-JSON gateway failures retain their HTTP status", async () => {
-  const error = await readResult(
+  const result = readResult(
     Promise.resolve({
       status: 502,
       json: async () => {
         throw new SyntaxError("Unexpected token '<', \"<html>Bad \"... is not valid JSON");
       },
     }),
-  ).catch((error) => error);
-  expect(error).toBeInstanceOf(ApiError);
-  expect(error).toMatchObject({ code: "INTERNAL_ERROR", status: 502 });
+  );
+  await rejectsApiError(result, { code: "INTERNAL_ERROR", status: 502 });
 });
 
 test("preserves cancellation while reading the response body", async () => {
   const cancellation = new DOMException("Aborted", "AbortError");
-  const error = await readResult(
+  const result = readResult(
     Promise.resolve({
       status: 200,
       json: async () => {
         throw cancellation;
       },
     }),
-  ).catch((error) => error);
-  expect(error).toBe(cancellation);
+  );
+  await rejects(result, (error) => error === cancellation);
 });

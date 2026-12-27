@@ -1,5 +1,6 @@
 import { createEventBus } from "./bus";
 import { expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
 
 test("subscriptions to the same callback are delivered and disposed independently", async () => {
   const bus = createEventBus<{ changed: string }>();
@@ -50,6 +51,6 @@ test("awaits handlers and propagates failures to the emitter", async () => {
   bus.on("changed", async () => {
     continued = true;
   });
-  await expect(bus.emit("changed", "value")).rejects.toBe(failure);
+  await rejects(bus.emit("changed", "value"), (error) => error === failure);
   expect(continued).toBe(false);
 });
