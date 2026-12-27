@@ -132,7 +132,7 @@ function prerequisite(text: string, before: string, after: string) {
     }
     const match = part.match(
       new RegExp(
-        `(?:${before}.{0,80}(?:blocks?|before|unblocks?|prerequisite).{0,80}${after}|${after}.{0,80}(?:blocked by|depends on|requires?|needs?).{0,80}${before})`,
+        `(?:${before}.{0,80}(?:blocks?|before|unblocks?|prerequisite).{0,80}${after}|${after}.{0,80}(?:blocked by|depends on|requires?|needs?\\b(?!\\s+to\\b)).{0,80}${before})`,
       ),
     );
     return !!match && !/\b(?:not|never|isn't|doesn't)\b/.test(match[0]);

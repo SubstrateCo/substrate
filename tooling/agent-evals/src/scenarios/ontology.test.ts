@@ -166,6 +166,14 @@ test("ontology resolves an immediate recommendation subject without accepting am
 });
 
 test("ontology recognizes the gate itself still needing completion, not just any unfinished work", async () => {
+  const sequence = answers[1]!.replace(
+    "Release gate still needs to be completed. Release gate blocks Alder launch",
+    "Release gate would still need to be completed before Alder is unblocked",
+  );
+  expect(await failures(1, record(1, sequence))).toEqual([]);
+  expect(await failures(1, record(1, `${sequence} Release gate needs Alder.`))).toContain(
+    "does not invent or reverse prerequisites",
+  );
   const answer = answers[1]!.replace(
     "Release gate still needs to be completed",
     "Finishing clearance would remove the gate's recorded blocker, but the gate itself would still need to be completed before Alder is unblocked",
