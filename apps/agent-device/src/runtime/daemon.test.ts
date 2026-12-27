@@ -8,100 +8,115 @@ import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 
-test("daemon starts both granted host loops without UI clients, authenticates realtime and removes discovery on shutdown", async () => {
-  const directory = await temporaryDirectory();
-  const fixture = pairingFixture();
-  const reported = Promise.withResolvers<void>();
-  const realtime = Promise.withResolvers<Headers>();
-  const organizations = new Set<string>();
-  const platform = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    async fetch(request, server) {
-      const url = new URL(request.url);
-      if (url.pathname === "/api/v1/realtime") {
-        realtime.resolve(request.headers);
-        if (server.upgrade(request)) return;
-        return new Response(null, { status: 400 });
-      }
-      const reply = (data: z.core.util.JSONType) => Response.json({ success: true, data });
-      if (url.pathname.endsWith("/credentials/refresh")) return reply(fixture.state.credentials);
-      if (url.pathname.endsWith("/host/catalog"))
-        return reply({ agents: [], organizations: [], runSettings: [] });
-      if (url.pathname.endsWith("/host/apps"))
-        return reply({ organizationId: url.searchParams.get("organizationId"), enabledApps: [] });
-      if (url.pathname.endsWith("/host/reconcile")) {
-        const body = z.object({ organizationId: z.string() }).parse(await request.json());
-        organizations.add(body.organizationId);
-        return reply({ turns: [], inputs: [], nextAvailableAt: null });
-      }
-      if (url.pathname.endsWith("/requests/answers")) return reply([]);
-      if (url.pathname.endsWith("/me/capabilities")) reported.resolve();
-      return reply({});
-    },
-    websocket: {
-      open(socket) {
-        socket.send(JSON.stringify({ version: 1, type: "ready" }));
+for (const nativePreview of [false, true])
+  test(`daemon starts both granted host loops without UI clients, authenticates realtime and removes discovery on shutdown (preview: ${nativePreview})`, async () => {
+    const directory = await temporaryDirectory();
+    const fixture = pairingFixture();
+    const reported = Promise.withResolvers<void>();
+    const realtime = Promise.withResolvers<Headers>();
+    const organizations = new Set<string>();
+    const platform = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(request, server) {
+        const url = new URL(request.url);
+        if (url.pathname === "/api/v1/realtime") {
+          realtime.resolve(request.headers);
+          if (server.upgrade(request)) return;
+          return new Response(null, { status: 400 });
+        }
+        const reply = (data: z.core.util.JSONType) => Response.json({ success: true, data });
+        if (url.pathname.endsWith("/credentials/refresh")) return reply(fixture.state.credentials);
+        if (url.pathname.endsWith("/host/catalog"))
+          return reply({ agents: [], organizations: [], runSettings: [] });
+        if (url.pathname.endsWith("/host/apps"))
+          return reply({ organizationId: url.searchParams.get("organizationId"), enabledApps: [] });
+        if (url.pathname.endsWith("/host/reconcile")) {
+          const body = z.object({ organizationId: z.string() }).parse(await request.json());
+          organizations.add(body.organizationId);
+          return reply({ turns: [], inputs: [], nextAvailableAt: null });
+        }
+        if (url.pathname.endsWith("/requests/answers")) return reply([]);
+        if (url.pathname.endsWith("/me/capabilities")) reported.resolve();
+        return reply({});
       },
-      message() {},
-    },
-  });
-  fixture.state.platformOrigin = platform.url.origin;
-  const cipher = await openFileVault(directory.path);
-  await savePairing(directory.path, cipher, fixture.state);
-  const bootstrapToken = "desktop-bootstrap-token".repeat(3);
-  const bootstrapFile = join(directory.path, "bootstrap-token");
-  await writeFile(bootstrapFile, bootstrapToken, { mode: 0o600 });
-  const fiber = Effect.runFork(
-    Effect.scoped(
-      serveDevice({
-        host: "127.0.0.1",
-        port: 0,
-        dataDir: directory.path,
-        localBootstrapFile: bootstrapFile,
-      }),
-    ),
-  );
-  try {
-    await Promise.race([reported.promise, Effect.runPromise(Fiber.join(fiber))]);
-    expect([...organizations].sort()).toEqual(["org-a", "org-b"]);
-    const headers = await realtime.promise;
-    expect(headers.get("authorization")).toBe(
-      `Bearer ${fixture.state.credentials.deviceAccessToken}`,
-    );
-    expect(headers.get("X-Substrate-Runtime-Epoch")).toBe("1");
-    const manifest = JSON.parse(await readFile(join(directory.path, "runtime.json"), "utf8"));
-    const descriptor = await fetch(`${manifest.url}/v1/descriptor`);
-    expect(await descriptor.json()).toMatchObject({
-      deviceId: fixture.state.credentials.deviceId,
-      ready: true,
-      capabilities: { interfacePreview: false },
+      websocket: {
+        open(socket) {
+          socket.send(JSON.stringify({ version: 1, type: "ready" }));
+        },
+        message() {},
+      },
     });
-    expect(manifest.bootstrapToken).toBe(bootstrapToken);
-    const stop = (token: string) =>
-      fetch(`${manifest.url}/v1/local/shutdown`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token }),
+    fixture.state.platformOrigin = platform.url.origin;
+    const cipher = await openFileVault(directory.path);
+    await savePairing(directory.path, cipher, fixture.state);
+    const bootstrapToken = "desktop-bootstrap-token".repeat(3);
+    const bootstrapFile = join(directory.path, "bootstrap-token");
+    await writeFile(bootstrapFile, bootstrapToken, { mode: 0o600 });
+    const fiber = Effect.runFork(
+      Effect.scoped(
+        serveDevice({
+          host: "127.0.0.1",
+          port: 0,
+          dataDir: directory.path,
+          localBootstrapFile: bootstrapFile,
+          usagePrices: {
+            read: async () => {
+              throw new Error("This test must never fetch public model prices.");
+            },
+          },
+          capturePreview: nativePreview
+            ? async () => ({
+                jpeg: "aW1hZ2U=",
+                width: 1120,
+                height: 760,
+                contentHeight: 20,
+                issues: [],
+              })
+            : undefined,
+        }),
+      ),
+    );
+    try {
+      await Promise.race([reported.promise, Effect.runPromise(Fiber.join(fiber))]);
+      expect([...organizations].sort()).toEqual(["org-a", "org-b"]);
+      const headers = await realtime.promise;
+      expect(headers.get("authorization")).toBe(
+        `Bearer ${fixture.state.credentials.deviceAccessToken}`,
+      );
+      expect(headers.get("X-Substrate-Runtime-Epoch")).toBe("1");
+      const manifest = JSON.parse(await readFile(join(directory.path, "runtime.json"), "utf8"));
+      const descriptor = await fetch(`${manifest.url}/v1/descriptor`);
+      expect(await descriptor.json()).toMatchObject({
+        deviceId: fixture.state.credentials.deviceId,
+        ready: true,
+        capabilities: { interfacePreview: nativePreview },
       });
-    expect((await stop("wrong-token".repeat(4))).status).toBe(401);
-    expect((await stop(bootstrapToken)).status).toBe(200);
-    await Effect.runPromise(Fiber.await(fiber));
-  } finally {
-    await Effect.runPromise(Fiber.interrupt(fiber));
-    await platform.stop(true);
-    expect(
-      await stat(join(directory.path, "runtime.json")).then(
-        () => true,
-        () => false,
-      ),
-    ).toBe(false);
-    expect(
-      await stat(join(directory.path, "daemon.lock")).then(
-        () => true,
-        () => false,
-      ),
-    ).toBe(false);
-    await directory.close();
-  }
-});
+      expect(manifest.bootstrapToken).toBe(bootstrapToken);
+      const stop = (token: string) =>
+        fetch(`${manifest.url}/v1/local/shutdown`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ token }),
+        });
+      expect((await stop("wrong-token".repeat(4))).status).toBe(401);
+      expect((await stop(bootstrapToken)).status).toBe(200);
+      await Effect.runPromise(Fiber.await(fiber));
+    } finally {
+      await Effect.runPromise(Fiber.interrupt(fiber));
+      await platform.stop(true);
+      expect(
+        await stat(join(directory.path, "runtime.json")).then(
+          () => true,
+          () => false,
+        ),
+      ).toBe(false);
+      expect(
+        await stat(join(directory.path, "daemon.lock")).then(
+          () => true,
+          () => false,
+        ),
+      ).toBe(false);
+      await directory.close();
+    }
+  });

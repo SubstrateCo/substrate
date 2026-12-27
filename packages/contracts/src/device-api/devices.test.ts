@@ -95,3 +95,27 @@ test("device reads preserve structured transcript and memory source references",
   expect(deviceMemoryEntry.parse(memory)).toEqual(memory);
   expect(deviceMemoryEntry.safeParse({ ...memory, text: "x".repeat(100000) }).success).toBe(false);
 });
+
+test("agent-work events carry only scoped identifiers and an optional invalidation kind", () => {
+  const event = {
+    version: 1,
+    id: "event",
+    organizationId: "org-a",
+    type: "agent-work",
+    agentId: crypto.randomUUID(),
+    turnId: crypto.randomUUID(),
+    kind: "transcript",
+  };
+  expect(deviceEvent.safeParse(event).success).toBe(true);
+  expect(
+    deviceEvent.safeParse({ version: 1, id: "event", organizationId: "org-a", type: "agent-work" })
+      .success,
+  ).toBe(true);
+  for (const invalid of [
+    { ...event, organizationId: "" },
+    { ...event, kind: "unknown" },
+    { ...event, content: "private" },
+    { ...event, turnId: "bad" },
+  ])
+    expect(deviceEvent.safeParse(invalid).success).toBe(false);
+});

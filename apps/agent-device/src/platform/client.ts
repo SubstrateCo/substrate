@@ -1,3 +1,4 @@
+import { apiProtocol, apiProtocolHeader } from "@substrate/contracts/compatibility";
 import { deviceCredentialOutput, runtimeEpochHeader } from "@substrate/contracts/device-api";
 
 import { DeviceError } from "../errors.ts";
@@ -48,7 +49,7 @@ export function createPlatformClient(options: {
     rotating = (async () => {
       const response = await transport(`${origin}/api/v1/devices/credentials/refresh`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", [apiProtocolHeader]: String(apiProtocol) },
         body: JSON.stringify({ deviceRefreshToken: state.credentials.deviceRefreshToken }),
         redirect: "error",
         signal: AbortSignal.timeout(30_000),
@@ -100,6 +101,7 @@ export function createPlatformClient(options: {
     const request = () => {
       if (revoked) throw new DeviceError({ code: "REVOKED", message: "Device is stopped." });
       const headers = new Headers(init.headers);
+      headers.set(apiProtocolHeader, String(apiProtocol));
       headers.set("authorization", `Bearer ${state.credentials.deviceAccessToken}`);
       headers.set(runtimeEpochHeader, String(state.credentials.runtimeEpoch));
       return transport(input, {
@@ -119,6 +121,7 @@ export function createPlatformClient(options: {
     if (response.status === 403) {
       const me = await transport(`${origin}/api/v1/devices/me`, {
         headers: {
+          [apiProtocolHeader]: String(apiProtocol),
           authorization: `Bearer ${state.credentials.deviceAccessToken}`,
           [runtimeEpochHeader]: String(state.credentials.runtimeEpoch),
         },

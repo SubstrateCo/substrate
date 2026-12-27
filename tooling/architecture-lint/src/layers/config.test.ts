@@ -34,7 +34,7 @@ void test("config mistakes that would silently turn a rule off are problems", ()
   assert.deepEqual(problems, [
     'layers[4] (worker): mayImport names unknown layer "queue"',
     'rules[0] (R1): unknown field "forbidPattern"',
-    "rules[0] (R1): needs one of forbidImports, forbidCalls, forbidNew, forbidMembers, forbidSyntax",
+    "rules[0] (R1): needs one of forbidImports, forbidCalls, forbidNew, forbidMembers, forbidSyntax, forbidIdentifiers",
     'rules[1] (R9): unknown layer "routes"',
     'rules[2] (R8): forbidImports entry "routes" is not a layer, a target label, or a /regex/',
     'exceptions[0]: unknown rule "R7"',

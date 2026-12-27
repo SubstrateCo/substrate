@@ -35,11 +35,12 @@ export function createDevicePlatformRepository(db: DatabaseExecutor) {
     exchangePairing: (id: string, code: string) => devices.consumeDevicePairing(db, id, code),
     localPair: (userId: string, input: Parameters<typeof devices.localPairDevice>[2]) =>
       commit(db, (tx) => devices.localPairDevice(tx, userId, input, lifecycle)),
-    refresh: (token: string) => devices.rotateDeviceCredential(db, token),
+    refresh: (token: string, onRevoked?: (deviceId: string) => void) =>
+      devices.rotateDeviceCredential(db, token, onRevoked),
     replaceOrganizations: (userId: string, id: string, ids: string[]) =>
       commit(db, async (tx) => {
-        await devices.replaceDeviceOrganizations(tx, userId, id, ids);
-        await endDeviceLeases(tx, id);
+        const removed = await devices.replaceDeviceOrganizations(tx, userId, id, ids);
+        if (removed.length) await endDeviceLeases(tx, id, new Date(), removed);
       }),
     rename: (userId: string, id: string, customName: string | null) =>
       commit(db, (tx) => devices.updateManagedDeviceName(tx, userId, id, customName)),

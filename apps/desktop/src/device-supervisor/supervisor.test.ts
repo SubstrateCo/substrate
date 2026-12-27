@@ -4,6 +4,37 @@ import { expect, test } from "bun:test";
 const deviceId = "de90ea5a-39a5-4f48-a06e-908da7d83502";
 const installationId = "60f631dc-1e43-449b-a615-1f0765135a96";
 const runtime = { deviceId, endpoint: "http://127.0.0.1:43121", bootstrapToken: "x".repeat(43) };
+
+test("remote-only mode uninstalls a managed service and clears background persistence", async () => {
+  const f = fixture();
+  await f.supervisor.getStatus();
+  f.ports.service = async (_owner, action) => {
+    f.calls.push(action);
+    f.ports.discover = async () => (action === "install" ? runtime : null);
+  };
+  await f.supervisor.setBackgroundPersistence(true);
+  expect(await f.supervisor.setMode("remote_only")).toMatchObject({
+    state: "stopped",
+    mode: "remote_only",
+    backgroundPersistence: false,
+    endpoint: null,
+  });
+  expect(f.calls.filter((call) => call === "uninstall")).toHaveLength(1);
+  await f.supervisor.shutdown();
+});
+
+test("compatibility suspension stops the shell-managed background service", async () => {
+  const f = fixture();
+  await f.supervisor.getStatus();
+  f.ports.service = async (_owner, action) => {
+    f.calls.push(action);
+    f.ports.discover = async () => (action === "install" ? runtime : null);
+  };
+  await f.supervisor.setBackgroundPersistence(true);
+  await f.supervisor.suspend(true);
+  expect(f.calls.at(-1)).toBe("uninstall");
+  await f.supervisor.shutdown();
+});
 function fixture(overrides: Partial<SupervisorPorts> = {}) {
   const calls: string[] = [];
   let paired = false;
@@ -83,6 +114,22 @@ for (const mode of ["bundled_local", "external_local"] as const) {
     expect(f.calls).toEqual([]);
   });
 }
+
+test("always-on background persistence detaches bundled daemon when OS service install is unavailable", async () => {
+  const f = fixture({
+    settings: async () => ({ mode: "bundled_local", backgroundPersistence: true }),
+    service: async () => {
+      throw new Error("Service manager unavailable");
+    },
+  });
+  expect(await f.supervisor.getStatus()).toMatchObject({
+    state: "running",
+    ownership: "bundled",
+    backgroundPersistence: true,
+  });
+  await f.supervisor.shutdown();
+  expect(f.calls.at(-1)).toBe("detach");
+});
 
 test("external mode never pairs or spawns when no daemon exists", async () => {
   const f = fixture({

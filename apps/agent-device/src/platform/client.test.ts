@@ -1,8 +1,57 @@
+import { apiProtocol, apiProtocolHeader } from "@substrate/contracts/compatibility";
+
 import type { PairedState } from "../storage/state.ts";
 import { pairingFixture } from "../test-support.ts";
 import { createPlatformClient } from "./client.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
+
+test("refresh, me, catalogs, apps, capabilities and MCP requests carry the platform protocol even on the forbidden probe", async () => {
+  const { state } = pairingFixture();
+  state.credentials.accessExpiresAt = new Date(0).toISOString();
+  const paths: string[] = [];
+  const client = createPlatformClient({
+    state,
+    save: async () => {},
+    onFenced: () => {},
+    fetch: async (url, init) => {
+      expect(new Headers(init?.headers).get(apiProtocolHeader)).toBe(String(apiProtocol));
+      const path = new URL(url).pathname;
+      paths.push(path);
+      if (path.endsWith("/refresh"))
+        return Response.json({
+          success: true,
+          data: {
+            ...state.credentials,
+            accessExpiresAt: new Date(Date.now() + 600_000).toISOString(),
+          },
+        });
+      if (path.endsWith("/forbidden")) return new Response(null, { status: 403 });
+      return Response.json({ success: true, data: {} });
+    },
+  });
+  for (const path of [
+    "/devices/me",
+    "/agents/host/catalog",
+    "/organizations/host/apps",
+    "/devices/me/capabilities",
+    "/mcp/call",
+    "/mcp-gateway/call",
+    "/forbidden",
+  ])
+    await client.fetchAPI(`${state.platformOrigin}/api/v1${path}`);
+  expect(paths).toEqual([
+    "/api/v1/devices/credentials/refresh",
+    "/api/v1/devices/me",
+    "/api/v1/agents/host/catalog",
+    "/api/v1/organizations/host/apps",
+    "/api/v1/devices/me/capabilities",
+    "/api/v1/mcp/call",
+    "/api/v1/mcp-gateway/call",
+    "/api/v1/forbidden",
+    "/api/v1/devices/me",
+  ]);
+});
 
 test("concurrent expired-token requests rotate once and use epoch plus device bearer on retry", async () => {
   const { state } = pairingFixture();

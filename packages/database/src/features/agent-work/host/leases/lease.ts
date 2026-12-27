@@ -8,7 +8,7 @@ import { step, runWorkflow } from "../../workflow";
 import { liveStatuses } from "../held-turn";
 import { endLostTurnEffect } from "../lifecycle/recovery";
 import { leaseGraceMs, leaseUntil } from "./lease-time";
-import { and, eq, gt, isNotNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
 import { Effect, DateTime } from "effect";
 
 export async function renewLeases(db: DatabaseExecutor, deviceId: string, now = new Date()) {
@@ -37,7 +37,12 @@ function hint(
 export const turnAgent = eq(userAgents.id, agentTurns.userAgentId);
 
 /** Revocation ends live work immediately through the existing lost-host transition. */
-export async function endDeviceLeases(db: DatabaseExecutor, deviceId: string, now = new Date()) {
+export async function endDeviceLeases(
+  db: DatabaseExecutor,
+  deviceId: string,
+  now = new Date(),
+  organizationIds?: string[],
+) {
   return runWorkflow(
     Effect.gen(function* () {
       const turns = yield* step(() =>
@@ -45,7 +50,11 @@ export async function endDeviceLeases(db: DatabaseExecutor, deviceId: string, no
           .select()
           .from(agentTurns)
           .where(
-            and(eq(agentTurns.leaseDeviceId, deviceId), inStates(agentTurns.status, liveStatuses)),
+            and(
+              eq(agentTurns.leaseDeviceId, deviceId),
+              inStates(agentTurns.status, liveStatuses),
+              organizationIds ? inArray(agentTurns.organizationId, organizationIds) : undefined,
+            ),
           ),
       );
       for (const turn of turns) yield* endLostTurnEffect(db, turn, "app", now);

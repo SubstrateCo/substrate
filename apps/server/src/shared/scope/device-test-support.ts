@@ -1,7 +1,10 @@
 import type { ScopeDependencies } from "./scope";
 
 export const deviceAccessToken = `sda_${"a".repeat(43)}`;
-export const deviceAuthHeaders = { authorization: `Bearer ${deviceAccessToken}` };
+export const deviceAuthHeaders = {
+  authorization: `Bearer ${deviceAccessToken}`,
+  "x-substrate-runtime-epoch": "1",
+};
 export function devicePrincipal(
   installationId: string,
   userId = "user-1",

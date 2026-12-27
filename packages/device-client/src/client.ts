@@ -16,6 +16,25 @@ export interface DeviceSession {
 export type DeviceRedemption =
   | { kind: "connect-grant"; grant: string; clientPublicKeyThumbprint: string }
   | { kind: "local-bootstrap"; token: string; clientPublicKeyThumbprint: string };
+const retryableOperations = new Set<DeviceOperation>([
+  "transcripts",
+  "runs",
+  "runEvents",
+  "homedAgents",
+  "usage",
+  "memoryRead",
+  "harnessStatus",
+  "harnessModels",
+  "harnessInstallRead",
+  "harnessSignInRead",
+  "harnessSkills",
+  "harnessConfig",
+  "harnessSkillPackages",
+  "harnessSkillPreview",
+  "workspaceBrowse",
+  "mcpList",
+  "mcpCatalogLogos",
+]);
 const sessionSchema = z.strictObject({ token: z.string().min(1), expiresAt: z.iso.datetime() });
 
 function decode<T>(
@@ -105,7 +124,7 @@ export class DeviceClient {
         });
         return yield* send.pipe(
           Effect.catchTag("DeviceClientError", (error) =>
-            error.code === "unauthorized" && this.refresh
+            error.code === "unauthorized" && retryableOperations.has(operation) && this.refresh
               ? this.refresh(signal).pipe(Effect.andThen(send))
               : Effect.fail(error),
           ),

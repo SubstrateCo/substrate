@@ -32,6 +32,7 @@ import {
   type ScreenNotifications,
 } from "./notifications/screen-notifications.ts";
 import { createUserSettingsStore } from "./settings/user-settings-store.ts";
+import { createPreviewCapture } from "./shell/interface-preview.ts";
 import { pickLocalFolder } from "./shell/local-folder.ts";
 import { applicationURL, bundledApplicationURL, navigationTarget } from "./shell/navigation.ts";
 import { configureScreenCapture } from "./shell/screen-capture/media.ts";
@@ -136,7 +137,7 @@ function main() {
     suspend: async () => {
       if (meetingWindow && !meetingWindow.isDestroyed()) meetingWindow.destroy();
       attentionSession?.suspend();
-      await Promise.all([dictation?.cancel(), services?.shutdown()]);
+      await Promise.all([dictation?.cancel(), services?.shutdown(), localDevice?.suspend(true)]);
     },
   });
   const loginArguments = process.defaultApp
@@ -652,6 +653,7 @@ function main() {
           dispatchSettings,
         );
         localDevice = nativeDeviceSupervisor({
+          capturePreview: createPreviewCapture(rendererURL, rendererDirectory),
           userData: app.getPath("userData"),
           packaged: app.isPackaged,
           resourcesPath: process.resourcesPath,
@@ -679,9 +681,13 @@ function main() {
         handleTrustedIpc(
           localDeviceIPC.channel,
           () => new Error("Local device unavailable."),
-          dispatchLocalDevice,
+          async (...args) => {
+            await compatibility.check();
+            if (!compatibility.available()) throw new Error("Update the app to use this device.");
+            return dispatchLocalDevice(...args);
+          },
         );
-        if (!smokeTest) void supervisor.getStatus();
+        if (!smokeTest && compatibility.available()) void supervisor.getStatus();
         configureProtocols({
           desktopSession,
           bundled,

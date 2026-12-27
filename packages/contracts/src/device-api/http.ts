@@ -173,6 +173,14 @@ export const deviceHttpV1 = {
 };
 const eventBase = { version: z.literal(1), id: z.string(), organizationId: z.string() };
 export const deviceEvent = z.discriminatedUnion("type", [
+  z.strictObject({
+    ...eventBase,
+    type: z.literal("agent-work"),
+    organizationId: z.string().min(1),
+    agentId: z.uuid().optional(),
+    turnId: z.uuid().optional(),
+    kind: z.enum(["homed", "transcript", "memory", "usage", "all"]).optional(),
+  }),
   z.strictObject({ ...eventBase, type: z.literal("run"), agentId: z.uuid(), run: deviceRun }),
   z.strictObject({
     ...eventBase,

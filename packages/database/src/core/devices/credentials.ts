@@ -58,7 +58,12 @@ export async function verifyDeviceAccessToken(db: DatabaseExecutor, token: strin
   return { ...row.device, accessExpiresAt: row.expiresAt };
 }
 
-export async function rotateDeviceCredential(db: DatabaseExecutor, token: string) {
+export async function rotateDeviceCredential(
+  db: DatabaseExecutor,
+  token: string,
+  onRevoked?: (deviceId: string) => void,
+) {
+  let revokedDeviceId: string | undefined;
   // Return failure after committing reuse revocation; throwing inside would roll it back.
   const result = await inTransaction(db, async (tx) => {
     const hash = await deviceSecretHash(token);
@@ -81,6 +86,7 @@ export async function rotateDeviceCredential(db: DatabaseExecutor, token: string
       .returning();
     if (!credential) {
       // Any revoked ancestor fences descendants, including a concurrently issued one.
+      revokedDeviceId = found.deviceId;
       await tx
         .update(deviceCredentials)
         .set({ revokedAt: new Date() })
@@ -103,6 +109,7 @@ export async function rotateDeviceCredential(db: DatabaseExecutor, token: string
     if (!device) return null;
     return issueDeviceCredential(tx, device.device, credential.familyId);
   });
+  if (revokedDeviceId) onRevoked?.(revokedDeviceId);
   if (!result) throw new AccessDeniedError();
   return result;
 }

@@ -1,3 +1,4 @@
+import { apiProtocol, apiProtocolHeader } from "@substrate/contracts/compatibility";
 import { runtimeEpochHeader, tunnelLimits } from "@substrate/contracts/device-api";
 
 import { DeviceError } from "../errors.ts";
@@ -25,6 +26,7 @@ export const outboundTunnel = (
           url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
           const socket = new WebSocket(url, {
             headers: {
+              [apiProtocolHeader]: String(apiProtocol),
               authorization: `Bearer ${state.credentials.deviceAccessToken}`,
               [runtimeEpochHeader]: String(state.credentials.runtimeEpoch),
             },

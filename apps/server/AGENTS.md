@@ -23,10 +23,12 @@ See [Data access and new systems](../../docs/data-layer.md) for authorized HTTP/
 
 - Agent-work device and host routes (`/agent-work/device/*`, `/agent-work/host/*`) require a verified `sda_` device bearer credential, its matching installation and current runtime epoch, resolved by the device scopes. Browser cookies never authorize host execution. Owner UI APIs remain on verified Better Auth sessions. Host wire contracts live in `@substrate/contracts/agent-work/control`.
 - MCP calls require a `TurnContext` (`turnId`, `attempt`) for every tool, read or write. The turn must be live, in that attempt, and leased by the agent's home device, which must be the installation in the request header.
-- Heartbeats renew the device's turn leases. A one-minute timer in `main.ts` ends turns whose host went away. A 30-second timer fires due routines; their work waits in the queue until the home host claims it.
+- Heartbeats renew the device's turn leases. A one-minute timer in `main.ts` ends turns whose daemon went away. A 30-second timer fires due routines; their work waits in the queue until the home Agent Device claims it, regardless of connected UI clients.
 - Owner work routes (`work-routes.ts`: activity, conversation work, turns, routines, and the turn, item and new-topic commands) are workspace scoped and reach only the caller's own agents. Their views and inputs live in `@substrate/contracts/agent-work`.
 - The conversation-work read also returns `presence` to every member who can open the conversation: other people's agents working there, with safe fields only (agent, anchor message, thread, running or waiting).
 - Publish agent-work hints without data, to the owner's audience. The home host syncs on these hints, so owner commands reach it the same way. A turn's start, pause, resume and end also send a `messaging`/`agent-presence` hint to its session's conversations.
+- The server owns device registration, pairing, grants, credential rotation, revocation and relay admission. Relay only scoped Device API traffic; strip platform cookies and bearer credentials. Revoke active tunnels and streams on device or organization grant changes.
+- Execution transcripts, memory, harness configuration and upstream MCP credentials stay on the Agent Device. Browser owner APIs never execute a harness or substitute for a home-device lease.
 
 ## Integration tests
 

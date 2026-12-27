@@ -247,7 +247,7 @@ test("device scope serves the agent host in an organization that is not the acti
     organizationId: "other",
     installationId,
     deviceId: devicePrincipal(installationId).id,
-    runtimeEpoch: undefined,
+    runtimeEpoch: 1,
   });
 });
 
@@ -305,4 +305,34 @@ test("device middleware constructs only the registered-device repository", async
   expect(forDeviceSession).toHaveBeenCalledTimes(1);
   expect(forSession).not.toHaveBeenCalled();
   expect(forVerifiedOwner).not.toHaveBeenCalled();
+});
+
+test("device and installation scopes reject a missing runtime epoch before repository access", async () => {
+  const installationId = crypto.randomUUID();
+  const forDeviceSession = mock(async () => {
+    throw new Error("Must not reach device repositories");
+  });
+  const scopes = createTestScopes({
+    repositories: {
+      authenticateDevice: async () => devicePrincipal(installationId),
+      forDeviceSession,
+    },
+  });
+  const validate = v("json", z.object({ organizationId: z.string(), installationId: z.uuid() }));
+  for (const app of [
+    new Hono().post("/", validate, scopes.device("json"), (c) => c.json({})),
+    new Hono().post("/", validate, scopes.machineMember("json"), (c) => c.json({})),
+    new Hono().post("/", validate, scopes.installation("json"), (c) => c.json({})),
+  ]) {
+    const response = await app.request("/", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: deviceAuthHeaders.authorization,
+      },
+      body: JSON.stringify({ organizationId: "org-a", installationId }),
+    });
+    expect(response.status).toBe(403);
+  }
+  expect(forDeviceSession).not.toHaveBeenCalled();
 });

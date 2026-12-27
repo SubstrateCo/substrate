@@ -182,3 +182,62 @@ test("remote skill packages and reset operations use the scoped Hono API and rej
     fixture.close();
   }
 });
+
+test("direct transport allows cleartext only on loopback endpoints", () => {
+  for (const origin of [
+    "http://localhost:1234",
+    "http://127.0.0.1:1234",
+    "http://[::1]:1234",
+    "https://device.example",
+  ])
+    expect(createDeviceTransport({ origin }).origin).toBe(new URL(origin).origin);
+  for (const origin of [
+    "http://device.example",
+    "http://192.168.1.2",
+    "http://localhost.evil.example",
+    "http://[::2]",
+  ])
+    expect(() => createDeviceTransport({ origin })).toThrow("Invalid device endpoint.");
+});
+
+test("401 retries reads once and never replays mutations", async () => {
+  for (const operation of [
+    "homedAgents",
+    "harnessResetDefaults",
+    "memoryDelete",
+    "workspaceClear",
+  ] as const) {
+    let requests = 0;
+    let refreshes = 0;
+    const transport = createDeviceTransport({
+      origin: "https://device.example",
+      fetch: () => {
+        requests++;
+        return requests === 1 ? new Response(null, { status: 401 }) : Response.json([]);
+      },
+    });
+    const client = new DeviceClient(
+      transport,
+      () => ({ token: "session", expiresAt: new Date(Date.now() + 60000).toISOString() }),
+      undefined,
+      () =>
+        Effect.sync(() => {
+          refreshes++;
+        }),
+    );
+    const scope = { organizationId: "org-a" };
+    if (operation === "homedAgents") {
+      expect(await client.operation(operation, scope)).toEqual([]);
+      expect(requests).toBe(2);
+      expect(refreshes).toBe(1);
+    } else {
+      const input =
+        operation === "memoryDelete"
+          ? { ...scope, agentId: crypto.randomUUID(), id: crypto.randomUUID() }
+          : { ...scope, agentId: crypto.randomUUID() };
+      await rejects(client.operation(operation, input), { code: "unauthorized" });
+      expect(requests).toBe(1);
+      expect(refreshes).toBe(0);
+    }
+  }
+});

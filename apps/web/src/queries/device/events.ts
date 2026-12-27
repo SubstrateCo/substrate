@@ -36,6 +36,29 @@ export function matchesDeviceEventQuery(
   const organizationId = event.organizationId;
   const matches = (prefix: QueryKey) => partialMatchKey(queryKey, prefix);
   switch (event.type) {
+    case "agent-work": {
+      const kind = event.kind;
+      const all = kind === undefined || kind === "all";
+      const local = queryKeys.agentWorkLocal(userId, organizationId, deviceId);
+      return (
+        ((all || kind === "homed") &&
+          matches(queryKeys.agentWorkHomed(userId, organizationId, deviceId))) ||
+        ((all || kind === "usage") && matches([...local, "usage"])) ||
+        ((all || kind === "memory") &&
+          matches(
+            event.agentId
+              ? queryKeys.agentWorkMemory(userId, organizationId, event.agentId, deviceId)
+              : [...local, "memory"],
+          )) ||
+        ((all || kind === "transcript") &&
+          (event.turnId
+            ? matches(
+                queryKeys.agentWorkTurnEvents(userId, organizationId, event.turnId, deviceId),
+              ) ||
+              matches(queryKeys.agentWorkTurnRuns(userId, organizationId, event.turnId, deviceId))
+            : matches([...local, "turn"]) || matches([...local, "turn-runs"])))
+      );
+    }
     case "resync":
       return true;
     case "transcript":
@@ -46,7 +69,10 @@ export function matchesDeviceEventQuery(
         matches(queryKeys.agentWorkHomed(userId, organizationId, deviceId))
       );
     case "memory":
-      return matches(queryKeys.agentWorkMemory(userId, organizationId, event.agentId, deviceId));
+      return (
+        matches(queryKeys.agentWorkMemory(userId, organizationId, event.agentId, deviceId)) ||
+        matches(queryKeys.agentWorkHomed(userId, organizationId, deviceId))
+      );
     case "skills":
       return matches([
         ...queryKeys.localAgentConfigurations(userId),
@@ -92,13 +118,14 @@ export function createDeviceEventBatcher(
     receive(event: DeviceEvent) {
       let turnId = "";
       if (event.type === "run") turnId = event.run.turnId;
-      else if ("turnId" in event) turnId = event.turnId;
+      else if ("turnId" in event) turnId = event.turnId ?? "";
       const key = [
         event.organizationId,
         event.type,
         "agentId" in event ? event.agentId : "",
         turnId,
         "harness" in event ? event.harness : "",
+        "kind" in event ? event.kind : "",
       ].join(":");
       pending.set(key, event);
       timer ??= setTimeout(flush, 50);

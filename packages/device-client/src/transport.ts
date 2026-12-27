@@ -17,9 +17,15 @@ export function createDeviceTransport(options: {
 }): DeviceTransport {
   const url = new URL(options.origin);
   const unsupportedProtocol = !["https:", "http:"].includes(url.protocol);
+  const insecureDirect =
+    !options.relay &&
+    url.protocol === "http:" &&
+    !["127.0.0.1", "[::1]", "localhost"].includes(url.hostname);
   const credentials = url.username || url.password;
   const suffix = url.search || url.hash;
-  if (unsupportedProtocol || credentials || suffix)
+  const insecure = unsupportedProtocol || insecureDirect;
+  const malformed = Boolean(credentials || suffix);
+  if (insecure || malformed)
     throw new DeviceClientError({ code: "protocol", message: "Invalid device endpoint." });
   const origin = url.origin;
   const fetchRequest =

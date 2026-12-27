@@ -25,6 +25,7 @@ import { createHarnessProcess } from "../worker/harness-process.ts";
 import { childProcesses } from "../worker/transport.ts";
 import { compiledExecutable } from "./executable.ts";
 import { startAutonomousHost, type AutonomousHost } from "./host.ts";
+import { createUsagePriceCache } from "./usage/price-cache.ts";
 import { Effect, Layer, Schedule } from "effect";
 import { timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rm } from "node:fs/promises";
@@ -40,6 +41,7 @@ export interface ServeOptions {
   apiUrl?: string;
   localBootstrapFile?: string;
   capturePreview?: PreviewCapture;
+  usagePrices?: Pick<ReturnType<typeof createUsagePriceCache>, "read">;
   tunnel?: false | typeof outboundTunnel;
 }
 const io = <A>(task: () => Promise<A>) =>
@@ -99,6 +101,8 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
   const directory = join(accountsDirectory, accountKey(initial.platformOrigin, initial.userId));
   yield* io(() => mkdir(directory, { recursive: true, mode: 0o700 }));
   const migrationsDirectory = yield* io(() => materializeMigrations(options.dataDir));
+  const usagePrices =
+    options.usagePrices ?? createUsagePriceCache({ directory: join(options.dataDir, "cache") });
   let host: AutonomousHost;
   const connections = new Map<string, ReturnType<typeof createMcpConnectionService>>();
   const challenges = yield* Effect.acquireRelease(
@@ -111,8 +115,6 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
     ),
     (challenges) => Effect.promise(() => challenges.close()),
   );
-  const notify = (organizationId: string) =>
-    events.publish({ version: 1, id: crypto.randomUUID(), organizationId, type: "resync" });
   const harness = yield* Effect.acquireRelease(
     Effect.sync(() =>
       createHarnessController({
@@ -139,10 +141,33 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
           status: (org, id) => host.server.requestStatus(org, id),
           waiting: (request, id) =>
             host.runtimeFor(request.organizationId).awaitApproval(request, id),
+          nextChange: (organizationId, milliseconds) =>
+            host.nextChange(organizationId, milliseconds),
         },
-        onAuthChange: ({ organizationId }) => notify(organizationId),
-        onStatusChange: ({ organizationId }) => notify(organizationId),
-        onSkillsChange: ({ organizationId }) => notify(organizationId),
+        onAuthChange: ({ organizationId, harness }) =>
+          events.publish({
+            version: 1,
+            id: crypto.randomUUID(),
+            organizationId,
+            type: "harness",
+            harness,
+          }),
+        onStatusChange: ({ organizationId, harness }) =>
+          events.publish({
+            version: 1,
+            id: crypto.randomUUID(),
+            organizationId,
+            type: "harness",
+            harness,
+          }),
+        onSkillsChange: ({ organizationId, agentId }) =>
+          events.publish({
+            version: 1,
+            id: crypto.randomUUID(),
+            organizationId,
+            type: "skills",
+            agentId,
+          }),
         createWorker: (account, proxy, tools, auth, status, gateway) =>
           createHarnessProcess(
             childProcesses,
@@ -179,7 +204,7 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
         openBrowser: (url) => challenges.openBrowser(organizationId, url),
         onChange: async (scope) => {
           await harness.resetMcpConnection(scope);
-          notify(organizationId);
+          events.publish({ version: 1, id: crypto.randomUUID(), organizationId, type: "mcp" });
         },
       });
       connections.set(organizationId, service);
@@ -197,7 +222,15 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
       execute: (command) => harness.execute(command),
       closeOrganization: (organizationId) => harness.closeOrganization(organizationId),
     },
-    notify: (org) => notify(org),
+    notify: (organizationId, change) =>
+      events.publish({
+        version: 1,
+        id: crypto.randomUUID(),
+        organizationId,
+        type: "agent-work",
+        agentId: change.userAgentId,
+        turnId: change.turnId,
+      }),
   });
   yield* Effect.addFinalizer(() =>
     Effect.promise(async () => {
@@ -234,7 +267,15 @@ export const serveDevice = Effect.fn("device.serve")(function* (options: ServeOp
     events,
     hosts,
     origins: [initial.platformOrigin, desktopOrigin, ...(initial.clientOrigins ?? [])],
-    handlers: createDeviceHandlers({ host, authority, harness, mcp, challenges }),
+    handlers: createDeviceHandlers({
+      host,
+      authority,
+      harness,
+      mcp,
+      challenges,
+      usagePrices,
+      dataDirectory: options.dataDir,
+    }),
     stopLocal: (token) => {
       if (!bootstrapToken || Buffer.byteLength(token) !== Buffer.byteLength(bootstrapToken))
         return false;

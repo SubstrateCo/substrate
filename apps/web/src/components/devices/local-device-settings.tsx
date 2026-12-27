@@ -31,8 +31,9 @@ export function ReconnectLocalDevice({ userId }: { userId: string }) {
       }
       error={reconnect.error?.message}
     >
-      Reconnect this device to keep working with your agents. Your agents will stay assigned to this
-      computer.
+      Reconnect this device to start fresh local storage. Your agents and workspace records are
+      kept, and your agents will stay assigned to this computer. Previous local transcripts and
+      harness sign-ins are not migrated.
     </InlineNotice>
   );
 }

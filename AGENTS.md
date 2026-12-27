@@ -21,7 +21,9 @@ Substrate is an Electron workspace for email, messages, docs, tasks, and agents,
 
 ## Agent work
 
-- The server owns agent work and admission; the home desktop executes leased turns. Do not move control into the host or renderer.
+- The server owns agent work, admission, device identities, grants and lease fencing. The independently running home Agent Device executes leased turns with no UI clients required.
+- `apps/agent-device` owns the Device API, execution storage, harness processes, credentials and outbound relay tunnel. `apps/desktop` is the native shell and local daemon supervisor; `apps/web` uses `packages/device-client` over direct or relayed HTTP/SSE on every client.
+- Keep Electron out of the daemon and portable packages. Keep agent-host and harness-runtime imports out of Electron. Native interface capture is an authenticated, per-launch loopback callback; a headless daemon advertises that capability as unavailable.
 - Keep product orchestration in `packages/agent-host` and native harness execution in the product-neutral `packages/harness-runtime`. Each package has its own instructions.
 - Agent state machines and triggers live in `packages/contracts/src/agent-work`; tools, app guides, and runtime policy live in `packages/contracts/src/agent-tools`. Follow their scoped instructions and those in `packages/database` for admission and execution.
 

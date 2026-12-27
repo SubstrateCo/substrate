@@ -111,6 +111,14 @@ export function createDeviceSupervisor(ports: SupervisorPorts) {
     const generation = sessionGeneration;
     if (status.mode === "remote_only") {
       await stopOwned();
+      if (status.backgroundPersistence) {
+        const owner = serviceOwner ?? (await ports.owner());
+        if (!owner) throw new Error("Sign in to stop the background device.");
+        await ports.service(owner, "uninstall");
+        serviceOwner = undefined;
+        update({ backgroundPersistence: false });
+        await ports.saveSettings(settings());
+      }
       clear();
       return;
     }
@@ -198,20 +206,32 @@ export function createDeviceSupervisor(ports: SupervisorPorts) {
       legacyInstallationId: null,
     });
     if (status.backgroundPersistence) {
-      await stopOwned();
-      await ports.service(owner, "install");
-      serviceOwner = owner;
-      const runtime = await ports.discover(owner);
-      if (!runtime) throw new Error("The background device did not start.");
-      update({ ...runtime, ownership: "external" });
+      try {
+        await stopOwned();
+        await ports.service(owner, "install");
+        serviceOwner = owner;
+        const runtime = await ports.discover(owner);
+        if (!runtime) throw new Error("The background device did not start.");
+        update({ ...runtime, ownership: "external" });
+      } catch {
+        // If OS service registration is unavailable, keep a detached bundled daemon alive across quits.
+        await stopOwned();
+        owned = await ports.start(owner);
+        update({ ...owned.runtime, state: "running", ownership: "bundled", error: null });
+      }
     }
   }
   return {
-    suspend: () => {
+    suspend: (stopBackground = false) => {
       sessionGeneration++;
       clear();
       return transition(async () => {
-        await stopOwned(status.backgroundPersistence);
+        await stopOwned(!stopBackground && status.backgroundPersistence);
+        if (stopBackground && status.backgroundPersistence) {
+          const owner = serviceOwner ?? (await ports.owner());
+          if (owner) await ports.service(owner, "uninstall");
+          serviceOwner = undefined;
+        }
         principal = undefined;
       });
     },

@@ -79,7 +79,7 @@ export function createRealtimeService({
           if (!token) return null;
           const principal = await repository.authenticate(token);
           const epoch = deviceRuntimeEpoch(headers);
-          if (epoch !== undefined && epoch !== principal.runtimeEpoch) return null;
+          if (epoch !== principal.runtimeEpoch) return null;
           const organizationIds = await repository.organizations(principal.id);
           if (organizationId && !organizationIds.includes(organizationId)) return null;
           return {

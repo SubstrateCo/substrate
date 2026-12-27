@@ -2,6 +2,7 @@ import {
   managedGatewayRequest,
   type ManagedGatewayPort,
 } from "@substrate/contracts/agent-tools/gateway";
+import { apiProtocol, apiProtocolHeader } from "@substrate/contracts/compatibility";
 
 import { z } from "zod";
 
@@ -30,7 +31,7 @@ export function createManagedGatewayProxy(options: {
       {
         method: "POST",
         redirect: "error",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", [apiProtocolHeader]: String(apiProtocol) },
         body: JSON.stringify({
           ...input,
           ...turn,

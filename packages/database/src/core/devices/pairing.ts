@@ -58,6 +58,10 @@ async function pair(
     })
     .returning();
   if (!device) throw new AccessDeniedError();
+  await db
+    .update(deviceCredentials)
+    .set({ revokedAt: new Date() })
+    .where(eq(deviceCredentials.deviceId, device.id));
   await replaceGrants(db, userId, device!.id, approval.organizationIds);
   if (approval.adoptAgentsFromDeviceId) {
     await ownedManagedDevice(db, userId, approval.adoptAgentsFromDeviceId);
@@ -98,11 +102,6 @@ export function localPairDevice(
       },
       lifecycle,
     );
-    // Re-pairing starts a new credential family; previous local credentials cease to work.
-    await tx
-      .update(deviceCredentials)
-      .set({ revokedAt: new Date() })
-      .where(eq(deviceCredentials.deviceId, device.id));
     return issueDeviceCredential(tx, device);
   });
 }

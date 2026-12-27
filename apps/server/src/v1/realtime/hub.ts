@@ -150,8 +150,7 @@ function changeEvent(identity: AuthenticatedReceiver, change: Change): ChangeEve
     organizationId: identity.organizationId,
     domain: change.domain,
   };
-  if (identity.device)
-    return { ...event, domain: "agent-work", workOrganizationId: change.workOrganizationId };
+  if (identity.device) return { ...event, workOrganizationId: change.workOrganizationId };
   if (change.audience[0] === "conversation") event.conversationId = change.audience[1];
   else if (change.conversationId) event.conversationId = change.conversationId;
   if (change.scope) event.scope = change.scope;
@@ -174,14 +173,16 @@ function changeEvent(identity: AuthenticatedReceiver, change: Change): ChangeEve
 function receivesChange(identity: AuthenticatedReceiver, change: Change) {
   if (identity.device) {
     const ownerHint =
-      change.domain === "agent-work" &&
+      ["agent-work", "agents", "organization"].includes(change.domain) &&
       change.audience[0] === "user" &&
       change.audience[1] === identity.userId;
-    const granted =
-      !!change.workOrganizationId &&
-      identity.device.organizationIds.includes(change.workOrganizationId);
+    const granted = change.workOrganizationId
+      ? identity.device.organizationIds.includes(change.workOrganizationId)
+      : change.domain !== "agent-work" && identity.device.organizationIds.length > 0;
     const workspace =
-      identity.organizationId === null || identity.organizationId === change.workOrganizationId;
+      identity.organizationId === null ||
+      !change.workOrganizationId ||
+      identity.organizationId === change.workOrganizationId;
     return ownerHint && granted && workspace;
   }
   return relevant(identity, change.audience);

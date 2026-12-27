@@ -1,3 +1,5 @@
+import type { contactRecordTypes } from "@substrate/contracts/contacts/records";
+
 import { entities } from "../../core/entities/schema";
 import { entityCursor, type RepositoryContext } from "../../core/repository-context";
 import { and, asc, eq, sql, type AnyColumn } from "drizzle-orm";
@@ -5,7 +7,7 @@ import { and, asc, eq, sql, type AnyColumn } from "drizzle-orm";
 /** Keep the cursor comparison identical to the case-insensitive name/ID order. */
 export function namePage(
   context: RepositoryContext,
-  type: "contact" | "company",
+  type: keyof typeof contactRecordTypes,
   title: AnyColumn,
   id: AnyColumn,
   afterEntityId?: string,

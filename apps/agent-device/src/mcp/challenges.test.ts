@@ -4,6 +4,59 @@ import type { LoopbackCallback } from "./oauth.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
+test("concurrent OAuth challenges in one organization preserve their own callback state", async () => {
+  const challenges = oauthChallenges({
+    platformOrigin: "https://platform.example",
+    deviceId: crypto.randomUUID(),
+    userId: "owner",
+  });
+  const received = new Map<string, URLSearchParams>();
+  const service: Pick<ReturnType<typeof createMcpConnectionService>, "signIn" | "cancelSignIn"> = {
+    async signIn({ id }, listen, openBrowser) {
+      if (!listen || !openBrowser) throw new Error("Expected challenge-bound callbacks");
+      const callback = await listen(0);
+      openBrowser(`https://provider.example/authorize?state=state-${id}`);
+      received.set(id, await callback.received);
+    },
+    async cancelSignIn() {},
+  };
+  // SAFETY: challenges use only the supplied sign-in lifecycle methods.
+  const connections = service as ReturnType<typeof createMcpConnectionService>;
+  try {
+    const first = await challenges.start("org", "one", connections, { userId: "owner" });
+    const second = await challenges.start("org", "two", connections, { userId: "owner" });
+    await challenges.complete("org", "owner", {
+      challengeId: first.challengeId,
+      code: "first",
+      state: "state-one",
+    });
+    await challenges.complete("org", "owner", {
+      challengeId: second.challengeId,
+      code: "second",
+      state: "state-two",
+    });
+    expect(received.get("one")?.get("code")).toBe("first");
+    expect(received.get("two")?.get("code")).toBe("second");
+  } finally {
+    await challenges.close();
+  }
+});
+
+test("sign-in finishing without opening a browser settles the challenge instead of hanging", async () => {
+  const challenges = oauthChallenges();
+  const partial: Pick<ReturnType<typeof createMcpConnectionService>, "signIn" | "cancelSignIn"> = {
+    signIn: async () => {},
+    cancelSignIn: async () => {},
+  };
+  // SAFETY: challenges use only the two supplied sign-in lifecycle methods.
+  const service = partial as ReturnType<typeof createMcpConnectionService>;
+  try {
+    await rejects(challenges.start("org", "connection", service), /completed without a browser/);
+  } finally {
+    await challenges.close();
+  }
+});
+
 test("managed OAuth completes without a loopback port, rejects wrong state, owner and workspace, and consumes once", async () => {
   const deviceId = crypto.randomUUID();
   const challenges = oauthChallenges({

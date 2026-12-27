@@ -80,11 +80,11 @@ export function RemoteWorkspaceBrowser({
       description={`Browse folders on ${deviceName}. The agent will use the folder you choose for its work.`}
       nativeValidation
       pending={save.isPending}
-      disabled={!path || !folders.isSuccess}
+      disabled={!input.trim()}
       error={save.error}
       onClose={onClose}
       onSubmit={() => {
-        if (path) save.mutate(path, { onSuccess: onClose });
+        if (input.trim()) save.mutate(input.trim(), { onSuccess: onClose });
       }}
     >
       <NativeField

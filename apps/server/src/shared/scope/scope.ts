@@ -129,7 +129,7 @@ export function createScopes(deps: ScopeDependencies) {
       throw new ServiceError("UNAUTHENTICATED", "Invalid device credential.");
     const principal = await deps.repositories.authenticateDevice(token);
     const runtimeEpoch = deviceRuntimeEpoch(headers);
-    if (runtimeEpoch !== undefined && runtimeEpoch !== principal.runtimeEpoch)
+    if (runtimeEpoch !== principal.runtimeEpoch)
       throw new ServiceError("FORBIDDEN", "The device runtime has changed.");
     if (input.installationId && input.installationId !== principal.installationId)
       throw new ServiceError("FORBIDDEN", "Invalid device installation.");
@@ -224,7 +224,7 @@ export function createScopes(deps: ScopeDependencies) {
             throw new ServiceError("UNAUTHENTICATED", "Invalid device credential.");
           const principal = await deps.repositories.authenticateDevice(token);
           const epoch = deviceRuntimeEpoch(headers);
-          if (epoch !== undefined && epoch !== principal.runtimeEpoch)
+          if (epoch !== principal.runtimeEpoch)
             throw new ServiceError("FORBIDDEN", "The device runtime has changed.");
           if (input.installationId !== principal.installationId)
             throw new ServiceError("FORBIDDEN", "Invalid device installation.");

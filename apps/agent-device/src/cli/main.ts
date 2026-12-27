@@ -1,16 +1,16 @@
 import { StorageError } from "../errors.ts";
 import { daemonLayer } from "../runtime/daemon.ts";
 import { compiledExecutable } from "../runtime/executable.ts";
+import { configuredPreviewCapture } from "../runtime/preview-capture.ts";
 import { manageService, type ServiceAction } from "../service-manager/service.ts";
-import { acquireDataLock } from "../storage/lock.ts";
-import { readPairing } from "../storage/state.ts";
-import { openFileVault } from "../vault/cipher.ts";
 import { localBootstrap } from "./local-bootstrap.ts";
 import { pairDevice } from "./pair.ts";
+import { runSkillsCli } from "./skills-cli.ts";
+import { unpairDevice } from "./unpair.ts";
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { Console, Effect, Layer, Option } from "effect";
 import { Command, Flag } from "effect/cli";
-import { readFile, rm } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -19,14 +19,16 @@ import { z } from "zod";
 const dataDir = Flag.String("data-dir").pipe(
   Flag.withDefault(join(homedir(), ".substrate", "agent-device")),
 );
-const apiUrl = Flag.String("api-url").pipe(Flag.optional);
+const apiUrl = Flag.String("api-url").pipe(
+  Flag.withDefault(process.env.SUBSTRATE_API_URL ?? "https://api.substrateco.xyz"),
+);
 const io = <A>(task: () => Promise<A>) =>
   Effect.tryPromise({ try: task, catch: (cause) => new StorageError({ cause }) });
 const serve = Command.make(
   "serve",
   {
     dataDir,
-    apiUrl,
+    apiUrl: Flag.String("api-url").pipe(Flag.optional),
     host: Flag.String("host").pipe(Flag.withDefault("127.0.0.1")),
     port: Flag.Int("port").pipe(Flag.withDefault(43121)),
     bootstrap: Flag.String("local-bootstrap-file").pipe(Flag.optional),
@@ -39,13 +41,12 @@ const serve = Command.make(
         port,
         apiUrl: Option.getOrUndefined(apiUrl),
         localBootstrapFile: Option.getOrUndefined(bootstrap),
+        capturePreview: configuredPreviewCapture(process.env),
       }),
     ),
 );
-const pair = Command.make(
-  "pair",
-  { dataDir, apiUrl: Flag.String("api-url") },
-  ({ dataDir, apiUrl }) => pairDevice(resolve(dataDir), apiUrl).pipe(Effect.scoped),
+const pair = Command.make("pair", { dataDir, apiUrl }, ({ dataDir, apiUrl }) =>
+  pairDevice(resolve(dataDir), apiUrl).pipe(Effect.scoped),
 );
 const bootstrap = Command.make(
   "local-bootstrap",
@@ -73,20 +74,8 @@ const status = Command.make(
     yield* Console.log(yield* io(() => response.text()));
   }),
 );
-const unpair = Command.make(
-  "unpair",
-  { dataDir },
-  Effect.fn(function* ({ dataDir }) {
-    const directory = resolve(dataDir);
-    yield* acquireDataLock(directory);
-    const cipher = yield* io(() => openFileVault(directory));
-    const state = yield* io(() => readPairing(directory, cipher));
-    // Device credentials intentionally cannot invoke owner revoke. Remove local authority only.
-    yield* io(() => rm(join(directory, "pairing.json")));
-    yield* Console.log(
-      `Unpaired device ${state.credentials.deviceId}. Revoke it in workspace device settings to end platform access.`,
-    );
-  }, Effect.scoped),
+const unpair = Command.make("unpair", { dataDir }, ({ dataDir }) =>
+  unpairDevice(resolve(dataDir)).pipe(Effect.scoped),
 );
 const executable = Flag.String("executable").pipe(Flag.withDefault(process.execPath));
 const serviceCommand = (action: ServiceAction) =>
@@ -94,7 +83,7 @@ const serviceCommand = (action: ServiceAction) =>
     action,
     {
       dataDir,
-      apiUrl,
+      apiUrl: Flag.String("api-url").pipe(Flag.optional),
       executable,
       localBootstrapFile: Flag.String("local-bootstrap-file").pipe(Flag.optional),
     },
@@ -129,6 +118,8 @@ export const command = Command.make("substrate-device").pipe(
 );
 
 export async function runCli() {
+  const skills = process.argv.indexOf("__skills-cli");
+  if (skills >= 0) return runSkillsCli(skills);
   const adapter = process.argv.indexOf("__acp-adapter");
   if (adapter >= 0) {
     const script = process.argv[adapter + 1];

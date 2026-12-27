@@ -43,6 +43,12 @@ export const startAutonomousHost = Effect.fn("device.startAutonomousHost")(funct
     log: console.warn,
   });
   let realtimeLive = false;
+  const changeWaiters = new Map<string, Set<() => void>>();
+  const wake = (organizationId?: string) => {
+    for (const [id, listeners] of changeWaiters)
+      if (!organizationId || id === organizationId) for (const listener of listeners) listener();
+  };
+  yield* Effect.addFinalizer(() => Effect.sync(() => wake()));
   const runtimes = resources.runtimes;
   for (const organizationId of client.state().credentials.organizationIds) {
     const all = async () =>
@@ -81,7 +87,10 @@ export const startAutonomousHost = Effect.fn("device.startAutonomousHost")(funct
     return runtime;
   };
   const receive = (event: RealtimeUpdate) => {
-    if (event.type === "status") realtimeLive &&= event.status === "connected";
+    if (event.type === "status") {
+      realtimeLive &&= event.status === "connected";
+      if (!realtimeLive) wake();
+    }
     if (event.type === "ready") {
       realtimeLive = true;
       authority.invalidateCatalog();
@@ -97,16 +106,35 @@ export const startAutonomousHost = Effect.fn("device.startAutonomousHost")(funct
       authority.invalidateCatalog();
       for (const runtime of runtimes.values()) runtime.agentsChanged();
     }
-    if (event.domain === "agent-work")
+    if (event.domain === "agent-work") {
+      wake(event.workOrganizationId);
       for (const [organizationId, runtime] of runtimes)
         if (!event.workOrganizationId || event.workOrganizationId === organizationId)
           runtime.hint();
+    }
   };
   return {
     ...resources,
     server,
     runtimeFor,
     receive,
+    nextChange(organizationId: string, milliseconds: number): Promise<void> | null {
+      authority.requireOrganization(organizationId);
+      if (!realtimeLive) return null;
+      return new Promise((resolve) => {
+        let listeners = changeWaiters.get(organizationId);
+        if (!listeners) changeWaiters.set(organizationId, (listeners = new Set()));
+        const finish = () => {
+          clearTimeout(timer);
+          listeners.delete(finish);
+          if (!listeners.size) changeWaiters.delete(organizationId);
+          resolve();
+        };
+        const timer = setTimeout(finish, milliseconds);
+        timer.unref();
+        listeners.add(finish);
+      });
+    },
     onHarnessEvent: (event: HarnessEvent) =>
       runtimes.get(event.organizationId)?.onHarnessEvent(event),
     start: () => Promise.all([...runtimes.values()].map((runtime) => runtime.start())),

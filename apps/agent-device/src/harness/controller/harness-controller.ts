@@ -467,6 +467,7 @@ export function createHarnessController(options: {
         }
         return { connected: true, organizationId: auth.organizationId };
       }
+      if (!worker || identity !== auth.identity) await perform("synchronize");
       const signInMethod = signInMethodSchema.safeParse(method);
       if (signInMethod.success)
         return await runWorkerMethod(auth, (target) => runSignIn(target, signInMethod.data, value));
@@ -627,8 +628,17 @@ export function createHarnessController(options: {
         // SAFETY: M is "synchronize", and syncing holds the result of a synchronize run.
         return syncing as Promise<HarnessResult<M>>;
       }
+      const independent = [
+        "readInstall",
+        "readSignIn",
+        "sendSignInInput",
+        "cancelSignIn",
+        "cancelInstall",
+      ].includes(parsed.data);
       // SAFETY: perform() returns the contract's output shape for each method; the bridge parses it again.
-      const result = queue.then(() => perform(parsed.data, value)) as Promise<HarnessResult<M>>;
+      const result = (independent ? Promise.resolve() : queue).then(() =>
+        perform(parsed.data, value),
+      ) as Promise<HarnessResult<M>>;
       if (
         parsed.data !== "listModels" &&
         !signInMethodSchema.safeParse(parsed.data).success &&

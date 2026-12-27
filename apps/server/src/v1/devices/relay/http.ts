@@ -15,6 +15,12 @@ import { upgradeWebSocket } from "@hono/bun";
 import type { Context } from "hono";
 import { z } from "zod";
 
+export const oauthCallbackHeaders = {
+  "Cache-Control": "no-store",
+  "Referrer-Policy": "no-referrer",
+  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+};
+
 /** Upgrade details and raw HTTP streaming stay at the transport boundary. */
 export function tunnelUpgrade(service: DeviceService) {
   return async (c: Context) => {
@@ -86,69 +92,80 @@ export async function oauthCallbackResponse(
   userId: string,
   input: z.output<typeof deviceOAuthCallbackQuery>,
 ) {
-  const allowed = await service.relay(userId, input.deviceId);
-  if (!allowed.success) return respond(c, allowed);
-  const send = (path: string, body?: z.core.util.JSONType, token?: string) => {
-    const headers: Record<string, string> = {};
-    if (body !== undefined) headers["content-type"] = "application/json";
-    if (token) headers.authorization = `Bearer ${token}`;
-    return service.relayHub.proxy(
-      input.deviceId,
-      allowed.data.runtimeEpoch,
-      new Request(`http://device.invalid${path}`, {
-        method: body === undefined ? "GET" : "POST",
-        signal: c.req.raw.signal,
-        body: body === undefined ? undefined : JSON.stringify(body),
+  const failed = () =>
+    c.json({ error: "Device sign-in could not be completed." }, 502, oauthCallbackHeaders);
+  try {
+    const allowed = await service.relay(userId, input.deviceId);
+    if (!allowed.success) return failed();
+    const send = (path: string, body?: z.core.util.JSONType, token?: string) => {
+      const headers: Record<string, string> = {};
+      if (body !== undefined) headers["content-type"] = "application/json";
+      if (token) headers.authorization = `Bearer ${token}`;
+      return service.relayHub.proxy(
+        input.deviceId,
+        allowed.data.runtimeEpoch,
+        new Request(`http://device.invalid${path}`, {
+          method: body === undefined ? "GET" : "POST",
+          signal: c.req.raw.signal,
+          body: body === undefined ? undefined : JSON.stringify(body),
+        }),
+        path,
+        headers,
+      );
+    };
+    // Even this server-mediated redemption verifies the pinned device before minting a grant.
+    const descriptorResponse = await send("/v1/descriptor");
+    if (!descriptorResponse.ok) {
+      await descriptorResponse.body?.cancel();
+      return failed();
+    }
+    const descriptor = deviceDescriptor.safeParse(await descriptorResponse.json());
+    if (
+      !descriptor.success ||
+      descriptor.data.deviceId !== input.deviceId ||
+      descriptor.data.protocolVersion !== 1
+    )
+      return failed();
+    const clientPublicKeyThumbprint = Buffer.from(
+      crypto.getRandomValues(new Uint8Array(32)),
+    ).toString("base64url");
+    const grant = await service.connectGrant(userId, input.deviceId, {
+      organizationIds: [input.organizationId],
+      clientPublicKeyThumbprint,
+    });
+    if (!grant.success) return failed();
+    const redemption = await send("/v1/auth/redeem", {
+      kind: "connect-grant",
+      grant: grant.data.grant,
+      clientPublicKeyThumbprint,
+    });
+    if (!redemption.ok) {
+      await redemption.body?.cancel();
+      return failed();
+    }
+    const session = z.object({ token: z.string() }).parse(await redemption.json());
+    const response = await send(
+      "/v1/mcpOAuthComplete",
+      deviceHttpV1.mcpOAuthComplete.input.parse({
+        organizationId: input.organizationId,
+        challengeId: input.challengeId,
+        code: input.code,
+        state: input.state,
+        iss: input.iss,
       }),
-      path,
-      headers,
+      session.token,
     );
-  };
-  // Even this server-mediated redemption verifies the pinned device before minting a grant.
-  const descriptorResponse = await send("/v1/descriptor");
-  if (!descriptorResponse.ok) return descriptorResponse;
-  const descriptor = deviceDescriptor.safeParse(await descriptorResponse.json());
-  if (
-    !descriptor.success ||
-    descriptor.data.deviceId !== input.deviceId ||
-    descriptor.data.protocolVersion !== 1
-  )
-    return respond(c, publicFailure("FORBIDDEN", "Device identity mismatch."));
-  const clientPublicKeyThumbprint = Buffer.from(
-    crypto.getRandomValues(new Uint8Array(32)),
-  ).toString("base64url");
-  const grant = await service.connectGrant(userId, input.deviceId, {
-    organizationIds: [input.organizationId],
-    clientPublicKeyThumbprint,
-  });
-  if (!grant.success) return respond(c, grant);
-  const redemption = await send("/v1/auth/redeem", {
-    kind: "connect-grant",
-    grant: grant.data.grant,
-    clientPublicKeyThumbprint,
-  });
-  if (!redemption.ok) return redemption;
-  const session = z.object({ token: z.string() }).parse(await redemption.json());
-  const response = await send(
-    "/v1/mcpOAuthComplete",
-    deviceHttpV1.mcpOAuthComplete.input.parse({
-      organizationId: input.organizationId,
-      challengeId: input.challengeId,
-      code: input.code,
-      state: input.state,
-      iss: input.iss,
-    }),
-    session.token,
-  );
-  if (!response.ok) return response;
-  await response.body?.cancel();
-  return c.html(
-    "<!doctype html><title>Substrate</title><h1>Sign-in finished</h1><p>You can close this tab and return to Substrate.</p>",
-    200,
-    {
-      "Cache-Control": "no-store",
-      "Referrer-Policy": "no-referrer",
-      "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
-    },
-  );
+    if (!response.ok) {
+      await response.body?.cancel();
+      return failed();
+    }
+    await response.body?.cancel();
+    return c.html(
+      "<!doctype html><title>Substrate</title><h1>Sign-in finished</h1><p>You can close this tab and return to Substrate.</p>",
+      200,
+      oauthCallbackHeaders,
+    );
+  } catch {
+    return failed();
+  }
 }

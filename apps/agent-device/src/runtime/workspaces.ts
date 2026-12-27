@@ -15,9 +15,22 @@ export function validateWorkspacePath(input: string) {
     throw new Error("Invalid absolute workspace path.");
   return normalize(input);
 }
-export async function workspacePath(input: string, roots?: readonly string[]) {
+export async function workspacePath(
+  input: string,
+  roots?: readonly string[],
+  dataDirectory?: string,
+) {
   const path = await realpath(validateWorkspacePath(input));
   if (!(await stat(path)).isDirectory()) throw new Error("Workspace must be a directory.");
+  if (dataDirectory) {
+    const data = await realpath(dataDirectory);
+    const contains = (parent: string, child: string) => {
+      const part = relative(parent, child);
+      return !isAbsolute(part) && part !== ".." && !part.startsWith(`..${sep}`);
+    };
+    if (contains(data, path) || contains(path, data))
+      throw new Error("Workspace must not overlap the device data directory.");
+  }
   if (roots) {
     const resolved = await Promise.all(roots.map((root) => realpath(root)));
     if (
