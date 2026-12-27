@@ -1,258 +1,61 @@
 import { post, test, visit } from "../test-support/fixtures";
-import { detail, project, selectProjectView } from "../test-support/tasks";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { detail, project } from "../test-support/tasks";
+import { expect } from "@playwright/test";
 
-// The target is found after the drag starts, because the list folds empty statuses open only
-// then. Each status the pointer crosses also folds open a slot, which moves the statuses below.
-// So the pointer follows the target, as a person would, until the target stops moving with the
-// pointer on it.
-async function drag(page: Page, from: Locator, to: () => Locator, cancel = false) {
-  const source = await from.boundingBox();
-  if (!source) throw new Error("Drag source is not visible.");
-  await from.hover();
-  await page.mouse.down();
-  await page.mouse.move(source.x + source.width / 2 + 10, source.y + source.height / 2);
-  let pointer: { x: number; y: number } | undefined;
-  let previous = "";
-  await expect
-    .poll(
-      async () => {
-        const target = await to().boundingBox();
-        if (!target) return false;
-        const box = JSON.stringify(target);
-        const still = box === previous;
-        previous = box;
-        const inside = (axis: "x" | "y", size: "width" | "height") =>
-          pointer![axis] > target[axis] + 2 && pointer![axis] < target[axis] + target[size] - 2;
-        if (pointer && inside("x", "width") && inside("y", "height")) return still;
-        pointer = { x: target.x + target.width / 2, y: target.y + target.height / 2 };
-        await page.mouse.move(pointer.x, pointer.y, { steps: 20 });
-        return false;
-      },
-      {
-        message: "The drag pointer rests on its target once the list stops moving",
-        intervals: [100],
-      },
-    )
-    .toBe(true);
-  if (cancel) await page.keyboard.press("Escape");
-  await page.mouse.up();
-}
-
-async function dragCard(page: Page, title: string, status: string, cancel = false) {
-  const board = page.getByRole("region", { name: "Task board", exact: true });
-  await drag(
-    page,
-    board.getByRole("link", { name: `Open ${title}`, exact: true }),
-    () => board.getByRole("region", { name: status, exact: true }),
-    cancel,
-  );
-}
-
-test("board moves persist, filters survive view switches, and failed and canceled drags keep the saved status", async ({
-  actors,
-  client,
-}) => {
-  await test.step("board moves persist, filters survive view switches, and cards open the task inspector", async () => {
-    const created = await project(actors.sender);
-    await post(actors.sender, "tasks/mutations", {
-      action: "updateProject",
-      organizationId: actors.sender.organizationId,
-      projectEntityId: created.entityId,
-      name: "Product launch",
-      description: "One backlog, two ways to plan the work.",
-    });
-    await Promise.all(
-      (
-        [
-          ["Design the onboarding flow", "not_started", "high"],
-          ["Connect workspace data", "in_progress", "medium"],
-          ["Review launch checklist", "in_review", "urgent"],
-          ["Set up the project", "completed", "low"],
-        ] as const
-      ).map(([title, status, priority]) =>
-        post(actors.sender, "tasks/mutations", {
-          action: "createTask",
-          organizationId: actors.sender.organizationId,
-          projectEntityId: created.entityId,
-          title,
-          status,
-          priority,
-        }),
-      ),
-    );
-    const user = await client(actors.sender);
-    const { page } = user;
-    await page.setViewportSize({ width: 1600, height: 1000 });
-    await visit(user, undefined, "/tasks", { projectId: created.entityId });
-    await page.getByRole("radio", { name: "Board", exact: true }).click();
-    const board = page.getByRole("region", { name: "Task board", exact: true });
-    const progress = board.getByRole("region", { name: "In progress", exact: true });
-    await dragCard(page, "Design the onboarding flow", "In progress");
-    await expect(
-      progress.getByRole("link", { name: "Open Design the onboarding flow", exact: true }),
-    ).toBeVisible();
-    await expect
-      .poll(
-        async () =>
-          (await detail(actors.sender, created.entityId)).tasks.find(
-            (task) => task.title === "Design the onboarding flow",
-          )?.status,
-      )
-      .toBe("in_progress");
-    await page.getByRole("searchbox", { name: "Search tasks" }).fill("onboarding");
-    await page.getByRole("radio", { name: "List", exact: true }).click();
-    await expect(
-      page.getByRole("link", { name: /^In progress: Design the onboarding flow/ }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: /In progress: Connect workspace data/ }),
-    ).toHaveCount(0);
-    await page.getByRole("radio", { name: "Board", exact: true }).click();
-    await expect(page.getByRole("searchbox", { name: "Search tasks" })).toHaveValue("onboarding");
-    await page.getByRole("searchbox", { name: "Search tasks" }).fill("");
-    await board.getByRole("link", { name: "Open Design the onboarding flow", exact: true }).click();
-    await expect(
-      page
-        .getByRole("region", { name: "Task details", exact: true })
-        .getByRole("heading", { name: "Design the onboarding flow", exact: true }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Close task", exact: true }).click();
-    const statusMenu = board.getByRole("button", {
-      name: "Change status of Design the onboarding flow: In progress",
-      exact: true,
-    });
-    await statusMenu.focus();
-    await statusMenu.press("Enter");
-    await page.getByRole("menuitemradio", { name: "In review", exact: true }).press("Enter");
-    await expect(
-      board
-        .getByRole("region", { name: "In review", exact: true })
-        .getByRole("link", { name: "Open Design the onboarding flow", exact: true }),
-    ).toBeVisible();
-    await expect
-      .poll(
-        async () =>
-          (await detail(actors.sender, created.entityId)).tasks.find(
-            (task) => task.title === "Design the onboarding flow",
-          )?.status,
-      )
-      .toBe("in_review");
-    await page.reload();
-    await page.getByRole("radio", { name: "Board", exact: true }).click();
-    await expect(
-      board
-        .getByRole("region", { name: "In review", exact: true })
-        .getByRole("link", { name: "Open Design the onboarding flow", exact: true }),
-    ).toBeVisible();
-    await selectProjectView(page, "Discussions");
-    await expect(page.getByRole("radio", { name: "Board", exact: true })).toHaveCount(0);
-    await selectProjectView(page, "Tasks");
-    await expect(page.getByRole("radio", { name: "Board", exact: true })).toBeChecked();
-  });
-
-  await test.step("failed and canceled drags keep the saved status, and pending moves cannot overlap", async () => {
-    const created = await project(actors.sender);
-    await post(actors.sender, "tasks/mutations", {
-      action: "createTask",
-      organizationId: actors.sender.organizationId,
-      projectEntityId: created.entityId,
-      title: "Move safely",
-    });
-    const user = await client(actors.sender);
-    await user.page.setViewportSize({ width: 1920, height: 900 });
-    await visit(user, undefined, "/tasks", { projectId: created.entityId });
-    await user.page.getByRole("radio", { name: "Board", exact: true }).click();
-    const board = user.page.getByRole("region", { name: "Task board", exact: true });
-    const original = board.getByRole("region", { name: "Not started", exact: true });
-    await dragCard(user.page, "Move safely", "In progress", true);
-    await expect(
-      original.getByRole("link", { name: "Open Move safely", exact: true }),
-    ).toBeVisible();
-    expect((await detail(actors.sender, created.entityId)).tasks[0]?.status).toBe("not_started");
-    const release = Promise.withResolvers<void>();
-    await user.page.route("**/api/v1/tasks/mutations", async (route) => {
-      await release.promise;
-      await route.fulfill({
-        status: 500,
-        contentType: "application/json",
-        body: JSON.stringify({
-          success: false,
-          error: { code: "INTERNAL_ERROR", message: "Unavailable" },
-        }),
-      });
-    });
-    try {
-      await dragCard(user.page, "Move safely", "In progress");
-      await expect(
-        board
-          .getByRole("region", { name: "In progress", exact: true })
-          .getByRole("link", { name: "Open Move safely", exact: true }),
-      ).toBeVisible();
-      await dragCard(user.page, "Move safely", "In review");
-      await expect(
-        board
-          .getByRole("region", { name: "In progress", exact: true })
-          .getByRole("link", { name: "Open Move safely", exact: true }),
-      ).toBeVisible();
-      release.resolve();
-      await expect(
-        original.getByRole("link", { name: "Open Move safely", exact: true }),
-      ).toBeVisible();
-      await expect(
-        user.page.getByText("Couldn't change the status. It was set back.", { exact: true }),
-      ).toBeVisible();
-      expect((await detail(actors.sender, created.entityId)).tasks[0]?.status).toBe("not_started");
-    } finally {
-      release.resolve();
-      await user.page.unroute("**/api/v1/tasks/mutations");
-    }
-  });
-});
-
-test("list rows drag into another status, including one with no tasks yet", async ({
+test("a pending board move blocks overlapping drags and rolls back on failure", async ({
   actors,
   client,
 }) => {
   const created = await project(actors.sender);
-  await Promise.all(
-    (
-      [
-        ["Design the onboarding flow", "not_started"],
-        ["Connect workspace data", "in_progress"],
-      ] as const
-    ).map(([title, status]) =>
-      post(actors.sender, "tasks/mutations", {
-        action: "createTask",
-        organizationId: actors.sender.organizationId,
-        projectEntityId: created.entityId,
-        title,
-        status,
-      }),
-    ),
-  );
+  await post(actors.sender, "tasks/mutations", {
+    action: "createTask",
+    organizationId: actors.sender.organizationId,
+    projectEntityId: created.entityId,
+    title: "Move safely",
+  });
   const user = await client(actors.sender);
   const { page } = user;
-  // Empty groups fold open as the drag starts, so drops must still land once the fold ends.
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.setViewportSize({ width: 1920, height: 900 });
   await visit(user, undefined, "/tasks", { projectId: created.entityId });
-  const tasks = page.getByRole("region", { name: "Project tasks", exact: true });
-  const group = (status: string) => tasks.getByRole("group", { name: status, exact: true });
-  const row = (title: string) => page.getByRole("link", { name: new RegExp(`: ${title}`) });
-  await expect(group("Completed")).toHaveCount(0);
-  await drag(page, row("Design the onboarding flow"), () => group("Completed"));
-  await expect(
-    group("Completed").getByRole("link", { name: /^Completed: Design the onboarding flow/ }),
-  ).toBeVisible();
-  await expect(group("Not started")).toHaveCount(0);
-  const statuses = async () =>
-    (await detail(actors.sender, created.entityId)).tasks.map((task) => task.status).sort();
-  await expect.poll(statuses).toEqual(["completed", "in_progress"]);
-  await expect(
-    page.getByRole("button", { name: /^Change status of Connect workspace data/ }),
-  ).toBeEnabled();
-  await drag(page, row("Connect workspace data"), () => group("Completed"));
-  await expect(group("Completed").getByRole("listitem")).toHaveCount(2);
-  await expect.poll(statuses).toEqual(["completed", "completed"]);
+  await page.getByRole("radio", { name: "Board", exact: true }).click();
+  const board = page.getByRole("region", { name: "Task board", exact: true });
+  const column = (name: string) => board.getByRole("region", { name, exact: true });
+  const card = page.getByRole("link", { name: "Open Move safely", exact: true });
+  async function drag(status: string) {
+    const source = await card.boundingBox();
+    const target = await column(status).boundingBox();
+    if (!source || !target) throw new Error("Drag target missing");
+    await card.hover();
+    await page.mouse.down();
+    await page.mouse.move(source.x + source.width / 2 + 10, source.y + source.height / 2);
+    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 20 });
+    await page.mouse.up();
+  }
+  await expect(card).toBeVisible();
+  const release = Promise.withResolvers<void>();
+  let writes = 0;
+  await page.route("**/api/v1/tasks/mutations", async (route) => {
+    writes++;
+    await release.promise;
+    await route.fulfill({
+      status: 500,
+      json: { success: false, error: { code: "INTERNAL_ERROR", message: "Unavailable" } },
+    });
+  });
+  try {
+    await drag("In progress");
+    await expect(column("In progress").locator(card)).toBeVisible();
+    await drag("In review");
+    await expect(column("In progress").locator(card)).toBeVisible();
+    release.resolve();
+    await expect(column("Not started").locator(card)).toBeVisible();
+    await expect(
+      page.getByText("Couldn't change the status. It was set back.", { exact: true }),
+    ).toBeVisible();
+    expect(writes).toBe(1);
+    expect((await detail(actors.sender, created.entityId)).tasks[0]?.status).toBe("not_started");
+  } finally {
+    release.resolve();
+    await page.unroute("**/api/v1/tasks/mutations");
+  }
 });

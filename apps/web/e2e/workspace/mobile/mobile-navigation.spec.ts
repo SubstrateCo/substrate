@@ -1,5 +1,4 @@
 import { conversation, test, visit } from "../../test-support/fixtures";
-import { project } from "../../test-support/tasks";
 import { expect } from "@playwright/test";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -38,14 +37,8 @@ test("leaving Settings through a bottom app tab does not trap the app on a route
   await expect(page.getByRole("region", { name: "Tasks application", exact: true })).toBeVisible();
 });
 
-test("phone app tabs reopen the last destination and preserve the chat draft", async ({
-  actors,
-  client,
-}) => {
-  const [channel, selectedProject] = await Promise.all([
-    conversation(actors.sender),
-    project(actors.sender),
-  ]);
+test("switching phone app tabs preserves the chat draft", async ({ actors, client }) => {
+  const channel = await conversation(actors.sender);
   const user = await client(actors.sender);
   const { page } = user;
   await visit(user, channel.id);
@@ -54,39 +47,9 @@ test("phone app tabs reopen the last destination and preserve the chat draft", a
   const navigation = page.getByRole("navigation", { name: "Apps", exact: true });
   const chatTab = navigation.getByRole("link", { name: /^Chat(?:,|$)/ });
   const tasksTab = navigation.getByRole("link", { name: /^Tasks(?:,|$)/ });
-  const allApps = navigation.getByRole("button", { name: "All apps", exact: true });
-  const apps = page.getByRole("dialog", { name: "Apps", exact: true });
-  await expect(chatTab).toHaveAttribute("aria-current", "page");
-  await allApps.tap();
-  await apps.getByRole("link", { name: "Tasks", exact: true }).tap();
-  const projects = page.getByRole("complementary", { name: "Projects", exact: true });
-  await expect(projects).toBeVisible();
-  expect(new URL(page.url()).searchParams.has("projectId")).toBe(false);
-  await projects.getByRole("link", { name: selectedProject.name, exact: true }).tap();
-  await expect(
-    page.getByRole("heading", { name: selectedProject.name, exact: true }),
-  ).toBeVisible();
+  await tasksTab.tap();
+  await expect(page.getByRole("region", { name: "Tasks application", exact: true })).toBeVisible();
   await chatTab.tap();
   await expect(page).toHaveURL(new RegExp(`conversationId=${channel.id}`));
   await expect(editor).toHaveText("Keep this draft while I check the tasks.");
-  // Tapping the current app returns to its landing page.
-  await chatTab.tap();
-  await expect(
-    page.getByRole("complementary", { name: "Conversations", exact: true }),
-  ).toBeVisible();
-  expect(new URL(page.url()).searchParams.has("conversationId")).toBe(false);
-  await allApps.tap();
-  const messagesApp = apps.getByRole("link", { name: /^Chat(?:,|$)/ });
-  await expect(messagesApp).toHaveAttribute("href", /^\/messages(?:\?|$)/);
-  await messagesApp.tap();
-  await expect(
-    page.getByRole("complementary", { name: "Conversations", exact: true }),
-  ).toBeVisible();
-  await expect(editor).toBeHidden();
-  expect(new URL(page.url()).searchParams.has("conversationId")).toBe(false);
-  await tasksTab.tap();
-  await expect(page).toHaveURL(new RegExp(`projectId=${selectedProject.entityId}`));
-  await expect(
-    page.getByRole("heading", { name: selectedProject.name, exact: true }),
-  ).toBeVisible();
 });

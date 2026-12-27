@@ -23,10 +23,6 @@ export async function syntheticMicrophone(page: Page) {
       [0.01, 0.03, 0.08, 0.2, 0.04, 0.12, 0.02, 0.06].forEach((level, index) =>
         gain.gain.setValueAtTime(level, context.currentTime + index * 0.1),
       );
-      window.voiceInputLevel = (level) => {
-        gain.gain.cancelScheduledValues(context.currentTime);
-        gain.gain.setValueAtTime(level, context.currentTime);
-      };
       tone.start();
       await context.resume();
       for (const track of destination.stream.getTracks()) {
@@ -55,26 +51,8 @@ export async function standalonePwa(page: Page) {
   });
 }
 
-export async function waveformHasSignal(page: Page) {
-  return page
-    .getByRole("group", { name: "Voice recording", exact: true })
-    .locator("canvas")
-    .evaluate((canvas: HTMLCanvasElement) => {
-      const context = canvas.getContext("2d")!;
-      const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-      const padding = 3 * window.devicePixelRatio;
-      for (let y = 0; y < canvas.height; y++) {
-        if (Math.abs(y - canvas.height / 2) <= padding) continue;
-        for (let x = 0; x < canvas.width; x++)
-          if (data[(y * canvas.width + x) * 4 + 3]! > 0) return true;
-      }
-      return false;
-    });
-}
-
 declare global {
   interface Window {
     voiceChunkReady: boolean;
-    voiceInputLevel: (level: number) => void;
   }
 }

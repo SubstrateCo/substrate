@@ -173,7 +173,7 @@ export async function callTool<K extends ServerToolName>(
   return readTool(owner, turn, tool, withRequestId(tool, input));
 }
 
-export async function readTool<K extends ServerToolName>(
+async function readTool<K extends ServerToolName>(
   owner: Actor,
   turn: AgentTurn,
   tool: K,

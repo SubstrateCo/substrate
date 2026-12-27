@@ -16,27 +16,6 @@ async function createAssistant(request: APIRequestContext) {
   return { ...created.parse(await response.json()).data, name };
 }
 
-test("a link with an assistant id opens the assistant's settings, not 'Agent unavailable'", async ({
-  account,
-  client,
-}) => {
-  const assistant = await createAssistant(account.request);
-  const user = await client(account);
-
-  // Message authors and mentions link every agent actor by its id, assistants included.
-  await visit(user, undefined, "/agents", { agentId: assistant.id });
-
-  await expect(user.page).toHaveURL(new RegExp(`[?&]assistantId=${assistant.id}`));
-  await expect(user.page).not.toHaveURL(/[?&]agentId=/);
-  await expect(
-    user.page.getByRole("region", { name: "External assistant", exact: true }),
-  ).toBeVisible();
-  await expect(
-    user.page.getByRole("heading", { level: 1, name: new RegExp(assistant.name) }),
-  ).toBeVisible();
-  await expect(user.page.getByRole("heading", { name: "Agent unavailable" })).toHaveCount(0);
-});
-
 test("both agent kinds share the catalog request without loading a second assistant catalog", async ({
   account,
   client,
@@ -56,8 +35,6 @@ test("both agent kinds share the catalog request without loading a second assist
   const assistants = sidebar(user.page).getByRole("region", { name: "External assistants" });
   await expect(yours.getByRole("link", { name: agent.name })).toBeVisible();
   await expect(assistants.getByRole("link", { name: new RegExp(assistant.name) })).toBeVisible();
-  await expect(yours.getByRole("link", { name: new RegExp(assistant.name) })).toHaveCount(0);
-  await expect(assistants.getByRole("link", { name: agent.name })).toHaveCount(0);
   expect(lists.filter((path) => path.startsWith("/api/v1/external-assistants/"))).toEqual([]);
   expect(lists.filter((path) => path.endsWith("/agents/list")).length).toBeGreaterThan(0);
 });

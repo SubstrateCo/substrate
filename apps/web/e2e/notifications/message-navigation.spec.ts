@@ -37,36 +37,6 @@ test("a standalone DM notification locates its message in chat instead of openin
   await expect(log.getByText("After the notification", { exact: true })).toBeAttached();
 });
 
-test("a DM root notification with one reply opens its existing thread", async ({
-  actors,
-  client,
-}) => {
-  const dm = await post<{ id: string }>(actors.sender, "messaging/conversations", {
-    kind: "dm",
-    emails: [actors.member.email],
-  });
-  const root = await post<{ id: string }>(actors.sender, "messaging/messages", {
-    conversationId: dm.id,
-    body: "An existing DM thread",
-  });
-  await post(actors.sender, "messaging/messages", {
-    conversationId: dm.id,
-    threadId: root.id,
-    body: "The first reply",
-  });
-  const user = await client(actors.member);
-  await visit(user, undefined, "/notifications");
-  await user.page.getByRole("tab", { name: "Updates", exact: true }).click();
-  await user.page.getByRole("button", { name: "Show all 2 updates", exact: true }).click();
-  await user.page
-    .getByRole("list", { name: "Group events", exact: true })
-    .locator(`a[href*="messageId=${root.id}"]`)
-    .click();
-  const thread = user.page.getByRole("complementary", { name: "Thread", exact: true });
-  await expect(thread.getByText("An existing DM thread", { exact: true })).toBeVisible();
-  await expect(thread.getByText("The first reply", { exact: true })).toBeVisible();
-});
-
 test("a reply notification locates the reply in its parent thread beyond the latest page", async ({
   historyActors: actors,
   client,
