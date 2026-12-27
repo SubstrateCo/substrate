@@ -139,6 +139,17 @@ describe("Google event normalization", () => {
     });
   });
 
+  test("an all-day event with an invalid calendar date is skipped", () => {
+    for (const date of ["2026-02-30", "2026-13-01", "not-a-date", "2026-12-24T10:00:00Z"]) {
+      expect(
+        normalize({ id: "bad", start: { date }, end: { date: "2026-12-26" } }),
+      ).toBeUndefined();
+      expect(
+        normalize({ id: "bad", start: { date: "2026-12-24" }, end: { date } }),
+      ).toBeUndefined();
+    }
+  });
+
   test("Google event types map to contract kinds, and unknown types are other", async () => {
     const types = [
       "default",

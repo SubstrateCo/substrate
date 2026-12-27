@@ -123,7 +123,13 @@ const calendarListPage = z.object({
   nextPageToken: z.string().optional(),
 });
 function instant(time: z.output<typeof eventTime> | undefined) {
-  if (time?.date) return { at: `${time.date}T00:00:00.000Z`, allDay: true };
+  if (time?.date) {
+    const at = `${time.date}T00:00:00.000Z`;
+    const parsed = new Date(at);
+    // Round-tripping rejects overflowed dates such as 2026-02-30.
+    if (Number.isNaN(parsed.getTime()) || parsed.toISOString() !== at) return undefined;
+    return { at, allDay: true };
+  }
   const parsed = time?.dateTime ? new Date(time.dateTime) : undefined;
   if (!parsed || Number.isNaN(parsed.getTime())) return undefined;
   return { at: parsed.toISOString(), allDay: false };
@@ -171,7 +177,7 @@ function attendees(event: GoogleEvent): ProviderCalendarAttendee[] {
 export function normalizeGoogleEvent(event: GoogleEvent): ProviderCalendarEvent | undefined {
   const start = instant(event.start);
   const end = instant(event.end) ?? start;
-  if (!start || !end) return undefined;
+  if (!start || !end || (event.end?.date && end === start)) return undefined;
   const video = event.conferenceData?.entryPoints?.find(
     (entry) => entry.entryPointType === "video" && entry.uri,
   );
