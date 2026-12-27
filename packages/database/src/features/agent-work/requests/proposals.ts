@@ -65,11 +65,11 @@ const serverToolName = mcpCall.shape.tool;
 const quotedUuid = /"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/gi;
 
 const privateProposals: ReadonlySet<ServerToolName> = new Set([
-  "attach_file",
-  "share_record",
-  "subscribe",
-  "update_subscription",
-  "unsubscribe",
+  "attach_files",
+  "share_records",
+  "create_subscriptions",
+  "update_subscriptions",
+  "delete_subscriptions",
 ]);
 
 function proposableTool(tool: string): ServerToolName | null {
@@ -188,15 +188,16 @@ const precheck = Effect.fn("precheck")(function* (
         mcpTools.publish_object_configuration.input.parse({ ...input, requestId }),
       ),
     );
-  if (tool === "configure_custom_table")
+  if (tool === "update_custom_tables")
     yield* step(() =>
       planTableConfiguration(
         ctx,
-        mcpTools.configure_custom_table.input.parse({ ...input, requestId }),
+        mcpTools.update_custom_tables.input.parse({ ...input, requestId }),
       ),
     );
-  if (tool === "subscribe") {
-    for (const watch of mcpTools.subscribe.input.parse({ ...input, requestId }).records) {
+  if (tool === "create_subscriptions") {
+    for (const watch of mcpTools.create_subscriptions.input.parse({ ...input, requestId })
+      .records) {
       yield* step(() => requireWatchTypes(ctx, watch.recordTypes));
       if (watch.stopOnCompletion) {
         if (
@@ -291,8 +292,8 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
     ids.add(fixed.threadId);
   }
   const session = sessionKey ? parseSessionKey(sessionKey) : null;
-  if (tool === "subscribe") {
-    const { records } = mcpTools.subscribe.input.parse({
+  if (tool === "create_subscriptions") {
+    const { records } = mcpTools.create_subscriptions.input.parse({
       ...action.input,
       requestId: crypto.randomUUID(),
     });
@@ -317,8 +318,8 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
     : [];
   if (source) ids.add(source.id);
   const basis = yield* namedTargets(ctx, identity, ids, recordTargetIds);
-  if (tool === "share_record") {
-    const input = mcpTools.share_record.input.parse({
+  if (tool === "share_records") {
+    const input = mcpTools.share_records.input.parse({
       ...action.input,
       requestId: crypto.randomUUID(),
     });
@@ -364,18 +365,20 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
     }
     if (input.updates) basis.shareGrants = snapshots;
   }
-  if (tool === "update_subscription" || tool === "unsubscribe") {
+  if (tool === "update_subscriptions" || tool === "delete_subscriptions") {
     const updates =
-      tool === "update_subscription"
-        ? mcpTools.update_subscription.input.parse({
+      tool === "update_subscriptions"
+        ? mcpTools.update_subscriptions.input.parse({
             ...action.input,
             requestId: crypto.randomUUID(),
           }).updates
         : [];
     const ids =
-      tool === "unsubscribe"
-        ? mcpTools.unsubscribe.input.parse({ ...action.input, requestId: crypto.randomUUID() })
-            .recordIds
+      tool === "delete_subscriptions"
+        ? mcpTools.delete_subscriptions.input.parse({
+            ...action.input,
+            requestId: crypto.randomUUID(),
+          }).recordIds
         : updates.map((update) => update.recordId);
     const retargetOrResume = updates.some(
       ({ changes }) =>
@@ -407,8 +410,8 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
       basis.watchRevisions[id] = watch.revision;
     }
   }
-  if (tool === "attach_file") {
-    const input = mcpTools.attach_file.input.parse({
+  if (tool === "attach_files") {
+    const input = mcpTools.attach_files.input.parse({
       ...action.input,
       requestId: crypto.randomUUID(),
     });
@@ -692,7 +695,7 @@ export const runProposalAction = Effect.fn("runProposalAction")(function* (
   }
   const current = yield* checkProposalAccess(ctx, identity, action, key, turnId).pipe(
     Effect.catch((error) =>
-      action.tool === "configure_custom_table" && error.cause instanceof ConflictError
+      action.tool === "update_custom_tables" && error.cause instanceof ConflictError
         ? failWork(new ConflictError(staleProposalError))
         : Effect.fail(error),
     ),

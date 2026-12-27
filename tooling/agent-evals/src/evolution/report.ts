@@ -22,9 +22,9 @@ const selfTools = new Set([
   "remember",
   "forget",
   "update_memory",
-  "subscribe",
-  "update_subscription",
-  "unsubscribe",
+  "create_subscriptions",
+  "update_subscriptions",
+  "delete_subscriptions",
 ]);
 
 export function gradeEvolution(

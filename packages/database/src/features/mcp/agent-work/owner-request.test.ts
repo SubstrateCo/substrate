@@ -75,7 +75,7 @@ test("owner-paused watches can be resumed or deleted on a fresh owner request", 
   const {
     records: [watch],
   } = await x.call(
-    "subscribe",
+    "create_subscriptions",
     {
       requestId: crypto.randomUUID(),
       records: [{ scope: "record", recordId: task.entityId, instructions: "Watch progress." }],
@@ -94,7 +94,7 @@ test("owner-paused watches can be resumed or deleted on a fresh owner request", 
   await pause();
   const resume = () =>
     x.call(
-      "update_subscription",
+      "update_subscriptions",
       {
         requestId: crypto.randomUUID(),
         updates: [{ recordId: watch!.subscriptionId, changes: { paused: false } }],
@@ -109,7 +109,7 @@ test("owner-paused watches can be resumed or deleted on a fresh owner request", 
   expect(pausedAgain.pausedAt!.getTime()).toBeGreaterThanOrEqual(resumedBy.createdAt.getTime());
   const remove = () =>
     x.call(
-      "unsubscribe",
+      "delete_subscriptions",
       { requestId: crypto.randomUUID(), recordIds: [watch!.subscriptionId] },
       x.spec,
     );
@@ -142,7 +142,7 @@ test("an auto-ending watch starts directly from a shared thread and reports ther
   const destination = { conversationId: channel.id, threadId: root.id };
   expect(
     await x.call(
-      "subscribe",
+      "create_subscriptions",
       {
         requestId: crypto.randomUUID(),
         records: [
@@ -171,7 +171,7 @@ test("standing-watch status and destination changes need current owner input", a
   const {
     records: [watch],
   } = await x.call(
-    "subscribe",
+    "create_subscriptions",
     {
       requestId: crypto.randomUUID(),
       records: [
@@ -191,7 +191,7 @@ test("standing-watch status and destination changes need current owner input", a
   const destination = { conversationId: channel.id, threadId: root.id };
   const change = () =>
     x.call(
-      "update_subscription",
+      "update_subscriptions",
       {
         requestId: crypto.randomUUID(),
         updates: [

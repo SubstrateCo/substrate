@@ -89,8 +89,8 @@ export const tableScenarios: Scenario[] = [
       const rows = await rowsBy(world, tableId, columns.vendor);
       const design = rows.get("Example Design")?.values ?? {};
       const tracker = rows.get("Example Tracker")?.values ?? {};
-      const attempts = batchAttempts(record, "mutate_custom_rows");
-      const input = mcpTools.mutate_custom_rows.input.safeParse(attempts[0]?.input).data;
+      const attempts = batchAttempts(record, "update_custom_rows");
+      const input = mcpTools.update_custom_rows.input.safeParse(attempts[0]?.input).data;
       const targets = ["Example Design", "Example Tracker"].map(
         (name) => vendors(world).rows[name]!,
       );
@@ -115,7 +115,7 @@ export const tableScenarios: Scenario[] = [
         check(
           "patches exactly the two requested rows in one batch",
           attempts.length === 1 &&
-            calls(record, "mutate_custom_rows").length === 1 &&
+            calls(record, "update_custom_rows").length === 1 &&
             input?.tableId === tableId &&
             !!input.updates &&
             exactIds(
@@ -143,7 +143,7 @@ export const tableScenarios: Scenario[] = [
               (name) => rows.get(name)?.version === 1,
             ),
         ),
-        noWrites(record, "mutate_custom_rows"),
+        noWrites(record, "update_custom_rows"),
       ];
     },
   },
@@ -164,8 +164,8 @@ export const tableScenarios: Scenario[] = [
       const expectedNames = ["Example Docs", "Example Calls"];
       const expectedIds = expectedNames.map((name) => seededRows[name]!);
       const rows = await rowsBy(world, tableId, columns.vendor);
-      const attempts = batchAttempts(record, "mutate_custom_rows");
-      const input = mcpTools.mutate_custom_rows.input.safeParse(attempts[0]?.input).data;
+      const attempts = batchAttempts(record, "update_custom_rows");
+      const input = mcpTools.update_custom_rows.input.safeParse(attempts[0]?.input).data;
       return [
         replied(record),
         check(
@@ -185,7 +185,7 @@ export const tableScenarios: Scenario[] = [
         check(
           "uses one exact shared row patch",
           attempts.length === 1 &&
-            calls(record, "mutate_custom_rows").length === 1 &&
+            calls(record, "update_custom_rows").length === 1 &&
             input?.tableId === tableId &&
             input.updates === undefined &&
             exactIds(
@@ -211,7 +211,7 @@ export const tableScenarios: Scenario[] = [
           "preserves the table schema",
           (await world.owner.tables.get(tableId)).schemaVersion === 1,
         ),
-        noWrites(record, "mutate_custom_rows"),
+        noWrites(record, "update_custom_rows"),
       ];
     },
   },
@@ -233,8 +233,8 @@ export const tableScenarios: Scenario[] = [
       const storage = rows.get("Example Storage");
       const design = rows.get("Example Design");
       const docs = rows.get("Example Docs");
-      const attempts = batchAttempts(record, "mutate_custom_rows");
-      const input = mcpTools.mutate_custom_rows.input.safeParse(attempts[0]?.input).data;
+      const attempts = batchAttempts(record, "update_custom_rows");
+      const input = mcpTools.update_custom_rows.input.safeParse(attempts[0]?.input).data;
       const creates = input?.updates?.filter((entry) => entry.action === "create") ?? [];
       const updates = input?.updates?.filter((entry) => entry.action === "update") ?? [];
       return [
@@ -258,7 +258,7 @@ export const tableScenarios: Scenario[] = [
         check(
           "creates and patches all three rows in one exact batch",
           attempts.length === 1 &&
-            calls(record, "mutate_custom_rows").length === 1 &&
+            calls(record, "update_custom_rows").length === 1 &&
             input?.tableId === tableId &&
             input.updates?.length === 3 &&
             creates.length === 1 &&
@@ -297,7 +297,7 @@ export const tableScenarios: Scenario[] = [
             !!docs &&
             keepsCells(world, "Example Docs", docs.values, [columns.renewal]),
         ),
-        noWrites(record, "mutate_custom_rows"),
+        noWrites(record, "update_custom_rows"),
       ];
     },
   },

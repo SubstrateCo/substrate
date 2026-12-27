@@ -450,6 +450,9 @@ function fakeControlPlane(clock: () => number) {
         return entry.status === "pending" && entry.sessionId === turn.session.id;
       });
       const steered: HostItem[] = [];
+      const rotating = [...turns.values()].some(
+        (other) => other.session.id === turn.session.id && other.turn.handoff && live(other),
+      );
       for (const entry of folder) {
         const ref = entry.sourceRef;
         const joins =
@@ -458,6 +461,7 @@ function fakeControlPlane(clock: () => number) {
           turn.turn.kind === "interactive" &&
           input.harnessCanSteer &&
           !turn.turn.handoff &&
+          !rotating &&
           turn.turn.status !== "stopping" &&
           !(ref.source === "approval_result" && input.awaitingRequestIds.includes(ref.requestId));
         if (!joins) continue;
@@ -497,6 +501,17 @@ function fakeControlPlane(clock: () => number) {
     async submitEpoch(_organization, input) {
       reachable();
       calls.push({ method: "submitEpoch", body: input });
+      if (
+        [...turns.values()].some((turn) =>
+          turn.items.some(
+            (entry) =>
+              entry.sessionId === input.sessionId &&
+              entry.sourceRef.source === "epoch" &&
+              entry.sourceRef.fromEpoch === input.fromEpoch,
+          ),
+        )
+      )
+        return false;
       const owner = sessions.get(input.sessionId)!;
       queueTurn({
         session: owner,
@@ -513,11 +528,40 @@ function fakeControlPlane(clock: () => number) {
     async reconcile(organization, input) {
       reachable();
       calls.push({ method: "reconcile", body: input });
-      for (const id of claimQueue.splice(0)) {
+      const busy = new Set([
+        ...input.busySessionIds,
+        ...[...turns.values()].flatMap((turn) =>
+          turn.leased && live(turn) ? [turn.session.id] : [],
+        ),
+      ]);
+      const queued = claimQueue
+        .splice(0)
+        .sort((a, b) => Number(turns.get(b)!.turn.handoff) - Number(turns.get(a)!.turn.handoff));
+      for (const id of queued) {
         const turn = turns.get(id)!;
         if (turn.turn.status !== "assigned") continue;
-        if (input.busySessionIds.includes(turn.session.id)) claimQueue.push(id);
-        else turn.leased = true;
+        const demand =
+          !turn.turn.handoff ||
+          queued.some((otherId) => {
+            const other = turns.get(otherId)!;
+            return (
+              other.session.id === turn.session.id &&
+              !other.turn.handoff &&
+              other.turn.status === "assigned"
+            );
+          }) ||
+          waiting.some(
+            (entry) =>
+              entry.sessionId === turn.session.id &&
+              entry.status === "pending" &&
+              triggerRegistry[entry.source].canStartTurn &&
+              entry.source !== "epoch",
+          );
+        if (busy.has(turn.session.id) || !demand) claimQueue.push(id);
+        else {
+          turn.leased = true;
+          busy.add(turn.session.id);
+        }
       }
       const inputs = [];
       for (const facts of input.turns) {

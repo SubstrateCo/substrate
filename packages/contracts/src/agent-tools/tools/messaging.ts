@@ -104,7 +104,7 @@ const replyResult = z.object({
 });
 
 const singleMessagingTools = {
-  create_channel: {
+  create_channels: {
     title: "Create channel",
     description:
       "Create an empty channel on request. First search type conversation, match name. Your owner owns and joins it. Public by default; private restricts reading to members. Add named workspace humans via memberActorIds from list_assignees. Mention @[channel:<conversationId>]. Only if asked, post with reply, to.conversationId and topLevel.",
@@ -130,7 +130,7 @@ const singleMessagingTools = {
       members: z.array(actor).describe("The people in the channel, with your owner."),
     }),
   },
-  update_channel: {
+  update_channels: {
     targets: [{ field: "conversationId", access: "channel_owner" }],
     title: "Update channel name",
     description:
@@ -292,7 +292,7 @@ const singleMessagingTools = {
       messageIds: z.array(id),
     }),
   },
-  settle_thread: {
+  update_threads: {
     targets: [{ field: "messageId", access: "message" }],
     title: "Settle thread",
     description:
@@ -385,7 +385,7 @@ const singleMessagingTools = {
       .strict(),
     output: replyResult,
   },
-  edit_message: {
+  update_messages: {
     targets: [{ field: "messageId", access: "message" }],
     title: "Edit your message",
     description:
@@ -423,97 +423,97 @@ function batchDescription(description: string, field: string, limit: number) {
 
 export const messagingTools = {
   ...singleMessagingTools,
-  create_channel: {
-    ...singleMessagingTools.create_channel,
-    input: singleMessagingTools.create_channel.input
+  create_channels: {
+    ...singleMessagingTools.create_channels,
+    input: singleMessagingTools.create_channels.input
       .partial()
       .extend({
         requestId,
         private: z.boolean().optional(),
         records: z
-          .array(singleMessagingTools.create_channel.input.omit({ requestId: true }))
+          .array(singleMessagingTools.create_channels.input.omit({ requestId: true }))
           .min(1)
           .max(20)
           .optional(),
       })
-      .superRefine(singleOrBatch(singleMessagingTools.create_channel.input, "records")),
+      .superRefine(singleOrBatch(singleMessagingTools.create_channels.input, "records")),
     output: z.union([
-      singleMessagingTools.create_channel.output,
-      z.strictObject({ records: z.array(singleMessagingTools.create_channel.output) }),
+      singleMessagingTools.create_channels.output,
+      z.strictObject({ records: z.array(singleMessagingTools.create_channels.output) }),
     ]),
-    description: batchDescription(singleMessagingTools.create_channel.description, "records", 20),
+    description: batchDescription(singleMessagingTools.create_channels.description, "records", 20),
     shows: [
       { field: "conversationId", type: "channel" },
       { field: "records[].conversationId", type: "channel" },
     ],
   },
-  update_channel: {
-    ...singleMessagingTools.update_channel,
-    input: singleMessagingTools.update_channel.input
+  update_channels: {
+    ...singleMessagingTools.update_channels,
+    input: singleMessagingTools.update_channels.input
       .partial()
       .extend({
         requestId,
         updates: z
-          .array(singleMessagingTools.update_channel.input.omit({ requestId: true }))
+          .array(singleMessagingTools.update_channels.input.omit({ requestId: true }))
           .min(1)
           .max(50)
           .optional(),
       })
-      .superRefine(singleOrBatch(singleMessagingTools.update_channel.input, "updates")),
+      .superRefine(singleOrBatch(singleMessagingTools.update_channels.input, "updates")),
     output: z.union([
-      singleMessagingTools.update_channel.output,
-      z.strictObject({ records: z.array(singleMessagingTools.update_channel.output) }),
+      singleMessagingTools.update_channels.output,
+      z.strictObject({ records: z.array(singleMessagingTools.update_channels.output) }),
     ]),
-    description: batchDescription(singleMessagingTools.update_channel.description, "updates", 50),
+    description: batchDescription(singleMessagingTools.update_channels.description, "updates", 50),
     targets: [
-      ...singleMessagingTools.update_channel.targets,
+      ...singleMessagingTools.update_channels.targets,
       { field: "updates[].conversationId", access: "channel_owner" },
     ],
   },
-  edit_message: {
-    ...singleMessagingTools.edit_message,
-    input: singleMessagingTools.edit_message.input
+  update_messages: {
+    ...singleMessagingTools.update_messages,
+    input: singleMessagingTools.update_messages.input
       .partial()
       .extend({
         requestId,
         updates: z
-          .array(singleMessagingTools.edit_message.input.omit({ requestId: true }))
+          .array(singleMessagingTools.update_messages.input.omit({ requestId: true }))
           .min(1)
           .max(50)
           .optional(),
       })
-      .superRefine(singleOrBatch(singleMessagingTools.edit_message.input, "updates")),
+      .superRefine(singleOrBatch(singleMessagingTools.update_messages.input, "updates")),
     output: z.union([
-      singleMessagingTools.edit_message.output,
-      z.strictObject({ records: z.array(singleMessagingTools.edit_message.output) }),
+      singleMessagingTools.update_messages.output,
+      z.strictObject({ records: z.array(singleMessagingTools.update_messages.output) }),
     ]),
-    description: batchDescription(singleMessagingTools.edit_message.description, "updates", 50),
+    description: batchDescription(singleMessagingTools.update_messages.description, "updates", 50),
     targets: [
-      ...singleMessagingTools.edit_message.targets,
+      ...singleMessagingTools.update_messages.targets,
       { field: "updates[].messageId", access: "message" },
     ],
   },
-  settle_thread: {
-    ...singleMessagingTools.settle_thread,
-    input: singleMessagingTools.settle_thread.input
+  update_threads: {
+    ...singleMessagingTools.update_threads,
+    input: singleMessagingTools.update_threads.input
       .partial()
       .extend({
         requestId,
         settled: z.boolean().optional(),
         updates: z
-          .array(singleMessagingTools.settle_thread.input.omit({ requestId: true }))
+          .array(singleMessagingTools.update_threads.input.omit({ requestId: true }))
           .min(1)
           .max(50)
           .optional(),
       })
-      .superRefine(singleOrBatch(singleMessagingTools.settle_thread.input, "updates")),
+      .superRefine(singleOrBatch(singleMessagingTools.update_threads.input, "updates")),
     output: z.union([
-      singleMessagingTools.settle_thread.output,
-      z.strictObject({ records: z.array(singleMessagingTools.settle_thread.output) }),
+      singleMessagingTools.update_threads.output,
+      z.strictObject({ records: z.array(singleMessagingTools.update_threads.output) }),
     ]),
-    description: batchDescription(singleMessagingTools.settle_thread.description, "updates", 50),
+    description: batchDescription(singleMessagingTools.update_threads.description, "updates", 50),
     targets: [
-      ...singleMessagingTools.settle_thread.targets,
+      ...singleMessagingTools.update_threads.targets,
       { field: "updates[].messageId", access: "message" },
     ],
   },

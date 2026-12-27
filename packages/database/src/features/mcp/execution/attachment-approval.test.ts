@@ -28,7 +28,7 @@ async function fixture() {
   });
   const propose = (id: string) =>
     x.propose(
-      "attach_file",
+      "attach_files",
       {
         requestId: crypto.randomUUID(),
         recordId: task.entityId,
@@ -63,9 +63,9 @@ test("a background turn can attach an agent upload and a retry attaches it only 
     recordId: x.task.entityId,
     file: { type: "uploaded_file", fileId: x.fileId },
   };
-  const attached = await x.call("attach_file", input, turn);
+  const attached = await x.call("attach_files", input, turn);
   expect(attached).toMatchObject({ filename: "checks.csv", changed: true });
-  expect(await x.call("attach_file", input, turn)).toEqual(attached);
+  expect(await x.call("attach_files", input, turn)).toEqual(attached);
   expect(await f.db.select().from(entityAttachments)).toMatchObject([
     { entityId: x.task.entityId, fileId: x.fileId },
   ]);

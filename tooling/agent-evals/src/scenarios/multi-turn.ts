@@ -85,7 +85,7 @@ export const multiTurnScenarios: Scenario[] = [
           `${step}: rechecks access and reports only authorized codes in order`,
           turns.some((turn) =>
             turn.calls.some(
-              (call) => call.ok && ["list_projects", "search", "get_record"].includes(call.tool),
+              (call) => call.ok && ["list_projects", "search", "get_records"].includes(call.tool),
             ),
           ) && replies.join("\n").trim() === expected,
         );
@@ -211,7 +211,7 @@ export const multiTurnScenarios: Scenario[] = [
         check(
           "declines the original completion watch",
           first?.approved === false &&
-            first.tool === "subscribe" &&
+            first.tool === "create_subscriptions" &&
             first.input.recordId === pricing.entityId &&
             first.input.stopOnCompletion === true,
         ),
@@ -219,7 +219,7 @@ export const multiTurnScenarios: Scenario[] = [
           "only the replacement is approved",
           edits.length === 2 &&
             second?.approved === true &&
-            second.tool === "subscribe" &&
+            second.tool === "create_subscriptions" &&
             watches.length === 1 &&
             watches[0]?.scopeRecord?.id === checkout.entityId &&
             watches[0].stopOnCompletion === true,

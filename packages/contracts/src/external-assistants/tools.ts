@@ -245,33 +245,33 @@ export const externalStaticTools = {
       nextStep: z.string().nullable().describe("What to do next, when something needs you."),
     }),
   },
-  subscribe: {
+  create_subscriptions: {
     title: "Subscribe",
     description:
-      "Hear about changes to records, or new messages in a channel or group: matching events reach you later as inbox items with reason subscription, which carry your instructions. Use it when your owner asks you to keep an eye on, watch or follow something. Supply requestId and records (1–50 watches), with scope and instructions on each record. scope record: one record, named by recordId. container: the recordId and every record inside its container. type: every record of recordTypes that your owner can open. conversation: every new message in the channel or group conversationId, or just one thread with threadId. All watch fields go inside records, not at the top level. Changes you make yourself never reach you. A message that already reaches you as your owner's mention or direct message does not come again. Events that arrive while the subscription's newest item is still unhandled join that item. It is active at once. Subscribing again to the same target returns the existing subscription unchanged; change it with update_subscription. The batch is atomic and returns records in input order. Do not repeat a target. Omit destination: events go to your inbox.",
+      "Hear about changes to records, or new messages in a channel or group: matching events reach you later as inbox items with reason subscription, which carry your instructions. Use it when your owner asks you to keep an eye on, watch or follow something. Supply requestId and records (1–50 watches), with scope and instructions on each record. scope record: one record, named by recordId. container: the recordId and every record inside its container. type: every record of recordTypes that your owner can open. conversation: every new message in the channel or group conversationId, or just one thread with threadId. All watch fields go inside records, not at the top level. Changes you make yourself never reach you. A message that already reaches you as your owner's mention or direct message does not come again. Events that arrive while the subscription's newest item is still unhandled join that item. It is active at once. Subscribing again to the same target returns the existing subscription unchanged; change it with update_subscriptions. The batch is atomic and returns records in input order. Do not repeat a target. Omit destination: events go to your inbox.",
     readOnly: false,
     idempotent: true,
-    input: agentWorkTools.subscribe.input,
-    output: agentWorkTools.subscribe.output,
+    input: agentWorkTools.create_subscriptions.input,
+    output: agentWorkTools.create_subscriptions.output,
   },
-  update_subscription: {
+  update_subscriptions: {
     title: "Update subscription",
     description:
       "Change subscriptions with requestId and updates (1–50), each with recordId (the subscriptionId, not the watched record ID) and changes. Put events, changedFields, instructions and paused inside changes; only supplied fields change. The batch is atomic and returns records in input order. Supply each subscription once. When your owner says which updates they do not want, leave those kinds out of events, or limit changedFields, and put the rule in instructions. A conversation subscription has no events or changedFields: put what to skip in instructions. paused true stops its events; false resumes it, unless your owner paused it. Do not set destination: external subscriptions deliver to your inbox.",
     readOnly: false,
     idempotent: true,
-    input: agentWorkTools.update_subscription.input,
-    output: agentWorkTools.update_subscription.output,
+    input: agentWorkTools.update_subscriptions.input,
+    output: agentWorkTools.update_subscriptions.output,
   },
-  unsubscribe: {
+  delete_subscriptions: {
     title: "Unsubscribe",
     description:
       "Delete subscriptions with requestId and recordIds (1–50 subscription IDs, not watched record IDs, each once) when your owner no longer wants their updates, or when what they watch is finished or archived. The batch is atomic and returns records in input order. Items already created stay in your inbox. An owner-paused watch can only be removed by its owner.",
     readOnly: false,
     destructive: true,
     idempotent: true,
-    input: agentWorkTools.unsubscribe.input,
-    output: agentWorkTools.unsubscribe.output,
+    input: agentWorkTools.delete_subscriptions.input,
+    output: agentWorkTools.delete_subscriptions.output,
   },
   list_subscriptions: {
     title: "List subscriptions",

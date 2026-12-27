@@ -29,28 +29,32 @@ const commands = {
   },
   table: {
     list: "list_custom_tables",
-    create: "create_custom_table",
-    update: "configure_custom_table",
+    create: "create_custom_tables",
+    update: "update_custom_tables",
   },
   table_row: {
-    list: "query_custom_rows",
-    create: "mutate_custom_rows",
-    update: "mutate_custom_rows",
-    apply: "mutate_custom_rows",
+    list: "list_custom_rows",
+    create: "update_custom_rows",
+    update: "update_custom_rows",
+    apply: "update_custom_rows",
     delete: "delete_custom_rows",
   },
-  file: { list: "list_file_records", create: "save_file", update: "update_file_record" },
-  file_folder: { list: "list_file_records", create: "create_folder", update: "update_file_record" },
+  file: { list: "list_file_records", create: "create_files", update: "update_file_records" },
+  file_folder: {
+    list: "list_file_records",
+    create: "create_folders",
+    update: "update_file_records",
+  },
   calendar: { list: "list_calendars" },
   calendar_event: { list: "list_calendar_events" },
   interface: {
     preview: "preview_interface",
     components: "describe_interface_components",
     list: "list_interfaces",
-    create: "create_interface",
-    update: "update_interface",
+    create: "create_interfaces",
+    update: "update_interfaces",
   },
-  channel: { list: "list_conversations", create: "create_channel", update: "update_channel" },
+  channel: { list: "list_conversations", create: "create_channels", update: "update_channels" },
 } as const satisfies Record<Exclude<EntityType, "actor">, Record<string, McpToolName>>;
 
 function category(name: McpToolName) {
@@ -103,7 +107,7 @@ export function operationCatalog(names: readonly string[]): DiscoveryCatalog {
     ["message", "messages"],
     new Map<string, McpToolName>([
       ["search", "search"],
-      ["update", "edit_message"],
+      ["update", "update_messages"],
       ["move", "move_messages"],
     ]),
   );
@@ -111,7 +115,17 @@ export function operationCatalog(names: readonly string[]): DiscoveryCatalog {
     ["thread", "threads"],
     new Map<string, McpToolName>([
       ["get", "read_thread"],
-      ["settle", "settle_thread"],
+      ["update", "update_threads"],
+      ["settle", "update_threads"],
+    ]),
+  );
+  register(
+    ["subscription", "subscriptions"],
+    new Map<string, McpToolName>([
+      ["list", "list_subscriptions"],
+      ["create", "create_subscriptions"],
+      ["update", "update_subscriptions"],
+      ["delete", "delete_subscriptions"],
     ]),
   );
   register(
@@ -132,19 +146,19 @@ export function operationCatalog(names: readonly string[]): DiscoveryCatalog {
   );
   register(
     ["table action", "table actions"],
-    new Map<string, McpToolName>([["apply", "mutate_custom_rows"]]),
+    new Map<string, McpToolName>([["apply", "update_custom_rows"]]),
   );
   for (const type of entityTypes) {
     if (type === "actor") continue;
     const record: RecordType = recordTypes[type];
     const actions = new Map<string, McpToolName>(Object.entries(commands[type]));
-    actions.set("get", "get_record");
+    actions.set("get", "get_records");
     actions.set("activity", "list_activity");
     if (record.search) actions.set("search", "search");
     if (record.archive) actions.set("archive", "archive_records");
     if (record.delete) actions.set("delete", "delete_records");
-    if (record.share) actions.set("share", "share_record");
-    if (record.attach) actions.set("attach", "attach_file");
+    if (record.share) actions.set("share", "share_records");
+    if (record.attach) actions.set("attach", "attach_files");
     if (record.responsible) actions.set("assigned", "list_responsible_records");
     if (record.context) {
       actions.set("related", "list_related");
@@ -166,7 +180,7 @@ export function operationCatalog(names: readonly string[]): DiscoveryCatalog {
     defaultCategory: "workspace",
     featured: [
       "search",
-      "get_record",
+      "get_records",
       "list_related",
       "list_activity",
       "list_responsible_records",

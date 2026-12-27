@@ -125,7 +125,10 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
   }
   async function getOne(
     recordId: string,
-    { includeMetadata, projection }: Pick<McpInput<"get_record">, "includeMetadata" | "projection">,
+    {
+      includeMetadata,
+      projection,
+    }: Pick<McpInput<"get_records">, "includeMetadata" | "projection">,
     access?: AuthorizedAccess<"view">,
   ) {
     // One authorized entity probe selects exactly one domain reader.
@@ -189,13 +192,13 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
   }
   type Read = Awaited<ReturnType<typeof getOne>>;
   function get(
-    input: McpInput<"get_record"> & { recordId: string; projection?: "full"; recordIds?: never },
+    input: McpInput<"get_records"> & { recordId: string; projection?: "full"; recordIds?: never },
   ): Promise<Extract<Read, { detail: unknown }>>;
   function get(
-    input: McpInput<"get_record"> & { recordIds: string[] },
+    input: McpInput<"get_records"> & { recordIds: string[] },
   ): Promise<{ records: Read[] }>;
-  function get(input: McpInput<"get_record">): Promise<Read | { records: Read[] }>;
-  async function get(input: McpInput<"get_record">) {
+  function get(input: McpInput<"get_records">): Promise<Read | { records: Read[] }>;
+  async function get(input: McpInput<"get_records">) {
     if (input.recordIds) {
       const records = [];
       const accesses = await ctx.requireAccessAll(input.recordIds, "view");
@@ -208,7 +211,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
   }
   return {
     get,
-    async requestAccess(input: McpInput<"request_access">) {
+    async requestAccess(input: McpInput<"request_record_access">) {
       if (!input.records) {
         if (!input.recordId || !input.reason)
           throw new ValidationError("Supply recordId and reason, or records.");
@@ -338,12 +341,12 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         return { deleted: true as const, recordType, recordIds };
       });
     },
-    async share(input: McpInput<"share_record">) {
+    async share(input: McpInput<"share_records">) {
       if (input.updates)
         return ctx.transaction(async (tx) => {
           const planned = [];
           for (const item of input.updates!) {
-            const type = await typeOf(tx, item.recordId, shareableTypes, "share_record");
+            const type = await typeOf(tx, item.recordId, shareableTypes, "share_records");
             await tx.requireAccess(item.recordId, "owner", { type });
             if ((await tx.requireActiveActor(item.actorId)).type !== "human")
               throw new AccessDeniedError();
@@ -381,7 +384,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
       const recordId = input.recordId!;
       const actorId = input.actorId!;
       const level = input.level ?? null;
-      const type = await typeOf(ctx, recordId, shareableTypes, "share_record");
+      const type = await typeOf(ctx, recordId, shareableTypes, "share_records");
       if (type === "interface") {
         const interfaces = interfaceRepository(ctx);
         const review =

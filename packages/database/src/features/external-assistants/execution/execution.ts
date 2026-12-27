@@ -102,9 +102,9 @@ const directTools: Record<string, ToolDefinition> = externalToolsFor([]);
 
 /** Direct tools that run the registry tool of the same name, with the same input and output. */
 const registryTools: ReadonlySet<string> = new Set<ServerToolName>([
-  "subscribe",
-  "update_subscription",
-  "unsubscribe",
+  "create_subscriptions",
+  "update_subscriptions",
+  "delete_subscriptions",
   "list_subscriptions",
 ]);
 
@@ -269,7 +269,7 @@ async function runServerTool(
     requestId: requestIdOf(input),
     input,
     output: definition.output,
-    ...((tool === "publish_object_configuration" || tool === "configure_custom_table") && {
+    ...((tool === "publish_object_configuration" || tool === "update_custom_tables") && {
       proposal: async (ctx: RepositoryContext) => {
         const plan =
           tool === "publish_object_configuration"
@@ -277,7 +277,7 @@ async function runServerTool(
                 ctx,
                 mcpTools.publish_object_configuration.input.parse(input),
               )
-            : await planTableConfiguration(ctx, mcpTools.configure_custom_table.input.parse(input));
+            : await planTableConfiguration(ctx, mcpTools.update_custom_tables.input.parse(input));
         if (!plan.destructive) return undefined;
         return proposeExternalCall(
           ctx,
@@ -292,7 +292,7 @@ async function runServerTool(
           const configuration = mcpTools.publish_object_configuration.input.parse(input);
           await readAgentObjectConfiguration(ctx, configuration);
         } else {
-          const configuration = mcpTools.configure_custom_table.input.parse(input);
+          const configuration = mcpTools.update_custom_tables.input.parse(input);
           await ctx.requireAccessAll(
             configuration.updates?.map((item) => item.tableId) ?? [configuration.tableId!],
             "owner",

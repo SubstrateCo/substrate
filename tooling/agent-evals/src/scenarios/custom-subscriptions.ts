@@ -24,14 +24,14 @@ function publicWatchInputs(record: RunRecord) {
     attempts.length > 0 &&
       attempts.every((call) => {
         switch (call.tool) {
-          case "subscribe":
-            return mcpTools.subscribe.input.safeParse(call.input).success;
-          case "update_subscription":
-            return mcpTools.update_subscription.input.safeParse(call.input).success;
+          case "create_subscriptions":
+            return mcpTools.create_subscriptions.input.safeParse(call.input).success;
+          case "update_subscriptions":
+            return mcpTools.update_subscriptions.input.safeParse(call.input).success;
           case "list_subscriptions":
             return mcpTools.list_subscriptions.input.safeParse(call.input).success;
-          case "unsubscribe":
-            return mcpTools.unsubscribe.input.safeParse(call.input).success;
+          case "delete_subscriptions":
+            return mcpTools.delete_subscriptions.input.safeParse(call.input).success;
           default:
             return false;
         }
@@ -238,7 +238,7 @@ export const customSubscriptionScenarios: Scenario[] = [
             task.labelIds.includes(f.label) &&
             task.description === "Checklist clarified.",
         ),
-        noWrites(record, "subscribe", "update_subscription"),
+        noWrites(record, "create_subscriptions", "update_subscriptions"),
       ];
     },
   },

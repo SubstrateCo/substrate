@@ -177,9 +177,9 @@ test("tools/list offers the direct tools, search and execute, each with a flat o
       "list_subscriptions",
       "reply",
       "search",
-      "subscribe",
-      "unsubscribe",
-      "update_subscription",
+      "create_subscriptions",
+      "delete_subscriptions",
+      "update_subscriptions",
     ].sort(),
   );
   for (const tool of tools) {
@@ -227,7 +227,7 @@ test("execute runs an allowed write, publishes its hints, and refuses a denied t
   );
   // Sharing uses workspace access even without an inbox item.
   const sharing = await callTool(app, key, "execute", {
-    name: "share_record",
+    name: "share_records",
     input: {
       requestId: crypto.randomUUID(),
       recordId: project.entityId,
@@ -262,8 +262,8 @@ test("a tool of a disabled app reports the app before any input check", async ()
 
 test("search returns an operation's schema by name and never offers a denied tool", async () => {
   const { app, key } = await connected();
-  const access = await callTool(app, key, "search", { name: "request_access" });
-  expect(access.structuredContent).toMatchObject({ tool: { name: "request_access" } });
+  const access = await callTool(app, key, "search", { name: "request_record_access" });
+  expect(access.structuredContent).toMatchObject({ tool: { name: "request_record_access" } });
   const task = await callTool(app, key, "search", { subject: "task" });
   expect(task.structuredContent).toMatchObject({
     operations: expect.arrayContaining([

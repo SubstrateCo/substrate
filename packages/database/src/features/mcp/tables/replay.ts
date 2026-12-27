@@ -8,7 +8,7 @@ import { tablesRepository } from "../../tables/repository";
 
 /** Stored cells can contain titles, notes and lookups readable only when the write ran. */
 export async function requireTableRowReplay(ctx: RepositoryContext, output: JsonValue) {
-  const result = mcpTools.mutate_custom_rows.output.parse(output);
+  const result = mcpTools.update_custom_rows.output.parse(output);
   if (result.recordIds) return;
   const tables = tablesRepository(ctx);
   const table = await tables.get(result.tableId);

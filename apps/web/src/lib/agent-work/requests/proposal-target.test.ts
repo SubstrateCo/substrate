@@ -85,7 +85,7 @@ const loading = { access: "loading" } as const;
 const call = (tool: string, input: ProposalAction["input"]): ProposalAction => ({ tool, input });
 
 test("table approval resolves field and rule IDs without requesting private record labels", () => {
-  const action = call("configure_custom_table", {
+  const action = call("update_custom_tables", {
     tableId: id(50),
     expectedSchemaVersion: 1,
     rules: [
@@ -111,7 +111,7 @@ test("table approval resolves field and rule IDs without requesting private reco
 });
 
 test("table configuration batches request all table labels but no schema field labels", () => {
-  const action = call("configure_custom_table", {
+  const action = call("update_custom_tables", {
     updates: [
       {
         tableId: id(50),
@@ -603,15 +603,15 @@ describe("archive-record calls", () => {
 describe("share-record calls", () => {
   test("sharing and removing access name the record and the person", () => {
     const share = proposalTarget(
-      call("share_record", { recordId: ids.launch, actorId: ids.dana, level: "edit" }),
+      call("share_records", { recordId: ids.launch, actorId: ids.dana, level: "edit" }),
       lookups,
     );
     const revoke = proposalTarget(
-      call("share_record", { recordId: ids.launch, actorId: ids.lee, level: null }),
+      call("share_records", { recordId: ids.launch, actorId: ids.lee, level: null }),
       lookups,
     );
     expect(share).toMatchObject({
-      type: "share_record",
+      type: "share_records",
       entries: [
         {
           input: { level: "edit" },
@@ -633,7 +633,7 @@ describe("share-record calls", () => {
 
   test("a person the viewer can't see is hidden and blocks approval", () => {
     const target = proposalTarget(
-      call("share_record", {
+      call("share_records", {
         updates: [{ recordId: ids.launch, actorId: ids.stranger, level: "view" }],
       }),
       lookups,
@@ -644,12 +644,12 @@ describe("share-record calls", () => {
 
   test("a record of a type the tool cannot share is hidden", () => {
     const target = proposalTarget(
-      call("share_record", {
+      call("share_records", {
         updates: [{ recordId: ids.ada, actorId: ids.lee, level: "view" }],
       }),
       lookups,
     );
-    expect(target).toMatchObject({ type: "share_record", entries: [{ record: hidden }] });
+    expect(target).toMatchObject({ type: "share_records", entries: [{ record: hidden }] });
     expect(proposalTargetHidden(target)).toBe(true);
   });
 
@@ -658,11 +658,11 @@ describe("share-record calls", () => {
       { recordId: ids.launch, actorId: ids.dana, level: "edit" },
       { recordId: id(50), actorId: ids.stranger, level: null },
     ];
-    const action = call("share_record", { updates });
+    const action = call("share_records", { updates });
     const target = proposalTarget(action, lookups);
     expect(proposalRecordIds(action)).toEqual([ids.launch, ids.dana, id(50), ids.stranger]);
     expect(target).toMatchObject({
-      type: "share_record",
+      type: "share_records",
       entries: [
         { input: updates[0], record: { label: "Launch" }, person: { label: "Dana" } },
         { input: updates[1], record: { label: "Deals" }, person: hidden },
@@ -736,7 +736,7 @@ describe("custom-row batches", () => {
         : lookups.label(entry),
   };
 
-  for (const tool of ["mutate_custom_rows", "delete_custom_rows"]) {
+  for (const tool of ["update_custom_rows", "delete_custom_rows"]) {
     test(`${tool} resolves every row under updates and blocks a later hidden row`, () => {
       const action = call(tool, {
         tableId: id(50),
@@ -783,7 +783,7 @@ describe("custom-row batches", () => {
   }
 
   test("a shared row patch resolves its rows and linked records without exposing hidden labels", () => {
-    const action = call("mutate_custom_rows", {
+    const action = call("update_custom_rows", {
       tableId: id(50),
       expectedSchemaVersion: 1,
       patch: {
@@ -824,26 +824,26 @@ describe("custom-row batches", () => {
 
 describe("attachment batches", () => {
   test("single attachments resolve their destination and source without treating file IDs as records", () => {
-    const upload = call("attach_file", {
+    const upload = call("attach_files", {
       recordId: ids.copy,
       file: { type: "uploaded_file", fileId: id(80) },
     });
     expect(proposalRecordIds(upload)).toEqual([ids.copy]);
     const uploadedTarget = proposalTarget(upload, lookups);
     expect(uploadedTarget).toMatchObject({
-      type: "attach_file",
+      type: "attach_files",
       entries: [{ record: { label: "Write copy" }, source: null }],
     });
     expect(proposalTargetHidden(uploadedTarget)).toBe(false);
 
-    const attachment = call("attach_file", {
+    const attachment = call("attach_files", {
       recordId: ids.copy,
       file: { type: "message_attachment", messageId: ids.secretTask, attachmentId: id(81) },
     });
     expect(proposalRecordIds(attachment)).toEqual([ids.copy, ids.secretTask]);
     const attachmentTarget = proposalTarget(attachment, lookups);
     expect(attachmentTarget).toMatchObject({
-      type: "attach_file",
+      type: "attach_files",
       entries: [{ record: { label: "Write copy" }, source: hidden }],
     });
     expect(proposalTargetHidden(attachmentTarget)).toBe(true);
@@ -854,11 +854,11 @@ describe("attachment batches", () => {
       { recordId: ids.copy, file: { type: "uploaded_file", fileId: id(80) } },
       { recordId: ids.secretTask, file: { type: "uploaded_file", fileId: id(81) } },
     ];
-    const action = call("attach_file", { records });
+    const action = call("attach_files", { records });
     expect(proposalRecordIds(action)).toEqual([ids.copy, ids.secretTask]);
     const target = proposalTarget(action, lookups);
     expect(target).toMatchObject({
-      type: "attach_file",
+      type: "attach_files",
       entries: [
         { input: records[0], record: { label: "Write copy" }, source: null },
         { input: records[1], record: hidden, source: null },
@@ -867,13 +867,13 @@ describe("attachment batches", () => {
     expect(proposalTargetHidden(target)).toBe(true);
     expect(
       proposalTargetHidden(
-        proposalTarget(call("attach_file", { records: [records[0]!] }), lookups),
+        proposalTarget(call("attach_files", { records: [records[0]!] }), lookups),
       ),
     ).toBe(false);
   });
 
   test("a hidden source in a later attachment blocks the batch without exposing its locator", () => {
-    const action = call("attach_file", {
+    const action = call("attach_files", {
       records: [
         {
           recordId: ids.copy,
@@ -888,7 +888,7 @@ describe("attachment batches", () => {
     expect(proposalRecordIds(action)).toEqual([ids.copy, ids.question, ids.secretTask]);
     const target = proposalTarget(action, lookups);
     expect(target).toMatchObject({
-      type: "attach_file",
+      type: "attach_files",
       entries: [{ source: { label: "Can we ship Friday?" } }, { source: hidden }],
     });
     expect(proposalTargetHidden(target)).toBe(true);

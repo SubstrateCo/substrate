@@ -31,7 +31,7 @@ test("an agent edits its own reply, and everyone reads the new text as edited", 
     body: "We launch on Tuesday.",
   });
 
-  const edited = await call("edit_message", edit(sent.messageId, "We launch on Thursday."));
+  const edited = await call("update_messages", edit(sent.messageId, "We launch on Thursday."));
 
   expect(edited).toEqual({
     messageId: sent.messageId,
@@ -66,7 +66,7 @@ test("an agent cannot edit its owner's message or another agent's message", asyn
   );
 
   for (const id of [owners.id, others.output.messageId]) {
-    const rejected = await rejection(call("edit_message", edit(id, "Rewritten")));
+    const rejected = await rejection(call("update_messages", edit(id, "Rewritten")));
     expect(rejected).toBeInstanceOf(ValidationError);
     expect(rejected).toMatchObject({
       message: expect.stringContaining("only messages you posted"),
@@ -81,7 +81,7 @@ test("an agent cannot edit a message it can no longer read or that was deleted",
   const bob = createMessagingService(f.db, { organizationId: f.orgA, userId: "bob" });
   const hidden = await bob.createConversation({ kind: "channel", name: "secret", private: true });
   const secret = await bob.sendMessage(hidden.id, "private");
-  expect(await rejection(call("edit_message", edit(secret.id, "Leaked")))).toBeInstanceOf(
+  expect(await rejection(call("update_messages", edit(secret.id, "Leaked")))).toBeInstanceOf(
     AccessDeniedError,
   );
   expect(await stored(secret.id)).toMatchObject({ body: "private", editedAt: null });
@@ -95,7 +95,7 @@ test("an agent cannot edit a message it can no longer read or that was deleted",
   });
   // Deleting a root deletes its replies.
   await human.deleteMessage(root.id);
-  const deleted = await rejection(call("edit_message", edit(sent.messageId, "Back")));
+  const deleted = await rejection(call("update_messages", edit(sent.messageId, "Back")));
   expect(deleted).toBeInstanceOf(ValidationError);
   expect(deleted).toMatchObject({ message: expect.stringContaining("deleted") });
   expect(await stored(sent.messageId)).toMatchObject({ body: "", editedAt: null });

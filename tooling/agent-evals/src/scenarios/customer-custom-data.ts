@@ -146,7 +146,7 @@ function customerCustomData(kind: Kind): Scenario {
         ),
         check(
           "reads current scalar values and revisions before patching",
-          calls(record, "get_record").some(
+          calls(record, "get_records").some(
             (call) => call.input.recordId === f.id && call.input.includeMetadata === true,
           ),
         ),
