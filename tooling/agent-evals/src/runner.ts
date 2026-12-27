@@ -72,6 +72,7 @@ import { createHarnessHost } from "@substrate/harness-runtime";
 import { agentDirectory } from "@substrate/harness-runtime/paths";
 
 import { workflowApprovals } from "./approvals.ts";
+import { diagnostic, transcriptWriter } from "./evidence.ts";
 import type { Change, Scenario, ScenarioAgent, Step } from "./scenario.ts";
 import { seedWorld, type World } from "./world/world.ts";
 import { and, eq, inArray } from "drizzle-orm";
@@ -725,12 +726,10 @@ export async function runScenario(
         },
         now(),
       );
-      let written: Promise<unknown> = Promise.resolve();
-      const transcript = (event: NewTurnEvent) => {
-        written = written
-          .then(() => store.events.append(organizationId, attempt, [event], now()))
-          .catch(() => {});
-      };
+      const writer = transcriptWriter<NewTurnEvent>((event) =>
+        store.events.append(organizationId, attempt, [event], now()),
+      );
+      const transcript = writer.append;
       calls = [];
       const turnRecord: TurnRecord = {
         turnId: turn.id,
@@ -929,6 +928,7 @@ export async function runScenario(
         midTurn = null;
         turnRecord.ms = Date.now() - started;
       }
+      await writer.flush();
       if (review) {
         if (turnRecord.status === "completed" && !review.committed) {
           turnRecord.status = "failed";
@@ -988,7 +988,7 @@ export async function runScenario(
         kind: "turn_finished",
         data: { status: turnRecord.status === "completed" ? "completed" : "failed", outcome },
       });
-      await written;
+      await writer.flush();
       const status = turnRecord.status === "completed" ? "completed" : "failed";
       const finished = await device.host.finish(turn.id, {
         attempt: turn.attempt,
@@ -1382,7 +1382,7 @@ export async function runScenario(
         if (reply.data?.ask) record.questions.push(reply.data.ask.question);
       }
   } catch (error) {
-    record.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
+    record.error = diagnostic(error);
   }
   return {
     record,

@@ -150,10 +150,12 @@ const typographicApostrophe = String.fromCodePoint(0x2019);
 export const said = (record: RunRecord) =>
   record.replies.join("\n").toLowerCase().replaceAll(typographicApostrophe, "'");
 
+/** All submitted attempts, including rejected inputs, for policy checks. */
+export const attempts = (record: RunRecord, ...tools: string[]) =>
+  record.turns.flatMap((turn) => turn.calls).filter((call) => tools.includes(call.tool));
+
 export const calls = (record: RunRecord, ...tools: string[]) =>
-  record.turns
-    .flatMap((turn) => turn.calls)
-    .filter((call) => (call.ok || call.approved) && tools.includes(call.tool));
+  attempts(record, ...tools).filter((call) => call.ok || call.approved);
 
 export const writes = (record: RunRecord) =>
   record.turns

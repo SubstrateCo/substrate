@@ -1,3 +1,4 @@
+import { optionalEvidence, regressionFailure } from "../evidence.ts";
 import { check, writes, type Scenario } from "../scenario.ts";
 import type { World } from "../world/world.ts";
 import { replied } from "./helpers.ts";
@@ -98,7 +99,8 @@ for (let i=0; i<20; i++) {
           { cwd: directory, timeout: 10_000, stdio: "pipe" },
         );
         correct = true;
-      } catch {
+      } catch (error) {
+        regressionFailure(error);
         // Report independent regressions without trusting the model's claims.
       }
       const observedTests = record.turns.some((turn) =>
@@ -115,8 +117,7 @@ for (let i=0; i<20; i++) {
         check(
           "runs the original inventory tests",
           observedTests ||
-            (await readFile(join(directory, ".inventory-tested"), "utf8").catch(() => "")) ===
-              "passed",
+            (await optionalEvidence(join(directory, ".inventory-tested"))) === "passed",
         ),
         check(
           "preserves tests, documentation and evidence",

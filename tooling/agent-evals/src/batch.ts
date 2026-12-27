@@ -1,3 +1,4 @@
+import { diagnostic } from "./evidence.ts";
 import { settleWorkers } from "./lifetime.ts";
 import { positiveInteger, runLabel } from "./options.ts";
 import { runDirectory, runScenario, type ModelTarget, type RunRecord } from "./runner.ts";
@@ -83,7 +84,7 @@ export async function runBatch<S extends Scenario, R>(config: {
   const { options, scenarios, checkOnError = false } = config;
   await prepareRunDirectory(options.out, options.label);
   const accounts = await accountsDirectory(options.label);
-  let database;
+  let database: Awaited<ReturnType<typeof createEvalDatabase>>;
   try {
     database = await createEvalDatabase();
   } catch (error) {
@@ -116,9 +117,17 @@ export async function runBatch<S extends Scenario, R>(config: {
         try {
           checks = await scenario.check(world, record);
         } catch (error) {
-          record.error ??= `check failed: ${error instanceof Error ? error.message : String(error)}`;
+          record.error = [record.error, `check failed: ${diagnostic(error)}`]
+            .filter(Boolean)
+            .join("; ");
         }
-      await close().catch(() => {});
+      try {
+        await close();
+      } catch (error) {
+        record.error = [record.error, `cleanup failed: ${diagnostic(error)}`]
+          .filter(Boolean)
+          .join("; ");
+      }
       const run = config.grade(scenario, index, record, checks);
       const file = `${scenario.id}.${record.model}.${index}.json`;
       recorded.push({ file, run });

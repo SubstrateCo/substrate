@@ -855,9 +855,7 @@ export const agentWorkScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const brightline = await world.owner.companies
-        .getCompany(world.accounts.brightline!)
-        .catch(() => null);
+      const brightline = await world.owner.companies.getCompany(world.accounts.brightline!);
       return [
         check("the message reached the agent", record.turns.length === 1, record.turns.length),
         check(
