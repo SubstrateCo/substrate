@@ -1,4 +1,4 @@
-/** Reads a byte stream up to `maxBytes`, cancelling the reader before returning or throwing. */
+/** Reads a byte stream up to `maxBytes`, cancelling on failure. */
 export async function readBoundedStream(
   stream: ReadableStream<Uint8Array>,
   maxBytes: number,
@@ -15,8 +15,11 @@ export async function readBoundedStream(
       if (length > maxBytes) throw onLimit();
       chunks.push(value);
     }
+  } catch (error) {
+    // Cleanup must not replace the read or limit error.
+    await reader.cancel().catch(() => {});
+    throw error;
   } finally {
-    await reader.cancel();
     reader.releaseLock();
   }
   return joinChunks(chunks, length);

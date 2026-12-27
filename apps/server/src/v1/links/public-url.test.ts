@@ -59,3 +59,57 @@ test("returns the checked IP for the connection without changing the URL", async
   expect(target?.url.href).toBe(href);
   expect(target?.address).toEqual({ address: "93.184.215.14", family: 4 });
 });
+
+test("cancellation settles pending DNS and does not return a late public target", async () => {
+  const controller = new AbortController();
+  const addresses = Promise.withResolvers<{ address: string; family: number }[]>();
+  const result = resolvePublicUrl(
+    "https://example.com/",
+    () => addresses.promise,
+    controller.signal,
+  );
+  const reason = new Error("cancel DNS");
+  controller.abort(reason);
+  const settled = await Promise.race([
+    result.then(
+      () => "target",
+      (error: Error) => error,
+    ),
+    new Promise((resolve) => setImmediate(() => resolve("still pending"))),
+  ]);
+  addresses.resolve([{ address: "93.184.216.34", family: 4 }]);
+  await result.catch(() => {});
+  expect(settled).toBe(reason);
+});
+
+test("an already cancelled lookup never starts DNS", async () => {
+  let lookups = 0;
+  const signal = AbortSignal.abort(new Error("already cancelled"));
+  expect(
+    resolvePublicUrl(
+      "https://example.com/",
+      async () => {
+        lookups++;
+        return [{ address: "93.184.216.34", family: 4 }];
+      },
+      signal,
+    ),
+  ).rejects.toThrow("already cancelled");
+  expect(lookups).toBe(0);
+});
+
+test("a live signal preserves public address validation and pinning", async () => {
+  const signal = new AbortController().signal;
+  const address = { address: "93.184.216.34", family: 4 };
+  expect(await resolvePublicUrl("https://example.com/", async () => [address], signal)).toEqual({
+    url: new URL("https://example.com/"),
+    address,
+  });
+  expect(
+    await resolvePublicUrl(
+      "https://example.com/",
+      async () => [address, { address: "10.0.0.1", family: 4 }],
+      signal,
+    ),
+  ).toBeNull();
+});

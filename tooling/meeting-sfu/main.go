@@ -98,6 +98,7 @@ type session struct {
 
 type relay struct {
 	mu           sync.Mutex
+	removing     sync.WaitGroup
 	api          *webrtc.API
 	sessions     map[string]*session
 	publications map[string]*publication
@@ -168,17 +169,31 @@ func (r *relay) create() (*session, error) {
 		// New receivers can join between keyframes. Also request one periodically
 		// so a lost initial PLI cannot leave a receiver permanently undecodable.
 		if track.Kind() == webrtc.RTPCodecTypeVideo {
+			done := make(chan struct{})
+			defer close(done)
 			go func() {
 				ticker := time.NewTicker(2 * time.Second)
 				defer ticker.Stop()
-				for range ticker.C {
-					pub.mu.Lock()
-					closed := pub.closed
-					pub.mu.Unlock()
-					if closed || pc.ConnectionState() == webrtc.PeerConnectionStateClosed {
+				for {
+					select {
+					case <-done:
 						return
+					case <-ticker.C:
+						pub.mu.Lock()
+						select {
+						case <-done:
+							pub.mu.Unlock()
+							return
+						default:
+						}
+						if pub.closed || pc.ConnectionState() == webrtc.PeerConnectionStateClosed ||
+							pub.layers[track.RID()] == nil || pub.layers[track.RID()].remote != track {
+							pub.mu.Unlock()
+							return
+						}
+						_ = pc.WriteRTCP([]rtcp.Packet{&rtcp.PictureLossIndication{MediaSSRC: uint32(track.SSRC())}})
+						pub.mu.Unlock()
 					}
-					pub.keyframe()
 				}
 			}()
 		}
@@ -271,13 +286,45 @@ func (p *publication) selectedRID(preference *simulcast, now time.Time) string {
 	return preference.PreferredRID
 }
 
-func (r *relay) remove(s *session) {
+func (p *publication) close() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return
+	}
+	p.closed = true
+	if p.track == nil {
+		close(p.ready)
+	}
+}
+
+// Caller holds s.mu, as for all session resource mutations.
+func (r *relay) releasePublications(s *session, publications []*publication) {
+	r.mu.Lock()
+	for _, pub := range publications {
+		key := s.id + "/" + pub.name
+		if r.publications[key] == pub {
+			delete(r.publications, key)
+		}
+		if item, exists := s.resources[pub.mid]; exists && item.publication == pub && item.sender == nil {
+			delete(s.resources, pub.mid)
+		}
+	}
+	r.mu.Unlock()
+	for _, pub := range publications {
+		pub.close()
+	}
+}
+
+func (r *relay) remove(s *session) error {
 	r.mu.Lock()
 	if r.sessions[s.id] != s {
 		r.mu.Unlock()
-		return
+		return nil
 	}
 	delete(r.sessions, s.id)
+	r.removing.Add(1)
+	defer r.removing.Done()
 	var publications []*publication
 	for key, pub := range r.publications {
 		pub.mu.Lock()
@@ -294,14 +341,13 @@ func (r *relay) remove(s *session) {
 	}
 	r.mu.Unlock()
 	for _, pub := range publications {
-		pub.mu.Lock()
-		pub.closed = true
-		if pub.track == nil {
-			close(pub.ready)
-		}
-		pub.mu.Unlock()
+		pub.close()
 	}
-	_ = s.pc.Close()
+	err := s.pc.Close()
+	if err != nil {
+		log.Printf("close session %s: %v", s.id, err)
+	}
+	return err
 }
 
 func description(pc *webrtc.PeerConnection, offer bool) (*webrtc.SessionDescription, error) {
@@ -335,43 +381,40 @@ func (r *relay) tracks(ctx context.Context, s *session, input exchange) (any, er
 		if input.SessionDescription.Type != webrtc.SDPTypeOffer {
 			return nil, errors.New("publication requires an offer")
 		}
+		r.mu.Lock()
+		if r.sessions[s.id] != s {
+			r.mu.Unlock()
+			return nil, errors.New("session is closed")
+		}
+		names, mids := make(map[string]bool), make(map[string]bool)
 		for _, requested := range input.Tracks {
 			if requested.Location != "local" || requested.TrackName == "" || requested.Mid == "" {
+				r.mu.Unlock()
 				return nil, errors.New("publication requires location, trackName and mid")
 			}
+			if names[requested.TrackName] || r.publications[s.id+"/"+requested.TrackName] != nil {
+				r.mu.Unlock()
+				return nil, errors.New("duplicate publication")
+			}
+			if _, exists := s.resources[requested.Mid]; exists || mids[requested.Mid] {
+				r.mu.Unlock()
+				return nil, errors.New("publication mid is occupied or duplicate")
+			}
+			names[requested.TrackName], mids[requested.Mid] = true, true
 		}
 		// A failed request keeps the session, so it must not keep this batch's publications.
 		added := make([]*publication, 0, len(input.Tracks))
 		release := func() {
-			r.mu.Lock()
-			for _, pub := range added {
-				delete(r.publications, s.id+"/"+pub.name)
-			}
-			r.mu.Unlock()
-			for _, pub := range added {
-				delete(s.resources, pub.mid)
-				pub.mu.Lock()
-				pub.closed = true
-				if pub.track == nil {
-					close(pub.ready)
-				}
-				pub.mu.Unlock()
-			}
+			r.releasePublications(s, added)
 		}
 		for _, requested := range input.Tracks {
 			pub := &publication{name: requested.TrackName, mid: requested.Mid, owner: s, ready: make(chan struct{})}
-			r.mu.Lock()
 			key := s.id + "/" + pub.name
-			if r.publications[key] != nil {
-				r.mu.Unlock()
-				release()
-				return nil, errors.New("duplicate publication")
-			}
 			r.publications[key] = pub
-			r.mu.Unlock()
 			s.resources[pub.mid] = resource{publication: pub}
 			added = append(added, pub)
 		}
+		r.mu.Unlock()
 		if err := s.pc.SetRemoteDescription(*input.SessionDescription); err != nil {
 			release()
 			return nil, err
@@ -628,26 +671,28 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 				continue
 			}
 			if exists && item.sender != nil {
+				if closeErr := item.sender.ReplaceTrack(nil); closeErr != nil {
+					track.ErrorCode = "close_track_error"
+					track.ErrorDescription = closeErr.Error()
+					continue
+				}
 				item.publication.mu.Lock()
 				delete(item.publication.subscribers, item.subscription)
 				item.publication.mu.Unlock()
-				_ = item.sender.ReplaceTrack(nil)
 			} else if exists {
-				pub := item.publication
-				pub.mu.Lock()
-				pub.closed = true
-				if pub.track == nil {
-					close(pub.ready)
-				}
-				pub.mu.Unlock()
-				r.mu.Lock()
-				delete(r.publications, s.id+"/"+pub.name)
-				r.mu.Unlock()
+				var closeErr error
 				for _, transceiver := range s.pc.GetTransceivers() {
 					if transceiver.Mid() == track.Mid {
-						_ = transceiver.Stop()
+						closeErr = errors.Join(closeErr, transceiver.Stop())
 					}
 				}
+				if closeErr != nil {
+					track.ErrorCode = "close_track_error"
+					track.ErrorDescription = closeErr.Error()
+					continue
+				}
+				r.releasePublications(s, []*publication{item.publication})
+				continue
 			}
 			delete(s.resources, track.Mid)
 		}
@@ -669,6 +714,40 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	writeJSON(w, 200, result)
+}
+
+func serveRelay(ctx context.Context, server *http.Server, listener net.Listener, r *relay) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	finished := make(chan error, 1)
+	go func() {
+		<-ctx.Done()
+		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		err := server.Shutdown(shutdown)
+		if err != nil {
+			err = errors.Join(err, server.Close())
+		}
+		r.mu.Lock()
+		sessions := make([]*session, 0, len(r.sessions))
+		for _, s := range r.sessions {
+			sessions = append(sessions, s)
+		}
+		r.mu.Unlock()
+		for _, s := range sessions {
+			err = errors.Join(err, r.remove(s))
+		}
+		r.removing.Wait()
+		finished <- err
+	}()
+	err := server.Serve(listener)
+	if errors.Is(err, http.ErrServerClosed) {
+		err = nil
+	}
+	// Serve returns when the listener closes, not when Shutdown finishes.
+	// Also drain sessions if Serve fails without a shutdown signal.
+	stop()
+	return errors.Join(err, <-finished)
 }
 
 func main() {
@@ -696,21 +775,6 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() {
-		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		_ = server.Shutdown(shutdown)
-		r.mu.Lock()
-		sessions := make([]*session, 0, len(r.sessions))
-		for _, s := range r.sessions {
-			sessions = append(sessions, s)
-		}
-		r.mu.Unlock()
-		for _, s := range sessions {
-			r.remove(s)
-		}
-	}()
-	go func() {
 		ticker := time.NewTicker(time.Minute)
 		defer ticker.Stop()
 		for {
@@ -733,7 +797,11 @@ func main() {
 		}
 	}()
 	log.Printf("LOCAL TEST ONLY: HTTP %s; ICE UDP %d; candidate %s", server.Addr, port, env("SFU_PUBLIC_IP", "127.0.0.1"))
-	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	listener, err := net.Listen("tcp", server.Addr)
+	if err != nil {
+		log.Fatal(fmt.Errorf("HTTP listener: %w", err))
+	}
+	if err := serveRelay(ctx, server, listener, r); err != nil {
 		log.Fatal(fmt.Errorf("HTTP server: %w", err))
 	}
 }
