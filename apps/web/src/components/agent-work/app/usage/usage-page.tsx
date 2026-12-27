@@ -4,8 +4,7 @@ import { useState } from "react";
 
 import { UsageLimits, type LimitsSource } from "./usage-limits";
 import { UsageOverview } from "./usage-overview";
-import type { UsageDays, UsageFilters, UsageMode } from "./usage-summary";
-import { DevicePicker } from "@/components/devices/device-picker";
+import type { UsageDays, UsageFilters, UsageGroupBy, UsageMode } from "./usage-summary";
 import { PageBody, PageTabBar } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
@@ -27,7 +26,9 @@ export function UsagePage({
   const targetId = target.kind === "device" ? target.device.deviceId : undefined;
   const [days, setDays] = useState<UsageDays>(7);
   const [mode, setMode] = useState<UsageMode>("costUsd");
+  const [groupBy, setGroupBy] = useState<UsageGroupBy>("model");
   const [modelColors, setModelColors] = useState(() => new Map<string, string>());
+  const [deviceColors, setDeviceColors] = useState(() => new Map<string, string>());
   const [filters, setFilters] = useState<UsageFilters>(() =>
     initialAgentId ? { agent: { operator: "is", values: [initialAgentId] } } : {},
   );
@@ -38,7 +39,6 @@ export function UsagePage({
         variant="page"
         title="Usage"
         bordered={false}
-        actions={!initialAgentId && <DevicePicker organizationId={organizationId} />}
         leading={<PageMobileBackButton label="Back to agents" />}
       />
       <PageTabBar>
@@ -55,18 +55,35 @@ export function UsagePage({
             initialAgentId={initialAgentId}
             days={days}
             mode={mode}
+            groupBy={groupBy}
             filters={filters}
             modelColors={modelColors}
+            deviceColors={deviceColors}
             onColorsChange={setModelColors}
+            onDeviceColorsChange={setDeviceColors}
             onDaysChange={setDays}
             onModeChange={setMode}
+            onGroupByChange={setGroupBy}
             onFiltersChange={setFilters}
           />
         </PageBody>
       </TabsContent>
       <TabsContent value="limits">
         <PageBody width="reading">
-          <UsageLimits agents={agents} {...limits} />
+          <UsageLimits
+            agents={agents}
+            {...limits}
+            deviceFilter={filters.device}
+            onDeviceFilterChange={(device) =>
+              setFilters((current) => {
+                if (!device?.values.length) {
+                  const { device: _removed, ...rest } = current;
+                  return rest;
+                }
+                return { ...current, device };
+              })
+            }
+          />
         </PageBody>
       </TabsContent>
     </Tabs>

@@ -4,7 +4,7 @@ import { useMemo } from "react";
 
 import { usageChartDefinition } from "./usage-chart-definition";
 import { ModelLabel } from "./usage-model-label";
-import type { ModelUsage, UsageBucket, UsageDays, UsageMode } from "./usage-summary";
+import type { ModelUsage, UsageBucket, UsageDays, UsageGroupBy, UsageMode } from "./usage-summary";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { BarChart3 } from "lucide-react";
 
@@ -13,11 +13,13 @@ export function UsageChart({
   models,
   mode,
   days,
+  groupBy = "model",
 }: {
   buckets: UsageBucket[];
   models: ModelUsage[];
   mode: UsageMode;
   days: UsageDays;
+  groupBy?: UsageGroupBy;
 }) {
   const definition = useMemo(
     () => usageChartDefinition(buckets, models, mode, days),
@@ -40,7 +42,7 @@ export function UsageChart({
       <Chart
         definition={definition}
         height={224}
-        ariaLabel={`${metric} by model over the last ${days === 1 ? "24 hours" : `${days} days`}`}
+        ariaLabel={`${metric} by ${groupBy} over the last ${days === 1 ? "24 hours" : `${days} days`}`}
         ariaDescription="Arrow keys explore periods. Enter, Space or tap pins details; Escape dismisses."
         className="text-xs text-muted-foreground"
         style={{
@@ -49,7 +51,7 @@ export function UsageChart({
         }}
       />
       <div
-        aria-label="Models"
+        aria-label={groupBy === "device" ? "Devices" : "Models"}
         className="flex max-h-12 flex-wrap gap-x-4 gap-y-2 overflow-y-auto text-xs text-muted-foreground"
       >
         {models.map((model) => (

@@ -2,6 +2,11 @@ import type { AgentStatusView } from "@substrate/contracts/agent-work";
 import type { AgentConfiguration } from "@substrate/contracts/agents";
 import type { HarnessKind, QuotaMeter } from "@substrate/contracts/harness-runtime";
 
+import type { FilterValue } from "@/components/filters";
+
+export type LimitsFilters = FilterValue<"device" | "harness">;
+export type LimitsGroupBy = "harness" | "device";
+
 export interface LimitsGroup {
   harness: HarnessKind;
   reports: {
@@ -10,16 +15,44 @@ export interface LimitsGroup {
   }[];
 }
 
+export interface DeviceLimitsGroup {
+  key: string;
+  deviceId: string | null;
+  deviceName: string;
+  online: boolean;
+  reports: {
+    harness: HarnessKind;
+    status: AgentStatusView | undefined;
+  }[];
+}
+
+export interface DeviceLimitsSummary {
+  totalDevices: number;
+  onlineDevices: number;
+  warningCount: number;
+  exhaustedCount: number;
+}
+
+function matchesClause(value: string, clause?: LimitsFilters["device"]) {
+  if (!clause?.values.length) return true;
+  const matched = clause.values.includes(value);
+  return clause.operator === "is not" ? !matched : matched;
+}
+
 /** Display the newest snapshot per home desktop. Pool IDs are not account IDs. */
 export function limitsGroups(
   agents: Pick<AgentConfiguration, "id" | "harness">[],
   statuses: AgentStatusView[],
+  filters: LimitsFilters = {},
 ): LimitsGroup[] {
   const byAgent = new Map(statuses.map((status) => [status.userAgentId, status]));
   const groups = new Map<HarnessKind, LimitsGroup>();
   for (const agent of agents) {
     const status = byAgent.get(agent.id);
     const harness = status?.harness ?? agent.harness;
+    if (!matchesClause(harness, filters.harness)) continue;
+    const deviceKey = status?.device?.id ?? "";
+    if (!matchesClause(deviceKey, filters.device)) continue;
     let group = groups.get(harness);
     if (!group) {
       group = { harness, reports: [] };
@@ -38,6 +71,69 @@ export function limitsGroups(
     }
   }
   return [...groups.values()];
+}
+
+/** Group the latest per-harness allowance snapshots by device so users can inspect each machine. */
+export function limitsDeviceGroups(
+  agents: Pick<AgentConfiguration, "id" | "harness">[],
+  statuses: AgentStatusView[],
+  filters: LimitsFilters = {},
+): DeviceLimitsGroup[] {
+  const harnessGroups = limitsGroups(agents, statuses, filters);
+  const byDevice = new Map<string, DeviceLimitsGroup>();
+  for (const group of harnessGroups) {
+    for (const report of group.reports) {
+      const device = report.status?.device;
+      const key = device?.id ?? report.key;
+      let entry = byDevice.get(key);
+      if (!entry) {
+        entry = {
+          key,
+          deviceId: device?.id ?? null,
+          deviceName: device?.name || "Unassigned device",
+          online: Boolean(device?.online),
+          reports: [],
+        };
+        byDevice.set(key, entry);
+      }
+      entry.reports.push({ harness: group.harness, status: report.status });
+    }
+  }
+  return [...byDevice.values()].sort(
+    (a, b) =>
+      Number(b.online) - Number(a.online) ||
+      Number(b.deviceId !== null) - Number(a.deviceId !== null) ||
+      a.deviceName.localeCompare(b.deviceName),
+  );
+}
+
+/** Summarize device availability and limit warnings across the visible device groups. */
+export function summarizeDeviceLimits(
+  groups: ReadonlyArray<DeviceLimitsGroup>,
+): DeviceLimitsSummary {
+  let onlineDevices = 0;
+  let warningCount = 0;
+  let exhaustedCount = 0;
+  for (const group of groups) {
+    if (group.online) onlineDevices++;
+    for (const { status } of group.reports) {
+      for (const pool of status?.quota?.pools ?? []) {
+        const poolExhausted = pool.state === "exhausted";
+        if (poolExhausted && pool.meters.length === 0) exhaustedCount++;
+        for (const meter of pool.meters) {
+          const warning = limitsMeterWarning(meter, poolExhausted);
+          if (warning === "Limit reached") exhaustedCount++;
+          else if (warning === "Near limit") warningCount++;
+        }
+      }
+    }
+  }
+  return {
+    totalDevices: groups.length,
+    onlineDevices,
+    warningCount,
+    exhaustedCount,
+  };
 }
 
 /** A missing denominator is not a full or empty allowance. Clamp only the visual percentage. */
