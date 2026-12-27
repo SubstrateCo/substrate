@@ -35,6 +35,7 @@ test("delete_records rejects empty, duplicate, oversized, and unsupported batche
 
 test("replacement hints direct stale tool calls to current tools", () => {
   for (const [tool, replacement] of Object.entries(retiredTools)) {
+    expect(Object.hasOwn(mcpTools, tool)).toBe(false);
     expect(Object.hasOwn(mcpTools, replacement.split(" ")[0]!)).toBe(true);
     expect(retiredToolHint(tool)).toContain(replacement);
   }
@@ -106,7 +107,6 @@ const externalTable = {
   allow: [
     "archive_records",
     "attach_file",
-    "change_contact_detail",
     "configure_custom_table",
     "create_channel",
     "create_companies",
@@ -148,12 +148,10 @@ const externalTable = {
     "read_file",
     "read_object_configuration",
     "read_thread",
-    "remove_contact_affiliation",
     "remove_message_attachments",
     "request_access",
     "save_file",
     "search",
-    "set_contact_affiliation",
     "settle_thread",
     "share_record",
     "unlink_records",

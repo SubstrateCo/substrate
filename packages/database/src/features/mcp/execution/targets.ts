@@ -171,12 +171,8 @@ export const requireReplayTargets = Effect.fn("requireReplayTargets")(function* 
   }
   const contactBatch = tool === "create_contacts" || tool === "update_contacts";
   const companyBatch = tool === "create_companies" || tool === "update_companies";
-  const detail =
-    tool === "change_contact_detail" ||
-    tool === "set_contact_affiliation" ||
-    tool === "remove_contact_affiliation";
-  if (contactBatch || companyBatch || detail) {
-    const record = detail ? "record" : "records[].detail.record";
+  if (contactBatch || companyBatch) {
+    const record = "records[].detail.record";
     const stored = (path: string) => fieldValues(output, `${record}.${path}`).find(Boolean);
     if (!companyBatch)
       yield* step(() =>
