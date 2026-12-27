@@ -117,11 +117,13 @@ export function ShareForm({
       {files?.length ? (
         <ul aria-label="Shared files" className="space-y-2">
           {files.map((file, index) => (
-            <Item key={`${index}-${file.name}`} asChild size="xs" mediaSize="compact">
+            <Item key={`${index}-${file.name}`} asChild size="xs" mediaSize="compact" wrap="never">
               <li>
                 <AttachmentDraftMedia file={file} compact />
                 <ItemContent>
-                  <span className="wrap-anywhere">{file.name}</span>
+                  <span className="truncate" title={file.name}>
+                    {file.name}
+                  </span>
                 </ItemContent>
               </li>
             </Item>

@@ -12,6 +12,7 @@ import { RepositoryContext } from "../../../core/repository-context";
 import { createStorageRepository } from "../../../core/storage/repository";
 import { storedFiles } from "../../../core/storage/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
+import { measureDatabaseWork } from "../../../measurement";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { backendOf, untilBlockedBy } from "../../../testing/locks";
@@ -418,6 +419,98 @@ test("listing pages folder contents without hidden records, and files cannot be 
   expect(second.nextCursor).toBeNull();
   const file = await savedFile();
   expect(await rejection(folder("Invalid", file.entityId))).toBeInstanceOf(AccessDeniedError);
+});
+
+test("global pagination sorts all folders before files by name with stable duplicate names", async () => {
+  const zebra = await folder("Zebra");
+  const alpha = await folder("alpha", zebra.entityId);
+  const duplicate = await folder("ALPHA");
+  const file = await savedFile(zebra.entityId);
+  await repo().update(
+    updateFileRecord.parse({
+      requestId: crypto.randomUUID(),
+      recordId: file.entityId,
+      name: "A file.txt",
+    }),
+  );
+  const expected = [
+    ...[alpha.entityId, duplicate.entityId].toSorted(),
+    zebra.entityId,
+    file.entityId,
+  ];
+  const ids: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await repo().list(listLibrary.parse({ limit: 1, cursor }));
+    ids.push(...page.items.map((item) => item.entityId));
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor);
+  expect(ids).toEqual(expected);
+});
+
+test("folder search includes matching descendants but not siblings or the search root", async () => {
+  const root = await folder("Match root");
+  const nested = await folder("Nested", root.entityId);
+  const match = await folder("Match deep", nested.entityId);
+  const file = await savedFile(match.entityId);
+  await folder("Match outside");
+  expect(
+    (
+      await repo().list(listLibrary.parse({ parentFolderId: root.entityId, query: "Match" }))
+    ).items.map((item) => item.entityId),
+  ).toEqual([match.entityId]);
+  expect(
+    (
+      await repo().list(listLibrary.parse({ parentFolderId: root.entityId, query: "transcript" }))
+    ).items.map((item) => item.entityId),
+  ).toEqual([file.entityId]);
+  expect(
+    (await repo().list(listLibrary.parse({ parentFolderId: null, query: "transcript" }))).items.map(
+      (item) => item.entityId,
+    ),
+  ).toEqual([file.entityId]);
+  expect(
+    (await repo().list(listLibrary.parse({ parentFolderId: root.entityId }))).items.map(
+      (item) => item.entityId,
+    ),
+  ).toEqual([nested.entityId]);
+  expect(
+    await rejection(
+      libraryRepository(ctx(f.bob)).list(
+        listLibrary.parse({ parentFolderId: root.entityId, query: "Match" }),
+      ),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+});
+
+test("list and detail return root-first accessible ancestors without per-record queries", async () => {
+  const root = await folder("Root");
+  const nested = await folder("Nested", root.entityId);
+  const leaf = await savedFile(nested.entityId);
+  await permissionRepository(ctx()).grant({
+    entityId: root.entityId,
+    actorEntityId: f.bob,
+    level: "view",
+  });
+  const reader = libraryRepository(ctx(f.bob));
+  const path = [
+    { entityId: root.entityId, name: "Root" },
+    { entityId: nested.entityId, name: "Nested" },
+  ];
+  expect((await reader.get(root.entityId)).path).toEqual([]);
+  expect((await reader.get(leaf.entityId)).path).toEqual(path);
+  const measured = await measureDatabaseWork(() => reader.list(listLibrary.parse({})));
+  expect(measured.result.items.find((item) => item.entityId === leaf.entityId)?.path).toEqual(path);
+  expect(measured.statements).toBeLessThanOrEqual(1);
+  await f.db
+    .update(entities)
+    .set({ deletedAt: new Date() })
+    .where(eq(entities.entityId, nested.entityId));
+  expect((await reader.get(leaf.entityId)).path).toEqual([]);
+  expect(
+    (await reader.list(listLibrary.parse({}))).items.find((item) => item.entityId === leaf.entityId)
+      ?.path,
+  ).toEqual([]);
 });
 
 test("an overwrite replaces the content of the file with the same name and keeps its record", async () => {
