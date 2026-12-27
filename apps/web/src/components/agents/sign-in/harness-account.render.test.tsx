@@ -18,11 +18,9 @@ function RuntimeStep() {
   const { readiness } = useHarnessReadiness();
   return (
     <HarnessAccount harness="codex">
-      {() => (
-        <Button type="button" disabled={readiness.codex !== "ready"}>
-          Continue
-        </Button>
-      )}
+      <Button type="button" disabled={readiness.codex !== "ready"}>
+        Continue
+      </Button>
     </HarnessAccount>
   );
 }

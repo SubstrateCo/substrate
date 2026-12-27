@@ -129,7 +129,6 @@ export function HarnessUpdater({
             description={`Substrate runs ${label}’s own update command on this desktop.`}
             confirmLabel="Update"
             confirmDisabled={!command}
-            pending={start.isPending}
             error={error}
             errorDescription={errorDescription}
             onConfirm={confirm}

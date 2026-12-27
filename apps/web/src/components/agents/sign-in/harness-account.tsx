@@ -100,7 +100,7 @@ export function HarnessAccount({
 }: {
   agentId?: string;
   harness: HarnessKind;
-  children: (signIn: StartSignIn | undefined) => ReactNode;
+  children: ReactNode;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const desktop = !!harnessBridge();
@@ -162,7 +162,7 @@ export function HarnessAccount({
 
   return (
     <>
-      {children(desktop ? begin : undefined)}
+      {children}
       {auth && catalog.data?.status === "ready" && (
         <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground">
           <div className="grid min-w-0 gap-1">
