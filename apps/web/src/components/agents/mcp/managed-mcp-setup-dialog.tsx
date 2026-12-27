@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { ManagedMcpPreset } from "@/lib/agents/mcp/managed-presets";
+import { resourceState } from "@/lib/resource-state";
 import {
   managedMcpOptions,
   managedMcpProbeOptions,
@@ -48,7 +49,7 @@ export function ManagedMcpSetupDialog(props: {
       return active && item?.auth === "oauth" && !item.connected ? 2000 : false;
     },
   });
-  const connection = list.data?.connections.find((item) => item.id === connectionId);
+  const connection = resourceState(list).data?.connections.find((item) => item.id === connectionId);
   const { connect } = mutations;
   const requestLink = connect.mutate;
   const signInId =
@@ -130,11 +131,11 @@ export function ManagedMcpSetupDialog(props: {
     props.onClose();
   };
 
-  const discovered = needsTools && !discovery.isFetching ? discovery.data : undefined;
+  const discovered = needsTools ? resourceState(discovery).data : undefined;
   if (connection && discovered) {
     return (
       <ManagedToolsDialog
-        key={discovery.dataUpdatedAt}
+        key={connection.id}
         connection={connection}
         tools={discovered.tools}
         descriptions={discovered.descriptions}
@@ -142,6 +143,8 @@ export function ManagedMcpSetupDialog(props: {
         hasAssignedAgents={discovered.hasAssignedAgents}
         pending={mutations.tools.isPending}
         error={mutations.tools.error}
+        discoveryError={discovery.error}
+        discovering={discovery.isFetching}
         onClose={props.onClose}
         onDiscover={() => {
           mutations.tools.reset();
@@ -171,6 +174,8 @@ export function ManagedMcpSetupDialog(props: {
     ? actionErrorMessage(discovery.error, "Check the connection and try again.")
     : "Check the connection and try again.";
   const loadingText = connection ? "Discovering read tools…" : "Loading connection…";
+  const unavailable =
+    (connection ? resourceState(discovery) : resourceState(list)).status === "unavailable";
   return (
     <ConfirmDialog
       title={connection ? `Read tools on ${connection.name}` : "Connection setup"}
@@ -185,7 +190,9 @@ export function ManagedMcpSetupDialog(props: {
           variant="compact"
           title={connection ? "Couldn't discover tools" : "Couldn't load this connection"}
           description={connection ? discoveryError : undefined}
-          onRetry={() => void (connection ? discovery.refetch() : list.refetch())}
+          onRetry={
+            unavailable ? undefined : () => void (connection ? discovery.refetch() : list.refetch())
+          }
         />
       )}
     </ConfirmDialog>
