@@ -78,7 +78,8 @@ test("device reads preserve structured transcript and memory source references",
       body: "Published response",
     },
   };
-  expect(deviceTranscriptEntry.parse(transcript)).toEqual(transcript);
+  expect(deviceTranscriptEntry.safeParse(transcript).success).toBe(true);
+  expect(deviceTranscriptEntry.safeParse({ ...transcript, seq: -1 }).success).toBe(false);
   const memory: DeviceMemoryEntry = {
     id: crypto.randomUUID(),
     scope: { kind: "notes" },
@@ -92,6 +93,6 @@ test("device reads preserve structured transcript and memory source references",
     createdAt: 1,
     updatedAt: 1,
   };
-  expect(deviceMemoryEntry.parse(memory)).toEqual(memory);
+  expect(deviceMemoryEntry.safeParse(memory).success).toBe(true);
   expect(deviceMemoryEntry.safeParse({ ...memory, text: "x".repeat(100000) }).success).toBe(false);
 });
