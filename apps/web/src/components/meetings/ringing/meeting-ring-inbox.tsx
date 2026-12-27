@@ -106,7 +106,7 @@ function PendingMeetingRing({
     workspace.openMeeting(organizationId, channel, ring.threadId, ring.callId, undefined, ring.id);
   }, [channel, organizationId, ring.callId, ring.id, ring.threadId, workspace]);
   const respond = useMutation({
-    meta: { errorMessage: "Couldn’t answer this call." },
+    meta: { errorMessage: "Couldn’t decline this call." },
     mutationFn: () =>
       readResult(
         api.meetings.rings.respond.$post({

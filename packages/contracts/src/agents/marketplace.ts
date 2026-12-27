@@ -413,6 +413,8 @@ export function marketplaceTemplate(id: string, version = "1.0.0") {
 
 /** A routine draft by its key, `<template ID>/<draft ID>`. */
 export function marketplaceRoutineDraft(key: string) {
-  const [templateId = "", draftId] = key.split("/");
+  const segments = key.split("/");
+  if (segments.length !== 2) return undefined;
+  const [templateId = "", draftId] = segments;
   return marketplaceTemplate(templateId)?.routines.find((entry) => entry.id === draftId);
 }

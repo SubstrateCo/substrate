@@ -25,3 +25,10 @@ test("a chosen agent does not hide a person", () => {
   const agent = { id: "u1", name: "Ada's assistant", avatar: "100000" };
   expect(matchPeople([ada, bob], "", [{ agent }])).toEqual([ada, bob]);
 });
+
+test("chosen emails exclude people regardless of case or surrounding whitespace", () => {
+  for (const email of ["bob@northstar.test", "Bob@Northstar.test", " Bob@Northstar.test "]) {
+    expect(matchPeople([ada, bob], "northstar", [{ email, person: bob }])).toEqual([ada]);
+    expect(matchPeople([ada, bob], "", [{ email }])).toEqual([ada]);
+  }
+});

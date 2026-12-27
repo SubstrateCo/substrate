@@ -336,7 +336,7 @@ function Canvas({
     },
   }));
   useEffect(() => {
-    if (fitAfterLayout.current && fitAfterLayout.current !== positions) {
+    if (fitAfterLayout.current === positions) {
       void flow.fitView({ padding: "32px", maxZoom: 1 });
       fitAfterLayout.current = null;
     }
@@ -390,9 +390,19 @@ function Canvas({
               label="Auto arrange"
               disabled={!editable}
               onClick={() => {
-                fitAfterLayout.current = positions;
-                onPositions({ ...positions, ...arrangeWorkflowGraph(workflow) });
-                void flow.fitView({ padding: "32px", maxZoom: 1 });
+                const arranged = arrangeWorkflowGraph(workflow);
+                const changed = Object.entries(arranged).some(
+                  ([id, position]) =>
+                    positions[id]?.x !== position.x || positions[id].y !== position.y,
+                );
+                fitAfterLayout.current = null;
+                if (!changed) {
+                  void flow.fitView({ padding: "32px", maxZoom: 1 });
+                  return;
+                }
+                const next = { ...positions, ...arranged };
+                fitAfterLayout.current = next;
+                onPositions(next);
               }}
             >
               <LayoutGrid />

@@ -362,6 +362,8 @@ export function eventRepository(run: RunTransaction) {
       keepTurnIds: readonly { organizationId: string; turnId: string }[],
       batchTurns = 20,
     ) => {
+      if (!Number.isSafeInteger(batchTurns) || batchTurns <= 0)
+        throw new RangeError("batchTurns must be a positive safe integer.");
       let deleted = 0;
       for (;;) {
         const batch = await run(async (tx) => {
