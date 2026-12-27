@@ -19,12 +19,29 @@ import {
   page,
   pageInput,
   requestId,
+  singleOrBatch,
   timed,
   timestamp,
 } from "./shared.ts";
 import { z } from "zod";
 
 const sidebarSectionRef = z.object({ id, name: z.string() });
+const sidebarName = z.string().trim().min(1).max(sidebarSectionLimits.name);
+const sidebarPosition = z
+  .number()
+  .int()
+  .min(1)
+  .max(sidebarSectionLimits.sections)
+  .describe("Where the group goes: 1 is first. A number past the last group moves it last.");
+const sidebarMoveResult = z.object({
+  action: z.literal("move"),
+  section: sidebarSectionRef.extend({ created: z.boolean() }).nullable(),
+  conversationIds: z.array(id),
+});
+const sidebarGroupResult = z.object({
+  deleted: z.boolean(),
+  sections: z.array(sidebarSectionRef).describe("Every group after the change, in sidebar order."),
+});
 
 export const channelRecordDetail = z.object({
   conversationId: id,
@@ -86,8 +103,8 @@ const replyResult = z.object({
   attachments: fileRefsOmittedByOlderServers,
 });
 
-export const messagingTools = {
-  create_channel: {
+const singleMessagingTools = {
+  create_channels: {
     title: "Create channel",
     description:
       "Create an empty channel on request. First search type conversation, match name. Your owner owns and joins it. Public by default; private restricts reading to members. Add named workspace humans via memberActorIds from list_assignees. Mention @[channel:<conversationId>]. Only if asked, post with reply, to.conversationId and topLevel.",
@@ -113,7 +130,7 @@ export const messagingTools = {
       members: z.array(actor).describe("The people in the channel, with your owner."),
     }),
   },
-  update_channel: {
+  update_channels: {
     targets: [{ field: "conversationId", access: "channel_owner" }],
     title: "Update channel name",
     description:
@@ -163,7 +180,7 @@ export const messagingTools = {
   list_sidebar_sections: {
     title: "List sidebar groups",
     description:
-      "List the owner's private sidebar groups and conversations in order, excluding built-in sections. Use move_to_sidebar_section for membership and update_sidebar_section for group edits.",
+      "List the owner's private sidebar groups and conversations in order, excluding built-in sections. Use update_sidebar_sections for membership and group edits.",
     readOnly: true,
     input: z.strictObject({}),
     output: z.object({
@@ -172,80 +189,6 @@ export const messagingTools = {
           conversations: z.array(z.object({ id, kind: storedConversationKind, name: z.string() })),
         }),
       ),
-    }),
-  },
-  move_to_sidebar_section: {
-    targets: [{ field: "conversationIds[]", access: "conversation" }],
-    title: "Move to sidebar group",
-    description:
-      "Group conversations in the owner's private sidebar by case-insensitive section name (created if missing). null restores built-in placement. Use list_conversations IDs; owner membership required. Excludes record discussions.",
-    readOnly: false,
-    idempotent: true,
-    input: z.strictObject({
-      requestId,
-      conversationIds: z
-        .array(id)
-        .min(1)
-        .max(50)
-        .describe("The conversations to move, from list_conversations."),
-      section: z
-        .string()
-        .trim()
-        .min(1)
-        .max(sidebarSectionLimits.name)
-        .nullable()
-        .describe(
-          "The group's name, such as Clients. A new name creates the group. null removes the conversations from their group.",
-        ),
-    }),
-    output: z.object({
-      section: sidebarSectionRef
-        .extend({ created: z.boolean().describe("true when this call created the group.") })
-        .nullable(),
-      conversationIds: z.array(id),
-    }),
-  },
-  update_sidebar_section: {
-    title: "Update sidebar group",
-    description:
-      "Edit the owner's private sidebar group by current name (case-insensitive). Set name and/or position (1 first), or delete true to dissolve it and restore built-in placement. Group conversations with move_to_sidebar_section.",
-    readOnly: false,
-    idempotent: true,
-    destructive: true,
-    input: z.strictObject({
-      requestId,
-      section: z
-        .string()
-        .trim()
-        .min(1)
-        .max(sidebarSectionLimits.name)
-        .describe("The group's current name, as list_sidebar_sections shows it."),
-      name: z
-        .string()
-        .trim()
-        .min(1)
-        .max(sidebarSectionLimits.name)
-        .optional()
-        .describe("A new name for the group."),
-      position: z
-        .number()
-        .int()
-        .min(1)
-        .max(sidebarSectionLimits.sections)
-        .optional()
-        .describe(
-          "Where the group goes: 1 is the top. A number past the last group moves it last.",
-        ),
-      delete: z
-        .boolean()
-        .default(false)
-        .describe("true deletes the group. Leave name and position out."),
-    }),
-    output: z.object({
-      deleted: z.boolean(),
-      sections: z
-        .array(sidebarSectionRef)
-        .describe("Every group of your owner after the change, in sidebar order."),
     }),
   },
   read_conversation: {
@@ -349,7 +292,7 @@ export const messagingTools = {
       messageIds: z.array(id),
     }),
   },
-  settle_thread: {
+  update_threads: {
     targets: [{ field: "messageId", access: "message" }],
     title: "Settle thread",
     description:
@@ -442,7 +385,7 @@ export const messagingTools = {
       .strict(),
     output: replyResult,
   },
-  edit_message: {
+  update_messages: {
     targets: [{ field: "messageId", access: "message" }],
     title: "Edit your message",
     description:
@@ -470,6 +413,163 @@ export const messagingTools = {
       editedAt: timestamp
         .nullable()
         .describe("When the text last changed. null when the message was never edited."),
+    }),
+  },
+} as const;
+
+function batchDescription(description: string, field: string, limit: number) {
+  return `${description} Or supply ${field} (1–${limit} items) instead of the single-item fields. The batch is atomic. Results are in input order in records, with no single-item fields at the top level. Reuse requestId only for identical input.`;
+}
+
+export const messagingTools = {
+  ...singleMessagingTools,
+  create_channels: {
+    ...singleMessagingTools.create_channels,
+    input: singleMessagingTools.create_channels.input
+      .partial()
+      .extend({
+        requestId,
+        private: z.boolean().optional(),
+        records: z
+          .array(singleMessagingTools.create_channels.input.omit({ requestId: true }))
+          .min(1)
+          .max(20)
+          .optional(),
+      })
+      .superRefine(singleOrBatch(singleMessagingTools.create_channels.input, "records")),
+    output: z.union([
+      singleMessagingTools.create_channels.output,
+      z.strictObject({ records: z.array(singleMessagingTools.create_channels.output) }),
+    ]),
+    description: batchDescription(singleMessagingTools.create_channels.description, "records", 20),
+    shows: [
+      { field: "conversationId", type: "channel" },
+      { field: "records[].conversationId", type: "channel" },
+    ],
+  },
+  update_channels: {
+    ...singleMessagingTools.update_channels,
+    input: singleMessagingTools.update_channels.input
+      .partial()
+      .extend({
+        requestId,
+        updates: z
+          .array(singleMessagingTools.update_channels.input.omit({ requestId: true }))
+          .min(1)
+          .max(50)
+          .optional(),
+      })
+      .superRefine(singleOrBatch(singleMessagingTools.update_channels.input, "updates")),
+    output: z.union([
+      singleMessagingTools.update_channels.output,
+      z.strictObject({ records: z.array(singleMessagingTools.update_channels.output) }),
+    ]),
+    description: batchDescription(singleMessagingTools.update_channels.description, "updates", 50),
+    targets: [
+      ...singleMessagingTools.update_channels.targets,
+      { field: "updates[].conversationId", access: "channel_owner" },
+    ],
+  },
+  update_messages: {
+    ...singleMessagingTools.update_messages,
+    input: singleMessagingTools.update_messages.input
+      .partial()
+      .extend({
+        requestId,
+        updates: z
+          .array(singleMessagingTools.update_messages.input.omit({ requestId: true }))
+          .min(1)
+          .max(50)
+          .optional(),
+      })
+      .superRefine(singleOrBatch(singleMessagingTools.update_messages.input, "updates")),
+    output: z.union([
+      singleMessagingTools.update_messages.output,
+      z.strictObject({ records: z.array(singleMessagingTools.update_messages.output) }),
+    ]),
+    description: batchDescription(singleMessagingTools.update_messages.description, "updates", 50),
+    targets: [
+      ...singleMessagingTools.update_messages.targets,
+      { field: "updates[].messageId", access: "message" },
+    ],
+  },
+  update_threads: {
+    ...singleMessagingTools.update_threads,
+    input: singleMessagingTools.update_threads.input
+      .partial()
+      .extend({
+        requestId,
+        settled: z.boolean().optional(),
+        updates: z
+          .array(singleMessagingTools.update_threads.input.omit({ requestId: true }))
+          .min(1)
+          .max(50)
+          .optional(),
+      })
+      .superRefine(singleOrBatch(singleMessagingTools.update_threads.input, "updates")),
+    output: z.union([
+      singleMessagingTools.update_threads.output,
+      z.strictObject({ records: z.array(singleMessagingTools.update_threads.output) }),
+    ]),
+    description: batchDescription(singleMessagingTools.update_threads.description, "updates", 50),
+    targets: [
+      ...singleMessagingTools.update_threads.targets,
+      { field: "updates[].messageId", access: "message" },
+    ],
+  },
+  update_sidebar_sections: {
+    title: "Update sidebar groups",
+    description:
+      "Organize the owner's private sidebar with typed updates: move conversations to a section name (created if missing), rename or reorder a group, or delete a group to restore built-in placement. Section names are case-insensitive. null on a move restores built-in placement. Owner membership is required; record discussions cannot be grouped. Updates run atomically in input order; later names refer to the state after earlier updates. Supply each group once, including renamed aliases, and move each conversation once, at most 50 conversations total. Results contain only records in input order. Reuse requestId only for identical input.",
+    readOnly: false,
+    idempotent: true,
+    destructive: true,
+    targets: [{ field: "updates[].conversationIds[]", access: "conversation" }],
+    input: z.strictObject({
+      requestId,
+      updates: z
+        .array(
+          z.discriminatedUnion("action", [
+            z.strictObject({
+              action: z.literal("move"),
+              conversationIds: z
+                .array(id)
+                .min(1)
+                .max(50)
+                .describe("Conversations from list_conversations."),
+              section: sidebarName
+                .nullable()
+                .describe("Group name, created if missing; null restores built-in placement."),
+            }),
+            z.strictObject({
+              action: z.literal("rename"),
+              section: sidebarName,
+              name: sidebarName,
+              position: sidebarPosition.optional(),
+            }),
+            z.strictObject({
+              action: z.literal("reorder"),
+              section: sidebarName,
+              position: sidebarPosition,
+            }),
+            z.strictObject({
+              action: z.literal("delete"),
+              section: sidebarName,
+            }),
+          ]),
+        )
+        .min(1)
+        .max(50),
+    }),
+    output: z.strictObject({
+      records: z.array(
+        z.discriminatedUnion("action", [
+          sidebarMoveResult,
+          sidebarGroupResult.extend({ action: z.literal("rename") }),
+          sidebarGroupResult.extend({ action: z.literal("reorder") }),
+          sidebarGroupResult.extend({ action: z.literal("delete") }),
+        ]),
+      ),
     }),
   },
 } as const;

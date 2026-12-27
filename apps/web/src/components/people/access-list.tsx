@@ -20,6 +20,7 @@ export function AccessList({
   pending,
   labels,
   ownerNoun,
+  levels = permissionLevels,
   onChange,
   onRemove,
 }: {
@@ -28,6 +29,7 @@ export function AccessList({
   pending: boolean;
   labels: Record<PermissionLevel, string>;
   ownerNoun: string;
+  levels?: readonly PermissionLevel[];
   onChange?: (person: AccessPerson, level: PermissionLevel) => void;
   onRemove?: (person: AccessPerson) => void;
 }) {
@@ -61,7 +63,7 @@ export function AccessList({
                 <OptionSelect
                   value={member.level}
                   disabled={pending}
-                  options={permissionLevels.map((value) => ({ value, label: labels[value] }))}
+                  options={levels.map((value) => ({ value, label: labels[value] }))}
                   onChange={(level) => {
                     if (level !== member.level) onChange(person, level);
                   }}
@@ -70,6 +72,7 @@ export function AccessList({
                     variant: "ghost",
                     "aria-label": `${person.name} permission`,
                     width: "fill",
+                    children: labels[member.level],
                   }}
                   content={{ position: "popper", align: "end" }}
                 />

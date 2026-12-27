@@ -7,6 +7,7 @@ import {
 } from "../../files/attachments.ts";
 import { MAX_FILE_BYTES, createUploadInput } from "../../files/input.ts";
 import { attachmentTypes } from "../../records/registry.ts";
+import { recordBatch } from "./record-batch.ts";
 import { id, page, pageInput, requestId, timestamp } from "./shared.ts";
 import { z } from "zod";
 
@@ -84,6 +85,11 @@ const mediaType = z
   .min(1)
   .max(127)
   .describe('A media type or its start, such as "image/" or "application/pdf".');
+const attachment = z.strictObject({
+  recordId: id,
+  file: fileSource.describe("Copy the file locator from an attachment or upload_file result."),
+});
+const attachmentResult = fileRef.extend({ changed: z.boolean() });
 
 export const fileTools = {
   remove_message_attachments: {
@@ -136,7 +142,7 @@ export const fileTools = {
   upload_file: {
     title: "Upload file",
     description:
-      "Upload a generated file (up to 5 MiB). Always give its full path; the file must be inside your working folder or your own agent folder. If it is elsewhere, copy it there first. It stays private to this agent until you publish it with reply attachments or attach_file. Pass the returned file locator unchanged. Uploading does not send a message.",
+      "Upload a generated file (up to 5 MiB). Always give its full path; the file must be inside your working folder or your own agent folder. If it is elsewhere, copy it there first. It stays private to this agent until you publish it with reply attachments or attach_files. Pass the returned file locator unchanged. Uploading does not send a message.",
     readOnly: false,
     idempotent: true,
     input: uploadFileBytesInput,
@@ -188,25 +194,41 @@ export const fileTools = {
     input: z.object({ file: fileLocator }).strict(),
     output: fileRef.extend({ data: z.string().describe("Base64 of the original bytes.") }),
   },
-  attach_file: {
+  attach_files: {
     targets: [
       { field: "recordId", access: "edit", type: attachmentTypes },
       { field: "file.messageId", access: "message" },
       { field: "file.recordId", access: "view", type: [...attachmentTypes, "file"] },
+      { field: "records[].recordId", access: "edit", type: attachmentTypes },
+      { field: "records[].file.messageId", access: "message" },
+      { field: "records[].file.recordId", access: "view", type: [...attachmentTypes, "file"] },
     ],
     title: "Attach file",
-    description: `Attach an uploaded file or a readable message or record attachment to a record. Everyone who can open the destination can then open the file, even if they cannot open the source. Use only when your owner asks for this sharing. Up to ${MAX_ATTACHMENTS} files per record. Needs edit access to the destination and read access to the source. Repeating the call changes nothing.`,
+    description: `Attach an uploaded file or a readable message or record attachment to a record. Use recordId and file for one attachment, or records (up to 100 recordId/file items) for an atomic batch; do not mix forms. Batch results are records in input order. Any failure changes nothing. Everyone who can open the destination can then open the file, even if they cannot open the source. Use only when your owner asks for this sharing. Up to ${MAX_ATTACHMENTS} files per record. Needs edit access to the destination and read access to the source. Repeating the call changes nothing.`,
     readOnly: false,
     idempotent: true,
     input: z
       .object({
         requestId,
-        recordId: id,
-        file: fileSource.describe(
-          "Copy the file locator from an attachment or upload_file result.",
-        ),
+        recordId: id.optional(),
+        file: attachment.shape.file.optional(),
+        records: recordBatch(attachment)
+          .refine(
+            (items) =>
+              new Set(items.map((item) => `${item.recordId}:${JSON.stringify(item.file)}`)).size ===
+              items.length,
+            "Supply each destination and file pair only once.",
+          )
+          .optional(),
       })
-      .strict(),
-    output: fileRef.extend({ changed: z.boolean() }),
+      .strict()
+      .refine(
+        (input) =>
+          input.records
+            ? input.recordId === undefined && input.file === undefined
+            : input.recordId !== undefined && input.file !== undefined,
+        "Supply records, or recordId and file; do not mix the forms.",
+      ),
+    output: z.union([attachmentResult, z.object({ records: z.array(attachmentResult) })]),
   },
 } as const;

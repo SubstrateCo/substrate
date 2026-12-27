@@ -85,7 +85,7 @@ const loading = { access: "loading" } as const;
 const call = (tool: string, input: ProposalAction["input"]): ProposalAction => ({ tool, input });
 
 test("table approval resolves field and rule IDs without requesting private record labels", () => {
-  const action = call("configure_custom_table", {
+  const action = call("update_custom_tables", {
     tableId: id(50),
     expectedSchemaVersion: 1,
     rules: [
@@ -108,6 +108,28 @@ test("table approval resolves field and rule IDs without requesting private reco
   expect(proposalTargetHidden(proposalTarget(action, { ...lookups, label: () => null }))).toBe(
     true,
   );
+});
+
+test("table configuration batches request all table labels but no schema field labels", () => {
+  const action = call("update_custom_tables", {
+    updates: [
+      {
+        tableId: id(50),
+        expectedSchemaVersion: 1,
+        columns: [
+          {
+            id: id(52),
+            name: "Related",
+            type: "record",
+            types: ["table_row"],
+            targetTableId: id(54),
+          },
+        ],
+      },
+      { tableId: id(54), expectedSchemaVersion: 2, name: "Renewals" },
+    ],
+  });
+  expect(proposalRecordIds(action)).toEqual([id(50), id(54)]);
 });
 
 test("an agent edit previews the exact change without treating its private ID as a record", () => {
@@ -581,61 +603,336 @@ describe("archive-record calls", () => {
 describe("share-record calls", () => {
   test("sharing and removing access name the record and the person", () => {
     const share = proposalTarget(
-      call("share_record", { recordId: ids.launch, actorId: ids.dana, level: "edit" }),
+      call("share_records", { recordId: ids.launch, actorId: ids.dana, level: "edit" }),
       lookups,
     );
     const revoke = proposalTarget(
-      call("share_record", { recordId: ids.launch, actorId: ids.lee, level: null }),
+      call("share_records", { recordId: ids.launch, actorId: ids.lee, level: null }),
       lookups,
     );
     expect(share).toMatchObject({
-      type: "share_record",
-      input: { level: "edit" },
-      record: { access: "visible", label: "Launch" },
-      person: { access: "visible", label: "Dana" },
+      type: "share_records",
+      entries: [
+        {
+          input: { level: "edit" },
+          record: { access: "visible", label: "Launch" },
+          person: { access: "visible", label: "Dana" },
+        },
+      ],
     });
     expect(revoke).toMatchObject({
-      input: { level: null },
-      record: { access: "visible", label: "Launch" },
-      person: { access: "visible", label: "Lee" },
+      entries: [
+        {
+          input: { level: null },
+          record: { access: "visible", label: "Launch" },
+          person: { access: "visible", label: "Lee" },
+        },
+      ],
     });
   });
 
   test("a person the viewer can't see is hidden and blocks approval", () => {
     const target = proposalTarget(
-      call("share_record", { recordId: ids.launch, actorId: ids.stranger, level: "view" }),
+      call("share_records", {
+        updates: [{ recordId: ids.launch, actorId: ids.stranger, level: "view" }],
+      }),
       lookups,
     );
-    expect(target).toMatchObject({ person: hidden });
+    expect(target).toMatchObject({ entries: [{ person: hidden }] });
     expect(proposalTargetHidden(target)).toBe(true);
   });
 
   test("a record of a type the tool cannot share is hidden", () => {
     const target = proposalTarget(
-      call("share_record", { recordId: ids.ada, actorId: ids.lee, level: "view" }),
+      call("share_records", {
+        updates: [{ recordId: ids.ada, actorId: ids.lee, level: "view" }],
+      }),
       lookups,
     );
-    expect(target).toMatchObject({ type: "share_record", record: hidden });
+    expect(target).toMatchObject({ type: "share_records", entries: [{ record: hidden }] });
     expect(proposalTargetHidden(target)).toBe(true);
+  });
+
+  test("every share is previewed and a later hidden person blocks the batch", () => {
+    const updates = [
+      { recordId: ids.launch, actorId: ids.dana, level: "edit" },
+      { recordId: id(50), actorId: ids.stranger, level: null },
+    ];
+    const action = call("share_records", { updates });
+    const target = proposalTarget(action, lookups);
+    expect(proposalRecordIds(action)).toEqual([ids.launch, ids.dana, id(50), ids.stranger]);
+    expect(target).toMatchObject({
+      type: "share_records",
+      entries: [
+        { input: updates[0], record: { label: "Launch" }, person: { label: "Dana" } },
+        { input: updates[1], record: { label: "Deals" }, person: hidden },
+      ],
+    });
+    expect(proposalTargetHidden(target)).toBe(true);
+    expect(
+      proposalTargetLoading(
+        proposalTarget(action, {
+          ...lookups,
+          label: (entry) => (entry === ids.stranger ? undefined : lookups.label(entry)),
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      proposalTargetDeleted(
+        proposalTarget(action, {
+          ...lookups,
+          deletedIds: [id(50)],
+        }),
+      ),
+    ).toBe(true);
+  });
+});
+
+test("shared task patches resolve every task and assignee after normalization", () => {
+  const action = call("update_tasks", {
+    recordIds: [ids.copy, ids.headline],
+    changes: { assigneeActorId: ids.stranger, title: "Updated" },
+  });
+  expect(proposalDetailTasks(action)).toEqual([ids.copy, ids.headline]);
+  const target = proposalTarget(action, lookups);
+  expect(target).toMatchObject({
+    type: "update_tasks",
+    entries: [
+      { task: { label: "Write copy" }, assignee: hidden, input: { changes: { title: "Updated" } } },
+      { task: { label: "Headline" }, assignee: hidden },
+    ],
+  });
+  expect(proposalTargetHidden(target)).toBe(true);
+});
+
+test("generic previews expand shared patches so every record has its exact change", () => {
+  const target = proposalTarget(
+    call("update_projects", {
+      recordIds: [ids.launch, ids.secretProject],
+      changes: { description: "Updated" },
+    }),
+    lookups,
+  );
+  expect(target).toMatchObject({
+    type: "generic",
+    fields: [
+      { label: "Updates 1: Record", record: { label: "Launch" } },
+      { label: "Updates 1: Description", text: "Updated" },
+      { label: "Updates 2: Record", record: hidden },
+      { label: "Updates 2: Description", text: "Updated" },
+    ],
+  });
+  expect(proposalTargetHidden(target)).toBe(true);
+});
+
+describe("custom-row batches", () => {
+  const rowId = id(60);
+  const hiddenRowId = id(61);
+  const rowLookups: ProposalLookups = {
+    ...lookups,
+    label: (entry) =>
+      entry === rowId
+        ? label(rowId, "table_row", "Renewal", { location: id(50) })
+        : lookups.label(entry),
+  };
+
+  for (const tool of ["update_custom_rows", "delete_custom_rows"]) {
+    test(`${tool} resolves every row under updates and blocks a later hidden row`, () => {
+      const action = call(tool, {
+        tableId: id(50),
+        expectedSchemaVersion: 1,
+        updates: [rowId, hiddenRowId].map((rowId): ProposalAction["input"] =>
+          tool === "delete_custom_rows"
+            ? { action: "delete", rowId, expectedVersion: 1 }
+            : { action: "update", rowId, expectedVersion: 1, set: { [id(62)]: "Updated" } },
+        ),
+      });
+      expect(proposalRecordIds(action)).toEqual([id(50), rowId, hiddenRowId]);
+      const target = proposalTarget(action, rowLookups);
+      expect(target).toMatchObject({
+        type: "generic",
+        fields: expect.arrayContaining([
+          {
+            label: "Table",
+            kind: "record",
+            recordKind: "record",
+            record: expect.objectContaining({ label: "Deals" }),
+          },
+          {
+            label: "Updates 1: Row",
+            kind: "record",
+            recordKind: "record",
+            record: expect.objectContaining({ label: "Renewal" }),
+          },
+          { label: "Updates 2: Row", kind: "record", recordKind: "record", record: hidden },
+        ]),
+      });
+      expect(proposalTargetHidden(target)).toBe(true);
+      expect(
+        proposalTargetLoading(
+          proposalTarget(action, {
+            ...rowLookups,
+            label: (entry) => (entry === hiddenRowId ? undefined : rowLookups.label(entry)),
+          }),
+        ),
+      ).toBe(true);
+      expect(
+        proposalTargetDeleted(proposalTarget(action, { ...rowLookups, deletedIds: [hiddenRowId] })),
+      ).toBe(true);
+    });
+  }
+
+  test("a shared row patch resolves its rows and linked records without exposing hidden labels", () => {
+    const action = call("update_custom_rows", {
+      tableId: id(50),
+      expectedSchemaVersion: 1,
+      patch: {
+        rows: [rowId, hiddenRowId].map((rowId) => ({ rowId, expectedVersion: 1 })),
+        set: { [id(62)]: [ids.launch, ids.secretProject] },
+      },
+    });
+    expect(proposalRecordIds(action)).toEqual([
+      id(50),
+      rowId,
+      hiddenRowId,
+      ids.launch,
+      ids.secretProject,
+    ]);
+    const target = proposalTarget(action, rowLookups);
+    expect(target).toMatchObject({
+      type: "generic",
+      fields: expect.arrayContaining([
+        expect.objectContaining({ record: expect.objectContaining({ label: "Renewal" }) }),
+        expect.objectContaining({ record: expect.objectContaining({ label: "Launch" }) }),
+        expect.objectContaining({ record: hidden }),
+      ]),
+    });
+    expect(proposalTargetHidden(target)).toBe(true);
+    expect(
+      proposalTargetHidden(
+        proposalTarget(action, {
+          ...rowLookups,
+          label: (entry) =>
+            entry === hiddenRowId || entry === ids.secretProject
+              ? label(entry, "table_row", "Available", { location: id(50) })
+              : rowLookups.label(entry),
+        }),
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("attachment batches", () => {
+  test("single attachments resolve their destination and source without treating file IDs as records", () => {
+    const upload = call("attach_files", {
+      recordId: ids.copy,
+      file: { type: "uploaded_file", fileId: id(80) },
+    });
+    expect(proposalRecordIds(upload)).toEqual([ids.copy]);
+    const uploadedTarget = proposalTarget(upload, lookups);
+    expect(uploadedTarget).toMatchObject({
+      type: "attach_files",
+      entries: [{ record: { label: "Write copy" }, source: null }],
+    });
+    expect(proposalTargetHidden(uploadedTarget)).toBe(false);
+
+    const attachment = call("attach_files", {
+      recordId: ids.copy,
+      file: { type: "message_attachment", messageId: ids.secretTask, attachmentId: id(81) },
+    });
+    expect(proposalRecordIds(attachment)).toEqual([ids.copy, ids.secretTask]);
+    const attachmentTarget = proposalTarget(attachment, lookups);
+    expect(attachmentTarget).toMatchObject({
+      type: "attach_files",
+      entries: [{ record: { label: "Write copy" }, source: hidden }],
+    });
+    expect(proposalTargetHidden(attachmentTarget)).toBe(true);
+  });
+
+  test("uploaded file IDs are not records and every destination is checked", () => {
+    const records = [
+      { recordId: ids.copy, file: { type: "uploaded_file", fileId: id(80) } },
+      { recordId: ids.secretTask, file: { type: "uploaded_file", fileId: id(81) } },
+    ];
+    const action = call("attach_files", { records });
+    expect(proposalRecordIds(action)).toEqual([ids.copy, ids.secretTask]);
+    const target = proposalTarget(action, lookups);
+    expect(target).toMatchObject({
+      type: "attach_files",
+      entries: [
+        { input: records[0], record: { label: "Write copy" }, source: null },
+        { input: records[1], record: hidden, source: null },
+      ],
+    });
+    expect(proposalTargetHidden(target)).toBe(true);
+    expect(
+      proposalTargetHidden(
+        proposalTarget(call("attach_files", { records: [records[0]!] }), lookups),
+      ),
+    ).toBe(false);
+  });
+
+  test("a hidden source in a later attachment blocks the batch without exposing its locator", () => {
+    const action = call("attach_files", {
+      records: [
+        {
+          recordId: ids.copy,
+          file: { type: "message_attachment", messageId: ids.question, attachmentId: id(80) },
+        },
+        {
+          recordId: ids.copy,
+          file: { type: "record_attachment", recordId: ids.secretTask, attachmentId: id(81) },
+        },
+      ],
+    });
+    expect(proposalRecordIds(action)).toEqual([ids.copy, ids.question, ids.secretTask]);
+    const target = proposalTarget(action, lookups);
+    expect(target).toMatchObject({
+      type: "attach_files",
+      entries: [{ source: { label: "Can we ship Friday?" } }, { source: hidden }],
+    });
+    expect(proposalTargetHidden(target)).toBe(true);
+    expect(
+      proposalTargetLoading(
+        proposalTarget(action, {
+          ...lookups,
+          label: (entry) => (entry === ids.secretTask ? undefined : lookups.label(entry)),
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      proposalTargetDeleted(
+        proposalTarget(action, {
+          ...lookups,
+          deletedIds: [ids.secretTask],
+        }),
+      ),
+    ).toBe(true);
   });
 });
 
 describe("calls without a typed preview", () => {
   test("show the tool's title and every field, with record IDs named and linked by type", () => {
     const target = proposalTarget(
-      call("link_records", {
-        recordId: ids.headline,
-        otherRecordId: ids.launch,
-        relation: "related_to",
+      call("update_record_links", {
+        updates: [
+          {
+            linked: true,
+            recordId: ids.headline,
+            otherRecordId: ids.launch,
+            relation: "related_to",
+          },
+        ],
       }),
       lookups,
     );
     expect(target).toEqual({
       type: "generic",
-      title: "Link records",
+      title: "Update record links",
       fields: [
+        { label: "Updates 1: Linked", kind: "text", text: "Yes", markdown: false },
         {
-          label: "Record",
+          label: "Updates 1: Record",
           kind: "record",
           recordKind: "record",
           record: {
@@ -649,7 +946,7 @@ describe("calls without a typed preview", () => {
           },
         },
         {
-          label: "Other record",
+          label: "Updates 1: Other record",
           kind: "record",
           recordKind: "record",
           record: {
@@ -661,11 +958,11 @@ describe("calls without a typed preview", () => {
             },
           },
         },
-        { label: "Relation", kind: "text", text: "related_to", markdown: false },
+        { label: "Updates 1: Relation", kind: "text", text: "related_to", markdown: false },
       ],
     });
     if (target.type !== "generic") throw new Error("Expected generic fields");
-    const taskField = target.fields[0];
+    const taskField = target.fields[1];
     if (taskField?.kind !== "record" || taskField.record.access !== "visible")
       throw new Error("Expected a readable task");
     const search = taskField.record.link?.search;
@@ -718,18 +1015,24 @@ describe("calls without a typed preview", () => {
 
   test("a record ID the viewer can't open is hidden and blocks approval", () => {
     const target = proposalTarget(
-      call("link_records", {
-        recordId: ids.copy,
-        otherRecordId: ids.secretTask,
-        relation: "blocks",
+      call("update_record_links", {
+        updates: [
+          {
+            linked: true,
+            recordId: ids.copy,
+            otherRecordId: ids.secretTask,
+            relation: "blocks",
+          },
+        ],
       }),
       lookups,
     );
     expect(target).toMatchObject({
       fields: [
-        { label: "Record", record: { access: "visible" } },
-        { label: "Other record", record: hidden, recordKind: "record" },
-        { label: "Relation", text: "blocks" },
+        { label: "Updates 1: Linked", text: "Yes" },
+        { label: "Updates 1: Record", record: { access: "visible" } },
+        { label: "Updates 1: Other record", record: hidden, recordKind: "record" },
+        { label: "Updates 1: Relation", text: "blocks" },
       ],
     });
     expect(proposalTargetHidden(target)).toBe(true);
@@ -737,7 +1040,9 @@ describe("calls without a typed preview", () => {
 
   test("approval waits while labels load", () => {
     const target = proposalTarget(
-      call("link_records", { recordId: ids.copy, otherRecordId: ids.launch }),
+      call("update_record_links", {
+        updates: [{ linked: true, recordId: ids.copy, otherRecordId: ids.launch }],
+      }),
       { ...lookups, label: () => undefined },
     );
     expect(proposalTargetLoading(target)).toBe(true);
@@ -765,7 +1070,13 @@ describe("calls without a typed preview", () => {
         }),
       ),
     ).toEqual([ids.question, ids.otherQuestion]);
-    expect(proposalDetailTasks(call("link_records", { recordId: ids.copy }))).toEqual([]);
+    expect(
+      proposalDetailTasks(
+        call("update_record_links", {
+          updates: [{ linked: true, recordId: ids.copy, otherRecordId: ids.launch }],
+        }),
+      ),
+    ).toEqual([]);
   });
 });
 

@@ -19,7 +19,7 @@ import { activeScopeActorCondition } from "../../../core/permissions/visibility"
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { toIsoOrNull } from "../../../core/values";
-import { AccessDeniedError, ValidationError } from "../../../errors";
+import { AccessDeniedError } from "../../../errors";
 import { visibleConversations } from "../../messaging/access";
 import { messagingMessages, messagingConversations } from "../../messaging/schema";
 import { attentionHold } from "../admission/activity";
@@ -38,6 +38,7 @@ import { turnRequestAnchors, turnSourceMessages } from "../turns/turn-sources";
 import { agentTurns } from "../turns/turns.schema";
 import { place } from "../views";
 import { activitySubjects, queueBlocker, sourceFacts } from "./activity-context";
+import { parseActivityCursor } from "./cursor";
 import { executionWarnings, heldReplies } from "./execution-limits";
 import {
   and,
@@ -336,15 +337,6 @@ export async function requireOwnedAgent(
   return agent;
 }
 
-function parseCursor(cursor: string) {
-  const split = cursor.indexOf(":");
-  const createdAt = Number(cursor.slice(0, split));
-  const id = cursor.slice(split + 1);
-  if (split < 1 || !Number.isSafeInteger(createdAt) || !/^[0-9a-f-]{36}$/i.test(id))
-    throw new ValidationError("Invalid cursor.");
-  return { createdAt: new Date(createdAt), id };
-}
-
 async function deviceCounts(
   db: DatabaseExecutor,
   userId: string,
@@ -433,7 +425,7 @@ export async function agentActivity(
 ): Promise<AgentActivityView> {
   const { db } = ctx;
   const agent = await requireOwnedAgent(db, identity, userAgentId);
-  const before = cursor === undefined ? undefined : parseCursor(cursor);
+  const before = cursor === undefined ? undefined : parseActivityCursor(cursor);
   const isCurrent = or(
     inArray(agentTurns.status, [...liveTurnStatuses, "needs_attention"]),
     exists(

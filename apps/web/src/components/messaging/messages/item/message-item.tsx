@@ -10,6 +10,7 @@ import {
   MessageToolbar,
 } from "./message-interactions";
 import { MoveThreadDialog } from "./move-thread-dialog";
+import { useEditMessageDraft } from "./use-edit-message-draft";
 import {
   getMessageAttachmentTextPreview,
   messageAttachmentPlaybackUrl,
@@ -35,7 +36,6 @@ import {
   ComposerDrafts,
 } from "@/components/messaging/composer/composer-draft-context";
 import { Composer } from "@/components/messaging/composer/composer-view";
-import { createDraftStore } from "@/components/messaging/composer/draft-store";
 import { MessageAttachments } from "@/components/messaging/messages/attachments/message-attachments";
 import { messageAuthor } from "@/components/messaging/messages/message-author";
 import { DeletedMessageBody } from "@/components/messaging/messages/message-loading";
@@ -50,10 +50,7 @@ import { ReplyTarget } from "@/components/messaging/threads/reply-target";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { LinkMessageWork } from "@/components/records/links/link-message-work";
 import { ReferencedMessageBody } from "@/components/references/referenced-message-body";
-import {
-  useMessageReferences,
-  type MessageContextState,
-} from "@/components/references/use-message-references";
+import type { MessageContextState } from "@/components/references/use-message-references";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -449,13 +446,7 @@ function EditMessageComposer({
   onClose: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const existing = useMessageReferences(context);
-  const [drafts] = useState(() => {
-    const store = createDraftStore();
-    store.set("edit", message.body);
-    return store;
-  });
-  const [references] = useState(() => new Map([["edit", existing]]));
+  const { drafts, references } = useEditMessageDraft(message.body, context);
   const { edit } = useMessageMutations(organizationId, message.conversationId, message.id);
   return (
     <ComposerDrafts value={drafts}>

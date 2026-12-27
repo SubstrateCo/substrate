@@ -91,14 +91,12 @@ export function mcpSidebarTools(ctx: RepositoryContext, identity: SessionIdentit
       };
     },
 
-    async move(
-      input: McpInput<"move_to_sidebar_section">,
-    ): Promise<McpOutput<"move_to_sidebar_section">> {
+    async moveOne(input: { conversationIds: string[]; section: string | null }) {
       const conversationIds = [...new Set(input.conversationIds)];
       return ctx.transaction(async (tx) => {
         const owner = await sidebarOwner(tx.db, identity);
         for (const id of conversationIds) await loadConversation(tx.db, identity, id);
-        let section: McpOutput<"move_to_sidebar_section">["section"] = null;
+        let section: { id: string; name: string; created: boolean } | null = null;
         if (input.section) {
           const existing = await sectionNamed(tx.db, owner, input.section);
           section = existing
@@ -118,8 +116,50 @@ export function mcpSidebarTools(ctx: RepositoryContext, identity: SessionIdentit
     },
 
     async update(
-      input: McpInput<"update_sidebar_section">,
-    ): Promise<McpOutput<"update_sidebar_section">> {
+      input: McpInput<"update_sidebar_sections">,
+    ): Promise<McpOutput<"update_sidebar_sections">> {
+      const { updates } = input;
+      const ids = updates.flatMap((item) => (item.action === "move" ? item.conversationIds : []));
+      if (ids.length > 50 || new Set(ids).size !== ids.length)
+        throw new ValidationError(
+          "Move at most 50 conversations in total, with each conversation in only one move.",
+        );
+      const names = updates
+        .filter((item) => item.action !== "move")
+        .map((item) => item.section.toLowerCase());
+      if (new Set(names).size !== names.length)
+        throw new ValidationError("Supply each sidebar group only once. Nothing was changed.");
+      const sectionIds = new Set<string>();
+      return ctx.transaction(async (tx) => {
+        const records: McpOutput<"update_sidebar_sections">["records"] = [];
+        for (const item of updates) {
+          const tools = mcpSidebarTools(tx, identity);
+          if (item.action === "move") {
+            records.push({ action: item.action, ...(await tools.moveOne(item)) });
+          } else {
+            const owner = await sidebarOwner(tx.db, identity);
+            const section = await sectionNamed(tx.db, owner, item.section);
+            if (section && sectionIds.has(section.id))
+              throw new ValidationError(
+                "Supply each sidebar group only once, even after renaming it. Nothing was changed.",
+              );
+            if (section) sectionIds.add(section.id);
+            records.push({
+              ...(await tools.updateOne({ ...item, delete: item.action === "delete" })),
+              action: item.action,
+            });
+          }
+        }
+        return { records };
+      });
+    },
+
+    async updateOne(input: {
+      section: string;
+      name?: string;
+      position?: number;
+      delete?: boolean;
+    }) {
       const changes = input.name !== undefined || input.position !== undefined;
       if (input.delete && changes)
         throw new ValidationError("To delete a group, leave name and position out.");
@@ -133,7 +173,7 @@ export function mcpSidebarTools(ctx: RepositoryContext, identity: SessionIdentit
           throw new ValidationError(
             names.length
               ? `Your owner has no group named "${input.section}". Their groups: ${names.join(", ")}.`
-              : "Your owner has no sidebar groups yet. move_to_sidebar_section creates one.",
+              : "Your owner has no sidebar groups yet. Use update_sidebar_sections with a move update to create one.",
           );
         }
         if (input.delete) await deleteSection(tx.db, owner, section.id);
@@ -146,7 +186,7 @@ export function mcpSidebarTools(ctx: RepositoryContext, identity: SessionIdentit
           await orderSections(tx.db, owner, others);
         }
         sidebarChanged(tx.db, owner.organizationId, owner.actorEntityId);
-        return { deleted: input.delete, sections: await listSections(tx.db, owner) };
+        return { deleted: input.delete ?? false, sections: await listSections(tx.db, owner) };
       });
     },
   };

@@ -1,5 +1,6 @@
 import { permissionLabels } from "@substrate/contracts/access/levels";
 import { hiddenConversation } from "@substrate/contracts/agent-work";
+import type { FileSource } from "@substrate/contracts/files/attachments";
 import { recordTypes } from "@substrate/contracts/records";
 import { taskStatusLabels } from "@substrate/contracts/tasks";
 
@@ -86,6 +87,12 @@ function RecordName({ record, kind }: { record: ProposalRecord; kind: RecordKind
 const rec = (record: ProposalRecord, kind: RecordKind) => (
   <RecordName record={record} kind={kind} />
 );
+
+function attachmentSelection(file: FileSource, source: ProposalRecord | null) {
+  if ("attachmentId" in file) return file.attachmentId;
+  if (file.type === "uploaded_file") return file.fileId;
+  return source && rec(source, "record");
+}
 
 function AgentChange({ before, after }: { before?: string; after: string }) {
   return (
@@ -299,16 +306,53 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
         </div>
       );
     }
-    case "share_record":
+    case "share_records":
       return (
-        <PropertyRows
-          rows={[
-            ["Action", target.input.level ? "Share a record" : "Remove access to a record"],
-            ["Record", rec(target.record, "record")],
-            ["Person", rec(target.person, "person")],
-            target.input.level && ["Access", permissionLabels[target.input.level]],
-          ]}
-        />
+        <div className="grid gap-4">
+          {target.entries.map((entry, index) => (
+            <PropertyRows
+              key={index}
+              rows={[
+                ["Action", entry.input.level ? "Share a record" : "Remove access to a record"],
+                ["Record", rec(entry.record, "record")],
+                ["Person", rec(entry.person, "person")],
+                entry.input.level && ["Access", permissionLabels[entry.input.level]],
+              ]}
+            />
+          ))}
+        </div>
+      );
+    case "attach_files":
+      return (
+        <div className="grid gap-4">
+          {target.entries.map((entry, index) => (
+            <PropertyRows
+              key={index}
+              rows={[
+                ["Action", "Attach a file"],
+                ["Record", rec(entry.record, "record")],
+                [
+                  "From",
+                  entry.source
+                    ? rec(
+                        entry.source,
+                        entry.input.file.type === "message_attachment" ? "message" : "record",
+                      )
+                    : "Private agent upload",
+                ],
+                entry.record.access === "visible" &&
+                  (!entry.source || entry.source.access === "visible") && [
+                    "File",
+                    attachmentSelection(entry.input.file, entry.source),
+                  ],
+                [
+                  "Access",
+                  "Everyone who can open the destination record can open this file. Source access is not required.",
+                ],
+              ]}
+            />
+          ))}
+        </div>
       );
     case "generic":
       return (

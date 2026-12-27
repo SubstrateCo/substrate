@@ -59,7 +59,7 @@ test("project metadata supplies a task catalog and task metadata supplies its se
     published,
   );
   const discovery = await fixture.call(
-    "get_record",
+    "get_records",
     { recordId: project.entityId, includeMetadata: true },
     turn,
   );
@@ -87,14 +87,14 @@ test("project metadata supplies a task catalog and task metadata supplies its se
     turn,
   );
   const taskId = task.records[0]!.recordId;
-  const read = await fixture.call("get_record", { recordId: taskId, includeMetadata: true }, turn);
+  const read = await fixture.call("get_records", { recordId: taskId, includeMetadata: true }, turn);
   expect(read.metadata?.variants).toMatchObject({
     catalog: published,
     revision: 1,
     selection: { variantId: published.defaultVariantId, revision: 1, version: 1 },
     availableStateIds: [],
   });
-  expect(await fixture.call("get_record", { recordId: taskId }, turn)).not.toHaveProperty(
+  expect(await fixture.call("get_records", { recordId: taskId }, turn)).not.toHaveProperty(
     "metadata",
   );
 });
@@ -105,7 +105,7 @@ test("follow-up creation refuses unconfigured variants without creating a task o
   const project = await f.forActor(f.alice).projects.create({ name: "Follow ups" });
   const company = await recordFixtures.company(context());
   const before = await fixture.call("list_tasks", {}, turn);
-  const linkedBefore = await fixture.call("get_record", { recordId: company.entityId }, turn);
+  const linkedBefore = await fixture.call("get_records", { recordId: company.entityId }, turn);
   expect(
     await rejection(
       fixture.call(
@@ -126,7 +126,7 @@ test("follow-up creation refuses unconfigured variants without creating a task o
     ),
   ).toBeInstanceOf(ValidationError);
   expect(await fixture.call("list_tasks", {}, turn)).toEqual(before);
-  expect(await fixture.call("get_record", { recordId: company.entityId }, turn)).toEqual(
+  expect(await fixture.call("get_records", { recordId: company.entityId }, turn)).toEqual(
     linkedBefore,
   );
 });

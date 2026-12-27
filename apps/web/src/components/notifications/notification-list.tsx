@@ -102,7 +102,8 @@ export function NotificationList() {
   const today = formatDateOnly(new Date(useChangeClock().now));
   const feedState = resourceState(feed);
   const needsState = resourceState(needsYou);
-  const focusData = resourceState(focus).data;
+  const focusState = resourceState(focus);
+  const focusData = focusState.data;
   const work = apps.enabled("tasks") ? (focusData?.work ?? []) : [];
   const needingAgents = useNeedsYouAgents(
     needsState.data,
@@ -173,7 +174,9 @@ export function NotificationList() {
   let filterMode: "all" | "unread" | "filtered" = "all";
   if (filter === "unread" && !kinds) filterMode = "unread";
   else if (filter !== "all" || !!kinds) filterMode = "filtered";
-  const focusError = (needsYou.isError && !needsYou.data) || (focus.isError && !focus.data);
+  const focusError =
+    (needsState.error !== null && needsState.data === undefined) ||
+    (focusState.error !== null && focusState.data === undefined);
   const count =
     attention.data?.organizations.find((row) => row.organizationId === organizationId)?.count ?? 0;
   let list: ReactNode;

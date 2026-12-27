@@ -148,7 +148,17 @@ export const recordLabelsOptions = (organizationId: string, ids: readonly string
   return queryOptions({
     queryKey: queryKeys.recordLabels(organizationId, sorted),
     queryFn: sorted.length
-      ? ({ signal }) => getRecordLabels({ data: { organizationId, ids: sorted }, signal })
+      ? async ({ signal }) => {
+          const batches = Array.from({ length: Math.ceil(sorted.length / 50) }, (_, index) =>
+            sorted.slice(index * 50, (index + 1) * 50),
+          );
+          const labels = await Promise.all(
+            batches.map((batch) =>
+              getRecordLabels({ data: { organizationId, ids: batch }, signal }),
+            ),
+          );
+          return labels.flat();
+        }
       : skipToken,
     retry: false,
   });

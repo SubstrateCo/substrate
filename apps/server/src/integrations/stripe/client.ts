@@ -148,6 +148,19 @@ export function createStripeBilling(
       throw error;
     }
   }
+  async function* history<T extends { id: string }>(
+    operation: string,
+    request: (startingAfter?: string) => Promise<{ data: T[]; has_more: boolean }>,
+  ) {
+    let startingAfter: string | undefined;
+    for (;;) {
+      const page = await attempt(operation, () => request(startingAfter));
+      yield* page.data;
+      if (!page.has_more) return;
+      startingAfter = page.data.at(-1)?.id;
+      if (!startingAfter) throw new Error("Stripe history has no continuation cursor.");
+    }
+  }
   const read = (subscription: Stripe.Subscription) =>
     seatSubscription(subscription, config.seatPriceId);
   const metadata = (organizationId: string) => ({ organization_id: organizationId });
@@ -165,15 +178,18 @@ export function createStripeBilling(
       return customer.id;
     },
     async subscriptions(customerId) {
-      const list = await attempt("subscriptions.list", () =>
+      const subscriptions: StripeSeatSubscription[] = [];
+      for await (const subscription of history("subscriptions.list", (starting_after) =>
         stripe.subscriptions.list({
           customer: customerId,
           status: "all",
           limit: 100,
           expand: ["data.latest_invoice"],
+          ...(starting_after && { starting_after }),
         }),
-      );
-      return list.data.map(read);
+      ))
+        subscriptions.push(read(subscription));
+      return subscriptions;
     },
     async setSeats({ subscriptionId, seats }) {
       const current = read(
@@ -201,10 +217,16 @@ export function createStripeBilling(
       );
     },
     async hasPaidInvoice(customerId) {
-      const invoices = await attempt("invoices.list", () =>
-        stripe.invoices.list({ customer: customerId, status: "paid", limit: 100 }),
-      );
-      return invoices.data.some((invoice) => invoice.amount_paid > 0);
+      for await (const invoice of history("invoices.list", (starting_after) =>
+        stripe.invoices.list({
+          customer: customerId,
+          status: "paid",
+          limit: 100,
+          ...(starting_after && { starting_after }),
+        }),
+      ))
+        if (invoice.amount_paid > 0) return true;
+      return false;
     },
     async checkout(input) {
       // Stripe orders this list newest first. Its last actual session is the durable generation
@@ -249,11 +271,15 @@ export function createStripeBilling(
           if (current.status !== "expired") throw new StripeCheckoutPendingError();
         }
       }
-      const current = await attempt("subscriptions.list", () =>
-        stripe.subscriptions.list({ customer: input.customerId, status: "all", limit: 100 }),
-      );
-      if (current.data.some((subscription) => !ended.has(subscription.status)))
-        throw new StripeCheckoutPendingError();
+      for await (const subscription of history("subscriptions.list", (starting_after) =>
+        stripe.subscriptions.list({
+          customer: input.customerId,
+          status: "all",
+          limit: 100,
+          ...(starting_after && { starting_after }),
+        }),
+      ))
+        if (!ended.has(subscription.status)) throw new StripeCheckoutPendingError();
       // Every subscription is managed: Stripe is the merchant of record, also where the account's
       // default would leave it off.
       const trial = input.trialEnd && {

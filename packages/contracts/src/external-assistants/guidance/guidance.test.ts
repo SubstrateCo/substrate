@@ -188,8 +188,8 @@ test("no external text teaches a tool that external callers cannot call", () => 
   expect(deniedTools).toContain("create_routine");
   expect(deniedTools).toContain("upload_file");
   // Shared tools use agent permissions; derived tools are direct.
-  expect(deniedTools).not.toContain("share_record");
-  expect(deniedTools).not.toContain("subscribe");
+  expect(deniedTools).not.toContain("share_records");
+  expect(deniedTools).not.toContain("create_subscriptions");
   const found = Object.entries(texts).flatMap(([source, text]) =>
     deniedTools.filter((name) => namesTool(text, name)).map((name) => `${source} names ${name}`),
   );
@@ -219,7 +219,7 @@ test("agents can be found and edited without advertising desktop-only creation",
 });
 
 test("subscription work uses the same permissions and can ask questions and share files", () => {
-  expect(teaching(/\brequest_access\b/)).toEqual(["substrate-rules"]);
+  expect(teaching(/\brequest_record_access\b/)).toEqual(["substrate-rules", "substrate-records"]);
   expect(teaching(/with or without an item/)).toEqual(["substrate-rules"]);
   expect(teaching(/asking a needed question or attaching requested files/)).toEqual([
     "substrate-records",

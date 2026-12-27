@@ -10,17 +10,36 @@ import { callerOf, dmTurn, type TurnSpec } from "./turns";
 type Fixture = ReturnType<typeof setupDatabase>;
 type AgentFixture = Awaited<ReturnType<typeof agentWorkFixture>>;
 
+type FullRecord = Extract<McpOutput<"get_records">, { detail: unknown }>;
 type RecordDetails = {
-  [Type in McpOutput<"get_record">["type"]]: Extract<
-    McpOutput<"get_record">,
-    { type: Type }
-  >["detail"];
+  [Type in FullRecord["type"]]: Extract<FullRecord, { type: Type }>["detail"];
 };
+type AuthoringCallOutput<K extends ServerToolName, Input> = K extends
+  | "create_custom_tables"
+  | "update_custom_tables"
+  | "create_interfaces"
+  | "update_interfaces"
+  ? Input extends { returning: "ids" } | { records: unknown[] } | { updates: unknown[] }
+    ? Extract<McpOutput<K>, { records: unknown[] }>
+    : Exclude<McpOutput<K>, { records: unknown[] }>
+  : McpOutput<K>;
+export type CallOutput<K extends ServerToolName, Input> = K extends "get_records"
+  ? Input extends { recordIds: unknown[] }
+    ? Extract<McpOutput<K>, { records: unknown[] }>
+    : Input extends { projection: "header" }
+      ? Exclude<McpOutput<K>, { records: unknown[] } | { detail: unknown }>
+      : FullRecord
+  : K extends "request_record_access"
+    ? Input extends { records: unknown[] }
+      ? Extract<McpOutput<K>, { records: unknown[] }>
+      : Extract<McpOutput<K>, { status: string }>
+    : AuthoringCallOutput<K, Input>;
 /** Narrow a generic read while checking that the server resolved the expected record kind. */
 export function detail<Type extends keyof RecordDetails>(
   type: Type,
-  record: McpOutput<"get_record">,
+  record: McpOutput<"get_records">,
 ): RecordDetails[Type] {
+  if (!("detail" in record)) throw new Error(`Expected full ${type} detail`);
   if (record.type !== type) throw new Error(`Expected ${type}, received ${record.type}`);
   // SAFETY: the discriminant was checked above; execution parsed this type's detail schema.
   return record.detail as RecordDetails[Type];
@@ -40,11 +59,15 @@ function withTools(f: Fixture, base: AgentFixture, reader?: FileContentReader) {
       await executeTurnTool(f.db, caller, tool, input, await base.turn(spec), spec.kind, reader)
     ).result;
   };
-  const call = async <K extends ServerToolName>(
+  const call = async <K extends ServerToolName, const Input extends WorkspaceApiRequest["input"]>(
     tool: K,
-    input: WorkspaceApiRequest["input"],
+    input: Input,
     spec: TurnSpec,
-  ) => committedResult(tool, await execute(tool, input, spec)).output;
+  ) => {
+    const output = committedResult(tool, await execute(tool, input, spec)).output;
+    // SAFETY: execution validated the result; these tools choose their result shape from the input.
+    return output as CallOutput<K, Input>;
+  };
   const pending = async (
     tool: ServerToolName,
     input: WorkspaceApiRequest["input"],
@@ -65,8 +88,10 @@ export async function mcpFixture(f: Fixture, reader?: FileContentReader) {
 export async function dmToolsFixture(f: Fixture, reader?: FileContentReader) {
   const fixture = await mcpFixture(f, reader);
   const turn = dmTurn(fixture.dm.id);
-  const call = <K extends ServerToolName>(tool: K, input: WorkspaceApiRequest["input"]) =>
-    fixture.call(tool, input, turn);
+  const call = <K extends ServerToolName, const Input extends WorkspaceApiRequest["input"]>(
+    tool: K,
+    input: Input,
+  ) => fixture.call(tool, input, turn);
   const pending = (tool: ServerToolName, input: WorkspaceApiRequest["input"]) =>
     fixture.pending(tool, input, turn);
   return { ...fixture, turn, call, pending };

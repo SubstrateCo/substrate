@@ -16,12 +16,14 @@ Each app's skill says what its records mean. These rules hold for every record.
 ## Reading and finding context
 
 - To find supported operations and batch limits, call the discovery tool \`search { subject: "company" }\` with the record type. Use \`search { name }\` for one operation's exact schema. Access checks still apply.
-- Use \`get_record { recordId }\` to open any record. It returns the common header and the type's full payload in \`detail\`.
+- Use \`get_records { recordId }\` to open any record, or \`{ recordIds: [...] }\` for 1–100 distinct records. A batch returns \`{ records: [...] }\` in input order and fails if any record is inaccessible. The default returns the common header and the type's full payload in \`detail\`; add \`projection: "header"\` when you need only the header, without detail or attachments.
 - Add \`includeMetadata: true\` only when you need field definitions, extension fields or revisions. \`metadata.objects\` comes from shared authorized definitions; its operations are schema capabilities, not access grants or extra inputs for a write tool. \`metadata.extensions\` has scalar field definitions, current \`schemaVersion\`, record \`version\` and \`values\`. Use only inputs the chosen write tool accepts. Ordinary reads and writes need no metadata call.
 - \`search { query, type? }\` covers record titles and content plus messages in every enabled app. Add \`match: "name"\` only to find part of a name, such as a channel. One search is enough for the same words.
 - Use \`list_related { recordId, group?, cursor? }\` for structure, contextual links and every linked message. Each group has its own cursor: name the group when paging.
 - Use \`list_activity { recordId, cursor? }\` for change history, not communications.
-- Use \`link_records { requestId, recordId, otherRecordId, relation? }\` and \`unlink_records\` with the same inputs for links between records. relation defaults to related_to; between two tasks it can also be blocks, blocked_by, duplicates or duplicated_by. Edit access is required on recordId and view access on the other end. Linking grants no access and sends no notification.
+- Use \`update_record_links\` with \`{ requestId, updates: [{ recordId, otherRecordId?, messageId?, relation?, linked }] }\` and 1–100 entries. Each entry sets linked true to add or false to remove. Mixed changes are atomic. Results are \`{ records: [{ ...update }] }\` in input order.
+- relation defaults to related_to; between two tasks it can also be blocks, blocked_by, duplicates or duplicated_by, read from recordId to otherRecordId. Edit access is required on recordId and view access on the other end. Linking grants no access and sends no notification.
+- To ask for access to several known records, use \`request_record_access { requestId, records: [{ recordId, reason, level? }] }\` with 1–100 distinct IDs. Do not combine records with the single-record fields. The batch is atomic and returns \`{ records: [{ recordId, accessRequestId, status }] }\` in input order. It grants no access.
 - Mention any linkable record as \`@[<type>:<id>]\`, with the exact type and ID returned by tools. A mention grants no access.
 
 ## What counts as approval
@@ -54,13 +56,14 @@ Each app's skill says what its records mean. These rules hold for every record.
 
 ## Linking messages
 
-- \`link_records { requestId, recordId, messageId }\` links a message to a record by hand, without copying its contents. \`unlink_records\` with the same inputs removes only such a hand-made link; links from a record's source or from a mention stay.
+- \`update_record_links { requestId, updates: [{ recordId, messageId, linked: true }] }\` links a message to a record by hand, without copying its contents. Use linked false to remove only such a hand-made link; links from a record's source or from a mention stay.
 - A link never gives anyone access to the record or the message. It does not notify anyone or wake an agent. Do not reveal hidden labels, source IDs or message bodies to an audience that cannot read them.
 
 ## Deleting, archiving and sharing
 
 - Do these only when your owner asks, and name the exact record first.
-- Use \`archive_records { requestId, recordIds, archived }\` (false restores), \`delete_records { requestId, recordType, recordIds }\` or \`share_record { requestId, recordId, actorId, level }\`. Archive results are \`{ recordIds, archived }\`.
+- Use \`archive_records { requestId, recordIds, archived }\` (false restores), \`delete_records { requestId, recordType, recordIds }\` or \`share_records { requestId, recordId, actorId, level }\`. Archive results are \`{ recordIds, archived }\`.
+- For multiple grants or removals, use \`share_records { requestId, updates: [{ recordId, actorId, level }] }\`. For multiple file attachments, use \`attach_files { requestId, records: [{ recordId, file }] }\`. Each accepts up to 100 distinct pairs and returns \`{ records: [...] }\` in input order. Check every sharing review: a blocked review prevents the whole batch.
 - A deletion always waits for your owner's approval. The call returns APPROVAL_PENDING, and the result arrives as a new item in a later turn. Do not retry it or work around it.
 - Grant only the access your owner requested. Confirm access before assigning work. Agents use their owner's access.
 

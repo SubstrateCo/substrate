@@ -14,6 +14,7 @@ import { localTools } from "./local.ts";
 import { messagingTools } from "./messaging.ts";
 import { objectConfigurationTools } from "./object-configuration.ts";
 import { objectTools } from "./objects.ts";
+import { maxRecordBatch } from "./record-batch.ts";
 import { recordTools } from "./records.ts";
 import type { ToolDefinition } from "./shared.ts";
 import { tableTools } from "./tables.ts";
@@ -70,14 +71,54 @@ export type LocalToolName = keyof typeof localTools;
 export type McpInput<K extends McpToolName> = z.output<(typeof mcpTools)[K]["input"]>;
 export type McpOutput<K extends McpToolName> = z.output<(typeof mcpTools)[K]["output"]>;
 
-/** Native record batches share one request receipt, including a one-item batch. */
-export function isRecordBatch(name: McpToolName) {
-  const { input, readOnly } = mcpTools[name];
-  return (
-    !readOnly &&
-    ["records", "updates", "recordIds"].some((field) => Object.hasOwn(input.shape, field))
-  );
-}
+/** The target collection of a call. Lists of fields, members or filters are not batches. */
+type BatchCapabilities = {
+  [K in McpToolName]?: {
+    field: keyof z.input<(typeof mcpTools)[K]["input"]> & string;
+    limit: number;
+  };
+};
+const creates = { field: "records", limit: maxRecordBatch } as const;
+const updates = { field: "updates", limit: maxRecordBatch } as const;
+const byId = { field: "recordIds", limit: maxRecordBatch } as const;
+const smallCreates = { field: "records", limit: 20 } as const;
+const smallUpdates = { field: "updates", limit: 50 } as const;
+export const toolBatches: BatchCapabilities = {
+  create_tasks: creates,
+  update_tasks: updates,
+  create_projects: creates,
+  update_projects: updates,
+  create_contacts: creates,
+  update_contacts: updates,
+  create_companies: creates,
+  update_companies: updates,
+  get_records: byId,
+  request_record_access: creates,
+  update_record_links: updates,
+  share_records: updates,
+  attach_files: creates,
+  create_folders: creates,
+  create_files: creates,
+  update_file_records: updates,
+  create_interfaces: smallCreates,
+  update_interfaces: { field: "updates", limit: 20 },
+  create_custom_tables: smallCreates,
+  update_custom_tables: { field: "updates", limit: 20 },
+  create_channels: smallCreates,
+  update_channels: smallUpdates,
+  update_messages: smallUpdates,
+  update_threads: smallUpdates,
+  update_sidebar_sections: smallUpdates,
+  create_subscriptions: { field: "records", limit: 50 },
+  update_subscriptions: smallUpdates,
+  delete_subscriptions: { field: "recordIds", limit: 50 },
+  archive_records: byId,
+  delete_records: byId,
+  update_custom_rows: updates,
+  delete_custom_rows: updates,
+  move_messages: { field: "messageIds", limit: 100 },
+  remove_message_attachments: { field: "attachments", limit: 100 },
+};
 
 /**
  * Server tools that an external assistant calls as a direct tool of the same name, whose definition
@@ -86,9 +127,9 @@ export function isRecordBatch(name: McpToolName) {
  */
 export const externalDerivedTools = [
   "reply",
-  "subscribe",
-  "update_subscription",
-  "unsubscribe",
+  "create_subscriptions",
+  "update_subscriptions",
+  "delete_subscriptions",
   "list_subscriptions",
 ] as const satisfies readonly ServerToolName[];
 
@@ -110,12 +151,11 @@ export const externalDeniedTools = {
   get_me: "get_overview returns the same identity, with the apps, guidance and receiving.",
   list_my_work:
     "Lists the agent's turns. An assistant has no turns: get_inbox with state all lists its handled items.",
-  list_routines: platformSchedules,
+  list_scheduled_work: platformSchedules,
   create_routine: platformSchedules,
   update_routine: platformSchedules,
   delete_routine: platformSchedules,
   wake_me: platformSchedules,
-  list_wakes: platformSchedules,
   cancel_wake: platformSchedules,
 } as const satisfies Partial<Record<ServerToolName, string>>;
 

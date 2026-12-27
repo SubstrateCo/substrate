@@ -5,7 +5,7 @@ import { RepositoryContext } from "../../../core/repository-context";
 import { idempotentRequests } from "../../../core/requests/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { entities, messageEntityReferences, messagingMessages } from "../../../schema";
-import { dmToolsFixture } from "../../../testing/agent-work/mcp";
+import { detail, dmToolsFixture } from "../../../testing/agent-work/mcp";
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
@@ -86,7 +86,7 @@ for (const { kind, create, update } of customerKinds) {
     for (const recordId of ids) {
       before.push({
         recordId,
-        record: await call("get_record", { recordId, includeMetadata: true }),
+        record: await call("get_records", { recordId, includeMetadata: true }),
         activity: await call("list_activity", { recordId }),
       });
     }
@@ -96,6 +96,9 @@ for (const { kind, create, update } of customerKinds) {
         recordId,
         changes: {
           ...(kind === "company" ? { summary: "Changed" } : { notes: "Changed" }),
+          ...(kind === "contact" && {
+            details: [{ action: "addUrl", url: "https://example.test" }],
+          }),
           extensions: {
             expectedSchemaVersion: 1,
             expectedVersion: index === 0 ? 1 : 0,
@@ -107,24 +110,28 @@ for (const { kind, create, update } of customerKinds) {
     expect(await rejection(call(update, patch))).toBeInstanceOf(ConflictError);
     for (const snapshot of before) {
       expect(
-        await call("get_record", { recordId: snapshot.recordId, includeMetadata: true }),
+        await call("get_records", { recordId: snapshot.recordId, includeMetadata: true }),
       ).toEqual(snapshot.record);
       expect(await call("list_activity", { recordId: snapshot.recordId })).toEqual(
         snapshot.activity,
       );
     }
     const valid = {
-      ...patch,
-      updates: patch.updates.map((item) => ({
-        ...item,
-        changes: {
-          ...item.changes,
-          extensions: { ...item.changes.extensions, expectedVersion: 1 },
-        },
-      })),
+      requestId: patch.requestId,
+      recordIds: ids,
+      changes: {
+        ...patch.updates[0]!.changes,
+        extensions: { ...patch.updates[0]!.changes.extensions, expectedVersion: 1 },
+      },
     };
     const updated = await call(update, valid);
     expect(updated.records.map((record) => record.recordId)).toEqual(ids);
+    if (kind === "contact") {
+      for (const { recordId } of updated.records)
+        expect(
+          detail("contact", await call("get_records", { recordId })).record.urls,
+        ).toMatchObject([{ url: "https://example.test" }]);
+    }
     expect(updated.records.map((record) => record.detail.extensions)).toEqual([
       { schemaVersion: 1, version: 2, values: { [field.id]: "Changed" } },
       { schemaVersion: 1, version: 2, values: { [field.id]: "Changed" } },
@@ -167,7 +174,7 @@ for (const { kind, create, update } of customerKinds) {
       .set({ deletedAt: new Date(), body: "" })
       .where(eq(messagingMessages.id, reply.id));
     expect(await rejection(call(create, valid))).toBeInstanceOf(AccessDeniedError);
-    expect((await call("get_record", { recordId: created.records[0]!.recordId })).recordId).toBe(
+    expect((await call("get_records", { recordId: created.records[0]!.recordId })).recordId).toBe(
       created.records[0]!.recordId,
     );
   });
@@ -184,7 +191,7 @@ for (const { kind, create, update } of customerKinds) {
       kind === "company"
         ? await outsider.companies.createCompany({ name: "Foreign" })
         : await outsider.contacts.createContact({ displayName: "Foreign" });
-    const before = await call("get_record", { recordId });
+    const before = await call("get_records", { recordId });
     expect(
       await rejection(
         call(update, {
@@ -203,7 +210,7 @@ for (const { kind, create, update } of customerKinds) {
         }),
       ),
     ).toBeInstanceOf(AccessDeniedError);
-    expect(await call("get_record", { recordId })).toEqual(before);
+    expect(await call("get_records", { recordId })).toEqual(before);
   });
 }
 

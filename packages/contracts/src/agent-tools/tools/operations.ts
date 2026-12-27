@@ -10,9 +10,8 @@ import { agentTools } from "./agents.ts";
 import { contextTools } from "./context.ts";
 import { objectConfigurationTools } from "./object-configuration.ts";
 import { objectTools } from "./objects.ts";
-import { maxRecordBatch } from "./record-batch.ts";
 import { recordTools } from "./records.ts";
-import { isRecordBatch, mcpTools, toolApps, type McpToolName } from "./registry.ts";
+import { mcpTools, toolApps, toolBatches, type McpToolName } from "./registry.ts";
 import type { ToolDefinition } from "./shared.ts";
 
 /** Only domain-specific entry points belong here. Lifecycle support comes from the record registry. */
@@ -24,33 +23,38 @@ const commands = {
     list: "list_contacts",
     create: "create_contacts",
     update: "update_contacts",
-    detail: "change_contact_detail",
-    affiliate: "set_contact_affiliation",
-    disaffiliate: "remove_contact_affiliation",
+    detail: "update_contacts",
+    affiliate: "update_contacts",
+    disaffiliate: "update_contacts",
   },
   table: {
     list: "list_custom_tables",
-    create: "create_custom_table",
-    update: "configure_custom_table",
+    create: "create_custom_tables",
+    update: "update_custom_tables",
   },
   table_row: {
-    list: "query_custom_rows",
-    create: "mutate_custom_rows",
-    update: "mutate_custom_rows",
+    list: "list_custom_rows",
+    create: "update_custom_rows",
+    update: "update_custom_rows",
+    apply: "update_custom_rows",
     delete: "delete_custom_rows",
   },
-  file: { list: "list_file_records", create: "save_file", update: "update_file_record" },
-  file_folder: { list: "list_file_records", create: "create_folder", update: "update_file_record" },
+  file: { list: "list_file_records", create: "create_files", update: "update_file_records" },
+  file_folder: {
+    list: "list_file_records",
+    create: "create_folders",
+    update: "update_file_records",
+  },
   calendar: { list: "list_calendars" },
   calendar_event: { list: "list_calendar_events" },
   interface: {
     preview: "preview_interface",
     components: "describe_interface_components",
     list: "list_interfaces",
-    create: "create_interface",
-    update: "update_interface",
+    create: "create_interfaces",
+    update: "update_interfaces",
   },
-  channel: { list: "list_conversations", create: "create_channel", update: "update_channel" },
+  channel: { list: "list_conversations", create: "create_channels", update: "update_channels" },
 } as const satisfies Record<Exclude<EntityType, "actor">, Record<string, McpToolName>>;
 
 function category(name: McpToolName) {
@@ -83,44 +87,92 @@ export function operationCatalog(names: readonly string[]): DiscoveryCatalog {
     for (const app of toolApps(key)) apps.add(app);
   }
   const subjects = new Map<string, Operation[]>();
+  function register(labels: string[], actions: ReadonlyMap<string, McpToolName>) {
+    const operations = [...actions].flatMap(([action, name]) => {
+      if (!available.has(name)) return [];
+      const tool: ToolDefinition = mcpTools[name];
+      const batch = toolBatches[name];
+      return [
+        {
+          action,
+          name,
+          ...(batch && { batchLimit: batch.limit }),
+          ...(tool.approval && { approval: tool.approval }),
+        },
+      ];
+    });
+    for (const label of labels) subjects.set(label.toLowerCase(), operations);
+  }
+  register(
+    ["message", "messages"],
+    new Map<string, McpToolName>([
+      ["search", "search"],
+      ["update", "update_messages"],
+      ["move", "move_messages"],
+    ]),
+  );
+  register(
+    ["thread", "threads"],
+    new Map<string, McpToolName>([
+      ["get", "read_thread"],
+      ["update", "update_threads"],
+      ["settle", "update_threads"],
+    ]),
+  );
+  register(
+    ["subscription", "subscriptions"],
+    new Map<string, McpToolName>([
+      ["list", "list_subscriptions"],
+      ["create", "create_subscriptions"],
+      ["update", "update_subscriptions"],
+      ["delete", "delete_subscriptions"],
+    ]),
+  );
+  register(
+    ["sidebar section", "sidebar sections"],
+    new Map<string, McpToolName>([
+      ["list", "list_sidebar_sections"],
+      ["move", "update_sidebar_sections"],
+      ["update", "update_sidebar_sections"],
+      ["delete", "update_sidebar_sections"],
+    ]),
+  );
+  register(
+    ["message attachment", "message attachments"],
+    new Map<string, McpToolName>([
+      ["list", "list_files"],
+      ["delete", "remove_message_attachments"],
+    ]),
+  );
+  register(
+    ["table action", "table actions"],
+    new Map<string, McpToolName>([["apply", "update_custom_rows"]]),
+  );
   for (const type of entityTypes) {
     if (type === "actor") continue;
     const record: RecordType = recordTypes[type];
     const actions = new Map<string, McpToolName>(Object.entries(commands[type]));
-    actions.set("get", "get_record");
+    actions.set("get", "get_records");
     actions.set("activity", "list_activity");
     if (record.search) actions.set("search", "search");
     if (record.archive) actions.set("archive", "archive_records");
     if (record.delete) actions.set("delete", "delete_records");
-    if (record.share) actions.set("share", "share_record");
-    if (record.attach) actions.set("attach", "attach_file");
+    if (record.share) actions.set("share", "share_records");
+    if (record.attach) actions.set("attach", "attach_files");
     if (record.responsible) actions.set("assigned", "list_responsible_records");
     if (record.context) {
       actions.set("related", "list_related");
-      actions.set("link", "link_records");
-      actions.set("unlink", "unlink_records");
+      actions.set("link", "update_record_links");
+      actions.set("unlink", "update_record_links");
     }
     if (record.variants) {
       actions.set("configuration", "read_object_configuration");
       actions.set("configure", "publish_object_configuration");
     }
     const enabled = record.apps.every((app) => apps.has(app));
-    const operations = [...actions].flatMap(([action, name]) => {
-      if (!enabled || !available.has(name)) return [];
-      const tool: ToolDefinition = mcpTools[name];
-      const batch =
-        isRecordBatch(name) || name === "mutate_custom_rows" || name === "delete_custom_rows";
-      return [
-        {
-          action,
-          name,
-          ...(batch && { batchLimit: maxRecordBatch }),
-          ...(tool.approval && { approval: tool.approval }),
-        },
-      ];
-    });
-    for (const label of [type, type.replaceAll("_", " "), record.label, record.plural])
-      subjects.set(label.toLowerCase(), operations);
+    const labels = [type, type.replaceAll("_", " "), record.label, record.plural];
+    if (type === "table_row") labels.push("row", "rows", "custom rows", "custom table rows");
+    register(labels, enabled ? actions : new Map<string, McpToolName>());
   }
   return {
     categories,
@@ -128,7 +180,7 @@ export function operationCatalog(names: readonly string[]): DiscoveryCatalog {
     defaultCategory: "workspace",
     featured: [
       "search",
-      "get_record",
+      "get_records",
       "list_related",
       "list_activity",
       "list_responsible_records",

@@ -11,17 +11,18 @@ import { taskLinkRelation } from "@substrate/contracts/tasks/links";
 
 import { displayTitleOf } from "../../../core/entities/header";
 import { linkRepository } from "../../../core/links/repository";
-import type { RepositoryContext } from "../../../core/repository-context";
+import type { AuthorizedAccess, RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
+import { accessRequestRepository } from "../../access-requests/repository";
 import { listActivity } from "../../activity/activity";
 import { calendarRepository } from "../../calendar/repository";
 import { companiesRepository } from "../../contacts/companies";
 import { contactApplicationRepository } from "../../contacts/repository";
 import { related } from "../../context/records/related";
 import { attachReference, detachReference } from "../../context/service";
-import { folderSubtreeIds } from "../../files/library/folder-tree";
 import { libraryRepository } from "../../files/library/library";
+import { fileFolders, libraryFiles } from "../../files/library/library.schema";
 import { interfaceRepository } from "../../interfaces/repository";
 import { loadConversation } from "../../messaging/access";
 import { archiveChannel } from "../../messaging/channels";
@@ -32,6 +33,7 @@ import { archiveTable } from "../../tables/lifecycle";
 import { tablesRepository } from "../../tables/repository";
 import { linksOfTask } from "../../tasks/links";
 import { taskRepository } from "../../tasks/repository";
+import { workspaceTasks } from "../../tasks/tasks.schema";
 import { mcpCompanyTools } from "../contacts/companies";
 import { mcpContactTools } from "../contacts/contacts";
 import { recordFiles } from "../files";
@@ -41,6 +43,7 @@ import { jsonCursor } from "../pagination";
 import { mcpTaskQueries } from "../projects/tasks";
 import { mcpTableTools } from "../tables/tables";
 import { recordMetadata } from "./metadata";
+import { sql } from "drizzle-orm";
 
 /** The other end of a link: exactly one of a record and a message. */
 function linkEnd(input: { otherRecordId?: string; messageId?: string; relation: string }) {
@@ -60,22 +63,35 @@ export async function requireDeletableRecords(
   recordType: McpInput<"delete_records">["recordType"],
   recordIds: readonly string[],
 ) {
-  for (const recordId of recordIds) {
-    const { entity } = await ctx.requireAccess(recordId, "view");
+  const ids = [...new Set(recordIds)];
+  const visible = await ctx.requireAccessAll(ids, "view");
+  for (const { entity } of visible) {
     if (entity.entityType !== recordType)
       throw new ValidationError(`Every record ID must be a ${recordType}.`);
-    if (entity.entityType === "task") {
-      await ctx.requireAccess(recordId, "edit", { type: "task" });
-    } else if (entity.entityType === "project") {
-      const project = await projectRepository(ctx).get(recordId);
-      await ctx.requireAccess(recordId, "owner", { type: "project" });
-      if (!project.archivedAt) throw new ValidationError("Archive the project first.");
-    } else {
-      await ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType });
-      if (entity.entityType === "file_folder" && (await folderSubtreeIds(ctx, recordId)).length > 1)
-        throw new ValidationError("Move or delete this folder's contents first.");
-    }
   }
+  const accesses =
+    recordType === "task" || recordType === "project"
+      ? await ctx.requireAccessAll(ids, recordType === "task" ? "edit" : "owner", {
+          type: recordType,
+        })
+      : await ctx.requireStructuralAccessAll(ids, "owner", { type: recordType });
+  if (recordType === "project" && accesses.some(({ entity }) => !entity.archivedAt))
+    throw new ValidationError("Archive the project first.");
+  if (recordType === "file_folder" && ids.length) {
+    const [contents] = await ctx.db.execute<{ nonempty: boolean }>(sql`
+      SELECT (
+        EXISTS (SELECT 1 FROM ${fileFolders}
+          WHERE organization_id = ${ctx.scope.organizationId}
+            AND parent_folder_entity_id IN ${ids})
+        OR EXISTS (SELECT 1 FROM ${libraryFiles}
+          WHERE organization_id = ${ctx.scope.organizationId}
+            AND parent_folder_entity_id IN ${ids})
+      ) AS nonempty
+    `);
+    if (contents!.nonempty)
+      throw new ValidationError("Move or delete this folder's contents first.");
+  }
+  return accesses;
 }
 
 export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity) {
@@ -94,76 +110,127 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
       );
     return type;
   }
-  async function referenceTarget(recordId: string) {
-    const { entity } = await ctx.requireAccess(recordId, "view");
+  async function referenceTarget(context: RepositoryContext, recordId: string) {
+    const { entity } = await context.requireAccess(recordId, "view");
     const type = contextEntityTypes.find((entry) => entry === entity.entityType);
     if (!type) throw new ValidationError(`A message cannot be linked to a ${entity.entityType}.`);
     return { type, id: recordId };
   }
-  async function requireTasks(...ids: string[]) {
+  async function requireTasks(context: RepositoryContext, ...ids: string[]) {
     for (const id of ids)
-      if ((await ctx.requireAccess(id, "view")).entity.entityType !== "task")
+      if ((await context.requireAccess(id, "view")).entity.entityType !== "task")
         throw new ValidationError(
           "blocks and duplicates link two tasks. Use related_to for other records.",
         );
   }
-  return {
-    async get({ recordId, includeMetadata }: McpInput<"get_record">) {
-      // One authorized entity probe selects exactly one domain reader.
-      const { entity, container } = await ctx.requireAccess(recordId, "view");
-      const loaders = {
-        channel: async () => {
-          const channel = await loadConversation(ctx.db, identity, recordId);
-          return {
-            conversationId: channel.id,
-            private: channel.private,
-            ownerUserId: channel.createdBy,
-          };
-        },
-        task: () => mcpTaskQueries(ctx, identity).getTask(recordId),
-        project: () => mcpTaskQueries(ctx, identity).getProject({ projectId: recordId }),
-        contact: () => mcpContactTools(ctx, identity).get({ entityId: recordId }),
-        company: () => mcpCompanyTools(ctx, identity).get({ entityId: recordId }),
-        table: () => mcpTableTools(ctx, identity).get({ tableId: recordId }),
-        table_row: () =>
-          mcpTableTools(ctx, identity).row({
-            tableId: entity.accessEntityId,
-            rowId: recordId,
+  async function getOne(
+    recordId: string,
+    {
+      includeMetadata,
+      projection,
+    }: Pick<McpInput<"get_records">, "includeMetadata" | "projection">,
+    access?: AuthorizedAccess<"view">,
+  ) {
+    // One authorized entity probe selects exactly one domain reader.
+    const { entity, container } = access ?? (await ctx.requireAccess(recordId, "view"));
+    if (entity.entityType === "actor") throw new AccessDeniedError();
+    const common = {
+      recordId,
+      type: entity.entityType,
+      title: displayTitleOf(entity),
+      archived: !!(entity.archivedAt || container.archivedAt),
+      location: entity.accessEntityId === recordId ? null : entity.accessEntityId,
+      responsibleActorEntityId: entity.responsibleActorEntityId,
+      createdByActorEntityId: entity.createdByActorEntityId,
+      createdAt: iso(entity.createdAt),
+      ...(includeMetadata && { metadata: await recordMetadata(ctx, entity) }),
+    };
+    if (projection === "header") return common;
+    const loaders = {
+      channel: async () => {
+        const channel = await loadConversation(ctx.db, identity, recordId);
+        return {
+          conversationId: channel.id,
+          private: channel.private,
+          ownerUserId: channel.createdBy,
+        };
+      },
+      task: () => mcpTaskQueries(ctx, identity).getTask(recordId),
+      project: () => mcpTaskQueries(ctx, identity).getProject({ projectId: recordId }),
+      contact: () => mcpContactTools(ctx, identity).get({ entityId: recordId }),
+      company: () => mcpCompanyTools(ctx, identity).get({ entityId: recordId }),
+      table: () => mcpTableTools(ctx, identity).get({ tableId: recordId }),
+      table_row: () =>
+        mcpTableTools(ctx, identity).row({
+          tableId: entity.accessEntityId,
+          rowId: recordId,
+        }),
+      file: () => libraryRepository(ctx).get(recordId),
+      file_folder: () => libraryRepository(ctx).get(recordId),
+      interface: () => mcpInterfaceTools(ctx).get(recordId),
+      calendar_event: () => calendarRepository(ctx).event(recordId),
+      calendar: () =>
+        calendarRepository(ctx)
+          .list()
+          .then((rows) => {
+            const row = rows.find((item) => item.entityId === recordId);
+            if (!row) throw new AccessDeniedError();
+            return row;
           }),
-        file: () => libraryRepository(ctx).get(recordId),
-        file_folder: () => libraryRepository(ctx).get(recordId),
-        interface: () => mcpInterfaceTools(ctx).get(recordId),
-        calendar_event: () => calendarRepository(ctx).event(recordId),
-        calendar: () =>
-          calendarRepository(ctx)
-            .list()
-            .then((rows) => {
-              const row = rows.find((item) => item.entityId === recordId);
-              if (!row) throw new AccessDeniedError();
-              return row;
-            }),
-      };
-      if (entity.entityType === "actor") throw new AccessDeniedError();
-      const detail = await loaders[entity.entityType]();
-      const location = entity.accessEntityId === recordId ? null : entity.accessEntityId;
-      let attachments: Awaited<ReturnType<typeof recordFiles>> = [];
-      // A task's detail already carries its files.
-      if (entity.entityType === "task" && "attachments" in detail) attachments = detail.attachments;
-      else if (attachmentTypes.some((type) => type === entity.entityType))
-        attachments = await recordFiles(ctx.db, ctx.scope.organizationId, recordId);
-      return {
-        recordId,
-        type: entity.entityType,
-        title: displayTitleOf(entity),
-        archived: !!(entity.archivedAt || container.archivedAt),
-        location,
-        responsibleActorEntityId: entity.responsibleActorEntityId,
-        createdByActorEntityId: entity.createdByActorEntityId,
-        createdAt: iso(entity.createdAt),
-        attachments,
-        detail,
-        ...(includeMetadata && { metadata: await recordMetadata(ctx, entity) }),
-      };
+    };
+    const detail = await loaders[entity.entityType]();
+    let attachments: Awaited<ReturnType<typeof recordFiles>> = [];
+    // A task's detail already carries its files.
+    if (entity.entityType === "task" && "attachments" in detail) attachments = detail.attachments;
+    else if (attachmentTypes.some((type) => type === entity.entityType))
+      attachments = await recordFiles(ctx.db, ctx.scope.organizationId, recordId);
+    return {
+      ...common,
+      attachments,
+      detail,
+    };
+  }
+  type Read = Awaited<ReturnType<typeof getOne>>;
+  function get(
+    input: McpInput<"get_records"> & { recordId: string; projection?: "full"; recordIds?: never },
+  ): Promise<Extract<Read, { detail: unknown }>>;
+  function get(
+    input: McpInput<"get_records"> & { recordIds: string[] },
+  ): Promise<{ records: Read[] }>;
+  function get(input: McpInput<"get_records">): Promise<Read | { records: Read[] }>;
+  async function get(input: McpInput<"get_records">) {
+    if (input.recordIds) {
+      const records = [];
+      const accesses = await ctx.requireAccessAll(input.recordIds, "view");
+      for (const access of accesses)
+        records.push(await getOne(access.entity.entityId, input, access));
+      return { records };
+    }
+    if (!input.recordId) throw new ValidationError("Supply recordId or recordIds, not both.");
+    return getOne(input.recordId, input);
+  }
+  return {
+    get,
+    async requestAccess(input: McpInput<"request_record_access">) {
+      if (!input.records) {
+        if (!input.recordId || !input.reason)
+          throw new ValidationError("Supply recordId and reason, or records.");
+        return accessRequestRepository(ctx).request({
+          recordId: input.recordId,
+          reason: input.reason,
+          level: input.level ?? "view",
+        });
+      }
+      const entries = input.records;
+      return ctx.transaction(async (tx) => {
+        const records = [];
+        for (const request of entries)
+          records.push({
+            recordId: request.recordId,
+            ...(await accessRequestRepository(tx).request(request)),
+          });
+        return { records };
+      });
     },
     async related({ recordId, ...options }: McpInput<"list_related">) {
       const result = await related(ctx, identity, recordId, options);
@@ -179,36 +246,36 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         },
       };
     },
-    async link(input: McpInput<"link_records">) {
-      const end = linkEnd(input);
-      if (end.kind === "message") {
-        await attachReference(ctx, identity, end, await referenceTarget(input.recordId));
-      } else if (input.relation === "related_to") {
-        await linkRepository(ctx).create({ entityId: input.recordId, otherEntityId: end.id });
-      } else {
-        await requireTasks(input.recordId, end.id);
-        await taskRepository(ctx).addLink(input.recordId, input.relation, end.id);
-      }
-      return { linked: true };
-    },
-    async unlink(input: McpInput<"unlink_records">) {
-      const end = linkEnd(input);
-      if (end.kind === "message") {
-        await detachReference(ctx, identity, end, await referenceTarget(input.recordId));
-      } else if (input.relation === "related_to") {
-        await linkRepository(ctx).remove({ entityId: input.recordId, otherEntityId: end.id });
-      } else {
-        await requireTasks(input.recordId, end.id);
-        const link = (await linksOfTask(ctx, input.recordId)).find((entry) => {
-          const side = entry.source?.entityId === input.recordId ? "source" : "target";
-          const other = side === "source" ? entry.target : entry.source;
-          return (
-            other?.entityId === end.id && taskLinkRelation(entry.kind, side) === input.relation
-          );
-        });
-        if (link) await taskRepository(ctx).removeLink(input.recordId, link.id);
-      }
-      return { linked: false };
+    async updateLinks(input: McpInput<"update_record_links">) {
+      return ctx.transaction(async (tx) => {
+        for (const item of input.updates) {
+          const end = linkEnd(item);
+          if (end.kind === "message") {
+            const target = await referenceTarget(tx, item.recordId);
+            if (item.linked) await attachReference(tx, identity, end, target);
+            else await detachReference(tx, identity, end, target);
+          } else if (item.relation === "related_to") {
+            const link = { entityId: item.recordId, otherEntityId: end.id };
+            if (item.linked) await linkRepository(tx).create(link);
+            else await linkRepository(tx).remove(link);
+          } else {
+            await requireTasks(tx, item.recordId, end.id);
+            if (item.linked) {
+              await taskRepository(tx).addLink(item.recordId, item.relation, end.id);
+              continue;
+            }
+            const link = (await linksOfTask(tx, item.recordId)).find((entry) => {
+              const side = entry.source?.entityId === item.recordId ? "source" : "target";
+              const other = side === "source" ? entry.target : entry.source;
+              return (
+                other?.entityId === end.id && taskLinkRelation(entry.kind, side) === item.relation
+              );
+            });
+            if (link) await taskRepository(tx).removeLink(item.recordId, link.id);
+          }
+        }
+        return { records: input.updates.map((item) => ({ ...item })) };
+      });
     },
     async archive({ recordIds, archived }: McpInput<"archive_records">) {
       return ctx.transaction(async (tx) => {
@@ -235,21 +302,35 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
     },
     async delete({ recordType, recordIds }: McpInput<"delete_records">) {
       return ctx.transaction(async (tx) => {
-        await requireDeletableRecords(tx, recordType, recordIds);
+        const accesses = await requireDeletableRecords(tx, recordType, recordIds);
         const tasks = taskRepository(tx);
-        const selected = new Set(recordIds);
-        const roots: string[] = [];
-        for (const recordId of recordIds) {
-          let parent =
-            recordType === "task" ? (await tasks.get(recordId)).parentTaskEntityId : null;
-          while (parent && !selected.has(parent))
-            parent = (await tasks.get(parent)).parentTaskEntityId;
-          if (!parent) roots.push(recordId);
+        let roots = recordIds;
+        if (recordType === "task" && recordIds.length) {
+          const table = workspaceTasks(tx.scope.organizationId);
+          const ancestors = await tx.db.execute<{ rootId: string }>(sql`
+            WITH RECURSIVE ancestors AS (
+              SELECT entity_id AS root_id, entity_id, parent_task_entity_id, project_entity_id
+              FROM ${table}
+              WHERE organization_id = ${tx.scope.organizationId} AND entity_id IN ${recordIds}
+              UNION
+              SELECT a.root_id, parent.entity_id, parent.parent_task_entity_id, parent.project_entity_id
+              FROM ${table} parent JOIN ancestors a ON parent.entity_id = a.parent_task_entity_id
+                AND parent.project_entity_id = a.project_entity_id
+              WHERE parent.organization_id = ${tx.scope.organizationId}
+            )
+            SELECT DISTINCT root_id AS "rootId" FROM ancestors a
+            WHERE NOT EXISTS (
+              SELECT 1 FROM ancestors ancestor WHERE ancestor.root_id = a.root_id
+                AND ancestor.entity_id <> ancestor.root_id AND ancestor.entity_id IN ${recordIds}
+            )
+          `);
+          const rootIds = new Set(ancestors.map((row) => row.rootId));
+          roots = recordIds.filter((id) => rootIds.has(id));
         }
+        const byId = new Map(accesses.map((access) => [access.entity.entityId, access.entity]));
         for (const recordId of roots) {
           if (recordType === "task") {
-            const task = await tasks.get(recordId);
-            await tasks.delete(recordId, task.projectEntityId);
+            await tasks.delete(recordId, byId.get(recordId)!.accessEntityId);
           }
           if (recordType === "project") await projectRepository(tx).delete(recordId);
           if (recordType === "table") await tablesRepository(tx).delete(recordId);
@@ -260,8 +341,50 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         return { deleted: true as const, recordType, recordIds };
       });
     },
-    async share({ requestId, recordId, actorId, level }: McpInput<"share_record">) {
-      const type = await typeOf(ctx, recordId, shareableTypes, "share_record");
+    async share(input: McpInput<"share_records">) {
+      if (input.updates)
+        return ctx.transaction(async (tx) => {
+          const planned = [];
+          for (const item of input.updates!) {
+            const type = await typeOf(tx, item.recordId, shareableTypes, "share_records");
+            await tx.requireAccess(item.recordId, "owner", { type });
+            if ((await tx.requireActiveActor(item.actorId)).type !== "human")
+              throw new AccessDeniedError();
+            const review =
+              type === "interface" && item.level !== null
+                ? await interfaceRepository(tx).previewShare(item.recordId, item.actorId)
+                : undefined;
+            planned.push({ item, type, review });
+          }
+          if (planned.some(({ review }) => review && !review.ready))
+            return {
+              records: planned.map(({ item, review }) => ({
+                ...item,
+                shared: false,
+                ...(review && { review }),
+              })),
+            };
+          const results = [];
+          for (const { item, type, review } of planned) {
+            await changeRecordAccess(tx, {
+              type,
+              entityId: item.recordId,
+              actorEntityId: item.actorId,
+              level: item.level,
+            });
+            results.push({
+              ...item,
+              ...(type === "interface" && { shared: true }),
+              ...(review && { review }),
+            });
+          }
+          return { records: results };
+        });
+      const { requestId } = input;
+      const recordId = input.recordId!;
+      const actorId = input.actorId!;
+      const level = input.level ?? null;
+      const type = await typeOf(ctx, recordId, shareableTypes, "share_records");
       if (type === "interface") {
         const interfaces = interfaceRepository(ctx);
         const review =

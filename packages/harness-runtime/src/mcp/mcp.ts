@@ -404,7 +404,13 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
             return true;
           },
           async call(name, input) {
-            if (!live() || !discovery.publicTools.has(name)) return unavailable;
+            if (!live()) return unavailable;
+            if (!discovery.publicTools.has(name)) {
+              const message = state.context && provider.unavailableTool?.(name);
+              return message
+                ? toolError({ code: "INVALID_INPUT", message }, provider.errorHint("INVALID_INPUT"))
+                : unavailable;
+            }
             if (!state.context) {
               log("mcp.tool.rejected", {
                 level: "warn",
@@ -423,7 +429,11 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
             try {
               if (name === discovery.search) return jsonResult(discovery.discover(input));
               if (name === discovery.execute) {
-                const selected = selectOperation(discovery.operations, input);
+                const selected = selectOperation(
+                  discovery.operations,
+                  input,
+                  provider.unavailableTool,
+                );
                 if (provider.replaySafe?.(selected.name) === false)
                   throw new Error("Call this tool directly, not through execute.");
                 return runTool(callTool(state, provider, live, selected.name, selected.input, log));

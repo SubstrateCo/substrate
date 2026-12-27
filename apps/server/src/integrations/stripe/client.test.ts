@@ -183,6 +183,170 @@ const checkoutInput = {
   returnURL: "https://api.example.test/desktop/open?path=%2Fbilling-locked",
 };
 
+/** A provider page selected by its last record, not by the number of reads. */
+function historyPage<T extends { id: string }>(records: T[], startingAfter?: string) {
+  const start = startingAfter ? records.findIndex(({ id }) => id === startingAfter) + 1 : 0;
+  if (startingAfter && start === 0) throw new Error("Unknown history cursor");
+  return { data: records.slice(start, start + 100), has_more: start + 100 < records.length };
+}
+
+function endedHistory(count: number) {
+  return Array.from({ length: count }, (_, index) =>
+    subscription([], { id: `sub_ended_${index}`, status: "canceled" }),
+  );
+}
+
+test.each([0, 100, 101])(
+  "subscription history returns all %s records, including the live subscription used by purge",
+  async (count) => {
+    const r = recordedCheckout();
+    const records = endedHistory(Math.max(0, count - 1));
+    if (count) records.push(subscription([], { id: "sub_live" }));
+    r.subscriptions.mockImplementation(
+      (params) =>
+        // SAFETY: the adapter consumes only these list fields and the subscription fixture.
+        Promise.resolve(historyPage(records, params?.starting_after)) as never,
+    );
+    const result = await r.stripe.subscriptions("cus_1");
+    expect(result.map(({ id }) => id)).toEqual(records.map(({ id }) => id));
+    expect(result.filter(({ status }) => status === "active").map(({ id }) => id)).toEqual(
+      count ? ["sub_live"] : [],
+    );
+    expect(r.subscriptions).toHaveBeenCalledTimes(count > 100 ? 2 : 1);
+    if (count > 100)
+      expect(r.subscriptions).toHaveBeenLastCalledWith({
+        customer: "cus_1",
+        status: "all",
+        limit: 100,
+        expand: ["data.latest_invoice"],
+        starting_after: "sub_ended_99",
+      });
+  },
+);
+
+test("Checkout is fenced by an active subscription behind 100 ended subscriptions", async () => {
+  const r = recordedCheckout();
+  const records = [...endedHistory(100), subscription([], { id: "sub_live" })];
+  r.subscriptions.mockImplementation(
+    (params) =>
+      // SAFETY: the adapter consumes only these list fields and subscription status.
+      Promise.resolve(historyPage(records, params?.starting_after)) as never,
+  );
+  expect(
+    await r.stripe.checkout({ ...checkoutInput, trialEnd: null }).catch((error: Error) => error),
+  ).toBeInstanceOf(StripeCheckoutPendingError);
+  expect(r.created).not.toHaveBeenCalled();
+  expect(r.subscriptions).toHaveBeenCalledTimes(2);
+});
+
+test("Checkout exhausts ended subscriptions before allowing a new subscription", async () => {
+  const r = recordedCheckout();
+  r.subscriptions.mockImplementation(
+    (params) =>
+      // SAFETY: the adapter consumes only these list fields and subscription status.
+      Promise.resolve(historyPage(endedHistory(101), params?.starting_after)) as never,
+  );
+  expect(await r.stripe.checkout({ ...checkoutInput, trialEnd: null })).toBe(
+    "https://checkout.stripe.com/c/pay/cs_test_new",
+  );
+  expect(r.subscriptions).toHaveBeenCalledTimes(2);
+  expect(r.created).toHaveBeenCalledTimes(1);
+});
+
+test.each([0, 1, 100, 101])(
+  "paid history finds a positive invoice after %s zero-value invoices",
+  async (zeros) => {
+    const r = recordedCheckout();
+    const records = [
+      ...Array.from({ length: zeros }, (_, index) => ({ id: `in_zero_${index}`, amount_paid: 0 })),
+      { id: "in_paid", amount_paid: 500 },
+    ];
+    const invoices = spyOn(r.sdk.invoices, "list").mockImplementation(
+      (params) =>
+        // SAFETY: the adapter reads only list fields and amount_paid.
+        Promise.resolve(historyPage(records, params?.starting_after)) as never,
+    );
+    expect(await r.stripe.hasPaidInvoice("cus_1")).toBe(true);
+    expect(invoices).toHaveBeenCalledTimes(zeros >= 100 ? 2 : 1);
+    if (zeros >= 100)
+      expect(invoices).toHaveBeenLastCalledWith({
+        customer: "cus_1",
+        status: "paid",
+        limit: 100,
+        starting_after: "in_zero_99",
+      });
+  },
+);
+
+test.each([0, 100, 101])(
+  "paid history returns false only after exhausting %s zero-value invoices",
+  async (count) => {
+    const r = recordedCheckout();
+    const records = Array.from({ length: count }, (_, index) => ({
+      id: `in_zero_${index}`,
+      amount_paid: 0,
+    }));
+    const invoices = spyOn(r.sdk.invoices, "list").mockImplementation(
+      (params) =>
+        // SAFETY: the adapter reads only list fields and amount_paid.
+        Promise.resolve(historyPage(records, params?.starting_after)) as never,
+    );
+    expect(await r.stripe.hasPaidInvoice("cus_1")).toBe(false);
+    expect(invoices).toHaveBeenCalledTimes(count > 100 ? 2 : 1);
+  },
+);
+
+test("positive history decisions stop before requesting an unnecessary continuation", async () => {
+  const r = recordedCheckout();
+  // SAFETY: the Checkout fence reads only list fields and subscription status.
+  r.subscriptions.mockResolvedValue({
+    data: [subscription([], { id: "sub_live" })],
+    has_more: true,
+  } as never);
+  // SAFETY: paid history reads only list fields and amount_paid.
+  const invoices = spyOn(r.sdk.invoices, "list").mockResolvedValue({
+    data: [{ id: "in_paid", amount_paid: 500 }],
+    has_more: true,
+  } as never);
+  expect(await r.stripe.hasPaidInvoice("cus_1")).toBe(true);
+  expect(
+    await r.stripe.checkout({ ...checkoutInput, trialEnd: null }).catch((error: Error) => error),
+  ).toBeInstanceOf(StripeCheckoutPendingError);
+  expect(invoices).toHaveBeenCalledTimes(1);
+  expect(r.subscriptions).toHaveBeenCalledTimes(1);
+  expect(r.created).not.toHaveBeenCalled();
+});
+
+test.each(["subscriptions", "invoices", "checkout"] as const)(
+  "a failed %s continuation cannot become a complete or negative history answer",
+  async (operation) => {
+    const r = recordedCheckout();
+    const failure = new Error("Stripe continuation unavailable");
+    // SAFETY: these are the list and record fields consumed by the adapter.
+    r.subscriptions
+      .mockResolvedValueOnce({ data: endedHistory(100), has_more: true } as never)
+      .mockRejectedValueOnce(failure);
+    // SAFETY: paid history reads only list fields and amount_paid.
+    spyOn(r.sdk.invoices, "list")
+      .mockResolvedValueOnce({
+        data: Array.from({ length: 100 }, (_, index) => ({
+          id: `in_zero_${index}`,
+          amount_paid: 0,
+        })),
+        has_more: true,
+      } as never)
+      .mockRejectedValueOnce(failure);
+    const requests = {
+      subscriptions: () => r.stripe.subscriptions("cus_1"),
+      invoices: () => r.stripe.hasPaidInvoice("cus_1"),
+      checkout: () => r.stripe.checkout({ ...checkoutInput, trialEnd: null }),
+    };
+    const request = requests[operation]();
+    expect(await request.catch((error: Error) => error)).toBe(failure);
+    expect(r.created).not.toHaveBeenCalled();
+  },
+);
+
 test("billing setup is a managed Checkout that asks for no card and trials until our trial end, then pauses", async () => {
   const { stripe, created } = recordedCheckout();
   const trialEnd = new Date(1_800_000_000_000);

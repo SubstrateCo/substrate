@@ -140,18 +140,20 @@ test("an agent uploads once, publishes exact bytes, and can reuse the result on 
       }),
     ),
   ).records[0]!.detail;
-  const attached = mcpTools.attach_file.output.parse(
+  const attached = mcpTools.attach_files.output.parse(
     data(
-      await instruct("attach_file", {
+      await instruct("attach_files", {
         requestId: crypto.randomUUID(),
         recordId: contact.record.entityId,
         file: reply.attachments[0]!.file,
       }),
     ),
   );
-  const record = mcpTools.get_record.output.parse(
-    data(await call("get_record", { recordId: contact.record.entityId })),
+  if ("records" in attached) throw new Error("Expected one attachment.");
+  const record = mcpTools.get_records.output.parse(
+    data(await call("get_records", { recordId: contact.record.entityId })),
   );
+  if (!("attachments" in record)) throw new Error("Expected full contact details.");
   expect(record.attachments).toEqual([
     { file: attached.file, filename: "report.txt", contentType: "text/plain", size: 6 },
   ]);
@@ -192,13 +194,16 @@ test("an unpublished upload can go directly to a record and not to another agent
     ),
   ).records[0]!.detail;
   const input = { requestId: crypto.randomUUID(), recordId: task.id, file: uploaded.file };
-  const attached = mcpTools.attach_file.output.parse(data(await owner.call("attach_file", input)));
+  const attached = mcpTools.attach_files.output.parse(
+    data(await owner.call("attach_files", input)),
+  );
+  if ("records" in attached) throw new Error("Expected one attachment.");
   expect(attached.changed).toBe(true);
-  expect(data(await owner.instruct("attach_file", input))).toEqual(attached);
+  expect(data(await owner.instruct("attach_files", input))).toEqual(attached);
   expect(
-    mcpTools.attach_file.output.parse(
+    mcpTools.attach_files.output.parse(
       data(
-        await owner.instruct("attach_file", {
+        await owner.instruct("attach_files", {
           ...input,
           requestId: crypto.randomUUID(),
         }),

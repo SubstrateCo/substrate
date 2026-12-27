@@ -102,9 +102,9 @@ test("a bug filed from a message with a screenshot keeps the image visible to th
   ).records[0]!.detail;
   expect(task.attachments).toEqual([]);
   expect(task.sourceAttachments.map((item) => item.file)).toEqual([file]);
-  expect(detail("task", await call("get_record", { recordId: task.id })).sourceAttachments).toEqual(
-    thread.root.attachments,
-  );
+  expect(
+    detail("task", await call("get_records", { recordId: task.id })).sourceAttachments,
+  ).toEqual(thread.root.attachments);
 });
 
 test("read_file pages text, reports unsupported and missing files, and download_file returns the bytes", async () => {
@@ -193,7 +193,7 @@ test("files of messages and records the owner cannot open stay closed and unlist
   expect((await call("list_files", { mediaType: "image/" })).items).toEqual([]);
   expect((await call("list_files", { attachedTo: "record" })).items).toEqual([]);
 
-  const attached = await call("attach_file", {
+  const attached = await call("attach_files", {
     requestId: crypto.randomUUID(),
     recordId: task.id,
     file: {
@@ -202,12 +202,13 @@ test("files of messages and records the owner cannot open stay closed and unlist
       attachmentId: posted.attachments[0]!.id,
     },
   });
+  if ("records" in attached) throw new Error("Expected one attachment.");
   expect(attached).toMatchObject({
     file: { type: "record_attachment", recordId: task.id },
     filename: "visible-notes.txt",
     changed: true,
   });
-  const [taskFile] = detail("task", await call("get_record", { recordId: task.id })).attachments;
+  const [taskFile] = detail("task", await call("get_records", { recordId: task.id })).attachments;
   expect(taskFile!.file).toEqual(attached.file);
   expect(
     (await call("list_files", { attachedTo: "record" })).items.map((item) => item.file),
@@ -215,7 +216,7 @@ test("files of messages and records the owner cannot open stay closed and unlist
   expect((await call("read_file", { file: taskFile!.file })).content).toMatchObject({ text: "ok" });
 });
 
-test("attach_file shares a readable message file in either work mode without duplicating it", async () => {
+test("attach_files shares a readable message file in either work mode without duplicating it", async () => {
   const { alice, bob, call, stored, project } = await tools();
   const { id: projectId } = await project();
   const task = (
@@ -237,14 +238,15 @@ test("attach_file shares a readable message file in either work mode without dup
   };
 
   const first = await call(
-    "attach_file",
+    "attach_files",
     { ...input, requestId: crypto.randomUUID() },
     "unattended",
   );
-  const again = await call("attach_file", { ...input, requestId: crypto.randomUUID() });
+  if ("records" in first) throw new Error("Expected one attachment.");
+  const again = await call("attach_files", { ...input, requestId: crypto.randomUUID() });
   expect(first.changed).toBe(true);
   expect(again).toEqual({ ...first, changed: false });
-  expect(detail("task", await call("get_record", { recordId: task.id })).attachments).toHaveLength(
+  expect(detail("task", await call("get_records", { recordId: task.id })).attachments).toHaveLength(
     1,
   );
 
@@ -253,7 +255,7 @@ test("attach_file shares a readable message file in either work mode without dup
   const privateMessage = await bob.sendMessage(secret.id, "x", undefined, undefined, [hidden.id]);
   expect(
     await rejection(
-      call("attach_file", {
+      call("attach_files", {
         requestId: crypto.randomUUID(),
         recordId: task.id,
         file: {
@@ -264,7 +266,7 @@ test("attach_file shares a readable message file in either work mode without dup
       }),
     ),
   ).toBeInstanceOf(AccessDeniedError);
-  expect(detail("task", await call("get_record", { recordId: task.id })).attachments).toHaveLength(
+  expect(detail("task", await call("get_records", { recordId: task.id })).attachments).toHaveLength(
     1,
   );
 });
@@ -325,18 +327,20 @@ test("record attachments can be reused on records and replies without copying by
     messageId: message.id,
     attachmentId: message.attachments[0]!.id,
   };
-  const source = await call("attach_file", {
+  const source = await call("attach_files", {
     requestId: crypto.randomUUID(),
     recordId: first.id,
     file: original,
   });
-  const attached = await call("attach_file", {
+  if ("records" in source) throw new Error("Expected one attachment.");
+  const attached = await call("attach_files", {
     requestId: crypto.randomUUID(),
     recordId: second.id,
     file: source.file,
   });
+  if ("records" in attached) throw new Error("Expected one attachment.");
   expect(
-    (await call("get_record", { recordId: second.id })).attachments.map((file) => file.file),
+    (await call("get_records", { recordId: second.id })).attachments.map((file) => file.file),
   ).toEqual([attached.file]);
   const sent = await call("reply", {
     requestId: crypto.randomUUID(),

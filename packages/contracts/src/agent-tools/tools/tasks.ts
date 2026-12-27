@@ -16,8 +16,9 @@ import { recordLinks } from "./links.ts";
 import {
   batchShows,
   batchTargets,
+  compactRecordBatchResult,
   recordBatch,
-  recordBatchResult,
+  recordBatchReturning,
   recordUpdates,
 } from "./record-batch.ts";
 import { actor, id, level, messageRef, page, pageInput, requestId, timestamp } from "./shared.ts";
@@ -30,6 +31,7 @@ const status = z
   .enum(taskStatusValues)
   .describe("not_started | in_progress | in_review (waiting for review) | completed | canceled");
 const priority = z.enum(taskPriorityValues).describe("none | low | medium | high | urgent");
+const returning = recordBatchReturning;
 const taskFields = {
   title: z.string().trim().min(1).max(300),
   description: z.string().max(20000).describe("Markdown."),
@@ -51,7 +53,7 @@ const taskChanges = z
     ...taskFields,
     extensions: scalarExtensionWrite,
     variant: variantWrite.describe(
-      "Variant or lifecycle selection. Use metadata.variants from get_record(includeMetadata:true); send its current revision and selection version (0 before selection).",
+      "Variant or lifecycle selection. Use metadata.variants from get_records(includeMetadata:true); send its current revision and selection version (0 before selection).",
     ),
     projectId: id.describe("Move the task to this project."),
     parentTaskId: id
@@ -62,7 +64,7 @@ const taskChanges = z
   })
   .partial()
   .strict();
-const taskUpdates = recordUpdates(taskChanges);
+const taskUpdates = recordUpdates(taskChanges, { returning });
 export type TaskUpdateInput = z.infer<typeof taskUpdates>["updates"][number];
 const taskUpdateTargets = [
   { field: "recordId", access: "edit", type: "task" },
@@ -148,6 +150,7 @@ const taskWriteResult = taskResult.extend({
       "Current scalar extension values and versions. Present only when extensions was supplied.",
     ),
 });
+const taskWriteBatchResult = compactRecordBatchResult(taskWriteResult);
 export type TaskWriteResult = z.infer<typeof taskWriteResult>;
 const taskCounts = z
   .record(z.enum(taskStatusValues), z.number().int())
@@ -174,6 +177,7 @@ export const projectResult = z.object({
   taskCounts,
   linked: recordLinks,
 });
+const projectWriteBatchResult = compactRecordBatchResult(projectResult);
 const projectCreate = z.strictObject({
   name: projectName,
   description: projectDescription.optional(),
@@ -187,6 +191,7 @@ const projectUpdates = recordUpdates(
   z
     .strictObject({ name: projectName, description: projectDescription, taskLabelChanges })
     .partial(),
+  { returning },
 );
 const taskCreate = z.strictObject({
   projectId: id,
@@ -235,25 +240,25 @@ export const taskTools = {
     output: page(z.object({ id, name: z.string(), archived })),
   },
   create_projects: {
-    creates: { field: "records[].recordId", type: "project" },
+    creates: { field: "records[].recordId", compactField: "recordIds[]", type: "project" },
     title: "Create projects",
     description:
-      "Atomically create 1 to 100 projects as yourself; your owner becomes their owner. Look for existing projects first with search, type project. Returns records with recordId and full detail in input order. Any failure rolls back the batch.",
+      "Atomically create 1 to 100 projects as yourself; your owner becomes their owner. Look for existing projects first with search, type project. Returns records with recordId and full detail in input order by default; returning ids returns ordered recordIds without detail reads. Any failure rolls back the batch.",
     readOnly: false,
     idempotent: true,
-    input: z.strictObject({ requestId, records: recordBatch(projectCreate) }),
-    output: recordBatchResult(projectResult),
+    input: z.strictObject({ requestId, records: recordBatch(projectCreate), returning }),
+    output: projectWriteBatchResult,
   },
   update_projects: {
     targets: batchTargets("updates", [{ field: "recordId", access: "edit", type: "project" }]),
     title: "Update projects",
     description:
-      "Atomically change 1 to 100 projects' names, descriptions or task labels. Supply each recordId once. Only supplied fields change. A description replaces the whole text. taskLabelChanges adds, edits or removes labels without replacing the catalog; removing a label clears it from all tasks. Returns records with recordId and full detail in input order. Any failure rolls back the batch.",
+      "Atomically change 1 to 100 projects' names, descriptions or task labels. Supply each recordId once. Only supplied fields change. A description replaces the whole text. taskLabelChanges adds, edits or removes labels without replacing the catalog; removing a label clears it from all tasks. Returns records with recordId and full detail in input order by default; returning ids returns ordered recordIds without detail reads. Any failure rolls back the batch.",
     readOnly: false,
     idempotent: true,
     destructive: true,
     input: projectUpdates,
-    output: recordBatchResult(projectResult),
+    output: projectWriteBatchResult,
   },
   list_tasks: {
     title: "List tasks",
@@ -313,27 +318,27 @@ export const taskTools = {
       // The follow-up handler accepts only customer records and names them when it refuses one.
       { field: "sourceRecordId", access: "edit", type: contextEntityTypes, replay: false },
     ]),
-    creates: { field: "records[].recordId", type: "task" },
+    creates: { field: "records[].recordId", compactField: "recordIds[]", type: "task" },
     // A replay names the project the task was created in; the agent must still be able to open it.
     shows: batchShows([{ field: "project.id", type: "project" }]),
     title: "Create tasks",
     description:
-      "Atomically create 1 to 100 tasks and return records with recordId and full detail in input order. Any failure rolls back the batch. Link the exact sourceMessageId, even for a reply. For channel reports or existing channel discussions also set useSourceThreadAsDiscussion true (permanent; never for DMs). Customer follow-up: use sourceRecordId instead. Wait for pending changes to that record before creating the task. Defaults: not_started, priority none. dueDate sets no reminder.",
+      "Atomically create 1 to 100 tasks and return records with recordId and full detail in input order by default; returning ids returns ordered recordIds without detail reads. Any failure rolls back the batch. Link the exact sourceMessageId, even for a reply. For channel reports or existing channel discussions also set useSourceThreadAsDiscussion true (permanent; never for DMs). Customer follow-up: use sourceRecordId instead. Wait for pending changes to that record before creating the task. Defaults: not_started, priority none. dueDate sets no reminder.",
     readOnly: false,
     idempotent: true,
-    input: z.strictObject({ requestId, records: recordBatch(taskCreate) }),
-    output: recordBatchResult(taskWriteResult),
+    input: z.strictObject({ requestId, records: recordBatch(taskCreate), returning }),
+    output: taskWriteBatchResult,
   },
   update_tasks: {
     targets: batchTargets("updates", taskUpdateTargets),
     shows: batchShows([{ field: "project.id", type: "project" }]),
     title: "Update or move tasks",
     description:
-      "Atomically update 1 to 100 explicit task recordIds, each with its own changes. Find IDs with search or list_tasks first. Only supplied fields change; null clears an assignee or due date, and labelIds replaces the selection. Completing the last task with the same main discussion thread settles that thread; reopening does not reopen it. To move a task and its subtasks, set projectId, parentTaskId or both. A parent must be in the destination project; a new project without a parent, or parentTaskId null, makes the task top level. Moving needs edit access on both projects, and every assignee must be able to open the destination. Changing project clears labels on the subtree; supplied labelIds apply to its root. Applies patches in input order and returns records with recordId and final full detail in that order. Any failure rolls back the batch. Supply each recordId once. Reuse requestId only for identical input; use a new one for corrected input.",
+      "Atomically update 1 to 100 explicit task recordIds, each with its own changes. Find IDs with search or list_tasks first. Only supplied fields change; null clears an assignee or due date, and labelIds replaces the selection. Completing the last task with the same main discussion thread settles that thread; reopening does not reopen it. To move a task and its subtasks, set projectId, parentTaskId or both. A parent must be in the destination project; a new project without a parent, or parentTaskId null, makes the task top level. Moving needs edit access on both projects, and every assignee must be able to open the destination. Changing project clears labels on the subtree; supplied labelIds apply to its root. Applies patches in input order and returns records with recordId and final full detail in that order by default; returning ids returns ordered recordIds without detail reads. Any failure rolls back the batch. Supply each recordId once. Reuse requestId only for identical input; use a new one for corrected input.",
     readOnly: false,
     idempotent: true,
     destructive: true,
     input: taskUpdates,
-    output: recordBatchResult(taskWriteResult),
+    output: taskWriteBatchResult,
   },
 } as const;

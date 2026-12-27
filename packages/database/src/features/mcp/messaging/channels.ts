@@ -1,11 +1,13 @@
-import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
+import { mcpTools, type McpInput, type McpOutput } from "@substrate/contracts/agent-tools/tools";
 
 import { actors } from "../../../core/actors/schema";
 import { user } from "../../../core/authentication/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { ValidationError } from "../../../errors";
+import { renameChannel } from "../../messaging/conversations/channel-names";
 import { createMessagingService } from "../../messaging/service";
+import { messagingBatch } from "./batch";
 import { and, eq, inArray } from "drizzle-orm";
 
 /**
@@ -15,8 +17,12 @@ import { and, eq, inArray } from "drizzle-orm";
 export async function createChannel(
   ctx: RepositoryContext,
   identity: SessionIdentity,
-  input: McpInput<"create_channel">,
-): Promise<McpOutput<"create_channel">> {
+  input: {
+    name: string;
+    private?: boolean;
+    memberActorIds?: string[];
+  },
+): Promise<Exclude<McpOutput<"create_channels">, { records: unknown }>> {
   const memberIds = [...new Set(input.memberActorIds ?? [])];
   const people = memberIds.length
     ? await ctx.db
@@ -57,4 +63,40 @@ export async function createChannel(
       .filter((member) => member.type === "human")
       .map((member) => ({ id: member.actorId, name: member.name, type: member.type })),
   };
+}
+
+export function createChannels(
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  input: McpInput<"create_channels">,
+) {
+  const { requestId: _requestId, records, ...single } = input;
+  const items = records ?? [
+    mcpTools.create_channels.input.shape.records.unwrap().element.parse(single),
+  ];
+  return messagingBatch(
+    ctx,
+    items,
+    !!records,
+    (tx, item) => createChannel(tx, identity, item),
+    (item) => item.name.toLowerCase(),
+  );
+}
+
+export function updateChannels(
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  input: McpInput<"update_channels">,
+) {
+  const { requestId: _requestId, updates, ...single } = input;
+  const items = updates ?? [
+    mcpTools.update_channels.input.shape.updates.unwrap().element.parse(single),
+  ];
+  return messagingBatch(
+    ctx,
+    items,
+    !!updates,
+    (tx, item) => renameChannel(tx, identity, item),
+    (item) => item.conversationId,
+  );
 }

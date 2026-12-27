@@ -7,6 +7,22 @@ import { actorTypes, type EntityType } from "../../records/registry.ts";
 import { utcTimestamp } from "../../timestamps.ts";
 import { z } from "zod";
 
+/** Keep fields visible to MCP clients while enforcing the full single-item contract. */
+export function singleOrBatch(single: z.ZodType, field: string) {
+  return (input: { requestId: string }, ctx: z.RefinementCtx) => {
+    if (Object.hasOwn(input, field)) {
+      if (Object.keys(input).some((key) => key !== field && key !== "requestId"))
+        ctx.addIssue({
+          code: "custom",
+          message: `Supply ${field} or single-item fields, not both.`,
+        });
+      return;
+    }
+    const parsed = single.safeParse(input);
+    if (!parsed.success) for (const issue of parsed.error.issues) ctx.addIssue({ ...issue });
+  };
+}
+
 export interface ToolDefinition {
   requiredApps?: readonly AppId[];
   title: string;
@@ -45,14 +61,15 @@ export interface ToolDefinition {
   targets?: readonly ToolTarget[];
   /**
    * The record a successful call creates, named by a field path in its output. `type` is left out
-   * when the input chooses among several types.
+   * when the input chooses among several types. compactField names the IDs in an opt-in
+   * compact result instead of its full record details.
    */
-  creates?: { field: string; type?: EntityType };
+  creates?: { field: string; batchField?: string; compactField?: string; type?: EntityType };
   /**
    * Other records the output names. A replayed call returns the stored output only while the
    * agent can still read each of them.
    */
-  shows?: readonly { field: string; type: EntityType }[];
+  shows?: readonly { field: string; type: EntityType | readonly EntityType[] }[];
 }
 
 /**
@@ -96,6 +113,17 @@ export function fieldValues(value: JsonValue, field: string): string[] {
     const id = text.safeParse(item);
     return id.success ? [id.data] : [];
   });
+}
+
+export function createdRecordIds(
+  value: JsonValue,
+  creates: NonNullable<ToolDefinition["creates"]>,
+) {
+  return [
+    ...fieldValues(value, creates.field),
+    ...(creates.batchField ? fieldValues(value, creates.batchField) : []),
+    ...(creates.compactField ? fieldValues(value, creates.compactField) : []),
+  ];
 }
 
 export const id = z.uuid();
@@ -154,5 +182,5 @@ export const messageRef = z.object({
   conversationId: id,
   threadId: id.nullable(),
 });
-/** List views cut long text. read_thread and get_record return it in full. */
+/** List views cut long text. read_thread and get_records return it in full. */
 export const excerpt = { text: z.string(), truncated: z.boolean() };

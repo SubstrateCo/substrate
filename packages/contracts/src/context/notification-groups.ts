@@ -1,3 +1,4 @@
+import { messagingLimits } from "../messaging/input.ts";
 import { notificationKinds } from "../notifications/alerts.ts";
 import { utcTimestamp } from "../timestamps.ts";
 import { organizationId } from "../workspace.ts";
@@ -20,11 +21,13 @@ export const notificationCursor = z
       return false;
     }
   });
-const groupKey = z
-  .string()
-  .regex(
-    /^(?:(thread|entity):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|reaction:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:.{1,32})$/iu,
-  );
+const groupKey = z.string().regex(
+  // Match the reaction input's UTF-16 limit, including every accepted text character.
+  new RegExp(
+    String.raw`^(?:(thread|entity):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|reaction:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[\s\S]{1,${messagingLimits.emoji}})$(?![\s\S])`,
+    "i",
+  ),
+);
 const page = z.object({
   organizationId,
   after: notificationCursor.optional(),

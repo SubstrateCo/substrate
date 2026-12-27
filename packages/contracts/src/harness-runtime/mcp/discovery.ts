@@ -29,6 +29,8 @@ const {
 export const searchInput = z.strictObject({
   query: z.string().trim().max(queryMaxCharacters).optional(),
   name: z.string().min(1).max(nameMaxCharacters).optional(),
+  names: z.array(z.string().min(1).max(nameMaxCharacters)).min(1).max(previewLimit).optional(),
+  includeOutputSchema: z.boolean().optional(),
   subject: z.string().trim().min(1).max(nameMaxCharacters).optional(),
   category: z.string().trim().min(1).max(nameMaxCharacters).optional(),
   limit: z.number().int().min(1).max(previewLimit).default(defaultPreviewLimit),
@@ -52,19 +54,19 @@ export interface DiscoveryCatalog {
   featured: readonly string[];
 }
 
+const discoveredTool = z.object({
+  name: z.string(),
+  description: z.string(),
+  inputSchema: z.record(z.string(), z.json()),
+  outputSchema: z.record(z.string(), z.json()).optional(),
+});
 const searchOutput = z.object({
   operations: z.array(operation).optional(),
   items: z.array(z.object({ name: z.string(), description: z.string() })),
   total: z.number().int(),
   truncated: z.boolean(),
-  tool: z
-    .object({
-      name: z.string(),
-      description: z.string(),
-      inputSchema: z.record(z.string(), z.json()),
-      outputSchema: z.record(z.string(), z.json()).optional(),
-    })
-    .optional(),
+  tool: discoveredTool.optional(),
+  tools: z.array(discoveredTool).optional(),
 });
 export type SearchResult = z.output<typeof searchOutput>;
 
@@ -85,7 +87,7 @@ type OperationSchemas = {
 export const searchTool = {
   title: "Find operations",
   description:
-    "Find operations with query (up to 8 previews). Use subject alone for an object's actions and batch limits, or name alone for one exact input/output schema. Empty queries show workspace tools. Filter by category: workspace, app, configuration, runtime. Searches definitions, not stored records.",
+    "Find operations with query (up to 8 previews). Use subject for supported actions and batch limits. Use name for one exact schema or names for up to 8; set includeOutputSchema:false for complete inputs only. Empty queries show workspace tools. Filter by category: workspace, app, configuration, runtime. Searches definitions, not stored records.",
   input: searchInput,
   output: searchOutput,
   preload: true,
@@ -134,6 +136,54 @@ function singularWord(word: string) {
   return word.replace(/([^aeiou])ies$/, "$1y").replace(/([^sui])s$/, "$1");
 }
 
+const actionAliases = new Map(
+  Object.entries({
+    add: "create",
+    insert: "create",
+    edit: "update",
+    patch: "update",
+    change: "update",
+    modify: "update",
+    remove: "delete",
+    restore: "archive",
+    read: "get",
+    show: "list",
+    find: "search",
+  }),
+);
+
+/** Only short action/subject requests constrain ranking; longer workflow text still uses search. */
+function queryScope(query: string, catalog?: DiscoveryCatalog) {
+  if (!catalog) return undefined;
+  const words = searchWords(query).filter((word) => word !== "bulk" && word !== "batch");
+  const subject = catalog.subjects.get(words.join(" "));
+  if (subject) return subject;
+  const action = words[0];
+  if (!action) return undefined;
+  const rest = words.slice(1).filter((word) => word !== "in" && word !== "a" && word !== "of");
+  const scoped = catalog.subjects.get(rest.join(" "));
+  if (!scoped) return undefined;
+  const verb = actionAliases.get(action) ?? action;
+  if (!scoped.length || scoped.some((entry) => entry.action === verb))
+    return scoped.filter((entry) => entry.action === verb);
+  // A known but unsupported operation must not suggest a different mutation.
+  if (
+    [
+      "create",
+      "delete",
+      "update",
+      "archive",
+      "restore",
+      "share",
+      "attach",
+      "link",
+      "unlink",
+    ].includes(verb)
+  )
+    return [];
+  return undefined;
+}
+
 /**
  * Runs a search. `name` alone returns that operation's schemas; `query` returns the best-scoring
  * previews, a term in an operation's name counting most, in at most `resultMaxBytes`.
@@ -142,28 +192,35 @@ function singularWord(word: string) {
 export function searchOperations(
   operations: ReadonlyMap<string, DiscoverableTool>,
   input: JsonObject,
-  unavailable: (name: string) => string = unavailableOperation,
+  unavailable: (name: string) => string | undefined = unavailableOperation,
   catalog?: DiscoveryCatalog,
 ): SearchResult {
   const request = searchInput.parse(input);
-  if (request.name !== undefined) {
+  if (request.name !== undefined || request.names !== undefined) {
     if (request.query !== undefined || request.subject || request.category)
-      throw new DiscoveryError("Use name alone for exact schema lookup.");
-    const tool = operations.get(request.name);
-    if (!tool) throw new DiscoveryError(unavailable(request.name));
-    const schema = operationSchemas(tool);
-    return searchOutput.parse({
-      items: [],
-      total: 1,
-      truncated: false,
-      tool: {
-        name: request.name,
+      throw new DiscoveryError("Use name alone for exact schema lookup. Use names for a batch.");
+    if (request.name !== undefined && request.names !== undefined)
+      throw new DiscoveryError("Use either name or names, not both.");
+    const tools = [...new Set(request.names ?? [request.name!])].map((name) => {
+      const tool = operations.get(name);
+      if (!tool) throw new DiscoveryError(unavailable(name) ?? unavailableOperation());
+      const schema = operationSchemas(tool);
+      return {
+        name,
         description: tool.description,
         inputSchema: schema.input,
-        outputSchema: schema.output,
-      },
+        ...(request.includeOutputSchema !== false && { outputSchema: schema.output }),
+      };
+    });
+    return searchOutput.parse({
+      items: [],
+      total: tools.length,
+      truncated: false,
+      ...(request.names ? { tools } : { tool: tools[0] }),
     });
   }
+  if (request.includeOutputSchema !== undefined)
+    throw new DiscoveryError("Use includeOutputSchema only with name or names.");
   const query = request.query?.toLowerCase() ?? "";
   const topic = request.subject?.toLowerCase();
   if (topic) {
@@ -176,17 +233,12 @@ export function searchOperations(
     term,
     singular: singularWord(term),
   }));
-  // Match a complete subject or a verb and subject. Longer workflow queries use text ranking.
-  const words = terms.map(({ term }) => term);
-  if (words[0] === "bulk") words.shift();
-  const subject = catalog?.subjects.get(words.join(" "));
-  const scoped = subject ?? catalog?.subjects.get(words.slice(1).join(" "));
-  const action = !subject && scoped?.find((entry) => entry.action === words[0]);
+  const scoped = queryScope(query, catalog);
   const category = request.category ?? (!terms.length ? catalog?.defaultCategory : undefined);
   const ranked = [...operations]
     .flatMap(([name, tool]) => {
       if (category && catalog?.categories.get(name) !== category) return [];
-      if (scoped?.length === 0 || (action && name !== action.name)) return [];
+      if (scoped && !scoped.some((entry) => entry.name === name)) return [];
       if (!terms.length && catalog) {
         const index = catalog.featured.indexOf(name);
         return [{ name, tool, score: index < 0 ? 0 : catalog.featured.length - index }];
@@ -201,7 +253,7 @@ export function searchOperations(
           if (nameWords.some((word) => word.includes(term))) return sum + 2;
           return sum + (words.includes(term) ? 1 : 0);
         },
-        action ? nameMatchWeight : 0,
+        scoped ? nameMatchWeight : 0,
       );
       return !terms.length || score > 0 ? [{ name, tool, score }] : [];
     })
@@ -223,10 +275,11 @@ export function searchOperations(
 export function selectOperation<Tool extends DiscoverableTool>(
   operations: ReadonlyMap<string, Tool>,
   input: JsonObject,
+  unavailable: (name: string) => string | undefined = unavailableOperation,
 ) {
   const request = executeInput.parse(input);
   const tool = operations.get(request.name);
-  if (!tool) throw new DiscoveryError(unavailableOperation());
+  if (!tool) throw new DiscoveryError(unavailable(request.name) ?? unavailableOperation());
   const parsed = tool.input.safeParse(request.input);
   if (!parsed.success) {
     if (tool.inputError) throw new DiscoveryError(tool.inputError(parsed.error));

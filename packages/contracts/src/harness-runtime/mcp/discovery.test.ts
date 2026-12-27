@@ -110,6 +110,52 @@ test("execute selects an operation and parses its input with the operation's sch
   expect(() => selectOperation(operations, { name: "missing", input: {} })).toThrow(DiscoveryError);
 });
 
+test("missing operations use the host's retirement hint without resolving another operation", () => {
+  const unavailable = (name: string) =>
+    name === "retired_read" ? "retired_read was replaced: use read_file." : undefined;
+  expect(() => searchOperations(operations, { name: "retired_read" }, unavailable)).toThrow(
+    "retired_read was replaced: use read_file.",
+  );
+  expect(() =>
+    selectOperation(operations, { name: "retired_read", input: {} }, unavailable),
+  ).toThrow("retired_read was replaced: use read_file.");
+  for (const name of ["private_read", "disabled_read"])
+    expect(() => selectOperation(operations, { name, input: {} }, unavailable)).toThrow(
+      "Operation unavailable on this session.",
+    );
+});
+
+test("compact exact discovery keeps complete inputs and batches unique names in request order", () => {
+  const full = searchOperations(operations, { name: "list_projects" }).tool!;
+  const compact = searchOperations(operations, {
+    names: ["list_projects", "read_file", "list_projects"],
+    includeOutputSchema: false,
+  });
+  expect(compact).toEqual({
+    items: [],
+    total: 2,
+    truncated: false,
+    tools: [
+      { name: full.name, description: full.description, inputSchema: full.inputSchema },
+      {
+        name: "read_file",
+        description: "Read a file.",
+        inputSchema: searchOperations(operations, { name: "read_file" }).tool!.inputSchema,
+      },
+    ],
+  });
+  expect(JSON.stringify(compact.tools![0])).not.toContain("outputSchema");
+  expect(() => searchOperations(operations, { names: ["list_projects", "missing"] })).toThrow(
+    "Operation unavailable on this session.",
+  );
+  expect(() => searchOperations(operations, { name: "read_file", names: ["read_file"] })).toThrow(
+    "Use either name or names, not both.",
+  );
+  expect(() => searchOperations(operations, { query: "file", includeOutputSchema: false })).toThrow(
+    "Use includeOutputSchema only with name or names.",
+  );
+});
+
 test("execute returns the provider's safe input correction only after validation fails", () => {
   const corrected = new Map([
     [

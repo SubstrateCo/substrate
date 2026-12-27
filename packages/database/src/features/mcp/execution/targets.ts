@@ -1,4 +1,5 @@
 import {
+  createdRecordIds,
   fieldValues,
   mcpTools,
   type ServerToolName,
@@ -114,8 +115,9 @@ export async function requirePendingRecordAccess(
   );
   if (ids.length) await ctx.requireAccessAll(ids, "view");
   await requireScalarFields(ctx, tool, input);
-  if (tool === "subscribe")
-    await requireWatchTypes(ctx, mcpTools.subscribe.input.parse(input).recordTypes);
+  if (tool === "create_subscriptions")
+    for (const watch of mcpTools.create_subscriptions.input.parse(input).records)
+      await requireWatchTypes(ctx, watch.recordTypes);
 }
 
 /**
@@ -135,18 +137,25 @@ export const requireReplayTargets = Effect.fn("requireReplayTargets")(function* 
   for (const target of definition.targets ?? [])
     if (target.replay !== false) yield* requireTarget(ctx, identity, target, input, "view");
   const { creates } = definition;
-  if (creates) yield* requireRecords(ctx, fieldValues(output, creates.field), "view", creates.type);
+  if (creates) yield* requireRecords(ctx, createdRecordIds(output, creates), "view", creates.type);
   for (const shown of definition.shows ?? [])
     yield* requireRecords(ctx, fieldValues(output, shown.field), "view", shown.type);
-  if (tool === "mutate_custom_rows") yield* step(() => requireTableRowReplay(ctx, output));
-  if (tool === "subscribe" || tool === "update_subscription") {
+  if (tool === "update_custom_rows") yield* step(() => requireTableRowReplay(ctx, output));
+  if (tool === "create_subscriptions" || tool === "update_subscriptions") {
     // Updates can omit the scope, and a container watch can show a different record than its input.
-    const { record, recordTypes, conversation, threadId } = mcpTools[tool].output.parse(output);
-    yield* step(() => requireWatchTypes(ctx, recordTypes));
-    if (record) yield* requireRecords(ctx, [record.recordId], "view", record.type);
-    if (conversation)
-      yield* step(() => loadConversation(ctx.db, identity, conversation.conversationId));
-    if (threadId) yield* requireMessages(ctx, identity, [threadId]);
+    for (const { record, recordTypes, conversation, threadId, destination } of mcpTools[
+      tool
+    ].output.parse(output).records) {
+      yield* step(() => requireWatchTypes(ctx, recordTypes));
+      if (record) yield* requireRecords(ctx, [record.recordId], "view", record.type);
+      if (conversation)
+        yield* step(() => loadConversation(ctx.db, identity, conversation.conversationId));
+      if (threadId) yield* requireMessages(ctx, identity, [threadId]);
+      if (destination) {
+        yield* step(() => loadConversation(ctx.db, identity, destination.conversationId));
+        if (destination.threadId) yield* requireMessages(ctx, identity, [destination.threadId]);
+      }
+    }
   }
   for (const target of batchReplayTargets[tool] ?? [])
     yield* requireTarget(
@@ -170,12 +179,8 @@ export const requireReplayTargets = Effect.fn("requireReplayTargets")(function* 
   }
   const contactBatch = tool === "create_contacts" || tool === "update_contacts";
   const companyBatch = tool === "create_companies" || tool === "update_companies";
-  const detail =
-    tool === "change_contact_detail" ||
-    tool === "set_contact_affiliation" ||
-    tool === "remove_contact_affiliation";
-  if (contactBatch || companyBatch || detail) {
-    const record = detail ? "record" : "records[].detail.record";
+  if (contactBatch || companyBatch) {
+    const record = "records[].detail.record";
     const stored = (path: string) => fieldValues(output, `${record}.${path}`).find(Boolean);
     if (!companyBatch)
       yield* step(() =>

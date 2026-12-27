@@ -360,8 +360,7 @@ function ContactMethodEditor({
       const fields = {
         organizationId,
         contactEntityId,
-        ...toContactIdentifierFields(value),
-        extension: record?.extension ?? null,
+        ...toContactIdentifierFields(value, record?.extension ?? null),
         isPrimary: record?.isPrimary ?? false,
       };
       mutation.mutate(

@@ -6,6 +6,7 @@ import {
 } from "../agent-tools/tools/registry.ts";
 import type { ToolDefinition } from "../agent-tools/tools/shared.ts";
 import { optionalAppIds } from "../apps/index.ts";
+import { searchOperations } from "../harness-runtime/mcp/discovery.ts";
 import {
   externalDescriptionChanges,
   externalServerTool,
@@ -16,6 +17,42 @@ import { expect, test } from "bun:test";
 import { z } from "zod";
 
 const tools = externalToolsFor(["setup", "replying"]);
+
+test("compact external discovery keeps adapted inputs and loads paging output on request", () => {
+  const tool = externalServerTool(mcpTools.search);
+  const schemas = externalToolSchemas(tool);
+  const operations = new Map([["search", { ...tool, output: mcpTools.search.output, schemas }]]);
+  const compact = searchOperations(operations, {
+    names: ["search"],
+    includeOutputSchema: false,
+  });
+  expect(compact.tools?.map(({ name }) => name)).toEqual(["search"]);
+  expect(compact.tools?.[0]?.outputSchema).toBeUndefined();
+  expect(compact.tools?.[0]?.inputSchema).toMatchObject({
+    properties: { query: { type: "string" } },
+  });
+  const full = searchOperations(operations, {
+    name: "search",
+    includeOutputSchema: true,
+  }).tool!;
+  expect(full.inputSchema).toEqual(compact.tools![0]!.inputSchema);
+  expect(full.outputSchema).toMatchObject({
+    properties: { nextCursor: { type: ["string", "null"] } },
+  });
+});
+
+test("external discovery publishes object-root union outputs for single and batch record reads", () => {
+  const schemas = externalToolSchemas(mcpTools.get_records);
+  const { title, description, input } = mcpTools.get_records;
+  const discovered = searchOperations(
+    new Map([["get_records", { title, description, input, schemas }]]),
+    { name: "get_records" },
+  ).tool!;
+  expect(discovered.outputSchema).toMatchObject({ type: "object", anyOf: expect.any(Array) });
+  const output = JSON.stringify(discovered.outputSchema);
+  expect(output).toContain('"records"');
+  expect(output).toContain('"$defs"');
+});
 
 test("every tool input is one strict object with named fields", () => {
   const hidden = Object.entries(tools)
@@ -45,9 +82,9 @@ const fields = (schema: z.ZodType) =>
 test("a derived tool keeps every input field of the registry tool, and adds only item fields", () => {
   const itemFields: Record<(typeof externalDerivedTools)[number], string[]> = {
     reply: ["expectedRevision", "itemId"],
-    subscribe: [],
-    update_subscription: [],
-    unsubscribe: [],
+    create_subscriptions: [],
+    update_subscriptions: [],
+    delete_subscriptions: [],
     list_subscriptions: [],
   };
   for (const name of externalDerivedTools)
@@ -110,9 +147,9 @@ test("the tools an assistant can call speak of items, and no text or schema name
   });
   expect(found).toEqual([]);
   // Only descriptions change: the fields stay the registry's.
-  const published = externalToolSchemas(mcpTools.attach_file).input;
+  const published = externalToolSchemas(mcpTools.attach_files).input;
   expect(Object.keys(published.properties ?? {}).toSorted()).toEqual(
-    fields(mcpTools.attach_file.input),
+    fields(mcpTools.attach_files.input),
   );
   expect(JSON.stringify(published)).toContain("complete_upload result");
 });

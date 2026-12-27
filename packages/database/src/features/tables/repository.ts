@@ -49,6 +49,7 @@ import { objectVariantRecords } from "../objects/variants/schema";
 import { deleteOwnedContainer, releaseDeletedRecords } from "../resources/deleted-records";
 import { planCellWrites, validateCellWrites, type CellWrite } from "./cell-writes";
 import { deleteTableDefinition } from "./deletion";
+import { listTablePage, listTables } from "./list";
 import { hydrateLookups, validateLookups } from "./lookups";
 import { compileQuery, resolveDefinition } from "./query/query";
 import { validateReferenceColumnChanges } from "./reference-definitions";
@@ -210,34 +211,7 @@ function tableOperations(ctx: RepositoryContext) {
     return describe(table, access);
   }
   async function list() {
-    await requireAppsEnabled(ctx, ["tables"]);
-    return db
-      .select({
-        entityId: dataTables.entityId,
-        name: tableHeader.title,
-        description: dataTables.description,
-        aliases: dataTables.aliases,
-        terms: dataTables.terms,
-        rules: dataTables.rules,
-        actions: dataTables.actions,
-        rowCount: dataTables.rowCount,
-        views: sql<Pick<TableView, "id" | "name">[]>`to_jsonb(ARRAY(
-          SELECT jsonb_build_object('id', item->>'id', 'name', item->>'name')
-          FROM jsonb_array_elements(${dataTables.views}) WITH ORDINALITY AS saved(item, position)
-          ORDER BY position
-        ))`,
-        schemaVersion: dataTables.schemaVersion,
-        archived: sql<boolean>`${tableHeader.archivedAt} IS NOT NULL`,
-      })
-      .from(dataTables)
-      .innerJoin(tableHeader, headerOn(tableHeader, dataTables))
-      .where(
-        and(
-          eq(dataTables.organizationId, scope.organizationId),
-          ctx.readable(dataTables.entityId, "view", "table"),
-        ),
-      )
-      .orderBy(tableHeader.title, dataTables.entityId);
+    return listTables(ctx);
   }
   async function relationships() {
     await requireAppsEnabled(ctx, ["tables"]);
@@ -485,6 +459,25 @@ function tableOperations(ctx: RepositoryContext) {
   async function getRow(tableId: string, rowId: string) {
     return readRow(rowId, tableId);
   }
+  /** Checks row membership without loading cells, references, lookups or the table catalog. */
+  async function requireRows(tableId: string, rowIds: string[]) {
+    const ids = [...new Set(rowIds)];
+    const accesses = await ctx.requireAccessAll(ids, "view", { type: "table_row" });
+    if (accesses.some(({ entity }) => entity.accessEntityId !== tableId))
+      throw new AccessDeniedError();
+    if (!ids.length) return;
+    const rows = await db
+      .select({ entityId: tableRows.entityId })
+      .from(tableRows)
+      .where(
+        and(
+          eq(tableRows.organizationId, scope.organizationId),
+          eq(tableRows.tableEntityId, tableId),
+          inArray(tableRows.entityId, ids),
+        ),
+      );
+    if (rows.length !== ids.length) throw new AccessDeniedError();
+  }
   /** A row by its ID alone. Its access container is its table. */
   async function row(rowId: string) {
     return readRow(rowId);
@@ -552,7 +545,12 @@ function tableOperations(ctx: RepositoryContext) {
       checked,
     );
   }
-  async function create(raw: CreateTable) {
+  async function create(
+    raw: CreateTable,
+    returning: "ids",
+  ): Promise<{ entityId: string; schemaVersion: number }>;
+  async function create(raw: CreateTable): Promise<Awaited<ReturnType<typeof get>>>;
+  async function create(raw: CreateTable, returning?: "ids") {
     const input = createTable.parse(raw);
     return ctx.transaction(async (tx) => {
       const repo = tableOperations(tx);
@@ -564,7 +562,12 @@ function tableOperations(ctx: RepositoryContext) {
         input.requestId,
         requestFingerprint(input),
       );
-      if (previous) return repo.get(previous);
+      if (previous) {
+        const detail = await repo.get(previous);
+        return returning === "ids"
+          ? { entityId: detail.entityId, schemaVersion: detail.schemaVersion }
+          : detail;
+      }
       const metadata = tableMetadata(input);
       validateTableAutomation({
         columns: input.columns,
@@ -601,7 +604,9 @@ function tableOperations(ctx: RepositoryContext) {
         primaryColumnId,
       });
       await recordRequest(tx, "create_table", input.requestId, entity.entityId);
-      return repo.get(entity.entityId);
+      return returning === "ids"
+        ? { entityId: entity.entityId, schemaVersion: 1 }
+        : repo.get(entity.entityId);
     });
   }
   /** Claims the table checked in this transaction, and returns its row after the claim. */
@@ -1326,6 +1331,7 @@ function tableOperations(ctx: RepositoryContext) {
     get,
     query,
     getRow,
+    requireRows,
     row,
     availableActors,
     workspaceActors,
@@ -1354,6 +1360,7 @@ export function tablesRepository(ctx: RepositoryContext) {
     get,
     query,
     getRow,
+    requireRows,
     row,
     availableActors,
     workspaceActors,
@@ -1367,11 +1374,13 @@ export function tablesRepository(ctx: RepositoryContext) {
   } = tableOperations(ctx);
   return {
     list,
+    listPage: (input: Parameters<typeof listTablePage>[1]) => listTablePage(ctx, input),
     relationships,
     columnsOfTables,
     get,
     query,
     getRow,
+    requireRows,
     row,
     availableActors,
     workspaceActors,

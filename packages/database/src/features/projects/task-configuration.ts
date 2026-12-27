@@ -4,6 +4,7 @@ import { columnDefinition } from "@substrate/contracts/objects/fields";
 import {
   publishProjectTaskConfiguration as configurationInput,
   standardTaskConfiguration,
+  taskConfigurationLimits,
   type ProjectTaskConfiguration,
   type PublishProjectTaskConfiguration,
 } from "@substrate/contracts/tasks/configuration";
@@ -189,7 +190,11 @@ function validateProjectTaskConfiguration(
     input.layouts.map((layout) => layout.id),
     "layout ID",
   );
-  if (!input.layouts.length || input.layouts.length > 100 || input.fields.length > 50)
+  if (
+    !input.layouts.length ||
+    input.layouts.length > taskConfigurationLimits.layouts ||
+    input.fields.length > taskConfigurationLimits.fields
+  )
     throw new ValidationError("Invalid configuration size.");
   const layouts = new Set(input.layouts.map((layout) => layout.id));
   const variants = new Set(input.catalog.variants.map((variant) => variant.id));

@@ -50,20 +50,22 @@ Set \`completed\` only when the work is really finished. If someone must check i
 ## Creating tasks
 
 - Use \`create_tasks { requestId, records: [{ projectId, title, ... }] }\` for one task or several. Each batch takes 1 to 100 records and succeeds completely or changes nothing. Results are \`records: [{ recordId, detail }]\` in input order; \`detail\` contains the full task.
+- For task and project creates or updates, set \`returning: "ids"\` when you only need confirmation or IDs for later calls. It skips detail reads and returns \`{ records: [], recordIds: [...] }\` in input order. Omit returning (or use \`"detail"\`) when you need full final details. Do not read every record afterwards just to verify a successful compact receipt.
 - Write a short title that starts with a verb, for example "Write launch checklist".
 - Put context, links and acceptance criteria in the description. It accepts Markdown.
 - If the task comes from a message, set \`sourceMessageId\`, as the substrate-records skill says.
 - For a bug report or work already discussed in a channel, also set \`useSourceThreadAsDiscussion: true\`. The task's main discussion is then that channel thread; a source reply selects its root. Choose this on create only: it cannot be changed or removed later. Do not use it for a private chat or a record discussion. Without this flag, the source stays context and the task has its own discussion.
 - The source message's files, such as a screenshot in a bug report, then show on the task in \`sourceAttachments\` for readers who can open the message. Check them with \`read_file\` to describe the problem; do not ask for the file again.
-- \`attach_file\` with the task ID shares a message's file with everyone who can open the task. Use it only when your owner asks to attach the file to the task, in either work mode.
+- \`attach_files\` with the task ID shares a message's file with everyone who can open the task. Use it only when your owner asks to attach the file to the task, in either work mode.
 - Customer follow-up: use \`sourceRecordId\` (contact or company), never just text or \`sourceMessageId\`.
 - Set \`parentTaskId\` and use its project. Create siblings in one batch; entries run sequentially and the result contains final task details.
-- Only for requested custom fields, read the project with \`get_record { recordId: projectId, includeMetadata: true }\`. \`metadata.project\` gives this project's \`taskLabels\` and \`taskExtensions\` (scalar definitions and \`schemaVersion\`); \`metadata.objects\` includes the shared task definition. For each create entry's \`extensions\`, use that schemaVersion as \`expectedSchemaVersion\`, \`expectedVersion: 0\`, and \`set\` keyed by extension field IDs. Select values use option IDs, not names. Never send actor or record extension fields. Ordinary tasks need no metadata read.
+- Only for requested custom fields, read the project with \`get_records { recordId: projectId, includeMetadata: true }\`. \`metadata.project\` gives this project's \`taskLabels\` and \`taskExtensions\` (scalar definitions and \`schemaVersion\`); \`metadata.objects\` includes the shared task definition. For each create entry's \`extensions\`, use that schemaVersion as \`expectedSchemaVersion\`, \`expectedVersion: 0\`, and \`set\` keyed by extension field IDs. Select values use option IDs, not names. Never send actor or record extension fields. Ordinary tasks need no metadata read.
 - Search once for duplicates with \`type: "task"\` and a distinctive word. Match the actual deliverable: a draft and a revised copy are separate work. Report exact matches without editing them. Skip the search for a new project or subtasks of a task you read.
 
 ## Updating tasks
 
 - \`update_tasks { requestId, updates: [{ recordId, changes }] }\` changes only supplied fields for one task or several. Select explicit IDs with search or list_tasks first, including all pages needed. For example, give each selected task \`changes: { dueDate: "2026-12-11", assigneeActorId: "owner" }\`.
+- For the same patch on every selected task, use \`update_tasks { requestId, recordIds: [...], changes: { ... }, returning: "ids" }\` instead of repeating the patch. Do not combine recordIds/changes with updates. Use explicit IDs, not an inferred filter.
 - A batch takes 1 to 100 distinct task IDs and succeeds completely or changes nothing. Patches run in input order; the result's \`records: [{ recordId, detail }]\` contains final details in that order. Check the result. Reuse requestId only for identical input; after correcting a failed batch, use a new requestId. More than 100 tasks need separate batches, which are not atomic together.
 - Null removes the assignee or the due date.
 - For requested custom-field changes, read the task with \`includeMetadata: true\`. Use \`metadata.extensions.schemaVersion\` and \`version\` as \`changes.extensions.expectedSchemaVersion\` and \`expectedVersion\`, with \`set\` for supplied scalar fields and \`clear\` for removed field IDs. The same optional patch goes in each \`update_tasks\` entry's \`changes.extensions\`. On a version conflict, reload and compare before retrying; do not guess revisions.
@@ -74,7 +76,7 @@ Set \`completed\` only when the work is really finished. If someone must check i
 
 ## Projects
 
-- \`get_record { recordId }\` returns a project's \`yourLevel\`, \`members\` and \`archived\` in \`detail\`. The write tools check access themselves and say what is missing, so do not read a project only to check access before a change.
+- \`get_records { recordId }\` returns a project's \`yourLevel\`, \`members\` and \`archived\` in \`detail\`. The write tools check access themselves and say what is missing, so do not read a project only to check access before a change.
 - An archived project and its tasks are read-only. \`list_projects\` leaves archived projects out unless you set \`archived\`.
 - \`create_projects { requestId, records: [{ name, description?, taskLabels? }] }\` creates projects as yourself. Look for existing ones with \`search\` and \`type: "project"\` first.
 - Each create entry accepts initial \`taskLabels: [{ name, color }]\`; the server assigns IDs. Colors are six-digit hex strings.
@@ -96,11 +98,11 @@ These follow the substrate-records skill: only when your owner asks, and deletio
 - \`archive_records { requestId, recordIds: [projectId], archived: true }\` archives the project; \`archived: false\` restores it. Both need owner access.
 - \`archive_records\` with task IDs in \`recordIds\` archives only those tasks; their subtasks and status stay as they are. It needs edit access. An archived task is read-only until it is restored with \`archived: false\`.
 - \`delete_records\` with \`recordType: "project"\` needs owner access and archived projects. Archive them first.
-- \`share_record\` with a project ID gives a person \`view\`, \`comment\`, \`edit\` or \`owner\` access; \`level: null\` removes it. Use actor IDs from \`get_record\` detail.members or \`list_assignees\`.
+- \`share_records\` with a project ID gives a person \`view\`, \`comment\`, \`edit\` or \`owner\` access; \`level: null\` removes it. Use actor IDs from \`get_records\` detail.members or \`list_assignees\`.
 
 ## Shared discussions
 
-- \`get_record\` returns \`detail.discussion\`. When \`kind\` is \`thread\`, read \`threadId\` with \`read_thread\`. It is the original channel thread, not a separate task conversation. Channel access is still required; task access grants none. If \`unavailable\` is true, do not start a replacement discussion.
+- \`get_records\` returns \`detail.discussion\`. When \`kind\` is \`thread\`, read \`threadId\` with \`read_thread\`. It is the original channel thread, not a separate task conversation. Channel access is still required; task access grants none. If \`unavailable\` is true, do not start a replacement discussion.
 - Otherwise \`detail.discussionConversationId\` is the task's own conversation, or null when nobody has opened it. Read it with \`read_conversation\`; use \`read_thread\` for replies. Task view access permits reading, but posting requires comment access.
 - Interactive posts use \`reply\`. For a new note in the task's own discussion use \`{ to: { recordId: taskId }, topLevel: true, body, requestId }\`. To answer an existing message use \`to.threadId\` instead of \`topLevel\`.
 - For a fixed channel discussion use \`to.recordId\` alone, without \`topLevel\` or \`threadId\`. The original channel thread and its audience apply.
@@ -108,11 +110,11 @@ These follow the substrate-records skill: only when your owner asks, and deletio
 
 ## Links between tasks
 
-- \`link_records\` with two task IDs and a \`relation\` links them. The relation reads from \`recordId\` to \`otherRecordId\`: \`blocks\`, \`blocked_by\`, \`duplicates\`, \`duplicated_by\` or \`related_to\`.
+- Use \`update_record_links\` with \`updates: [{ recordId, otherRecordId, relation, linked: true }]\`. The relation reads from \`recordId\` to \`otherRecordId\`: \`blocks\`, \`blocked_by\`, \`duplicates\`, \`duplicated_by\` or \`related_to\`.
 - Use \`blocked_by\` when the other task must finish first. A task is blocked while a task that blocks it is open.
 - A link is a cue. It never changes a status, and no status change is refused because of a link.
-- \`get_record\` returns task relations in \`detail.links\`. A link whose \`task\` is null points to a task you cannot open. Do not guess what it is.
-- \`unlink_records\` with the same two task IDs and relation removes a link.
+- \`get_records\` returns task relations in \`detail.links\`. A link whose \`task\` is null points to a task you cannot open. Do not guess what it is.
+- Set \`linked: false\` with the same two task IDs and relation to remove a link.
 - To mention a task, project or person in a discussion message, write \`@[task:<id>]\`, \`@[project:<id>]\` or \`@[person:<actor id>]\`. A mentioned person gets a notification and must be able to open the discussion.
 `,
 };
@@ -125,17 +127,17 @@ export const tasksGuide: AppGuide = {
   rules: [
     'Assign humans only. Use "owner" directly. Search named tasks by title. Verification alone never authorizes edits; report discrepancies.',
     "One to-do: use the closest existing project. Different deliverable or revision means a new task, even for the same customer.",
+    'For task/project writes use returning: "ids" unless you need detail.',
     "For requested checks on a single fix, create a record watch with stopOnCompletion: true unless reopening matters. Use the requested accessible destination.",
     "Channel mentions: use typed task/project search, list_projects and project-scoped list_assignees. Only shared results are available. Use an explicit task reference directly for a discussion note, citing the source thread.",
   ],
   inputs: [
     "list_tasks { projectId?, archived?, assigneeActorId?, statuses?, priorities?, dueFrom?, dueBefore?, updatedSince?, sourceRecordId? }",
     "list_assignees { projectId, query? }",
-    "get_record { recordId, includeMetadata: true } for custom fields",
-    "create_tasks { requestId, records: [{ projectId, title, description?, assigneeActorId?, dueDate?, priority?, labelIds?, parentTaskId?, sourceMessageId?, useSourceThreadAsDiscussion?, sourceRecordId?, extensions?, variant? }] }",
-    "update_tasks { requestId, updates: [{ recordId, changes: { title?, status?, priority?, assigneeActorId?, dueDate?, description?, labelIds?, projectId?, parentTaskId?, extensions?, variant? } }] }",
-    "create_projects { requestId, records: [{ name, description?, taskLabels?: [{ name, color }] }] }",
-    "update_projects { requestId, updates: [{ recordId, changes: { name?, description?, taskLabelChanges?: { add?, update?, remove? } } }] }",
+    "get_records { recordId, includeMetadata: true } for custom fields",
+    "create_tasks { requestId, records: [{ projectId, title, assigneeActorId?, dueDate?, priority?, sourceMessageId?, useSourceThreadAsDiscussion?, sourceRecordId? }] }",
+    "create_projects { requestId, records: [{ name, description?, taskLabels? }] }",
+    "update_tasks and update_projects { requestId, updates: [{ recordId, changes }] } or { requestId, recordIds, changes } for one shared patch.",
     'read_object_configuration { objectKey: "task", scopeId: projectId }',
   ],
   skill: tasksSkill,
