@@ -1,6 +1,10 @@
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
-import { clearHarnessDeviceFixture, installHarnessDeviceFixture } from "@/api/device/test-support";
+import {
+  clearHarnessDeviceFixture,
+  deviceA,
+  installHarnessDeviceFixture,
+} from "@/api/device/test-support";
 import { appProviders } from "@/components/test-support";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
@@ -9,7 +13,7 @@ const requests = await import("@/api/agents/requests");
 await mock.module("@/api/agents/requests", () => ({
   ...requests,
   listAgentDevices: async () => [
-    { id: "home", name: "Home desktop", current: true, online: true, backgroundPaused: false },
+    { id: deviceA, name: "Home desktop", current: true, online: true, backgroundPaused: false },
   ],
 }));
 const { useNewAgentWizard } = await import("./new-agent-wizard");
