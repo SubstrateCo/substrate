@@ -83,6 +83,7 @@ export function managedDeviceViewRow(
   organizationIds: string[],
 ): ManagedDeviceView {
   return {
+    userId: device.userId,
     deviceId: device.id,
     name: device.customName ?? device.name,
     reportedName: device.name,

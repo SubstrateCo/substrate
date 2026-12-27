@@ -10,6 +10,7 @@ import type {
 } from "@substrate/contracts/harness-runtime";
 
 import type { AcpDiagnosticFields, AcpDiagnosticLog } from "../acp/connection/diagnostics.ts";
+import type { DetectEnvironment } from "../acp/detect/detect.ts";
 import type { AdapterContext, NativeAdapter, SessionAdapter } from "../adapters/types.ts";
 import type { InstallOptions, Installs } from "../install/jobs.ts";
 import type { UpdateChecks } from "../install/updates.ts";
@@ -46,6 +47,8 @@ export interface HarnessHostOptions<Binding = unknown> {
   interruptGraceMs?: number;
   /** Test seam. Defaults to the registry's native adapters and executable resolution. */
   connect?: ConnectNative;
+  /** Portable executable and adapter-package resolution; defaults to the running JS environment. */
+  detectionEnvironment?: DetectEnvironment;
   /** Secrets for the agent's MCP connections. Without it, credentialed servers are omitted. */
   credentials?: McpCredentialSource;
   clock?: HostClock;

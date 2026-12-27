@@ -5,6 +5,7 @@ import { workspaceInput } from "@substrate/contracts/workspace";
 
 import type { Endpoints } from "../../shared/endpoint";
 import { respond, v } from "../../shared/http";
+import { serviceResult } from "../../shared/service-result";
 import type { OrganizationService } from "./service";
 import { Hono } from "hono";
 
@@ -30,9 +31,8 @@ export function createOrganizationRoutes(service: OrganizationService, ep: Endpo
       "/apps",
       ...ep.workspace("query", workspaceInput, (s) => s.repositories.organizations.apps()),
     )
-    .get(
-      "/host/apps",
-      ...ep.member("query", workspaceInput, (s) => s.repositories.organizations.apps()),
+    .get("/host/apps", v("query", workspaceInput), ep.scopes.machineMember("query"), async (c) =>
+      respond(c, await serviceResult(() => c.var.scope.repositories.organizations.apps())),
     )
     .patch(
       "/apps",

@@ -25,6 +25,7 @@ export async function issueDeviceCredential(
     refreshExpiresAt,
   });
   return {
+    userId: device.userId,
     deviceId: device.id,
     deviceAccessToken,
     deviceRefreshToken,

@@ -53,17 +53,20 @@ test("pairing requires owner approval, consumes once, rotates tokens and detects
     }),
   );
   const first = deviceCredentialOutput.parse(await result(await exchange()));
+  expect(first.userId).toBeTruthy();
   expect(first.organizationIds).toEqual([account.organizationId]);
   await rejected(await exchange());
   const me = await result<ManagedDeviceView>(
     await machine.get("/api/v1/devices/me", { headers: machineHeaders(first) }),
   );
   expect(me.deviceKind).toBe("standalone_daemon");
+  expect(me.userId).toBe(first.userId);
   const refresh = (deviceRefreshToken: string) =>
     machine.post("/api/v1/devices/credentials/refresh", { data: { deviceRefreshToken } });
   const second = deviceCredentialOutput.parse(
     await result(await refresh(first.deviceRefreshToken)),
   );
+  expect(second.userId).toBe(first.userId);
   await rejected(await machine.get("/api/v1/devices/me", { headers: machineHeaders(first) }));
   expect((await machine.get("/api/v1/devices/me", { headers: machineHeaders(second) })).ok()).toBe(
     true,
@@ -100,6 +103,20 @@ test("local pairing enforces owner origin, account ownership, grants, revocation
     ),
   );
   const headers = machineHeaders(credential);
+  const readHost = (organizationId: string, path: string, custom = headers) =>
+    machine.get(`/api/v1/${path}?organizationId=${encodeURIComponent(organizationId)}`, {
+      headers: custom,
+    });
+  for (const path of ["agents/host/catalog", "organizations/host/apps"]) {
+    expect((await readHost(owner.organizationId, path)).ok()).toBe(true);
+    await rejected(await readHost(orgB.organizationId, path));
+    await rejected(
+      await readHost(owner.organizationId, path, {
+        ...headers,
+        "x-substrate-runtime-epoch": String(credential.runtimeEpoch + 1),
+      }),
+    );
+  }
   const reconcile = (organizationId: string, custom = headers) =>
     machine.post("/api/v1/agent-work/host/reconcile", {
       headers: custom,
@@ -149,6 +166,8 @@ test("local pairing enforces owner origin, account ownership, grants, revocation
     }),
   );
   await rejected(await reconcile(orgB.organizationId, nextHeaders));
+  for (const path of ["agents/host/catalog", "organizations/host/apps"])
+    await rejected(await readHost(orgB.organizationId, path, nextHeaders));
   await rejected(
     await machine.post("/api/v1/mcp/call", {
       headers: nextHeaders,

@@ -20,11 +20,15 @@ export interface DetectEnvironment {
   searchPath: typeof searchPath;
   execPath: string;
   resolvePackage(name: string): string | undefined;
+  /** A standalone host can dispatch adapter scripts through its own executable. */
+  adapterArgs?(script: string): string[];
 }
 
 const require = createRequire(import.meta.url);
 
-const defaultEnvironment = (): DetectEnvironment => ({
+export const createDetectionEnvironment = (
+  overrides: Partial<DetectEnvironment> = {},
+): DetectEnvironment => ({
   env: process.env,
   platform: process.platform,
   arch: process.arch,
@@ -37,6 +41,7 @@ const defaultEnvironment = (): DetectEnvironment => ({
       return undefined;
     }
   },
+  ...overrides,
 });
 
 /** The agent's CLI: the native agent itself, or the CLI its adapter drives. */
@@ -183,7 +188,7 @@ const adapterScript = Effect.fnUntraced(function* (
 
 export const inspectAgent = Effect.fn("harness.detect")(function* (
   harness: HarnessKind,
-  environment: DetectEnvironment = defaultEnvironment(),
+  environment: DetectEnvironment = createDetectionEnvironment(),
 ): Effect.fn.Return<AgentDetection, NativeLifecycleError> {
   const entry: AcpManifestEntry = acpManifest[harness];
   const path = yield* environment.searchPath();
@@ -216,15 +221,18 @@ export const inspectAgent = Effect.fn("harness.detect")(function* (
     launch: {
       harness,
       command: environment.execPath,
-      args: [script],
+      args: environment.adapterArgs?.(script) ?? [script],
       env: { ...entry.env, PATH: path, ELECTRON_RUN_AS_NODE: "1", [locate.cliEnv]: cli.command },
       version: cli.version,
     },
   };
 });
 
-export const requireAgent = Effect.fnUntraced(function* (harness: HarnessKind) {
-  const detection = yield* inspectAgent(harness);
+export const requireAgent = Effect.fnUntraced(function* (
+  harness: HarnessKind,
+  environment?: DetectEnvironment,
+) {
+  const detection = yield* inspectAgent(harness, environment);
   if (detection.launch) return detection.launch;
   return yield* Effect.fail(
     new HarnessError(

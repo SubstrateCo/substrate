@@ -28,7 +28,7 @@ const cursor = z.string().max(500).optional();
 const empty = z.strictObject({});
 const page = <T extends z.ZodType>(entry: T) =>
   z.strictObject({ entries: z.array(entry), nextCursor: z.string().nullable() });
-/** HTTP bodies and responses under the device's /api/v1 prefix. No native bridge values. */
+/** HTTP bodies and responses under the device's /v1 prefix. No native bridge values. */
 export const deviceHttpV1 = {
   transcripts: {
     input: agentScope.extend({ turnId: z.uuid(), cursor }),
@@ -130,6 +130,7 @@ export const deviceHttpV1 = {
   },
   mcpOAuthCancel: { input: deviceApiScope.extend({ challengeId: z.uuid() }), output: empty },
   mcpSignOut: { input: deviceApiScope.extend({ id: z.string().min(1) }), output: empty },
+  mcpCatalogLogos: { input: deviceApiScope, output: z.record(z.string(), z.string()) },
 };
 const eventBase = { version: z.literal(1), id: z.string(), organizationId: z.string() };
 export const deviceEvent = z.discriminatedUnion("type", [

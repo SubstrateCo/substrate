@@ -62,6 +62,7 @@ interface SessionControllerOptions<Binding> extends Pick<
   | "tools"
   | "credentials"
   | "connect"
+  | "detectionEnvironment"
   | "log"
   | "onAuthChange"
   | "keepAliveMs"
@@ -154,7 +155,14 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
   const connect: typeof connectHarness = options.connect
     ? injectedConnector(options.connect)
     : (harness, context, prefix, resumeId) =>
-        connectHarness(harness, context, prefix, resumeId, options.log);
+        connectHarness(
+          harness,
+          context,
+          prefix,
+          resumeId,
+          options.log,
+          options.detectionEnvironment,
+        );
   const sessions = new Map<string, LiveSession>();
   const opening = new Map<string, OpeningSession>();
   const changingFiles = new Set<string>();

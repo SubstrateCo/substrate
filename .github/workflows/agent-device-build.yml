@@ -1,0 +1,70 @@
+name: Agent Device
+on:
+  push:
+    paths:
+      [
+        "apps/agent-device/**",
+        "packages/agent-host/**",
+        "packages/harness-runtime/**",
+        "packages/client-storage/**",
+        "packages/contracts/**",
+        "bun.lock",
+        ".github/workflows/agent-device-build.yml",
+      ]
+  pull_request:
+    paths:
+      [
+        "apps/agent-device/**",
+        "packages/agent-host/**",
+        "packages/harness-runtime/**",
+        "packages/client-storage/**",
+        "packages/contracts/**",
+        "bun.lock",
+        ".github/workflows/agent-device-build.yml",
+      ]
+  workflow_dispatch:
+jobs:
+  verify-and-compile:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x64
+            executable: substrate-device
+          - os: macos-latest
+            target: darwin-arm64
+            executable: substrate-device
+          - os: windows-latest
+            target: win32-x64
+            executable: substrate-device.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bun run typecheck --filter=@substrate/agent-device
+      - run: bun run test:agent-device
+      - run: bun run compile:agent-device ${{ matrix.target }}
+      - run: ./apps/agent-device/release/${{ matrix.target }}/${{ matrix.executable }} __smoke-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: substrate-device-${{ matrix.target }}
+          path: apps/agent-device/release/${{ matrix.target }}/${{ matrix.executable }}
+  cross-compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - run: bun install --frozen-lockfile
+      - run: bun run compile:agent-device darwin-x64
+      - run: bun run compile:agent-device linux-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: substrate-device-cross-compiled
+          path: apps/agent-device/release/**/substrate-device

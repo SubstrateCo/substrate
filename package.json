@@ -8,6 +8,9 @@
   ],
   "type": "module",
   "scripts": {
+    "device": "bun apps/agent-device/src/cli/main.ts",
+    "compile:agent-device": "bun apps/agent-device/scripts/compile.ts",
+    "test:agent-device": "turbo run test --filter=@substrate/agent-device",
     "architecture:scan": "bun .opencode/skills/codebase-architecture/scripts/scan.ts --config architecture.config.json",
     "test:architecture": "turbo run test --filter=@substrate/architecture-lint",
     "dev": "bun run --filter @substrate/desktop dev",

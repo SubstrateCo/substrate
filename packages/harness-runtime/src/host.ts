@@ -71,6 +71,7 @@ export function createHarnessHost<Binding = unknown>(
         tools: options.tools,
         credentials: options.credentials,
         connect: options.connect,
+        detectionEnvironment: options.detectionEnvironment,
         log: options.log,
         onAuthChange: authChanged,
         keepAliveMs: options.keepAliveMs,
@@ -89,7 +90,7 @@ export function createHarnessHost<Binding = unknown>(
       const signIns = createSignIns({
         cwd: accountDirectory,
         openPeer: (launch, input) => openAcpPeer(launch, { ...input, log: options.log }),
-        requireAgent,
+        requireAgent: (harness) => requireAgent(harness, options.detectionEnvironment),
         log: options.log,
         onComplete: authChanged,
         ...options.signIn,
@@ -99,7 +100,7 @@ export function createHarnessHost<Binding = unknown>(
         cwd: accountDirectory,
         searchPath,
         resetSearchPath,
-        inspect: (harness) => inspectAgent(harness),
+        inspect: (harness) => inspectAgent(harness, options.detectionEnvironment),
         latest: (harness) => updateChecks.latest(harness),
         isBusy: (harness) => sessions.harnessBusy(harness),
         onComplete: (harness) => {
@@ -112,7 +113,7 @@ export function createHarnessHost<Binding = unknown>(
       });
       const readiness = createHarnessReadiness({
         now: () => clock.now(),
-        detect: (harness) => inspectAgent(harness),
+        detect: (harness) => inspectAgent(harness, options.detectionEnvironment),
         discover: (launch, directory, signal) =>
           discoverModels(launch, directory, signal, options.log),
         latest: (harness) => updateChecks.latest(harness),
