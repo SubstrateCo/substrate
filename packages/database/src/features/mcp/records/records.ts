@@ -20,8 +20,8 @@ import { companiesRepository } from "../../contacts/companies";
 import { contactApplicationRepository } from "../../contacts/repository";
 import { related } from "../../context/records/related";
 import { attachReference, detachReference } from "../../context/service";
-import { folderSubtreeIds } from "../../files/library/folder-tree";
 import { libraryRepository } from "../../files/library/library";
+import { fileFolders, libraryFiles } from "../../files/library/library.schema";
 import { interfaceRepository } from "../../interfaces/repository";
 import { loadConversation } from "../../messaging/access";
 import { archiveChannel } from "../../messaging/channels";
@@ -32,6 +32,7 @@ import { archiveTable } from "../../tables/lifecycle";
 import { tablesRepository } from "../../tables/repository";
 import { linksOfTask } from "../../tasks/links";
 import { taskRepository } from "../../tasks/repository";
+import { workspaceTasks } from "../../tasks/tasks.schema";
 import { mcpCompanyTools } from "../contacts/companies";
 import { mcpContactTools } from "../contacts/contacts";
 import { recordFiles } from "../files";
@@ -41,6 +42,7 @@ import { jsonCursor } from "../pagination";
 import { mcpTaskQueries } from "../projects/tasks";
 import { mcpTableTools } from "../tables/tables";
 import { recordMetadata } from "./metadata";
+import { sql } from "drizzle-orm";
 
 /** The other end of a link: exactly one of a record and a message. */
 function linkEnd(input: { otherRecordId?: string; messageId?: string; relation: string }) {
@@ -60,22 +62,35 @@ export async function requireDeletableRecords(
   recordType: McpInput<"delete_records">["recordType"],
   recordIds: readonly string[],
 ) {
-  for (const recordId of recordIds) {
-    const { entity } = await ctx.requireAccess(recordId, "view");
+  const ids = [...new Set(recordIds)];
+  const visible = await ctx.requireAccessAll(ids, "view");
+  for (const { entity } of visible) {
     if (entity.entityType !== recordType)
       throw new ValidationError(`Every record ID must be a ${recordType}.`);
-    if (entity.entityType === "task") {
-      await ctx.requireAccess(recordId, "edit", { type: "task" });
-    } else if (entity.entityType === "project") {
-      const project = await projectRepository(ctx).get(recordId);
-      await ctx.requireAccess(recordId, "owner", { type: "project" });
-      if (!project.archivedAt) throw new ValidationError("Archive the project first.");
-    } else {
-      await ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType });
-      if (entity.entityType === "file_folder" && (await folderSubtreeIds(ctx, recordId)).length > 1)
-        throw new ValidationError("Move or delete this folder's contents first.");
-    }
   }
+  const accesses =
+    recordType === "task" || recordType === "project"
+      ? await ctx.requireAccessAll(ids, recordType === "task" ? "edit" : "owner", {
+          type: recordType,
+        })
+      : await ctx.requireStructuralAccessAll(ids, "owner", { type: recordType });
+  if (recordType === "project" && accesses.some(({ entity }) => !entity.archivedAt))
+    throw new ValidationError("Archive the project first.");
+  if (recordType === "file_folder" && ids.length) {
+    const [contents] = await ctx.db.execute<{ nonempty: boolean }>(sql`
+      SELECT (
+        EXISTS (SELECT 1 FROM ${fileFolders}
+          WHERE organization_id = ${ctx.scope.organizationId}
+            AND parent_folder_entity_id IN ${ids})
+        OR EXISTS (SELECT 1 FROM ${libraryFiles}
+          WHERE organization_id = ${ctx.scope.organizationId}
+            AND parent_folder_entity_id IN ${ids})
+      ) AS nonempty
+    `);
+    if (contents!.nonempty)
+      throw new ValidationError("Move or delete this folder's contents first.");
+  }
+  return accesses;
 }
 
 export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity) {
@@ -235,21 +250,35 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
     },
     async delete({ recordType, recordIds }: McpInput<"delete_records">) {
       return ctx.transaction(async (tx) => {
-        await requireDeletableRecords(tx, recordType, recordIds);
+        const accesses = await requireDeletableRecords(tx, recordType, recordIds);
         const tasks = taskRepository(tx);
-        const selected = new Set(recordIds);
-        const roots: string[] = [];
-        for (const recordId of recordIds) {
-          let parent =
-            recordType === "task" ? (await tasks.get(recordId)).parentTaskEntityId : null;
-          while (parent && !selected.has(parent))
-            parent = (await tasks.get(parent)).parentTaskEntityId;
-          if (!parent) roots.push(recordId);
+        let roots = recordIds;
+        if (recordType === "task" && recordIds.length) {
+          const table = workspaceTasks(tx.scope.organizationId);
+          const ancestors = await tx.db.execute<{ rootId: string }>(sql`
+            WITH RECURSIVE ancestors AS (
+              SELECT entity_id AS root_id, entity_id, parent_task_entity_id, project_entity_id
+              FROM ${table}
+              WHERE organization_id = ${tx.scope.organizationId} AND entity_id IN ${recordIds}
+              UNION
+              SELECT a.root_id, parent.entity_id, parent.parent_task_entity_id, parent.project_entity_id
+              FROM ${table} parent JOIN ancestors a ON parent.entity_id = a.parent_task_entity_id
+                AND parent.project_entity_id = a.project_entity_id
+              WHERE parent.organization_id = ${tx.scope.organizationId}
+            )
+            SELECT DISTINCT root_id AS "rootId" FROM ancestors a
+            WHERE NOT EXISTS (
+              SELECT 1 FROM ancestors ancestor WHERE ancestor.root_id = a.root_id
+                AND ancestor.entity_id <> ancestor.root_id AND ancestor.entity_id IN ${recordIds}
+            )
+          `);
+          const rootIds = new Set(ancestors.map((row) => row.rootId));
+          roots = recordIds.filter((id) => rootIds.has(id));
         }
+        const byId = new Map(accesses.map((access) => [access.entity.entityId, access.entity]));
         for (const recordId of roots) {
           if (recordType === "task") {
-            const task = await tasks.get(recordId);
-            await tasks.delete(recordId, task.projectEntityId);
+            await tasks.delete(recordId, byId.get(recordId)!.accessEntityId);
           }
           if (recordType === "project") await projectRepository(tx).delete(recordId);
           if (recordType === "table") await tablesRepository(tx).delete(recordId);

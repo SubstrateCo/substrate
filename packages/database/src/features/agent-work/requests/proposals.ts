@@ -249,8 +249,12 @@ const precheck = Effect.fn("precheck")(function* (
     );
   } else if (tool === "delete_custom_rows") {
     const value = mcpTools.delete_custom_rows.input.parse({ ...input, requestId });
-    for (const mutation of value.mutations)
-      yield* step(() => tablesRepository(ctx).getRow(value.tableId, mutation.rowId));
+    yield* step(() =>
+      tablesRepository(ctx).requireRows(
+        value.tableId,
+        value.mutations.map((mutation) => mutation.rowId),
+      ),
+    );
   }
 });
 export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
