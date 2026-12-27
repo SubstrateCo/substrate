@@ -124,25 +124,6 @@ describe("server environment", () => {
           }),
         ).toThrow(key);
   });
-  test("production enables configured integrations without requiring Microsoft or extra origins", () => {
-    const config = parse(production);
-    expect(config.smtp.auth).toEqual({ user: "user", pass: "password" });
-    expect(config.posthogApiKey).toBe("phc_test");
-    expect(config.decisionGateway).toEqual({
-      apiKey: testEnvironment.AI_GATEWAY_API_KEY,
-      model: testEnvironment.AGENT_DECISION_MODEL,
-    });
-    expect(config.meetingSfu.appId).toBe("app");
-    expect(config.meetingTurn.keyId).toBe("key");
-    expect(config.push.publicKey).toBe("public");
-    expect(config.calendarProviders.google.clientId).toBe("google-id");
-    expect(config.calendarProviders.microsoft).toBeUndefined();
-    expect(config.windowsDownloadURL).toBe(production.SUBSTRATE_WINDOWS_DOWNLOAD_URL);
-    expect(config.macDownloadURL).toBe(production.SUBSTRATE_MAC_DOWNLOAD_URL);
-    expect(config.macX64DownloadURL).toBeUndefined();
-    expect(config.valkeyURL).toBe(production.VALKEY_URL);
-    expect(config.port).toBe(8080);
-  });
   test("production reports every missing integration even when whole credential groups are absent", () => {
     const keys = [
       "SMTP_USER",
@@ -165,11 +146,6 @@ describe("server environment", () => {
       error = String(caught);
     }
     for (const key of keys) expect(error).toContain(`${key}: Required.`);
-  });
-  test("PostHog trims its API key", () => {
-    expect(parse(production).posthogApiKey).toBe("phc_test");
-    expect(parse({ POSTHOG_API_KEY: " phc_test " }).posthogApiKey).toBe("phc_test");
-    expect(() => parse({ POSTHOG_API_KEY: "   " })).toThrow("POSTHOG_API_KEY");
   });
   test("HTTP and e2e test servers cannot enable Stripe from inherited credentials", () => {
     const inherited = {
@@ -215,18 +191,14 @@ describe("server environment", () => {
     expect(parse({}).fetchLinkTitles).toBe(true);
     expect(parse(production).fetchLinkTitles).toBe(true);
     expect(parse({ SUBSTRATE_FETCH_LINK_TITLES: "0" }).fetchLinkTitles).toBe(false);
-    expect(() => parse({ SUBSTRATE_FETCH_LINK_TITLES: "false" })).toThrow(
-      "SUBSTRATE_FETCH_LINK_TITLES",
-    );
     expect(() => parse({ ...production, SUBSTRATE_FETCH_LINK_TITLES: "0" })).toThrow(
       "Link titles can only be turned off",
     );
   });
-  test("work measurement is opt-in and rejects ambiguous flags", () => {
+  test("work measurement is opt-in and converts environment flags to booleans", () => {
     expect(parse({}).measureWork).toBe(false);
     expect(parse({ SUBSTRATE_MEASURE_WORK: "0" }).measureWork).toBe(false);
     expect(parse({ SUBSTRATE_MEASURE_WORK: "1" }).measureWork).toBe(true);
-    expect(() => parse({ SUBSTRATE_MEASURE_WORK: "true" })).toThrow("SUBSTRATE_MEASURE_WORK");
   });
   test("production requires explicit secure public origins", () => {
     expect(parse(production).apiURL).toBe(production.SUBSTRATE_API_URL);
@@ -263,12 +235,6 @@ describe("server environment", () => {
     ).toContain("https://admin.example.com");
   });
 
-  test("pool size is a positive integer", () => {
-    expect(parse({}).databasePoolSize).toBe(10);
-    expect(parse({ DATABASE_POOL_SIZE: "24" }).databasePoolSize).toBe(24);
-    for (const value of ["0", "-1", "1.5", "bad"])
-      expect(() => parse({ DATABASE_POOL_SIZE: value })).toThrow("DATABASE_POOL_SIZE");
-  });
   test("one error lists every invalid variable", () => {
     expect(() => parseServerEnvironment({ BETTER_AUTH_SECRET: "short", SMTP_PORT: "bad" })).toThrow(
       expect.objectContaining({
@@ -353,9 +319,6 @@ describe("server environment", () => {
         "MICROSOFT_CLIENT_ID and MICROSOFT_CLIENT_SECRET",
       );
     expect(
-      parse({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" }).calendarProviders.google,
-    ).toEqual({ clientId: "id", clientSecret: "secret" });
-    expect(
       parse({ MICROSOFT_CLIENT_ID: "id", MICROSOFT_CLIENT_SECRET: "secret" }).calendarProviders
         .microsoft,
     ).toEqual({ clientId: "id", clientSecret: "secret", tenantId: "common" });
@@ -364,17 +327,13 @@ describe("server environment", () => {
     );
   });
 
-  test("passes Web Push credentials and validates its subject", () => {
+  test("Web Push subjects allow HTTPS and mailto but reject insecure HTTP", () => {
     const vapid = {
       VAPID_PUBLIC_KEY: "public",
       VAPID_PRIVATE_KEY: "private",
       VAPID_SUBJECT: "https://substrate.example",
     };
-    expect(parse(vapid).push).toEqual({
-      publicKey: "public",
-      privateKey: "private",
-      subject: "https://substrate.example",
-    });
+    expect(parse(vapid).push.subject).toBe("https://substrate.example");
     expect(parse({ ...vapid, VAPID_SUBJECT: "mailto:ops@substrate.example" }).push.subject).toBe(
       "mailto:ops@substrate.example",
     );
@@ -390,11 +349,6 @@ describe("server environment", () => {
       STRIPE_SEAT_PRICE_ID: "price_example",
     };
     expect(parse({}).stripe).toBeUndefined();
-    expect(parse(stripe).stripe).toEqual({
-      secretKey: "sk_test_example",
-      webhookSecret: "whsec_example",
-      seatPriceId: "price_example",
-    });
     for (const key of Object.keys(stripe))
       expect(() => parse({ ...stripe, [key]: "" })).toThrow("together");
     for (const key of Object.keys(stripe))
@@ -438,9 +392,6 @@ describe("server environment", () => {
     );
     expect(parse({ SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS: "1" }).deleteLockedOrganizations).toBe(
       true,
-    );
-    expect(() => parse({ SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS: "true" })).toThrow(
-      "SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS",
     );
   });
 

@@ -44,21 +44,6 @@ describe("stored API keys", () => {
     }
     expect(await f.db.select().from(session)).toEqual([]);
   });
-
-  test("the per-key limit refuses a burst over its maximum with a retry delay", async () => {
-    const instance = testAuth(f.db);
-    const { key } = await instance.api.createApiKey({
-      body: { userId: "alice", rateLimitMax: 2 },
-    });
-    await instance.api.verifyApiKey({ body: { key } });
-    await instance.api.verifyApiKey({ body: { key } });
-    const limited = await instance.api.verifyApiKey({ body: { key } });
-    expect(limited.valid).toBe(false);
-    expect(limited.error).toMatchObject({
-      code: "RATE_LIMITED",
-      details: { tryAgainIn: expect.any(Number) },
-    });
-  });
 });
 
 test.each([

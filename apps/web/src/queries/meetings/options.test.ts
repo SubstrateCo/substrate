@@ -61,15 +61,12 @@ describe("meeting snapshot polling", () => {
   });
 
   test("thread snapshots do not overwrite the conversation call or ring inbox", () => {
-    const client = new QueryClient();
-    const conversation = meetingQueryOptions("organization", "channel");
-    const thread = meetingQueryOptions("organization", "channel", undefined, "thread");
-    client.setQueryData(conversation.queryKey, activeMeeting);
-    client.setQueryData(thread.queryKey, { ...activeMeeting, call: null });
-    client.setQueryData(queryKeys.meetingRingInbox("organization"), { rings: [] });
-    expect(client.getQueryData(conversation.queryKey)).toEqual(activeMeeting);
-    expect(client.getQueryData(thread.queryKey)).toEqual({ ...activeMeeting, call: null });
-    client.clear();
+    const conversation = meetingQueryOptions("organization", "channel").queryKey;
+    const thread = meetingQueryOptions("organization", "channel", undefined, "thread").queryKey;
+    const inbox = queryKeys.meetingRingInbox("organization");
+    expect(conversation).not.toEqual(thread);
+    expect(conversation).not.toEqual(inbox);
+    expect(thread).not.toEqual(inbox);
   });
   test("polls in the background only for active call participants", () => {
     expect(

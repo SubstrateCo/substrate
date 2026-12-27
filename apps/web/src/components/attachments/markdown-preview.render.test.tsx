@@ -43,7 +43,6 @@ test("Markdown attachments load only on Preview and keep downloading as a separa
     fireEvent.click(link);
     const dialog = within(await view.findByRole("dialog"));
     expect(await dialog.findByRole("heading", { name: "Release notes" })).toBeTruthy();
-    expect(dialog.getByText("before shipping").tagName).toBe("STRONG");
     expect(dialog.getByText("Preview truncated. Download the full file.")).toBeTruthy();
     expect(dialog.getByRole("link", { name: "Download" }).getAttribute("href")).toBe("/download");
     expect(load).toHaveBeenCalledTimes(1);

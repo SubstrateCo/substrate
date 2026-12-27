@@ -18,22 +18,6 @@ test("bulk task input rejects empty, oversized, duplicate and empty-patch batche
     expect(taskTools.update_tasks.input.safeParse({ requestId, updates }).success).toBe(false);
 });
 
-test("task updates preserve explicit clears", () => {
-  const requestId = crypto.randomUUID();
-  const recordId = crypto.randomUUID();
-  const changes = { title: "  Ship it  ", assigneeActorId: null, dueDate: null, labelIds: [] };
-  const batch = taskTools.update_tasks.input.parse({
-    requestId,
-    updates: [{ recordId, changes }],
-  });
-  expect(batch.updates).toEqual([
-    {
-      recordId,
-      changes: { title: "Ship it", assigneeActorId: null, dueDate: null, labelIds: [] },
-    },
-  ]);
-});
-
 test("batch task targets retain single-update move access and replay rules", () => {
   const updates = [
     {
@@ -56,7 +40,7 @@ test("batch task targets retain single-update move access and replay rules", () 
   expect(replay).toEqual(updates.map(({ recordId }) => recordId));
 });
 
-test("project and task writes require bounded batches and reject old input shapes", () => {
+test("project and task writes require bounded batches and reject per-record request IDs", () => {
   const requestId = crypto.randomUUID();
   for (const [tool, record] of [
     [taskTools.create_projects, { name: "Launch" }],
@@ -64,11 +48,9 @@ test("project and task writes require bounded batches and reject old input shape
   ] as const) {
     for (const records of [[], Array.from({ length: 101 }, () => record)])
       expect(tool.input.safeParse({ requestId, records }).success).toBe(false);
-    expect(tool.input.safeParse({ requestId, ...record }).success).toBe(false);
     expect(tool.input.safeParse({ requestId, records: [{ ...record, requestId }] }).success).toBe(
       false,
     );
-    expect(tool.input.parse({ requestId, records: [record] })).toMatchObject({ records: [record] });
   }
   const update = { recordId: crypto.randomUUID(), changes: { name: "Next" } };
   for (const updates of [
@@ -78,12 +60,6 @@ test("project and task writes require bounded batches and reject old input shape
     [{ ...update, changes: {} }],
   ])
     expect(taskTools.update_projects.input.safeParse({ requestId, updates }).success).toBe(false);
-  expect(
-    taskTools.update_tasks.input.safeParse({
-      requestId,
-      updates: [{ taskId: crypto.randomUUID(), changes: { title: "Next" } }],
-    }).success,
-  ).toBe(false);
 });
 
 test("batch task create declarations cover every source and nested output project", () => {

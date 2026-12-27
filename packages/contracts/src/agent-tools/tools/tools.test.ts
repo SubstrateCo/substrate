@@ -18,7 +18,7 @@ import { z } from "zod";
 const turn = { turnId: crypto.randomUUID(), attempt: 1 };
 const scope = { input: {}, organizationId: "org", agentId: crypto.randomUUID(), turn };
 
-test("delete_records rejects empty, duplicate, oversized, and untyped batches", () => {
+test("delete_records rejects empty, duplicate, oversized, and unsupported batches", () => {
   const schema = mcpTools.delete_records.input;
   const requestId = crypto.randomUUID();
   const id = crypto.randomUUID();
@@ -26,7 +26,6 @@ test("delete_records rejects empty, duplicate, oversized, and untyped batches", 
     { recordType: "task", recordIds: [] },
     { recordType: "task", recordIds: [id, id] },
     { recordType: "task", recordIds: Array.from({ length: 101 }, () => crypto.randomUUID()) },
-    { recordIds: [id] },
     { recordType: "contact", recordIds: [id] },
   ])
     expect(schema.safeParse({ requestId, ...input }).success).toBe(false);

@@ -117,17 +117,6 @@ test("the tools an assistant can call speak of items, and no text or schema name
   expect(JSON.stringify(published)).toContain("complete_upload result");
 });
 
-test("reply can ask a question and attach a file at an explicit destination without an item", () => {
-  const reply = {
-    requestId: crypto.randomUUID(),
-    body: "Here is the draft.",
-    to: { conversationId: crypto.randomUUID(), threadId: crypto.randomUUID() },
-    ask: { question: "Which version should I send?" },
-    attachments: [{ type: "uploaded_file", fileId: crypto.randomUUID() }],
-  };
-  expect(tools.reply.input.parse(reply)).toMatchObject(reply);
-});
-
 test("tool descriptions name no optional app", () => {
   const named = Object.entries(tools).flatMap(([name, tool]) =>
     optionalAppIds

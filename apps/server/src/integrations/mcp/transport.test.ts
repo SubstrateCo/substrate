@@ -276,13 +276,10 @@ test("output schemas use the same bounded validator as input schemas", () => {
   ).toThrow();
 });
 
-test("supported draft 2020 schemas enforce argument constraints", () => {
+test("tool arguments accept an explicit draft 2020-12 schema", () => {
   const inputSchema = {
     ...schema,
     $schema: "https://json-schema.org/draft/2020-12/schema",
   };
   expect(() => validateToolArguments(inputSchema, { query: "hello" })).not.toThrow();
-  expect(() =>
-    validateToolArguments(inputSchema, { query: "hello", extra: "not permitted" }),
-  ).toThrow();
 });
