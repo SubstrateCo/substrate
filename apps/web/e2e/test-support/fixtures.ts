@@ -17,6 +17,7 @@ import {
   type APIRequestContext,
   type BrowserContext,
   type Page,
+  type APIRequest,
   type ViewportSize,
 } from "@playwright/test";
 import { randomUUID } from "node:crypto";
@@ -63,10 +64,24 @@ export function isolateContext(page: Page) {
   changedContexts.add(page.context());
 }
 
+export function grantClipboard(page: Page) {
+  isolateContext(page);
+  return page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+}
+
 const trustedOrigin = () => ({
   origin: process.env.PLAYWRIGHT_BASE_URL!,
   ...testClientHeaders(),
 });
+
+async function newProtocolRequest({ request }: { request: APIRequest }) {
+  return protocolRequest(
+    await request.newContext({
+      baseURL: process.env.PLAYWRIGHT_API_URL,
+      extraHTTPHeaders: trustedOrigin(),
+    }),
+  );
+}
 
 export async function inviteMember(
   actor: Actor,
@@ -159,12 +174,7 @@ export const test = base.extend<
     async ({ playwright }, use, workerInfo) => {
       const requests: APIRequestContext[] = [];
       const newRequest = async () => {
-        const request = protocolRequest(
-          await playwright.request.newContext({
-            baseURL: process.env.PLAYWRIGHT_API_URL,
-            extraHTTPHeaders: trustedOrigin(),
-          }),
-        );
+        const request = await newProtocolRequest(playwright);
         requests.push(request);
         return request;
       };
@@ -194,12 +204,7 @@ export const test = base.extend<
 
   // Only cross-workspace tests need another owner, with cookies independent of `account`.
   partnerAccount: async ({ playwright }, use, testInfo) => {
-    const request = protocolRequest(
-      await playwright.request.newContext({
-        baseURL: process.env.PLAYWRIGHT_API_URL,
-        extraHTTPHeaders: trustedOrigin(),
-      }),
-    );
+    const request = await newProtocolRequest(playwright);
     try {
       await use(await provisionActor(request, `E2E partner ${testInfo.parallelIndex}`));
     } finally {
@@ -209,12 +214,7 @@ export const test = base.extend<
 
   workspaceIdentity: [
     async ({ playwright }, use, workerInfo) => {
-      const request = protocolRequest(
-        await playwright.request.newContext({
-          baseURL: process.env.PLAYWRIGHT_API_URL,
-          extraHTTPHeaders: trustedOrigin(),
-        }),
-      );
+      const request = await newProtocolRequest(playwright);
       try {
         await use(
           await provisionActor(request, `Workspace owner ${workerInfo.parallelIndex}`, {
@@ -229,12 +229,7 @@ export const test = base.extend<
   ],
 
   request: async ({ playwright }, use) => {
-    const request = protocolRequest(
-      await playwright.request.newContext({
-        baseURL: process.env.PLAYWRIGHT_API_URL,
-        extraHTTPHeaders: trustedOrigin(),
-      }),
-    );
+    const request = await newProtocolRequest(playwright);
     await use(request);
     await request.dispose();
   },
@@ -245,12 +240,7 @@ export const test = base.extend<
 
   // Long histories need two independent writers and must not exhaust the shared worker's budget.
   historyActors: async ({ account, playwright }, use) => {
-    const request = protocolRequest(
-      await playwright.request.newContext({
-        baseURL: process.env.PLAYWRIGHT_API_URL,
-        extraHTTPHeaders: trustedOrigin(),
-      }),
-    );
+    const request = await newProtocolRequest(playwright);
     try {
       const member = await provisionActor(request, "History member", {
         workspace: false,
@@ -267,12 +257,7 @@ export const test = base.extend<
     const requests: APIRequestContext[] = [];
     try {
       await use(async (actor) => {
-        const request = protocolRequest(
-          await playwright.request.newContext({
-            baseURL: process.env.PLAYWRIGHT_API_URL,
-            extraHTTPHeaders: trustedOrigin(),
-          }),
-        );
+        const request = await newProtocolRequest(playwright);
         requests.push(request);
         const signedIn = await provisionAuthRequest(() =>
           request.post("/api/auth/sign-in/email", {
@@ -528,10 +513,16 @@ export async function sharePartnerChannel(host: Actor, partner: Actor, conversat
       partnerOrganizationId: partner.organizationId,
     },
   });
-  expect(
-    shared.ok() || shared.status() === 400,
-    "the channel is shared, or was already shared",
-  ).toBe(true);
+  if (!shared.ok()) {
+    expect(shared.status()).toBe(400);
+    expect(await shared.json()).toMatchObject({
+      success: false,
+      error: {
+        code: "INVALID_INPUT",
+        message: "This channel is already shared with this organization.",
+      },
+    });
+  }
   const added = await host.request.post("/api/v1/messaging/members", {
     data: { organizationId: host.organizationId, conversationId, emails: [partner.email] },
   });

@@ -62,6 +62,13 @@ test("Needs you includes only the owner's current, unapproved, unended routines 
   await x.run((db) => updateRoutine(db, pending, { prompt: "Review the launch." }, "agent"));
   expect((await queryNeedsYou(f.db, x.owner)).routines).toEqual([]);
   await f.db
+    .update(agentRoutines)
+    .set({ approvedRevision: null })
+    .where(eq(agentRoutines.id, pending.id));
+  expect((await queryNeedsYou(f.db, x.owner)).routines?.map((entry) => entry.routine.id)).toEqual([
+    pending.id,
+  ]);
+  await f.db
     .update(userAgents)
     .set({ deletedAt: new Date() })
     .where(eq(userAgents.id, x.agent.agentId));

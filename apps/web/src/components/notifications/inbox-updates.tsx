@@ -53,6 +53,7 @@ const emptyCopy = {
 
 type UpdatesProps = {
   items: Notification[];
+  kinds?: string;
   state: ResourceStatus;
   filterMode: keyof typeof emptyCopy;
   pending: boolean;
@@ -65,6 +66,7 @@ type UpdatesProps = {
 
 export function InboxUpdates({
   items,
+  kinds,
   state,
   filterMode,
   pending,
@@ -112,6 +114,7 @@ export function InboxUpdates({
           <InboxUpdateRow
             key={item.id}
             item={item}
+            kinds={kinds}
             pending={pending}
             onOpen={() => onOpen(item.id)}
             onRead={(read) => onRead(item.id, read)}
@@ -124,11 +127,13 @@ export function InboxUpdates({
 
 export function InboxUpdateRow({
   item,
+  kinds,
   onOpen,
   onRead,
   pending,
 }: {
   item: Notification;
+  kinds?: string;
   onOpen: () => void;
   onRead: (read: boolean) => void;
   pending: boolean;
@@ -233,7 +238,7 @@ export function InboxUpdateRow({
                     </CollapsibleTrigger>
                   </span>
                   <CollapsibleContent>
-                    <NotificationGroupEvents groupKey={item.id} onOpen={onOpen} />
+                    <NotificationGroupEvents groupKey={item.id} kinds={kinds} onOpen={onOpen} />
                   </CollapsibleContent>
                 </div>
               </Collapsible>
@@ -326,10 +331,18 @@ function SwipeUpdate({
   );
 }
 
-function NotificationGroupEvents({ groupKey, onOpen }: { groupKey: string; onOpen: () => void }) {
+function NotificationGroupEvents({
+  groupKey,
+  kinds,
+  onOpen,
+}: {
+  groupKey: string;
+  kinds?: string;
+  onOpen: () => void;
+}) {
   const display = useTaskPreviewFields();
   const { organizationId } = useWorkspaceScope();
-  const options = notificationGroupEventsOptions(organizationId, groupKey);
+  const options = notificationGroupEventsOptions(organizationId, groupKey, kinds);
   const events = useInfiniteQuery(options);
   useFirstPageOnLeave(options.queryKey);
   const apps = useOrganizationApps();

@@ -226,6 +226,7 @@ function referenceName(node: Expression | JSXOpeningElement["name"]): string | u
 /** Known references count independent consumer modules. Unknown references never prove a value unused. */
 export function variantUsage(variants: Variant[], files: SourceFile[]) {
   const indexed = files.map(indexFile);
+  for (const file of indexed) if (file.invalid) throw new Error(`Cannot parse ${file.path}`);
   const definitions = new Map(indexed.map((file) => [file.path, file]));
   const candidates = variants.map((variant) => {
     const factories = definitions.get(variant.file)?.factories;
@@ -245,8 +246,8 @@ export function variantUsage(variants: Variant[], files: SourceFile[]) {
   });
   type Candidate = (typeof candidates)[number];
   for (const candidate of candidates)
-    if (!candidate.factory || !candidate.components.length || indexed.some((file) => file.invalid))
-      candidate.unknown.add("unresolved definition or invalid source");
+    if (!candidate.factory || !candidate.components.length)
+      candidate.unknown.add("unresolved definition");
   for (const file of indexed) {
     const components = new Map<string, Candidate[]>();
     const factories = new Map<string, Candidate[]>();

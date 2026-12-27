@@ -13,7 +13,6 @@ import {
   Link2,
   MessageSquare,
   Pencil,
-  RotateCcw,
   Reply,
   Share2,
   Smile,
@@ -54,7 +53,7 @@ export function useMessageActions({
   onLink: () => void;
   onEdit: () => void;
   onDelete: () => void;
-  /** Settles an open root message, or reopens a settled one. */
+  /** Settles an open root message. */
   onSettle: () => void;
   /** Moves a root message and its replies to another channel. Set only in a channel. */
   onMove?: () => void;
@@ -113,10 +112,7 @@ export function useMessageActions({
     canPost && live && { label: "Link records", icon: Link2, onSelect: onLink },
     canPost &&
       live &&
-      !message.threadId &&
-      (message.settledAt
-        ? { label: "Reopen thread", icon: RotateCcw, onSelect: onSettle }
-        : { label: "Settle thread", icon: CircleCheck, onSelect: onSettle }),
+      !message.threadId && { label: "Settle thread", icon: CircleCheck, onSelect: onSettle },
     canPost &&
       live &&
       onMove && { label: "Move messages…", icon: ArrowRightLeft, onSelect: onMove },

@@ -157,7 +157,7 @@ export function createSafeFetch(dependencies: EgressDependencies) {
                   resultHeaders.set(name, Array.isArray(value) ? value.join(", ") : value);
               }
               resolve(
-                new Response([204, 205, 304].includes(status) ? null : Buffer.concat(chunks), {
+                new Response(status === 204 || status === 205 ? null : Buffer.concat(chunks), {
                   status,
                   headers: resultHeaders,
                 }),

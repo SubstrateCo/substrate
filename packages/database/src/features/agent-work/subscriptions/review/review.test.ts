@@ -148,6 +148,30 @@ test("no review for an agent with nothing to report, a disabled agent, or one it
   expect(recorded.queries).toHaveLength(1);
 });
 
+test("weekly reviews reach an eligible agent after 100 without owner DMs", async () => {
+  const x = await reviewed();
+  const agents = [];
+  for (let i = 0; i <= 100; i++) agents.push(await x.sibling(`Sibling ${i}`));
+  const last = agents.sort((a, b) => a.agentId.localeCompare(b.agentId)).at(-1)!;
+  const dm = await createMessagingService(f.db, {
+    organizationId: f.orgA,
+    userId: "alice",
+  }).createConversation({ kind: "agent_dm", agentIds: [last.agentId] });
+  const now = new Date();
+  await f.db.insert(agentSubscriptions).values(
+    agents.map((agent) => ({
+      ...x.subscription,
+      id: crypto.randomUUID(),
+      userAgentId: agent.agentId,
+      agentActorEntityId: agent.actorId,
+      destinationConversationId: dm.id,
+      lastEventAt: now,
+    })),
+  );
+  expect(await x.fire(now)).toBe(1);
+  expect((await x.reviews()).map((row) => row.userAgentId)).toEqual([last.agentId]);
+});
+
 test("an owner's agents in different workspaces keep weekly review subscriptions and timing separate", async () => {
   const x = await reviewed();
   await f.db

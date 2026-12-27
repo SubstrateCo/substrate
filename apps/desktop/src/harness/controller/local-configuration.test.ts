@@ -1,30 +1,15 @@
-import { defaultExecutionLimits, type AgentConfiguration } from "@substrate/contracts/agents";
 import type { HarnessMcpServer } from "@substrate/contracts/harness-runtime";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
 import { homedAgents } from "./local-configuration.ts";
-import { fixture } from "./test-support.ts";
+import { catalogAgent, fixture } from "./test-support.ts";
 import { describe, expect, jest, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const agent: AgentConfiguration = {
-  kind: "harness",
-  id: "agent-1",
-  name: "Agent",
-  instructions: "",
-  harness: "opencode",
-  enabled: true,
-  disabledApps: [],
-  substrateGuide: true,
-  isDefault: false,
-  maxConcurrentTurns: 3,
-  executionLimits: defaultExecutionLimits,
-  avatar: "100000",
-  organizationId: "org-1",
-};
+const agent = { ...catalogAgent, harness: "opencode" as const };
 
 describe("desktop harness local configuration", () => {
   test("maintenance selects only local agents in catalog order with one pass over settings", () => {
@@ -300,13 +285,7 @@ describe("desktop harness local configuration", () => {
   });
 
   test("skills and the working folder of an agent homed elsewhere are not read or changed here", async () => {
-    const stored: HarnessMcpServer = {
-      id: "tools",
-      name: "Tools",
-      transport: "stdio",
-      command: "node",
-    };
-    const f = fixture(undefined, [stored], { agents: [agent], homedElsewhere: [agent.id] });
+    const f = fixture(undefined, [], { agents: [agent], homedElsewhere: [agent.id] });
     await f.controller.run("synchronize");
     const scope = { harness: "opencode", agentId: agent.id } as const;
     for (const [method, value] of [
@@ -322,7 +301,6 @@ describe("desktop harness local configuration", () => {
         message: "Edit this agent's skills and MCP connections on its home desktop.",
       });
     expect(f.calls.map((call) => call.method)).toEqual(["configure"]);
-    expect(f.mcpServers.get("org-1/agent-1")).toEqual([stored]);
   });
   test("a scan returns the folder's skills with the agent's MCP connections", async () => {
     const stored: HarnessMcpServer = {

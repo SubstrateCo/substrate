@@ -379,8 +379,6 @@ export const queryKeys = {
   calendarEvents: workspaceKey("calendar", "events"),
   calendarEvent: (organizationId: string, entityId: string) =>
     [...queryKeys.calendar(organizationId), "event", entityId] as const,
-  contactRecord: (organizationId: string, kind: string, entityId: string) =>
-    [...queryKeys.contactRecords(organizationId), kind, entityId] as const,
   projects: workspaceKey("tasks", "projects"),
   taskConfiguration: workspaceItem("tasks", "configuration"),
   archivedProjects: workspaceKey("tasks", "projects", "archived"),

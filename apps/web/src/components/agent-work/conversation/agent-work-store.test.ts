@@ -2,13 +2,13 @@ import type { AgentWorkRenderer } from "./agent-work-context";
 import { createAgentWorkStore, emptyMessageWork, type MessageWork } from "./agent-work-store";
 import { expect, test } from "bun:test";
 
-/** A renderer whose message work comes from a table; `status` lists the shown turn. */
+/** A renderer whose message work comes from a table; `status` shows the turn's state. */
 function renderer(work: Record<string, Partial<MessageWork>>, pending: string[] = []) {
   const view = (messageId: string): MessageWork => ({ ...emptyMessageWork, ...work[messageId] });
   const next: AgentWorkRenderer = {
     forMessages: () => next,
     work: (message) => `work ${message.id}`,
-    status: (messageId) => `${view(messageId).status.length} turns`,
+    status: (messageId) => JSON.stringify(view(messageId).status),
     pendingKey: pending.join("\n"),
     view,
   };
@@ -30,6 +30,7 @@ test("an agent status update for one message notifies that message's slots, not 
   const turn = { id: "turn", status: "running" };
   const store = createAgentWorkStore(renderer({ m7: { status: [turn], mood: "working" } }));
   const notified = subscribed(store);
+  expect(store.view("m7").renderer?.status("m7")).toBe(JSON.stringify([turn]));
   let everyone = 0;
   store.subscribeAll(() => everyone++);
 
@@ -39,7 +40,7 @@ test("an agent status update for one message notifies that message's slots, not 
   expect(notified).toEqual(["m7"]);
   expect(everyone).toBe(1);
   expect(store.view("m7")).toMatchObject({ mood: null, status: [finished] });
-  expect(store.view("m7").renderer?.status("m7")).toBe("1 turns");
+  expect(store.view("m7").renderer?.status("m7")).toBe(JSON.stringify([finished]));
 
   // A renderer with equal work for every message notifies no slot.
   store.set(renderer({ m7: { status: [finished], mood: null } }));

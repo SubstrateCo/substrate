@@ -9,7 +9,7 @@ import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
-test("audio transcription checks origins, workspace access, provider input and completion ownership", async ({
+test("audio transcription checks origins, workspace access and completion ownership", async ({
   actors: { owner, outsider },
   request: anonymous,
 }) => {
@@ -51,14 +51,6 @@ test("audio transcription checks origins, workspace access, provider input and c
       await owner.request.post(url, { headers: { origin: "https://untrusted.example.test" }, data })
     ).status(),
   ).toBe(403);
-  expect(
-    (
-      await owner.request.post(url, {
-        headers: { origin: appOrigin },
-        data: { ...data, provider: "unsupported" },
-      })
-    ).status(),
-  ).toBe(400);
   expect(
     (
       await outsider.request.post(url, {

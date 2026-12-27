@@ -45,7 +45,6 @@ for (const observed of [false, true]) {
       reads++;
       return session.promise;
     };
-    const readProjects = () => projects.promise;
     const opts = {
       queryKey: queryKeys.session,
       staleTime: Infinity,
@@ -55,12 +54,13 @@ for (const observed of [false, true]) {
     };
     const sessionObserver = new QueryObserver(client, opts);
     const unsubscribeSession = observed ? sessionObserver.subscribe(() => {}) : () => {};
+    const readProjects = () => projects.promise;
     const projectsObserver = new QueryObserver(client, {
       queryKey: queryKeys.projects("org"),
       initialData: ["old project"],
       initialDataUpdatedAt: loadedEarlier(),
       staleTime: Infinity,
-      queryFn: () => readProjects(),
+      queryFn: readProjects,
     });
     const unsubscribeProjects = projectsObserver.subscribe(() => {});
     const routed: string[][] = [];
@@ -367,12 +367,12 @@ test("refresh retains loaded content until the replacement request completes", a
   const client = new QueryClient();
   const key = queryKeys.projects("org");
   const replacement = Promise.withResolvers<string[]>();
-  const read = () => replacement.promise;
+  const queryFn = () => replacement.promise;
   const observer = new QueryObserver(client, {
     queryKey: key,
     initialData: ["loaded project"],
     staleTime: Infinity,
-    queryFn: () => read(),
+    queryFn,
   });
   const unsubscribe = observer.subscribe(() => {});
   const cache = testRealtimeCache(client, {
@@ -439,15 +439,15 @@ test("disposed generation cancels private work and cannot restart it or revalida
 
 test("a plain thread reply refreshes related discussion counts without references", async () => {
   const client = new QueryClient();
-  const key = [...queryKeys.context("org"), "related", "task"];
+  const key = queryKeys.related("org", "task");
   let reads = 0;
   const read = async () => {
     reads++;
-    return { replyCount: 1 };
+    return [{ conversationId: "conversation", replyCount: 1 }];
   };
   const observer = new QueryObserver(client, {
     queryKey: key,
-    initialData: { replyCount: 0 },
+    initialData: [{ conversationId: "conversation", replyCount: 0 }],
     staleTime: Infinity,
     queryFn: () => read(),
   });
@@ -462,11 +462,14 @@ test("a plain thread reply refreshes related discussion counts without reference
       domain: "messaging",
       organizationId: "org",
       conversationId: "conversation",
+      scope: "messages",
+      threadId: "root",
+      messageId: "reply",
       id: crypto.randomUUID(),
     });
     await advanceTimersAsync(25);
     expect(reads).toBe(1);
-    expect(client.getQueryData(key)).toEqual({ replyCount: 1 });
+    expect(client.getQueryData(key)).toEqual([{ conversationId: "conversation", replyCount: 1 }]);
   } finally {
     cache.dispose();
     unsubscribe();

@@ -450,18 +450,7 @@ export function subscriptionTargetIssues(
 }
 
 function checkTarget(
-  value: {
-    scope: SubscriptionScope;
-    recordId?: string;
-    recordTypes?: EntityType[];
-    conversationId?: string;
-    threadId?: string;
-    rootMessagesOnly?: boolean;
-    events?: EventGroup[];
-    changedFields?: ActivityField[];
-    taskStatus?: TaskStatus | null;
-    standing?: boolean;
-  },
+  value: Omit<SubscriptionTargetInput, "groups"> & { events?: EventGroup[] },
   context: z.core.$RefinementCtx,
 ) {
   for (const issue of subscriptionTargetIssues({ ...value, groups: value.events }))

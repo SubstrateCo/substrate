@@ -28,6 +28,12 @@ export const sidebarSectionsOptions = (organizationId: string) =>
 
 type Sections = Awaited<ReturnType<typeof listSidebarSections>>;
 
+export function addCreatedSection(sections: Sections | undefined, section: Sections[number]) {
+  return sections && !sections.some(({ id }) => id === section.id)
+    ? [...sections, section]
+    : sections;
+}
+
 /** Shows a conversation in its new section at once; the refresh confirms it. */
 function placeConversation(
   client: ReturnType<typeof useQueryClient>,
@@ -98,7 +104,7 @@ export function useSidebarSectionActions(organizationId: string, errors?: { move
       createSidebarSection({ data: { organizationId, ...input } }),
     onSuccess: (section, input) => {
       client.setQueryData<Sections>(queryKeys.sidebarSections(organizationId), (sections) =>
-        sections ? [...sections, section] : sections,
+        addCreatedSection(sections, section),
       );
       if (input.conversationId)
         placeConversation(client, organizationId, input.conversationId, section.id);

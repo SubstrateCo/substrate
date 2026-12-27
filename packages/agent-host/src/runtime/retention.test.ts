@@ -10,7 +10,8 @@ test.each([
   { next: 60_000, delay: day },
   { next: null, delay: 20 * day },
 ])("prunes at startup and after $delay ms, protecting live turns", async ({ next, delay }) => {
-  const prunes: { cutoff: number; keep: readonly string[] }[] = [];
+  const live = [{ organizationId: "org", turnId: "live-turn" }];
+  const prunes: { cutoff: number; keep: Readonly<typeof live> }[] = [];
   const retention = createTranscriptRetention({
     store: {
       events: {
@@ -20,7 +21,7 @@ test.each([
         },
       },
     },
-    liveTurnIds: () => ["live-turn"],
+    liveTurnIds: () => live,
     log: () => {},
   });
   await Effect.runPromise(
@@ -29,7 +30,7 @@ test.each([
       yield* TestClock.setTime(now);
       const fiber = yield* retention.pipe(Effect.forkChild({ startImmediately: true }));
       yield* TestClock.adjust(delay - 1);
-      expect(prunes).toEqual([{ cutoff: now - transcriptRetentionMs, keep: ["live-turn"] }]);
+      expect(prunes).toEqual([{ cutoff: now - transcriptRetentionMs, keep: live }]);
       yield* TestClock.adjust(1);
       expect(prunes.at(1)?.cutoff).toBe(now + delay - transcriptRetentionMs);
       yield* Fiber.interrupt(fiber);

@@ -8,6 +8,7 @@ import { setupDatabase } from "../../../testing/database/database";
 import { approveFixtureParticipants } from "../../../testing/messaging";
 import { recordQueries } from "../../../testing/queries";
 import { recordFixtures } from "../../../testing/records";
+import { rejection } from "../../../testing/rejection";
 import { ensureDiscussion } from "../discussions";
 import { messagingMessages, messagingParticipants } from "../schema";
 import { createMessagingService } from "../service";
@@ -176,16 +177,19 @@ test("edits and cascade deletes preserve each author's identity without incremen
 test("a rolled-back savepoint discards message analytics with the message", async () => {
   const chat = f.messaging("alice");
   const channel = await chat.createConversation({ kind: "channel", name: "rollback" });
+  const rollback = new Error("rollback");
   const result = await commit(f.db, async (tx) => {
-    await tx
-      .transaction(async (child) => {
-        await createMessagingService(child, {
-          userId: "alice",
-          organizationId: f.orgA,
-        }).sendMessage(channel.id, "rolled back");
-        throw new Error("rollback");
-      })
-      .catch(() => {});
+    expect(
+      await rejection(
+        tx.transaction(async (child) => {
+          await createMessagingService(child, {
+            userId: "alice",
+            organizationId: f.orgA,
+          }).sendMessage(channel.id, "rolled back");
+          throw rollback;
+        }),
+      ),
+    ).toBe(rollback);
   });
   expect(result.analytics).toBeUndefined();
   expect(

@@ -2,6 +2,7 @@ import { standardTaskConfiguration } from "@substrate/contracts/tasks/configurat
 
 import type { Task } from "../types";
 import {
+  configuredTask,
   configuredTaskGroups,
   missingTaskFields,
   quickCompletion,
@@ -14,6 +15,16 @@ import {
 import { expect, test } from "bun:test";
 
 const projectId = "00000000-0000-4000-8000-000000000010";
+
+test("tasks without published configuration need no variant defaults or required fields", () => {
+  const { task, completed } = fixture();
+  task.variants!.revision = 0;
+  expect(configuredTask()).toBe(false);
+  expect(configuredTask(task.variants)).toBe(false);
+  expect(taskStateWrite(task, completed.id)).toBeUndefined();
+  expect(variantDefaults()).toEqual({});
+  expect(missingTaskFields(undefined, undefined, undefined, {})).toEqual([]);
+});
 
 function fixture() {
   const configuration = standardTaskConfiguration(projectId);

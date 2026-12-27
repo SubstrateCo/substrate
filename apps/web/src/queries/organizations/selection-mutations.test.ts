@@ -11,18 +11,24 @@ import { expect, mock, test } from "bun:test";
 
 test("an open meeting blocks workspace switching and linked-workspace activation without changing the session", async () => {
   const client = new QueryClient();
-  const activate = mock(() => Promise.resolve(true));
+  const activate = mock((organizationId: string) => {
+    client.setQueryData(queryKeys.session, { activeOrganizationId: organizationId });
+    return Promise.resolve(true);
+  });
   client.setQueryData(queryKeys.session, { activeOrganizationId: "meeting-workspace" });
   try {
     const options = organizationActivationOptions(activate, "meeting-workspace");
     const switcher = new MutationObserver(client, options.switchTo(null));
     const sharing = new MutationObserver(client, options.openLinked);
-    expect(switcher.mutate("other")).rejects.toThrow(
-      "Leave or close your meeting before switching workspaces.",
-    );
-    expect(sharing.mutate({ organizationId: "other", destination: "/messages" })).rejects.toThrow(
-      "Leave or close your meeting before switching workspaces.",
-    );
+    const attempts = await Promise.allSettled([
+      switcher.mutate("other"),
+      sharing.mutate({ organizationId: "other", destination: "/messages" }),
+    ]);
+    for (const attempt of attempts)
+      expect(attempt).toMatchObject({
+        status: "rejected",
+        reason: { message: "Leave or close your meeting before switching workspaces." },
+      });
     expect(activate).not.toHaveBeenCalled();
     expect(client.getQueryData(queryKeys.session)).toEqual({
       activeOrganizationId: "meeting-workspace",
@@ -103,7 +109,7 @@ test("activation keeps the current workspace and cache when the user keeps editi
   }
 });
 
-test("creating a workspace refreshes the switcher and session even when opening it fails", async () => {
+test("creating a workspace refreshes the switcher and session without refreshing other details", async () => {
   const client = new QueryClient();
   const keys = [queryKeys.organizations, queryKeys.session];
   const unrelated = queryKeys.organizationDetail("other");

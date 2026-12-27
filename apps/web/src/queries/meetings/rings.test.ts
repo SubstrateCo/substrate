@@ -1,7 +1,13 @@
 import type { MeetingRing } from "@substrate/contracts/meetings";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
-import { environmentManager, QueryClient, QueryObserver } from "@tanstack/react-query";
+import {
+  environmentManager,
+  QueryClient,
+  QueryObserver,
+  type QueryKey,
+  type QueryObserverOptions,
+} from "@tanstack/react-query";
 
 import {
   meetingCallOutcomes,
@@ -24,20 +30,25 @@ const ring: MeetingRing = {
   expiresAt: "2026-12-05T10:00:30.000Z",
 };
 
-async function inboxReadsInFiveMinutes(live: boolean) {
+type RingData = { rings: MeetingRing[]; serverNow: string };
+
+async function readsInFiveMinutes<TKey extends QueryKey>(
+  options: QueryObserverOptions<RingData, Error, RingData, RingData, TKey>,
+  rings: MeetingRing[],
+) {
   vi.useFakeTimers();
   const wasServer = environmentManager.isServer();
   environmentManager.setIsServer(() => false);
   const client = new QueryClient();
-  const options = meetingRingInboxOptions("organization", live);
-  client.setQueryData(options.queryKey, { rings: [], serverNow: ring.createdAt });
+  const data = { rings, serverNow: ring.createdAt };
   let reads = 0;
   const observer = new QueryObserver(client, {
     ...options,
+    initialData: data,
     staleTime: Infinity,
     queryFn: async () => {
       reads++;
-      return { rings: [], serverNow: ring.createdAt };
+      return data;
     },
   });
   const unsubscribe = observer.subscribe(() => {});
@@ -54,11 +65,11 @@ async function inboxReadsInFiveMinutes(live: boolean) {
 
 describe("meeting ring inbox", () => {
   test("does not poll while realtime hints keep it current", async () => {
-    expect(await inboxReadsInFiveMinutes(true)).toBe(0);
+    expect(await readsInFiveMinutes(meetingRingInboxOptions("organization", true), [])).toBe(0);
   });
 
   test("polls every 30 seconds while realtime is not live", async () => {
-    expect(await inboxReadsInFiveMinutes(false)).toBe(10);
+    expect(await readsInFiveMinutes(meetingRingInboxOptions("organization", false), [])).toBe(10);
   });
 
   test("an expired pending ring is no longer pending", () => {
@@ -77,34 +88,6 @@ describe("meeting ring inbox", () => {
     expect(pendingMeetingRings(rings, clientNow + 25_000)).toEqual([]);
   });
 });
-
-async function ringListReadsInFiveMinutes(live: boolean) {
-  vi.useFakeTimers();
-  const wasServer = environmentManager.isServer();
-  environmentManager.setIsServer(() => false);
-  const client = new QueryClient();
-  const options = meetingRingListOptions("organization", "channel", "call", live);
-  client.setQueryData(options.queryKey, { rings: [ring], serverNow: ring.createdAt });
-  let reads = 0;
-  const observer = new QueryObserver(client, {
-    ...options,
-    staleTime: Infinity,
-    queryFn: async () => {
-      reads++;
-      return { rings: [ring], serverNow: ring.createdAt };
-    },
-  });
-  const unsubscribe = observer.subscribe(() => {});
-  try {
-    await advanceTimersAsync(5 * 60_000, 1_000);
-    return reads;
-  } finally {
-    unsubscribe();
-    client.clear();
-    environmentManager.setIsServer(() => wasServer);
-    vi.useRealTimers();
-  }
-}
 
 describe("meeting call outcomes", () => {
   const expiresAt = Date.parse(ring.expiresAt);
@@ -133,10 +116,18 @@ describe("meeting call outcomes", () => {
 
 describe("meeting ring list while calling", () => {
   test("does not poll a pending ring while realtime hints keep it current", async () => {
-    expect(await ringListReadsInFiveMinutes(true)).toBe(0);
+    expect(
+      await readsInFiveMinutes(meetingRingListOptions("organization", "channel", "call", true), [
+        ring,
+      ]),
+    ).toBe(0);
   });
 
   test("polls a pending ring every 10 seconds while realtime is not live", async () => {
-    expect(await ringListReadsInFiveMinutes(false)).toBe(30);
+    expect(
+      await readsInFiveMinutes(meetingRingListOptions("organization", "channel", "call", false), [
+        ring,
+      ]),
+    ).toBe(30);
   });
 });

@@ -50,11 +50,14 @@ test("password confirmation revalidates edits and a failed change can be correct
     expect(input("Confirm new password").validationMessage).toBe("");
     await fill("New password", "new-password");
     expect(input("Confirm new password").validationMessage).toBe("The passwords don’t match.");
+    const form = ui.getByRole("dialog").querySelector("form");
+    if (!form) throw new Error("Missing password form");
+    await act(async () => {
+      form.requestSubmit();
+    });
     expect(submitted).toEqual([]);
     await fill("Confirm new password", "new-password");
 
-    const form = ui.getByRole("dialog").querySelector("form");
-    if (!form) throw new Error("Missing password form");
     await act(async () => {
       fireEvent.submit(form);
     });

@@ -21,25 +21,17 @@ export const nativeLayoutItems = [
   { id: "context", name: "Context" },
 ];
 
-/** The target index is measured before removing the item from its old position. */
-export function placeLayoutItem(
-  layout: TaskLayout,
-  item: string,
-  sectionId: string,
-  index: number,
-): TaskLayout {
+export function placeLayoutItem(layout: TaskLayout, item: string, sectionId: string): TaskLayout {
   const target = layout.sections.find((section) => section.id === sectionId);
   if (!target) return layout;
-  const previousIndex = target.items.indexOf(item);
   const source = layout.sections.find((section) => section.items.includes(item));
   const movedPlacement =
     source && source.id !== target.id ? initialLayoutPlacements(source)[item] : undefined;
-  const insertion = Math.max(0, index - (previousIndex !== -1 && previousIndex < index ? 1 : 0));
   return {
     ...layout,
     sections: layout.sections.map((section) => {
       const items = section.items.filter((candidate) => candidate !== item);
-      if (section.id === sectionId) items.splice(insertion, 0, item);
+      if (section.id === sectionId) items.push(item);
       const next = cleanSectionPlacements({ ...section, items });
       if (section.id !== sectionId || !movedPlacement) return next;
       const placements = initialLayoutPlacements(section);

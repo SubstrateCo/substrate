@@ -1,5 +1,5 @@
 import { conversation, test, visit } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
+import { solidPng } from "../seed-messages";
 import { expect } from "@playwright/test";
 
 declare global {
@@ -26,18 +26,10 @@ test("pending images show local previews, keep file fallbacks, and release previ
     };
   });
   await visit(sender, channel.id);
-  const encoded = await page.evaluate(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 640;
-    canvas.height = 360;
-    const context = canvas.getContext("2d")!;
-    context.fillStyle = "#1f3b57";
-    context.fillRect(0, 0, 640, 360);
-    return canvas.toDataURL("image/png").split(",")[1]!;
-  });
+  const png = await solidPng(page, 640, 360, "#1f3b57");
   const zone = page.getByRole("region", { name: "Message attachments", exact: true });
   await zone.getByLabel("Choose attachment files").setInputFiles([
-    { name: "screenshot.png", mimeType: "image/png", buffer: Buffer.from(encoded, "base64") },
+    { name: "screenshot.png", mimeType: "image/png", buffer: png },
     { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Review notes") },
     { name: "broken.png", mimeType: "image/png", buffer: Buffer.from("Not an image") },
   ]);
@@ -51,7 +43,6 @@ test("pending images show local previews, keep file fallbacks, and release previ
   await expect(drafts.getByText("notes.txt", { exact: true })).toBeVisible();
   await expect(drafts.getByText("broken.png", { exact: true })).toBeVisible();
   await expect(drafts.getByText("Ready to attach", { exact: true })).toHaveCount(3);
-  await captureScreenshot(page, "composer-image-attachment-previews", { fullPage: false });
   const removedUrl = (await preview.getAttribute("src"))!;
   expect(removedUrl).toMatch(/^blob:/);
   await drafts.getByRole("button", { name: "Remove screenshot.png", exact: true }).click();
@@ -61,7 +52,7 @@ test("pending images show local previews, keep file fallbacks, and release previ
   await zone.getByLabel("Choose attachment files").setInputFiles({
     name: "send.png",
     mimeType: "image/png",
-    buffer: Buffer.from(encoded, "base64"),
+    buffer: png,
   });
   const sentPreview = drafts.getByRole("img", { name: "Preview of send.png", exact: true });
   await expect(sentPreview).toBeVisible();
@@ -82,17 +73,12 @@ test("an image preview remains available when its upload fails and is retried", 
   const { page } = sender;
   await visit(sender, channel.id);
   await page.route("**/api/v1/files/uploads/*/complete", (route) => route.abort());
-  const encoded = await page.evaluate(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 40;
-    canvas.height = 40;
-    return canvas.toDataURL("image/png").split(",")[1]!;
-  });
+  const png = await solidPng(page, 40, 40, "transparent");
   const zone = page.getByRole("region", { name: "Message attachments", exact: true });
   await zone.getByLabel("Choose attachment files").setInputFiles({
     name: "retry.png",
     mimeType: "image/png",
-    buffer: Buffer.from(encoded, "base64"),
+    buffer: png,
   });
   const preview = zone.getByRole("img", { name: "Preview of retry.png", exact: true });
   await expect(preview).toBeVisible();

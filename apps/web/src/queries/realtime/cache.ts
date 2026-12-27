@@ -130,11 +130,11 @@ function reactionMessage(event: Change) {
 /**
  * What the echo of a new message this client sent need not read: what `invalidateSentMessage`
  * already read once the send succeeded, after the message committed, and the sender's unread
- * counts and attention, which the sender's own message never changes. A send that joins the
+ * counts, which the sender's own message never changes. A send that joins the
  * conversation hints without a message, so it still refreshes them. Related feeds stay, since the
  * sender's refresh narrows them.
  */
-function refreshedBySender(client: QueryClient, event: Change, userId: string): QueryKey[] {
+function refreshedBySender(client: QueryClient, event: Change): QueryKey[] {
   const { organizationId, conversationId, messageId } = event;
   const created = event.domain === "messaging" && event.scope === "messages" && !!messageId;
   if (!created || !organizationId || !conversationId) return [];
@@ -155,11 +155,10 @@ function refreshedBySender(client: QueryClient, event: Change, userId: string): 
     queryKeys.messageTargets(organizationId, conversationId),
     ...queryKeys.searches(organizationId),
     queryKeys.messageUnread(organizationId),
-    queryKeys.attention(userId),
   ];
 }
 
-/** How long after it started an own edit, deletion or settlement still waits for its echo. */
+/** How long a mutation still waits for its echo. */
 const echoWindowMs = 30_000;
 
 function claimRecentEcho(
@@ -183,7 +182,7 @@ function claimRecentEcho(
 }
 
 /**
- * Whether a change is the echo of this client's own edit, deletion or settlement, which refreshed
+ * Whether a change is the echo of this client's own edit or deletion, which refreshed
  * what the change touches once it succeeded. Each such mutation takes at most one echo: the first
  * change of its message and kind that arrives within `echoWindowMs` after it started. An echo
  * that arrives before the mutation succeeded refreshes as usual, and so does any later change of
@@ -192,7 +191,8 @@ function claimRecentEcho(
  */
 function ownMessageChange(client: QueryClient, echoed: WeakSet<Mutation>, event: Change) {
   const { organizationId, conversationId, messageId, scope } = event;
-  if (event.domain !== "messaging" || (scope !== "edits" && scope !== "settles")) return false;
+  // Settlements from another device carry no mutation identity. Always refresh them.
+  if (event.domain !== "messaging" || scope !== "edits") return false;
   if (!organizationId || !conversationId || !messageId) return false;
   const mutation = claimRecentEcho(client, echoed, {
     mutationKey: messageChangeKey(organizationId, conversationId, scope, messageId),
@@ -423,8 +423,15 @@ export function createRealtimeCache({
   const flush = Effect.fnUntraced(function* (job: WorkJob) {
     const { targets, route, since } = batch.take();
     const epoch = trust;
-    yield* attempt(() => refresh(targets, job, { since }));
-    if (route && trusted(epoch)) yield* attempt(() => revalidate(true));
+    const failure = yield* Effect.match(
+      attempt(() => refresh(targets, job, { since })),
+      {
+        onFailure: (error) => error,
+        onSuccess: () => undefined,
+      },
+    );
+    if (route && trusted(epoch) && !job.cancelled()) yield* attempt(() => revalidate(true));
+    if (failure) return yield* failure;
   });
 
   /** Rechecks private values now and returns the rest of the recheck, to run as queued work. */
@@ -700,7 +707,7 @@ export function createRealtimeCache({
     const policy = changePolicy(event);
     const lane = policy.lane(event, userId);
     if (lane.kind === "immediate") {
-      await queryClient.invalidateQueries(lane.filter);
+      if (firstChange(event.id)) await queryClient.invalidateQueries(lane.filter);
       return;
     }
     if (event.organizationId !== organizationId || !firstChange(event.id)) return;
@@ -712,7 +719,7 @@ export function createRealtimeCache({
       return accessChange();
     }
     const refreshed = [
-      ...refreshedBySender(queryClient, event, userId),
+      ...refreshedBySender(queryClient, event),
       ...(ownRead(queryClient, echoed, event)
         ? [queryKeys.messageUnread(event.organizationId ?? "")]
         : []),

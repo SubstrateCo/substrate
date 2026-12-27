@@ -486,56 +486,36 @@ test("worker keeps OS platform, login identity and proxy without inheriting prov
   }
 });
 
-test("auth changes use a local hint, not persisted harness events, and stop after exit", () => {
-  const child = new FakeChild();
-  const events: HarnessEvent[] = [];
-  const changes: string[] = [];
-  createHarnessProcess(
-    { fork: () => child },
-    "entry",
-    "account",
-    (event) => events.push(event),
-    async () => ({ success: true, data: {} }),
-    async () => ({ success: true, data: {} }),
-    {},
-    undefined,
-    (harness) => changes.push(harness),
-  );
-  child.answer("initialize");
-  child.emit("message", { authChanged: "codex", accounts: [{ email: "private@example.com" }] });
-  child.emit("message", { authChanged: "not-a-harness" });
-  expect(changes).toEqual(["codex"]);
-  expect(events).toEqual([]);
-  child.kill();
-  child.emit("message", { authChanged: "claude" });
-  expect(changes).toEqual(["codex"]);
-});
-
-test("status hints forward only known harnesses and cannot escape a stopped worker", () => {
-  const child = new FakeChild();
-  const changes: string[] = [];
-  const events: HarnessEvent[] = [];
-  createHarnessProcess(
-    { fork: () => child },
-    "entry",
-    "account",
-    (event) => events.push(event),
-    async () => ({ success: true, data: {} }),
-    async () => ({ success: true, data: {} }),
-    {},
-    undefined,
-    undefined,
-    (harness) => changes.push(harness),
-  );
-  child.answer("initialize");
-  child.emit("message", { statusChanged: "codex", accounts: [{ email: "private@example.com" }] });
-  child.emit("message", { statusChanged: "not-a-harness" });
-  expect(changes).toEqual(["codex"]);
-  expect(events).toEqual([]);
-  child.kill();
-  child.emit("message", { statusChanged: "claude" });
-  expect(changes).toEqual(["codex"]);
-});
+for (const hint of ["authChanged", "statusChanged"] as const) {
+  test(`${hint} forwards only known harnesses as local hints and stops after exit`, () => {
+    const child = new FakeChild();
+    const events: HarnessEvent[] = [];
+    const auth: string[] = [];
+    const status: string[] = [];
+    createHarnessProcess(
+      { fork: () => child },
+      "entry",
+      "account",
+      (event) => events.push(event),
+      async () => ({ success: true, data: {} }),
+      async () => ({ success: true, data: {} }),
+      {},
+      undefined,
+      (harness) => auth.push(harness),
+      (harness) => status.push(harness),
+    );
+    child.answer("initialize");
+    child.emit("message", { [hint]: "codex", accounts: [{ email: "private@example.com" }] });
+    child.emit("message", { [hint]: "not-a-harness" });
+    const expected = hint === "authChanged" ? [["codex"], []] : [[], ["codex"]];
+    expect([auth, status]).toEqual(expected);
+    expect(events).toEqual([]);
+    child.kill();
+    child.emit("message", { [hint]: "claude" });
+    expect([auth, status]).toEqual(expected);
+    expect(events).toEqual([]);
+  });
+}
 
 test("worker exit closes every open session with its live turn", async () => {
   const f = await started();

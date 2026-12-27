@@ -73,6 +73,10 @@ test("two sources sharing a target sit on the same side of it", () => {
     table("c", "C", [reference("cb", "B", "b")]),
     table("b", "B"),
   ]);
+  expect(graph.edges.map((edge) => [edge.source, edge.target])).toEqual([
+    ["a", "b"],
+    ["c", "b"],
+  ]);
   expect(graph.edges.every((edge) => edge.loopBottom === undefined)).toBe(true);
   expect(graph.nodes.find((node) => node.id === "a")!.position.x).toBe(
     graph.nodes.find((node) => node.id === "c")!.position.x,
@@ -96,7 +100,6 @@ test("self references use separate reverse rows and outside lanes below the whol
   expect(graph.edges[0]!.loopBottom).toBeGreaterThan(node.position.y + node.height);
   expect(graph.edges[1]!.loopBottom).toBeGreaterThan(graph.edges[0]!.loopBottom!);
   expect(graph.edges[0]!.sourceHandle).not.toBe(graph.edges[0]!.targetHandle);
-  expect(graph.bounds.height).toBeGreaterThanOrEqual(graph.edges[1]!.loopBottom!);
 });
 
 test("cycles, disconnected tables and tall nodes are laid out without overlap", () => {

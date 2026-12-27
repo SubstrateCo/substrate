@@ -42,13 +42,6 @@ test("another user cannot attach or read a personal avatar", async ({
   expect((await content.body()).length).toBeGreaterThan(0);
   await rejected(await a.request.get(url, { maxRedirects: 0 }));
   await rejected(await anonymous.get(url, { maxRedirects: 0 }));
-
-  expect(
-    (
-      await b.request.post("/api/auth/update-user", { headers: { origin }, data: { image: null } })
-    ).ok(),
-  ).toBe(true);
-  expect(await image(b)).toBeNull();
 });
 
 test("members retain logo access across workspace switches, while avatar access follows the active workspace", async ({

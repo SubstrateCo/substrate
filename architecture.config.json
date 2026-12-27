@@ -16,8 +16,7 @@
     "**/*.test.tsx",
     "**/test-support.ts",
     "**/testing/**",
-    "**/development/**",
-    "packages/database/src/migrations/**"
+    "**/development/**"
   ],
   "entrypoints": [
     {
@@ -275,23 +274,6 @@
       "fix": "Inject an adapter interface from services.ts"
     },
     {
-      "id": "D1",
-      "tag": "validate",
-      "layer": ["database-client", "database-core", "database"],
-      "forbidImports": ["3p:zod", "/^@substrate\\/contracts\\/.*input$/"],
-      "allowTypeOnly": true,
-      "message": "database imports runtime validation ({match})",
-      "fix": "Validate shape in the route and domain rules in the service; pass parsed values"
-    },
-    {
-      "id": "D1",
-      "tag": "validate",
-      "layer": ["database-client", "database-core", "database"],
-      "forbidCalls": ["**.safeParse", "*{Schema,Input,Request}.parse"],
-      "message": "database parses input (`{match}`)",
-      "fix": "Move parsing to the route; the repository accepts typed values"
-    },
-    {
       "id": "D3",
       "tag": "upward",
       "layer": ["database-client", "database-core", "database"],
@@ -444,11 +426,6 @@
       "rule": "R4",
       "files": ["apps/server/src/desktop/routes.ts"],
       "reason": "The /desktop/open handoff returns HTML and redirects, not the result envelope."
-    },
-    {
-      "rule": "D1",
-      "files": ["packages/database/src/**"],
-      "reason": "Repositories are the shared trust boundary for HTTP and MCP callers and own their input contracts (packages/database/AGENTS.md)."
     },
     {
       "rule": "R1",

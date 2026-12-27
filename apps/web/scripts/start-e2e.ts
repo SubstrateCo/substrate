@@ -40,7 +40,7 @@ export function computeBuildFingerprint() {
   const hasher = createRuntimeFileHasher(join(cacheDir, "build-transpile-v1.json"));
   const inputs = [
     "{package.json,bun.lock,tsconfig.json,.env,.env.local,.env.e2e,.env.e2e.local}",
-    "apps/web/{index.html,vite.config.ts,package.json,tsconfig.json}",
+    "apps/web/{*.html,vite.config.ts,package.json,tsconfig.json}",
     "apps/web/{src,public}/**/*",
     "packages/{contracts,realtime-client,agent-avatars}/{package.json,tsconfig.json}",
     "packages/{contracts,realtime-client,agent-avatars}/src/**/*",

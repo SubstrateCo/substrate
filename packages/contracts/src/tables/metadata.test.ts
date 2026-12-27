@@ -17,11 +17,9 @@ test("table metadata is optional, bounded and can be explicitly cleared", () => 
     tableId: crypto.randomUUID(),
     expectedSchemaVersion: 1,
   };
-  expect(updateTable.parse(update).description).toBeUndefined();
-  expect(updateTable.parse(update).aliases).toBeUndefined();
-  expect(updateTable.parse(update).terms).toBeUndefined();
-  expect(updateTable.parse(update).rules).toBeUndefined();
-  expect(updateTable.parse(update).actions).toBeUndefined();
+  const parsed = updateTable.parse(update);
+  for (const field of ["description", "aliases", "terms", "rules", "actions"] as const)
+    expect(parsed[field]).toBeUndefined();
   const clear = { description: "", aliases: [], terms: [], rules: [], actions: [] };
   expect(updateTable.parse({ ...update, ...clear })).toMatchObject(clear);
   expect(() => createTable.parse({ ...create, description: "A".repeat(2001) })).toThrow();

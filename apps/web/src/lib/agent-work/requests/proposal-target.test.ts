@@ -358,16 +358,6 @@ describe("create-task calls", () => {
     expect(proposalTargetHidden(target)).toBe(true);
   });
 
-  test("a source message the viewer can't open is hidden", () => {
-    const target = proposalTarget(
-      call("create_tasks", {
-        records: [{ projectId: ids.launch, title: "X", sourceMessageId: id(99) }],
-      }),
-      lookups,
-    );
-    expect(target).toMatchObject({ entries: [{ sourceMessage: hidden }] });
-  });
-
   test("records that are still loading say so, and approval waits", () => {
     const target = proposalTarget(
       call("create_tasks", {
@@ -455,29 +445,18 @@ describe("update-task calls", () => {
       call("update_tasks", { updates: [{ recordId: ids.copy, changes }] }),
       lookups,
     );
-    const secret = proposalTarget(
-      call("update_tasks", {
-        updates: [
-          { recordId: ids.copy, changes },
-          { recordId: ids.secretTask, changes },
-        ],
-      }),
-      lookups,
-    );
+    const action = call("update_tasks", {
+      updates: [
+        { recordId: ids.copy, changes },
+        { recordId: ids.secretTask, changes },
+      ],
+    });
+    const secret = proposalTarget(action, lookups);
     expect(proposalTargetHidden(visible)).toBe(false);
     expect(secret).toMatchObject({
       entries: [{ task: { label: "Write copy" } }, { task: hidden, project: hidden }],
     });
-    expect(
-      proposalDetailTasks(
-        call("update_tasks", {
-          updates: [
-            { recordId: ids.copy, changes },
-            { recordId: ids.secretTask, changes },
-          ],
-        }),
-      ),
-    ).toEqual([ids.copy, ids.secretTask]);
+    expect(proposalDetailTasks(action)).toEqual([ids.copy, ids.secretTask]);
     expect(proposalTargetHidden(secret)).toBe(true);
   });
 });

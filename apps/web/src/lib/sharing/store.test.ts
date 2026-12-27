@@ -4,7 +4,7 @@ import {
   type ShareStorage,
   type ShareTarget,
 } from "./store";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
 function fixture() {
   const rows = new Map<string, ShareDraft>();
@@ -30,6 +30,7 @@ function fixture() {
   let now = 100;
   const store = createShareDraftStore(storage, exclusive, () => now);
   return {
+    storage,
     store,
     rows,
     expire: () => {
@@ -67,6 +68,21 @@ test("expires drafts and clears both claimed and unclaimed content on sign-out",
   await store.capture("Waiting for login");
   await store.clear();
   expect(rows.size).toBe(0);
+});
+
+test("capture lists metadata once and excludes expired drafts and receipts from the limit", async () => {
+  const { store, rows, storage } = fixture();
+  const sent = await store.capture("Sent");
+  await store.claim(sent.id, "alice");
+  await store.deliver(sent.id, "alice", target, async () => ({ id: "message" }));
+  for (let i = 0; i < 7; i++) await store.capture("Pending");
+  const expired = { ...sent, id: "expired", expiresAt: 0 };
+  rows.set(expired.id, expired);
+  const list = spyOn(storage, "list");
+  const draft = await store.capture("Last slot");
+  expect(rows.get(draft.id)?.body).toBe("Last slot");
+  expect(rows.has(expired.id)).toBe(false);
+  expect(list).toHaveBeenCalledTimes(1);
 });
 
 test("does not evict an existing share when the intake queue is full", async () => {

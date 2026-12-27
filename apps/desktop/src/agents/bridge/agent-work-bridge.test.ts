@@ -3,21 +3,24 @@ import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
 test("the bridge rejects unknown methods and malformed IDs before the runtime sees them", async () => {
-  const calls: string[] = [];
-  const unexpected = () => {
-    throw new Error("Unexpected runtime call.");
-  };
+  const calls: { method: string; args: unknown[] }[] = [];
+  const unexpected =
+    (method: string) =>
+    (...args: unknown[]) => {
+      calls.push({ method, args });
+      throw new Error("Unexpected runtime call.");
+    };
   const runtime: Parameters<typeof dispatchAgentWork>[0] = {
     turnRuns: async (turnId) => {
-      calls.push(turnId);
+      calls.push({ method: "turnRuns", args: [turnId] });
       return [];
     },
-    turnEvents: unexpected,
-    homedAgents: unexpected,
-    memoryList: unexpected,
-    memoryUpdate: unexpected,
-    memoryRemove: unexpected,
-    usage: unexpected,
+    turnEvents: unexpected("turnEvents"),
+    homedAgents: unexpected("homedAgents"),
+    memoryList: unexpected("memoryList"),
+    memoryUpdate: unexpected("memoryUpdate"),
+    memoryRemove: unexpected("memoryRemove"),
+    usage: unexpected("usage"),
   };
   await rejects(dispatchAgentWork(runtime, "stop", crypto.randomUUID()), Error);
   await rejects(dispatchAgentWork(runtime, "turnRuns", "../../etc"), Error);
@@ -26,9 +29,10 @@ test("the bridge rejects unknown methods and malformed IDs before the runtime se
   await rejects(dispatchAgentWork(runtime, "usage", { organizationId: "", days: 7 }), Error);
   await rejects(dispatchAgentWork(runtime, "usage", { organizationId: "org-1", days: 2 }), Error);
   await rejects(dispatchAgentWork(runtime, "usage", { organizationId: "org-1", days: "7" }), Error);
+  expect(calls).toEqual([]);
   const id = crypto.randomUUID();
   await dispatchAgentWork(runtime, "turnRuns", id);
-  expect(calls).toEqual([id]);
+  expect(calls).toEqual([{ method: "turnRuns", args: [id] }]);
 });
 
 test("usage passes the validated organization and range through the bridge", async () => {

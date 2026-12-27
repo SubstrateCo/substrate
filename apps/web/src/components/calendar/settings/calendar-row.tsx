@@ -187,15 +187,6 @@ export function CalendarRow({ calendar, now, pending, actions }: CalendarRowProp
                 )}
               </div>
             )}
-            {allowed.reconnect && (
-              <Button
-                variant="outline"
-                disabled={pending}
-                onClick={() => actions.onReconnect(calendar)}
-              >
-                Reconnect calendar
-              </Button>
-            )}
           </DialogBody>
         </DialogContent>
       )}

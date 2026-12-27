@@ -502,7 +502,6 @@ test("deleted sources cannot create or attach new work and message context hides
   expect(await context.messagePage([sent.id])).toMatchObject([
     { messageId: sent.id, links: [], people: [], messaging: [] },
   ]);
-  expect((await context.messagePage([sent.id]))[0]!.links).toEqual([]);
   expect(await rejection(context.attach(sent.id, project.entityId))).toBeInstanceOf(
     AccessDeniedError,
   );

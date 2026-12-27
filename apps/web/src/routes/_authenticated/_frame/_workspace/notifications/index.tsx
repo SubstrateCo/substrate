@@ -3,9 +3,5 @@ import { createFileRoute } from "@tanstack/react-router";
 import { NotificationList } from "@/components/notifications/notification-list";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/notifications/")({
-  component: NotificationsRoute,
+  component: NotificationList,
 });
-
-function NotificationsRoute() {
-  return <NotificationList />;
-}

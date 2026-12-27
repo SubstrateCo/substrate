@@ -55,7 +55,13 @@ test("a DM root notification with one reply opens its existing thread", async ({
     body: "The first reply",
   });
   const user = await client(actors.member);
-  await visit(user, dm.id, "/messages", { messageId: root.id, messageView: "auto" });
+  await visit(user, undefined, "/notifications");
+  await user.page.getByRole("tab", { name: "Updates", exact: true }).click();
+  await user.page.getByRole("button", { name: "Show all 2 updates", exact: true }).click();
+  await user.page
+    .getByRole("list", { name: "Group events", exact: true })
+    .locator(`a[href*="messageId=${root.id}"]`)
+    .click();
   const thread = user.page.getByRole("complementary", { name: "Thread", exact: true });
   await expect(thread.getByText("An existing DM thread", { exact: true })).toBeVisible();
   await expect(thread.getByText("The first reply", { exact: true })).toBeVisible();
@@ -79,12 +85,17 @@ test("a reply notification locates the reply in its parent thread beyond the lat
     body: "Find this reply",
   });
   await postAll(
-    actors.sender,
+    actors.member,
     { conversationId: dm.id, threadId: root.id },
     numbered("Later reply", 1, 60),
   );
   const user = await client(actors.member);
-  await visit(user, dm.id, "/messages", { messageId: reply.id, messageView: "auto" });
+  await visit(user, undefined, "/notifications");
+  await user.page.getByRole("tab", { name: "Updates", exact: true }).click();
+  await user.page
+    .getByRole("region", { name: "Notification activity" })
+    .locator(`a[href*="messageId=${reply.id}"]`)
+    .click();
   const thread = user.page.getByRole("complementary", { name: "Thread", exact: true });
   await expect(thread.getByText("Parent of the notified reply", { exact: true })).toBeAttached();
   await expect(thread.getByText("Find this reply", { exact: true })).toBeInViewport();
@@ -104,7 +115,12 @@ test("opening a notification does not prevent explicitly starting its thread or 
     body: "Start a thread from this notification",
   });
   const user = await client(actors.member);
-  await visit(user, dm.id, "/messages", { messageId: root.id, messageView: "auto" });
+  await visit(user, undefined, "/notifications");
+  await user.page.getByRole("tab", { name: "Updates", exact: true }).click();
+  await user.page
+    .getByRole("region", { name: "Notification activity" })
+    .locator(`a[href*="messageId=${root.id}"]`)
+    .click();
   const thread = user.page.getByRole("complementary", { name: "Thread", exact: true });
   await expect(thread).toHaveCount(0);
   const article = user.page.getByRole("article").filter({

@@ -49,13 +49,18 @@ test("a custom validity message shows only when no built-in constraint fails", (
 });
 
 test("schema issues without their own message never show library text", () => {
+  const previous = z.config().customError;
   z.config({ customError: schemaIssueMessage });
-  const messages = (schema: z.ZodType<string>, value: string) =>
-    schema.safeParse(value).error?.issues.map((issue) => issue.message);
-  expect(messages(z.string().min(1), "")).toEqual(["Fill in this field."]);
-  expect(messages(z.string().max(3), "abcd")).toEqual(["Use 3 characters or fewer."]);
-  expect(messages(z.email(), "nope")).toEqual(["Enter a complete email address."]);
-  expect(messages(z.string().min(1, "Enter a channel name."), "")).toEqual([
-    "Enter a channel name.",
-  ]);
+  try {
+    const messages = (schema: z.ZodType<string>, value: string) =>
+      schema.safeParse(value).error?.issues.map((issue) => issue.message);
+    expect(messages(z.string().min(1), "")).toEqual(["Fill in this field."]);
+    expect(messages(z.string().max(3), "abcd")).toEqual(["Use 3 characters or fewer."]);
+    expect(messages(z.email(), "nope")).toEqual(["Enter a complete email address."]);
+    expect(messages(z.string().min(1, "Enter a channel name."), "")).toEqual([
+      "Enter a channel name.",
+    ]);
+  } finally {
+    z.config({ customError: previous });
+  }
 });

@@ -7,7 +7,7 @@ import { searchPath } from "../../process/shell-path.ts";
 import type { AcpLaunch } from "../api.ts";
 import { acpManifest, type AcpManifestEntry } from "./manifest.ts";
 import { followNpmShim } from "./npm-shim.ts";
-import { Effect } from "effect";
+import { Effect, Predicate } from "effect";
 import { readFile, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, resolve } from "node:path";
@@ -109,18 +109,7 @@ const packageManifestSchema = z
   })
   .pipe(
     z.object({
-      bin: z.union([
-        z.string().transform(
-          (path) =>
-            (_name: string): string | undefined =>
-              path,
-        ),
-        z.record(z.string(), z.string()).transform(
-          (paths) =>
-            (name: string): string | undefined =>
-              paths[name],
-        ),
-      ]),
+      bin: z.union([z.string(), z.record(z.string(), z.string())]),
     }),
   );
 
@@ -179,7 +168,8 @@ const adapterScript = Effect.fnUntraced(function* (
   const manifest = packageManifestSchema.safeParse(
     yield* nativeCall(() => readFile(manifestPath, "utf8")),
   );
-  const bin = manifest.data?.bin(locate.bin);
+  const paths = manifest.data?.bin;
+  const bin = Predicate.isString(paths) ? paths : paths?.[locate.bin];
   if (!bin) return undefined;
   return yield* nativeCall(() => realpath(resolve(dirname(manifestPath), bin))).pipe(
     Effect.catch(() => Effect.succeed(undefined)),

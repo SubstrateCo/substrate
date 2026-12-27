@@ -249,7 +249,6 @@ function ArchivedProjects({
                   selected={selectedId === project.entityId}
                   onClick={() => onSelect(project.entityId)}
                   link={projectLink(project.entityId)}
-                  fill
                 />
                 {projectCapabilities({ level: project.level, archived: true }).canArchive && (
                   <RowActions label={`Actions for ${projectName(project)}`}>
@@ -277,23 +276,16 @@ function ProjectNavItem({
   selected,
   onClick,
   link,
-  fill,
 }: {
   organizationId: string;
   project: Project;
   selected: boolean;
   onClick: () => void;
   link: LinkProps;
-  fill: boolean;
 }) {
   const mobile = !useMinWidth("md");
   return (
-    <div
-      className={cn(
-        "grid max-w-full min-w-0 shrink-0 grid-cols-1 md:w-full",
-        fill && "flex-1 shrink",
-      )}
-    >
+    <div className="grid max-w-full min-w-0 flex-1 shrink grid-cols-1 md:w-full">
       <Button asChild variant="sidebar" size={mobile ? "selection" : "default"}>
         <IntentLink
           {...link}

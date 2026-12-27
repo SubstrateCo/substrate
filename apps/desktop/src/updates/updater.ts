@@ -50,6 +50,7 @@ export function createDesktopUpdater(options: {
   openExternal: (url: string) => Promise<void>;
   prepareWindows: () => Promise<void>;
   prepareInstall: () => Promise<void>;
+  onInstallFailure: () => void;
   log: (message: string, error: Error) => void;
   /** Checks pause while the system sleeps or is locked, and catch up when it returns. */
   power?: UpdatePower;
@@ -62,7 +63,7 @@ export function createDesktopUpdater(options: {
   let pendingCheck: Promise<boolean> | undefined;
   let pendingDownload: Promise<string[]> | undefined;
   let preparingInstall = false;
-  let installing = false;
+  let installing: false | "preparing" | "handoff" = false;
   let attentionVersion: string | undefined;
   let downloadedVersion: string | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -82,6 +83,16 @@ export function createDesktopUpdater(options: {
     ) {
       attentionVersion = next.version;
       options.onAttention?.(next);
+    }
+  }
+
+  function failHandoff() {
+    if (installing !== "handoff") return;
+    installing = false;
+    try {
+      set({ status: "error" });
+    } finally {
+      options.onInstallFailure();
     }
   }
 
@@ -117,9 +128,8 @@ export function createDesktopUpdater(options: {
     engine.on("error", (error) => {
       if (pendingCheck) return;
       log("Desktop update failed.", error);
-      if (state.status !== "downloading" && !installing) return;
-      installing = false;
-      set({ status: "error" });
+      if (state.status === "downloading") set({ status: "error" });
+      else failHandoff();
     });
   }
 
@@ -155,7 +165,6 @@ export function createDesktopUpdater(options: {
     return false;
   }
 
-  /** A found update needs no more checks, unless it fails. */
   const found = () => state.status === "available" || state.status === "downloading";
 
   function schedule() {
@@ -230,7 +239,7 @@ export function createDesktopUpdater(options: {
         }
         const ready = status().state;
         if (ready.status !== "ready") return;
-        installing = true;
+        installing = "preparing";
         try {
           await options.prepareWindows();
           set({ status: "installing", version: ready.version });
@@ -245,7 +254,7 @@ export function createDesktopUpdater(options: {
           return;
         }
         // Silent, then start the new version. The installer keeps the existing install directory.
-        // A failure emits the error event before this returns.
+        installing = "handoff";
         try {
           engine.quitAndInstall(true, true);
         } catch (error) {
@@ -253,8 +262,7 @@ export function createDesktopUpdater(options: {
             "Desktop update installation failed.",
             error instanceof Error ? error : new Error(String(error)),
           );
-          installing = false;
-          set({ status: "error" });
+          failHandoff();
         }
       } finally {
         preparingInstall = false;

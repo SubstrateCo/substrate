@@ -497,11 +497,7 @@ export function createPresenceRealtime(
                 if (audience[0] === "conversation") return true;
                 return (
                   peer.person.organizationId === audience[1] ||
-                  peer.people.some(
-                    (person) =>
-                      person.organizationId === audience[1] ||
-                      person.organizationId !== peer.person.organizationId,
-                  )
+                  peer.people.some((person) => person.organizationId !== peer.person.organizationId)
                 );
               });
             if (affected) yield* snapshot(peer);

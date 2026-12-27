@@ -10,7 +10,6 @@ export type ResourceStatus = ResourceState<unknown>["status"];
 export function resourceState<T>(query: {
   data: T | undefined;
   error?: Error | null;
-  isPending?: boolean;
 }): ResourceState<T> {
   const error = query.error ?? null;
   if (error && isAccessFailure(error)) return { status: "unavailable", data: undefined, error };

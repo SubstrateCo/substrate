@@ -59,7 +59,6 @@ export const taskInspectorOptions = (
       getTaskInspector({ data: { organizationId, projectEntityId, taskEntityId }, signal }),
     retry: false,
   });
-/** The project's archived tasks, a page at a time, for the Archived tab. */
 export const projectArchivedOptions = (organizationId: string, projectEntityId: string) =>
   infiniteQueryOptions({
     queryKey: queryKeys.projectArchivedTasks(organizationId, projectEntityId),

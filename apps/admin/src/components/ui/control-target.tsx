@@ -9,15 +9,12 @@ const controlTargetClasses = {
 };
 
 function ControlTarget({
-  asChild = false,
   mode,
   ...props
 }: Omit<ComponentProps<"div">, "className" | "style"> & {
-  asChild?: boolean;
   mode: keyof typeof controlTargetClasses;
 }) {
-  const Comp = asChild ? Slot.Root : "div";
-  return <Comp {...props} className={controlTargetClasses[mode]} style={undefined} />;
+  return <Slot.Root {...props} className={controlTargetClasses[mode]} style={undefined} />;
 }
 
 export { ControlTarget };

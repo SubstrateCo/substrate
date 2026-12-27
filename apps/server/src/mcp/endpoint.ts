@@ -141,16 +141,7 @@ export function createExternalMcpRoutes(service: ExternalMcpService, rateLimiter
       c.header("Allow", "POST");
       return rpcError(c, 405, "This MCP server is stateless. Send each request with POST.");
     })
-    .post(
-      "/",
-      async (c, next) => {
-        c.set("pathAssistantId", undefined);
-        await next();
-      },
-      authenticate,
-      limit,
-      answer,
-    )
+    .post("/", authenticate, limit, answer)
     .post(
       "/a/:assistantId",
       async (c, next) => {

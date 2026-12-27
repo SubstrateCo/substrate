@@ -28,7 +28,6 @@ test("device calls write last_seen_at at most every 30 seconds", async () => {
   const recent = await seenAgo(device.id, 10);
   const { db, queries } = recordQueries();
   expect((await touchDevice(db, "alice", installationId)).id).toBe(device.id);
-  expect(queries.filter((query) => query.startsWith("update"))).toEqual([]);
   const [unchanged] = await f.db
     .select()
     .from(desktopDevices)

@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type ReactNode, type Ref } from "react";
 
-import { pictureAccept, pictureMaxSize, validateFiles } from "./file-validation";
+import { pictureAccept, validateFiles } from "./file-validation";
 import { FileDropZone } from "@/components/attachments/file-drop-zone";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Field, FieldDescription, FieldError } from "@/components/ui/field";
@@ -15,7 +15,6 @@ interface FileUploadProps {
   error: string | null;
   pending: boolean;
   chooseButtonRef: Ref<HTMLButtonElement>;
-  framed: boolean;
   onFiles: (files: File[]) => void;
 }
 
@@ -27,7 +26,6 @@ export function FileUpload({
   error: externalError,
   pending,
   chooseButtonRef,
-  framed,
   onFiles,
 }: FileUploadProps) {
   const input = useRef<HTMLInputElement>(null);
@@ -37,7 +35,7 @@ export function FileUpload({
   const blocked = disabled || pending;
   function select(files: File[]) {
     if (blocked || !files.length) return;
-    const invalid = validateFiles(files, { accept: pictureAccept, maxSize: pictureMaxSize });
+    const invalid = validateFiles(files);
     setError(invalid);
     if (!invalid) onFiles(files);
   }
@@ -46,7 +44,6 @@ export function FileUpload({
     <Field>
       <FileDropZone disabled={blocked} onFiles={select}>
         <FileUploadLayout
-          framed={framed}
           preview={preview}
           descriptionId={id}
           className={cn(error && "border-destructive")}
@@ -90,14 +87,12 @@ export function FileUpload({
 
 export function FileUploadLayout({
   className,
-  framed,
   preview,
   picker,
   children,
   descriptionId,
 }: {
   className?: string;
-  framed: boolean;
   preview: ReactNode;
   picker?: ReactNode;
   children: ReactNode;
@@ -107,7 +102,6 @@ export function FileUploadLayout({
     <div
       className={cn(
         "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-lg transition-colors duration-150 ease-out sm:flex-nowrap sm:gap-4",
-        framed && "border border-dashed p-3",
         className,
       )}
     >

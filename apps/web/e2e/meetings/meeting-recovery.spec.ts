@@ -22,9 +22,9 @@ async function cameraCapture(page: Page) {
     .evaluate((video: HTMLVideoElement) => {
       if (!(video.srcObject instanceof MediaStream))
         throw new Error("Local preview has no capture stream.");
-      return video.srcObject
-        .getVideoTracks()
-        .map((track) => ({ id: track.id, readyState: track.readyState }));
+      const tracks = video.srcObject.getVideoTracks();
+      if (!tracks.length) throw new Error("Local preview has no camera capture track.");
+      return tracks.map((track) => ({ id: track.id, readyState: track.readyState }));
     });
 }
 

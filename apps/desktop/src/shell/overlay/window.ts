@@ -158,7 +158,6 @@ export function createOverlayWindow(options: {
     void created
       .loadURL(`${options.rendererURL}/overlay.html`)
       .catch((error) => fail("Load rejected", String(error)));
-    return created;
   }
 
   function show() {

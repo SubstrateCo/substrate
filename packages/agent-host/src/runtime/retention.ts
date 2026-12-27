@@ -21,7 +21,7 @@ export const createTranscriptRetention = Effect.fn("agentHost.transcriptRetentio
   function* (options: {
     store: { events: Pick<HostStore["events"], "pruneFinished"> };
     /** Turns that run here now. */
-    liveTurnIds: () => string[];
+    liveTurnIds: () => { organizationId: string; turnId: string }[];
     log: (message: string) => void;
   }) {
     const now = yield* Clock.currentTimeMillis;

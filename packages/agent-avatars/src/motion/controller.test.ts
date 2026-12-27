@@ -1,6 +1,5 @@
 import * as paths from "../geometry/path.ts";
 import { AvatarController, type ControllerInput, type Environment } from "./controller.ts";
-import type { Frame } from "./frame/frame.ts";
 import { eyeBounds, frameMatrix } from "./test-support.ts";
 import { describe, expect, spyOn, test } from "bun:test";
 
@@ -168,8 +167,6 @@ describe("listening", () => {
   });
 });
 
-const displayedMotion = (frame: Frame) => frameMatrix(frame);
-
 describe("motion interruptions", () => {
   const input: ControllerInput = { ...awake, mood: "listening", ambient: "off" };
   const scenarios = [
@@ -204,17 +201,17 @@ describe("motion interruptions", () => {
       scenario.start(avatar);
       for (let now = 16; now < scenario.at; now += 16) avatar.frame(now, env(now));
       const beforeFrame = avatar.frame(scenario.at, env(scenario.at));
-      const before = displayedMotion(beforeFrame);
+      const before = frameMatrix(beforeFrame);
       scenario.interrupt(avatar, scenario.at);
       const replacedFrame = avatar.frame(scenario.at, env(scenario.at));
-      const replaced = displayedMotion(replacedFrame);
+      const replaced = frameMatrix(replacedFrame);
       expect(replacedFrame.eyes).toEqual(beforeFrame.eyes);
       expect(Math.max(...before.map((value, i) => Math.abs(value - replaced[i]!)))).toBeLessThan(
         0.001,
       );
       let previous = replaced;
       for (let now = scenario.at + 16; now <= scenario.at + 1200; now += 16) {
-        const next = displayedMotion(avatar.frame(now, env(now)));
+        const next = frameMatrix(avatar.frame(now, env(now)));
         expect(
           Math.max(...next.slice(0, 4).map((value, i) => Math.abs(value - previous[i]!))),
         ).toBeLessThan(0.06);
@@ -225,10 +222,10 @@ describe("motion interruptions", () => {
         previous = next;
       }
       for (let now = scenario.at + 1216; now <= 5000; now += 16) avatar.frame(now, env(now));
-      const settled = displayedMotion(avatar.frame(5000, env(5000)));
+      const settled = frameMatrix(avatar.frame(5000, env(5000)));
       const resting = new AvatarController(1, scenario.after, 0);
       for (let now = 0; now < 5000; now += 16) resting.frame(now, env(now));
-      const reference = displayedMotion(resting.frame(5000, env(5000)));
+      const reference = frameMatrix(resting.frame(5000, env(5000)));
       expect(Math.max(...settled.map((value, i) => Math.abs(value - reference[i]!)))).toBeLessThan(
         0.1,
       );

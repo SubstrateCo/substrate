@@ -1,4 +1,4 @@
-import { ConflictError } from "../../../errors";
+import { AccessDeniedError, ConflictError } from "../../../errors";
 import { agentWorkItems, entities } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
@@ -63,12 +63,13 @@ const approval = host<App, Action, string, Awaited<ReturnType<typeof observe>>>(
   open,
   observe,
   async act({ work, id, retry }, { op }) {
-    if (op === "retry") return (await retry()) === id ? "same" : "duplicate";
     try {
+      if (op === "retry") return (await retry()) === id ? "same" : "duplicate";
       const decision = op === "approve" ? work.approveProposal(id) : work.declineProposal(id);
       return (await decision).result.outcome.status;
     } catch (error) {
-      if (error instanceof ConflictError) return "conflict";
+      if (op === "retry" && error instanceof AccessDeniedError) return "denied";
+      if (op !== "retry" && error instanceof ConflictError) return "conflict";
       throw error;
     }
   },
@@ -90,7 +91,8 @@ export default test<Action, State, { approval: typeof approval }>({
   },
   reply(w, sent, result) {
     if (sent.action.op === "retry") {
-      expect(result, "retry-same-request").toEqual("same");
+      // A replay rechecks access to the target, which approval deletes.
+      expect(result, "retry-access").toEqual(w.state.winner === "approve" ? "denied" : "same");
       return;
     }
     if (result === "conflict") return;

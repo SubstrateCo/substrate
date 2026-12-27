@@ -62,9 +62,11 @@ test("an assistant PUTs to its signed URL, completes the upload, sends it and ge
   const completion = { requestId: crypto.randomUUID(), uploadId: upload.uploadId };
   const file = await call<ExternalToolOutput<"complete_upload">>("complete_upload", completion);
   expect(file.file).toEqual({ type: "uploaded_file", fileId: upload.uploadId });
+  const [stored] = await f.db.select().from(storedFiles).where(eq(storedFiles.id, upload.uploadId));
+  expect(storage.writes).toEqual([stored!.objectKey]);
   // A retry stores nothing again and returns the same file.
   expect(await call("complete_upload", completion)).toEqual(file);
-  const [stored] = await f.db.select().from(storedFiles).where(eq(storedFiles.id, upload.uploadId));
+  expect(storage.writes).toEqual([stored!.objectKey]);
   expect(storage.objects.get(stored!.objectKey)).toEqual(bytes);
   const posted = await call<ExternalToolOutput<"reply">>("reply", {
     requestId: crypto.randomUUID(),
@@ -74,12 +76,15 @@ test("an assistant PUTs to its signed URL, completes the upload, sends it and ge
     attachments: [file.file],
   });
   expect(posted.attachments).toHaveLength(1);
+  const beforeSigning = Date.now();
   const url = await call<ExternalToolOutput<"get_file_url">>("get_file_url", {
     file: posted.attachments[0]!.file,
   });
   expect(url.url).toBe(`https://storage.test/download/${stored!.objectKey}`);
   // The signed URL is as short-lived as people's downloads.
-  expect(Date.parse(url.expiresAt) - Date.now()).toBeLessThanOrEqual(60_000);
+  const expiresAt = Date.parse(url.expiresAt);
+  expect(expiresAt).toBeGreaterThanOrEqual(beforeSigning + 60_000);
+  expect(expiresAt).toBeLessThanOrEqual(Date.now() + 60_000);
 });
 
 test("a completion refuses bytes that are missing or not the declared size, and stores nothing", async () => {

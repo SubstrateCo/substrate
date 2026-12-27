@@ -26,7 +26,9 @@ export function useTranscribeAttachment(
     () => () => {
       for (const [id, controller] of operations) {
         controller.abort();
-        void bridge.cancel({ id }).catch(() => {});
+        void bridge.cancel({ id }).catch(() => {
+          console.warn("Could not cancel the desktop transcription.");
+        });
       }
     },
     [bridge, operations],
@@ -83,7 +85,9 @@ export function useTranscribeAttachment(
             api.files.attachments.messages.transcription.$put({
               json: { ...target, requestId, text: null },
             }),
-          ).catch(() => {});
+          ).catch(() => {
+            console.warn("Could not release the transcription claim.");
+          });
         if (!controller.signal.aborted) throw error;
       } finally {
         operations.delete(requestId);

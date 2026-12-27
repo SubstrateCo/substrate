@@ -1,6 +1,7 @@
 import { bodyGeometry, bodyRadii, profileAngle } from "../../geometry/bodies.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
 import { BODY_RADIUS } from "../frame/frame.ts";
+import { ENV, INPUT } from "../test-support.ts";
 import { clover } from "./clover.ts";
 import { describeCharacterContract } from "./contract.ts";
 import { describe, expect, test } from "bun:test";
@@ -47,20 +48,9 @@ describe("clover", () => {
     expect(Math.min(...folded)).toBeGreaterThan(face);
     expect((lowest(rest) - lowest(folded)) * BODY_RADIUS).toBeLessThan(1.5);
 
-    const input: ControllerInput = {
-      body: "clover",
-      world: "floor",
-      mood: "waiting",
-      eyes: "round",
-      ambient: "lively",
-      sleepAfter: 0,
-      drowsyFor: 0,
-      speaking: false,
-      level: null,
-    };
-    const env = { lastActivity: 0, look: null };
-    const awake = new AvatarController(3, input, 0).still(0, env);
-    const asleep = new AvatarController(3, { ...input, mood: "asleep" }, 0).still(0, env);
+    const input: ControllerInput = { ...INPUT, body: "clover", mood: "waiting", ambient: "lively" };
+    const awake = new AvatarController(3, input, 0).still(0, ENV);
+    const asleep = new AvatarController(3, { ...input, mood: "asleep" }, 0).still(0, ENV);
     expect(top(awake.body) - top(asleep.body)).toBeGreaterThan(2.5);
   });
 

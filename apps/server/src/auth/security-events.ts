@@ -2,7 +2,13 @@ import { securityEvent, setSecurityIdentity } from "../shared/security/events";
 import { APIError } from "better-auth/api";
 import { z } from "zod";
 
-const verifiedMfa = z.object({ token: z.string(), user: z.object({ id: z.string() }) });
+const completedSignIn = z.object({ token: z.string(), user: z.object({ id: z.string() }) });
+const signInPaths = [
+  "/sign-in/email",
+  "/two-factor/verify-totp",
+  "/two-factor/verify-backup-code",
+  "/two-factor/verify-otp",
+];
 const acceptedSignUp = z.object({
   token: z.string().nullable(),
   user: z.object({ id: z.string() }),
@@ -132,34 +138,16 @@ export function authLibraryLog(level: string, message?: unknown) {
   });
 }
 
-// oxlint-disable-next-line deslop/no-unknown-parameters, deslop/prefer-literal-union -- Better Auth supplies arbitrary paths and unknown hook results.
-export function authMfaVerified(path: string, returned: unknown) {
-  if (
-    path !== "/two-factor/verify-totp" &&
-    path !== "/two-factor/verify-backup-code" &&
-    path !== "/two-factor/verify-otp"
-  )
-    return;
-  const verified = verifiedMfa.safeParse(returned);
+// oxlint-disable-next-line deslop/no-unknown-parameters -- Better Auth supplies arbitrary paths and unknown hook results.
+export function authSignInCompleted(path: string, returned: unknown) {
+  if (!signInPaths.includes(path)) return;
+  const verified = completedSignIn.safeParse(returned);
   if (!verified.success) return;
   securityEvent({
     event: "auth.operation",
     outcome: "success",
     operation: operation(path),
     targetUserId: verified.data.user.id,
-  });
-}
-
-// oxlint-disable-next-line deslop/no-unknown-parameters -- Better Auth supplies unknown hook results at this boundary.
-export function authSignInCompleted(path: string, returned: unknown) {
-  if (path !== "/sign-in/email") return;
-  const signedIn = verifiedMfa.safeParse(returned);
-  if (!signedIn.success) return;
-  securityEvent({
-    event: "auth.operation",
-    outcome: "success",
-    operation: "sign_in",
-    targetUserId: signedIn.data.user.id,
   });
 }
 

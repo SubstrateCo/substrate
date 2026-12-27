@@ -1,5 +1,4 @@
 import { conversation, test, visit } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
 import { expect } from "@playwright/test";
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -69,7 +68,6 @@ test("phone videos open in a closable player without leaving the conversation", 
     .toBeGreaterThan(0);
   const close = player.getByRole("button", { name: "Close attachment viewer", exact: true });
   await expect(close).toBeInViewport();
-  await captureScreenshot(page, "mobile-video-player", { fullPage: false });
   await close.click();
   await expect(player).toHaveCount(0);
   await expect(page).toHaveURL(originalUrl);

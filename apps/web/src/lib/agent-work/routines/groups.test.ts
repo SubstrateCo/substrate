@@ -50,8 +50,19 @@ test("groups routines by what needs the owner, then by when they run next", () =
   ]);
 });
 
-test("the active filter keeps only routines that will run, and the search matches the prompt", () => {
-  const groups = groupRoutines(all, { now, filter: "active", query: "DIGEST" });
+test("the search matches the prompt independently of the name", () => {
+  const groups = groupRoutines([routine("Morning summary", { prompt: "Write the inbox DIGEST" })], {
+    now,
+    query: "digest",
+  });
+  expect(groups.map(({ routines }) => routines.map((r) => r.name))).toEqual([["Morning summary"]]);
+});
+
+test("the active filter excludes a matching paused routine", () => {
+  const groups = groupRoutines(
+    [soonLater, routine("Paused digest", { enabled: false, nextFireAt: null })],
+    { now, filter: "active", query: "DIGEST" },
+  );
   expect(groups).toEqual([{ group: "soon", routines: [soonLater] }]);
 });
 

@@ -1,6 +1,8 @@
 import { AccessDeniedError, ConflictError } from "../../errors";
+import { ActorRepositories } from "../../repositories";
 import { entityActivity, messagingMessages } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
+import { raceCommit } from "../../testing/locks";
 import { rejection } from "../../testing/rejection";
 import { applicationEvents } from "../events";
 import { expect, test } from "bun:test";
@@ -34,6 +36,31 @@ async function fixture(count = 1) {
   };
   return { repo, project, chat, channel, root, ids, settled };
 }
+
+test.each([{ title: "Edit" }, { status: "completed" as const }])(
+  "stale edits cannot repeat completion: %j",
+  async (patch) => {
+    const x = await fixture();
+    const id = x.ids[0]!;
+    const edit = raceCommit(
+      (tx) =>
+        new ActorRepositories(tx, { organizationId: f.orgA, actorEntityId: f.alice }).tasks.update(
+          id,
+          { status: "completed" },
+        ),
+      () => x.repo.tasks.update(id, patch),
+    );
+    expect(await rejection(edit)).toBeInstanceOf(ConflictError);
+    expect(await x.repo.tasks.get(id)).toMatchObject({ status: "completed", title: "Fix bug 0" });
+    expect(await x.settled()).toBeInstanceOf(Date);
+    expect(
+      await f.db
+        .select()
+        .from(entityActivity)
+        .where(and(eq(entityActivity.entityId, id), eq(entityActivity.action, "status_changed"))),
+    ).toHaveLength(1);
+  },
+);
 
 test("completing the last task settles its main thread, not ordinary source references", async () => {
   const x = await fixture(2);

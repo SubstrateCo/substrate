@@ -6,6 +6,7 @@ import {
   type ToolProvider,
   type ToolServerIdentity,
 } from "@substrate/contracts/harness-runtime";
+import { selectOperation } from "@substrate/contracts/harness-runtime/discovery";
 
 import { diagnosticLog } from "../acp/connection/diagnostics.ts";
 import type { HarnessError } from "../errors.ts";
@@ -21,7 +22,7 @@ import {
 import { readSessionFile, saveDownload, type SavedDownload } from "../session-files/files.ts";
 import { offloadOutput } from "../session-files/offload.ts";
 import { shutdown, listen } from "./loopback.ts";
-import { selectedOperation, toolDiscovery } from "./tool-discovery.ts";
+import { toolDiscovery } from "./tool-discovery.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { Cause, Effect, Exit, FiberSet, Scope, Semaphore } from "effect";
@@ -417,7 +418,7 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
             try {
               if (name === discovery.search) return jsonResult(discovery.discover(input));
               if (name === discovery.execute) {
-                const selected = selectedOperation(discovery.operations, input);
+                const selected = selectOperation(discovery.operations, input);
                 if (provider.replaySafe?.(selected.name) === false)
                   throw new Error("Call this tool directly, not through execute.");
                 return runTool(callTool(state, provider, live, selected.name, selected.input, log));

@@ -4,7 +4,6 @@ import {
   authLibraryLog,
   authIdentity,
   authMembershipChanged,
-  authMfaVerified,
   authOperationFailure,
   authPasswordChanged,
   authRequestAccepted,
@@ -270,12 +269,14 @@ test("only selected security update paths report stored state, not generic profi
 test("MFA verification success needs a verified result, not HTTP success alone", () => {
   const { events, lines } = capture(() => {
     const result = { token: "private-token", user: { id: "alice", email: "private-email" } };
-    authMfaVerified("/two-factor/verify-totp", result);
-    authMfaVerified("/two-factor/verify-backup-code", result);
-    authMfaVerified("/two-factor/verify-otp", result);
-    authMfaVerified("/two-factor/verify-totp", { status: true });
-    authMfaVerified("/two-factor/verify-totp", new APIError("UNAUTHORIZED"));
-    authMfaVerified("/sign-up/email", result);
+    authSignInCompleted("/two-factor/verify-totp", result);
+    authSignInCompleted("/two-factor/verify-backup-code", result);
+    authSignInCompleted("/two-factor/verify-otp", result);
+    authSignInCompleted("/two-factor/verify-totp", { status: true });
+    authSignInCompleted("/two-factor/verify-totp", new APIError("UNAUTHORIZED"));
+    authSignInCompleted("/sign-up/email", result);
+    authSignInCompleted("/sign-in/social", result);
+    authSignInCompleted("/attacker-path", result);
   });
   expect(events.map(({ operation }) => operation)).toEqual([
     "mfa_verify",

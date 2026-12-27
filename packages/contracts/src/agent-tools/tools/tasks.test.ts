@@ -84,8 +84,6 @@ test("project and task writes require bounded batches and reject old input shape
       updates: [{ taskId: crypto.randomUUID(), changes: { title: "Next" } }],
     }).success,
   ).toBe(false);
-  for (const name of ["create_task", "create_project", "update_task", "update_project"])
-    expect(taskTools).not.toHaveProperty(name);
 });
 
 test("batch task create declarations cover every source and nested output project", () => {

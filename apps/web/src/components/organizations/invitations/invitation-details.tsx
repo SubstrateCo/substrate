@@ -20,7 +20,6 @@ export function InvitationStatus({ status, expired }: { status: string; expired:
   );
 }
 
-/** The details an invitation's table columns show, as a list for narrow screens. */
 export function InvitationDetails({
   invitation,
   status,

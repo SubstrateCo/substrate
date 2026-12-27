@@ -104,7 +104,10 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
 
   const advance = () => {
     if (!canAssign || (step === 0 && !ready)) return;
-    if (step === 0) setDeviceId(target.id);
+    if (step === 0) {
+      setDeviceId(target.id);
+      if (harness) selectHarness(harness);
+    }
     if (step < steps.length - 1) return setStep(step + 1);
     void form.handleSubmit();
   };
@@ -130,7 +133,7 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
                 value={target?.id}
                 onChange={(id) => {
                   setDeviceId(id);
-                  setModel(undefined);
+                  if (model) setModel(undefined);
                   setStep(0);
                 }}
               />

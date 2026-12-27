@@ -1,10 +1,5 @@
 import type { ExternalJoinKind, WakeChannelKind } from "@substrate/contracts/external-assistants";
 
-/**
- * The words that depend on how an assistant connects. Every sentence is true for its kind, and
- * each is said in one place only: the credential row states the state, the setup line says what
- * to do next.
- */
 type KindCopy = {
   /** The credential row before anything is set up. */
   state: string;
@@ -12,8 +7,6 @@ type KindCopy = {
   nextStep: (app: string, hasKey: boolean) => string;
   /** The Connected line once it is done. */
   connected: string;
-  /** The Connected line after the credential changed, below an earlier success. */
-  connectedBefore: string;
   /** The Connected line in the summary of what is still open. */
   open: string;
   /** Under the setup prompt row. */
@@ -30,7 +23,6 @@ export const connectionCopy: Record<ExternalJoinKind, KindCopy> = {
         ? `Paste the setup prompt into ${app}.`
         : "Create a key, then paste it into the assistant's connector form.",
     connected: "The assistant connected with its key.",
-    connectedBefore: "It connected before, with an earlier key.",
     open: "The assistant has not connected yet.",
     setupPrompt: "Paste it into your assistant's chat. It has no key.",
     deleteConsequence: () => "Its key stops working at once.",
@@ -39,7 +31,6 @@ export const connectionCopy: Record<ExternalJoinKind, KindCopy> = {
     state: "Not connected.",
     nextStep: (app) => `In ${app}, add a connector with this URL and allow the connection.`,
     connected: "You signed in and allowed this connection.",
-    connectedBefore: "It connected before.",
     open: "The connection is not allowed yet.",
     setupPrompt: "Paste it into its chat. It already has its sign-in.",
     deleteConsequence: (app) => `${app} must connect again to use it.`,

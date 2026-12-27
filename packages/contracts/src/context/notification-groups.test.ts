@@ -28,5 +28,5 @@ test("the kind filter accepts every notification kind and nothing else", () => {
     notificationGroupsInput.safeParse({ organizationId: "org", kinds }).success;
   expect(filtered(notificationKinds.join(","))).toBe(true);
   for (const kind of notificationKinds) expect(filtered(kind)).toBe(true);
-  expect(filtered("mention,other")).toBe(false);
+  for (const kinds of ["mention,other", "mention,unknown"]) expect(filtered(kinds)).toBe(false);
 });

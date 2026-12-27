@@ -43,3 +43,26 @@ test("stage limits match Meet and ordinary desktop audio-first groups remain ful
   expect(limit).toBe(9);
   expect(updateStageRoster(empty, participants.slice(0, 6), limit, null).ids).toHaveLength(6);
 });
+
+test("a three-person stage keeps tile positions through roster reorder and focus changes", () => {
+  const people = participants.slice(0, 3);
+  const before = updateStageRoster(empty, people, stageLimit(1280, false), null);
+  const reordered = [people[2]!, people[0]!, people[1]!];
+  const focused = updateStageRoster(before, reordered, stageLimit(1280, false), "person-2");
+  expect(focused.ids).toEqual(["person-0", "person-1", "person-2"]);
+  expect(updateStageRoster(focused, reordered, stageLimit(1280, false), null).ids).toEqual(
+    before.ids,
+  );
+});
+
+test("a narrow stage retains the focused remote participant and restores the full roster", () => {
+  const people = participants.slice(0, 3);
+  const before = updateStageRoster(empty, people, stageLimit(1280, false), null);
+  const narrow = updateStageRoster(before, people, stageLimit(500, false), "person-2");
+  expect(narrow.ids).toEqual(["person-0", "person-2"]);
+  expect(updateStageRoster(narrow, people, stageLimit(1280, false), null).ids).toEqual([
+    "person-0",
+    "person-2",
+    "person-1",
+  ]);
+});

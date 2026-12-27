@@ -29,9 +29,11 @@ test("bounds the encoded request before parsing private shared content", async (
   const request = new Request("https://substrate.test/share/receive", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: `text=${"x".repeat(200_001)}`,
+    body: `text=caption&ignored=${"x".repeat(200_001)}`,
   });
-  expect(await readShareRequest(request).catch((error: Error) => error)).toBeInstanceOf(Error);
+  expect(await readShareRequest(request).catch((error: Error) => error)).toMatchObject({
+    message: "The shared content is too large.",
+  });
 });
 
 test("rejects unexpected file fields instead of sending just the caption", async () => {

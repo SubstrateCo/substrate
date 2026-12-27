@@ -96,7 +96,7 @@ test("request ledger rows are deleted after 30 days unless their proposal still 
   expect(await left()).toEqual([young!.requestId]);
 });
 
-test("each rule deletes in bounded batches and the next run continues", async () => {
+test("read notification cleanup deletes in bounded batches and the next run continues", async () => {
   const entityId = crypto.randomUUID();
   await f.db.insert(entities).values(rootEntityValues(f.orgA, "project", entityId));
   await f.db.insert(notifications).values(

@@ -1,9 +1,7 @@
 import { createRepositories } from "../../../../../packages/database/src/repositories";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { recordQueries } from "../../../../../packages/database/src/testing/queries";
-import { sessionFixture } from "../../auth/test-support";
-import { createTestEndpoints, createTestScopes } from "../../test-support";
-import { createTasksRoutes } from "./routes";
+import { taskRoutes } from "./test-support";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
@@ -14,20 +12,7 @@ async function readLocation(
   organizationId: string,
   taskEntityId: string,
 ) {
-  const base = sessionFixture({ organizationId });
-  const session = {
-    ...base,
-    user: { ...base.user, id: userId },
-    session: { ...base.session, userId },
-  };
-  const scopes = createTestScopes({
-    api: {
-      getSession: async () => session,
-      getActiveMemberRole: async () => ({ role: "owner" }),
-    },
-    repositories: { forSession: async () => repositories },
-  });
-  const response = await createTasksRoutes(createTestEndpoints(scopes)).request(
+  const response = await taskRoutes(repositories, organizationId, userId).request(
     `/task-location?organizationId=${organizationId}&taskEntityId=${taskEntityId}`,
   );
   return response.json();

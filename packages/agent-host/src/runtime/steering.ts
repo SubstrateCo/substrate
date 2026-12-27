@@ -211,13 +211,14 @@ export function createSteering(
   const wrapUp = Effect.fnUntraced(function* (state: LiveTurn) {
     if (!context.transportAvailable() || state.stopping || state.released) return;
     if (state.kind !== "unattended" || state.wrappedUp || !state.capabilities.steer) return;
-    state.wrappedUp = true;
-    yield* state.native
+    const sent = yield* state.native
       .steer({
         inputId: crypto.randomUUID(),
         text: wrapUpNote,
       })
-      .pipe(Effect.ignore);
+      .pipe(Effect.result);
+    if (Result.isFailure(sent)) return;
+    state.wrappedUp = true;
     yield* executor.append(state, [{ kind: "note", data: { text: wrapUpNote } }]);
     yield* executor.progress(state, { attempt: state.attempt, wrappedUp: true });
   });

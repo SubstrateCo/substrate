@@ -1,6 +1,5 @@
 import { provisionWorkspaceSession } from "../../../../server/integration/test-support/organizations";
 import { conversation, test, visit, type Actor } from "../../test-support/fixtures";
-import { captureScreenshot } from "../../test-support/screenshots";
 import { expect } from "@playwright/test";
 
 test("a partner sees global availability without access to the workspace supplying activity", async ({
@@ -37,7 +36,6 @@ test("a partner sees global availability without access to the workspace supplyi
     params: { organizationId: privateWorkspace.id },
   });
   expect(inaccessible.status(), "Presence does not grant access to the source workspace").toBe(403);
-  await captureScreenshot(partner.page, "presence-global-partner");
 
   await subject.page
     .getByRole("button", { name: `Signed in as ${account.name}`, exact: true })

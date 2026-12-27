@@ -10,7 +10,7 @@ import type { HarnessEventBody } from "@substrate/contracts/harness-runtime";
 
 import type { LiveTurn, RuntimeContext } from "./context.ts";
 import { runtimeCall } from "./work.ts";
-import { Effect, Result } from "effect";
+import { Effect, Result, Semaphore } from "effect";
 
 type RequestOpened = Extract<HarnessEventBody, { type: "request.opened" }>;
 
@@ -33,6 +33,8 @@ export function createRequestBridge(
   },
 ) {
   const open = new Map<string, OpenRequest>();
+  // The server returns each answer until closeRequest acknowledges it. Serialize the read too.
+  const delivery = Semaphore.makeUnsafe(1);
   const key = (turnId: string, nativeRequestId: string) => `${turnId}:${nativeRequestId}`;
   const append = (turn: TurnContext, events: NewTurnEvent[]) =>
     runtimeCall(() =>
@@ -173,18 +175,21 @@ export function createRequestBridge(
       turns.report(live, "waiting");
       context.progressed({ turnId: live.turnId });
     }),
-    deliver: Effect.fn("agentHost.deliverAnswers")(function* () {
-      const answers = yield* runtimeCall(() =>
-        context.server.requestAnswers(context.organizationId),
-      );
-      for (const answer of answers) {
-        const request = open.get(key(answer.turnId, answer.nativeRequestId));
-        if (request) {
-          request.serverId ??= answer.requestId;
-          yield* settle(request, answer.response, "delivered");
-        } else yield* close(answer.requestId, "orphaned").pipe(Effect.ignore);
-      }
-    }),
+    deliver: Effect.fn("agentHost.deliverAnswers")(
+      function* () {
+        const answers = yield* runtimeCall(() =>
+          context.server.requestAnswers(context.organizationId),
+        );
+        for (const answer of answers) {
+          const request = open.get(key(answer.turnId, answer.nativeRequestId));
+          if (request) {
+            request.serverId ??= answer.requestId;
+            yield* settle(request, answer.response, "delivered");
+          } else yield* close(answer.requestId, "orphaned").pipe(Effect.ignore);
+        }
+      },
+      (effect) => delivery.withPermit(effect),
+    ),
     withdrawn: Effect.fnUntraced(function* (live: LiveTurn, nativeRequestId: string) {
       const entry = key(live.turnId, nativeRequestId);
       const request = open.get(entry);
