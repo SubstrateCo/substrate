@@ -1,10 +1,19 @@
 import { interfaceTools } from "./interfaces.ts";
 import { mcpTools } from "./registry.ts";
-import { fieldValues } from "./shared.ts";
+import { createdRecordIds, fieldValues } from "./shared.ts";
 import { tableTools } from "./tables.ts";
 import { expect, test } from "bun:test";
 
 const definition = { sources: [], root: { type: "Text", props: { text: "Synthetic" } } };
+
+test("authoring receipts identify all creations for replay and agent tracking", () => {
+  const recordIds = [crypto.randomUUID(), crypto.randomUUID()];
+  for (const tool of [interfaceTools.create_interface, tableTools.create_custom_table]) {
+    const records = recordIds.map((recordId) => ({ recordId, detail: {} }));
+    expect(createdRecordIds({ records }, tool.creates)).toEqual(recordIds);
+    expect(createdRecordIds({ records: [], recordIds }, tool.creates)).toEqual(recordIds);
+  }
+});
 
 test("batch authoring metadata resolves every nested source and versioned target", () => {
   const requestId = crypto.randomUUID();
@@ -110,7 +119,7 @@ test("shared row patches reject ambiguous intent, duplicate rows and empty edits
     tableTools.mutate_custom_rows.input.safeParse({
       ...base,
       patch,
-      mutations: [{ action: "create" }],
+      updates: [{ action: "create" }],
     }).success,
   ).toBe(false);
   expect(
@@ -127,4 +136,52 @@ test("shared row patches reject ambiguous intent, duplicate rows and empty edits
   ).toBe(false);
   const parsed = mcpTools.mutate_custom_rows.input.parse({ ...base, patch });
   expect(fieldValues(parsed, mcpTools.mutate_custom_rows.targets[4].field)).toEqual([rowId]);
+});
+
+test("configuration batches reject duplicate targets and mixed single-table intent", () => {
+  const tableId = crypto.randomUUID();
+  const update = { tableId, expectedSchemaVersion: 1, name: "Renamed" };
+  const requestId = crypto.randomUUID();
+  expect(
+    tableTools.configure_custom_table.input.safeParse({
+      requestId,
+      updates: [update, update],
+    }).success,
+  ).toBe(false);
+  expect(
+    tableTools.configure_custom_table.input.safeParse({
+      requestId,
+      ...update,
+      updates: [update],
+    }).success,
+  ).toBe(false);
+  const parsed = tableTools.configure_custom_table.input.parse({
+    requestId,
+    updates: [update],
+    returning: "ids",
+  });
+  expect(fieldValues(parsed, tableTools.configure_custom_table.targets[1].field)).toEqual([
+    tableId,
+  ]);
+});
+
+test("compact authoring does not bypass single or batch validation", () => {
+  for (const returning of [undefined, "ids"]) {
+    expect(
+      interfaceTools.create_interface.input.safeParse({
+        requestId: crypto.randomUUID(),
+        returning,
+        records: [{ name: "Batch", definition }],
+        name: "Silently ignored",
+      }).success,
+    ).toBe(false);
+    expect(
+      interfaceTools.update_interface.input.safeParse({
+        requestId: crypto.randomUUID(),
+        returning,
+        interfaceId: crypto.randomUUID(),
+        expectedVersion: 1,
+      }).success,
+    ).toBe(false);
+  }
 });

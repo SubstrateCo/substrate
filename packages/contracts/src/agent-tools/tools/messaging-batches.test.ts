@@ -7,7 +7,7 @@ test("messaging batches reject mixed single and batch intent before execution", 
   const conversationId = crypto.randomUUID();
   const messageId = crypto.randomUUID();
   const cases = [
-    [messagingTools.create_channel.input, { name: "One", channels: [{ name: "Two" }] }],
+    [messagingTools.create_channel.input, { name: "One", records: [{ name: "Two" }] }],
     [
       messagingTools.update_channel.input,
       { conversationId, name: "One", updates: [{ conversationId, name: "Two" }] },
@@ -16,15 +16,7 @@ test("messaging batches reject mixed single and batch intent before execution", 
       messagingTools.edit_message.input,
       { messageId, body: "One", updates: [{ messageId, body: "Two" }] },
     ],
-    [messagingTools.settle_thread.input, { settled: false, threads: [{ messageId }] }],
-    [
-      messagingTools.move_to_sidebar_section.input,
-      { section: null, moves: [{ conversationIds: [conversationId], section: "Work" }] },
-    ],
-    [
-      messagingTools.update_sidebar_section.input,
-      { delete: true, updates: [{ section: "Work", name: "Team" }] },
-    ],
+    [messagingTools.settle_thread.input, { settled: false, updates: [{ messageId }] }],
   ] as const;
   for (const [schema, input] of cases) {
     const [field, items] = Object.entries(input).find(([, value]) => Array.isArray(value))!;
@@ -52,7 +44,6 @@ test("messaging batches retain every nested replay target and created channel", 
   for (const tool of [messagingTools.edit_message, messagingTools.settle_thread]) {
     const input = {
       updates: [{ messageId: first }, { messageId: second }],
-      threads: [{ messageId: first }, { messageId: second }],
     };
     expect(tool.targets.flatMap((target) => fieldValues(input, target.field))).toEqual([
       first,
@@ -60,19 +51,18 @@ test("messaging batches retain every nested replay target and created channel", 
     ]);
   }
   const moves = {
-    moves: [
+    updates: [
       { conversationIds: [first], section: "Work" },
       { conversationIds: [second], section: null },
     ],
   };
   expect(
-    messagingTools.move_to_sidebar_section.targets.flatMap((target) =>
+    messagingTools.update_sidebar_sections.targets.flatMap((target) =>
       fieldValues(moves, target.field),
     ),
   ).toEqual([first, second]);
   const output = {
-    conversationId: first,
-    results: [{ conversationId: first }, { conversationId: second }],
+    records: [{ conversationId: first }, { conversationId: second }],
   };
   expect(
     new Set(

@@ -65,7 +65,7 @@ test("full read batches retain domain detail and deny any inaccessible member", 
   ).toBeInstanceOf(AccessDeniedError);
 });
 
-test("link and unlink batches roll back earlier entries after a later domain error", async () => {
+test("mixed link updates roll back earlier adds and removals after a later domain error", async () => {
   const x = await mcpFixture(f);
   const turn = dmTurn(x.dm.id);
   const first = await recordFixtures.project(ownerContext());
@@ -82,26 +82,41 @@ test("link and unlink batches roll back earlier entries after a later domain err
   expect(
     await rejection(
       x.call(
-        "link_records",
+        "update_record_links",
         {
           requestId: crypto.randomUUID(),
-          links: [pair, invalid],
+          updates: [
+            { ...pair, linked: true },
+            { ...invalid, linked: false },
+          ],
         },
         turn,
       ),
     ),
   ).toBeInstanceOf(ValidationError);
   expect(await links()).toEqual([]);
-  expect(await x.call("link_records", { requestId: crypto.randomUUID(), ...pair }, turn)).toEqual({
-    linked: true,
+  expect(
+    await x.call(
+      "update_record_links",
+      {
+        requestId: crypto.randomUUID(),
+        updates: [{ ...pair, linked: true }],
+      },
+      turn,
+    ),
+  ).toEqual({
+    records: [{ ...pair, relation: "related_to", linked: true }],
   });
   expect(
     await rejection(
       x.call(
-        "unlink_records",
+        "update_record_links",
         {
           requestId: crypto.randomUUID(),
-          links: [pair, invalid],
+          updates: [
+            { ...pair, linked: false },
+            { ...invalid, linked: true },
+          ],
         },
         turn,
       ),
@@ -124,43 +139,81 @@ test("link batches replay once, recheck every end, and unlink in input order", a
   });
   const input = {
     requestId: crypto.randomUUID(),
-    links: [
-      { recordId: first.entityId, otherRecordId: target.entityId },
-      { recordId: second.entityId, otherRecordId: target.entityId },
+    updates: [
+      { recordId: first.entityId, otherRecordId: target.entityId, linked: true },
+      { recordId: second.entityId, otherRecordId: target.entityId, linked: true },
     ],
   };
-  const linked = await x.call("link_records", input, turn);
+  const linked = await x.call("update_record_links", input, turn);
   expect(linked).toEqual({
-    links: input.links.map((link) => ({ ...link, relation: "related_to", linked: true })),
+    records: input.updates.map((link) => ({ ...link, relation: "related_to" })),
   });
-  expect(await x.call("link_records", input, turn)).toEqual(linked);
+  expect(await x.call("update_record_links", input, turn)).toEqual(linked);
   const unlinked = await x.call(
-    "unlink_records",
-    { ...input, requestId: crypto.randomUUID() },
+    "update_record_links",
+    {
+      requestId: crypto.randomUUID(),
+      updates: input.updates.map((item) => ({ ...item, linked: false })),
+    },
     turn,
   );
   expect(unlinked).toEqual({
-    links: input.links.map((link) => ({ ...link, relation: "related_to", linked: false })),
+    records: input.updates.map((link) => ({ ...link, relation: "related_to", linked: false })),
   });
   await f.db
     .delete(entityGrants)
     .where(
       and(eq(entityGrants.entityId, target.entityId), eq(entityGrants.actorEntityId, f.alice)),
     );
-  expect(await rejection(x.call("link_records", input, turn))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(x.call("update_record_links", input, turn))).toBeInstanceOf(
+    AccessDeniedError,
+  );
 });
 
-test("one batch can link task relations and messages without changing task status", async () => {
+test("mixed task and message updates preserve direction, input order and task status", async () => {
   const x = await mcpFixture(f);
   const turn = dmTurn(x.dm.id);
   const first = await recordFixtures.task(ownerContext());
   const second = await recordFixtures.task(ownerContext());
   const message = await x.alice.sendMessage(x.dm.id, "Launch context");
-  const links: WorkspaceApiRequest["input"][] = [
-    { recordId: first.entityId, otherRecordId: second.entityId, relation: "blocked_by" },
-    { recordId: first.entityId, messageId: message.id },
+  await x.call(
+    "update_record_links",
+    {
+      requestId: crypto.randomUUID(),
+      updates: [
+        {
+          recordId: first.entityId,
+          otherRecordId: second.entityId,
+          relation: "blocks",
+          linked: true,
+        },
+      ],
+    },
+    turn,
+  );
+  const updates: WorkspaceApiRequest["input"][] = [
+    { recordId: first.entityId, otherRecordId: second.entityId, relation: "blocks", linked: false },
+    {
+      recordId: first.entityId,
+      otherRecordId: second.entityId,
+      relation: "blocked_by",
+      linked: true,
+    },
+    { recordId: first.entityId, messageId: message.id, linked: true },
   ];
-  await x.call("link_records", { requestId: crypto.randomUUID(), links }, turn);
+  const result = await x.call(
+    "update_record_links",
+    {
+      requestId: crypto.randomUUID(),
+      updates,
+    },
+    turn,
+  );
+  expect(result.records).toEqual([
+    { recordId: first.entityId, otherRecordId: second.entityId, relation: "blocks", linked: false },
+    { recordId: first.entityId, otherRecordId: second.entityId, relation: "blocked_by", linked: true },
+    { recordId: first.entityId, messageId: message.id, relation: "related_to", linked: true },
+  ]);
   const context = await x.call("list_related", { recordId: first.entityId }, turn);
   expect(context.links?.items).toMatchObject([
     { entityId: second.entityId, relation: "blocks", direction: "incoming" },
@@ -169,7 +222,14 @@ test("one batch can link task relations and messages without changing task statu
   const record = await x.call("get_record", { recordId: first.entityId }, turn);
   if (record.type !== "task") throw new Error("Expected a task");
   expect(record.detail.status).toBe("not_started");
-  await x.call("unlink_records", { requestId: crypto.randomUUID(), links }, turn);
+  await x.call(
+    "update_record_links",
+    {
+      requestId: crypto.randomUUID(),
+      updates: updates.map((item) => ({ ...item, linked: false })),
+    },
+    turn,
+  );
   const removed = await x.call("list_related", { recordId: first.entityId }, turn);
   expect(removed.links?.items).toEqual([]);
   expect(removed.messages?.items).toEqual([]);
@@ -191,7 +251,7 @@ test("access request batches are atomic, preserve owner identity and check every
         "request_access",
         {
           requestId: crypto.randomUUID(),
-          requests: [requests[0]!, { recordId: crypto.randomUUID(), reason: "Missing" }],
+          records: [requests[0]!, { recordId: crypto.randomUUID(), reason: "Missing" }],
         },
         turn,
       ),
@@ -199,9 +259,9 @@ test("access request batches are atomic, preserve owner identity and check every
   ).toBeInstanceOf(AccessDeniedError);
   expect(await f.db.select().from(accessRequests)).toEqual([]);
   expect(await bob.feed.list()).toEqual([]);
-  const input = { requestId: crypto.randomUUID(), requests };
+  const input = { requestId: crypto.randomUUID(), records: requests };
   const result = await x.call("request_access", input, turn);
-  expect(result.requests).toEqual(
+  expect(result.records).toEqual(
     requests.map((request) => ({
       recordId: request.recordId,
       accessRequestId: expect.any(String),
@@ -215,7 +275,7 @@ test("access request batches are atomic, preserve owner identity and check every
   ).toEqual([f.alice, f.alice]);
   await f.db
     .delete(accessRequests)
-    .where(eq(accessRequests.id, result.requests[1]!.accessRequestId!));
+    .where(eq(accessRequests.id, result.records[1]!.accessRequestId!));
   expect(await rejection(x.call("request_access", input, turn))).toBeInstanceOf(AccessDeniedError);
 });
 
@@ -233,10 +293,10 @@ test("already-granted access request batches recheck every record on replay", as
     });
   const input = {
     requestId: crypto.randomUUID(),
-    requests: [first, second].map((record) => ({ recordId: record.entityId, reason: "Review" })),
+    records: [first, second].map((record) => ({ recordId: record.entityId, reason: "Review" })),
   };
   expect(await x.call("request_access", input, turn)).toEqual({
-    requests: [first, second].map((record) => ({
+    records: [first, second].map((record) => ({
       recordId: record.entityId,
       accessRequestId: null,
       status: "already_granted",

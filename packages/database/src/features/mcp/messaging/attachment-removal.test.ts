@@ -140,9 +140,8 @@ test("approved cleanup keeps the final, body, replies and shared references, wit
   expect(thread.replies.items.map((item) => ({ id: item.id, body: item.body }))).toEqual([
     { id: x.reply.id, body: x.reply.body },
   ]);
-  expect((await x.call("get_record", { recordId: saved.entityId }, x.turn)).recordId).toBe(
-    saved.entityId,
-  );
+  const recordId = saved.records[0]!.recordId;
+  expect((await x.call("get_record", { recordId }, x.turn)).recordId).toBe(recordId);
   expect(
     (await x.call("read_thread", { messageId: shared.messageId }, x.turn)).root.attachments,
   ).toHaveLength(1);

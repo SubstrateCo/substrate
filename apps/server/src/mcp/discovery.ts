@@ -32,7 +32,7 @@ export const discoveryTools = {
 const discoverable = new WeakMap<ToolDefinition, DiscoverableTool>();
 
 /**
- * A tool as search reads it. Only an object output is published: clients read its fields. Its
+ * A tool as search reads it. Object-root outputs include unions: clients read their fields. Its
  * schemas name the assistants' own tools where an agent's name tools of the local folder.
  */
 function discoverableTool(tool: ToolDefinition) {

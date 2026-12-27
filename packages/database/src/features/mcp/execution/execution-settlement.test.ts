@@ -42,7 +42,7 @@ test("an agent settles a thread through any reply, read tools show it, and settl
     messageId: root.id,
     settled: false,
   });
-  expect(reopened.settled).toBeNull();
+  expect(reopened).toMatchObject({ settled: null });
   expect((await human.listMessages(channel.id))[0]).toMatchObject({ settledAt: null });
 });
 

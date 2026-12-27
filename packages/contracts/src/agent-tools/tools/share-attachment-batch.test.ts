@@ -12,30 +12,26 @@ const attachment = { recordId, file: { type: "uploaded_file", fileId: crypto.ran
 
 test("sharing accepts exactly one input form and rejects duplicate record-person pairs", () => {
   const schema = recordTools.share_record.input;
-  expect(schema.safeParse({ requestId, ...share, shares: [share] }).success).toBe(false);
+  expect(schema.safeParse({ requestId, ...share, updates: [share] }).success).toBe(false);
   expect(schema.safeParse({ requestId, recordId, actorId }).success).toBe(false);
   expect(
-    schema.safeParse({ requestId, shares: [share, { ...share, level: "edit" }] }).success,
+    schema.safeParse({ requestId, updates: [share, { ...share, level: "edit" }] }).success,
   ).toBe(false);
   expect(
-    schema.safeParse({ requestId, shares: [share, { ...share, actorId: crypto.randomUUID() }] })
+    schema.safeParse({ requestId, updates: [share, { ...share, actorId: crypto.randomUUID() }] })
       .success,
   ).toBe(true);
 });
 
 test("attachments accept exactly one input form and reject duplicate destination-source pairs", () => {
   const schema = fileTools.attach_file.input;
-  expect(schema.safeParse({ requestId, ...attachment, attachments: [attachment] }).success).toBe(
-    false,
-  );
+  expect(schema.safeParse({ requestId, ...attachment, records: [attachment] }).success).toBe(false);
   expect(schema.safeParse({ requestId, recordId }).success).toBe(false);
-  expect(schema.safeParse({ requestId, attachments: [attachment, attachment] }).success).toBe(
-    false,
-  );
+  expect(schema.safeParse({ requestId, records: [attachment, attachment] }).success).toBe(false);
   expect(
     schema.safeParse({
       requestId,
-      attachments: [attachment, { ...attachment, recordId: crypto.randomUUID() }],
+      records: [attachment, { ...attachment, recordId: crypto.randomUUID() }],
     }).success,
   ).toBe(true);
 });
@@ -44,7 +40,7 @@ test("batch replay metadata checks every attachment source and saved-view review
   const messageId = crypto.randomUUID();
   const sourceRecordId = crypto.randomUUID();
   const input: JsonValue = {
-    attachments: [
+    records: [
       attachment,
       {
         recordId,
@@ -60,7 +56,7 @@ test("batch replay metadata checks every attachment source and saved-view review
     recordTools.share_record.shows.flatMap((shown) =>
       fieldValues(
         {
-          results: [{ review: { missing: [{ tableId }] } }],
+          records: [{ review: { missing: [{ tableId }] } }],
         },
         shown.field,
       ),

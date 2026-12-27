@@ -129,10 +129,16 @@ test("MCP message associations link only the chosen record without waking", asyn
   ).records[0]!.detail;
   const input = { messageId: reply.id, recordId: account.record.entityId };
   const wakes = await f.db.select().from(agentWorkItems);
-  const attached = await call("link_records", { ...input, requestId: crypto.randomUUID() });
-  const retry = await call("link_records", { ...input, requestId: crypto.randomUUID() });
-  expect(attached).toEqual({ linked: true });
-  expect(retry).toEqual({ linked: true });
+  const attached = await call("update_record_links", {
+    updates: [{ ...input, linked: true }],
+    requestId: crypto.randomUUID(),
+  });
+  const retry = await call("update_record_links", {
+    updates: [{ ...input, linked: true }],
+    requestId: crypto.randomUUID(),
+  });
+  expect(attached).toEqual({ records: [{ ...input, relation: "related_to", linked: true }] });
+  expect(retry).toEqual(attached);
   expect(await f.db.select().from(messageEntityReferences)).toMatchObject([
     { entityId: account.record.entityId, purpose: "association" },
   ]);
@@ -147,9 +153,12 @@ test("MCP message associations link only the chosen record without waking", asyn
     messages: [{ kind: "attachment", id: reply.id }],
     messageCount: 1,
   });
-  expect(await call("unlink_records", { ...input, requestId: crypto.randomUUID() })).toEqual({
-    linked: false,
-  });
+  expect(
+    await call("update_record_links", {
+      updates: [{ ...input, linked: false }],
+      requestId: crypto.randomUUID(),
+    }),
+  ).toEqual({ records: [{ ...input, relation: "related_to", linked: false }] });
   expect(await f.db.select().from(messageEntityReferences)).toEqual([]);
   expect(
     detail("company", await call("get_record", { recordId: account.record.entityId })).record,
@@ -176,10 +185,9 @@ test("customer message and entity links resolve all supported customer record ty
     { type: "contact", id: contact.record.entityId },
   ] as const;
   for (const target of targets) {
-    await call("link_records", {
+    await call("update_record_links", {
       requestId: crypto.randomUUID(),
-      recordId: target.id,
-      messageId: reply.id,
+      updates: [{ recordId: target.id, messageId: reply.id, linked: true }],
     });
     expect(
       (await call("list_related", { recordId: target.id, group: "messages" })).messages?.items,
