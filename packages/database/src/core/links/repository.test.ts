@@ -95,7 +95,7 @@ describe("links", () => {
           createdByActorEntityId: f.alice,
         }),
       ),
-    ).toBeInstanceOf(Error);
+    ).toMatchObject({ cause: { code: "23514" } });
   });
 
   test("only an editor of the entity can remove a link", async () => {

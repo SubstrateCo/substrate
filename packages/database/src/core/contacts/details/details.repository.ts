@@ -191,7 +191,6 @@ export function contactDetailsRepository(
             ...value,
             extension: value.extension ?? null,
             label: value.label ?? null,
-            isPrimary: value.isPrimary,
             updatedAt: new Date(),
           })
           .where(target(contactIdentifiers, contactId, id))

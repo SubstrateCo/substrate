@@ -93,7 +93,7 @@ test("a new lock period starts over; a lease delays the step; open and complimen
   ).toBeNull();
 });
 
-test("the schedule is one read-only statement and lists due and coming steps, earliest first", async () => {
+test("one schedule read orders steps by deadline and applies the horizon to trial ends", async () => {
   await f.db.insert(organizationBilling).values([
     // Due for its final warning.
     { organizationId: f.orgA, trialEndsAt: at(-6 * day), notifiedLockAt: at(-6 * day) },
@@ -108,8 +108,11 @@ test("the schedule is one read-only statement and lists due and coming steps, ea
     { organizationId: f.orgA, kind: "final_warning", at: at(-day) },
     { organizationId: f.orgB, kind: "lock_notice", at: at(90 * 60_000) },
   ]);
-  // Beyond the horizon, a trial is not read at all; a paying organization never is.
-  expect(await deletionSchedule(f.db, at(-2 * hour), hour)).toHaveLength(1);
+  expect(
+    (await deletionSchedule(f.db, at(-2 * hour), hour)).map((row) => row.organizationId),
+  ).toEqual([f.orgA]);
+  await f.db.update(organizationBilling).set({ subscriptionStatus: "active", everPaid: true });
+  expect(await deletionSchedule(f.db, now, hour)).toEqual([]);
 });
 
 test("only one of two concurrent claims gets the row, and a notice is recorded only under the lease", async () => {

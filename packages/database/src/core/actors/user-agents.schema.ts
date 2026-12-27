@@ -36,7 +36,6 @@ export const userAgents = pgTable(
   {
     id: idColumn(),
     kind: text("kind").$type<AgentKind>().notNull().default("harness"),
-    /** The external agent's provider. */
     provider: text("provider").$type<ExternalProvider>(),
     userId: text("user_id")
       .notNull()

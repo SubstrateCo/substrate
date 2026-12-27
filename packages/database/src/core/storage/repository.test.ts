@@ -308,7 +308,7 @@ describe("stored file relationships", () => {
     },
   );
 
-  test("unattached agent uploads remain private and can be deleted", async () => {
+  test("unattached user avatars remain private and can be deleted", async () => {
     const avatar = file();
     await f.db.insert(storedFiles).values(avatar);
     const repo = createStorageRepository(f.db);

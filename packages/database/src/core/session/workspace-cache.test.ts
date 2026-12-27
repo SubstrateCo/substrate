@@ -93,17 +93,20 @@ test("a cached workspace is kept per user and organization, and a denied one is 
   ).toBeInstanceOf(AccessDeniedError);
 });
 
-test("a removed member reads until the cache is forgotten or expires, and can never write", async () => {
+test("a warm session cannot read or write projects after membership removal", async () => {
   let now = 0;
   const repositories = createRepositories(f.db, { workspaceCacheMs: 5000, now: () => now });
   const session = await repositories.forSession(alice());
+  const project = (await session.projects.create({ name: "Cached" })).result;
+  expect((await session.projects.get(project.entityId)).name).toBe("Cached");
   await f.db.delete(member).where(eq(member.id, "alice-a"));
+  now = 4999;
+  const cached = await repositories.forSession(alice());
+  expect(cached).toBe(session);
+  expect(await rejection(cached.projects.get(project.entityId))).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(session.projects.create({ name: "Denied" }))).toBeInstanceOf(
     AccessDeniedError,
   );
-  expect(
-    await rejection((await repositories.forSession(alice())).projects.create({ name: "Denied" })),
-  ).toBeInstanceOf(AccessDeniedError);
   repositories.forgetWorkspaces();
   expect(await rejection(repositories.forSession(alice()))).toBeInstanceOf(AccessDeniedError);
 });
@@ -123,10 +126,8 @@ test("workspace cache evicts oldest live entries when reaching its cap", async (
   const cache = createWorkspaceCache(db, 60_000, () => 0, 2);
   await cache.resolve(alice());
   await cache.resolve({ userId: "bob", organizationId: f.orgA });
-  // Third live entry must evict the oldest (alice) to stay within maxEntries=2.
   await cache.resolve({ userId: "outsider", organizationId: f.orgB });
   queries.length = 0;
-  // Bob and outsider are still cached; alice was evicted and requires 1 reload.
   await cache.resolve({ userId: "bob", organizationId: f.orgA });
   await cache.resolve({ userId: "outsider", organizationId: f.orgB });
   expect(queries).toHaveLength(0);

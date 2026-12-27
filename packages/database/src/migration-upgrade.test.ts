@@ -693,6 +693,8 @@ test("0010 databases upgrade to the record platform without losing data or store
       WHERE c.contype = 'p' AND c.conrelid::regclass::text IN ('agent_turn_source_messages',
         'calendar_event_attendees', 'table_row_actors',
         'table_row_references', 'interface_versions')
+        AND NOT EXISTS (SELECT 1 FROM pg_attribute old
+          WHERE old.attrelid = c.conrelid AND old.attname = 'id' AND NOT old.attisdropped)
       GROUP BY c.conrelid ORDER BY 1`),
     ]).toEqual([
       { table: "agent_turn_source_messages", key: "turn_id,message_id" },
