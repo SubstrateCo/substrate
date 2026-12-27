@@ -64,7 +64,10 @@ function MeetingSharePicker({
         <Tabs
           listLayout="fill"
           value={tab}
-          onValueChange={(v) => setTab(v === "window" ? "window" : "screen")}
+          onValueChange={(v) => {
+            setTab(v === "window" ? "window" : "screen");
+            setSelected(null);
+          }}
         >
           <div className="grid h-8">
             <TabsList>

@@ -381,9 +381,11 @@ class AcpAdapter {
         this.connection.capabilities.steering === "native"
       )
         turn.promptSteers = { scope: yield* Effect.scope, pending: new Set() };
+      this.transcript.flush();
       this.turnState = turn;
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
+          this.transcript.flush();
           this.turnState = undefined;
           this.requests.cancel();
         }),
@@ -530,9 +532,9 @@ class AcpAdapter {
       return yield* Effect.fail(new HarnessError("turn-active", "Compact between turns."));
     this.compactCommandActive = true;
     yield* this.connection.prompt(this.client.sessionId, "/compact").pipe(
-      Effect.tap(() => Effect.sync(() => this.transcript.flush())),
       Effect.ensuring(
         Effect.sync(() => {
+          this.transcript.flush();
           this.compactCommandActive = false;
         }),
       ),

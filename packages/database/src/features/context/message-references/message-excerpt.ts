@@ -68,30 +68,38 @@ export async function messageExcerpts(
   signal?.throwIfAborted();
   const ids = messages.map((message) => message.id);
   const bodies = messages.map((message) => message.body).join("\n");
-  const labels = new Map<string, string>();
+  const byMessage = new Map(messages.map((message) => [message.id, new Map<string, string>()]));
   if (ids.length && entityToken.test(bodies))
-    for (const links of (await messageWorkLinks(ctx, ids)).values())
-      for (const link of links) labels.set(`${link.entityType}:${link.entityId}`, link.title);
+    for (const [messageId, links] of await messageWorkLinks(ctx, ids))
+      for (const link of links)
+        byMessage.get(messageId)!.set(`${link.entityType}:${link.entityId}`, link.title);
   signal?.throwIfAborted();
   if (ids.length && /@\[(channel|thread):/i.test(bodies))
     for (const reference of await messagingReferencePage(db, scope, messages)) {
       if (reference.kind === "message") continue;
       const channel = reference.conversationName ? `#${reference.conversationName}` : "a channel";
-      labels.set(
-        `${reference.kind}:${reference.id}`,
-        reference.kind === "channel" ? channel : `a thread in ${channel}`,
-      );
+      byMessage
+        .get(reference.messageId)!
+        .set(
+          `${reference.kind}:${reference.id}`,
+          reference.kind === "channel" ? channel : `a thread in ${channel}`,
+        );
     }
   signal?.throwIfAborted();
   if (/@\[person:/i.test(bodies))
-    for (const people of (await messagePeople(db, scope, messages)).values())
-      for (const person of people) labels.set(`person:${person.id}`, `@${person.name}`);
+    for (const [messageId, people] of await messagePeople(db, scope, messages))
+      for (const person of people)
+        byMessage.get(messageId)!.set(`person:${person.id}`, `@${person.name}`);
   signal?.throwIfAborted();
   if (/@\[agent:/i.test(bodies))
-    for (const agents of (await messageAgents(db, scope, messages)).values())
-      for (const agent of agents) labels.set(`agent:${agent.id}`, `@${agent.name}`);
+    for (const [messageId, agents] of await messageAgents(db, scope, messages))
+      for (const agent of agents)
+        byMessage.get(messageId)!.set(`agent:${agent.id}`, `@${agent.name}`);
   signal?.throwIfAborted();
   return new Map(
-    messages.map((message) => [message.id, excerptText(message.body, labels, length)]),
+    messages.map((message) => [
+      message.id,
+      excerptText(message.body, byMessage.get(message.id)!, length),
+    ]),
   );
 }

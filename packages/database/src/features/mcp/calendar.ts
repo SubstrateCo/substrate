@@ -87,10 +87,14 @@ export function mcpCalendarTools(ctx: RepositoryContext) {
       const people = await invited(page.items.map((item) => item.entityId));
       const searched = input.calendarEntityIds;
       return {
-        items: page.items.map((item) => ({
-          ...item,
-          people: (people.get(item.entityId) ?? []).slice(0, listedPeople),
-        })),
+        items: page.items.map((item) => {
+          const invitees = people.get(item.entityId) ?? [];
+          return {
+            ...item,
+            people: invitees.slice(0, listedPeople),
+            peopleTruncated: invitees.length > listedPeople,
+          };
+        }),
         nextCursor: page.nextCursor,
         outOfDateCalendars: (await calendar.list())
           .filter(

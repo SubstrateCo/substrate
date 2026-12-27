@@ -26,6 +26,7 @@ export async function requireAssignee(
   const [assignee] = await ctx.db
     .select({ entityId: actors.entityId })
     .from(actors)
+    .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
     .innerJoin(
       entities,
       and(
@@ -50,7 +51,11 @@ export async function requireAssignee(
           : visibleActorCondition(ctx.scope),
         isNotNull(
           entityAccessLevel(
-            { organizationId: ctx.scope.organizationId, actorEntityId: actors.entityId },
+            {
+              organizationId: ctx.scope.organizationId,
+              actorEntityId: actors.entityId,
+              disabledApps: userAgents.disabledApps,
+            },
             projectEntityId,
           ),
         ),

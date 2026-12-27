@@ -7,7 +7,7 @@ import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { createActor, ensureHumanActor } from "./provisioning/provisioning";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 async function assistant() {
@@ -28,6 +28,18 @@ async function assistant() {
   });
   return { repositories: f.forActor(provisioned.entityId), actor: provisioned, agent: agent! };
 }
+
+test("PostgreSQL rejects an unknown agent kind with neither harness nor provider", async () => {
+  const { agent } = await assistant();
+  expect(
+    await rejection(
+      f.db
+        .update(userAgents)
+        .set({ kind: sql`'unknown'`, harness: null })
+        .where(eq(userAgents.id, agent.id)),
+    ),
+  ).toMatchObject({ cause: { code: "23514", constraint_name: "user_agents_kind_check" } });
+});
 
 test("agents use their owner's live access, not grants of their own", async () => {
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));

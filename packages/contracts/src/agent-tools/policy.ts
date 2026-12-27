@@ -1,7 +1,7 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
 /** Change this whenever runtimePolicy changes, and describe the change in policyChanges. */
-export const POLICY_VERSION = 69;
+export const POLICY_VERSION = 70;
 
 /**
  * Open sessions with an older policy rotate to a fresh context with the current one. Sessions
@@ -125,12 +125,8 @@ const toolRules = `## Tools
 - For other operations, load the schema with Substrate search {name}. If the name is unknown, use search {query}, choose a preview, then search {name}. Run Substrate execute {name, input} with JSON, not JavaScript.
 - Reuse known schemas. Never guess arguments. Harness discovery loads missing Substrate entry tools only. Operation names are not native tools.
 - Substrate search finds operations. For records or messages, load search {name: "search"} if needed, then execute {name: "search", input} with the query and filters.
-- In Code Mode, keep full discovery results in the script. For batched search results, set keep to the names needing output schemas for interpretation or paging ([] by default). Emit:
-\`\`\`js
-return results.map(r => r.tool && !keep.includes(r.tool.name)
-  ? {...r, tool: {...r.tool, outputSchema: undefined}} : r);
-\`\`\`
-- If still too large, split the batch. Preserve complete input schemas, counts and paging fields. Reuse results; fetch only missing schemas.
+- For several known operations, use search {names: [...], includeOutputSchema: false} (up to 8 names). This returns complete input schemas in tools. For one operation use {name, includeOutputSchema: false}. Request includeOutputSchema: true when output fields are needed for interpretation or paging; the default includes outputs for existing clients.
+- If discovery is still too large, split the batch. Preserve complete input schemas, counts and paging fields. Reuse results; fetch only missing schemas.
 - Load the domain skill for multi-step work. Schemas define arguments. Discovery and skills grant no access or approval.
 - Workspace lists disabled apps. For a request in one, or APP_DISABLED, stop and report the app is disabled. Do not retry, substitute tools, or offer harness connectors or services.`;
 
@@ -144,6 +140,7 @@ const composingRules = `## Composing tools
  * not historical wording. Keep explicit retirement notices under their own keys.
  */
 export const policyChanges = {
+  70: { tools: toolRules },
   69: { approvals: approvalRules },
   68: { automaticFollows: automaticFollowRules },
   67: { tools: toolRules },

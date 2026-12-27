@@ -1,5 +1,9 @@
 import type { WorkspaceApiRequest, WorkspaceApiResult } from "@substrate/contracts/agent-tools/mcp";
-import { fieldValues, mcpTools, type ToolDefinition } from "@substrate/contracts/agent-tools/tools";
+import {
+  createdRecordIds,
+  mcpTools,
+  type ToolDefinition,
+} from "@substrate/contracts/agent-tools/tools";
 import { approvalPendingCode, type TurnEventData } from "@substrate/contracts/agent-work";
 
 import type { TurnOutput } from "../runtime/context.ts";
@@ -32,7 +36,7 @@ export function toolOutputs(
   // A tool that creates one of several types does not say which; the owner's turn view does.
   const entityType = creates?.type;
   if (creates && entityType)
-    for (const id of fieldValues(result.data, creates.field))
+    for (const id of createdRecordIds(result.data, creates))
       outputs.push({ kind: "record", entityType, id });
   for (const publication of definition.publishes ?? []) {
     const id = z.string().safeParse(data[publication.id]);

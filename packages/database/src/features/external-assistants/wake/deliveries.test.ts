@@ -75,6 +75,17 @@ test("a wake is no longer needed for a handled item, a turned-off assistant or a
   expect((await wakesOf(f)).map((wake) => wake.id)).not.toContain(first!.id);
 });
 
+test("only the current unfinished attempt can load a wake", async () => {
+  await waiting();
+  const [first] = await claimWakes(f.db);
+  await f.db.update(externalWakeDeliveries).set({ dueAt: sql`now()` });
+  const [next] = await claimWakes(f.db);
+  expect(await loadWake(f.db, first!)).toBeNull();
+  expect(await loadWake(f.db, next!)).not.toBeNull();
+  await finishWake(f.db, next!, "sent");
+  expect(await loadWake(f.db, next!)).toBeNull();
+});
+
 test("a sent wake verifies the channel once, hints only for that change, and leaves the queue", async () => {
   const { channel } = await waiting(2);
   const [first, second] = await claimWakes(f.db);

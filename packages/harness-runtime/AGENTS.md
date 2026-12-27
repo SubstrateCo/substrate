@@ -1,5 +1,6 @@
 # Harness runtime
 
+- Skip tests that only show Effect interrupts a pre-aborted run. Cancel a running command and check that the runtime stops its child process and releases listeners.
 - The runtime runs native agent sessions and serves the host's tools. It knows no Substrate product concepts: no tool names, apps, skills, instruction text, error codes or turn context. Import only `@substrate/contracts/harness-runtime` (the runtime protocol, which imports no other Substrate contracts) and generic utilities.
 - The host supplies its tools as a `ToolProvider` in `HarnessHostOptions`: the MCP server identity, tool descriptions, calls, output policies, error hints and paging fields. `configure` supplies each agent's instructions text, managed skills and per-folder tool names. Substrate's provider and configuration live in `@substrate/contracts/agent-tools`.
 - ACP request normalization lives in `src/acp/requests/requests.ts` (`@substrate/harness-runtime/requests`). It maps native requests to the protocol's approval and question payloads.

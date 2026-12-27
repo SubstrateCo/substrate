@@ -39,17 +39,19 @@ export function createSessionServers(
           continue;
         }
         const server = parsed.data;
-        if (server.credentials && !credentials) {
+        const revision = server.revision;
+        if (server.credentials && (!credentials || revision === undefined)) {
           leftOut(server.name, "its credentials are not available here.");
           continue;
         }
         if (server.transport === "stdio") {
           const environment = { ...server.environment };
-          if (server.credentials) {
+          if (server.credentials && revision !== undefined) {
             const secrets = yield* nativeCall(() =>
               credentials!({
                 organizationId: command.organizationId,
                 connectionId: server.id,
+                revision,
               }),
             ).pipe(Effect.catch(() => Effect.succeed(undefined)));
             yield* assertOpen();
@@ -66,7 +68,7 @@ export function createSessionServers(
             args: server.args ?? [],
             environment,
           });
-        } else if (!server.credentials) {
+        } else if (!server.credentials || revision === undefined) {
           resolved.push({
             name: server.name,
             transport: server.transport,
@@ -84,6 +86,7 @@ export function createSessionServers(
             return current.issue({
               organizationId: command.organizationId,
               connectionId: server.id,
+              revision,
               name: server.name,
               transport: server.transport,
               url: server.url,

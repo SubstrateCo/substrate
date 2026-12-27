@@ -18,6 +18,7 @@ export async function claimConnectionMail(db: DatabaseExecutor) {
       FROM ${connectionInvitations}
       JOIN ${organization} ON ${organization.id} = ${connectionInvitations.organizationId}
       WHERE ${connectionInvitations.status} = 'pending'
+        AND ${connectionInvitations.recipientUserId} IS NULL
         AND ${connectionInvitations.deliveredAt} IS NULL
         AND ${connectionInvitations.deliveryAttempts} < 5
         AND ${connectionInvitations.nextDeliveryAt} <= now()

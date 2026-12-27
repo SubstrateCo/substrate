@@ -99,6 +99,7 @@ Load the `database-table-design` skill before you add or change a table, relatio
 ## Tests and migrations
 
 - Test repositories and constraints against real PostgreSQL. `TEST_DATABASE_URL` must name a dedicated database ending in `_test`.
+- Skip bare Drizzle insert/select round trips, SQL formatting, and Croner date calculations. Test the repository's visibility rules, rollback on failure, or which missed run the scheduler selects.
 - Run `bun run test` from the repository root to use the package's Bun configuration and preload.
 - The preload migrates once and shares one pool. Fixtures may reset and insert data, but must not recreate schemas, tables, or indexes.
 - Run database tests serially. Concurrency tests may use multiple connections; parallel test files require separate databases.

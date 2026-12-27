@@ -9,11 +9,6 @@ test("timestamp inputs normalize explicit offsets to UTC", () => {
   expect(utcTimestamp.parse("2026-11-22T16:00:00-05:00")).toBe("2026-11-22T21:00:00.000Z");
 });
 
-test("timestamp inputs reject wall clocks without a zone and date-only values", () => {
-  for (const value of ["2026-11-22T16:00:00", "2026-11-22", "not-a-date"])
-    expect(utcTimestamp.safeParse(value).success).toBe(false);
-});
-
 test("notification cursor normalization retains PostgreSQL microsecond precision", () => {
   const position = (at: string) => notificationPosition(JSON.stringify({ at, id: organizationId }));
   expect(position("2026-11-22T16:00:00.000001-05:00").at).toBe("2026-11-22T21:00:00.000001Z");

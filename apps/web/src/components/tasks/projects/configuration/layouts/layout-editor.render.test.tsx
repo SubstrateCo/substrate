@@ -9,9 +9,9 @@ import { useState } from "react";
 import { taskDisplayFields } from "../../../task-fields";
 import { UnavailableTaskFields, unavailableTaskFields } from "../unavailable-fields";
 import { appProviders } from "@/components/test-support";
-import { fireEvent, render, within } from "@testing-library/react";
 import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 
+const { fireEvent, render, within } = await import("@testing-library/react");
 const { TaskLayouts } = await import("../task-layouts");
 const { LayoutPreview, TaskLayoutSampleBlock } = await import("./layout-preview");
 const { sampleTaskContent } = await import("./layout-samples");
@@ -45,6 +45,34 @@ function setup(initial = configuration()) {
 }
 
 describe("task layout live editor", () => {
+  test("the 100th layout can be added but capacity blocks creation and duplication, not edits", () => {
+    const initial = configuration();
+    initial.layouts = Array.from({ length: 99 }, (_, index) => ({
+      ...structuredClone(initial.layouts[0]!),
+      id: crypto.randomUUID(),
+      name: `Layout ${index + 1}`,
+    }));
+    const { ui, changed } = setup(initial);
+    try {
+      fireEvent.click(ui.getByRole("button", { name: "New layout" }));
+      expect(changed.mock.lastCall?.[0].layouts).toHaveLength(100);
+      fireEvent.click(ui.getByRole("button", { name: "Layout settings" }));
+      expect(ui.getByRole("button", { name: "Duplicate layout" }).matches(":disabled")).toBe(true);
+      fireEvent.click(ui.getByRole("button", { name: "Duplicate layout" }));
+      expect(changed.mock.calls).toHaveLength(1);
+      fireEvent.change(ui.getByLabelText("Layout name"), { target: { value: "Last layout" } });
+      expect(changed.mock.lastCall?.[0].layouts[99]!.name).toBe("Last layout");
+      fireEvent.click(ui.getByRole("button", { name: "Layout settings" }));
+      fireEvent.click(ui.getByRole("button", { name: "Close task layout editor" }));
+      expect(ui.getByRole("button", { name: "New layout" }).matches(":disabled")).toBe(true);
+      fireEvent.click(ui.getByRole("button", { name: "New layout" }));
+      expect(changed.mock.lastCall?.[0].layouts).toHaveLength(100);
+      expect(ui.getByText(/Layout limit reached.*Edit an existing layout/)).toBeDefined();
+    } finally {
+      ui.unmount();
+    }
+  });
+
   test("retired native and custom fields stay out of previews without losing their placements", () => {
     const value = configuration();
     value.fields = [{ id: "estimate", name: "Estimate", type: "number" }];

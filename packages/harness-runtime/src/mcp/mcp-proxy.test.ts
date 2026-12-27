@@ -43,6 +43,7 @@ async function proxy(credentials: (request: McpCredentialRequest) => McpCredenti
 const route = (url: string, overrides: Partial<McpProxyRoute> = {}): McpProxyRoute => ({
   organizationId: "org-a",
   connectionId: "linear",
+  revision: 7,
   name: "Linear",
   transport: "http",
   url,
@@ -80,7 +81,7 @@ test("the proxy adds the connection's credentials and plain headers upstream", a
   expect(await response.json()).toEqual({ jsonrpc: "2.0", id: 7, result: { tools: [] } });
   expect(remote.seen).toEqual([{ url: "/mcp", authorization: "Bearer vault-token", team: "eng" }]);
   await call(lease);
-  expect(f.requests).toEqual([{ organizationId: "org-a", connectionId: "linear" }]);
+  expect(f.requests).toEqual([{ organizationId: "org-a", connectionId: "linear", revision: 7 }]);
 });
 
 test("a rejected token is refreshed once, and the request is sent again", async () => {

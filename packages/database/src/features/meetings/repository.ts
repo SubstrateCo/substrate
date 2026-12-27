@@ -280,12 +280,7 @@ async function retireEndpoint(
       endedAt: endpoint.endedAt ?? new Date(),
       removed: endpoint.removed || removed,
     })
-    .where(
-      and(
-        eq(meetingEndpoints.id, endpoint.id),
-        sql`(${meetingEndpoints.endedAt} IS NULL OR (${removed} AND NOT ${meetingEndpoints.removed}))`,
-      ),
-    )
+    .where(and(eq(meetingEndpoints.id, endpoint.id), isNull(meetingEndpoints.endedAt)))
     .returning();
   const demands = await db
     .delete(meetingDemands)
@@ -1059,7 +1054,8 @@ function meetingRepository(
         async (tx, call, actorId, state) => {
           if (call.hostActorEntityId !== actorId) throw new AccessDeniedError();
           const endpoint = state.endpoints.find((item) => item.id === input.participantId);
-          if (!endpoint || endpoint.actorEntityId === actorId) throw new AccessDeniedError();
+          if (!endpoint || endpoint.endedAt || endpoint.actorEntityId === actorId)
+            throw new AccessDeniedError();
           await retireEndpoint(tx, endpoint, true, call);
           const updated = await reconcileCall(tx, call, state.members);
           return snapshotOf(tx, input.conversationId, updated);
@@ -1083,11 +1079,18 @@ function meetingRepository(
             actorId,
             input.participantId,
           );
-          connectionIn(state.connections, endpoint.id, input.connectionId, input.direction, true);
+          const connection = connectionIn(
+            state.connections,
+            endpoint.id,
+            input.connectionId,
+            input.direction,
+            true,
+          );
           const requested = new Set(input.trackIds);
           const tracks = state.tracks.filter(
             (track) =>
               track.endpointId === endpoint.id &&
+              track.connectionId === connection.id &&
               requested.has(track.id) &&
               (input.direction === "duplex" ||
                 (input.direction === "send" ? !track.sourceTrackId : !!track.sourceTrackId)),

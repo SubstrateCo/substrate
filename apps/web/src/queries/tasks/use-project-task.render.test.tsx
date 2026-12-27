@@ -1,4 +1,6 @@
 import "@/components/test-support";
+import { ApiError } from "@substrate/contracts/http-result";
+
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { ReactNode } from "react";
@@ -10,6 +12,48 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { expect, test } from "bun:test";
 
 type TaskSelection = { tasks: ProjectTask[]; taskId: string | null };
+
+for (const source of ["invalidated", "denied"] as const)
+  test(`an archive marked ${source} cannot seed a ready task`, () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+    });
+    const task: ProjectTask = {
+      entityId: "archived",
+      projectEntityId: "project",
+      parentTaskEntityId: null,
+      title: "Private archived task",
+      status: "not_started",
+      priority: "none",
+      assigneeActorEntityId: null,
+      dueDate: null,
+      archivedAt: "2026-12-01",
+    };
+    const archiveKey = queryKeys.projectArchivedTasks("org", "project");
+    client.setQueryData(archiveKey, {
+      pages: [{ items: [task], nextCursor: null }],
+      pageParams: [undefined],
+    });
+    client
+      .getQueryCache()
+      .find({ queryKey: archiveKey, exact: true })!
+      .setState(
+        source === "invalidated"
+          ? { isInvalidated: true }
+          : { status: "error", error: new ApiError("FORBIDDEN", "Access denied.", 403) },
+      );
+    const view = renderHook(() => useProjectTask("org", "project", { tasks: [] }, "archived"), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    try {
+      expect(view.result.current?.state).toEqual({ status: "loading" });
+    } finally {
+      view.unmount();
+      client.clear();
+    }
+  });
 
 test("opening an archived task reuses its loaded archive page and freshness instead of loading again", () => {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });

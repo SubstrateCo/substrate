@@ -47,7 +47,11 @@ export function DeleteOrganizationDialog({
       error={mutation.error ?? impact.error}
       errorDescription="If deletion stopped partway, review the error and retry. Completed cleanup steps are safe to repeat."
       confirmDisabled={
-        !impact.data || impact.isFetching || confirmation !== impact.data.slug || !reason.trim()
+        !impact.data ||
+        impact.isFetching ||
+        impact.isError ||
+        confirmation !== impact.data.slug ||
+        !reason.trim()
       }
       onClose={onClose}
       onConfirm={() => mutation.mutate()}

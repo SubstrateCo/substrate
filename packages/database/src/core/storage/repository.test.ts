@@ -528,6 +528,16 @@ describe("stored file relationships", () => {
     );
   });
 
+  test("an avatar requires its owner as uploader", async () => {
+    for (const uploadedBy of [null, "bob"]) {
+      expect(
+        await rejection(f.db.insert(storedFiles).values({ ...file(), uploadedBy })),
+      ).toMatchObject({
+        cause: { code: "23514", constraint_name: "stored_file_owner" },
+      });
+    }
+  });
+
   test("uploader deletion cleans ownerless managed files", async () => {
     const repo = createStorageRepository(f.db);
     await f.db
@@ -551,9 +561,12 @@ describe("stored file relationships", () => {
     );
     await f.db.insert(storedFiles).values([generic, avatar]);
     await f.db.delete(user).where(eq(user.id, "uploader"));
+    expect(await f.db.select().from(storedFiles).where(eq(storedFiles.id, avatar.id))).toEqual([]);
+    expect(
+      await f.db.select().from(storedFiles).where(eq(storedFiles.id, generic.id)),
+    ).toMatchObject([{ uploadedBy: null, organizationId: f.orgA }]);
     await repo.pruneUnusedFiles(new Date());
     expect(await f.db.select().from(storedFiles).where(eq(storedFiles.id, generic.id))).toEqual([]);
-    expect(await f.db.select().from(storedFiles).where(eq(storedFiles.id, avatar.id))).toEqual([]);
     const candidates = (await repo.cleanupCandidates(new Date())).map((row) => row.objectKey);
     expect(candidates).toContain(generic.objectKey);
     expect(candidates).toContain(avatar.objectKey);

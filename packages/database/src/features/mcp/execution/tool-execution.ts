@@ -306,24 +306,37 @@ const requireToolReplayEffect = Effect.fn("requireToolReplay")(function* (
     });
   }
   if (tool === "request_access") {
-    const { accessRequestId } = mcpTools.request_access.output.parse(result);
-    if (accessRequestId) {
-      const [request] = yield* step(() =>
-        tx
-          .select({ id: accessRequests.id })
-          .from(accessRequests)
-          .where(
-            and(
-              eq(accessRequests.organizationId, ctx.scope.organizationId),
-              eq(accessRequests.id, accessRequestId),
-              eq(accessRequests.requesterActorEntityId, permissionActorEntityId(ctx.scope)),
+    const saved = mcpTools.request_access.output.parse(result);
+    const requested = mcpTools.request_access.input.parse(input);
+    const entries = "requests" in saved ? saved.requests : [saved];
+    const requests = requested.requests ?? [
+      {
+        recordId: requested.recordId!,
+        level: requested.level ?? "view",
+      },
+    ];
+    if (entries.length !== requests.length) return yield* failWork(new AccessDeniedError());
+    for (const [index, entry] of entries.entries()) {
+      const original = requests[index]!;
+      if ("recordId" in entry && entry.recordId !== original.recordId)
+        return yield* failWork(new AccessDeniedError());
+      if (entry.accessRequestId) {
+        const [request] = yield* step(() =>
+          tx
+            .select({ id: accessRequests.id })
+            .from(accessRequests)
+            .where(
+              and(
+                eq(accessRequests.organizationId, ctx.scope.organizationId),
+                eq(accessRequests.id, entry.accessRequestId!),
+                eq(accessRequests.requesterActorEntityId, permissionActorEntityId(ctx.scope)),
+              ),
             ),
-          ),
-      );
-      if (!request) return yield* failWork(new AccessDeniedError());
-    } else {
-      const requested = mcpTools.request_access.input.parse(input);
-      yield* step(() => ctx.requireAccess(requested.recordId, requested.level));
+        );
+        if (!request) return yield* failWork(new AccessDeniedError());
+      } else {
+        yield* step(() => ctx.requireAccess(original.recordId, original.level));
+      }
     }
   }
   if (tool === "reply")
