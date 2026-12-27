@@ -725,7 +725,13 @@ export function createTurnExecutor(
     if (isolated && main) open.fresh = true;
     else if (!isolated && native.nativeSessionId) open.nativeSessionId = native.nativeSessionId;
     if (!context.transportAvailable()) return;
+    // Reconciliation can release the attempt during open or while restoring the session.
+    const released = () => pending.released;
     const connection = yield* Effect.result(handle.open(open));
+    if (released()) {
+      if (Result.isSuccess(connection)) yield* closeNative(session.id);
+      return yield* recordUnstartedEnd(ref, "interrupted");
+    }
     if (Result.isFailure(connection)) {
       const error = connection.failure;
       const failure = classifyFailure(error);
@@ -774,7 +780,7 @@ export function createTurnExecutor(
     // A replacement cannot inherit the old cursor until it receives the restored history.
     const persistSession = !isolated && main && opened.nativeSessionId !== native.nativeSessionId;
     if (!restoreThread && persistSession) yield* recordSession;
-    if (pending.released) {
+    if (released()) {
       yield* closeNative(session.id);
       return yield* recordUnstartedEnd(ref, "interrupted");
     }
