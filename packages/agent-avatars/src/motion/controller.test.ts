@@ -234,6 +234,30 @@ describe("motion interruptions", () => {
 });
 
 describe("transitions", () => {
+  test("a morph away from a star is unchanged by rendering another star", () => {
+    const input: ControllerInput = { ...awake, body: "star", ambient: "off" };
+    const morph = (interleaved: boolean) => {
+      const avatar = new AvatarController(1, input, 0);
+      const other = new AvatarController(2, { ...input, mood: "happy" }, 0);
+      const initial = avatar.frame(0, env(0)).body;
+      avatar.update({ ...input, body: "circle" }, 0);
+      const bodies: string[] = [];
+      for (let now = 16; now <= 2000; now += 16) {
+        if (interleaved) other.frame(now, env(0));
+        bodies.push(avatar.frame(now, env(0)).body);
+      }
+      return { initial, bodies };
+    };
+    const isolated = morph(false);
+    const interleaved = morph(true);
+    const circle = new AvatarController(1, { ...input, body: "circle" }, 0).frame(0, env(0)).body;
+    expect(isolated.bodies[0]).toBe(isolated.initial);
+    expect(isolated.bodies[30]).not.toBe(isolated.initial);
+    expect(isolated.bodies[30]).not.toBe(circle);
+    expect(isolated.bodies.at(-1)).toBe(circle);
+    expect(interleaved.bodies).toEqual(isolated.bodies);
+  });
+
   test("a body change morphs the outline only while the face is turned away", () => {
     const avatar = new AvatarController(1, awake, 0);
     const before = avatar.frame(16, env(0)).body;
