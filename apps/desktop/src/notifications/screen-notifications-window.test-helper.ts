@@ -234,6 +234,7 @@ async function scenario() {
       jest.advanceTimersByTime(10_000);
       return { before, after: state(first) };
     }
+    case undefined:
     default:
       throw new Error("Unknown overlay scenario");
   }

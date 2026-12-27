@@ -202,7 +202,13 @@ const launchManifestSchema = z.object({
   version: z.string(),
   license: z.string().optional(),
   type: z.string().optional(),
-  bin: z.union([z.string(), z.record(z.string(), z.string())]),
+  bin: z.union([
+    z.string().transform((value) => ({ value, scripts: [value] })),
+    z.record(z.string(), z.string()).transform((value) => ({
+      value,
+      scripts: Object.values(value),
+    })),
+  ]),
 });
 const licenseFile = /^(licen[cs]e|notice|copying|thirdpartynotice)/i;
 
@@ -222,9 +228,7 @@ export async function bundleLaunchPackage(source: string, destination: string) {
   const manifest = launchManifestSchema.parse(
     JSON.parse(await readFile(join(source, "package.json"), "utf8")),
   );
-  const scripts = new Set(
-    typeof manifest.bin === "string" ? [manifest.bin] : Object.values(manifest.bin),
-  );
+  const scripts = new Set(manifest.bin.scripts);
   for (const script of scripts) {
     const path = normalize(script);
     if (!(path.endsWith(".mjs") || (manifest.type === "module" && path.endsWith(".js"))))
@@ -243,7 +247,8 @@ export async function bundleLaunchPackage(source: string, destination: string) {
   }
   for (const name of await licenseFiles(source))
     await cp(join(source, name), join(destination, name));
-  const { name, version, license, type, bin } = manifest;
+  const { name, version, license, type } = manifest;
+  const bin = manifest.bin.value;
   await writeFile(
     join(destination, "package.json"),
     JSON.stringify({ name, version, license, type, bin }, null, 2) + "\n",

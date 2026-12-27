@@ -251,9 +251,10 @@ describe("desktop harness authority", () => {
       method: "listModels",
       value: { harness: "codex", organizationId: "org-1" },
     });
-    await expect(
+    await rejects(
       f.controller.run("listModels", { harness: "codex", organizationId: "org-2" }),
-    ).rejects.toThrow();
+      { code: "harness-unavailable" },
+    );
   });
   test("derives account directory and catalog from verified main requests", async () => {
     const f = fixture();
