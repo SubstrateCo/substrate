@@ -341,10 +341,11 @@ const requireToolReplayEffect = Effect.fn("requireToolReplay")(function* (
   }
   if (tool === "reply")
     yield* step(() => requireMessage(tx, identity, mcpTools.reply.output.parse(result).messageId));
-  if (tool === "create_channel")
-    yield* step(() =>
-      loadConversation(tx, identity, mcpTools.create_channel.output.parse(result).conversationId),
-    );
+  if (tool === "create_channel") {
+    const created = mcpTools.create_channel.output.parse(result);
+    for (const channel of "records" in created ? created.records : [created])
+      yield* step(() => loadConversation(tx, identity, channel.conversationId));
+  }
   if (tool === "upload_file") {
     const uploaded = mcpTools.upload_file.output.parse(result);
     const [file] = yield* step(() =>
