@@ -26,22 +26,75 @@ export function transcriptWriter<T>(append: (event: T) => Promise<void>) {
 // A catch boundary must accept arbitrary thrown values, including nested native causes.
 // oxlint-disable-next-line deslop/no-unknown-parameters
 export function diagnostic(error: unknown): string {
-  const parsed = z.instanceof(Error).safeParse(error);
-  let text = String(error);
-  if (parsed.success) {
-    const failure = parsed.data;
-    text = `${failure.name}${"code" in failure ? ` [${String(failure.code)}]` : ""}: ${failure.message}`;
-    if (failure instanceof AggregateError) text += `: ${failure.errors.map(diagnostic).join("; ")}`;
-    else if (failure.cause) text += `; caused by ${diagnostic(failure.cause)}`;
-  }
-  return text
-    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^@\s/]+@/gi, "$1[redacted]@")
-    .replace(/\bBearer\s+\S+/gi, "Bearer [redacted]")
-    .replace(
-      /((?:token|password|secret|access|refresh)[\w-]*["']?\s*[:=]\s*["']?)[^"'\s,;}]+/gi,
-      "$1[redacted]",
-    )
-    .slice(0, 4000);
+  const errorType = z.instanceof(Error);
+  const seen = new Set<Error>();
+  let remaining = 32;
+  let text = "";
+  const append = (part: string) => {
+    text += part
+      .replace(/([a-z][a-z0-9+.-]*:\/\/)[^@\s/]+@/gi, "$1[redacted]@")
+      .replace(/\bBearer\s+\S+/gi, "Bearer [redacted]")
+      .replace(
+        /((?:token|password|secret|access|refresh)[\w-]*["']?\s*[:=]\s*["']?)[^"'\s,;}]+/gi,
+        "$1[redacted]",
+      )
+      .slice(0, 4000 - text.length);
+  };
+  // Each nested cause is another arbitrary thrown value at this catch boundary.
+  // oxlint-disable-next-line deslop/no-unknown-parameters
+  const visit = (value: unknown, depth: number): void => {
+    if (text.length === 4000) return;
+    if (remaining === 0) {
+      append("[diagnostic limit]");
+      return;
+    }
+    remaining--;
+    if (depth === 8) {
+      append("[diagnostic limit]");
+      return;
+    }
+    try {
+      const parsed = errorType.safeParse(value);
+      if (!parsed.success) {
+        append(String(value));
+        return;
+      }
+      const failure = parsed.data;
+      if (seen.has(failure)) {
+        append("[cycle]");
+        return;
+      }
+      seen.add(failure);
+      append(
+        `${failure.name}${"code" in failure ? ` [${String(failure.code)}]` : ""}: ${failure.message}`,
+      );
+      if (text.length === 4000) return;
+      if (failure instanceof AggregateError) {
+        const children = failure.errors;
+        if (!Array.isArray(children)) {
+          append("; [unavailable diagnostic]");
+          return;
+        }
+        let index = 0;
+        while (index < children.length && remaining > 0 && text.length < 4000) {
+          append("; ");
+          visit(children[index++], depth + 1);
+        }
+        if (index < children.length) append("; [diagnostic limit]");
+      } else {
+        const cause = failure.cause;
+        if (cause !== undefined) {
+          append("; caused by ");
+          visit(cause, depth + 1);
+        }
+      }
+    } catch {
+      // Coercion, proxies and native error-property getters can themselves throw.
+      append("; [unavailable diagnostic]");
+    }
+  };
+  visit(error, 0);
+  return text;
 }
 
 /** An absent proof is expected; an unreadable proof is a harness failure. */

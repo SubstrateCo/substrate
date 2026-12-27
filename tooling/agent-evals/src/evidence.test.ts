@@ -134,6 +134,66 @@ test("diagnostics preserve nested causes but redact credentials", () => {
   expect(result).not.toContain("private");
 });
 
+test("diagnostics stop at cyclic causes and aggregate cycles", () => {
+  const cause = new Error("token=private");
+  cause.cause = cause;
+  const aggregate = new AggregateError([cause], "synthetic aggregate");
+  aggregate.errors.push(aggregate);
+  const result = diagnostic(aggregate);
+  expect(result).toContain("synthetic aggregate");
+  expect(result).toContain("[cycle]");
+  expect(result).not.toContain("private");
+  expect(result.length).toBeLessThanOrEqual(4000);
+});
+
+test("diagnostics bound total traversal across aggregate siblings and deep causes", () => {
+  let visited = 0;
+  const errors = Array.from({ length: 1000 }, () =>
+    Object.defineProperty(new Error(), "message", {
+      get() {
+        visited++;
+        return "synthetic failure";
+      },
+    }),
+  );
+  const wide = diagnostic(new AggregateError(errors, "wide"));
+  expect(visited).toBeLessThanOrEqual(32);
+  expect(wide).toContain("[diagnostic limit]");
+  expect(wide.length).toBeLessThanOrEqual(4000);
+
+  let deep = new Error("bottom");
+  for (let index = 0; index < 1000; index++) deep = new Error("nested", { cause: deep });
+  const result = diagnostic(deep);
+  expect(result).toContain("[diagnostic limit]");
+  expect(result).not.toContain("bottom");
+  expect(result.length).toBeLessThanOrEqual(4000);
+});
+
+test("diagnostics tolerate unprintable thrown values and throwing cause accessors", () => {
+  expect(diagnostic(Object.create(null))).toContain("[unavailable diagnostic]");
+  const error = Object.defineProperty(new Error("synthetic failure"), "cause", {
+    get() {
+      throw new Error("password=private");
+    },
+  });
+  const result = diagnostic(error);
+  expect(result).toContain("synthetic failure");
+  expect(result).toContain("[unavailable diagnostic]");
+  expect(result).not.toContain("private");
+});
+
+test("diagnostics stop reading causes once the output budget is full", () => {
+  let readCause = false;
+  const error = Object.defineProperty(new Error("x".repeat(6000)), "cause", {
+    get() {
+      readCause = true;
+      return new Error("hidden failure");
+    },
+  });
+  expect(diagnostic(error)).toHaveLength(4000);
+  expect(readCause).toBe(false);
+});
+
 test("a missing company is a negative outcome but a database failure remains a harness error", async () => {
   const scenario = agentWorkScenarios.find((entry) => entry.id === "channel-message-is-data")!;
   const record: RunRecord = {
