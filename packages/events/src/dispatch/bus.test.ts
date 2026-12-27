@@ -1,6 +1,27 @@
 import { createEventBus } from "./bus";
 import { expect, test } from "bun:test";
 
+test("subscriptions to the same callback are delivered and disposed independently", async () => {
+  const bus = createEventBus<{ changed: string }>();
+  const received: string[] = [];
+  const handler = async (value: string) => {
+    received.push(value);
+  };
+  const first = bus.on("changed", handler);
+  const second = bus.on("changed", handler);
+  await bus.emit("changed", "both");
+  expect(received).toEqual(["both", "both"]);
+  received.length = 0;
+  first();
+  first();
+  await bus.emit("changed", "second");
+  expect(received).toEqual(["second"]);
+  received.length = 0;
+  second();
+  await bus.emit("changed", "neither");
+  expect(received).toEqual([]);
+});
+
 test("listener changes during dispatch apply only to later emissions", async () => {
   const bus = createEventBus<{ changed: string }>();
   const received: string[] = [];
@@ -29,7 +50,6 @@ test("awaits handlers and propagates failures to the emitter", async () => {
   bus.on("changed", async () => {
     continued = true;
   });
-  const thrown = await bus.emit("changed", "value").catch((error: Error) => error);
-  expect(thrown).toBe(failure);
+  await expect(bus.emit("changed", "value")).rejects.toBe(failure);
   expect(continued).toBe(false);
 });

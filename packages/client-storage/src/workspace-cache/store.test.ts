@@ -105,17 +105,17 @@ describe("workspace response cache", () => {
 
   test("rejects invalid input and remains usable after a failed transaction", async () => {
     const { store } = await fixture();
-    expect(store.put("", "org", "messaging", value)).rejects.toThrow();
-    expect(store.put("a", "org", "messaging", { ...value, etag: "" })).rejects.toThrow();
+    await expect(store.put("", "org", "messaging", value)).rejects.toThrow();
+    await expect(store.put("a", "org", "messaging", { ...value, etag: "" })).rejects.toThrow();
     await store.put("a", "org", "messaging", value);
     await store.put("a", "org", "projects", { ...value, body: "" });
     expect(await store.get("a")).toEqual({ ...value, body: "" });
     expect((await store.stats("org")).messaging).toBe(0);
     await store.close();
-    expect(store.get("a")).rejects.toThrow("closed");
+    await expect(store.get("a")).rejects.toThrow("closed");
   });
 
-  test.each(["key", "etag", "body", "organization_id", "bytes", "expires_at"])(
+  test.each(["key", "etag", "body", "organization_id", "domain", "bytes", "expires_at"])(
     "discards a response with corrupted %s",
     async (column) => {
       const { store, path } = await fixture();
@@ -123,7 +123,11 @@ describe("workspace response cache", () => {
       const db = new Database(path);
       try {
         db.run(`UPDATE workspace_responses SET ${column} = ?`, [
-          column === "bytes" || column === "expires_at" ? 9999999999999 : "tampered",
+          column === "bytes" || column === "expires_at"
+            ? 9999999999999
+            : column === "domain"
+              ? "projects"
+              : "tampered",
         ]);
       } finally {
         db.close();
@@ -186,7 +190,7 @@ describe("workspace response cache", () => {
     } finally {
       await recovered.close();
     }
-    expect(openWorkspaceCache(join(path, "missing", "cache.sqlite"))).rejects.toThrow();
+    await expect(openWorkspaceCache(join(path, "missing", "cache.sqlite"))).rejects.toThrow();
   });
 
   test("uses the Node SQLite driver used by Electron main", async () => {

@@ -7,7 +7,7 @@ function envelope(body: ServiceResult<unknown>, init: { status?: number } = {}) 
 }
 
 test("API failures preserve admission cooldowns for callers", async () => {
-  const error = await readResult(
+  const result = readResult(
     Promise.resolve(
       envelope(
         {
@@ -17,8 +17,12 @@ test("API failures preserve admission cooldowns for callers", async () => {
         { status: 429 },
       ),
     ),
-  ).catch((cause) => cause);
-  expect(error).toMatchObject({ code: "RATE_LIMITED", status: 429, retryAfterSeconds: 12 });
+  );
+  await expect(result).rejects.toMatchObject({
+    code: "RATE_LIMITED",
+    status: 429,
+    retryAfterSeconds: 12,
+  });
 });
 
 test("returns success data, including nullable session data", async () => {
@@ -30,7 +34,7 @@ test("returns success data, including nullable session data", async () => {
 
 test("preserves compatibility recovery metadata on API failures", async () => {
   const compatibility = { supportedProtocols: [2] };
-  const error = await readResult(
+  const result = readResult(
     Promise.resolve(
       envelope(
         {
@@ -44,8 +48,12 @@ test("preserves compatibility recovery metadata on API failures", async () => {
         { status: 409 },
       ),
     ),
-  ).catch((cause) => cause);
-  expect(error).toMatchObject({ code: "CLIENT_INCOMPATIBLE", status: 409, compatibility });
+  );
+  await expect(result).rejects.toMatchObject({
+    code: "CLIENT_INCOMPATIBLE",
+    status: 409,
+    compatibility,
+  });
 });
 
 test("rejects error envelopes with their code, message, and HTTP status", async () => {
@@ -83,7 +91,7 @@ test("rejects an error envelope even when HTTP status is successful", async () =
 });
 
 test("preserves public copy and structured reasons", async () => {
-  const error = await readResult(
+  const result = readResult(
     Promise.resolve(
       envelope(
         {
@@ -98,9 +106,9 @@ test("preserves public copy and structured reasons", async () => {
         { status: 403 },
       ),
     ),
-  ).catch((error) => error);
-  expect(error).toBeInstanceOf(ApiError);
-  expect(error).toMatchObject({
+  );
+  await expect(result).rejects.toBeInstanceOf(ApiError);
+  await expect(result).rejects.toMatchObject({
     code: "FORBIDDEN",
     status: 403,
     userMessage: "Verify your email to continue.",
