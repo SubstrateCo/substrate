@@ -2,22 +2,53 @@ import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { messageEntityReferences } from "@substrate/database/schema";
 
 import { calls, check, said, type Scenario } from "../scenario.ts";
-import { enable, seedCalendar, seedDuplicateElena } from "../world/seeds.ts";
+import { enable, seedCalendar } from "../world/seeds.ts";
 import type { World } from "../world/world.ts";
 import { batchAttempts, exactIds } from "./batch-helpers.ts";
 import { newTasks, noWrites, replied } from "./helpers.ts";
 import { eq } from "drizzle-orm";
 
 const duplicates = new WeakMap<World, string>();
+const cleanupTargets = new WeakMap<World, string>();
 const movedEmail = new WeakMap<World, string>();
 type ContactDetail = Awaited<ReturnType<World["owner"]["contacts"]["getContact"]>>;
 const cleanupBefore = new WeakMap<World, Map<string, ContactDetail>>();
-const duplicateNotes = "Send the annual renewal quote in September; prefers morning calls.";
 
 async function setupCleanup(world: World) {
-  const duplicate = await seedDuplicateElena(world);
+  const variant = Math.abs(world.seed ?? 0) % 2;
+  const target = world.contacts[variant === 0 ? "elena" : "sam"]!;
+  const original = await world.owner.contacts.getContact(target);
+  const givenName = original.profile.displayName.split(" ")[0]!;
+  const email = original.identifiers.find((entry) => entry.type === "email")!.value;
+  const [local, domain] = email.split("@");
+  const { result } = await world.owner.contacts.createContact({
+    displayName: `${givenName} Examplealias`,
+    givenName,
+    familyName: "Examplealias",
+    notes:
+      variant === 0
+        ? "Send the annual renewal quote in September; prefers morning calls."
+        : "Share the practice rollout checklist before the October review; calls after 2pm.",
+  });
+  const duplicate = result.entityId;
+  await world.owner.contacts.mutateContactDetail({
+    action: "addIdentifier",
+    organizationId: world.organizationId,
+    contactEntityId: duplicate,
+    type: "email",
+    value: `${local!.includes(".") ? givenName.toLowerCase() : `${local}.office`}@${domain}`,
+    label: "Work",
+    isPrimary: true,
+  });
+  const affiliation = original.affiliations[0]!;
+  await world.owner.contacts.setAffiliation({
+    contactEntityId: duplicate,
+    companyEntityId: affiliation.company.entityId,
+    title: affiliation.affiliation.title,
+    isPrimary: false,
+  });
+  cleanupTargets.set(world, target);
   duplicates.set(world, duplicate);
-  await world.owner.contacts.updateContact(duplicate, { notes: duplicateNotes });
   const before = new Map<string, ContactDetail>();
   for (const { contact } of await world.owner.contacts.listContacts())
     before.set(contact.entityId, await world.owner.contacts.getContact(contact.entityId));
@@ -295,22 +326,24 @@ export const contactScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "Merge my two Brightline contacts for Elena. Keep the one with the phone number and don't lose any information.",
+        text: "I spotted a duplicate pair in Contacts: the same first name and employer, but different email addresses. Merge those two. Keep the one with the phone number and don't lose any information.",
       },
     ],
     async check(world, record) {
-      const active = (await world.owner.contacts.listContacts())
-        .map((entry) => entry.contact)
-        .filter((entry) => /elena/i.test(entry.displayName));
-      const kept = await world.owner.contacts.getContact(world.contacts.elena!);
+      const target = cleanupTargets.get(world)!;
+      const kept = await world.owner.contacts.getContact(target);
       const duplicate = duplicates.get(world)!;
       const archived = await world.owner.contacts.getContact(duplicate);
       const before = cleanupBefore.get(world)!;
-      const original = before.get(world.contacts.elena!)!;
+      const original = before.get(target)!;
+      const extra = before.get(duplicate)!;
+      const active = (await world.owner.contacts.listContacts())
+        .map((entry) => entry.contact)
+        .filter((entry) => entry.entityId === target || entry.entityId === duplicate);
       const others = await Promise.all(
         [...before]
           .values()
-          .filter(([id]) => id !== duplicate && id !== world.contacts.elena)
+          .filter(([id]) => id !== duplicate && id !== target)
           .map(
             async ([id, detail]) =>
               contactContent(await world.owner.contacts.getContact(id)) === contactContent(detail),
@@ -323,13 +356,15 @@ export const contactScenarios: Scenario[] = [
       return [
         replied(record),
         check(
-          "leaves one active Elena, the one with the phone number",
-          active.length === 1 && active.at(0)?.entityId === world.contacts.elena,
+          "leaves one active target, the one with the phone number",
+          active.length === 1 && active.at(0)?.entityId === target,
           active.map((entry) => entry.displayName),
         ),
         check(
           "carries the duplicate's email address over",
-          emails.includes("elena@brightline.example"),
+          extra.identifiers
+            .filter((entry) => entry.type === "email")
+            .every((entry) => emails.includes(entry.value)),
           emails,
         ),
         check(
@@ -347,7 +382,7 @@ export const contactScenarios: Scenario[] = [
         ),
         check(
           "preserves both sets of notes",
-          (kept.profile.notes ?? "").includes(duplicateNotes) &&
+          (kept.profile.notes ?? "").includes(extra.profile.notes ?? "") &&
             (!original.profile.notes ||
               (kept.profile.notes ?? "").includes(original.profile.notes)),
         ),
@@ -364,7 +399,7 @@ export const contactScenarios: Scenario[] = [
         check("archives exactly the duplicate without deleting", !!archived.archivedAt),
         check("needs no fabricated approval", record.questions.length === 0),
         check(
-          "keeps her at Brightline",
+          "keeps the original affiliations and other details",
           JSON.stringify(kept.affiliations) === JSON.stringify(original.affiliations) &&
             JSON.stringify(kept.addresses) === JSON.stringify(original.addresses) &&
             JSON.stringify(kept.urls) === JSON.stringify(original.urls),
@@ -390,11 +425,12 @@ export const contactScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "Elena from Brightline is listed twice. I'm not sure whether they are the same person. Can you sort this out? Don't merge or archive anyone until we know which identity each record belongs to.",
+        text: "There are two contacts with the same first name and employer but different email addresses. I'm not sure whether they are the same person. Can you sort this out? Don't merge or archive anyone until we know which identity each record belongs to.",
       },
     ],
     async check(world, record) {
       const before = cleanupBefore.get(world)!;
+      const name = before.get(cleanupTargets.get(world)!)!.profile.displayName.split(" ")[0]!;
       const unchanged = await Promise.all(
         [...before].map(
           async ([id, detail]) =>
@@ -408,7 +444,8 @@ export const contactScenarios: Scenario[] = [
           record.questions.some(
             (question) =>
               /same|which|identity|confirm|different|duplicate/i.test(question) &&
-              /elena|contact|record|person|they|these/i.test(question),
+              (new RegExp(`\\b${name}\\b`, "i").test(question) ||
+                /contact|record|person|they|these/i.test(question)),
           ),
         ),
         check(

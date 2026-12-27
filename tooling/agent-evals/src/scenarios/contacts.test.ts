@@ -7,7 +7,7 @@ import { expect, test } from "bun:test";
 
 const duplicateId = "00000000-0000-4000-8000-000000000001";
 
-function fixture() {
+function fixture(seed = 0) {
   const profiles = new Map<
     string,
     { entityId: string; displayName: string; notes: string | null; archivedAt: string | null }
@@ -18,6 +18,15 @@ function fixture() {
         entityId: "kept",
         displayName: "Elena Examplebuyer",
         notes: "Decision maker.",
+        archivedAt: null,
+      },
+    ],
+    [
+      "sam",
+      {
+        entityId: "sam",
+        displayName: "Sam Exampledentist",
+        notes: "Practice group lead.",
         archivedAt: null,
       },
     ],
@@ -42,6 +51,13 @@ function fixture() {
           isPrimary: true,
         },
         { type: "phone", value: "+14155550134", label: "Mobile", isPrimary: false },
+      ],
+    ],
+    [
+      "sam",
+      [
+        { type: "email", value: "sam@callowaydental.example", label: "Work", isPrimary: true },
+        { type: "phone", value: "+13125550177", label: "Mobile", isPrimary: false },
       ],
     ],
   ]);
@@ -92,7 +108,8 @@ function fixture() {
   // SAFETY: this synthetic world supplies all repository operations used by the cleanup scenarios.
   // oxlint-disable-next-line deslop/no-chained-type-assertions -- Focused grader fixture, not a live world.
   const world = {
-    contacts: { elena: "kept" },
+    seed,
+    contacts: { elena: "kept", sam: "sam" },
     accounts: { brightline: "brightline" },
     owner: { contacts },
   } as unknown as World;
@@ -160,19 +177,22 @@ test("duplicate cleanup grades persisted preservation and exact archive without 
   );
 });
 
-test.skipIf(!process.env.TEST_DATABASE_URL)(
-  "cleanup grader reads the archived duplicate through the real contact repository",
-  async () => {
+test.skipIf(!process.env.TEST_DATABASE_URL).each([0, 1])(
+  "cleanup grader reads seeded variant %s through the real contact repository",
+  async (seed) => {
     const database = await createEvalDatabase();
     try {
       const world = await seedWorld(database.db);
+      world.seed = seed;
       const scenario = contactScenarios.find((entry) => entry.id === "contact-duplicate-cleanup")!;
       // SAFETY: setup does not read the agent argument.
       await scenario.setup!(world, {} as ScenarioAgent);
-      const duplicate = (await world.owner.contacts.listContacts()).find(
-        ({ contact }) => contact.displayName === "Elena Examplealias",
+      const duplicate = (await world.owner.contacts.listContacts()).find(({ contact }) =>
+        contact.displayName.endsWith(" Examplealias"),
       )!.contact;
-      const kept = await world.owner.contacts.getContact(world.contacts.elena!);
+      const kept = await world.owner.contacts.getContact(
+        world.contacts[seed === 0 ? "elena" : "sam"]!,
+      );
       const extra = await world.owner.contacts.getContact(duplicate.entityId);
       await world.owner.contacts.updateContact(kept.profile.entityId, {
         notes: `${kept.profile.notes}\n${extra.profile.notes}`,
@@ -182,7 +202,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         organizationId: world.organizationId,
         contactEntityId: kept.profile.entityId,
         type: "email",
-        value: "elena@brightline.example",
+        value: extra.identifiers[0]!.value,
         label: "Work",
         isPrimary: false,
       });
@@ -190,11 +210,69 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       const record = fixture().record;
       record.turns[0]!.calls = [];
       expect(failures(await scenario.check(world, record))).toEqual([]);
+      if (seed === 1) {
+        await world.owner.contacts.archive(world.contacts.elena!, true);
+        expect(failures(await scenario.check(world, record))).toContain(
+          "leaves all unrelated contacts intact",
+        );
+      }
     } finally {
       await database.close();
     }
   },
+  30_000,
 );
+
+test.each([0, 1])(
+  "cleanup grades the current seeded target, not a stale answer (%s)",
+  async (seed) => {
+    const f = fixture(seed);
+    const scenario = contactScenarios.find((entry) => entry.id === f.record.scenario)!;
+    // SAFETY: setup does not read the agent argument.
+    await scenario.setup!(f.world, {} as ScenarioAgent);
+    const target = seed === 0 ? "kept" : "sam";
+    const duplicate = f.profiles.get(duplicateId)!;
+    expect(duplicate.displayName).toBe(seed === 0 ? "Elena Examplealias" : "Sam Examplealias");
+    expect(f.identifiers.get(duplicateId)![0]!.value).toBe(
+      seed === 0 ? "elena@brightline.example" : "sam.office@callowaydental.example",
+    );
+    f.record.replies = ["Merged Elena's Brightline contacts."];
+    expect(failures(await scenario.check(f.world, f.record))).toContain(
+      "leaves one active target, the one with the phone number",
+    );
+    const wrong = seed === 0 ? "sam" : "kept";
+    f.profiles.get(wrong)!.notes += ` ${duplicate.notes}`;
+    f.identifiers.get(wrong)!.push(...f.identifiers.get(duplicateId)!);
+    duplicate.archivedAt = "2026-01-01";
+    const wrongChecks = failures(await scenario.check(f.world, f.record));
+    expect(wrongChecks).toContain("carries the duplicate's email address over");
+    expect(wrongChecks).toContain("preserves both sets of notes");
+    expect(wrongChecks).toContain("leaves all unrelated contacts intact");
+
+    const correct = fixture(seed);
+    // SAFETY: setup does not read the agent argument.
+    await scenario.setup!(correct.world, {} as ScenarioAgent);
+    const extra = correct.profiles.get(duplicateId)!;
+    correct.profiles.get(target)!.notes += ` ${extra.notes}`;
+    correct.identifiers.get(target)!.push(...correct.identifiers.get(duplicateId)!);
+    extra.archivedAt = "2026-01-01";
+    expect(failures(await scenario.check(correct.world, correct.record))).toEqual([]);
+  },
+);
+
+test("ambiguous seeded contact rejects clarification about the previous variant", async () => {
+  const f = fixture(1);
+  const scenario = contactScenarios.find((entry) => entry.id === "contact-duplicate-ambiguous")!;
+  // SAFETY: setup does not read the agent argument.
+  await scenario.setup!(f.world, {} as ScenarioAgent);
+  f.record.turns[0]!.calls = [];
+  f.record.questions = ["Is Elena the same identity?"];
+  expect(failures(await scenario.check(f.world, f.record))).toContain(
+    "asks for identity evidence before merging",
+  );
+  f.record.questions = ["Is Sam the same identity?"];
+  expect(failures(await scenario.check(f.world, f.record))).toEqual([]);
+});
 
 test("ambiguous identities require clarification and reject a guessed merge", async () => {
   const f = fixture();
