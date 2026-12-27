@@ -25,6 +25,20 @@ const fileLocator = {
 } as const;
 const fileRef = { file: fileLocator, filename: "bug.png", contentType: "image/png", size: 9 };
 
+test("retired operation hints do not expose unknown or unavailable tools", async () => {
+  const tools = agentToolProvider();
+  expect(tools.unavailableTool?.("search_names")).toBe(
+    'search_names was replaced: use search with match "name".',
+  );
+  for (const name of ["private-operation", "list_tasks", "gateway_call"])
+    expect(tools.unavailableTool?.(name)).toBeUndefined();
+  expect(tools.describe("search_names")).toBeUndefined();
+  await rejects(
+    tools.call({ ...scope, tool: "search_names", input: {} }),
+    /search_names was replaced: use search/,
+  );
+});
+
 test("search validation corrects a discovery misroute without exposing submitted data", async () => {
   const calls: WorkspaceApiRequest[] = [];
   const tools = agentToolProvider({

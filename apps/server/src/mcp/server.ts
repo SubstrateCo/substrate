@@ -1,8 +1,4 @@
-import {
-  mcpTools,
-  toolCallPolicy,
-  type ToolDefinition,
-} from "@substrate/contracts/agent-tools/tools";
+import { retiredToolHint, type ToolDefinition } from "@substrate/contracts/agent-tools/tools";
 import {
   externalExecuteInput,
   externalProviderInfo,
@@ -16,7 +12,6 @@ import { DiscoveryError } from "@substrate/contracts/harness-runtime/discovery";
 import type { ServiceErrorCode } from "@substrate/contracts/result";
 import { ValidationError } from "@substrate/database";
 import {
-  deniedToolMessage,
   externalToolCatalog,
   type ExternalAssistantIdentity,
   type ExternalToolCatalog,
@@ -94,14 +89,9 @@ function toolList(catalog: ExternalToolCatalog) {
 
 /** Why `search` does not offer an operation, and what to do instead. */
 function unavailable(name: string) {
-  if (!Object.hasOwn(mcpTools, name))
-    return directNames.has(name)
-      ? `${name} is a direct tool. Call it directly; tools/list shows its schema.`
-      : `There is no operation named ${JSON.stringify(name)}. Find operations with search { query }.`;
-  // SAFETY: checked against the registry's own keys.
-  if (toolCallPolicy(name as keyof typeof mcpTools, "external") === "deny")
-    return deniedToolMessage(name);
-  return `${name} needs an app that is off for you. Tell your owner the app must be enabled first.`;
+  if (directNames.has(name))
+    return `${name} is a direct tool. Call it directly; tools/list shows its schema.`;
+  return retiredToolHint(name) ?? "Operation unavailable on this session.";
 }
 
 function success(data: NonNullable<CallToolResult["structuredContent"]>): CallToolResult {
@@ -210,9 +200,13 @@ export async function handleMcpRequest(
           );
         if (Object.hasOwn(discoveryTools, operation.name))
           throw new ValidationError(`execute runs operations. Call ${operation.name} directly.`);
+        const retired = retiredToolHint(operation.name);
+        if (retired) throw new ValidationError(retired);
         return service.execute(assistant, operation.name, operation.input, operation.itemId);
       }
       if (directNames.has(name)) return service.execute(assistant, name, args);
+      const retired = retiredToolHint(name);
+      if (retired) throw new ValidationError(retired);
       throw new ValidationError(
         `There is no tool named ${JSON.stringify(name.slice(0, 128))}. Call tools/list for the tools, and find other operations with search.`,
       );

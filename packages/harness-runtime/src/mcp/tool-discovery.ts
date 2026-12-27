@@ -40,6 +40,7 @@ export function toolDiscovery<Binding>(provider: ToolProvider<Binding>, names: r
     publicTools,
     search: config.search,
     execute: config.execute,
-    discover: (input: JsonObject) => searchOperations(operations, input, undefined, catalog),
+    discover: (input: JsonObject) =>
+      searchOperations(operations, input, provider.unavailableTool, catalog),
   };
 }
