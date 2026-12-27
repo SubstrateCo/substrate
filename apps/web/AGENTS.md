@@ -24,6 +24,7 @@
 
 ## Tests
 
+- Start with a colocated unit test. Run web and contract tests without services with `bun run test:unit`. Cover input variations, state transitions, and cache updates there. Keep only the examples that need a browser in Playwright.
 - Use Playwright in `e2e` only when a real browser and backend are needed to guard:
   - A bug, race, recovery path, or edge case with non-obvious logic, such as stale caches, lost drafts, out-of-order responses, duplicate sends, or broken history.
   - A UI access boundary: permissions, organization isolation, sharing/revocation, sign-out, or removal of private content.
