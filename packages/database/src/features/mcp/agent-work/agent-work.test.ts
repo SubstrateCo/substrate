@@ -3,6 +3,7 @@ import type { McpOutput, ServerToolName } from "@substrate/contracts/agent-tools
 import { maxPendingWakes } from "@substrate/contracts/agent-work";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
+import { agentRoutines } from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { executeAgentTool, unexpectedFileReader } from "../../../testing/agent-work/tool-execution";
@@ -11,6 +12,7 @@ import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { executeOwnerInstruction } from "../execution/execution";
 import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -259,6 +261,13 @@ test("MCP routines create, preserve and clear ending limits without resetting ru
     x.main.context,
   );
   expect(created).toMatchObject({ expiresAt, maxRuns: 5, runsStarted: 0, approved: true });
+  await f.db
+    .update(agentRoutines)
+    .set({ runsStarted: 2 })
+    .where(eq(agentRoutines.id, created.routineId));
+  expect((await x.call("list_routines", {}, x.main.context)).items).toEqual([
+    { ...created, runsStarted: 2 },
+  ]);
   const renamed = await x.call(
     "update_routine",
     {
@@ -267,7 +276,7 @@ test("MCP routines create, preserve and clear ending limits without resetting ru
     },
     x.main.context,
   );
-  expect(renamed).toMatchObject({ expiresAt, maxRuns: 5, runsStarted: 0 });
+  expect(renamed).toMatchObject({ expiresAt, maxRuns: 5, runsStarted: 2 });
   const cleared = await x.call(
     "update_routine",
     {
@@ -276,6 +285,6 @@ test("MCP routines create, preserve and clear ending limits without resetting ru
     },
     x.main.context,
   );
-  expect(cleared).toMatchObject({ expiresAt: null, maxRuns: null, runsStarted: 0 });
+  expect(cleared).toMatchObject({ expiresAt: null, maxRuns: null, runsStarted: 2 });
   expect((await x.call("list_routines", {}, x.main.context)).items).toEqual([cleared]);
 });

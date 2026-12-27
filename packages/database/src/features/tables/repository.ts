@@ -886,7 +886,6 @@ function tableOperations(ctx: RepositoryContext) {
       const beforeRows = new Map(
         (await repo.hydrate(existing, table.columns)).map((row) => [row.entityId, row]),
       );
-      const columnIds = new Set(table.columns.map((column) => column.id));
       const primary = table.columns.find((column) => column.id === table.primaryColumnId);
       type Prepared = Awaited<ReturnType<typeof prepareVariant>>;
       const preparedById = new Map<string, Prepared>();
@@ -971,7 +970,7 @@ function tableOperations(ctx: RepositoryContext) {
         }
         validateCellWrites(table.columns, mutation.set, mutation.clear, before);
         const supplied = validateValues(definition, mutation.set);
-        if (mutation.clear.some((id) => !columnIds.has(id) || Object.hasOwn(supplied, id)))
+        if (mutation.clear.some((id) => Object.hasOwn(supplied, id)))
           throw new ValidationError(
             "Clear only existing columns, and do not also set the same cell.",
           );

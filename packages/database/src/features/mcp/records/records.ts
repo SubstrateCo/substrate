@@ -32,7 +32,6 @@ import { archiveTable } from "../../tables/lifecycle";
 import { tablesRepository } from "../../tables/repository";
 import { linksOfTask } from "../../tasks/links";
 import { taskRepository } from "../../tasks/repository";
-import { mcpCalendarTools } from "../calendar";
 import { mcpCompanyTools } from "../contacts/companies";
 import { mcpContactTools } from "../contacts/contacts";
 import { recordFiles } from "../files";
@@ -134,7 +133,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         file: () => libraryRepository(ctx).get(recordId),
         file_folder: () => libraryRepository(ctx).get(recordId),
         interface: () => mcpInterfaceTools(ctx).get(recordId),
-        calendar_event: () => mcpCalendarTools(ctx).event({ eventId: recordId }),
+        calendar_event: () => calendarRepository(ctx).event(recordId),
         calendar: () =>
           calendarRepository(ctx)
             .list()

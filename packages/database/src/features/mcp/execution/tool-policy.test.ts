@@ -1,5 +1,10 @@
+import { mcpTools, type ServerToolName } from "@substrate/contracts/agent-tools/tools";
+
 import { decideToolCall } from "./tool-policy";
 import { expect, test } from "bun:test";
+
+// SAFETY: mcpTools is the registry whose keys define ServerToolName.
+const allTools = Object.keys(mcpTools) as ServerToolName[];
 
 const interactive = {
   handoff: false,
@@ -72,12 +77,30 @@ test("a handoff refuses writes but permits reads", () => {
   expect(decideToolCall(turn, "get_record")).toEqual({ type: "execute" });
 });
 
+test("handoff write refusal precedes review exceptions", () => {
+  for (const review of ["setup", "weekly"] as const) {
+    const turn = { ...interactive, handoff: true, review };
+    for (const tool of allTools) {
+      if (mcpTools[tool].readOnly) continue;
+      expect(decideToolCall(turn, tool)).toMatchObject({
+        type: "refuse",
+        message: expect.stringContaining("save_handoff"),
+      });
+    }
+    expect(decideToolCall(turn, "list_subscriptions")).toEqual({ type: "execute" });
+  }
+});
+
 test("memory reviews refuse server tools, including reads", () => {
-  for (const tool of ["get_record", "create_tasks", "reply"] as const)
-    expect(decideToolCall({ ...unattended, sessionKind: "memory" }, tool)).toMatchObject({
-      type: "refuse",
-      message: expect.stringContaining("update_memory"),
-    });
+  for (const review of [undefined, "setup", "weekly"] as const) {
+    for (const turn of [unattended, { ...interactive, handoff: true }]) {
+      for (const tool of allTools)
+        expect(decideToolCall({ ...turn, sessionKind: "memory", review }, tool)).toMatchObject({
+          type: "refuse",
+          message: expect.stringContaining("update_memory"),
+        });
+    }
+  }
 });
 
 test("only self-initiated watches and timers need proactive assistance", () => {

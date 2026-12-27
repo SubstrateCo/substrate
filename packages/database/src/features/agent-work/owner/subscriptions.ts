@@ -123,9 +123,7 @@ export async function subscriptionViews(
       id: row.id,
       userAgentId: row.userAgentId,
       scope: row.scope,
-      scopeRecord: record
-        ? { id: record.id, entityType: record.entityType, title: record.title }
-        : null,
+      scopeRecord: record ?? null,
       scopeConversation: row.scopeConversationId
         ? (conversationOf.get(row.scopeConversationId) ?? null)
         : null,
@@ -223,7 +221,6 @@ export async function listOwnerSubscriptions(
   return subscriptionViews(ctx, rows);
 }
 
-/** The owner adds a subscription for their agent. */
 export async function ownerCreateSubscription(
   ctx: RepositoryContext,
   identity: SessionIdentity,
@@ -266,7 +263,6 @@ export async function ownerCreateSubscription(
   });
 }
 
-/** The owner changes any field. */
 export async function ownerUpdateSubscription(
   ctx: RepositoryContext,
   identity: SessionIdentity,

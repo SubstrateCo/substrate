@@ -1,7 +1,7 @@
 import { RepositoryContext } from "../../../core/repository-context";
 import { wordPrefixQuery } from "../../../core/search/matching";
 import { setupDatabase } from "../../../testing/database/database";
-import { explainAnalyze, planNodes, rowsVisited } from "../../../testing/plans";
+import { explainAnalyze, rowsVisited } from "../../../testing/plans";
 import { recordQueries } from "../../../testing/queries";
 import { recordFixtures } from "../../../testing/records";
 import { workspaceProjects } from "../../projects/schema";
@@ -58,7 +58,7 @@ test("searching one type does not materialize all visible entities of other type
   expect(rowsVisited(plan, (node) => node["Relation Name"] === "entities")).toBeLessThan(100);
 });
 
-test("task and project content search match the GIN description indexes instead of scanning every row", async () => {
+test("task and project content search finds matches without scanning every task row", async () => {
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({
     name: "Searchable project",
@@ -95,14 +95,8 @@ test("task and project content search match the GIN description indexes instead 
   });
   expect(foundTask.map((row) => row.id)).toEqual([task.entityId]);
   const taskPlan = await explainAnalyze(recorded.queries.at(-1)!, recorded.parameters.at(-1)!);
-  const usedTaskGin = planNodes(taskPlan).some((node) =>
-    JSON.stringify(node).includes("tasks_search_idx"),
-  );
   // Before aligning searchDocument(tasks.description) with tasks_search_idx, Postgres scanned all
   // 1,500+ task rows and recomputed to_tsvector(title || ' ' || description) on every row.
-  expect(usedTaskGin || rowsVisited(taskPlan, (n) => n["Relation Name"] === "tasks") < 50).toBe(
-    true,
-  );
   expect(rowsVisited(taskPlan, (n) => n["Relation Name"] === "tasks")).toBeLessThan(50);
 
   const foundProject = await searchRecords(ctx, {
