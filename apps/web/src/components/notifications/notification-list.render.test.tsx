@@ -161,6 +161,9 @@ await mock.module("./inbox-focus", () => ({
           <Button type="button" onClick={() => onReadMessage(message.id, true)}>
             Read update
           </Button>
+          <Button type="button" onClick={() => onReadMessage(message.id, false)}>
+            Unread update
+          </Button>
         </div>
       ))}
       {work.map((item) => (
@@ -234,6 +237,18 @@ function setup() {
   );
   return { client, view };
 }
+
+test("a redundant unread command offers no inverse Undo", () => {
+  const { client, view } = setup();
+  try {
+    fireEvent.click(view.getByRole("button", { name: "Unread update" }));
+    expect(mutate).not.toHaveBeenCalled();
+    expect(success).not.toHaveBeenCalled();
+  } finally {
+    view.unmount();
+    client.clear();
+  }
+});
 
 for (const section of ["Focus", "Updates"] as const)
   for (const realtime of [false, true])
