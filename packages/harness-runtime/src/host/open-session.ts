@@ -26,7 +26,13 @@ import {
   resolveWorkspaceDirectory,
 } from "../paths.ts";
 import { harnessDefinitions, type connectHarness, type HarnessDefinition } from "../registry.ts";
-import type { EmitHostEvent, HostClock, LiveSession, SessionLifecycle } from "./types.ts";
+import type {
+  EmitHostEvent,
+  HarnessHostOptions,
+  HostClock,
+  LiveSession,
+  SessionLifecycle,
+} from "./types.ts";
 import { Cause, Effect, Result, Scope } from "effect";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
@@ -37,6 +43,7 @@ interface OpenSessionOptions {
   connect: typeof connectHarness;
   issueLease?: (options: McpLeaseOptions) => McpLease;
   hostTools?: HostTools;
+  executionProbe?: HarnessHostOptions["executionProbe"];
   servers: SessionServers;
   emit: EmitHostEvent;
   log?: AcpDiagnosticLog;
@@ -136,6 +143,20 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
       managedDirectory: workspace && folder,
       lease,
       hostTools: options.hostTools,
+      executionProbe: options.executionProbe && {
+        command: options.executionProbe.command,
+        cwd: options.executionProbe.cwd,
+        observe: (match, eventScope) => {
+          const turn = eventScope === "turn" ? live?.turn : undefined;
+          if (!turn) return;
+          options.executionProbe!.observe({
+            ...match,
+            sessionId: command.sessionId,
+            turnId: turn.turnId,
+            generation: turn.generation,
+          });
+        },
+      },
       mcpServers,
       emit: (body: HarnessEventBody, eventScope: EventScope = "turn") =>
         options.emit(scope, body, eventScope === "turn" ? live?.turn : undefined),

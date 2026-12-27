@@ -72,6 +72,9 @@ import { createHarnessHost } from "@substrate/harness-runtime";
 import { agentDirectory } from "@substrate/harness-runtime/paths";
 
 import { workflowApprovals } from "./approvals.ts";
+import { collectReplyEvidence, publishedReplies } from "./attribution.ts";
+import { diagnostic, transcriptWriter } from "./evidence.ts";
+import { executionEvidence } from "./execution.ts";
 import type { Change, Scenario, ScenarioAgent, Step } from "./scenario.ts";
 import { seedWorld, type World } from "./world/world.ts";
 import { and, eq, inArray } from "drizzle-orm";
@@ -131,6 +134,8 @@ interface TurnRecord {
   attention?: TurnAttentionReason;
   /** The step that started the turn: its id, or its type. */
   step?: string;
+  /** Index of the initiating scenario step, including its automatic approval continuations. */
+  stepIndex?: number;
   /** The working day of the run, from 1. */
   day?: number;
   session?: string;
@@ -144,6 +149,8 @@ interface TurnRecord {
   calls: ToolCallRecord[];
   nativeItems: { type: string; title: string }[];
   nativeFailed: string[];
+  /** Minimal result of the isolated fixture's opt-in native invocation matcher. */
+  executionObserved?: boolean;
   /** Canonical native progress, retained to diagnose shell checks and failed edits. */
   nativeUpdates?: {
     itemId: string;
@@ -501,9 +508,15 @@ export async function runScenario(
       workspace,
       local: (request) => record_(request.tool, request.input, () => localTools(request)),
     });
+    const executions = executionEvidence();
     const host = await createHarnessHost<ToolBinding>({
       accountDirectory: directory,
       tools: provider,
+      executionProbe: scenario.execution && {
+        command: scenario.execution,
+        cwd: scenarioAgent.directory,
+        observe: executions.observe,
+      },
     });
     close = async () => {
       await host.dispose();
@@ -725,12 +738,10 @@ export async function runScenario(
         },
         now(),
       );
-      let written: Promise<unknown> = Promise.resolve();
-      const transcript = (event: NewTurnEvent) => {
-        written = written
-          .then(() => store.events.append(organizationId, attempt, [event], now()))
-          .catch(() => {});
-      };
+      const writer = transcriptWriter<NewTurnEvent>(async (event) => {
+        await store.events.append(organizationId, attempt, [event], now());
+      });
+      const transcript = (event: NewTurnEvent) => writer.append(event);
       calls = [];
       const turnRecord: TurnRecord = {
         turnId: turn.id,
@@ -749,6 +760,18 @@ export async function runScenario(
         steeredEnvelopes: [],
         permissionPrompts: [],
         text: "",
+      };
+      const flushTranscript = async () => {
+        try {
+          await writer.flush();
+        } catch (error) {
+          turnRecord.status = "failed";
+          turnRecord.error = diagnostic(error);
+          turnRecord.replies = publishedReplies(calls);
+          // The caller cannot retain a turn that throws before returning.
+          record.turns.push(turnRecord);
+          throw new Error(`Transcript collection failed for turn ${turn.id}`, { cause: error });
+        }
       };
       const started = Date.now();
       const titles = new Map<string, string>();
@@ -856,6 +879,7 @@ export async function runScenario(
           items: loaded.batch,
         };
         live.set(turn.id, localTurn);
+        if (scenario.execution) executions.begin(turn, turnRecord);
         const { during } = around;
         midTurn = during
           ? () => arrive(hostTurn, turnRecord, opened.capabilities.steer, during)
@@ -926,9 +950,11 @@ export async function runScenario(
         clearTimeout(timeout);
         unsubscribe();
         live.delete(turn.id);
+        executions.end(turn.id);
         midTurn = null;
         turnRecord.ms = Date.now() - started;
       }
+      await flushTranscript();
       if (review) {
         if (turnRecord.status === "completed" && !review.committed) {
           turnRecord.status = "failed";
@@ -953,11 +979,7 @@ export async function runScenario(
           .execute({ type: "close", organizationId, sessionId: session.id })
           .catch(() => {});
       }
-      turnRecord.replies = calls.flatMap((call) => {
-        if (call.tool !== "reply" || !call.ok) return [];
-        const reply = mcpTools.reply.input.safeParse(call.input);
-        return reply.success ? [reply.data.body] : [];
-      });
+      turnRecord.replies = publishedReplies(calls);
       if (turn.handoff && turnRecord.status === "completed") {
         // The epoch rotates after its handoff turn: the next turn opens a fresh native session.
         const saved = await store.handoffs.get(organizationId, session.id, native.epoch);
@@ -988,7 +1010,7 @@ export async function runScenario(
         kind: "turn_finished",
         data: { status: turnRecord.status === "completed" ? "completed" : "failed", outcome },
       });
-      await written;
+      await flushTranscript();
       const status = turnRecord.status === "completed" ? "completed" : "failed";
       const finished = await device.host.finish(turn.id, {
         attempt: turn.attempt,
@@ -1072,8 +1094,7 @@ export async function runScenario(
       call.approved = result.outcome.status === "executed";
       if (call.approved && call.tool === "reply") {
         const original = record.turns.find((turn) => turn.calls.includes(call));
-        const reply = mcpTools.reply.input.safeParse(call.input);
-        if (reply.success) original?.replies?.push(reply.data.body);
+        if (original) original.replies = publishedReplies(original.calls);
       }
       return result;
     }
@@ -1263,7 +1284,7 @@ export async function runScenario(
     };
 
     const approvals = scenario.approveTools ?? workflowApprovals(scenario.id);
-    for (const entry of scenario.steps) {
+    for (const [stepIndex, entry] of scenario.steps.entries()) {
       let acted;
       try {
         acted = await step(entry);
@@ -1294,6 +1315,7 @@ export async function runScenario(
         entry.type === "message" || entry.type === "mention" ? entry : {};
       const turnRecord = await runTurn(hostTurn, around);
       turnRecord.step = entry.id ?? entry.type;
+      turnRecord.stepIndex = stepIndex;
       record.turns.push(turnRecord);
       if (turnRecord.attention) {
         if (scenarioAgent.stalled && turnRecord.error === "Turn deadline exceeded") break;
@@ -1324,6 +1346,7 @@ export async function runScenario(
         if (!next) throw new Error("No continuation after approval");
         current = await runTurn(next);
         current.step = `${entry.id ?? entry.type}:approved`;
+        current.stepIndex = stepIndex;
         record.turns.push(current);
         if (current.attention || current.status !== "completed")
           throw new Error(current.error ?? current.attention ?? current.status);
@@ -1345,6 +1368,8 @@ export async function runScenario(
       const held = await claim(6);
       if (!held) continue;
       const followUp = await runTurn(held);
+      followUp.step = `${entry.id ?? entry.type}:follow-up`;
+      followUp.stepIndex = stepIndex;
       record.turns.push(followUp);
       if (followUp.status !== "completed") {
         record.error = followUp.error ?? followUp.status;
@@ -1355,34 +1380,9 @@ export async function runScenario(
     if (snapshots.length) await snapshot("end");
     record.endedAt = new Date(now()).toISOString();
 
-    const seen = new Set<string>();
-    for (const place of [{ conversationId: dm.id, threadId: null }, ...places]) {
-      const key = `${place.conversationId}:${place.threadId}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const page = await seeded.owner.messaging.listMessages(
-        place.conversationId,
-        place.threadId ?? undefined,
-      );
-      // The agent answers a direct message in a thread under it.
-      const threads =
-        place.threadId === null && place.conversationId === dm.id
-          ? await Promise.all(
-              page.map((message) => seeded.owner.messaging.listMessages(dm.id, message.id)),
-            )
-          : [];
-      for (const message of [...page, ...threads.flat()])
-        if (message.authorActorEntityId === agentActor.entityId)
-          record.replies.push(await readable(seeded, message.body));
-    }
-    for (const turn of record.turns)
-      for (const call of turn.calls) {
-        if (call.tool !== "reply" || !call.ok) continue;
-        const reply = mcpTools.reply.input.safeParse(call.input);
-        if (reply.data?.ask) record.questions.push(reply.data.ask.question);
-      }
+    await collectReplyEvidence(record, (body) => readable(seeded, body));
   } catch (error) {
-    record.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
+    record.error = diagnostic(error);
   }
   return {
     record,

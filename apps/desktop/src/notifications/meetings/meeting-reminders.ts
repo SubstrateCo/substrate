@@ -162,6 +162,8 @@ export function createMeetingReminders(options: {
       poll?.();
       poll = undefined;
       meetings.clear();
+      seen.clear();
+      createdAt.clear();
       retractAll();
       return;
     }
@@ -222,6 +224,8 @@ export function createMeetingReminders(options: {
       next.set(item.id, item);
     }
     for (const id of shown.keys()) if (!next.has(id)) hide(id);
+    for (const id of seen) if (!next.has(id)) seen.delete(id);
+    for (const id of createdAt.keys()) if (!next.has(id)) createdAt.delete(id);
     meetings = next;
     evaluate();
   }

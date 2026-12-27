@@ -62,6 +62,7 @@ interface WorkerRequestFields {
   method: HarnessWorkerCall["method"];
   command?: HarnessCommand["type"];
   sessionId?: string;
+  scanSource?: "scheduled" | "explicit";
 }
 
 class WorkerProxyError extends Schema.TaggedError<
@@ -77,6 +78,8 @@ export type WorkerRetention = {
   openSessions: boolean;
   idleTimerArmed: boolean;
   restoredBy?: Exclude<HarnessWorkerCall["method"], "initialize" | "dispose">;
+  restoredScanSource?: "scheduled" | "explicit";
+  idleDeadlineAt?: number;
 };
 
 export const makeHarnessProcess = Effect.fnUntraced(function* (
@@ -112,6 +115,7 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
     jobs: ReturnType<typeof createJobHistory>;
     resume?: HarnessConfiguration[];
     restoredBy?: WorkerRetention["restoredBy"];
+    restoredScanSource?: WorkerRetention["restoredScanSource"];
     configured(configuration: HarnessConfiguration): void;
     park(): void;
   },
@@ -175,6 +179,7 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
   let stoppedOnce = false;
   const open = createOpenSessions();
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  let idleDeadlineAt: number | undefined;
   let active = 0;
   const jobs = lifecycle?.jobs ?? createJobHistory();
   const retention = () => {
@@ -185,6 +190,8 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
       idleTimerArmed: idleTimer !== undefined,
     };
     if (lifecycle?.restoredBy) state.restoredBy = lifecycle.restoredBy;
+    if (lifecycle?.restoredScanSource) state.restoredScanSource = lifecycle.restoredScanSource;
+    if (idleTimer !== undefined) state.idleDeadlineAt = idleDeadlineAt;
     return state;
   };
   options.retention?.add(retention);
@@ -192,7 +199,12 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
     if (!lifecycle || disposed) return;
     if (active || jobs.busy() || !open.empty()) return;
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => lifecycle.park(), options.idleMs ?? 5 * 60_000);
+    const idleMs = options.idleMs ?? 5 * 60_000;
+    idleDeadlineAt = clock.currentTimeMillisUnsafe() + idleMs;
+    idleTimer = setTimeout(() => {
+      log("harness.worker.retirement-requested", { level: "info", reason: "idle" });
+      lifecycle.park();
+    }, idleMs);
     idleTimer.unref();
   }
   const pending = new Map<
@@ -262,7 +274,11 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
       ),
     );
   }
-  log("harness.worker.started", { level: "info" });
+  log("harness.worker.started", {
+    level: "info",
+    restoredBy: lifecycle?.restoredBy ?? "startup",
+    scanSource: lifecycle?.restoredScanSource ?? "none",
+  });
   function onExit(code: number) {
     exited = true;
     log("harness.worker.exited", {
@@ -389,6 +405,8 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
           workerRequestId: id,
           method: call.method,
         };
+        if (call.method === "scanSkillPackages")
+          fields.scanSource = call.value.scheduled ? "scheduled" : "explicit";
         if (command) {
           fields.command = command.type;
           fields.sessionId = command.sessionId;
@@ -441,7 +459,7 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
     }
   }
   const ready = send({ method: "initialize", value: accountDirectory, resume: lifecycle?.resume });
-  void ready.catch(() => {});
+  void ready.then(scheduleIdle, () => {});
   return {
     request: async (method, ...[value]) => {
       clearTimeout(idleTimer);
@@ -484,7 +502,11 @@ export function createHarnessProcess(
   const configurations = new Map<string, HarnessConfiguration>();
   const jobs = createJobHistory();
   let disposed = false;
-  function start(resume?: HarnessConfiguration[], restoredBy?: WorkerRetention["restoredBy"]) {
+  function start(
+    resume?: HarnessConfiguration[],
+    restoredBy?: WorkerRetention["restoredBy"],
+    restoredScanSource?: WorkerRetention["restoredScanSource"],
+  ) {
     const [processes, entry, directory, event, proxy, tools, options, credentials, auth, status] =
       args;
     return Effect.runSync(
@@ -503,6 +525,7 @@ export function createHarnessProcess(
           jobs,
           resume,
           restoredBy,
+          restoredScanSource,
           configured(configuration) {
             if (disposed) return;
             if (configuration.agents.length)
@@ -528,7 +551,18 @@ export function createHarnessProcess(
         if (result) return result;
       }
       if (!worker && method === "closeOrganization") return;
-      worker ??= start([...configurations.values()], method);
+      if (!worker) {
+        let source: WorkerRetention["restoredScanSource"];
+        if (method === "scanSkillPackages") {
+          // SAFETY: HarnessWorker correlates scanSkillPackages with this scope argument.
+          const scope = args[0] as Extract<
+            HarnessWorkerCall,
+            { method: "scanSkillPackages" }
+          >["value"];
+          source = scope.scheduled ? "scheduled" : "explicit";
+        }
+        worker = start([...configurations.values()], method, source);
+      }
       return worker.request(method, ...args);
     },
     dispose() {

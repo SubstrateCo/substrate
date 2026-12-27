@@ -6,6 +6,7 @@ import {
 } from "@substrate/contracts/tasks/configuration";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ShouldBlockFn } from "@tanstack/react-router";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { queryKeys } from "@/queries/keys";
@@ -15,6 +16,14 @@ import { expect, mock, test } from "bun:test";
 const projectEntityId = crypto.randomUUID();
 const organizationId = "org";
 const identity = { organizationId, userId: "user" };
+let desktop = false;
+let guard: ShouldBlockFn | undefined;
+let dirty = false;
+const media = await import("@/hooks/media/use-media-query");
+await mock.module("@/hooks/media/use-media-query", () => ({
+  ...media,
+  useMinWidth: () => desktop,
+}));
 const publish = mock(
   async (
     ...args: Parameters<typeof import("@/api/tasks/configuration").publishTaskConfiguration>
@@ -38,9 +47,69 @@ await mock.module("@/components/workspace/workspace-scope-context", () => ({
   useWorkspaceScope: () => identity,
 }));
 await mock.module("@/components/feedback/unsaved/unsaved-changes-guard", () => ({
-  UnsavedChangesGuard: () => null,
+  UnsavedChangesGuard: (props: { shouldBlock?: ShouldBlockFn; dirty: boolean }) => {
+    guard = props.shouldBlock;
+    dirty = props.dirty;
+    return null;
+  },
 }));
 const { TaskConfiguration } = await import("./task-configuration");
+
+test("mobile Back blocks dirty task configuration but same-project configuration navigation does not", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+  });
+  const saved = { ...standardTaskConfiguration(projectEntityId), canEdit: true };
+  client.setQueryData(queryKeys.organizationSummary(organizationId), {
+    id: organizationId,
+    role: "admin",
+  });
+  client.setQueryData(queryKeys.taskConfiguration(organizationId, projectEntityId), saved);
+  const editor = () => (
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <TaskConfiguration
+          organizationId={organizationId}
+          projectEntityId={projectEntityId}
+          section="fields"
+        />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+  const view = render(editor());
+  const current = {
+    routeId: "/_authenticated/_frame/_workspace/tasks/" as const,
+    fullPath: "/tasks/" as const,
+    pathname: "/tasks/",
+    params: {},
+    search: { workspaceId: organizationId, projectId: projectEntityId },
+  };
+  try {
+    fireEvent.click(await view.findByRole("button", { name: "New field" }));
+    expect(dirty).toBe(true);
+    expect(
+      guard?.({
+        current,
+        next: { ...current, search: { workspaceId: organizationId } },
+        action: "PUSH",
+      }),
+    ).toBe(true);
+    expect(guard?.({ current, next: current, action: "PUSH" })).toBe(false);
+    desktop = true;
+    view.rerender(editor());
+    expect(
+      guard?.({
+        current,
+        next: { ...current, search: { workspaceId: organizationId } },
+        action: "PUSH",
+      }),
+    ).toBe(false);
+  } finally {
+    desktop = false;
+    view.unmount();
+    client.clear();
+  }
+});
 
 test("saving project fields preserves hidden definitions and excludes lookup discovery metadata", async () => {
   const client = new QueryClient({

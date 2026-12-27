@@ -70,7 +70,7 @@ export function usePictureUpload({
     error,
     clearError: () => setCrop({ status: "idle" }),
     pending,
-    committing,
+    committing: committing && pending,
     confirm: () => void confirm(),
     cancelUpload,
   };

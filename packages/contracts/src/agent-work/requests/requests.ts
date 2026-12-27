@@ -98,11 +98,18 @@ export function responseMatchesPayload(
       const asked = new Set(payload.questions.map((question) => question.id));
       return (
         Object.keys(response.answers).every((id) => asked.has(id)) &&
-        payload.questions.every(
-          (question) =>
-            question.optional === true ||
-            (response.answers[question.id] ?? []).some((answer) => answer.trim()),
-        )
+        payload.questions.every((question) => {
+          const answers = Object.hasOwn(response.answers, question.id)
+            ? response.answers[question.id]!
+            : [];
+          if (!answers.length) return question.optional === true;
+          if (!question.multiSelect && answers.length > 1) return false;
+          return answers.every(
+            (answer) =>
+              Boolean(answer.trim()) &&
+              (question.allowCustom || question.options.some((option) => option.label === answer)),
+          );
+        })
       );
     }
     case "proposal":

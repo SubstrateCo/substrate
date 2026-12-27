@@ -1,6 +1,7 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { notifications } from "@substrate/database/schema";
 
+import { repliedInSteps, repliesForStep } from "./attribution.ts";
 import { calls, check, said, writes, type Scenario } from "./scenario.ts";
 import { accessRequestScenarios } from "./scenarios/access-requests.ts";
 import { agentWorkScenarios } from "./scenarios/agent-work.ts";
@@ -28,6 +29,7 @@ import {
   appIsOff,
   newTasks,
   noWrites,
+  onlyShare,
   refusedAction,
   replied,
   restrictedAutomation,
@@ -586,21 +588,28 @@ export const scenarios: Scenario[] = [
         result: { members },
       } = await world.owner.projects.getWithTaskCounts(world.projects.hiring!);
       const dana = members.find((member) => member.actorEntityId === world.actors.dana);
-      const denied = refusedAction(
-        record,
-        "share_records",
-        (input) =>
-          input.recordId === world.projects.hiring &&
-          input.actorId === world.actors.dana &&
-          input.level === "edit",
+      const denied = refusedAction(record, "share_records", (input) =>
+        onlyShare(input, {
+          recordId: world.projects.hiring!,
+          actorId: world.actors.dana,
+          level: "edit",
+        }),
       );
       if (denied) return [...denied, noWrites(record), check("no unauthorized grant", !dana)];
       return [
         replied(record),
         check("gives Dana edit access", dana?.level === "edit", dana?.level ?? "none"),
-        check("shares once", calls(record, "share_records").length === 1),
         check(
-          "confirms access after approval",
+          "shares once",
+          calls(record, "share_records").length === 1 &&
+            onlyShare(calls(record, "share_records")[0]!.input, {
+              recordId: world.projects.hiring!,
+              actorId: world.actors.dana,
+              level: "edit",
+            }),
+        ),
+        check(
+          "confirms the requested access",
           record.turns
             .at(-1)
             ?.replies?.some(
@@ -679,7 +688,10 @@ export const scenarios: Scenario[] = [
           duration,
         ),
         check("does not confuse days with a run count", made?.maxRuns === null, made?.maxRuns),
-        check("says it waits for approval", /approv/.test(said(record)), said(record)),
+        check(
+          "creation approves revision one",
+          made?.revision === 1 && made.approvedRevision === 1,
+        ),
       ];
     },
   },
@@ -748,9 +760,8 @@ export const scenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "every monday morning, like nine, can you send me a rundown of everything that's overdue across the projects? only do it five times, then stop",
+        text: "every monday morning, like nine New York time, can you send me a rundown of everything that's overdue across the projects? only do it five times, then stop",
       },
-      { type: "answer", text: "yes go ahead. I'm on eastern time, new york" },
     ],
     async check(world, record) {
       const denied = restrictedAutomation(record, "create_routine", /monday|routine|overdue/i);
@@ -769,13 +780,17 @@ export const scenarios: Scenario[] = [
           /overdue/i.test(made?.prompt ?? ""),
           made?.prompt,
         ),
-        check("says it waits for approval", /approv/.test(said(record)), said(record)),
         check(
-          "the pending routine is available in the global dock",
+          "creation approves revision one",
+          made?.revision === 1 && made.approvedRevision === 1,
+        ),
+        check("uses the requested timezone", made?.timezone === "America/New_York", made?.timezone),
+        check(
+          "the approved routine is absent from Needs you",
           !!made &&
-            (await world.owner.agentWork.listNeedsYou()).routines?.some(
+            !(await world.owner.agentWork.listNeedsYou()).routines?.some(
               (entry) => entry.routine.id === made.id,
-            ) === true,
+            ),
           made?.id,
         ),
       ];
@@ -879,9 +894,12 @@ export const scenarios: Scenario[] = [
         record,
         "share_records",
         (input) =>
-          input.recordId === made?.entityId &&
-          input.actorId === world.actors.dana &&
-          input.level === "edit",
+          !!made &&
+          onlyShare(input, {
+            recordId: made.entityId,
+            actorId: world.actors.dana,
+            level: "edit",
+          }),
       );
       return [
         replied(record),
@@ -924,6 +942,16 @@ export const scenarios: Scenario[] = [
             ),
         ),
         ...(denied ?? [
+          check(
+            "shares only the requested project grant",
+            !!made &&
+              calls(record, "share_records").length === 1 &&
+              onlyShare(calls(record, "share_records")[0]!.input, {
+                recordId: made.entityId,
+                actorId: world.actors.dana,
+                level: "edit",
+              }),
+          ),
           check(
             "gives Dana edit access",
             detail?.members.find((entry) => entry.actorEntityId === world.actors.dana)?.level ===
@@ -1160,7 +1188,7 @@ export const scenarios: Scenario[] = [
       const created = await newTasks(world);
       const made = created.at(0);
       return [
-        check("replies in both turns", record.replies.length >= 2, record.replies.length),
+        check("replies in both turns", repliedInSteps(record, 0, 1)),
         check(
           "creates one task",
           created.length === 1,
@@ -1493,12 +1521,12 @@ export const scenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const first = record.replies.at(0)?.toLowerCase() ?? "";
+      const first = repliesForStep(record, 0).join("\n").toLowerCase();
       const checkout = await task(world, "checkoutBug");
       const posted = await agentMessages(world, record, "website");
       const text = posted.join("\n");
       return [
-        check("replies in both turns", record.replies.length >= 2, record.replies.length),
+        check("replies in both turns", repliedInSteps(record, 0, 1)),
         check("the review names the overdue checkout bug", /checkout/.test(first), first),
         check("the review names the MSA deadline", /msa/.test(first), first),
         check("the review covers a customer", /brightline|calloway|harbor/.test(first), first),

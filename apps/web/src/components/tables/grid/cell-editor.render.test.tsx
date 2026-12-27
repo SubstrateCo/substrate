@@ -131,3 +131,21 @@ test("inline cell Escape cancels without writing the draft", () => {
     f.close();
   }
 });
+
+test("ordinary Save after a failed Tab does not move to another cell", async () => {
+  let fail = true;
+  const f = mount(async () => {
+    if (fail) throw new Error("Could not save");
+  });
+  try {
+    const input = f.ui.getByRole("textbox", { name: "Name" });
+    fireEvent.change(input, { target: { value: "My draft" } });
+    fireEvent.keyDown(input, { key: "Tab" });
+    await waitFor(() => expect(f.ui.getByRole("alert").textContent).toBe("Could not save"));
+    fail = false;
+    fireEvent.submit(f.ui.getByRole("form", { name: "Edit Name" }));
+    await waitFor(() => expect(f.onClose).toHaveBeenCalledWith(undefined));
+  } finally {
+    f.close();
+  }
+});

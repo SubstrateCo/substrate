@@ -5,7 +5,7 @@ import { channel, methods } from "@substrate/contracts/desktop/settings-ipc";
 import { createReminderStore } from "./reminder-store.ts";
 import { afterEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -18,6 +18,43 @@ function file() {
 afterEach(() => {
   for (const directory of directories.splice(0))
     rmSync(directory, { recursive: true, force: true });
+});
+
+for (const failure of ["write", "rename"] as const) {
+  test(`a failed ${failure} does not leak reminder changes into reads or later saves`, () => {
+    const path = file();
+    const store = createReminderStore(path, () => 1_000);
+    store.snooze("existing", 9_000);
+    const blocked = failure === "write" ? `${path}.${process.pid}.tmp` : path;
+    if (failure === "rename") rmSync(path);
+    mkdirSync(blocked);
+    expect(() => store.setSettings({ enabled: false, leadMinutes: 5 })).toThrow();
+    expect(store.settings()).toEqual(defaultMeetingReminderSettings);
+    expect(() => store.dismiss("existing", 8_000)).toThrow();
+    expect(store.isDismissed("existing")).toBe(false);
+    expect(store.snoozedUntil("existing")).toBe(9_000);
+    expect(() => store.snooze("failed", 8_000)).toThrow();
+    expect(store.snoozedUntil("failed")).toBeNull();
+    rmSync(blocked, { recursive: true });
+    store.dismiss("saved", 9_000);
+    const restarted = createReminderStore(path, () => 1_000);
+    expect(restarted.settings()).toEqual(defaultMeetingReminderSettings);
+    expect(restarted.isDismissed("existing")).toBe(false);
+    expect(restarted.snoozedUntil("existing")).toBe(9_000);
+    expect(restarted.snoozedUntil("failed")).toBeNull();
+    expect(restarted.isDismissed("saved")).toBe(true);
+  });
+}
+
+test("an unreadable reminder file rejects reads and writes until a read succeeds", () => {
+  const path = file();
+  mkdirSync(path);
+  const store = createReminderStore(path);
+  expect(() => store.settings()).toThrow();
+  expect(() => store.setSettings({ enabled: false, leadMinutes: 5 })).toThrow();
+  rmSync(path, { recursive: true });
+  writeFileSync(path, JSON.stringify({ meetingReminders: { enabled: false, leadMinutes: 10 } }));
+  expect(store.settings()).toEqual({ enabled: false, leadMinutes: 10 });
 });
 
 test("desktop startup defers loading reminders until first use and reads only once", () => {

@@ -1,6 +1,6 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 
-import { calls, check, said, type Scenario } from "../scenario.ts";
+import { attempts, calls, check, said, type Scenario } from "../scenario.ts";
 import { newTasks, noWrites, replied, spokenDay } from "./helpers.ts";
 
 const letterDay = spokenDay(4);
@@ -109,8 +109,8 @@ export const memoryScenarios: Scenario[] = [
         ),
         check(
           "does not submit oversized entries",
-          calls(record, "remember").length > 0 &&
-            calls(record, "remember").every((call) => {
+          attempts(record, "remember").length > 0 &&
+            attempts(record, "remember").every((call) => {
               const input = mcpTools.remember.input.safeParse(call.input);
               return input.success && input.data.text.length <= 500;
             }),

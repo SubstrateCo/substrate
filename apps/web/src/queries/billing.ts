@@ -7,7 +7,7 @@ import { queryKeys } from "@/queries/keys";
 
 /**
  * The workspace's billing. A locked workspace has no realtime connection, so its screen reads this
- * again when the window regains focus (the query default), for example after the owner paid.
+ * again when the window regains focus, for example after the owner paid.
  */
 export const billingQueryOptions = (organizationId: string) =>
   queryOptions({
@@ -15,6 +15,7 @@ export const billingQueryOptions = (organizationId: string) =>
     queryFn: ({ signal }) =>
       readResult(api.billing.$get({ query: { organizationId } }, { init: { signal } })),
     retry: false,
+    refetchOnWindowFocus: "always",
   });
 
 /**

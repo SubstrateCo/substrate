@@ -15,6 +15,7 @@ import type {
 import type { AcpDiagnosticLog } from "../acp/connection/diagnostics.ts";
 import type { McpLease } from "../mcp/mcp.ts";
 import type { Lifecycle } from "../native.ts";
+import type { ExecutionProbe } from "./execution-probe.ts";
 import type { HostTools } from "./tool-label.ts";
 
 /**
@@ -61,6 +62,8 @@ export interface AdapterContext {
    */
   lease?: McpLease;
   hostTools?: HostTools;
+  /** Isolated harness instrumentation, disabled unless explicitly supplied by the host. */
+  executionProbe?: ExecutionProbe;
   /** The agent's MCP connections. The adapter passes them on every session setup. */
   mcpServers?: ResolvedMcpServer[];
   /** Device-local invalidation hint, separate from transcript and server events. */

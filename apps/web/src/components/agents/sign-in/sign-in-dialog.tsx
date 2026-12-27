@@ -1,6 +1,6 @@
 import type { HarnessRunStatus, HarnessSignInState } from "@substrate/contracts/harness-runtime";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { CommandDialog, OutputLog } from "../command-output";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -23,6 +23,7 @@ function InputLine(props: {
   onSend: (text: string) => Promise<void>;
 }) {
   const [text, setText] = useState("");
+  const revision = useRef(0);
   return (
     <form
       className="flex min-w-0 gap-2"
@@ -31,9 +32,12 @@ function InputLine(props: {
         // React events cross portals; the agent form around the launcher must not submit.
         event.stopPropagation();
         if (props.disabled || props.pending || !text.trim()) return;
+        const submitted = revision.current;
         void props
           .onSend(text.trim())
-          .then(() => setText(""))
+          .then(() => {
+            if (revision.current === submitted) setText("");
+          })
           .catch(() => {});
       }}
     >
@@ -45,7 +49,10 @@ function InputLine(props: {
         maxLength={4096}
         disabled={props.disabled}
         value={text}
-        onChange={(event) => setText(event.target.value.replace(/[\r\n]/g, ""))}
+        onChange={(event) => {
+          revision.current++;
+          setText(event.target.value.replace(/[\r\n]/g, ""));
+        }}
       />
       <PendingButton
         type="submit"

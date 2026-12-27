@@ -114,6 +114,7 @@ export function RoutineEditor({
   editing,
   initial,
   pending,
+  disabled = false,
   error,
   onSave,
   onCancel,
@@ -122,6 +123,7 @@ export function RoutineEditor({
   editing?: string;
   initial: RoutineDraft;
   pending: boolean;
+  disabled?: boolean;
   error: Error | string | null;
   onSave: (draft: RoutineDraft) => void;
   onCancel: () => void;
@@ -133,7 +135,7 @@ export function RoutineEditor({
   const form = useForm({
     defaultValues: initial,
     validators: { onChange: routineDraftSchema, onSubmit: routineDraftSchema },
-    onSubmit: ({ value }) => !pending && onSave(value),
+    onSubmit: ({ value }) => !pending && !disabled && onSave(value),
     onSubmitInvalid: ({ value }) => {
       const found = routineErrors(value);
       const first = fieldOrder.find((name) => found[name]);
@@ -158,6 +160,7 @@ export function RoutineEditor({
       saveLabel={editing ? "Save" : "Create routine"}
       size="lg"
       pending={pending}
+      disabled={disabled}
       error={error}
       onClose={onCancel}
       onRestoreFocus={onRestoreFocus}

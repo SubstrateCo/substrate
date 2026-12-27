@@ -11,6 +11,7 @@ import { DesktopPicker } from "@/components/agents/device/desktop-picker";
 import { RemoteWorkspaceBrowser } from "@/components/devices/workspace-browser";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { ErrorState } from "@/components/feedback/states/error-state";
 import {
   SettingsCard,
   SettingsRow,
@@ -19,6 +20,7 @@ import {
 } from "@/components/layout/settings";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { localDeviceBridge } from "@/lib/desktop/bridges";
+import { resourceState } from "@/lib/resource-state";
 import { agentActivityOptions, agentWorkRefetch } from "@/queries/agent-work/server";
 import { agentDevicesOptions } from "@/queries/agents/catalog";
 import { useAgentConfigurationMutations } from "@/queries/agents/configuration-mutations";
@@ -201,8 +203,9 @@ export function AgentWorkingFolder({
   );
   const configuration = useQuery(localConfigurationOptions(userId, local));
   const { chooseWorkspace, clearWorkspace } = useAgentConfigurationMutations(local);
-  const path = configuration.data?.workspace ?? null;
-  const reading = !configuration.data;
+  const state = resourceState(configuration);
+  const path = state.data?.workspace ?? null;
+  const reading = !state.data;
   const busy = chooseWorkspace.isPending || clearWorkspace.isPending;
 
   let detail = path ?? "Its own folder in Substrate.";
@@ -210,7 +213,8 @@ export function AgentWorkingFolder({
     detail = homeDevice?.name
       ? `Open settings on ${homeDevice.name} to change it.`
       : "Open settings on the desktop it runs on to change it.";
-  else if (reading) detail = "Reading this agent’s folder";
+  else if (state.status === "loading") detail = "Reading this agent’s folder";
+  else if (reading) detail = "Folder unavailable.";
 
   return (
     <SettingsSection title="Working folder">
@@ -226,7 +230,7 @@ export function AgentWorkingFolder({
                     size="sm"
                     variant="ghost"
                     pending={clearWorkspace.isPending}
-                    disabled={busy}
+                    disabled={busy || reading}
                     onClick={() => {
                       chooseWorkspace.reset();
                       clearWorkspace.mutate();
@@ -254,6 +258,22 @@ export function AgentWorkingFolder({
             )
           }
         />
+        {!!local && state.error && (
+          <ErrorState
+            variant="inline"
+            title="Couldn’t read this agent’s folder"
+            description={
+              state.status === "unavailable"
+                ? "You no longer have access to this agent’s folder."
+                : "Check this desktop and try again."
+            }
+            onRetry={
+              state.status !== "unavailable" && !configuration.isFetching
+                ? () => void configuration.refetch()
+                : undefined
+            }
+          />
+        )}
         <FormMessage
           error={chooseWorkspace.error ?? clearWorkspace.error}
           errorDescription="We couldn’t use that folder. Choose a folder outside Substrate’s own folders."

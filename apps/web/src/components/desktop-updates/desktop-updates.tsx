@@ -11,11 +11,13 @@ import {
   updateNoticeContent,
   updateRailLabel,
   useDesktopUpdates,
+  useDesktopUpdatesRead,
   type UpdateNoticeAction,
 } from "./update-status";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { ErrorState } from "@/components/feedback/states/error-state";
 import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import {
@@ -163,17 +165,43 @@ export function DesktopUpdateRail() {
 export function DesktopUpdateSettings() {
   const bridge = updatesBridge();
   const status = useDesktopUpdates(bridge);
-  if (!bridge || !status || status.install === "unavailable") return null;
+  const read = useDesktopUpdatesRead(bridge);
+  if (!bridge || status?.install === "unavailable") return null;
 
   return (
     <div id="updates" tabIndex={-1} className="scroll-mt-6">
       <SettingsSection title="Updates">
         <SettingsCard>
-          <SettingsRow
-            label={`Substrate ${status.appVersion}`}
-            description={<span role="status">{updateDescription(status)}</span>}
-            control={<UpdateControl bridge={bridge} status={status} />}
-          />
+          {read.error && !status && (
+            <ErrorState
+              variant="compact"
+              title="Couldn’t read update status"
+              onRetry={read.retry}
+            />
+          )}
+          {status && (
+            <SettingsRow
+              label={`Substrate ${status.appVersion}`}
+              description={
+                <span role="status">
+                  {read.error
+                    ? "Couldn’t refresh update status. Showing the last known status."
+                    : updateDescription(status)}
+                </span>
+              }
+              control={
+                <>
+                  {read.error && (
+                    <Button variant="outline" onClick={read.retry}>
+                      Try again
+                    </Button>
+                  )}
+                  <UpdateControl bridge={bridge} status={status} />
+                </>
+              }
+            />
+          )}
+          {!read.error && !status && <p role="status">Reading update status.</p>}
         </SettingsCard>
       </SettingsSection>
     </div>
@@ -184,6 +212,7 @@ export function DesktopUpdateSettings() {
 export function DesktopUpdateRecovery({ children }: { children: ReactNode }) {
   const bridge = updatesBridge();
   const status = useDesktopUpdates(bridge);
+  const read = useDesktopUpdatesRead(bridge);
   let description = "Reading update status…";
   if (bridge && status) {
     description = updateDescription(status) ?? "Check for a current Substrate release.";
@@ -193,6 +222,7 @@ export function DesktopUpdateRecovery({ children }: { children: ReactNode }) {
     else if (status.state.status === "ready")
       description = `Version ${status.state.version} is ready to install.`;
   }
+  if (read.error) description = "Couldn’t read update status. Try again.";
   return (
     <>
       <DialogBody>
@@ -202,6 +232,11 @@ export function DesktopUpdateRecovery({ children }: { children: ReactNode }) {
       </DialogBody>
       <DialogFooter>
         {children}
+        {bridge && read.error && (
+          <Button variant="outline" onClick={read.retry}>
+            Try again
+          </Button>
+        )}
         {bridge && status && status.install !== "unavailable" && (
           <UpdateControl bridge={bridge} status={status} />
         )}
