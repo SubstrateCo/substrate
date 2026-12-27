@@ -40,7 +40,15 @@ test("groups replies, preserves unread state while expanding, and opening the so
   await expect(
     list.getByText("Please review the final release checklist.", { exact: true }),
   ).toBeVisible();
+  await user.page.getByRole("button", { name: "Filter", exact: true }).click();
+  await user.page.getByRole("option", { name: "Type", exact: true }).click();
+  await user.page.getByRole("option", { name: "Replies", exact: true }).click();
+  await user.page.keyboard.press("Escape");
+  const expanded = user.page.waitForRequest((request) =>
+    request.url().includes("/context/notifications/events?"),
+  );
   await list.getByRole("button", { name: "Show all 2 updates", exact: true }).click();
+  expect(new URL((await expanded).url()).searchParams.get("kinds")).toBe("reply");
   const events = list.getByRole("list", { name: "Group events" });
   await expect(events.getByRole("listitem")).toHaveCount(2);
   const unread = () =>

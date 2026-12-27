@@ -181,6 +181,7 @@ export function NotificationList() {
     list = (
       <InboxUpdates
         items={present(groups)}
+        kinds={kinds}
         state={feedState.status}
         filterMode={filterMode}
         pending={change.isPending}
