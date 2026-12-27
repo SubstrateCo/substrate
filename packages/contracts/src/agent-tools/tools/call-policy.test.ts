@@ -3,10 +3,10 @@ import { expect, test } from "bun:test";
 
 test("agent execution tools remain available to agents", () => {
   for (const name of [
-    "create_channel",
+    "create_channels",
     "upload_file",
-    "attach_file",
-    "share_record",
+    "attach_files",
+    "share_records",
     "create_routine",
     "update_routine",
     "delete_routine",

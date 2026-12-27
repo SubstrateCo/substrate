@@ -53,20 +53,22 @@ for (const operation of ["link", "unlink"] as const) {
           (entry) => entry.id === `batch-${operation}-tasks`,
         )!;
         await scenario.setup!(world, agent);
-        const tool = operation === "link" ? "link_records" : "unlink_records";
+        const tool = "update_record_links";
         const links = [
           {
+            linked: operation === "link",
             recordId: world.tasks.pricingPage!,
             otherRecordId: world.tasks.checkoutBug!,
             relation: "blocked_by",
           },
           {
+            linked: operation === "link",
             recordId: world.tasks.pricingPage!,
             otherRecordId: world.tasks.homepageCopy!,
             relation: "related_to",
           },
         ];
-        const batched = run(tool, [{ requestId: crypto.randomUUID(), links }]);
+        const batched = run(tool, [{ requestId: crypto.randomUUID(), updates: links }]);
         const failures = async (record: RunRecord) =>
           (await scenario.check(world, record))
             .filter((entry) => !entry.pass)
@@ -101,7 +103,7 @@ for (const operation of ["link", "unlink"] as const) {
               tool,
               links.map((link) => ({
                 requestId: crypto.randomUUID(),
-                links: [link],
+                updates: [link],
               })),
             ),
           ),
@@ -111,14 +113,25 @@ for (const operation of ["link", "unlink"] as const) {
             run(tool, [
               {
                 requestId: crypto.randomUUID(),
-                links: [
+                updates: [
                   ...links,
                   {
+                    linked: operation === "link",
                     recordId: world.tasks.pricingPage!,
                     otherRecordId: world.tasks.analytics!,
                     relation: "related_to",
                   },
                 ],
+              },
+            ]),
+          ),
+        ).toContain(`${operation}s exactly both relationships in one batch`);
+        expect(
+          await failures(
+            run(tool, [
+              {
+                requestId: crypto.randomUUID(),
+                updates: links.map((link) => ({ ...link, linked: operation !== "link" })),
               },
             ]),
           ),
@@ -142,7 +155,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       )!;
       const recordIds = [world.projects.hiring!, world.tasks.pricingPage!, world.contacts.elena!];
       const graded = async (inputs: readonly object[]) => {
-        const record = run("get_record", inputs);
+        const record = run("get_records", inputs);
         record.replies = [
           "Hiring: project. Pricing page redesign: task. Elena Examplebuyer: contact.",
         ];

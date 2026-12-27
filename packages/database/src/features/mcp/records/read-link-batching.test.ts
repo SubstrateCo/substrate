@@ -45,7 +45,11 @@ test("full read batches retain domain detail and deny any inaccessible member", 
   const turn = dmTurn(x.dm.id);
   const first = await recordFixtures.file_folder(ownerContext());
   const second = await recordFixtures.task(ownerContext());
-  const result = await x.call("get_record", { recordIds: [second.entityId, first.entityId] }, turn);
+  const result = await x.call(
+    "get_records",
+    { recordIds: [second.entityId, first.entityId] },
+    turn,
+  );
   expect(result.records).toMatchObject([
     { recordId: second.entityId, type: "task", detail: { title: second.title } },
     { recordId: first.entityId, type: "file_folder", detail: { name: first.title } },
@@ -54,7 +58,7 @@ test("full read batches retain domain detail and deny any inaccessible member", 
   expect(
     await rejection(
       x.call(
-        "get_record",
+        "get_records",
         {
           recordIds: [first.entityId, hidden.entityId],
           projection: "header",
@@ -211,7 +215,12 @@ test("mixed task and message updates preserve direction, input order and task st
   );
   expect(result.records).toEqual([
     { recordId: first.entityId, otherRecordId: second.entityId, relation: "blocks", linked: false },
-    { recordId: first.entityId, otherRecordId: second.entityId, relation: "blocked_by", linked: true },
+    {
+      recordId: first.entityId,
+      otherRecordId: second.entityId,
+      relation: "blocked_by",
+      linked: true,
+    },
     { recordId: first.entityId, messageId: message.id, relation: "related_to", linked: true },
   ]);
   const context = await x.call("list_related", { recordId: first.entityId }, turn);
@@ -219,7 +228,7 @@ test("mixed task and message updates preserve direction, input order and task st
     { entityId: second.entityId, relation: "blocks", direction: "incoming" },
   ]);
   expect(context.messages?.items).toMatchObject([{ messageId: message.id }]);
-  const record = await x.call("get_record", { recordId: first.entityId }, turn);
+  const record = await x.call("get_records", { recordId: first.entityId }, turn);
   if (record.type !== "task") throw new Error("Expected a task");
   expect(record.detail.status).toBe("not_started");
   await x.call(
@@ -248,7 +257,7 @@ test("access request batches are atomic, preserve owner identity and check every
   expect(
     await rejection(
       x.call(
-        "request_access",
+        "request_record_access",
         {
           requestId: crypto.randomUUID(),
           records: [requests[0]!, { recordId: crypto.randomUUID(), reason: "Missing" }],
@@ -260,7 +269,7 @@ test("access request batches are atomic, preserve owner identity and check every
   expect(await f.db.select().from(accessRequests)).toEqual([]);
   expect(await bob.feed.list()).toEqual([]);
   const input = { requestId: crypto.randomUUID(), records: requests };
-  const result = await x.call("request_access", input, turn);
+  const result = await x.call("request_record_access", input, turn);
   expect(result.records).toEqual(
     requests.map((request) => ({
       recordId: request.recordId,
@@ -268,7 +277,7 @@ test("access request batches are atomic, preserve owner identity and check every
       status: "pending",
     })),
   );
-  expect(await x.call("request_access", input, turn)).toEqual(result);
+  expect(await x.call("request_record_access", input, turn)).toEqual(result);
   expect(await bob.feed.list()).toHaveLength(2);
   expect(
     (await f.db.select().from(accessRequests)).map((request) => request.requesterActorEntityId),
@@ -276,7 +285,9 @@ test("access request batches are atomic, preserve owner identity and check every
   await f.db
     .delete(accessRequests)
     .where(eq(accessRequests.id, result.records[1]!.accessRequestId!));
-  expect(await rejection(x.call("request_access", input, turn))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(x.call("request_record_access", input, turn))).toBeInstanceOf(
+    AccessDeniedError,
+  );
 });
 
 test("already-granted access request batches recheck every record on replay", async () => {
@@ -295,7 +306,7 @@ test("already-granted access request batches recheck every record on replay", as
     requestId: crypto.randomUUID(),
     records: [first, second].map((record) => ({ recordId: record.entityId, reason: "Review" })),
   };
-  expect(await x.call("request_access", input, turn)).toEqual({
+  expect(await x.call("request_record_access", input, turn)).toEqual({
     records: [first, second].map((record) => ({
       recordId: record.entityId,
       accessRequestId: null,
@@ -303,6 +314,8 @@ test("already-granted access request batches recheck every record on replay", as
     })),
   });
   await bob.projects.revoke(second.entityId, f.alice);
-  expect(await rejection(x.call("request_access", input, turn))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(x.call("request_record_access", input, turn))).toBeInstanceOf(
+    AccessDeniedError,
+  );
 });
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";

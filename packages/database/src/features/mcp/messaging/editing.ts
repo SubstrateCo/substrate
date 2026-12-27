@@ -15,7 +15,7 @@ export async function editOwnMessage(
   identity: SessionIdentity,
   agent: { entityId: string; type: ActorType },
   input: { messageId: string; body: string },
-): Promise<Exclude<McpOutput<"edit_message">, { records: unknown }>> {
+): Promise<Exclude<McpOutput<"update_messages">, { records: unknown }>> {
   const { message } = await requireMessage(ctx.db, identity, input.messageId);
   if (message.authorActorEntityId !== agent.entityId)
     throw new ValidationError(
@@ -36,11 +36,11 @@ export function editOwnMessages(
   ctx: RepositoryContext,
   identity: SessionIdentity,
   agent: { entityId: string; type: ActorType },
-  input: McpInput<"edit_message">,
+  input: McpInput<"update_messages">,
 ) {
   const { requestId: _requestId, updates, ...single } = input;
   const items = updates ?? [
-    mcpTools.edit_message.input.shape.updates.unwrap().element.parse(single),
+    mcpTools.update_messages.input.shape.updates.unwrap().element.parse(single),
   ];
   return messagingBatch(
     ctx,

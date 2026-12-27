@@ -73,8 +73,8 @@ export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function
         : review.name;
     summary = `${summary}: ${name}`;
   }
-  if (action.tool === "share_record") {
-    const input = mcpTools.share_record.input.parse({
+  if (action.tool === "share_records") {
+    const input = mcpTools.share_records.input.parse({
       ...action.input,
       requestId: crypto.randomUUID(),
     });
@@ -103,8 +103,8 @@ export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function
     }
     summary = summaries.join("; ").slice(0, 2000);
   }
-  if (action.tool === "subscribe") {
-    const { records } = mcpTools.subscribe.input.parse({
+  if (action.tool === "create_subscriptions") {
+    const { records } = mcpTools.create_subscriptions.input.parse({
       ...action.input,
       requestId: crypto.randomUUID(),
     });
@@ -119,11 +119,11 @@ export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function
       .join("; ")
       .slice(0, 2000);
   }
-  if (action.tool === "update_subscription" || action.tool === "unsubscribe") {
+  if (action.tool === "update_subscriptions" || action.tool === "delete_subscriptions") {
     summary = `${summary}: ${JSON.stringify(action.input)}`.slice(0, 2000);
   }
-  if (action.tool === "attach_file") {
-    const input = mcpTools.attach_file.input.parse({
+  if (action.tool === "attach_files") {
+    const input = mcpTools.attach_files.input.parse({
       ...action.input,
       requestId: crypto.randomUUID(),
     });

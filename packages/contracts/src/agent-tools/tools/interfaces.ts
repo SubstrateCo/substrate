@@ -109,12 +109,12 @@ export const interfaceTools = {
   list_interfaces: {
     title: "List interfaces",
     description:
-      "Find readable saved Interfaces by name or description, ordered by name then ID. Returns interfaceId, name, description and version. Follow nextCursor with the same query and limit; null ends the list. Open get_record with recordId = interfaceId for the definition before revising it. A saved Interface is a read-only view, rendered with each viewer's current source access.",
+      "Find readable saved Interfaces by name or description, ordered by name then ID. Returns interfaceId, name, description and version. Follow nextCursor with the same query and limit; null ends the list. Open get_records with recordId = interfaceId for the definition before revising it. A saved Interface is a read-only view, rendered with each viewer's current source access.",
     readOnly: true,
     input: z.strictObject({ ...queryInput, ...pageInput }),
     output: page(summary),
   },
-  create_interface: {
+  create_interfaces: {
     targets: [
       { field: "sourceMessageId", access: "message" },
       { field: "definition.sources[].tableId", access: "view", type: "table" },
@@ -139,7 +139,7 @@ export const interfaceTools = {
     input: createInput,
     output: writeResult,
   },
-  update_interface: {
+  update_interfaces: {
     targets: [
       { field: "interfaceId", access: "edit", type: "interface" },
       { field: "definition.sources[].tableId", access: "view", type: "table" },
@@ -154,7 +154,7 @@ export const interfaceTools = {
     ],
     title: "Update interface",
     description:
-      "Revise an Interface, or atomically update 1–20 with { requestId, updates: [{ interfaceId, expectedVersion, name?, description?, definition? }] }. Use each interfaceId once; do not mix updates with single fields. Batch results are { records: [{ recordId, detail }] }; single forms return one detail. returning: 'ids' returns recordIds and versions, with records: []. Supply expectedVersion from get_record or the last write. Omitted fields stay unchanged. A definition replaces the whole definition, including sources. Any stale version rejects the whole batch; reread and reconcile. This changes the design, never underlying records.",
+      "Revise an Interface, or atomically update 1–20 with { requestId, updates: [{ interfaceId, expectedVersion, name?, description?, definition? }] }. Use each interfaceId once; do not mix updates with single fields. Batch results are { records: [{ recordId, detail }] }; single forms return one detail. returning: 'ids' returns recordIds and versions, with records: []. Supply expectedVersion from get_records or the last write. Omitted fields stay unchanged. A definition replaces the whole definition, including sources. Any stale version rejects the whole batch; reread and reconcile. This changes the design, never underlying records.",
     readOnly: false,
     idempotent: true,
     input: updateInput,

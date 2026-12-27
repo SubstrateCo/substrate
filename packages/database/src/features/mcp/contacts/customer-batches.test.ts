@@ -86,7 +86,7 @@ for (const { kind, create, update } of customerKinds) {
     for (const recordId of ids) {
       before.push({
         recordId,
-        record: await call("get_record", { recordId, includeMetadata: true }),
+        record: await call("get_records", { recordId, includeMetadata: true }),
         activity: await call("list_activity", { recordId }),
       });
     }
@@ -110,7 +110,7 @@ for (const { kind, create, update } of customerKinds) {
     expect(await rejection(call(update, patch))).toBeInstanceOf(ConflictError);
     for (const snapshot of before) {
       expect(
-        await call("get_record", { recordId: snapshot.recordId, includeMetadata: true }),
+        await call("get_records", { recordId: snapshot.recordId, includeMetadata: true }),
       ).toEqual(snapshot.record);
       expect(await call("list_activity", { recordId: snapshot.recordId })).toEqual(
         snapshot.activity,
@@ -128,9 +128,9 @@ for (const { kind, create, update } of customerKinds) {
     expect(updated.records.map((record) => record.recordId)).toEqual(ids);
     if (kind === "contact") {
       for (const { recordId } of updated.records)
-        expect(detail("contact", await call("get_record", { recordId })).record.urls).toMatchObject(
-          [{ url: "https://example.test" }],
-        );
+        expect(
+          detail("contact", await call("get_records", { recordId })).record.urls,
+        ).toMatchObject([{ url: "https://example.test" }]);
     }
     expect(updated.records.map((record) => record.detail.extensions)).toEqual([
       { schemaVersion: 1, version: 2, values: { [field.id]: "Changed" } },
@@ -174,7 +174,7 @@ for (const { kind, create, update } of customerKinds) {
       .set({ deletedAt: new Date(), body: "" })
       .where(eq(messagingMessages.id, reply.id));
     expect(await rejection(call(create, valid))).toBeInstanceOf(AccessDeniedError);
-    expect((await call("get_record", { recordId: created.records[0]!.recordId })).recordId).toBe(
+    expect((await call("get_records", { recordId: created.records[0]!.recordId })).recordId).toBe(
       created.records[0]!.recordId,
     );
   });
@@ -191,7 +191,7 @@ for (const { kind, create, update } of customerKinds) {
       kind === "company"
         ? await outsider.companies.createCompany({ name: "Foreign" })
         : await outsider.contacts.createContact({ displayName: "Foreign" });
-    const before = await call("get_record", { recordId });
+    const before = await call("get_records", { recordId });
     expect(
       await rejection(
         call(update, {
@@ -210,7 +210,7 @@ for (const { kind, create, update } of customerKinds) {
         }),
       ),
     ).toBeInstanceOf(AccessDeniedError);
-    expect(await call("get_record", { recordId })).toEqual(before);
+    expect(await call("get_records", { recordId })).toEqual(before);
   });
 }
 

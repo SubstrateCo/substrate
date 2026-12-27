@@ -18,7 +18,7 @@ test("an agent creates a channel that its owner owns, with the people named", as
     name: " Acme launch ",
     memberActorIds: [f.bob],
   };
-  const created = await x.call("create_channel", input, turn);
+  const created = await x.call("create_channels", input, turn);
   if ("records" in created) throw new Error("Expected a single channel result");
   expect(created).toMatchObject({ name: "Acme launch", private: false });
   expect(created.members.map((member) => member.id).sort()).toEqual([f.alice, f.bob].sort());
@@ -41,7 +41,7 @@ test("an agent creates a channel that its owner owns, with the people named", as
     originTurnId: (await x.turn(turn)).turnId,
   });
   // A retry returns the same channel and creates no second one.
-  expect(await x.call("create_channel", input, turn)).toEqual(created);
+  expect(await x.call("create_channels", input, turn)).toEqual(created);
   expect(
     (await x.alice.listConversations()).filter((row) => row.name === "Acme launch"),
   ).toHaveLength(1);
@@ -56,7 +56,7 @@ test("a private channel is open only to its members, and the agent still reads i
   const x = await mcpFixture(f);
   const turn = dmTurn(x.dm.id);
   const created = await x.call(
-    "create_channel",
+    "create_channels",
     { requestId: crypto.randomUUID(), name: "Board prep", private: true },
     turn,
   );
@@ -76,7 +76,7 @@ test("a member that is not a person of the workspace is refused and nothing is c
   for (const memberActorIds of [[x.agent.actorId], [crypto.randomUUID()]]) {
     const error = await rejection(
       x.call(
-        "create_channel",
+        "create_channels",
         { requestId: crypto.randomUUID(), name: "Nobody", memberActorIds },
         turn,
       ),
@@ -90,7 +90,7 @@ test("a member that is not a person of the workspace is refused and nothing is c
 test("a background turn can create a channel with its owner as the member", async () => {
   const x = await mcpFixture(f);
   const created = await x.call(
-    "create_channel",
+    "create_channels",
     { requestId: crypto.randomUUID(), name: "Nightly" },
     routineTurn({ conversationId: x.dm.id, threadId: null }),
   );

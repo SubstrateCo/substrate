@@ -82,7 +82,7 @@ test("MCP project label operations and task selections return resolved labels an
       },
     ],
   });
-  expect(detail("task", await call("get_record", { recordId: task.id })).labels).toEqual([]);
+  expect(detail("task", await call("get_records", { recordId: task.id })).labels).toEqual([]);
 });
 
 test("MCP move accepts destination labels and rolls back a move with invalid labels", async () => {
@@ -230,7 +230,7 @@ test("project batches return ordered details, replay updates, and roll back late
       }),
     ),
   ).toBeInstanceOf(ValidationError);
-  expect(detail("project", await call("get_record", { recordId: second!.recordId })).name).toBe(
+  expect(detail("project", await call("get_records", { recordId: second!.recordId })).name).toBe(
     "Second updated",
   );
   const before = (await call("list_projects", {})).items;
@@ -296,7 +296,7 @@ test("task batches roll back earlier writes when a later task has invalid projec
       }),
     ),
   ).toBeInstanceOf(ValidationError);
-  expect(detail("task", await call("get_record", { recordId: first!.recordId })).title).toBe(
+  expect(detail("task", await call("get_records", { recordId: first!.recordId })).title).toBe(
     "First",
   );
 });
@@ -420,14 +420,16 @@ test("project reads show the archived state, the caller's level and direct membe
   const archived = await f.forActor(f.alice).projects.create({ name: "Old" });
   await f.forActor(f.alice).projects.archive(archived.entityId);
 
-  expect(detail("project", await call("get_record", { recordId: shared.entityId }))).toMatchObject({
-    archived: false,
-    yourLevel: "view",
-    members: expect.arrayContaining([
-      { actor: { id: f.alice, name: expect.any(String), type: "human" }, level: "view" },
-      { actor: { id: f.bob, name: expect.any(String), type: "human" }, level: "owner" },
-    ]),
-  });
+  expect(detail("project", await call("get_records", { recordId: shared.entityId }))).toMatchObject(
+    {
+      archived: false,
+      yourLevel: "view",
+      members: expect.arrayContaining([
+        { actor: { id: f.alice, name: expect.any(String), type: "human" }, level: "view" },
+        { actor: { id: f.bob, name: expect.any(String), type: "human" }, level: "owner" },
+      ]),
+    },
+  );
   const names = async (filter?: string) =>
     (await call("list_projects", filter ? { archived: filter } : {})).items.map((item) => [
       item.name,
@@ -440,7 +442,7 @@ test("project reads show the archived state, the caller's level and direct membe
     ["Old", true],
   ]);
   expect(
-    detail("project", await call("get_record", { recordId: archived.entityId })),
+    detail("project", await call("get_records", { recordId: archived.entityId })),
   ).toMatchObject({
     archived: true,
   });
@@ -484,7 +486,7 @@ test("update_tasks moves a task with its subtasks to another project and under a
     parent: { id: parent.entityId },
     subtaskCount: 1,
   });
-  expect(detail("task", await call("get_record", { recordId: subtask.entityId })).project.id).toBe(
+  expect(detail("task", await call("get_records", { recordId: subtask.entityId })).project.id).toBe(
     to.entityId,
   );
   const moves = await f.db
@@ -545,7 +547,7 @@ test("moving a task needs edit access on the destination and an active destinati
     );
   expect(await move(readOnly.entityId)).toBeInstanceOf(AccessDeniedError);
   expect(await move(archived.entityId)).toBeInstanceOf(ValidationError);
-  expect(detail("task", await call("get_record", { recordId: task.entityId })).project.id).toBe(
+  expect(detail("task", await call("get_records", { recordId: task.entityId })).project.id).toBe(
     own.entityId,
   );
 });
@@ -575,7 +577,7 @@ test("a task batch waits for one approval, handles overlapping subtasks, and run
   const proposalId = await pending("delete_records", input);
   expect(await pending("delete_records", input)).toBe(proposalId);
   expect(await f.db.select().from(agentRequests)).toHaveLength(1);
-  expect(detail("task", await call("get_record", { recordId: task.entityId })).id).toBe(
+  expect(detail("task", await call("get_records", { recordId: task.entityId })).id).toBe(
     task.entityId,
   );
   expect(await approve(proposalId)).toEqual({
@@ -584,7 +586,9 @@ test("a task batch waits for one approval, handles overlapping subtasks, and run
     result: { deleted: true, recordType: "task", recordIds: input.recordIds },
   });
   for (const id of input.recordIds)
-    expect(await rejection(call("get_record", { recordId: id }))).toBeInstanceOf(AccessDeniedError);
+    expect(await rejection(call("get_records", { recordId: id }))).toBeInstanceOf(
+      AccessDeniedError,
+    );
   expect(await rejection(approve(proposalId))).toBeInstanceOf(Error);
   const wakes = await f.db
     .select()
@@ -606,7 +610,7 @@ test("a declined deletion runs nothing", async () => {
     recordIds: [task.entityId],
   });
   expect((await work.declineProposal(proposalId)).result.outcome).toEqual({ status: "declined" });
-  expect(detail("task", await call("get_record", { recordId: task.entityId })).id).toBe(
+  expect(detail("task", await call("get_records", { recordId: task.entityId })).id).toBe(
     task.entityId,
   );
 });
@@ -647,19 +651,19 @@ test("a project is archived, restored, archived again and deleted on approval", 
   expect(await call("archive_records", { ...input(), archived: false })).toMatchObject({
     archived: false,
   });
-  expect((await call("get_record", { recordId: project.entityId })).archived).toBe(false);
+  expect((await call("get_records", { recordId: project.entityId })).archived).toBe(false);
   await call("archive_records", { ...input(), archived: true });
   const proposalId = await pending("delete_records", deletion());
-  expect((await call("get_record", { recordId: project.entityId })).archived).toBe(true);
+  expect((await call("get_records", { recordId: project.entityId })).archived).toBe(true);
   expect(await approve(proposalId)).toMatchObject({
     status: "executed",
     receipt: { kind: "done", tool: "delete_records" },
   });
-  expect(await rejection(call("get_record", { recordId: project.entityId }))).toBeInstanceOf(
+  expect(await rejection(call("get_records", { recordId: project.entityId }))).toBeInstanceOf(
     AccessDeniedError,
   );
 });
-test("share_record cannot silently unassign tasks when revoking project access", async () => {
+test("share_records cannot silently unassign tasks when revoking project access", async () => {
   const { call } = await tools();
   const owner = f.forActor(f.alice);
   const { entityId: recordId } = await owner.projects.create({ name: "Private" });
@@ -671,7 +675,7 @@ test("share_record cannot silently unassign tasks when revoking project access",
   });
   expect(
     await rejection(
-      call("share_record", {
+      call("share_records", {
         requestId: requestId(),
         recordId,
         actorId: f.bob,
@@ -686,8 +690,8 @@ test("sharing grants and revokes a person's access, never an agent's", async () 
   const { agent, call } = await tools();
   const project = await f.forActor(f.alice).projects.create({ name: "Work" });
   const members = async () =>
-    detail("project", await call("get_record", { recordId: project.entityId })).members;
-  const shared = await call("share_record", {
+    detail("project", await call("get_records", { recordId: project.entityId })).members;
+  const shared = await call("share_records", {
     requestId: requestId(),
     recordId: project.entityId,
     actorId: f.bob,
@@ -697,7 +701,7 @@ test("sharing grants and revokes a person's access, never an agent's", async () 
   expect(await members()).toContainEqual(
     expect.objectContaining({ actor: expect.objectContaining({ id: f.bob }), level: "edit" }),
   );
-  const revoked = await call("share_record", {
+  const revoked = await call("share_records", {
     requestId: requestId(),
     recordId: project.entityId,
     actorId: f.bob,
@@ -707,7 +711,7 @@ test("sharing grants and revokes a person's access, never an agent's", async () 
   expect((await members()).map((row) => row.actor.id)).not.toContain(f.bob);
   expect(
     await rejection(
-      call("share_record", {
+      call("share_records", {
         requestId: requestId(),
         recordId: project.entityId,
         actorId: agent.actorId,
@@ -738,8 +742,8 @@ test("owner actions need owner access, not edit access", async () => {
     ),
   ).toBeInstanceOf(AccessDeniedError);
   for (const [tool, extra] of [
-    ["share_record", { actorId: f.bob, level: "view" }],
-    ["share_record", { actorId: f.bob, level: null }],
+    ["share_records", { actorId: f.bob, level: "view" }],
+    ["share_records", { actorId: f.bob, level: null }],
   ] as const)
     expect(
       await rejection(call(tool, { requestId: requestId(), recordId, ...extra })),

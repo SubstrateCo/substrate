@@ -23,14 +23,14 @@ test("Interface batches use one atomic request and preserve sparse versioned edi
       definition: staticDefinition,
     })),
   };
-  const created = await x.call("create_interface", input);
+  const created = await x.call("create_interfaces", input);
   expect("interfaceId" in created).toBe(false);
   expect(created.records!.map((record) => record.detail.name)).toEqual(["First", "Second"]);
-  expect(await x.call("create_interface", input)).toEqual(created);
+  expect(await x.call("create_interfaces", input)).toEqual(created);
   expect((await x.call("list_interfaces", {})).items).toHaveLength(2);
   expect(
     await rejection(
-      x.call("create_interface", {
+      x.call("create_interfaces", {
         ...input,
         records: [{ ...input.records[0]!, name: "Different" }],
       }),
@@ -44,7 +44,7 @@ test("Interface batches use one atomic request and preserve sparse versioned edi
       name: `${detail.name} revised`,
     })),
   };
-  const changed = await x.call("update_interface", update);
+  const changed = await x.call("update_interfaces", update);
   expect(
     changed.records!.map(({ detail: record }) => ({
       name: record.name,
@@ -60,10 +60,10 @@ test("Interface batches use one atomic request and preserve sparse versioned edi
       definition: created.records![0]!.detail.definition,
     })),
   );
-  expect(await x.call("update_interface", update)).toEqual(changed);
+  expect(await x.call("update_interfaces", update)).toEqual(changed);
   expect(
     await rejection(
-      x.call("update_interface", {
+      x.call("update_interfaces", {
         requestId: crypto.randomUUID(),
         updates: update.updates.map((item, index) => ({
           ...item,
@@ -77,7 +77,7 @@ test("Interface batches use one atomic request and preserve sparse versioned edi
     expect(
       detail(
         "interface",
-        await x.call("get_record", {
+        await x.call("get_records", {
           recordId: record.recordId,
         }),
       ),
@@ -91,15 +91,15 @@ test("compact Interface writes return stable version receipts and preserve omitt
     records: [{ name: "Plan", definition: staticDefinition }],
     returning: "ids" as const,
   };
-  const created = await x.call("create_interface", create);
+  const created = await x.call("create_interfaces", create);
   expect(created).toEqual({
     records: [],
     recordIds: [expect.any(String)],
     versions: [{ recordId: created.recordIds![0]!, version: 1 }],
   });
-  expect(await x.call("create_interface", create)).toEqual(created);
+  expect(await x.call("create_interfaces", create)).toEqual(created);
   const interfaceId = created.recordIds![0]!;
-  const before = detail("interface", await x.call("get_record", { recordId: interfaceId }));
+  const before = detail("interface", await x.call("get_records", { recordId: interfaceId }));
   const update = {
     requestId: crypto.randomUUID(),
     interfaceId,
@@ -107,18 +107,20 @@ test("compact Interface writes return stable version receipts and preserve omitt
     name: "Renamed",
     returning: "ids",
   } as const;
-  const changed = await x.call("update_interface", update);
+  const changed = await x.call("update_interfaces", update);
   expect(changed).toEqual({
     records: [],
     recordIds: [interfaceId],
     versions: [{ recordId: interfaceId, version: 2 }],
   });
-  expect(await x.call("update_interface", update)).toEqual(changed);
-  expect(detail("interface", await x.call("get_record", { recordId: interfaceId }))).toMatchObject({
-    name: "Renamed",
-    version: 2,
-    definition: before.definition,
-  });
+  expect(await x.call("update_interfaces", update)).toEqual(changed);
+  expect(detail("interface", await x.call("get_records", { recordId: interfaceId }))).toMatchObject(
+    {
+      name: "Renamed",
+      version: 2,
+      definition: before.definition,
+    },
+  );
 });
 
 test("Interface batch source failures roll back earlier creations and revoked sources block replay", async () => {
@@ -131,14 +133,14 @@ test("Interface batch source failures roll back earlier creations and revoked so
       { name: "Source second", definition: { ...staticDefinition, sources: [s.declaration] } },
     ],
   };
-  expect(await rejection(x.call("create_interface", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(x.call("create_interfaces", input))).toBeInstanceOf(AccessDeniedError);
   expect((await x.call("list_interfaces", {})).items).toHaveLength(0);
   await f.forActor(f.bob).permissions.grant({
     entityId: s.table.entityId,
     actorEntityId: f.alice,
     level: "view",
   });
-  const created = await x.call("create_interface", input);
+  const created = await x.call("create_interfaces", input);
   const update = {
     requestId: crypto.randomUUID(),
     updates: created.records!.map(({ recordId, detail }) => ({
@@ -147,13 +149,13 @@ test("Interface batch source failures roll back earlier creations and revoked so
       name: `${detail.name} revised`,
     })),
   };
-  await x.call("update_interface", update);
+  await x.call("update_interfaces", update);
   await f.forActor(f.bob).permissions.revoke({
     entityId: s.table.entityId,
     actorEntityId: f.alice,
   });
-  expect(await rejection(x.call("create_interface", input))).toBeInstanceOf(AccessDeniedError);
-  expect(await rejection(x.call("update_interface", update))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(x.call("create_interfaces", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(x.call("update_interfaces", update))).toBeInstanceOf(AccessDeniedError);
 });
 
 async function source(owner = f.alice) {
@@ -183,9 +185,9 @@ test("Interface tools create private records with provenance, replay and sparse 
     definition: staticDefinition,
     sourceMessageId: reply.id,
   };
-  const created = await x.call("create_interface", input);
+  const created = await x.call("create_interfaces", input);
   expect(created.version).toBe(1);
-  expect(await x.call("create_interface", input)).toEqual(created);
+  expect(await x.call("create_interfaces", input)).toEqual(created);
   expect((await x.call("list_interfaces", { query: "DINNER" })).items).toEqual([
     expect.objectContaining({ interfaceId: created.interfaceId }),
   ]);
@@ -206,23 +208,23 @@ test("Interface tools create private records with provenance, replay and sparse 
     expectedVersion: 1,
     name: "Renamed plan",
   };
-  const updated = await x.call("update_interface", change);
+  const updated = await x.call("update_interfaces", change);
   expect(updated).toMatchObject({
     name: "Renamed plan",
     description: created.description,
     definition: created.definition,
     version: 2,
   });
-  expect(await x.call("update_interface", change)).toEqual(updated);
+  expect(await x.call("update_interfaces", change)).toEqual(updated);
   expect(
     await rejection(
-      x.call("update_interface", { ...change, requestId: crypto.randomUUID(), name: "Stale" }),
+      x.call("update_interfaces", { ...change, requestId: crypto.randomUUID(), name: "Stale" }),
     ),
   ).toBeInstanceOf(ConflictError);
   expect(
-    detail("interface", await x.call("get_record", { recordId: created.interfaceId })),
+    detail("interface", await x.call("get_records", { recordId: created.interfaceId })),
   ).toEqual(updated);
-  expect(await rejection(x.call("get_record", { recordId: crypto.randomUUID() }))).toBeInstanceOf(
+  expect(await rejection(x.call("get_records", { recordId: crypto.randomUUID() }))).toBeInstanceOf(
     AccessDeniedError,
   );
 });
@@ -239,25 +241,25 @@ for (const optional of [false, true]) {
       name: "Plan",
       definition: { ...staticDefinition, sources: [{ ...s.declaration, optional }] },
     };
-    const created = await x.call("create_interface", input);
+    const created = await x.call("create_interfaces", input);
     const update = {
       requestId: crypto.randomUUID(),
       interfaceId: created.interfaceId,
       expectedVersion: 1,
       name: "Saved metadata",
     };
-    await x.call("update_interface", update);
+    await x.call("update_interfaces", update);
     const preview = () => x.call("preview_interface", { interfaceId: created.interfaceId });
     expect(await preview()).toMatchObject({ total: 1, counts: { Text: 1 } });
     await f
       .forActor(f.bob)
       .permissions.revoke({ entityId: s.table.entityId, actorEntityId: f.alice });
     expect(await rejection(preview())).toBeInstanceOf(AccessDeniedError);
-    expect(await rejection(x.call("get_record", { recordId: created.interfaceId }))).toBeInstanceOf(
-      AccessDeniedError,
-    );
-    expect(await rejection(x.call("create_interface", input))).toBeInstanceOf(AccessDeniedError);
-    expect(await rejection(x.call("update_interface", update))).toBeInstanceOf(AccessDeniedError);
+    expect(
+      await rejection(x.call("get_records", { recordId: created.interfaceId })),
+    ).toBeInstanceOf(AccessDeniedError);
+    expect(await rejection(x.call("create_interfaces", input))).toBeInstanceOf(AccessDeniedError);
+    expect(await rejection(x.call("update_interfaces", update))).toBeInstanceOf(AccessDeniedError);
   });
 }
 
@@ -266,7 +268,7 @@ test("Interface source authoring rejects inaccessible tables and replay honors d
   const hidden = await source(f.bob);
   expect(
     await rejection(
-      x.call("create_interface", {
+      x.call("create_interfaces", {
         requestId: crypto.randomUUID(),
         name: "Hidden",
         definition: { ...staticDefinition, sources: [hidden.declaration] },
@@ -279,13 +281,13 @@ test("Interface source authoring rejects inaccessible tables and replay honors d
     name: "Plan",
     definition: { ...staticDefinition, sources: [s.declaration] },
   };
-  const created = await x.call("create_interface", input);
+  const created = await x.call("create_interfaces", input);
   await f.db
     .update(organizationApps)
     .set({ enabled: false })
     .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "tables")));
-  expect(await rejection(x.call("create_interface", input))).toBeInstanceOf(AppDisabledError);
-  expect(await rejection(x.call("get_record", { recordId: created.interfaceId }))).toBeInstanceOf(
+  expect(await rejection(x.call("create_interfaces", input))).toBeInstanceOf(AppDisabledError);
+  expect(await rejection(x.call("get_records", { recordId: created.interfaceId }))).toBeInstanceOf(
     AppDisabledError,
   );
   expect((await x.call("list_interfaces", {})).items).toHaveLength(1);
@@ -300,7 +302,7 @@ test("Interface create replay requires current source-message access", async () 
     definition: staticDefinition,
     sourceMessageId: reply.id,
   };
-  await x.call("create_interface", input);
+  await x.call("create_interfaces", input);
   await f.db
     .update(messagingParticipants)
     .set({ leftAt: new Date() })
@@ -310,13 +312,13 @@ test("Interface create replay requires current source-message access", async () 
         eq(messagingParticipants.actorEntityId, f.alice),
       ),
     );
-  expect(await rejection(x.call("create_interface", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(x.call("create_interfaces", input))).toBeInstanceOf(AccessDeniedError);
 });
 
 test("Interface sharing reports dependencies without source grants, then shares and revokes", async () => {
   const x = await dmToolsFixture(f);
   const s = await source();
-  const created = await x.call("create_interface", {
+  const created = await x.call("create_interfaces", {
     requestId: crypto.randomUUID(),
     name: "Plan",
     definition: { ...staticDefinition, sources: [s.declaration] },
@@ -327,7 +329,7 @@ test("Interface sharing reports dependencies without source grants, then shares 
     actorId: f.bob,
     level: "view",
   };
-  const blocked = await x.call("share_record", input);
+  const blocked = await x.call("share_records", input);
   expect(blocked).toMatchObject({
     shared: false,
     review: {
@@ -339,23 +341,25 @@ test("Interface sharing reports dependencies without source grants, then shares 
   expect(await rejection(f.forActor(f.bob).tables.get(s.table.entityId))).toBeInstanceOf(
     AccessDeniedError,
   );
-  await x.call("share_record", {
+  await x.call("share_records", {
     requestId: crypto.randomUUID(),
     recordId: s.table.entityId,
     actorId: f.bob,
     level: "view",
   });
-  expect(await x.call("share_record", { ...input, requestId: crypto.randomUUID() })).toMatchObject({
-    shared: true,
-    review: { ready: true, missing: [] },
-  });
+  expect(await x.call("share_records", { ...input, requestId: crypto.randomUUID() })).toMatchObject(
+    {
+      shared: true,
+      review: { ready: true, missing: [] },
+    },
+  );
   expect(await f.forActor(f.bob).interfaces.list()).toHaveLength(1);
   await f.db
     .update(organizationApps)
     .set({ enabled: false })
     .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "tables")));
   expect(
-    await x.call("share_record", { ...input, requestId: crypto.randomUUID(), level: null }),
+    await x.call("share_records", { ...input, requestId: crypto.randomUUID(), level: null }),
   ).toMatchObject({ shared: true, level: null });
   expect(await f.forActor(f.bob).interfaces.list()).toEqual([]);
 });
@@ -363,7 +367,7 @@ test("Interface sharing reports dependencies without source grants, then shares 
 test("Interface optional source sharing reports limitations and never grants a source table", async () => {
   const x = await dmToolsFixture(f);
   const s = await source();
-  const created = await x.call("create_interface", {
+  const created = await x.call("create_interfaces", {
     requestId: crypto.randomUUID(),
     name: "Limited view",
     definition: { ...staticDefinition, sources: [{ ...s.declaration, optional: true }] },
@@ -374,12 +378,12 @@ test("Interface optional source sharing reports limitations and never grants a s
     actorId: f.bob,
     level: "view",
   };
-  const shared = await x.call("share_record", input);
+  const shared = await x.call("share_records", input);
   expect(shared).toMatchObject({
     shared: true,
     review: { ready: true, missing: [{ tableId: s.table.entityId, optional: true }] },
   });
-  expect(await x.call("share_record", input)).toEqual(shared);
+  expect(await x.call("share_records", input)).toEqual(shared);
   expect(
     await f.db
       .select()
@@ -394,7 +398,7 @@ test("Interface optional source sharing reports limitations and never grants a s
 test("Interface sharing rejects agent and cross-workspace recipients before reporting source limitations", async () => {
   const x = await dmToolsFixture(f);
   const s = await source();
-  const created = await x.call("create_interface", {
+  const created = await x.call("create_interfaces", {
     requestId: crypto.randomUUID(),
     name: "Private plan",
     definition: { ...staticDefinition, sources: [s.declaration] },
@@ -402,7 +406,7 @@ test("Interface sharing rejects agent and cross-workspace recipients before repo
   for (const actorId of [x.agent.actorId, f.outsider])
     expect(
       await rejection(
-        x.call("share_record", {
+        x.call("share_records", {
           requestId: crypto.randomUUID(),
           recordId: created.interfaceId,
           actorId,
@@ -421,7 +425,7 @@ test("Interface sharing review redacts source identity after the author loses ac
   await f
     .forActor(f.bob)
     .permissions.grant({ entityId: s.table.entityId, actorEntityId: f.alice, level: "view" });
-  const created = await x.call("create_interface", {
+  const created = await x.call("create_interfaces", {
     requestId: crypto.randomUUID(),
     name: "Private plan",
     definition: { ...staticDefinition, sources: [s.declaration] },
@@ -429,7 +433,7 @@ test("Interface sharing review redacts source identity after the author loses ac
   await f
     .forActor(f.bob)
     .permissions.revoke({ entityId: s.table.entityId, actorEntityId: f.alice });
-  const result = await x.call("share_record", {
+  const result = await x.call("share_records", {
     requestId: crypto.randomUUID(),
     recordId: created.interfaceId,
     actorId: f.bob,
@@ -449,7 +453,7 @@ test("Interface sharing review redacts source identity after the author loses ac
 
 test("generic Interface archive, restore and approved delete dispatch to the domain", async () => {
   const x = await dmToolsFixture(f);
-  const created = await x.call("create_interface", {
+  const created = await x.call("create_interfaces", {
     requestId: crypto.randomUUID(),
     name: "Disposable plan",
     definition: staticDefinition,
@@ -460,7 +464,9 @@ test("generic Interface archive, restore and approved delete dispatch to the dom
       recordIds: [created.interfaceId],
       archived,
     });
-    expect((await x.call("get_record", { recordId: created.interfaceId })).archived).toBe(archived);
+    expect((await x.call("get_records", { recordId: created.interfaceId })).archived).toBe(
+      archived,
+    );
   }
   const pending = await x.pending("delete_records", {
     requestId: crypto.randomUUID(),

@@ -16,22 +16,40 @@ async function open() {
   for (const agent of [x.agent, await x.sibling("Second")]) {
     const session = await x.session({ kind: "dm", key: sessionKeys.dm(x.dm.id) }, agent);
     const item = await x.item(session, { source: "epoch", fromEpoch: 0 }, { availableAt: at });
+    await x.item(
+      session,
+      {
+        source: "routine",
+        routineId: crypto.randomUUID(),
+        revision: 1,
+        scheduledAt: at.toISOString(),
+      },
+      { availableAt: at },
+    );
     ids.push(item.id);
   }
   for (let i = 1; i < automaticBurst; i++) await reserveAutomaticStart(db, x.identity.deviceId, at);
-  return { db, x, at, ids };
+  return { db, x, at, ids, starting: new Set<number>() };
 }
 
 type Action = { op: "claim" | "refill" } | { op: "start"; index: number };
 type Snapshot = { statuses: string[]; cancelled: number };
 const device = host<Awaited<ReturnType<typeof open>>, Action, null, Snapshot>({
   open,
-  async act({ x, at, ids }, action) {
+  async act({ x, at, ids, starting }, action) {
     if (action.op === "start") {
-      const item = await x.itemRow(ids[action.index]!);
-      await x.run((tx) =>
-        startTurn(tx, x.identity, item.turnId!, { attempt: 1, droppedItemIds: [] }, at),
-      );
+      // Like the host executor, start each leased attempt at most once at a time.
+      if (starting.has(action.index)) return null;
+      starting.add(action.index);
+      try {
+        const item = await x.itemRow(ids[action.index]!);
+        if ((await x.turnRow(item.turnId!)).status !== "assigned") return null;
+        await x.run((tx) =>
+          startTurn(tx, x.identity, item.turnId!, { attempt: 1, droppedItemIds: [] }, at),
+        );
+      } finally {
+        starting.delete(action.index);
+      }
     } else if (action.op === "refill") {
       const due = new Date(+at + refillMs);
       for (const { turn } of await x.claim({}, due))

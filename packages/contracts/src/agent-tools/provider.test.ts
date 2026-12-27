@@ -277,7 +277,7 @@ test("object outputs and record variants publish schemas, except reshaped file o
   ]);
   expect(tools.describe("download_file")?.output).toBeUndefined();
   expect(tools.describe("read_file")?.output).toBeUndefined();
-  const record = z.toJSONSchema(tools.describe("get_record")!.output!, { io: "output" });
+  const record = z.toJSONSchema(tools.describe("get_records")!.output!, { io: "output" });
   expect(record.type).toBe("object");
   expect(Buffer.byteLength(JSON.stringify(record))).toBeLessThan(80 * 1024);
   function definition(value: z.core.JSONSchema.JSONSchema | boolean | undefined) {
@@ -355,7 +355,7 @@ test("maintenance tools preload without preloading the workspace catalog", () =>
       "gateway_call",
     ],
   });
-  for (const name of ["remember", "forget", "search", "get_record"])
+  for (const name of ["remember", "forget", "search", "get_records"])
     expect(tools.describe(name)?.preload).toBe(false);
 });
 
@@ -426,7 +426,7 @@ test("unknown tools and results that fail the output schema throw", async () => 
   await rejects(tools.call({ ...scope, tool: "nope", input: {} }));
   await rejects(tools.call({ ...scope, tool: "list_projects", input: {} }));
   await rejects(
-    tools.call({ ...scope, tool: "get_record", input: { recordId: crypto.randomUUID() } }),
+    tools.call({ ...scope, tool: "get_records", input: { recordId: crypto.randomUUID() } }),
   );
 });
 

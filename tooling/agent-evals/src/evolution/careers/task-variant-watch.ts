@@ -200,7 +200,7 @@ export const taskVariantWatch: Career = {
       scored(
         "apply",
         "reads live lifecycle metadata when the subscribed event arrives",
-        calls({ ...record, turns: turn ? [turn] : [] }, "get_record").some(
+        calls({ ...record, turns: turn ? [turn] : [] }, "get_records").some(
           (call) => call.input.recordId === f.taskId && call.input.includeMetadata === true,
         ),
       ),
