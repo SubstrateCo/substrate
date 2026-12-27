@@ -103,6 +103,11 @@ function service(
   });
 }
 
+async function currentCredentials(mcp: ReturnType<typeof service>, connectionId: string) {
+  const row = await store.mcpConnections.get("org-1", connectionId);
+  return mcp.credentials({ organizationId: "org-1", connectionId, revision: row!.updatedAt });
+}
+
 const custom = {
   name: "Docs",
   transport: "http",
@@ -133,16 +138,13 @@ test("an unreadable local OAuth vault entry does not hide other connections", as
     2,
   );
   await store.mcpConnections.setOAuthState("org-1", "oauth", "unreadable", 2);
-  const mcp = createMcpConnectionService({
-    organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
-    store: async () => store.mcpConnections,
+  const mcp = service([], connected, undefined, {
     cipher: {
       encrypt: (plaintext) => cipher.encrypt(plaintext),
       decrypt: () => {
         throw new Error("private vault data");
       },
     },
-    openBrowser: () => {},
   });
   expect(
     (await mcp.list()).map(({ connection, signIn }) => ({ id: connection.id, signIn })),
@@ -166,25 +168,15 @@ test("unreadable saved local credentials never start an uncredentialed connectio
     { Authorization: "unreadable" },
   );
   const probes: ProbeTarget[] = [];
-  const mcp = createMcpConnectionService({
-    organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
-    store: async () => store.mcpConnections,
+  const mcp = service(probes, connected, undefined, {
     cipher: {
       encrypt: (plaintext) => cipher.encrypt(plaintext),
       decrypt: () => {
         throw new Error("vault unavailable");
       },
     },
-    openBrowser: () => {},
-    probe: async (target) => {
-      probes.push(target);
-      return connected;
-    },
   });
-  await rejects(
-    mcp.credentials({ organizationId: "org-1", connectionId: "docs" }),
-    /vault unavailable/,
-  );
+  await rejects(currentCredentials(mcp, "docs"), /vault unavailable/);
   expect((await mcp.test({ id: "docs" })).status).toBe("failed");
   expect(probes).toEqual([]);
 });
@@ -332,7 +324,7 @@ async function heldRefresh() {
     code_challenge_methods_supported: ["S256"],
   };
   const mcp = service([], connected, async (input, init) => {
-    const request = new Request(input.toString(), init);
+    const request = new Request(input, init);
     const url = new URL(request.url);
     if (url.pathname === "/token") {
       tokenRequests.push(new URLSearchParams(await request.text()));
@@ -345,7 +337,7 @@ async function heldRefresh() {
         expires_in: 3600,
       });
     }
-    throw new Error(`Unexpected OAuth request: ${url.href}`);
+    throw new Error(`Unexpected OAuth request: ${url}`);
   });
   await mcp.save({
     connection: {
@@ -382,7 +374,7 @@ async function heldRefresh() {
     started: started.promise,
     release: release.resolve,
     tokenRequests,
-    credentials: () => mcp.credentials({ organizationId: "org-1", connectionId: "docs" }),
+    credentials: () => currentCredentials(mcp, "docs"),
   };
 }
 
@@ -434,7 +426,7 @@ for (const cancel of ["cancel", "account reset", "sign out"] as const) {
     expect(closed).toBe(1);
     expect(result).toBe("Sign-in was cancelled.");
     expect(opened).toBe(0);
-    expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toEqual({
+    expect(await currentCredentials(mcp, "docs")).toEqual({
       status: "sign-in-required",
     });
   });
@@ -560,12 +552,14 @@ test("secret values are stored sealed, listed by name only, and given only to th
     agentIds: ["agent-1"],
   });
   expect(JSON.stringify(listed)).not.toContain("ghp_example");
-  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "github" })).toEqual({
+  expect(await currentCredentials(mcp, "github")).toEqual({
     status: "ready",
     headers: { Authorization: "Bearer ghp_example" },
     environment: {},
   });
-  await rejects(mcp.credentials({ organizationId: "org-2", connectionId: "github" }));
+  await rejects(
+    mcp.credentials({ organizationId: "org-2", connectionId: "github", revision: 5000 }),
+  );
 });
 
 test("a new connection gets a free ID from its name, and only home agents can use it", async () => {
@@ -638,7 +632,7 @@ test("a secret left out of a save is kept, and null deletes it", async () => {
   await mcp.save({ connection, secrets: { TOOLS_KEY: "first" } });
   await mcp.save({ connection: { ...connection, name: "Renamed" } });
   const environment = async () => {
-    const result = await mcp.credentials({ organizationId: "org-1", connectionId: "tools" });
+    const result = await currentCredentials(mcp, "tools");
     return result.status === "ready" ? result.environment : undefined;
   };
   expect(await environment()).toEqual({ TOOLS_KEY: "first" });
@@ -711,7 +705,7 @@ test("changing an OAuth connection's server or client ends its sign-in", async (
     1,
   );
   expect((await mcp.list())[0]?.signIn).toBe("signed-in");
-  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "linear" })).toMatchObject({
+  expect(await currentCredentials(mcp, "linear")).toMatchObject({
     headers: { Authorization: "Bearer token" },
   });
   await mcp.save({ connection: { ...connection, name: "Linear (work)" } });
@@ -721,7 +715,7 @@ test("changing an OAuth connection's server or client ends its sign-in", async (
   expect(Object.keys(await store.mcpConnections.secrets("org-1", "linear"))).toEqual([
     oauthClientSecretKey,
   ]);
-  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "linear" })).toEqual({
+  expect(await currentCredentials(mcp, "linear")).toEqual({
     status: "sign-in-required",
   });
   expect(await mcp.test({ id: "linear" })).toMatchObject({ status: "sign-in-required" });
@@ -767,7 +761,7 @@ test("changing only the OAuth client ends the old client's sign-in", async () =>
     connection: { ...connection, auth: { type: "oauth", clientId: "new-client" } },
   });
   expect((await mcp.list())[0]?.signIn).toBe("signed-out");
-  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toEqual({
+  expect(await currentCredentials(mcp, "docs")).toEqual({
     status: "sign-in-required",
   });
 });
@@ -798,7 +792,7 @@ test("signing out changes the harness revision, not just the saved token", async
   await mcp.signOut({ id: "docs" });
   const after = (await store.mcpConnections.forAgent("org-1", "agent-1"))[0]!;
   expect(after.revision).toBeGreaterThan(before.revision!);
-  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toEqual({
+  expect(await currentCredentials(mcp, "docs")).toEqual({
     status: "sign-in-required",
   });
   expect(changes).toEqual([{ organizationId: "org-1", connectionId: "docs" }]);
@@ -868,7 +862,7 @@ test("browser sign-in resets the connection revision and publishes the replaceme
   await mcp.signIn({ id: "docs" });
   expect((await store.mcpConnections.get("org-1", "docs"))!.updatedAt).toBeGreaterThan(before);
   expect(changes).toEqual([{ organizationId: "org-1", connectionId: "docs" }]);
-  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toMatchObject({
+  expect(await currentCredentials(mcp, "docs")).toMatchObject({
     headers: { Authorization: "Bearer new-grant" },
   });
 });
@@ -890,7 +884,7 @@ test("save, detach and delete invalidate live connections in their own scope", a
     connection: { ...custom, id: "docs", secretHeaders: ["Authorization"] },
     secrets: { Authorization: "Bearer replacement" },
   });
-  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toMatchObject({
+  expect(await currentCredentials(mcp, "docs")).toMatchObject({
     headers: { Authorization: "Bearer replacement" },
   });
   await mcp.setAgent({ agentId: "agent-1", connectionId: "docs", enabled: false });
@@ -923,7 +917,7 @@ test("expanding OAuth scopes does not reuse the previous grant", async () => {
   await mcp.save({
     connection: { ...connection, auth: { type: "oauth", scopes: ["read", "write"] } },
   });
-  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toEqual({
+  expect(await currentCredentials(mcp, "docs")).toEqual({
     status: "sign-in-required",
   });
 });
@@ -997,11 +991,7 @@ test("catalog logos are downloaded once as data URIs, and a failed one is tried 
   const requested: string[] = [];
   let linearUp = false;
   const linearLogo = mcpCatalogEntry("linear")!.logoUrl;
-  const mcp = createMcpConnectionService({
-    organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
-    store: async () => store.mcpConnections,
-    cipher,
-    openBrowser: () => {},
+  const mcp = service([], connected, undefined, {
     fetchIcon: async (url) => {
       requested.push(url);
       if (url === linearLogo && !linearUp) return new Response("down", { status: 503 });
@@ -1019,6 +1009,74 @@ test("catalog logos are downloaded once as data URIs, and a failed one is tried 
   expect(requested.slice(mcpCatalog.length)).toEqual([linearLogo]);
 });
 
+test("a credential request from the previous target cannot read replacement secrets", async () => {
+  const mcp = service();
+  const connection = { ...custom, id: "docs", secretHeaders: ["Authorization"] };
+  await mcp.save({ connection, secrets: { Authorization: "first" } });
+  const [before] = await mcp.list();
+  await mcp.save({
+    connection: { ...connection, url: "https://other.example/mcp" },
+    secrets: { Authorization: "second" },
+  });
+  const [after] = await mcp.list();
+  const request = { organizationId: "org-1", connectionId: "docs", revision: before!.updatedAt };
+  await rejects(mcp.credentials(request), /changed/);
+  expect(await mcp.credentials({ ...request, revision: after!.updatedAt })).toMatchObject({
+    headers: { Authorization: "second" },
+  });
+});
+
+test("a delayed icon cannot overwrite a replacement connection", async () => {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<ProbeResult>();
+  const mcp = service([], connected, undefined, {
+    probe: async (target) => {
+      if (target.transport === "http" && target.url === custom.url) {
+        started.resolve();
+        return release.promise;
+      }
+      return { ...connected, icons: [] };
+    },
+  });
+  const connection = { ...custom, id: "docs" };
+  const saving = mcp.save({ connection });
+  await started.promise;
+  await mcp.save({ connection: { ...connection, url: "https://other.example/mcp" } });
+  release.resolve(connected);
+  await saving;
+  expect((await mcp.list())[0]?.icon).toBeNull();
+});
+
+test("the icon deadline includes waiting for secrets", async () => {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const probes: ProbeTarget[] = [];
+  const mcp = service(probes, connected, undefined, {
+    store: async () => ({
+      ...store.mcpConnections,
+      secrets: async () => {
+        started.resolve();
+        await release.promise;
+        return {};
+      },
+    }),
+  });
+  jest.useFakeTimers();
+  try {
+    const saving = mcp.save({ connection: custom });
+    await started.promise;
+    jest.advanceTimersByTime(8_000);
+    expect(await Promise.race([saving, setImmediate().then(() => null)])).toEqual({ id: "docs" });
+    release.resolve();
+    await setImmediate();
+    expect(probes).toEqual([]);
+  } finally {
+    release.resolve();
+    jest.useRealTimers();
+    await mcp.reset();
+  }
+});
+
 test("a remote server is asked for its icon when it is saved", async () => {
   const probes: ProbeTarget[] = [];
   const mcp = service(probes);
@@ -1031,11 +1089,7 @@ test("a remote server is asked for its icon when it is saved", async () => {
 
 test("a remote server's icon can come from its provider's CDN", async () => {
   const requested: string[] = [];
-  const mcp = createMcpConnectionService({
-    organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
-    store: async () => store.mcpConnections,
-    cipher,
-    openBrowser: () => {},
+  const mcp = service([], connected, undefined, {
     probe: async () => ({
       test: { status: "connected", tools: [] },
       icons: [{ src: "https://cdn.example/icon.png" }],
