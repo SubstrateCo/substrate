@@ -1,0 +1,276 @@
+import type { AgentStatusView } from "@substrate/contracts/agent-work";
+import type { AgentConfiguration } from "@substrate/contracts/agents";
+import type { QuotaMeter, QuotaPool } from "@substrate/contracts/harness-runtime";
+
+import { UsageAccount } from "./usage-account";
+import {
+  type LimitsGroup,
+  limitsGroups,
+  limitsMeterWarning,
+  limitsRemainingPercent,
+  limitsResetLabel,
+} from "./usage-limits-data";
+import { HarnessIcon } from "@/components/agents/model-picker/harness-icon";
+import { Tag } from "@/components/feedback/badges/tag";
+import { ContentNotice } from "@/components/feedback/content-notice";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
+import { Timestamp } from "@/components/time/timestamp";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Heading } from "@/components/ui/heading";
+import { Progress } from "@/components/ui/progress";
+import { useNow } from "@/hooks/timing/use-now";
+import { quotaMeterLabel, quotaMeterValue, quotaPoolLabel } from "@/lib/agent-work/quota";
+import { harnessLabel } from "@/lib/agents/harness/harness-meta";
+import type { ResourceState, ResourceStatus } from "@/lib/resource-state";
+import { ChevronRight, Gauge, Laptop, RotateCcw, TriangleAlert } from "lucide-react";
+
+const percentFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+
+function LimitsMeter({ meter, pool, now }: { meter: QuotaMeter; pool: QuotaPool; now: number }) {
+  const remaining = limitsRemainingPercent(meter);
+  const warning = limitsMeterWarning(meter, pool.state === "exhausted");
+  const label = quotaMeterLabel(meter);
+  const reset = limitsResetLabel(meter.resetsAt, now);
+  const unavailable =
+    (pool.state !== undefined && pool.state !== "available" && pool.state !== "exhausted") ||
+    meter.status === "unavailable";
+  return (
+    <li className="grid grid-cols-2 items-center gap-x-4 gap-y-2 py-2 @xl:grid-cols-12">
+      <span className="min-w-0 text-sm font-medium @xl:col-span-2">{label}</span>
+      <span
+        className="text-right text-sm tabular-nums @xl:col-span-2 @xl:text-left"
+        title={quotaMeterValue(meter)}
+      >
+        {remaining === null ? quotaMeterValue(meter) : `${percentFormat.format(remaining)}% left`}
+      </span>
+      <div className="col-span-2 min-w-0 @xl:col-span-5">
+        {remaining !== null ? (
+          <Progress
+            value={remaining}
+            tone={warning ? "warning" : "primary"}
+            aria-label={`${label} remaining`}
+            aria-valuetext={`${percentFormat.format(remaining)}% left`}
+          />
+        ) : (
+          <span className="text-xs text-muted-foreground">Percentage unavailable</span>
+        )}
+      </div>
+      <span className="col-span-2 flex items-center justify-end gap-2 text-right text-xs text-muted-foreground @xl:col-span-3">
+        <RotateCcw aria-hidden="true" className="size-3 shrink-0" />
+        {reset}
+      </span>
+      {(warning || unavailable) && (
+        <div className="col-span-2 flex flex-wrap items-center gap-2 @xl:col-span-12">
+          {warning && (
+            <Tag tone="warning" icon={<TriangleAlert aria-hidden="true" className="size-3" />}>
+              {warning}
+            </Tag>
+          )}
+          {unavailable && (
+            <span className="text-xs text-muted-foreground">Availability not confirmed</span>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+export interface LimitsSource {
+  catalog: ResourceStatus;
+  statuses: ResourceState<AgentStatusView[]>;
+  onRetry: () => void;
+}
+
+function LimitsPool({
+  pool,
+  singlePool,
+  now,
+}: {
+  pool: QuotaPool;
+  singlePool: QuotaPool | undefined;
+  now: number;
+}) {
+  return (
+    <div className="space-y-2">
+      {(!singlePool || (pool.state && pool.state !== "available")) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {!singlePool && (
+            <Heading level={3} variant="label">
+              {quotaPoolLabel(pool)}
+            </Heading>
+          )}
+          {pool.state && pool.state !== "available" && (
+            <span className="text-xs text-muted-foreground">
+              {pool.state === "exhausted" ? "Allowance exhausted" : "Availability not confirmed"}
+            </span>
+          )}
+        </div>
+      )}
+      {pool.meters.length ? (
+        <ul>
+          {pool.meters.map((meter) => (
+            <LimitsMeter key={meter.meterId} meter={meter} pool={pool} now={now} />
+          ))}
+        </ul>
+      ) : (
+        <ContentNotice variant="inline" align="start" icon={Gauge} title="No limits reported" />
+      )}
+    </div>
+  );
+}
+
+function LimitsReport({
+  group,
+  status,
+  singleStatus,
+  singlePool,
+  now,
+}: {
+  group: LimitsGroup;
+  status: AgentStatusView | undefined;
+  singleStatus: AgentStatusView | undefined;
+  singlePool: QuotaPool | undefined;
+  now: number;
+}) {
+  return (
+    <div className="space-y-2 px-3">
+      {(group.reports.length > 1 || (status?.device && !status.device.online)) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs text-muted-foreground">
+          {group.reports.length > 1 && (
+            <span className="inline-flex items-center gap-2">
+              <Laptop aria-hidden="true" className="size-3" />
+              {status?.device?.name || "Desktop unavailable"}
+              {status?.device?.online && (
+                <UsageAccount harness={group.harness} agentId={status.userAgentId} />
+              )}
+            </span>
+          )}
+          <span className="ml-auto">
+            {status?.device &&
+              !status.device.online &&
+              (status.quota ? "Desktop offline · " : "Desktop offline")}
+            {!singleStatus && status?.quota && (
+              <>
+                Updated <Timestamp value={status.quota.receivedAt} format="relative" />
+              </>
+            )}
+          </span>
+        </div>
+      )}
+      {status?.quota?.pools.length ? (
+        <div className="space-y-4">
+          {status.quota.pools.map((pool) => (
+            <LimitsPool key={pool.poolId} pool={pool} singlePool={singlePool} now={now} />
+          ))}
+        </div>
+      ) : (
+        <ContentNotice
+          variant="inline"
+          align="start"
+          icon={Gauge}
+          title={status ? "No allowance report" : "Status unavailable"}
+        />
+      )}
+    </div>
+  );
+}
+
+function LimitsGroupCard({ group, now }: { group: LimitsGroup; now: number }) {
+  const singleStatus = group.reports.length === 1 ? group.reports[0]?.status : undefined;
+  const pools = singleStatus?.quota?.pools;
+  const singlePool = pools?.length === 1 ? pools[0] : undefined;
+  return (
+    <Card size="sm">
+      <CardContent>
+        <Collapsible defaultOpen asChild>
+          <section aria-label={`${harnessLabel(group.harness)} limits`} className="@container">
+            <Heading level={2} variant="inherit">
+              <CollapsibleTrigger asChild>
+                <Button type="button" variant="row" size="row">
+                  <HarnessIcon harness={group.harness} compact />
+                  <span className="font-medium">{harnessLabel(group.harness)}</span>
+                  {singlePool && (
+                    <span className="min-w-0 truncate text-xs text-muted-foreground">
+                      {quotaPoolLabel(singlePool)}
+                    </span>
+                  )}
+                  {singleStatus?.device?.online && (
+                    <UsageAccount harness={group.harness} agentId={singleStatus.userAgentId} />
+                  )}
+                  <span className="ml-auto inline-flex items-center gap-3 text-xs text-muted-foreground">
+                    {singleStatus?.quota && (
+                      <span>
+                        Updated <Timestamp value={singleStatus.quota.receivedAt} />
+                      </span>
+                    )}
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="size-4 group-aria-expanded/button:rotate-90"
+                    />
+                  </span>
+                </Button>
+              </CollapsibleTrigger>
+            </Heading>
+            <CollapsibleContent>
+              <div className="divide-y border-t pt-1">
+                {group.reports.map(({ key, status }) => (
+                  <LimitsReport
+                    key={key}
+                    group={group}
+                    status={status}
+                    singleStatus={singleStatus}
+                    singlePool={singlePool}
+                    now={now}
+                  />
+                ))}
+              </div>
+            </CollapsibleContent>
+          </section>
+        </Collapsible>
+      </CardContent>
+    </Card>
+  );
+}
+
+export function UsageLimits({
+  agents,
+  catalog,
+  statuses,
+  onRetry,
+}: LimitsSource & { agents: AgentConfiguration[] }) {
+  const now = useNow(Boolean(statuses.data), 60_000);
+  if (catalog === "error" || catalog === "unavailable" || (statuses.error && !statuses.data))
+    return (
+      <ErrorState
+        title="Couldn’t load provider limits"
+        description="Your latest allowance reports are unavailable."
+        onRetry={onRetry}
+      />
+    );
+  if (!statuses.data || catalog === "loading")
+    return <LoadingState label="Loading provider limits" variant="table" />;
+  const groups = limitsGroups(agents, statuses.data);
+  if (!groups.length)
+    return (
+      <ContentNotice
+        icon={Gauge}
+        title="No provider limits yet"
+        description="Add an agent to see the allowances its harness reports."
+      />
+    );
+  return (
+    <div className="min-w-0 space-y-4">
+      {(catalog === "stale" || statuses.status === "stale") && (
+        <p className="text-sm text-muted-foreground">
+          Couldn’t refresh limits. Showing the last reports.
+        </p>
+      )}
+      {groups.map((group) => (
+        <LimitsGroupCard key={group.harness} group={group} now={now} />
+      ))}
+    </div>
+  );
+}
