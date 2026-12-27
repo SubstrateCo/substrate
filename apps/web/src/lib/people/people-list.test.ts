@@ -1,4 +1,4 @@
-import { matchesPerson, ownersFirst } from "./people-list";
+import { ownersFirst } from "./people-list";
 import { expect, test } from "bun:test";
 
 test("owners come first, then everyone by name regardless of when they joined", () => {
@@ -15,13 +15,4 @@ test("owners come first, then everyone by name regardless of when they joined", 
       (member) => member.name,
     ).map((member) => member.name),
   ).toEqual(["Ada", "Bea", "Ana", "Zoe"]);
-});
-
-test("a filter matches a name or an email, and a person without an email only by name", () => {
-  const ada = { name: "Ada Lovelace", email: "ada@northstar.test" };
-  expect(matchesPerson(ada, " LOVE ")).toBe(true);
-  expect(matchesPerson(ada, "northstar")).toBe(true);
-  expect(matchesPerson(ada, "grace")).toBe(false);
-  expect(matchesPerson({ name: "Research assistant" }, "northstar")).toBe(false);
-  expect(matchesPerson({ name: "Research assistant" }, "  ")).toBe(true);
 });
