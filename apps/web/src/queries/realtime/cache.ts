@@ -130,11 +130,11 @@ function reactionMessage(event: Change) {
 /**
  * What the echo of a new message this client sent need not read: what `invalidateSentMessage`
  * already read once the send succeeded, after the message committed, and the sender's unread
- * counts and attention, which the sender's own message never changes. A send that joins the
+ * counts, which the sender's own message never changes. A send that joins the
  * conversation hints without a message, so it still refreshes them. Related feeds stay, since the
  * sender's refresh narrows them.
  */
-function refreshedBySender(client: QueryClient, event: Change, userId: string): QueryKey[] {
+function refreshedBySender(client: QueryClient, event: Change): QueryKey[] {
   const { organizationId, conversationId, messageId } = event;
   const created = event.domain === "messaging" && event.scope === "messages" && !!messageId;
   if (!created || !organizationId || !conversationId) return [];
@@ -155,7 +155,6 @@ function refreshedBySender(client: QueryClient, event: Change, userId: string): 
     queryKeys.messageTargets(organizationId, conversationId),
     ...queryKeys.searches(organizationId),
     queryKeys.messageUnread(organizationId),
-    queryKeys.attention(userId),
   ];
 }
 
@@ -712,7 +711,7 @@ export function createRealtimeCache({
       return accessChange();
     }
     const refreshed = [
-      ...refreshedBySender(queryClient, event, userId),
+      ...refreshedBySender(queryClient, event),
       ...(ownRead(queryClient, echoed, event)
         ? [queryKeys.messageUnread(event.organizationId ?? "")]
         : []),
