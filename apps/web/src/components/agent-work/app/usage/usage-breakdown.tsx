@@ -39,7 +39,7 @@ const columns = helper.columns([
   helper.accessor("tokens", {
     header: "Tokens",
     enableSorting: false,
-    meta: { align: "end", width: "w-24" },
+    meta: { align: "end", width: "w-20" },
     cell: (context) => tokenLabel(context.row.original, "tokens"),
   }),
   helper.display({
@@ -54,13 +54,13 @@ const columns = helper.columns([
   helper.accessor("cacheRead", {
     header: "Cache read",
     enableSorting: false,
-    meta: { align: "end", width: "w-28" },
+    meta: { align: "end", width: "w-24" },
     cell: (context) => tokenLabel(context.row.original, "cacheRead"),
   }),
   helper.accessor("output", {
     header: "Output",
     enableSorting: false,
-    meta: { align: "end", width: "w-24" },
+    meta: { align: "end", width: "w-20" },
     cell: (context) => tokenLabel(context.row.original, "output"),
   }),
   helper.accessor("costUsd", {
@@ -94,10 +94,10 @@ function TokenDetails({ model }: { model: ModelUsage }) {
 
 export function UsageBreakdown({ models }: { models: ModelUsage[] }) {
   return (
-    <section aria-label="Model breakdown" className="min-w-0 space-y-4">
-      <Heading level={2} variant="label">
-        Model breakdown
-      </Heading>
+    <section
+      aria-label="Model breakdown"
+      className="max-h-80 min-h-32 min-w-0 flex-1 overflow-auto overscroll-contain"
+    >
       <AppTable
         name="Model usage"
         columns={columns}
