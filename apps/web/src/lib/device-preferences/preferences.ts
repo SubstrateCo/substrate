@@ -140,6 +140,18 @@ export const preferences = {
     schema: z.enum(["list", "grid"]),
     fallback: "list" as const,
   }),
+  recentFiles: defineScopedPreference(workspaceKey("files:recent"), {
+    schema: z.array(z.uuid()).max(50),
+    fallback: [],
+  }),
+  starredFiles: defineScopedPreference(workspaceKey("files:starred"), {
+    schema: z.array(z.uuid()).max(50),
+    fallback: [],
+  }),
+  fileShortcutSections: defineScopedPreference(workspaceKey("files:collapsed-shortcuts"), {
+    schema: z.partialRecord(z.enum(["recent", "starred"]), z.boolean()),
+    fallback: {},
+  }),
   /** Record panel sections the person folded, hid, or opened, by panel type and section. */
   recordPanelSections: definePreference<SavedPanelSections>("substrate:records:panel-sections", {
     schema: z.record(
