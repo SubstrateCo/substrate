@@ -41,7 +41,7 @@ test("a weekly review can ask its owner a question without gaining broader tools
   const caller = { ...x.agentIdentity, installationId: x.agent.identity.installationId };
   const call = (tool: ServerToolName, input: WorkspaceApiRequest["input"]) =>
     executeAgentTool(f.db, caller, tool, input, context);
-  expect(await rejection(call("get_record", { recordId: x.task.entityId }))).toBeInstanceOf(
+  expect(await rejection(call("get_records", { recordId: x.task.entityId }))).toBeInstanceOf(
     ValidationError,
   );
   expect(
@@ -51,7 +51,7 @@ test("a weekly review can ask its owner a question without gaining broader tools
   ).toBeInstanceOf(ValidationError);
   expect(
     (
-      await call("update_subscription", {
+      await call("update_subscriptions", {
         requestId: crypto.randomUUID(),
         updates: [{ recordId: watch.id, changes: { instructions: "Only progress." } }],
       })
@@ -98,7 +98,9 @@ async function subscriber() {
     turn: { turnId: string; attempt: number },
   ) => {
     const { result } =
-      tool === "subscribe" || tool === "update_subscription" || tool === "unsubscribe"
+      tool === "create_subscriptions" ||
+      tool === "update_subscriptions" ||
+      tool === "delete_subscriptions"
         ? await executeOwnerInstruction(
             f.db,
             x.owner,
@@ -120,17 +122,17 @@ async function subscriber() {
   ) => {
     const { requestId, subscriptionId, ...changes } = input;
     let batch = input;
-    if (tool === "subscribe") batch = { requestId: requestId!, records: [changes] };
-    else if (tool === "update_subscription")
+    if (tool === "create_subscriptions") batch = { requestId: requestId!, records: [changes] };
+    else if (tool === "update_subscriptions")
       batch = { requestId: requestId!, updates: [{ recordId: subscriptionId!, changes }] };
-    else if (tool === "unsubscribe")
+    else if (tool === "delete_subscriptions")
       batch = { requestId: requestId!, recordIds: [subscriptionId!] };
     const result = await callBatch(tool, batch, turn);
     // SAFETY: the helper wraps exactly one item for each subscription write.
     return ("records" in result ? result.records[0]! : result) as K extends
-      | "subscribe"
-      | "update_subscription"
-      | "unsubscribe"
+      | "create_subscriptions"
+      | "update_subscriptions"
+      | "delete_subscriptions"
       ? McpOutput<K> extends { records: (infer R)[] }
         ? R
         : never
@@ -142,7 +144,7 @@ async function subscriber() {
   const main = { turnId: claimed!.turn.id, attempt: 1 };
   const subscribe = (input: WorkspaceApiRequest["input"], turn = main) =>
     call(
-      "subscribe",
+      "create_subscriptions",
       { requestId: crypto.randomUUID(), instructions: "Tell me when it moves.", ...input },
       turn,
     );
@@ -205,7 +207,7 @@ test.each(
   await write({ action: "delete", rowId: row!.entityId, expectedVersion: edited!.version });
   expect((await saved()).eventsMatched).toBe(actions.length);
   const updated = await x.call(
-    "update_subscription",
+    "update_subscriptions",
     {
       requestId: crypto.randomUUID(),
       subscriptionId: watch.subscriptionId,
@@ -217,7 +219,7 @@ test.each(
   await write({ action: "create", values: {} });
   expect((await saved()).eventsMatched).toBe(actions.length);
   await x.call(
-    "update_subscription",
+    "update_subscriptions",
     {
       requestId: crypto.randomUUID(),
       subscriptionId: watch.subscriptionId,
@@ -250,7 +252,7 @@ test("an agent subscribes at once, and a repeat returns the same subscription", 
     events: ["progress", "comments"],
     instructions: "Tell me when work on the launch moves.",
   };
-  const created = await x.call("subscribe", input, x.main);
+  const created = await x.call("create_subscriptions", input, x.main);
   expect(created).toMatchObject({
     created: true,
     scope: "container",
@@ -260,7 +262,7 @@ test("an agent subscribes at once, and a repeat returns the same subscription", 
     createdBy: "agent",
   });
   // A retry of the same call replays it; a new call for the same target finds it.
-  expect(await x.call("subscribe", input, x.main)).toEqual(created);
+  expect(await x.call("create_subscriptions", input, x.main)).toEqual(created);
   const again = await x.subscribe({ scope: "container", recordId: x.project.entityId });
   expect(again).toMatchObject({ created: false, subscriptionId: created.subscriptionId });
   expect(again.instructions).toBe("Tell me when work on the launch moves.");
@@ -275,13 +277,13 @@ test("subscription batches preserve order, replay once and return no duplicated 
       { scope: "container", recordId: x.project.entityId, instructions: "Project changes." },
     ],
   };
-  const created = await x.callBatch("subscribe", input, x.main);
+  const created = await x.callBatch("create_subscriptions", input, x.main);
   expect(created.records.map((record) => record.record?.recordId)).toEqual([
     x.task.entityId,
     x.project.entityId,
   ]);
   expect(Object.keys(created)).toEqual(["records"]);
-  expect(await x.callBatch("subscribe", input, x.main)).toEqual(created);
+  expect(await x.callBatch("create_subscriptions", input, x.main)).toEqual(created);
   expect(await f.db.select().from(agentSubscriptions)).toHaveLength(2);
   const [task, project] = created.records;
   const update: WorkspaceApiRequest["input"] = {
@@ -291,21 +293,21 @@ test("subscription batches preserve order, replay once and return no duplicated 
       { recordId: task!.subscriptionId, changes: { events: ["progress"] } },
     ],
   };
-  const changed = await x.callBatch("update_subscription", update, x.main);
+  const changed = await x.callBatch("update_subscriptions", update, x.main);
   expect(changed.records).toMatchObject([
     { subscriptionId: project!.subscriptionId, paused: true, instructions: "Project changes." },
     { subscriptionId: task!.subscriptionId, events: ["progress"], instructions: "Task changes." },
   ]);
-  expect(await x.callBatch("update_subscription", update, x.main)).toEqual(changed);
+  expect(await x.callBatch("update_subscriptions", update, x.main)).toEqual(changed);
   const remove = {
     requestId: crypto.randomUUID(),
     recordIds: [project!.subscriptionId, task!.subscriptionId],
   };
-  const deleted = await x.callBatch("unsubscribe", remove, x.main);
+  const deleted = await x.callBatch("delete_subscriptions", remove, x.main);
   expect(deleted).toEqual({
     records: remove.recordIds.map((subscriptionId) => ({ subscriptionId, deleted: true })),
   });
-  expect(await x.callBatch("unsubscribe", remove, x.main)).toEqual(deleted);
+  expect(await x.callBatch("delete_subscriptions", remove, x.main)).toEqual(deleted);
   expect(await f.db.select().from(agentSubscriptions)).toEqual([]);
 });
 
@@ -313,7 +315,7 @@ test("a late invalid create and duplicate normalized container roll back all wat
   const x = await subscriber();
   const hidden = await f.forActor(f.bob).projects.create({ name: "Hidden" });
   const create = (records: WorkspaceApiRequest["input"][]) =>
-    x.callBatch("subscribe", { requestId: crypto.randomUUID(), records }, x.main);
+    x.callBatch("create_subscriptions", { requestId: crypto.randomUUID(), records }, x.main);
   const first = { scope: "container", recordId: x.task.entityId, instructions: "Watch." };
   expect(
     await rejection(
@@ -331,7 +333,7 @@ test("a late invalid subscription update rolls back earlier changes and duplicat
   const x = await subscriber();
   const watch = await x.subscribe({ scope: "record", recordId: x.task.entityId });
   const update = (updates: WorkspaceApiRequest["input"][]) =>
-    x.callBatch("update_subscription", { requestId: crypto.randomUUID(), updates }, x.main);
+    x.callBatch("update_subscriptions", { requestId: crypto.randomUUID(), updates }, x.main);
   const first = { recordId: watch.subscriptionId, changes: { instructions: "Changed." } };
   expect(
     await rejection(update([first, { recordId: crypto.randomUUID(), changes: { paused: true } }])),
@@ -359,7 +361,7 @@ test("an owner pause on a later watch blocks a whole resume or removal batch", a
   expect(
     await rejection(
       x.callBatch(
-        "update_subscription",
+        "update_subscriptions",
         {
           requestId: crypto.randomUUID(),
           updates: [
@@ -375,7 +377,7 @@ test("an owner pause on a later watch blocks a whole resume or removal batch", a
   expect(
     await rejection(
       x.callBatch(
-        "unsubscribe",
+        "delete_subscriptions",
         {
           requestId: crypto.randomUUID(),
           recordIds: [first.subscriptionId, second.subscriptionId],
@@ -388,7 +390,7 @@ test("an owner pause on a later watch blocks a whole resume or removal batch", a
   expect(
     await rejection(
       x.callBatch(
-        "unsubscribe",
+        "delete_subscriptions",
         {
           requestId: crypto.randomUUID(),
           recordIds: [first.subscriptionId, first.subscriptionId],
@@ -464,7 +466,7 @@ test("an agent creates, lists and changes a watched thread separately from its r
   const listed = await x.call("list_subscriptions", {}, x.main);
   expect(listed.items).toEqual([expect.objectContaining({ threadId: root.id, destination })]);
   const updated = await x.call(
-    "update_subscription",
+    "update_subscriptions",
     {
       requestId: crypto.randomUUID(),
       subscriptionId: created.subscriptionId,
@@ -474,7 +476,7 @@ test("an agent creates, lists and changes a watched thread separately from its r
   );
   expect(updated).toMatchObject({ threadId: root.id, destination });
   const cleared = await x.call(
-    "update_subscription",
+    "update_subscriptions",
     {
       requestId: crypto.randomUUID(),
       subscriptionId: created.subscriptionId,
@@ -489,7 +491,7 @@ test("an agent creates, lists and changes a watched thread separately from its r
   });
 });
 
-test("update_subscription changes only the supplied fields", async () => {
+test("update_subscriptions changes only the supplied fields", async () => {
   const x = await subscriber();
   const created = await x.subscribe({
     scope: "record",
@@ -498,7 +500,7 @@ test("update_subscription changes only the supplied fields", async () => {
   });
   const update = (changes: WorkspaceApiRequest["input"]) =>
     x.call(
-      "update_subscription",
+      "update_subscriptions",
       { requestId: crypto.randomUUID(), subscriptionId: created.subscriptionId, ...changes },
       x.main,
     );
@@ -522,7 +524,7 @@ test("an agent can apply an owner's requested standing-watch changes", async () 
     .where(eq(agentSubscriptions.id, created.subscriptionId));
   const update = (changes: WorkspaceApiRequest["input"]) =>
     x.call(
-      "update_subscription",
+      "update_subscriptions",
       { requestId: crypto.randomUUID(), subscriptionId: created.subscriptionId, ...changes },
       x.main,
     );
@@ -545,7 +547,7 @@ test("an agent can safely edit an owner-paused watch without resuming or removin
     .where(eq(agentSubscriptions.id, created.subscriptionId));
   const update = (changes: WorkspaceApiRequest["input"]) =>
     x.call(
-      "update_subscription",
+      "update_subscriptions",
       { requestId: crypto.randomUUID(), subscriptionId: created.subscriptionId, ...changes },
       x.main,
     );
@@ -558,7 +560,7 @@ test("an agent can safely edit an owner-paused watch without resuming or removin
   expect(
     await rejection(
       x.call(
-        "unsubscribe",
+        "delete_subscriptions",
         { requestId: crypto.randomUUID(), subscriptionId: created.subscriptionId },
         x.main,
       ),
@@ -590,13 +592,17 @@ test("an agent manages only its own subscriptions, and unsubscribing deletes one
     })
     .returning();
   const unknown = await rejection(
-    x.call("unsubscribe", { requestId: crypto.randomUUID(), subscriptionId: theirs!.id }, x.main),
+    x.call(
+      "delete_subscriptions",
+      { requestId: crypto.randomUUID(), subscriptionId: theirs!.id },
+      x.main,
+    ),
   );
   expect(unknown).toBeInstanceOf(ValidationError);
   expect(unknown.message).toContain("list_subscriptions");
   expect(
     await x.call(
-      "unsubscribe",
+      "delete_subscriptions",
       { requestId: crypto.randomUUID(), subscriptionId: own.subscriptionId },
       x.main,
     ),

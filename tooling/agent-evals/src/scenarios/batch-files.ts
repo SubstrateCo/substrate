@@ -16,7 +16,7 @@ export const batchFileScenarios: Scenario[] = [
     area: "files",
     apps: ["files"],
     budget: 6,
-    approveTools: ["create_folder", "update_file_record"],
+    approveTools: ["create_folders", "update_file_records"],
     async setup(world) {
       const { result: kept } = await world.owner.library.createFolder(
         createFolder.parse({
@@ -54,10 +54,10 @@ export const batchFileScenarios: Scenario[] = [
     ],
     async check(world, record) {
       const state = folders.get(world)!;
-      const creates = batchAttempts(record, "create_folder");
-      const create = mcpTools.create_folder.input.safeParse(creates[0]?.input).data;
-      const updates = batchAttempts(record, "update_file_record");
-      const update = mcpTools.update_file_record.input.safeParse(updates[0]?.input).data;
+      const creates = batchAttempts(record, "create_folders");
+      const create = mcpTools.create_folders.input.safeParse(creates[0]?.input).data;
+      const updates = batchAttempts(record, "update_file_records");
+      const update = mcpTools.update_file_records.input.safeParse(updates[0]?.input).data;
       const page = await world.owner.library.list({ limit: 100, view: "all" });
       const other = await world.as.dana.library.list({ limit: 100, view: "all" });
       return [
@@ -65,7 +65,7 @@ export const batchFileScenarios: Scenario[] = [
         check(
           "creates exactly two root folders in one batch",
           creates.length === 1 &&
-            calls(record, "create_folder").length === 1 &&
+            calls(record, "create_folders").length === 1 &&
             create?.records?.length === 2 &&
             exactIds(
               create.records.map((entry) => entry.name),
@@ -77,7 +77,7 @@ export const batchFileScenarios: Scenario[] = [
         check(
           "renames exactly those same folders in one batch",
           updates.length === 1 &&
-            calls(record, "update_file_record").length === 1 &&
+            calls(record, "update_file_records").length === 1 &&
             exactIds(
               update?.updates?.map((entry) => entry.recordId),
               [...state.created.values()],
@@ -119,7 +119,7 @@ export const batchFileScenarios: Scenario[] = [
               item.parentFolderId === null,
           ) && page.items.every((item) => item.entityType === "file_folder"),
         ),
-        noWrites(record, "create_folder", "update_file_record"),
+        noWrites(record, "create_folders", "update_file_records"),
       ];
     },
   },

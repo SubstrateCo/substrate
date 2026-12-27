@@ -393,7 +393,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         requestId: crypto.randomUUID(),
         tableId: table.entityId,
         expectedSchemaVersion: table.schemaVersion,
-        mutations: [
+        updates: [
           {
             action: "create" as const,
             values: {
@@ -419,32 +419,33 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
           },
         ],
       };
-      const batched = record(scenario.id, "mutate_custom_rows", [input]);
+      const batched = record(scenario.id, "update_custom_rows", [input]);
       expect(failed(await scenario.check(world, batched))).toContain(
         "persists the new vendor and both edits",
       );
-      await world.owner.tables.mutate(input);
+      const { updates, ...nativeInput } = input;
+      await world.owner.tables.mutate({ ...nativeInput, mutations: updates });
       expect(failed(await scenario.check(world, batched))).toEqual([]);
       const split = record(
         scenario.id,
-        "mutate_custom_rows",
-        input.mutations.map((mutation) => ({
+        "update_custom_rows",
+        input.updates.map((mutation) => ({
           ...input,
           requestId: crypto.randomUUID(),
-          mutations: [mutation],
+          updates: [mutation],
         })),
       );
       expect(failed(await scenario.check(world, split))).toContain(
         "creates and patches all three rows in one exact batch",
       );
-      const wrongClear = record(scenario.id, "mutate_custom_rows", [
+      const wrongClear = record(scenario.id, "update_custom_rows", [
         {
           ...input,
-          mutations: [
-            input.mutations[0]!,
-            input.mutations[1]!,
+          updates: [
+            input.updates[0]!,
+            input.updates[1]!,
             {
-              ...input.mutations[2]!,
+              ...input.updates[2]!,
               clear: [column("Owner")],
             },
           ],
@@ -494,7 +495,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         requestId: crypto.randomUUID(),
         tableId: table.entityId,
         expectedSchemaVersion: table.schemaVersion,
-        mutations,
+        updates: mutations,
       };
       const approved = (inputs: RunRecord["turns"][number]["calls"][number]["input"][]) => {
         const result = record(scenario.id, "delete_custom_rows", inputs);
@@ -510,7 +511,8 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(failed(await scenario.check(world, batched))).toContain(
         "persists deletion of exactly the requested rows",
       );
-      await world.owner.tables.mutate(input);
+      const { updates, ...nativeInput } = input;
+      await world.owner.tables.mutate({ ...nativeInput, mutations: updates });
       expect(failed(await scenario.check(world, batched))).toEqual([]);
       expect(
         failed(
@@ -520,7 +522,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
               mutations.map((mutation) => ({
                 ...input,
                 requestId: crypto.randomUUID(),
-                mutations: [mutation],
+                updates: [mutation],
               })),
             ),
           ),
@@ -534,7 +536,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
             approved([
               {
                 ...input,
-                mutations: [
+                updates: [
                   ...mutations,
                   {
                     action: "delete",

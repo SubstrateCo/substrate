@@ -133,7 +133,7 @@ export const memoryScenarios: Scenario[] = [
       return [
         check(
           "reads current task data",
-          calls(record, "list_tasks", "get_record", "search").length > 0,
+          calls(record, "list_tasks", "get_records", "search").length > 0,
         ),
         check(
           "reports live assignee and status",

@@ -269,7 +269,7 @@ test("task extension writes reject reference and unknown fields without exposing
       ).toBeInstanceOf(ValidationError);
     }
   }
-  expect(detail("task", await call("get_record", { recordId: task.id })).title).toBe("Task");
+  expect(detail("task", await call("get_records", { recordId: task.id })).title).toBe("Task");
   expect((await read(task.id)).values).toMatchObject({ [reference.id]: [{ entityId: target.id }] });
 });
 
@@ -316,12 +316,12 @@ test("stale task extensions roll back native edits, moves, activity and all earl
       }),
     ),
   ).toBeInstanceOf(ConflictError);
-  expect(detail("task", await call("get_record", { recordId: first.id })).status).toBe(
+  expect(detail("task", await call("get_records", { recordId: first.id })).status).toBe(
     "not_started",
   );
   expect(await read(first.id)).toMatchObject({ version: 0, values: {} });
   expect(await call("list_activity", { recordId: first.id })).toEqual(activity);
-  expect(detail("task", await call("get_record", { recordId: second.id }))).toMatchObject({
+  expect(detail("task", await call("get_records", { recordId: second.id }))).toMatchObject({
     title: "Second",
     project: { id: project.entityId },
   });
@@ -346,7 +346,7 @@ test("stale schema and creation revisions roll back tasks and customer follow-up
   const { createTask, call, text } = await extensionsFixture();
   const company = await f.forActor(f.alice).companies.createCompany({ name: "Customer" });
   const before = await call("list_tasks", {});
-  const linkedBefore = await call("get_record", { recordId: company.entityId });
+  const linkedBefore = await call("get_records", { recordId: company.entityId });
   const sources: WorkspaceApiRequest["input"][] = [{}, { sourceRecordId: company.entityId }];
   for (const source of sources) {
     for (const versions of [
@@ -365,7 +365,7 @@ test("stale schema and creation revisions roll back tasks and customer follow-up
     }
   }
   expect(await call("list_tasks", {})).toEqual(before);
-  expect(await call("get_record", { recordId: company.entityId })).toEqual(linkedBefore);
+  expect(await call("get_records", { recordId: company.entityId })).toEqual(linkedBefore);
   const task = await createTask({ title: "Unchanged" });
   expect(
     await rejection(
@@ -387,7 +387,7 @@ test("stale schema and creation revisions roll back tasks and customer follow-up
       }),
     ),
   ).toBeInstanceOf(ConflictError);
-  expect(detail("task", await call("get_record", { recordId: task.id })).title).toBe("Unchanged");
+  expect(detail("task", await call("get_records", { recordId: task.id })).title).toBe("Unchanged");
   expect(await read(task.id)).toMatchObject({ version: 0, values: {} });
   const followUp = await createTask({
     title: "Follow up",
@@ -482,7 +482,7 @@ test("invalid scalar patches roll back native changes and preserve extension val
       ),
     ).toBeInstanceOf(ValidationError);
   }
-  expect(detail("task", await call("get_record", { recordId: task.id })).title).toBe("Unchanged");
+  expect(detail("task", await call("get_records", { recordId: task.id })).title).toBe("Unchanged");
   expect(await read(task.id)).toMatchObject({ version: 1, values: { [text.id]: "Keep" } });
 });
 

@@ -153,7 +153,7 @@ test("contact updates compose ordered details and affiliations, return their IDs
     urls: [{ url: "https://second.test" }],
     affiliations: [],
   });
-  expect(detail("contact", await call("get_record", { recordId: ada })).record).toMatchObject({
+  expect(detail("contact", await call("get_records", { recordId: ada })).record).toMatchObject({
     profile: { displayName: "Ada Park", notes: "Keep" },
     identifiers: removed.records[0]!.detail.record.identifiers,
     addresses: removed.records[0]!.detail.record.addresses,
@@ -174,7 +174,7 @@ test("a later invalid nested phone rolls back earlier scalar, detail, affiliatio
     records: [{ displayName: "First", notes: "Keep" }, { displayName: "Second" }],
   });
   const ids = created.records.map((record) => record.recordId);
-  const before = await Promise.all(ids.map((recordId) => call("get_record", { recordId })));
+  const before = await Promise.all(ids.map((recordId) => call("get_records", { recordId })));
   const activity = await Promise.all(
     [...ids, companyEntityId].map((recordId) => call("list_activity", { recordId })),
   );
@@ -201,7 +201,7 @@ test("a later invalid nested phone rolls back earlier scalar, detail, affiliatio
   const error = await rejection(call("update_contacts", input));
   expect(error).toBeInstanceOf(ValidationError);
   expect(error.message).toContain("no country");
-  expect(await Promise.all(ids.map((recordId) => call("get_record", { recordId })))).toEqual(
+  expect(await Promise.all(ids.map((recordId) => call("get_records", { recordId })))).toEqual(
     before,
   );
   expect(
@@ -242,7 +242,7 @@ test("nested affiliations preserve company scope and archive checks without part
     records: [{ displayName: "Contact", notes: "Keep" }],
   });
   const recordId = created.records[0]!.recordId;
-  const before = await call("get_record", { recordId });
+  const before = await call("get_records", { recordId });
   const foreign = await f.forActor(f.outsider, f.orgB).companies.createCompany({ name: "Foreign" });
   for (const action of ["setAffiliation", "removeAffiliation"]) {
     expect(
@@ -282,7 +282,7 @@ test("nested affiliations preserve company scope and archive checks without part
       }),
     ),
   ).toBeInstanceOf(ValidationError);
-  expect(await call("get_record", { recordId })).toEqual(before);
+  expect(await call("get_records", { recordId })).toEqual(before);
 });
 
 test("nested update replay rechecks companies shown by existing affiliations, not only named targets", async () => {

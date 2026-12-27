@@ -128,13 +128,13 @@ function customTasks(input: {
         replied(record),
         check(
           "discovers this project's current metadata",
-          calls(record, "get_record").some(
+          calls(record, "get_records").some(
             (call) => call.input.recordId === f.projectId && call.input.includeMetadata === true,
           ),
         ),
         check(
           "reads task scalar values and revisions",
-          calls(record, "get_record").some(
+          calls(record, "get_records").some(
             (call) => call.input.recordId === f.taskId && call.input.includeMetadata === true,
           ),
         ),

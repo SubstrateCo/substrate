@@ -44,13 +44,16 @@ test("MCP and the table editor share row versions and reject conflicting edits",
     tableId,
     requestId: crypto.randomUUID(),
     expectedSchemaVersion: schemaVersion,
-    mutations: [{ action: "create", values: { [name]: "Juniper" } }],
+    updates: [{ action: "create", values: { [name]: "Juniper" } }],
   };
-  const created = await result<{ rows: { entityId: string; version: number }[] }>(
-    await call("mutate_custom_rows", input),
+  const created = await result<{ records: { recordId: string; detail: { version: number } }[] }>(
+    await call("update_custom_rows", input),
   );
-  expect(await result(await call("mutate_custom_rows", input))).toEqual(created);
-  const { entityId: rowId, version: expectedVersion } = created.rows[0]!;
+  expect(await result(await call("update_custom_rows", input))).toEqual(created);
+  const {
+    recordId: rowId,
+    detail: { version: expectedVersion },
+  } = created.records[0]!;
   const update = { action: "update" as const, rowId, expectedVersion };
   await result(
     await write({
@@ -61,13 +64,13 @@ test("MCP and the table editor share row versions and reject conflicting edits",
     }),
   );
   await rejected(
-    await call("mutate_custom_rows", {
+    await call("update_custom_rows", {
       ...input,
       requestId: crypto.randomUUID(),
-      mutations: [{ ...update, set: { [name]: "Outdated" } }],
+      updates: [{ ...update, set: { [name]: "Outdated" } }],
     }),
   );
-  expect(await result(await call("query_custom_rows", { tableId }))).toMatchObject({
+  expect(await result(await call("list_custom_rows", { tableId }))).toMatchObject({
     items: [{ entityId: rowId, values: { [name]: "Juniper Ltd" } }],
   });
 });
