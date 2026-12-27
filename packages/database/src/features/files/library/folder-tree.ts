@@ -1,6 +1,44 @@
+import { entities } from "../../../core/entities/schema";
+import { readableJoinedEntity } from "../../../core/permissions/visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { fileFolders, libraryFiles } from "./library.schema";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+
+/** Ancestors only, nearest first during traversal and root first in the returned path. */
+export function folderPath(ctx: RepositoryContext, parentId: SQL) {
+  const folder = alias(entities, "path_folder");
+  const container = alias(entities, "path_container");
+  const visible = readableJoinedEntity(ctx.scope, folder, container, "view", ["file_folder"]);
+  return sql<
+    { entityId: string; name: string }[]
+  >`CASE WHEN ${parentId} IS NULL THEN '[]'::jsonb ELSE (
+    WITH RECURSIVE ancestors AS (
+      SELECT path_folder.entity_id, path_folder.title, tree.parent_folder_entity_id,
+        0 AS depth, ARRAY[path_folder.entity_id] AS visited
+      FROM ${fileFolders} tree
+      JOIN ${entities} path_folder ON path_folder.organization_id = tree.organization_id
+        AND path_folder.entity_id = tree.entity_id
+      JOIN ${entities} path_container ON path_container.organization_id = path_folder.organization_id
+        AND path_container.entity_id = path_folder.access_entity_id
+      WHERE tree.organization_id = ${ctx.scope.organizationId} AND tree.entity_id = ${parentId}
+        AND ${visible}
+      UNION ALL
+      SELECT path_folder.entity_id, path_folder.title, tree.parent_folder_entity_id,
+        ancestors.depth + 1, ancestors.visited || path_folder.entity_id
+      FROM ancestors
+      JOIN ${fileFolders} tree ON tree.organization_id = ${ctx.scope.organizationId}
+        AND tree.entity_id = ancestors.parent_folder_entity_id
+      JOIN ${entities} path_folder ON path_folder.organization_id = tree.organization_id
+        AND path_folder.entity_id = tree.entity_id
+      JOIN ${entities} path_container ON path_container.organization_id = path_folder.organization_id
+        AND path_container.entity_id = path_folder.access_entity_id
+      WHERE NOT path_folder.entity_id = ANY(ancestors.visited) AND ${visible}
+    )
+    SELECT coalesce(jsonb_agg(jsonb_build_object('entityId', entity_id, 'name', title)
+      ORDER BY depth DESC), '[]'::jsonb) FROM ancestors
+  ) END`;
+}
 
 export async function requireFolder(ctx: RepositoryContext, parentFolderId: string | null) {
   if (!parentFolderId) return null;
