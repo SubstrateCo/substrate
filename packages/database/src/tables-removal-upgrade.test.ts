@@ -134,7 +134,7 @@ test("Tables removal preserves tasks and messages and retires watches without ag
       (await sql`SELECT disabled_apps FROM user_agents WHERE id=${agent}`)[0]!.disabled_apps,
     ).toEqual(["calendar"]);
     expect(await sql`SELECT 1 FROM realtime_outbox`).toHaveLength(0);
-  });
+  }, "0100_remove_tables");
 }, 60_000);
 
 test(
