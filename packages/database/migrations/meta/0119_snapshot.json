@@ -1,5 +1,5 @@
 {
-  "id": "3a4d9707-b7a9-4211-8203-489a3acf15ed",
+  "id": "68356c00-1835-485e-bfd7-7c48c9996ef2",
   "prevId": "d50a7a9b-a3c7-4e82-8ba2-5a4012ef7dac",
   "version": "7",
   "dialect": "postgresql",
@@ -4602,6 +4602,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "custom_name": {
+          "name": "custom_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "platform": {
           "name": "platform",
           "type": "text",
@@ -4742,6 +4748,10 @@
         "desktop_devices_name_check": {
           "name": "desktop_devices_name_check",
           "value": "length(trim(\"desktop_devices\".\"name\")) BETWEEN 1 AND 200"
+        },
+        "desktop_devices_custom_name_check": {
+          "name": "desktop_devices_custom_name_check",
+          "value": "\"desktop_devices\".\"custom_name\" is null or length(trim(\"desktop_devices\".\"custom_name\")) BETWEEN 1 AND 200"
         },
         "desktop_devices_platform_check": {
           "name": "desktop_devices_platform_check",

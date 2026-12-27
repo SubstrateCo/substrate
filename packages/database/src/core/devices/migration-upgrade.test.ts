@@ -7,7 +7,7 @@ test("device tables grant the designated runtime only the operations its reposit
     const role = sql(name);
     try {
       await upgrade({
-        after: "0119_ancient_ego",
+        after: "0118_interface_runtime_privileges",
         run: async () => {
           await sql`CREATE ROLE ${role} NOLOGIN`;
           await sql`GRANT EXECUTE ON FUNCTION public.workspace_runtime_role() TO ${role}`;

@@ -35,6 +35,7 @@ CREATE TABLE "device_organization_grants" (
 	CONSTRAINT "device_organization_grants_organization_id_device_id_pk" PRIMARY KEY("organization_id","device_id")
 );
 --> statement-breakpoint
+ALTER TABLE "desktop_devices" ADD COLUMN "custom_name" text;--> statement-breakpoint
 ALTER TABLE "desktop_devices" ADD COLUMN "device_kind" text DEFAULT 'desktop_bundled' NOT NULL;--> statement-breakpoint
 ALTER TABLE "desktop_devices" ADD COLUMN "revoked_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "desktop_devices" ADD COLUMN "protocol_version" integer DEFAULT 1 NOT NULL;--> statement-breakpoint
@@ -51,4 +52,14 @@ ALTER TABLE "device_organization_grants" ADD CONSTRAINT "device_organization_gra
 ALTER TABLE "device_organization_grants" ADD CONSTRAINT "device_organization_grants_user_id_device_id_desktop_devices_user_id_id_fk" FOREIGN KEY ("user_id","device_id") REFERENCES "public"."desktop_devices"("user_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "device_credentials_device_idx" ON "device_credentials" USING btree ("device_id");--> statement-breakpoint
 CREATE INDEX "device_credentials_family_idx" ON "device_credentials" USING btree ("family_id");--> statement-breakpoint
-CREATE INDEX "device_organization_grants_device_idx" ON "device_organization_grants" USING btree ("device_id");
+CREATE INDEX "device_organization_grants_device_idx" ON "device_organization_grants" USING btree ("device_id");--> statement-breakpoint
+ALTER TABLE "desktop_devices" ADD CONSTRAINT "desktop_devices_custom_name_check" CHECK ("desktop_devices"."custom_name" is null or length(trim("desktop_devices"."custom_name")) BETWEEN 1 AND 200);--> statement-breakpoint
+DO $$
+DECLARE
+  recipient name := public.workspace_runtime_role();
+BEGIN
+  IF recipient IS NULL THEN RETURN; END IF;
+  EXECUTE format('GRANT SELECT, INSERT, UPDATE ON TABLE public.device_pairing_requests, public.device_credentials TO %I', recipient);
+  EXECUTE format('GRANT SELECT, INSERT, DELETE ON TABLE public.device_organization_grants TO %I', recipient);
+END
+$$;

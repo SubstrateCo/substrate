@@ -68,14 +68,7 @@ export interface AnalyticsEventProperties {
     selected_actor_ids: string[];
     disposition: "stale" | "quiet" | "admitted";
     model: string;
-    decision:
-      | "selected"
-      | "multiple"
-      | "none"
-      | "blocked"
-      | "uncertain"
-      | "unavailable"
-      | "timeout";
+    decision: "selected" | "multiple" | "none" | "blocked" | "uncertain" | "unavailable" | "timeout";
     duration_ms: number;
     cost_usd: number | null;
     input_tokens: number | null;

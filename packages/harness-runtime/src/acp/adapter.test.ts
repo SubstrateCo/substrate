@@ -29,7 +29,10 @@ test("native ACP open locks become a safe code, but generic SQL failures do not"
       ["Failed to execute statement", "native-request"],
     ] as const) {
       await rejects(
-        open({ protocolVersions: [2], v2: { openError: { code: -32603, message } } }, { resumeId }),
+        open(
+          { protocolVersions: [2], v2: { openError: { code: -32603, message } } },
+          { resumeId },
+        ),
         (error: Error & { code?: string }) => {
           expect(error.code).toBe(code);
           if (code === "native-database-locked")

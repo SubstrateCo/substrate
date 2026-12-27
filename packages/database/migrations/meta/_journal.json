@@ -838,22 +838,8 @@
     {
       "idx": 119,
       "version": "7",
-      "when": 1798326860622,
-      "tag": "0119_ancient_ego",
-      "breakpoints": true
-    },
-    {
-      "idx": 120,
-      "version": "7",
-      "when": 1798327757241,
-      "tag": "0120_device_runtime_privileges",
-      "breakpoints": true
-    },
-    {
-      "idx": 121,
-      "version": "7",
-      "when": 1798328332496,
-      "tag": "0121_device_custom_name",
+      "when": 1798331065679,
+      "tag": "0119_agent_devices",
       "breakpoints": true
     }
   ]
