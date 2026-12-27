@@ -106,6 +106,10 @@ export function createTurnExecutor(
   const compacting = new Map<string, { userAgentId?: string; ids: Set<string> }>();
   const backoff = new Map<string, { attempts: number; since: number }>();
   const waitUntil = new Map<string, number>();
+  const recoveries = new Map<
+    string,
+    { attempt: number; failures: number; due: number; cancel: () => void }
+  >();
   const unreported = new Map<string, { attempt: number; input: HostFinish }>();
   const reports = new Map<string, PendingReport>();
   let synchronized = false;
@@ -953,13 +957,35 @@ export function createTurnExecutor(
       .closeOrphans(turn)
       .pipe(Effect.catch(() => Effect.sync(() => context.log("Could not close agent requests."))));
     const unfinished = yield* runtimeCall(() => context.store.events.unfinishedTools(org, turn));
-    yield* runtimeCall(() =>
-      context.host.recover(org, turn.turnId, {
-        attempt: turn.attempt,
-        unfinishedTool: unfinished.titles.length > 0,
-        unfinishedToolReplayable: unfinished.replayable,
-      }),
-    ).pipe(Effect.catch(() => Effect.sync(() => context.log("Could not recover an agent turn."))));
+    const result = yield* Effect.result(
+      runtimeCall(() =>
+        context.host.recover(org, turn.turnId, {
+          attempt: turn.attempt,
+          unfinishedTool: unfinished.titles.length > 0,
+          unfinishedToolReplayable: unfinished.replayable,
+        }),
+      ),
+    );
+    const previous = recoveries.get(turn.turnId);
+    previous?.cancel();
+    if (Result.isSuccess(result)) {
+      recoveries.delete(turn.turnId);
+      return true;
+    }
+    context.log("Could not recover an agent turn.");
+    const failures = (previous?.failures ?? 0) + 1;
+    const failure = classifyFailure(result.failure);
+    const delay = retryDelayMs(
+      failures,
+      failure.kind === "outage" || failure.kind === "transient" ? failure.retryAfterSeconds : 0,
+    );
+    recoveries.set(turn.turnId, {
+      attempt: turn.attempt,
+      failures,
+      due: context.now() + delay,
+      cancel: context.later(() => context.changed({}), delay),
+    });
+    return false;
   });
 
   const lostNative = Effect.fn("agentHost.lostNative")(function* (
@@ -1310,6 +1336,11 @@ export function createTurnExecutor(
     reconcile: Effect.fn("agentHost.reconcile")(function* (turns: HostTurn[]) {
       const now = context.now();
       const byId = new Map(turns.map((entry) => [entry.turn.id, entry.turn]));
+      for (const [id, retry] of recoveries) {
+        if (byId.get(id)?.attempt === retry.attempt) continue;
+        retry.cancel();
+        recoveries.delete(id);
+      }
       for (const state of live.values()) {
         const turn = byId.get(state.turnId);
         if (!turn || turn.attempt !== state.attempt) {
@@ -1340,11 +1371,12 @@ export function createTurnExecutor(
         waitUntil.delete(turn.id);
         if (turn.status === "assigned" || kept !== undefined) launch(hostTurn);
         else {
+          if ((recoveries.get(turn.id)?.due ?? 0) > now) continue;
           ending.add(turn.id);
-          yield* recover(refOf(turn)).pipe(
+          const recovered = yield* recover(refOf(turn)).pipe(
             Effect.ensuring(Effect.sync(() => ending.delete(turn.id))),
           );
-          context.changed({ userAgentId: turn.userAgentId, turnId: turn.id });
+          if (recovered) context.changed({ userAgentId: turn.userAgentId, turnId: turn.id });
         }
       }
     }),
