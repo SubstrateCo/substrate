@@ -8,13 +8,13 @@ export async function messagingBatch<T, R extends object>(
   batch: boolean,
   work: (tx: RepositoryContext, item: T) => Promise<R>,
   key?: (item: T) => string,
-): Promise<R & { results?: R[] }> {
+): Promise<R | { records: R[] }> {
   if (!items.length) throw new ValidationError("Supply at least one item.");
   if (key && new Set(items.map(key)).size !== items.length)
     throw new ValidationError("Supply each target only once in the batch. Nothing was changed.");
   return ctx.transaction(async (tx) => {
     const results: R[] = [];
     for (const item of items) results.push(await work(tx, item));
-    return batch ? { ...results[0]!, results } : results[0]!;
+    return batch ? { records: results } : results[0]!;
   });
 }

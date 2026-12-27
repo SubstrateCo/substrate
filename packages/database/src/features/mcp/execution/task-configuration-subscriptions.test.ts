@@ -94,7 +94,7 @@ async function configuredTasks() {
   }
   const metadata = async () =>
     variantMetadata.parse(
-      (await call("get_record", { recordId: task.entityId, includeMetadata: true })).metadata
+      (await call("get_records", { recordId: task.entityId, includeMetadata: true })).metadata
         ?.variants,
     );
   const stateWrite = (current: VariantMetadata, stateId: string) => ({
@@ -144,7 +144,7 @@ async function configuredTasks() {
   };
   await bindObjectFields(owner, workflow.id, binding);
   const snapshot = async () => ({
-    record: await call("get_record", { recordId: task.entityId, includeMetadata: true }),
+    record: await call("get_records", { recordId: task.entityId, includeMetadata: true }),
     activity: await f.db.select().from(entityActivity).orderBy(asc(entityActivity.id)),
     subscriptions: await f.db.select().from(agentSubscriptions).orderBy(asc(agentSubscriptions.id)),
     work: await watcher.items(),

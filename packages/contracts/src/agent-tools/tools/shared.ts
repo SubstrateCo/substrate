@@ -64,7 +64,7 @@ export interface ToolDefinition {
    * when the input chooses among several types. compactField names the IDs in an opt-in
    * compact result instead of its full record details.
    */
-  creates?: { field: string; compactField?: string; type?: EntityType };
+  creates?: { field: string; batchField?: string; compactField?: string; type?: EntityType };
   /**
    * Other records the output names. A replayed call returns the stored output only while the
    * agent can still read each of them.
@@ -121,6 +121,7 @@ export function createdRecordIds(
 ) {
   return [
     ...fieldValues(value, creates.field),
+    ...(creates.batchField ? fieldValues(value, creates.batchField) : []),
     ...(creates.compactField ? fieldValues(value, creates.compactField) : []),
   ];
 }
@@ -181,5 +182,5 @@ export const messageRef = z.object({
   conversationId: id,
   threadId: id.nullable(),
 });
-/** List views cut long text. read_thread and get_record return it in full. */
+/** List views cut long text. read_thread and get_records return it in full. */
 export const excerpt = { text: z.string(), truncated: z.boolean() };

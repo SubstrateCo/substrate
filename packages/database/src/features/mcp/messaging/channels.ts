@@ -22,7 +22,7 @@ export async function createChannel(
     private?: boolean;
     memberActorIds?: string[];
   },
-): Promise<McpOutput<"create_channel">> {
+): Promise<Exclude<McpOutput<"create_channels">, { records: unknown }>> {
   const memberIds = [...new Set(input.memberActorIds ?? [])];
   const people = memberIds.length
     ? await ctx.db
@@ -68,16 +68,16 @@ export async function createChannel(
 export function createChannels(
   ctx: RepositoryContext,
   identity: SessionIdentity,
-  input: McpInput<"create_channel">,
+  input: McpInput<"create_channels">,
 ) {
-  const { requestId: _requestId, channels, ...single } = input;
-  const items = channels ?? [
-    mcpTools.create_channel.input.shape.channels.unwrap().element.parse(single),
+  const { requestId: _requestId, records, ...single } = input;
+  const items = records ?? [
+    mcpTools.create_channels.input.shape.records.unwrap().element.parse(single),
   ];
   return messagingBatch(
     ctx,
     items,
-    !!channels,
+    !!records,
     (tx, item) => createChannel(tx, identity, item),
     (item) => item.name.toLowerCase(),
   );
@@ -86,11 +86,11 @@ export function createChannels(
 export function updateChannels(
   ctx: RepositoryContext,
   identity: SessionIdentity,
-  input: McpInput<"update_channel">,
+  input: McpInput<"update_channels">,
 ) {
   const { requestId: _requestId, updates, ...single } = input;
   const items = updates ?? [
-    mcpTools.update_channel.input.shape.updates.unwrap().element.parse(single),
+    mcpTools.update_channels.input.shape.updates.unwrap().element.parse(single),
   ];
   return messagingBatch(
     ctx,

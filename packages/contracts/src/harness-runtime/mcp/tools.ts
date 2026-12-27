@@ -140,6 +140,8 @@ export interface ToolProvider<Binding = unknown> {
   replaySafe?(tool: string): boolean;
   /** The tool's MCP description, or undefined for a name the provider does not know. */
   describe(tool: string): ToolDescriptor | undefined;
+  /** A safe correction for a retired name. Other unavailable names remain private. */
+  unavailableTool?: (tool: string) => string | undefined;
   /** Validates a turn command's context for the turn. Throws when it does not belong to it. */
   bind(context: JsonValue, turnId: string): Binding;
   /** Further restricts leased tools for a bound turn, including discovery and execution. */

@@ -30,7 +30,7 @@ const ownerContext = () =>
   });
 
 test.each(["file", "file_folder"] as const)(
-  "share_record uses the %s sharing activity and notification path",
+  "share_records uses the %s sharing activity and notification path",
   async (type) => {
     const fixture = await mcpFixture(f);
     const turn = dmTurn(fixture.dm.id);
@@ -38,7 +38,7 @@ test.each(["file", "file_folder"] as const)(
     const bob = await f.forSession("bob");
     const share = (level: "edit" | "view" | null) =>
       fixture.call(
-        "share_record",
+        "share_records",
         {
           requestId: crypto.randomUUID(),
           recordId: record.entityId,
@@ -74,7 +74,7 @@ test("generic record reads and archive actions use a channel's shared identity",
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);
   const channel = await fixture.alice.createConversation({ kind: "channel", name: "Launch" });
-  expect(await fixture.call("get_record", { recordId: channel.id }, turn)).toMatchObject({
+  expect(await fixture.call("get_records", { recordId: channel.id }, turn)).toMatchObject({
     recordId: channel.id,
     type: "channel",
     title: "Launch",
@@ -109,7 +109,7 @@ test("generic record reads and archive actions use a channel's shared identity",
 });
 
 test.each(["file_folder"] as const)(
-  "get_record of a %s checks its access once in get_record and once in the domain read",
+  "get_records of a %s checks its access once in get_records and once in the domain read",
   async (recordType) => {
     const made = await recordFixtures[recordType](ownerContext());
     const tracked = recordQueries();
@@ -127,7 +127,7 @@ test.each(["file_folder"] as const)(
   },
 );
 
-test("get_record reuses authorized container archive state without extra archive queries", async () => {
+test("get_records reuses authorized container archive state without extra archive queries", async () => {
   const task = await recordFixtures.task(ownerContext());
   const { entity } = await ownerContext().requireAccess(task.entityId, "view");
   const projectId = entity.accessEntityId;
@@ -185,14 +185,14 @@ test.each(["file", "file_folder"] as const)(
       turn,
     );
     for (const recordId of recordIds)
-      expect((await fixture.call("get_record", { recordId }, turn)).recordId).toBe(recordId);
+      expect((await fixture.call("get_records", { recordId }, turn)).recordId).toBe(recordId);
     const work = await ownerAgentWork(f.db, fixture.owner);
     expect((await work.approveProposal(proposalId)).result.outcome).toMatchObject({
       status: "executed",
       result: { deleted: true, recordType, recordIds },
     });
     for (const recordId of recordIds)
-      expect(await rejection(fixture.call("get_record", { recordId }, turn))).toBeInstanceOf(
+      expect(await rejection(fixture.call("get_records", { recordId }, turn))).toBeInstanceOf(
         AccessDeniedError,
       );
   },
@@ -224,13 +224,13 @@ test.each(["file_folder"] as const)(
         ),
       ),
     ).toBeInstanceOf(AccessDeniedError);
-    expect((await fixture.call("get_record", { recordId: made.entityId }, turn)).recordId).toBe(
+    expect((await fixture.call("get_records", { recordId: made.entityId }, turn)).recordId).toBe(
       made.entityId,
     );
   },
 );
 
-test("update_file_record respects the agent owner's editor boundary", async () => {
+test("update_file_records respects the agent owner's editor boundary", async () => {
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);
   const bob = new RepositoryContext(f.db, {
@@ -246,7 +246,7 @@ test("update_file_record respects the agent owner's editor boundary", async () =
   });
   const create = (name: string) =>
     fixture.call(
-      "create_folder",
+      "create_folders",
       {
         requestId: crypto.randomUUID(),
         name,
@@ -254,31 +254,30 @@ test("update_file_record respects the agent owner's editor boundary", async () =
       },
       turn,
     );
-  const source = await create("Source");
-  const target = await create("Target");
+  const source = (await create("Source")).records[0]!.recordId;
+  const target = (await create("Target")).records[0]!.recordId;
   const moved = await fixture.call(
-    "update_file_record",
+    "update_file_records",
     {
       requestId: crypto.randomUUID(),
-      recordId: source.entityId,
-      parentFolderId: target.entityId,
+      recordId: source,
+      changes: { parentFolderId: target },
     },
     turn,
   );
-  expect(moved).toMatchObject({
-    parentFolderId: target.entityId,
+  expect(moved.records[0]!.detail).toMatchObject({
+    parentFolderId: target,
     accessEntityId: root.entityId,
     level: "edit",
   });
   expect(
     await rejection(
       fixture.call(
-        "update_file_record",
+        "update_file_records",
         {
           requestId: crypto.randomUUID(),
-          recordId: source.entityId,
-          parentFolderId: null,
-          confirmAccessChange: true,
+          recordId: source,
+          changes: { parentFolderId: null, confirmAccessChange: true },
         },
         turn,
       ),
@@ -290,16 +289,16 @@ test("a folder deletion refuses non-empty folders before proposing", async () =>
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);
   const folder = await fixture.call(
-    "create_folder",
+    "create_folders",
     { requestId: crypto.randomUUID(), name: "Parent" },
     turn,
   );
   const child = await fixture.call(
-    "create_folder",
+    "create_folders",
     {
       requestId: crypto.randomUUID(),
       name: "Child",
-      parentFolderId: folder.entityId,
+      parentFolderId: folder.records[0]!.recordId,
     },
     turn,
   );
@@ -310,23 +309,22 @@ test("a folder deletion refuses non-empty folders before proposing", async () =>
         {
           requestId: crypto.randomUUID(),
           recordType: "file_folder",
-          recordIds: [folder.entityId],
+          recordIds: [folder.records[0]!.recordId],
         },
         turn,
       ),
     ),
   ).toBeInstanceOf(ValidationError);
-  expect((await fixture.call("get_record", { recordId: child.entityId }, turn)).recordId).toBe(
-    child.entityId,
-  );
+  const recordId = child.records[0]!.recordId;
+  expect((await fixture.call("get_records", { recordId }, turn)).recordId).toBe(recordId);
 });
 
 for (const type of recordTypesWith("context", true)) {
-  test(`get_record resolves ${type} and preserves its typed detail`, async () => {
+  test(`get_records resolves ${type} and preserves its typed detail`, async () => {
     const fixture = await mcpFixture(f);
     const made = await recordFixtures[type](ownerContext());
     const read = await fixture.call(
-      "get_record",
+      "get_records",
       { recordId: made.entityId },
       dmTurn(fixture.dm.id),
     );
@@ -355,7 +353,7 @@ test("generic reads and search respect disabled apps", async () => {
     .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "tasks")));
   const turn = dmTurn(fixture.dm.id);
   expect(
-    await rejection(fixture.call("get_record", { recordId: made.entityId }, turn)),
+    await rejection(fixture.call("get_records", { recordId: made.entityId }, turn)),
   ).toBeInstanceOf(AppDisabledError);
   for (const match of ["name", "content"] as const) {
     const result = await fixture.call(
@@ -402,13 +400,20 @@ test("related links need edit on the anchor, view on the other end, and grant no
   });
   const turn = dmTurn(fixture.dm.id);
   const pair = {
-    recordId: left.entityId,
-    otherRecordId: right.entityId,
+    updates: [
+      {
+        recordId: left.entityId,
+        otherRecordId: right.entityId,
+        linked: true,
+      },
+    ],
     requestId: crypto.randomUUID(),
   };
-  const linked = await fixture.call("link_records", pair, turn);
-  const replayed = await fixture.call("link_records", pair, turn);
-  expect(linked).toEqual({ linked: true });
+  const linked = await fixture.call("update_record_links", pair, turn);
+  const replayed = await fixture.call("update_record_links", pair, turn);
+  expect(linked).toEqual({
+    records: pair.updates.map((item) => ({ ...item, relation: "related_to" })),
+  });
   expect(replayed).toEqual(linked);
   const page = await fixture.call(
     "list_related",
@@ -425,12 +430,11 @@ test("related links need edit on the anchor, view on the other end, and grant no
   expect(
     await rejection(
       fixture.call(
-        "link_records",
+        "update_record_links",
         {
           ...pair,
           requestId: crypto.randomUUID(),
-          recordId: right.entityId,
-          otherRecordId: left.entityId,
+          updates: [{ recordId: right.entityId, otherRecordId: left.entityId, linked: true }],
         },
         turn,
       ),
@@ -439,22 +443,29 @@ test("related links need edit on the anchor, view on the other end, and grant no
   expect(
     await rejection(
       fixture.call(
-        "link_records",
+        "update_record_links",
         {
           ...pair,
           requestId: crypto.randomUUID(),
-          otherRecordId: hidden.entityId,
+          updates: [{ ...pair.updates[0], otherRecordId: hidden.entityId }],
         },
         turn,
       ),
     ),
   ).toBeInstanceOf(AccessDeniedError);
   expect(
-    await rejection(fixture.call("get_record", { recordId: hidden.entityId }, turn)),
+    await rejection(fixture.call("get_records", { recordId: hidden.entityId }, turn)),
   ).toBeInstanceOf(AccessDeniedError);
   expect(
-    await fixture.call("unlink_records", { ...pair, requestId: crypto.randomUUID() }, turn),
-  ).toEqual({ linked: false });
+    await fixture.call(
+      "update_record_links",
+      {
+        requestId: crypto.randomUUID(),
+        updates: pair.updates.map((item) => ({ ...item, linked: false })),
+      },
+      turn,
+    ),
+  ).toEqual({ records: linked.records.map((item) => ({ ...item, linked: false })) });
   expect(
     (await fixture.call("list_related", { recordId: left.entityId, group: "links" }, turn)).links
       ?.items,
@@ -478,7 +489,7 @@ test("generic verbs reject a record type they do not cover and name the types th
     ],
     [
       () => tools.share({ requestId, recordId: contact.entityId, actorId: f.bob, level: "view" }),
-      "share_record does not work for a contact. It works for project, file, file_folder, table, interface.",
+      "share_records does not work for a contact. It works for project, file, file_folder, table, interface.",
     ],
   ] as const;
   for (const [call, message] of cases) {
@@ -509,7 +520,9 @@ test("archive_records archives a task, and list_tasks leaves it out unless asked
   expect(await listed()).not.toContainEqual([task.entityId, true]);
   expect(await listed("archived")).toEqual([[task.entityId, true]]);
   expect(await listed("all")).toContainEqual([task.entityId, true]);
-  expect((await fixture.call("get_record", { recordId: task.entityId }, turn)).archived).toBe(true);
+  expect((await fixture.call("get_records", { recordId: task.entityId }, turn)).archived).toBe(
+    true,
+  );
   expect(await archive(false)).toEqual({ recordIds: [task.entityId], archived: false });
   expect(await listed()).toContainEqual([task.entityId, false]);
 });
@@ -526,7 +539,7 @@ test("archive_records archives and restores mixed supported types and replays wi
     expect(await fixture.call("archive_records", input, turn)).toEqual({ recordIds, archived });
     const activities = [];
     for (const recordId of recordIds) {
-      expect((await fixture.call("get_record", { recordId }, turn)).archived).toBe(archived);
+      expect((await fixture.call("get_records", { recordId }, turn)).archived).toBe(archived);
       activities.push(await fixture.call("list_activity", { recordId }, turn));
     }
     expect(await fixture.call("archive_records", input, turn)).toEqual({ recordIds, archived });
@@ -551,7 +564,7 @@ test("archive_records rolls back earlier writes when a later type is unsupported
       }),
     ),
   ).toBeInstanceOf(ValidationError);
-  expect((await fixture.call("get_record", { recordId: company.entityId }, turn)).archived).toBe(
+  expect((await fixture.call("get_records", { recordId: company.entityId }, turn)).archived).toBe(
     false,
   );
   expect(await fixture.call("list_activity", { recordId: company.entityId }, turn)).toEqual(before);
@@ -587,7 +600,7 @@ test("archive_records needs owner access on every project and rolls back an earl
     ),
   ).toBeInstanceOf(AccessDeniedError);
   for (const recordId of [company.entityId, project.entityId])
-    expect((await fixture.call("get_record", { recordId }, turn)).archived).toBe(false);
+    expect((await fixture.call("get_records", { recordId }, turn)).archived).toBe(false);
 });
 
 test("archive_records replay checks access to every selected record", async () => {
@@ -612,7 +625,7 @@ test("archive_records replay checks access to every selected record", async () =
   expect(await rejection(fixture.call("archive_records", input, turn))).toBeInstanceOf(
     AccessDeniedError,
   );
-  expect((await fixture.call("get_record", { recordId: first.entityId }, turn)).archived).toBe(
+  expect((await fixture.call("get_records", { recordId: first.entityId }, turn)).archived).toBe(
     true,
   );
 });
@@ -630,8 +643,11 @@ test("blocks links two tasks only", async () => {
     expect(
       await rejection(
         fixture.call(
-          "link_records",
-          { requestId: crypto.randomUUID(), recordId, otherRecordId, relation: "blocks" },
+          "update_record_links",
+          {
+            requestId: crypto.randomUUID(),
+            updates: [{ recordId, otherRecordId, relation: "blocks", linked: true }],
+          },
           turn,
         ),
       ),
