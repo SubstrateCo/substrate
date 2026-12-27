@@ -1,13 +1,17 @@
 import type { FilePurpose } from "@substrate/contracts/files/input";
+import { STORAGE_BYTES_PER_MEMBER } from "@substrate/contracts/files/input";
 
-import { AccessDeniedError, ConflictError } from "../../errors";
+import { AccessDeniedError, ConflictError, StorageQuotaExceededError } from "../../errors";
 import { setupDatabase } from "../../testing/database/database";
+import { raceCommit } from "../../testing/locks";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { user } from "../authentication/schema";
 import { member, organization } from "../organizations/schema";
-import { createStorageRepository } from "./repository";
-import { fileUploads, storedFiles, storageCandidates } from "./schema";
+import { createFileUpload, createStorageRepository } from "./repository";
+import { fileUploads, storedFiles, storageCandidates, organizationStorage } from "./schema";
+import { gen, property } from "@anomaly/tear/pbt";
+import { propTest } from "@anomaly/tear/pbt/bun";
 import { describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -26,6 +30,32 @@ const file = (purpose: FilePurpose = "avatar", organizationId: string | null = n
 });
 
 describe("stored file relationships", () => {
+  propTest(
+    "pending bytes count only in the upload's organization",
+    { seed: 711, maxRuns: 6 },
+    property(gen.int(1, 1024), gen.int(1, 1024), async (foreign, local) => {
+      await f.db.delete(fileUploads);
+      await f.db
+        .insert(member)
+        .values({ id: "alice-b", userId: "alice", organizationId: f.orgB, role: "member" })
+        .onConflictDoNothing();
+      const usedBytes = 2 * STORAGE_BYTES_PER_MEMBER - local;
+      await f.db
+        .insert(organizationStorage)
+        .values({ organizationId: f.orgA, usedBytes })
+        .onConflictDoUpdate({ target: organizationStorage.organizationId, set: { usedBytes } });
+      const create = (organizationId: string, size: number) =>
+        createStorageRepository(f.db).createUpload(
+          { userId: "alice", organizationId },
+          { purpose: "file", filename: "draft.txt", contentType: "text/plain", size },
+          crypto.randomUUID(),
+          new Date(Date.now() + 60_000),
+        );
+      await create(f.orgB, foreign);
+      expect((await create(f.orgA, local)).size).toBe(local);
+      expect(await rejection(create(f.orgA, 1))).toBeInstanceOf(StorageQuotaExceededError);
+    }),
+  );
   test("limits outstanding generic upload tickets per uploader", async () => {
     const repo = createStorageRepository(f.db);
     const scope = { userId: "alice", organizationId: f.orgA };
@@ -36,8 +66,23 @@ describe("stored file relationships", () => {
         crypto.randomUUID(),
         new Date(Date.now() + 60_000),
       );
-    const pending = await Promise.all(Array.from({ length: 20 }, create));
-    expect(await rejection(create())).toBeInstanceOf(ConflictError);
+    const pending = await Promise.all(Array.from({ length: 19 }, create));
+    await f.db
+      .insert(member)
+      .values({ id: "alice-b", userId: "alice", organizationId: f.orgB, role: "member" });
+    const loser = raceCommit(
+      (tx) =>
+        createFileUpload(
+          tx,
+          { ...scope, organizationId: f.orgB },
+          { purpose: "file", filename: "last.txt", contentType: "text/plain", size: 5 },
+          crypto.randomUUID(),
+          new Date(Date.now() + 60_000),
+        ),
+      create,
+    );
+    expect(await rejection(loser)).toBeInstanceOf(ConflictError);
+    expect(await f.db.select().from(fileUploads)).toHaveLength(20);
     await repo.complete(scope, pending[0]!.id, {
       objectKey: crypto.randomUUID(),
       contentType: "text/plain",
