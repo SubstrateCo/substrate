@@ -67,6 +67,7 @@
     "./external-assistants/guidance": "./src/external-assistants/guidance/index.ts",
     "./agent-work": "./src/agent-work/index.ts",
     "./attention": "./src/attention.ts",
+    "./inbox-zero": "./src/inbox-zero.ts",
     "./billing": "./src/billing/billing.ts",
     "./operator": "./src/operator.ts",
     "./feature-flags": "./src/feature-flags.ts",
@@ -134,8 +135,8 @@
     "./formatting": "./src/formatting.ts"
   },
   "scripts": {
-    "typecheck": "bun check",
-    "test": "bun test src"
+    "test": "bun test src",
+    "typecheck": "bun check"
   },
   "dependencies": {
     "@substrate/agent-avatars": "workspace:*",

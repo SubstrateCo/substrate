@@ -47,6 +47,7 @@ import { contactApplicationRepository } from "./features/contacts/repository";
 import { createContextRepository } from "./features/context/service";
 import { libraryRepository } from "./features/files/library/library";
 import { createAttachmentRepository } from "./features/files/repository";
+import { inboxZeroRepository } from "./features/inbox-zero/repository";
 import { interfaceRepository } from "./features/interfaces/repository";
 import { createResolvedMeetingRepository } from "./features/meetings/repository";
 import {
@@ -140,6 +141,7 @@ function actorDomainFactories(context: RepositoryContext) {
     library: () => libraryRepository(context),
     activity: () => activityRepository(context),
     recordSidebar: () => recordSidebarRepository(context),
+    inboxZero: () => inboxZeroRepository(context),
   };
 }
 
@@ -336,6 +338,9 @@ export class ActorRepositories {
   get recordSidebar() {
     return this.domains.recordSidebar;
   }
+  get inboxZero() {
+    return this.domains.inboxZero;
+  }
 
   transaction<T>(work: (repositories: ActorRepositories) => Promise<T>): Promise<Committed<T>> {
     return runTransaction(this.repositoryContext.db, (tx, effects) =>
@@ -389,6 +394,7 @@ function standalone(db: DatabaseExecutor, identity: SessionIdentity, resolved: R
     fieldManagement: domain("fieldManagement", ["get"]),
     relations: domain("relations", ["get", "people"]),
     recordSidebar: domain("recordSidebar", ["get"]),
+    inboxZero: domain("inboxZero", ["list"]),
     tables: domain("tables", [
       "list",
       "relationships",

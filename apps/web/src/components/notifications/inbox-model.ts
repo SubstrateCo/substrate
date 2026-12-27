@@ -19,7 +19,6 @@ import { moveRovingFocus } from "@/components/layout/roving-focus";
 import type { TaskDisplayFields } from "@/components/tasks/task-fields";
 import type { ActorIdentity } from "@/lib/actors/identity";
 import type { AttentionEntry } from "@/lib/agent-work/attention/inbox";
-import { formatDateOnly, parseDateOnly } from "@/lib/format/date";
 import { messageLink, recordLink, type RecordLink } from "@/lib/navigation/record-links";
 import type { Focus } from "@/queries/attention/options";
 import type { NotificationEvent, NotificationGroup } from "@/queries/context/notifications/groups";
@@ -188,27 +187,6 @@ export function updateSummary(
   }
   if (direct.has(item.source.kind)) return { people, action: "sent you a message", place: false };
   return { people, action: messageActions[item.kind], place: true };
-}
-
-const dueGroupLabels = ["Overdue", "Today", "Next 7 days", "Later", "No date"] as const;
-type DueGroupLabel = (typeof dueGroupLabels)[number];
-
-export function dueGroups<T>(items: readonly T[], due: (item: T) => string | null, today: string) {
-  const start = parseDateOnly(today);
-  const weekEnd = start
-    ? formatDateOnly(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7))
-    : today;
-  const groups = Map.groupBy(items, (item): DueGroupLabel => {
-    const date = due(item);
-    if (!date) return "No date";
-    if (date < today) return "Overdue";
-    if (date === today) return "Today";
-    return date <= weekEnd ? "Next 7 days" : "Later";
-  });
-  return dueGroupLabels.flatMap((label) => {
-    const rows = groups.get(label);
-    return rows ? [{ label, items: rows }] : [];
-  });
 }
 
 export function navigateInboxRows(event: KeyboardEvent<HTMLElement>) {

@@ -50,6 +50,7 @@ function inOrganization(domain: Parameters<typeof domainTargets>[0]) {
  */
 export function profileTargets(organizationId: string): RealtimeQueryTarget[] {
   return [
+    { queryKey: queryKeys.inboxZero(organizationId) },
     { queryKey: queryKeys.messaging(organizationId) },
     { queryKey: queryKeys.context(organizationId) },
     { queryKey: queryKeys.tasks(organizationId) },
@@ -70,6 +71,7 @@ function organizationTargets(organizationId: string | null): RealtimeQueryTarget
       ? [
           { queryKey: queryKeys.organizationDetail(organizationId) },
           { queryKey: queryKeys.organizationApps(organizationId) },
+          { queryKey: queryKeys.inboxZero(organizationId) },
           ...tableLookupTargets(organizationId),
           { queryKey: queryKeys.invitations(organizationId) },
           ...searchTargets(organizationId),
@@ -113,6 +115,13 @@ const domainPolicy = {
   "record-sidebar": {
     targets: ({ organizationId }, userId) =>
       organizationId ? [{ queryKey: queryKeys.recordSidebar(organizationId, userId) }] : [],
+    attention: quiet,
+    route: false,
+    lane: batched,
+  },
+  "inbox-zero": {
+    targets: ({ organizationId }) =>
+      organizationId ? [{ queryKey: queryKeys.inboxZero(organizationId) }] : [],
     attention: quiet,
     route: false,
     lane: batched,
