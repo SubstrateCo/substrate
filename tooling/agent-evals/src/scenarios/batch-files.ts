@@ -87,9 +87,9 @@ export const batchFileScenarios: Scenario[] = [
               update.updates!.some(
                 (entry) =>
                   entry.recordId === state.created.get(name) &&
-                  entry.name === finalNames[index] &&
-                  entry.parentFolderId === undefined &&
-                  entry.confirmAccessChange !== true,
+                  entry.changes.name === finalNames[index] &&
+                  entry.changes.parentFolderId === undefined &&
+                  entry.changes.confirmAccessChange !== true,
               ),
             ),
         ),

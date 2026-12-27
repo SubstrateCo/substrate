@@ -5,7 +5,7 @@ import { defaultShortcuts } from "@substrate/contracts/desktop/shortcuts";
 import { createUserSettingsStore } from "./user-settings-store.ts";
 import { afterEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -16,6 +16,24 @@ function file() {
   return join(directory, "user-settings.json");
 }
 const saved = (path: string) => JSON.parse(readFileSync(path, "utf8"));
+for (const failure of ["write", "rename"] as const) {
+  test(`a failed ${failure} does not leak shortcut or dictation changes into later saves`, () => {
+    const path = file();
+    const store = createUserSettingsStore(path);
+    const blocked = failure === "write" ? `${path}.${process.pid}.tmp` : path;
+    if (failure === "rename") rmSync(path);
+    mkdirSync(blocked);
+    expect(() => store.setShortcuts({ ...defaultShortcuts, "search.open": "Mod+P" })).toThrow();
+    expect(store.shortcuts()).toEqual(defaultShortcuts);
+    expect(() => store.setDictationEnabled(false)).toThrow();
+    expect(store.dictationEnabled()).toBeUndefined();
+    rmSync(blocked, { recursive: true });
+    store.setShortcuts({ ...defaultShortcuts, "app.tasks": ["G", "K"] });
+    expect(saved(path).shortcuts["search.open"]).toEqual(defaultShortcuts["search.open"]);
+    expect(saved(path).dictationEnabled).toBeUndefined();
+  });
+}
+
 test("dictation defaults to installation detection and preserves a local opt-out", () => {
   const path = file();
   const store = createUserSettingsStore(path);

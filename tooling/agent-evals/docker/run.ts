@@ -1,3 +1,4 @@
+import { withTemporarySecrets } from "./secrets.ts";
 /**
  * Runs an eval inside a Linux container, so that the agents' harness sessions, their files and
  * their database never touch this machine. Usage:
@@ -11,8 +12,8 @@
  * EVALS_PROJECT to another name.
  */
 import { Database } from "bun:sqlite";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 
@@ -36,74 +37,78 @@ function fresh(name: string, expiresAt: number, renew: string) {
     throw new Error(`The ${name} sign-in expires in ${minutes} minutes. ${renew}`);
 }
 
-const secrets = mkdtempSync(join(tmpdir(), "substrate-evals-secrets-"));
-const claude = process.env.CLAUDE_CREDENTIALS ?? join(homedir(), ".claude", ".credentials.json");
-if (existsSync(claude)) {
-  const credentials = readFileSync(claude, "utf8");
-  const parsed = z
-    .object({ claudeAiOauth: z.object({ expiresAt: z.number() }) })
-    .safeParse(JSON.parse(credentials));
-  if (parsed.success)
-    fresh("Claude Code", parsed.data.claudeAiOauth.expiresAt, "Run claude once here to renew it.");
-  writeFileSync(join(secrets, "claude-credentials.json"), credentials);
-}
-
-// OpenCode keeps sign-ins in its database. Read the active OpenAI account without changing the
-// database, and hand it to the container as a legacy auth.json, which a new OpenCode imports.
-const opencode =
-  process.env.OPENCODE_DB ?? join(homedir(), ".local", "share", "opencode", "opencode.db");
-if (existsSync(opencode)) {
-  const database = new Database(opencode, { readonly: true });
-  const row = z
-    .object({ value: z.string() })
-    .safeParse(
-      database
-        .query("SELECT value FROM credential WHERE integration_id = 'openai' AND active = 1")
-        .get(),
-    );
-  database.close();
-  const account = row.success
-    ? z
-        .object({
-          type: z.literal("oauth"),
-          access: z.string(),
-          refresh: z.string(),
-          expires: z.number(),
-          metadata: z.object({ accountID: z.string() }).partial().optional(),
-        })
-        .safeParse(JSON.parse(row.data.value))
-    : undefined;
-  if (account?.success) {
-    fresh("OpenCode OpenAI", account.data.expires, "Use OpenCode once here to renew it.");
-    const { access, refresh, expires, metadata } = account.data;
-    writeFileSync(
-      join(secrets, "opencode-auth.json"),
-      JSON.stringify({
-        openai: { type: "oauth", access, refresh, expires, accountId: metadata?.accountID },
-      }),
-    );
+const code = await withTemporarySecrets(async (secrets) => {
+  const claude = process.env.CLAUDE_CREDENTIALS ?? join(homedir(), ".claude", ".credentials.json");
+  if (existsSync(claude)) {
+    const credentials = readFileSync(claude, "utf8");
+    const parsed = z
+      .object({ claudeAiOauth: z.object({ expiresAt: z.number() }) })
+      .safeParse(JSON.parse(credentials));
+    if (parsed.success)
+      fresh(
+        "Claude Code",
+        parsed.data.claudeAiOauth.expiresAt,
+        "Run claude once here to renew it.",
+      );
+    writeFileSync(join(secrets, "claude-credentials.json"), credentials);
   }
-}
 
-const directory = import.meta.dirname;
-const env = {
-  ...process.env,
-  EVALS_SECRETS: secrets,
-  EVALS_OUT: process.env.EVALS_OUT ?? resolve(directory, "../../../.runtime/evals"),
-};
-// Runs of one project share a database and a work folder. EVALS_PROJECT names another project,
-// with its own, so that a second run can go at the same time.
-const compose = [
-  "docker",
-  "compose",
-  "-p",
-  process.env.EVALS_PROJECT ?? "substrate-evals",
-  "-f",
-  join(directory, "compose.yaml"),
-];
-const run = (command: string[]) =>
-  Bun.spawn(command, { env, stdout: "inherit", stderr: "inherit" }).exited;
-let code = await run([...compose, "build", "--quiet", "evals"]);
-if (code === 0) code = await run([...compose, "run", "--rm", "evals", script, ...args]);
-rmSync(secrets, { recursive: true, force: true });
+  // OpenCode keeps sign-ins in its database. Read the active OpenAI account without changing the
+  // database, and hand it to the container as a legacy auth.json, which a new OpenCode imports.
+  const opencode =
+    process.env.OPENCODE_DB ?? join(homedir(), ".local", "share", "opencode", "opencode.db");
+  if (existsSync(opencode)) {
+    using database = new Database(opencode, { readonly: true });
+    const row = z
+      .object({ value: z.string() })
+      .safeParse(
+        database
+          .query("SELECT value FROM credential WHERE integration_id = 'openai' AND active = 1")
+          .get(),
+      );
+    const account = row.success
+      ? z
+          .object({
+            type: z.literal("oauth"),
+            access: z.string(),
+            refresh: z.string(),
+            expires: z.number(),
+            metadata: z.object({ accountID: z.string() }).partial().optional(),
+          })
+          .safeParse(JSON.parse(row.data.value))
+      : undefined;
+    if (account?.success) {
+      fresh("OpenCode OpenAI", account.data.expires, "Use OpenCode once here to renew it.");
+      const { access, refresh, expires, metadata } = account.data;
+      writeFileSync(
+        join(secrets, "opencode-auth.json"),
+        JSON.stringify({
+          openai: { type: "oauth", access, refresh, expires, accountId: metadata?.accountID },
+        }),
+      );
+    }
+  }
+
+  const directory = import.meta.dirname;
+  const env = {
+    ...process.env,
+    EVALS_SECRETS: secrets,
+    EVALS_OUT: process.env.EVALS_OUT ?? resolve(directory, "../../../.runtime/evals"),
+  };
+  // Runs of one project share a database and a work folder. EVALS_PROJECT names another project,
+  // with its own, so that a second run can go at the same time.
+  const compose = [
+    "docker",
+    "compose",
+    "-p",
+    process.env.EVALS_PROJECT ?? "substrate-evals",
+    "-f",
+    join(directory, "compose.yaml"),
+  ];
+  const run = (command: string[]) =>
+    Bun.spawn(command, { env, stdout: "inherit", stderr: "inherit" }).exited;
+  let code = await run([...compose, "build", "--quiet", "evals"]);
+  if (code === 0) code = await run([...compose, "run", "--rm", "evals", script, ...args]);
+  return code;
+});
 process.exit(code);

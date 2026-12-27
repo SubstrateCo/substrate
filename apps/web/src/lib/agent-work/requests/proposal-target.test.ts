@@ -393,6 +393,93 @@ describe("create-task calls", () => {
 });
 
 describe("update-task calls", () => {
+  test("shared batch patches preview each parent change without changing the stored call", () => {
+    for (const parentTaskId of [ids.orphan, null]) {
+      const action = call("update_tasks", {
+        recordIds: [ids.headline, ids.copy],
+        changes: { parentTaskId },
+        returning: "ids",
+      });
+      const target = proposalTarget(action, lookups);
+      expect(target).toMatchObject({
+        type: "update_tasks",
+        entries: [ids.headline, ids.copy].map((recordId) => ({
+          input: { recordId, changes: { parentTaskId } },
+          parentChanged: true,
+          proposedParentTask: parentTaskId ? { access: "visible", label: "Orphan" } : null,
+        })),
+      });
+      expect(action.input).not.toHaveProperty("updates");
+      expect(proposalDetailTasks(action)).toEqual([ids.headline, ids.copy]);
+    }
+  });
+
+  test("resolves the proposed parent separately from the existing parent", () => {
+    const target = proposalTarget(
+      call("update_tasks", {
+        updates: [{ recordId: ids.headline, changes: { parentTaskId: ids.orphan } }],
+      }),
+      lookups,
+    );
+    expect(target).toMatchObject({
+      entries: [
+        {
+          parentTask: { label: "Write copy" },
+          parentChanged: true,
+          proposedParentTask: { access: "visible", label: "Orphan" },
+        },
+      ],
+    });
+    expect(proposalTargetHidden(target)).toBe(false);
+  });
+
+  test("distinguishes parent removal, project-only moves and an unchanged parent", () => {
+    const moves: ProposalAction["input"][] = [{ parentTaskId: null }, { projectId: ids.launch }];
+    for (const changes of moves) {
+      expect(
+        proposalTarget(
+          call("update_tasks", {
+            updates: [{ recordId: ids.headline, changes }],
+          }),
+          lookups,
+        ),
+      ).toMatchObject({
+        entries: [{ parentChanged: true, proposedParentTask: null }],
+      });
+    }
+    expect(
+      proposalTarget(
+        call("update_tasks", {
+          updates: [{ recordId: ids.headline, changes: { title: "New" } }],
+        }),
+        lookups,
+      ),
+    ).toMatchObject({ entries: [{ parentChanged: false }] });
+  });
+
+  test("a hidden, loading or deleted proposed parent blocks approval", () => {
+    const action = call("update_tasks", {
+      updates: [{ recordId: ids.headline, changes: { parentTaskId: ids.secretTask } }],
+    });
+    expect(proposalTargetHidden(proposalTarget(action, lookups))).toBe(true);
+    expect(
+      proposalTargetLoading(
+        proposalTarget(action, {
+          ...lookups,
+          label: (id) => (id === ids.secretTask ? undefined : lookups.label(id)),
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      proposalTargetDeleted(
+        proposalTarget(action, {
+          ...lookups,
+          deletedIds: [ids.secretTask],
+        }),
+      ),
+    ).toBe(true);
+  });
+
   test("find the exact task, its project and parent", () => {
     const action = call("update_tasks", {
       updates: [{ recordId: ids.headline, changes: { status: "completed" } }],

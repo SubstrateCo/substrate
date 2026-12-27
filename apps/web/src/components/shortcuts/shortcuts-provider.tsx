@@ -31,7 +31,10 @@ function SavedShortcutsProvider({
     <HotkeysProvider
       appHotkeys={appHotkeys}
       customHotkeys={custom}
-      onCustomHotkeysChange={(next) => save.mutate(savedFromCustom(next))}
+      onCustomHotkeysChange={(next) => {
+        if (saved.data === undefined) return;
+        save.mutate(savedFromCustom(next));
+      }}
     >
       {children}
     </HotkeysProvider>

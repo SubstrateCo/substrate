@@ -146,6 +146,17 @@ export function MarketplaceInstallDialog({
             onRetry={() => void connections.refresh()}
           />
         )}
+        {connections.views
+          .filter((candidate) => candidate.probeError)
+          .map((candidate) => (
+            <ErrorState
+              key={candidate.id}
+              variant="compact"
+              title={`Couldn’t check ${candidate.name}`}
+              description={`${candidate.providerId} · ${candidate.endpoint}. ${candidate.probeError}`}
+              onRetry={connections.loading ? undefined : () => void connections.refresh()}
+            />
+          ))}
         {template.requirements.map((requirement) => {
           const provider = managedCatalogEntries.find((entry) =>
             marketplaceEndpointMatches(requirement, entry.url),

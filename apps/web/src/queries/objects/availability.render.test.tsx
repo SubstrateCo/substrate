@@ -8,8 +8,8 @@ import { domainTargets, invalidateTargets } from "../targets";
 import { expectInvalidates } from "../test-support";
 import { fieldAvailabilityOptions, useFieldAvailability } from "./availability";
 import * as objects from "@/api/objects";
-import { act, renderHook, waitFor } from "@testing-library/react";
 import { expect, spyOn, test } from "bun:test";
+const { act, renderHook, waitFor } = await import("@testing-library/react");
 
 type Scope = Parameters<typeof useFieldAvailability>[0];
 const scope: Scope = {

@@ -8,6 +8,9 @@ const activity = z.object({
   surface: z.enum(["workspace", "meeting", "overlay"]),
   pageAgeMs: count,
   inputAge: z.enum(["none", "<10s", "<1m", "1m+"]),
+  documentVisible: z.boolean(),
+  documentFocused: z.boolean(),
+  documentChanges: count,
   runningAnimations: count,
   animationCounts: z
     .object({
@@ -19,8 +22,10 @@ const activity = z.object({
       web: count,
     })
     .optional(),
-  longFrames: count,
-  longFrameMs: count,
+  longFrames: count.optional(),
+  longFrameMs: count.optional(),
+  longTasks: count.optional(),
+  longTaskMs: count.optional(),
   heapKiB: count.optional(),
   imageCacheKiB: count.optional(),
 });
