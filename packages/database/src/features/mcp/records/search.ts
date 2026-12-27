@@ -16,9 +16,9 @@ import { taskScalars } from "../../tasks/object";
 import { workspaceTasks } from "../../tasks/tasks.schema";
 import { excerpt, iso } from "../formatting";
 import { authorSelection } from "../messaging/authors";
-import { newest, newestFirstPagination } from "../pagination";
+import { newest, newestFirstPagination, olderThan } from "../pagination";
 import { recordsOfMessages } from "./links";
-import { and, desc, eq, inArray, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 
 type Timestamp = Date | string;
 type Task = ReturnType<typeof workspaceTasks>["$inferSelect"];
@@ -46,15 +46,6 @@ type WorkRow =
     };
 type WorkType = Extract<SearchableType, NonNullable<McpInput<"search">["type"]>>;
 type Page = ReturnType<typeof newestFirstPagination>;
-
-function window(p: Page, time: SQL, id: SQLWrapper) {
-  return {
-    take: p.take,
-    older: p.before
-      ? sql`(${time}, ${id}) < (${p.before.at}::timestamptz, ${p.before.id}::uuid)`
-      : undefined,
-  };
-}
 
 export async function newestPage<T extends { id: string; at: Timestamp }>(
   p: Page,
@@ -150,7 +141,6 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
       sql`coalesce((select max(m.created_at) from ${messagingMessages} m
         where m.conversation_id = ${messagingConversations.id}), ${messagingConversations.createdAt})`,
     );
-    const { take, older } = window(p, lastActivity, messagingConversations.id);
     return db
       .select({
         id: messagingConversations.id,
@@ -164,17 +154,16 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
           visibleConversations(db, identity),
           activeChannel(),
           containsText(conversationName(), query),
-          older,
+          olderThan(p, lastActivity, messagingConversations.id),
         ),
       )
       .orderBy(desc(lastActivity), desc(messagingConversations.id))
-      .limit(take)
+      .limit(p.take)
       .then((rows) => rows.map((row) => ({ ...row, type: "conversation" as const })));
   };
 
   const messageRows = (words: SQL, p: Page, input: McpInput<"search">) => {
     const createdAt = newest(messagingMessages.createdAt);
-    const { take, older } = window(p, createdAt, messagingMessages.id);
     return joinActorAccount(
       db
         .select({
@@ -212,11 +201,11 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
                    and root.id = coalesce(${messagingMessages.threadId}, ${messagingMessages.id})
                    and (root.settled_at is not null) = ${input.settled}
                )`,
-          older,
+          olderThan(p, createdAt, messagingMessages.id),
         ),
       )
       .orderBy(desc(createdAt), desc(messagingMessages.id))
-      .limit(take)
+      .limit(p.take)
       .then((rows) => rows.map((row) => ({ ...row, type: "message" as const })));
   };
 

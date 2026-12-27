@@ -125,7 +125,7 @@ async function reconcileRing(db: DatabaseExecutor, ring: Ring, context?: Preload
 async function loadRingContext(
   db: DatabaseExecutor,
   callId: string,
-): Promise<PreloadedRingContext | undefined> {
+): Promise<RingContext | undefined> {
   const [call] = await db.select().from(meetingCalls).where(eq(meetingCalls.id, callId));
   if (!call) return undefined;
   const members = call.conversationId
@@ -435,13 +435,8 @@ function meetingRingRepository(
         for (const ring of rings) {
           let context: RingContext | undefined;
           if (ring.expiresAt.getTime() > Date.now()) {
-            if (!byCall.has(ring.callId)) {
-              const loaded = await loadRingContext(tx, ring.callId);
-              byCall.set(
-                ring.callId,
-                loaded?.members ? { ...loaded, members: loaded.members } : undefined,
-              );
-            }
+            if (!byCall.has(ring.callId))
+              byCall.set(ring.callId, await loadRingContext(tx, ring.callId));
             context = byCall.get(ring.callId);
           }
           const current = await reconcileRing(tx, ring, context);

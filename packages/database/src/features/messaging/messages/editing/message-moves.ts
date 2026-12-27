@@ -257,7 +257,6 @@ async function planMessageMove(
     allIds,
     rows,
     children,
-    source,
     steps,
     destination,
     demotedRoots,

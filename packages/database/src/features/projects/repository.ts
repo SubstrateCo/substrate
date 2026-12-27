@@ -669,7 +669,6 @@ export function projectRepository(context: RepositoryContext) {
         return { ...project, name, audience, archivedAt: null, archivedByActorEntityId: null };
       });
     },
-    /** Active projects unless `archived` asks for archived ones or all. */
     async taskDestinations() {
       return taskDestinations(context);
     },
