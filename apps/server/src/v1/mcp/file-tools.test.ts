@@ -202,6 +202,7 @@ test("files of messages and records the owner cannot open stay closed and unlist
       attachmentId: posted.attachments[0]!.id,
     },
   });
+  if ("results" in attached) throw new Error("Expected one attachment.");
   expect(attached).toMatchObject({
     file: { type: "record_attachment", recordId: task.id },
     filename: "visible-notes.txt",
@@ -241,6 +242,7 @@ test("attach_file shares a readable message file in either work mode without dup
     { ...input, requestId: crypto.randomUUID() },
     "unattended",
   );
+  if ("results" in first) throw new Error("Expected one attachment.");
   const again = await call("attach_file", { ...input, requestId: crypto.randomUUID() });
   expect(first.changed).toBe(true);
   expect(again).toEqual({ ...first, changed: false });
@@ -330,11 +332,13 @@ test("record attachments can be reused on records and replies without copying by
     recordId: first.id,
     file: original,
   });
+  if ("results" in source) throw new Error("Expected one attachment.");
   const attached = await call("attach_file", {
     requestId: crypto.randomUUID(),
     recordId: second.id,
     file: source.file,
   });
+  if ("results" in attached) throw new Error("Expected one attachment.");
   expect(
     (await call("get_record", { recordId: second.id })).attachments.map((file) => file.file),
   ).toEqual([attached.file]);

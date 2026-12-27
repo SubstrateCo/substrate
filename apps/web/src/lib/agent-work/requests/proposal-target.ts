@@ -221,8 +221,35 @@ const typedTools = {
     })),
   }),
   share_record: (input: ToolInput<"share_record">, { record }: Resolver) => ({
-    record: record(input.recordId, targetTypes.share_record),
-    person: record(input.actorId, ["actor"]),
+    entries: (
+      input.shares ?? [
+        {
+          recordId: input.recordId!,
+          actorId: input.actorId!,
+          level: input.level!,
+        },
+      ]
+    ).map((input) => ({
+      input,
+      record: record(input.recordId, targetTypes.share_record),
+      person: record(input.actorId, ["actor"]),
+    })),
+  }),
+  attach_file: (input: ToolInput<"attach_file">, { record }: Resolver) => ({
+    entries: (
+      input.attachments ?? [
+        {
+          recordId: input.recordId!,
+          file: input.file!,
+        },
+      ]
+    ).map((input) => {
+      let source: ProposalRecord | null = null;
+      if (input.file.type === "message_attachment")
+        source = record(input.file.messageId, ["message"]);
+      else if (input.file.type !== "uploaded_file") source = record(input.file.recordId);
+      return { input, record: record(input.recordId), source };
+    }),
   }),
 };
 
@@ -359,6 +386,27 @@ function genericFields(input: JsonObject, lookups: ProposalLookups, names?: Map<
 
 export function proposalRecordIds(action: ProposalAction): string[] {
   if (action.agentReview) return [];
+  const typed = typedAction(action);
+  if (typed?.tool === "remove_message_attachments")
+    return [...new Set(typed.input.attachments.map((entry) => entry.messageId))];
+  if (typed?.tool === "attach_file") {
+    const attachments = typed.input.attachments ?? [
+      {
+        recordId: typed.input.recordId!,
+        file: typed.input.file!,
+      },
+    ];
+    return [
+      ...new Set(
+        attachments.flatMap(({ recordId, file }) => [
+          recordId,
+          ...(file.type === "uploaded_file"
+            ? []
+            : [file.type === "message_attachment" ? file.messageId : file.recordId]),
+        ]),
+      ),
+    ];
+  }
   const table = proposalTable(action);
   if (table)
     return [
@@ -404,6 +452,12 @@ function targetRecords(target: ProposalTarget): readonly ProposalRecord[] {
       ),
     );
   if (target.type === "archive_records") return target.entries.map((entry) => entry.record);
+  if (target.type === "share_record")
+    return target.entries.flatMap((entry) => [entry.record, entry.person]);
+  if (target.type === "attach_file")
+    return target.entries.flatMap((entry) =>
+      entry.source ? [entry.record, entry.source] : [entry.record],
+    );
   const { type: _type, input: _input, ...fields } = target;
   const records: ProposalRecord[] = [];
   for (const value of Object.values(fields)) {

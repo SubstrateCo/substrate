@@ -149,6 +149,7 @@ test("an agent uploads once, publishes exact bytes, and can reuse the result on 
       }),
     ),
   );
+  if ("results" in attached) throw new Error("Expected one attachment.");
   const record = mcpTools.get_record.output.parse(
     data(await call("get_record", { recordId: contact.record.entityId })),
   );
@@ -194,6 +195,7 @@ test("an unpublished upload can go directly to a record and not to another agent
   ).records[0]!.detail;
   const input = { requestId: crypto.randomUUID(), recordId: task.id, file: uploaded.file };
   const attached = mcpTools.attach_file.output.parse(data(await owner.call("attach_file", input)));
+  if ("results" in attached) throw new Error("Expected one attachment.");
   expect(attached.changed).toBe(true);
   expect(data(await owner.instruct("attach_file", input))).toEqual(attached);
   expect(

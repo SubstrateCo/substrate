@@ -356,7 +356,49 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         return { deleted: true as const, recordType, recordIds };
       });
     },
-    async share({ requestId, recordId, actorId, level }: McpInput<"share_record">) {
+    async share(input: McpInput<"share_record">) {
+      if (input.shares)
+        return ctx.transaction(async (tx) => {
+          const planned = [];
+          for (const item of input.shares!) {
+            const type = await typeOf(tx, item.recordId, shareableTypes, "share_record");
+            await tx.requireAccess(item.recordId, "owner", { type });
+            if ((await tx.requireActiveActor(item.actorId)).type !== "human")
+              throw new AccessDeniedError();
+            const review =
+              type === "interface" && item.level !== null
+                ? await interfaceRepository(tx).previewShare(item.recordId, item.actorId)
+                : undefined;
+            planned.push({ item, type, review });
+          }
+          if (planned.some(({ review }) => review && !review.ready))
+            return {
+              results: planned.map(({ item, review }) => ({
+                ...item,
+                shared: false,
+                ...(review && { review }),
+              })),
+            };
+          const results = [];
+          for (const { item, type, review } of planned) {
+            await changeRecordAccess(tx, {
+              type,
+              entityId: item.recordId,
+              actorEntityId: item.actorId,
+              level: item.level,
+            });
+            results.push({
+              ...item,
+              ...(type === "interface" && { shared: true }),
+              ...(review && { review }),
+            });
+          }
+          return { results };
+        });
+      const { requestId } = input;
+      const recordId = input.recordId!;
+      const actorId = input.actorId!;
+      const level = input.level ?? null;
       const type = await typeOf(ctx, recordId, shareableTypes, "share_record");
       if (type === "interface") {
         const interfaces = interfaceRepository(ctx);
