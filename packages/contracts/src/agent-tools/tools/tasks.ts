@@ -75,14 +75,17 @@ const taskArchived = z
   .boolean()
   .default(false)
   .describe("An archived task is read-only until someone with edit access restores it.");
-const taskSummary = z.object({
-  id,
-  title: z.string(),
+const taskPlanningFields = {
   labels: z.array(projectLabel),
   status: z.enum(taskStatusValues),
   priority: z.enum(taskPriorityValues),
   assignee: actor.nullable(),
   dueDate: z.iso.date().nullable(),
+};
+const taskSummary = z.object({
+  id,
+  title: z.string(),
+  ...taskPlanningFields,
   archived: taskArchived,
   parentTaskId: id.nullable(),
   project: projectRef,
@@ -112,11 +115,7 @@ export const taskResult = z.object({
   id,
   title: z.string(),
   description: z.string(),
-  labels: z.array(projectLabel),
-  status: z.enum(taskStatusValues),
-  priority: z.enum(taskPriorityValues),
-  assignee: actor.nullable(),
-  dueDate: z.iso.date().nullable(),
+  ...taskPlanningFields,
   project: projectRef,
   parent: z.object({ id, title: z.string() }).nullable(),
   subtaskCount: z.number().int(),
