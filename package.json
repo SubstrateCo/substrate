@@ -8,7 +8,7 @@
   ],
   "type": "module",
   "scripts": {
-    "analytics:meetings": "bun --env-file=.env .railway/functions/meeting-usage.ts",
+    "analytics:meetings": "bun --env-file=.env.meeting-analytics .railway/functions/meeting-usage.ts",
     "architecture:scan": "bun .opencode/skills/codebase-architecture/scripts/scan.ts --config architecture.config.json",
     "build": "bun run --filter @substrate/desktop build",
     "build:admin": "turbo run build --filter=@substrate/admin",
