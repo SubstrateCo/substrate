@@ -16,7 +16,7 @@ import { related } from "../context/records/related";
 import { tablesRepository } from "./repository";
 import { tableColumns, tableRowReferences } from "./schema";
 import { beforeEach, expect, test } from "bun:test";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 const ctx = (actorEntityId = f.alice, organizationId = f.orgA) =>
@@ -103,6 +103,20 @@ test("an exact target rejects another readable table's row and rolls the write b
     referencedEntityId: x.customer.entityId,
     referencedTableEntityId: x.customers.entityId,
     referenceTargetKey: x.customers.entityId,
+  });
+});
+
+test("PostgreSQL requires explicit row types on exact table targets", async () => {
+  const x = await fixture();
+  expect(
+    await rejection(
+      f.db
+        .update(tableColumns)
+        .set({ definition: sql`${tableColumns.definition} - 'types'` })
+        .where(eq(tableColumns.id, x.column.id)),
+    ),
+  ).toMatchObject({
+    cause: { code: "23514", constraint_name: "table_columns_reference_target_check" },
   });
 });
 
