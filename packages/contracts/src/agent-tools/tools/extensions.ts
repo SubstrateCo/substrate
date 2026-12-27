@@ -10,7 +10,7 @@ export const scalarExtensionWrite = z
     clear: z.array(id).max(50).optional(),
   })
   .describe(
-    "Patch existing scalar extension fields by field ID. Read schema metadata before creation, or get_record metadata.extensions for current values and versions before an update. No record references or actor assignments. Omitted fields stay unchanged; clear removes values. Creation requires expectedVersion 0.",
+    "Patch existing scalar extension fields by field ID. Read schema metadata before creation, or get_records metadata.extensions for current values and versions before an update. No record references or actor assignments. Omitted fields stay unchanged; clear removes values. Creation requires expectedVersion 0.",
   );
 
 export type ScalarExtensionWrite = z.output<typeof scalarExtensionWrite>;

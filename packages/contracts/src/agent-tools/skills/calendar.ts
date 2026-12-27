@@ -7,7 +7,7 @@ export const calendarGuide: AppGuide = {
   rules: ["Events are read-only. Explain that you cannot create, move, cancel or answer them."],
   inputs: [
     "list_calendar_events { from, until, query?, calendarEntityIds?, cursor?, limit? }; check outOfDateCalendars",
-    "get_record { recordId } → all invitees if peopleTruncated",
+    "get_records { recordId } → all invitees if peopleTruncated",
   ],
   skill: {
     id: "substrate-calendar",
@@ -28,8 +28,8 @@ export const calendarGuide: AppGuide = {
 
 - Set \`query\` to a word of the title or part of an attendee's name or email: "meeting with Dana" is \`query: "dana"\`. One call is enough; do not read every event to find a person.
 - Each event previews up to ten other invitees in \`people\`. Their \`who\` is \`teammate\` for a workspace member, \`contact\` for a readable contact or \`unknown\` otherwise.
-- If \`peopleTruncated\` is true, call \`get_record\` with the event's \`entityId\` as \`recordId\` before listing everyone, ruling someone out or calling the meeting internal. Check \`detail.attendees\`: for an internal meeting every invitee except \`self\` and \`resource\` must have role \`member\`. If the preview is complete, check that every person is a \`teammate\`.
-- \`get_record\` also returns the description, responses and matched contacts.
+- If \`peopleTruncated\` is true, call \`get_records\` with the event's \`entityId\` as \`recordId\` before listing everyone, ruling someone out or calling the meeting internal. Check \`detail.attendees\`: for an internal meeting every invitee except \`self\` and \`resource\` must have role \`member\`. If the preview is complete, check that every person is a \`teammate\`.
+- \`get_records\` also returns the description, responses and matched contacts.
 - If several events match, list them briefly and say which one is next.
 
 ## Availability

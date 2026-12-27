@@ -125,7 +125,10 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
   }
   async function getOne(
     recordId: string,
-    { includeMetadata, projection }: Pick<McpInput<"get_record">, "includeMetadata" | "projection">,
+    {
+      includeMetadata,
+      projection,
+    }: Pick<McpInput<"get_records">, "includeMetadata" | "projection">,
     access?: AuthorizedAccess<"view">,
   ) {
     // One authorized entity probe selects exactly one domain reader.
@@ -189,13 +192,13 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
   }
   type Read = Awaited<ReturnType<typeof getOne>>;
   function get(
-    input: McpInput<"get_record"> & { recordId: string; projection?: "full"; recordIds?: never },
+    input: McpInput<"get_records"> & { recordId: string; projection?: "full"; recordIds?: never },
   ): Promise<Extract<Read, { detail: unknown }>>;
   function get(
-    input: McpInput<"get_record"> & { recordIds: string[] },
+    input: McpInput<"get_records"> & { recordIds: string[] },
   ): Promise<{ records: Read[] }>;
-  function get(input: McpInput<"get_record">): Promise<Read | { records: Read[] }>;
-  async function get(input: McpInput<"get_record">) {
+  function get(input: McpInput<"get_records">): Promise<Read | { records: Read[] }>;
+  async function get(input: McpInput<"get_records">) {
     if (input.recordIds) {
       const records = [];
       const accesses = await ctx.requireAccessAll(input.recordIds, "view");
@@ -208,25 +211,25 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
   }
   return {
     get,
-    async requestAccess(input: McpInput<"request_access">) {
-      if (!input.requests) {
+    async requestAccess(input: McpInput<"request_record_access">) {
+      if (!input.records) {
         if (!input.recordId || !input.reason)
-          throw new ValidationError("Supply recordId and reason, or requests.");
+          throw new ValidationError("Supply recordId and reason, or records.");
         return accessRequestRepository(ctx).request({
           recordId: input.recordId,
           reason: input.reason,
           level: input.level ?? "view",
         });
       }
-      const entries = input.requests;
+      const entries = input.records;
       return ctx.transaction(async (tx) => {
-        const requests = [];
+        const records = [];
         for (const request of entries)
-          requests.push({
+          records.push({
             recordId: request.recordId,
             ...(await accessRequestRepository(tx).request(request)),
           });
-        return { requests };
+        return { records };
       });
     },
     async related({ recordId, ...options }: McpInput<"list_related">) {
@@ -243,40 +246,24 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         },
       };
     },
-    async link(input: McpInput<"link_records">) {
-      const links = input.links ?? [
-        { ...input, recordId: input.recordId!, relation: input.relation ?? "related_to" },
-      ];
+    async updateLinks(input: McpInput<"update_record_links">) {
       return ctx.transaction(async (tx) => {
-        for (const link of links) {
-          const end = linkEnd(link);
-          if (end.kind === "message") {
-            await attachReference(tx, identity, end, await referenceTarget(tx, link.recordId));
-          } else if (link.relation === "related_to") {
-            await linkRepository(tx).create({ entityId: link.recordId, otherEntityId: end.id });
-          } else {
-            await requireTasks(tx, link.recordId, end.id);
-            await taskRepository(tx).addLink(link.recordId, link.relation, end.id);
-          }
-        }
-        return input.links
-          ? { links: input.links.map((link) => ({ ...link, linked: true })) }
-          : { linked: true };
-      });
-    },
-    async unlink(input: McpInput<"unlink_records">) {
-      const links = input.links ?? [
-        { ...input, recordId: input.recordId!, relation: input.relation ?? "related_to" },
-      ];
-      return ctx.transaction(async (tx) => {
-        for (const item of links) {
+        for (const item of input.updates) {
           const end = linkEnd(item);
           if (end.kind === "message") {
-            await detachReference(tx, identity, end, await referenceTarget(tx, item.recordId));
+            const target = await referenceTarget(tx, item.recordId);
+            if (item.linked) await attachReference(tx, identity, end, target);
+            else await detachReference(tx, identity, end, target);
           } else if (item.relation === "related_to") {
-            await linkRepository(tx).remove({ entityId: item.recordId, otherEntityId: end.id });
+            const link = { entityId: item.recordId, otherEntityId: end.id };
+            if (item.linked) await linkRepository(tx).create(link);
+            else await linkRepository(tx).remove(link);
           } else {
             await requireTasks(tx, item.recordId, end.id);
+            if (item.linked) {
+              await taskRepository(tx).addLink(item.recordId, item.relation, end.id);
+              continue;
+            }
             const link = (await linksOfTask(tx, item.recordId)).find((entry) => {
               const side = entry.source?.entityId === item.recordId ? "source" : "target";
               const other = side === "source" ? entry.target : entry.source;
@@ -287,9 +274,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
             if (link) await taskRepository(tx).removeLink(item.recordId, link.id);
           }
         }
-        return input.links
-          ? { links: input.links.map((link) => ({ ...link, linked: false })) }
-          : { linked: false };
+        return { records: input.updates.map((item) => ({ ...item })) };
       });
     },
     async archive({ recordIds, archived }: McpInput<"archive_records">) {
@@ -356,12 +341,12 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         return { deleted: true as const, recordType, recordIds };
       });
     },
-    async share(input: McpInput<"share_record">) {
-      if (input.shares)
+    async share(input: McpInput<"share_records">) {
+      if (input.updates)
         return ctx.transaction(async (tx) => {
           const planned = [];
-          for (const item of input.shares!) {
-            const type = await typeOf(tx, item.recordId, shareableTypes, "share_record");
+          for (const item of input.updates!) {
+            const type = await typeOf(tx, item.recordId, shareableTypes, "share_records");
             await tx.requireAccess(item.recordId, "owner", { type });
             if ((await tx.requireActiveActor(item.actorId)).type !== "human")
               throw new AccessDeniedError();
@@ -373,7 +358,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
           }
           if (planned.some(({ review }) => review && !review.ready))
             return {
-              results: planned.map(({ item, review }) => ({
+              records: planned.map(({ item, review }) => ({
                 ...item,
                 shared: false,
                 ...(review && { review }),
@@ -393,13 +378,13 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
               ...(review && { review }),
             });
           }
-          return { results };
+          return { records: results };
         });
       const { requestId } = input;
       const recordId = input.recordId!;
       const actorId = input.actorId!;
       const level = input.level ?? null;
-      const type = await typeOf(ctx, recordId, shareableTypes, "share_record");
+      const type = await typeOf(ctx, recordId, shareableTypes, "share_records");
       if (type === "interface") {
         const interfaces = interfaceRepository(ctx);
         const review =

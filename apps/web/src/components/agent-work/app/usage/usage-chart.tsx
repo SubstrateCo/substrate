@@ -50,7 +50,7 @@ export function UsageChart({
       />
       <div
         aria-label="Models"
-        className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground"
+        className="flex max-h-12 flex-wrap gap-x-4 gap-y-2 overflow-y-auto text-xs text-muted-foreground"
       >
         {models.map((model) => (
           <ModelLabel key={model.id} model={model} />
