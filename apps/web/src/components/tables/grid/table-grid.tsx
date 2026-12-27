@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState } fro
 import type { NamedAction } from "../named-behavior";
 import type { DataRow, TableActor } from "../types";
 import { InlineCellEditor, type SaveCell } from "./cell-editor";
-import { actorNames, cellText, notSetText } from "./cell-value";
+import { actorNames, cellText } from "./cell-value";
 import { RecordTags } from "./record-cell";
 import { RowActionMenu } from "./row-action-menu";
 import { AppTable, createAppColumnHelper, type AppTablePagination } from "@/components/data-table";
@@ -300,10 +300,7 @@ function EditableCell({
         onClose={grid.onClose}
       />
     );
-  const empty =
-    column.type === "text" || column.type === "url"
-      ? !Object.hasOwn(row.values, column.id)
-      : text === notSetText;
+  const empty = value === undefined || (Array.isArray(value) && value.length === 0);
   return (
     <div
       className={cn(

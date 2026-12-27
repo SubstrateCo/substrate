@@ -73,6 +73,7 @@ export function pathPattern(pattern: string) {
     } else if (ch === "*") source += "[\\w$]*";
     else if (ch === "{") {
       const end = pattern.indexOf("}", i);
+      if (end < 0) throw new Error(`Unmatched opening brace in pattern "${pattern}"`);
       source += `(?:${pattern
         .slice(i + 1, end)
         .split(",")

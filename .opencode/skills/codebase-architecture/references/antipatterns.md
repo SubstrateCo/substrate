@@ -212,8 +212,8 @@ clients: drift usually sits in files that no single stack visits.
   `organizationSettingsAccess` outside contracts and its callers;
   `level === "owner"` in component files.
 - Fix: the owning domain registers the rule (in this repository,
-  `packages/contracts/src/<domain>/access.ts`), and the central layer reads
-  the registry. Role policy goes to contracts. Client decisions go to the
+  `packages/contracts/src/<domain>/records.ts`), and the central layer reads
+  `packages/contracts/src/records/registry.ts`. Role policy goes to contracts. Client decisions go to the
   query or lib layer as resolved flags.
 
 **P4 `drift`: clients re-derive capabilities.** Detect: read.

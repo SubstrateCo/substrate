@@ -23,6 +23,18 @@ describe("sign-in output links", () => {
     expect(outputSegments(url)).toEqual([{ text: url, href: url }]);
   });
 
+  test.each([".", ",", ";", ":", "!", "?", "?!"])(
+    "leaves %s outside a link with balanced parentheses",
+    (punctuation) => {
+      const url = "https://example.test/OAuth_(protocol)";
+      expect(outputSegments(`Visit ${url}${punctuation}`)).toEqual([
+        { text: "Visit " },
+        { text: url, href: url },
+        { text: punctuation },
+      ]);
+    },
+  );
+
   test("does not link other schemes", () => {
     expect(outputSegments("file:///etc/passwd javascript:alert(1)")).toEqual([
       { text: "file:///etc/passwd javascript:alert(1)" },

@@ -180,6 +180,23 @@ test("bounds an untrusted title and removes control and bidi characters", () => 
   expect(title?.length).toBeLessThanOrEqual(200);
 });
 
+test.each([
+  ["title", "og:title", 200],
+  ["description", "og:description", 320],
+  ["siteName", "og:site_name", 80],
+  ["author", "author", 100],
+] as const)("metadata preserves Unicode at the %s limit", (field, name, limit) => {
+  for (const [input, expected] of [
+    [`${"a".repeat(limit - 2)}😀x`, `${"a".repeat(limit - 2)}…`],
+    [`${"a".repeat(limit - 3)}😀xx`, `${"a".repeat(limit - 3)}😀…`],
+    [`${"a".repeat(limit - 2)}😀`, `${"a".repeat(limit - 2)}😀`],
+    ["a".repeat(limit + 1), `${"a".repeat(limit - 1)}…`],
+    ["Notes 😀", "Notes 😀"],
+  ]) {
+    expect(extractPageMetadata(`<meta name="${name}" content="${input}">`)[field]).toBe(expected);
+  }
+});
+
 test("checks every redirect and never sends HTTP to a private destination", async () => {
   const requested: string[] = [];
   const title = await readPublicPageTitle("https://example.com/shared", {

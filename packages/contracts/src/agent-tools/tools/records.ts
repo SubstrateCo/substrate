@@ -1,6 +1,11 @@
 import { contextEntityTypes } from "../../context/input.ts";
 import { libraryRecord } from "../../files/library.ts";
-import { archivableTypes, deletableTypes, shareableTypes } from "../../records/registry.ts";
+import {
+  archivableTypes,
+  deletableTypes,
+  entityTypes,
+  shareableTypes,
+} from "../../records/registry.ts";
 import { relationDirections } from "../../records/relations.ts";
 import { taskLinkRelations } from "../../tasks/links.ts";
 import { calendarTools, calendarEventDetail } from "./calendar.ts";
@@ -115,20 +120,7 @@ const fullRecord = z.discriminatedUnion("type", [
 const recordHeader = z
   .strictObject({
     ...header,
-    type: z.enum([
-      "channel",
-      "task",
-      "project",
-      "contact",
-      "company",
-      "table",
-      "table_row",
-      "calendar_event",
-      "calendar",
-      "file",
-      "file_folder",
-      "interface",
-    ]),
+    type: z.enum(entityTypes.filter((type) => type !== "actor")),
   })
   .omit({ attachments: true });
 const readRecord = z.union([fullRecord, recordHeader]);
