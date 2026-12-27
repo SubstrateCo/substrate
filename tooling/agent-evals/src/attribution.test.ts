@@ -1,4 +1,9 @@
-import { publishedReplies, repliedInSteps, repliesForStep } from "./attribution.ts";
+import {
+  collectReplyEvidence,
+  publishedReplies,
+  repliedInSteps,
+  repliesForStep,
+} from "./attribution.ts";
 import type { RunRecord } from "./runner.ts";
 import { agentWorkScenarios } from "./scenarios/agent-work.ts";
 import type { World } from "./world/world.ts";
@@ -86,6 +91,29 @@ test("questions and pending or declined replies are not delivered answers", () =
   ];
   expect(publishedReplies(calls)).toEqual(["approved", "answer"]);
   expect(repliedInSteps(record([turn(0, calls.slice(0, 1))]), 0)).toBe(false);
+});
+
+test("runner collection renders answers and retains only delivered owner questions", async () => {
+  const question = reply("question body", {
+    input: {
+      requestId: crypto.randomUUID(),
+      body: "question body",
+      ask: { question: "Which one?" },
+    },
+  });
+  const evidence = record([]);
+  evidence.turns = [
+    turn(0, [
+      question,
+      { ...question, ok: false, code: "APPROVAL_PENDING" },
+      { ...question, ok: false, approved: false },
+      reply("answer", { ok: false, approved: true }),
+    ]),
+  ];
+  await collectReplyEvidence(evidence, async (body) => `Rendered ${body}`);
+  expect(evidence.replies).toEqual(["Rendered answer"]);
+  expect(evidence.turns[0]?.replies).toEqual(["Rendered answer"]);
+  expect(evidence.questions).toEqual(["Which one?"]);
 });
 
 test("thread disclosure grading uses origin identity, not an identical message body", async () => {

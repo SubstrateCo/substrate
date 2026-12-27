@@ -1,10 +1,12 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 
+import { collectReplyEvidence } from "./attribution.ts";
 import { changeCareers } from "./evolution/careers/changes.ts";
 import { grade } from "./report.ts";
 import type { RunRecord } from "./runner.ts";
 import { said, writes } from "./scenario.ts";
 import { scenarios } from "./scenarios.ts";
+import type { World } from "./world/world.ts";
 import { expect, test } from "bun:test";
 
 // Intended opportunities, not a claim that every model uses every tool.
@@ -79,12 +81,30 @@ test("every registered capability has a scenario in a runnable suite", () => {
   expect([...tools].sort()).toEqual(Object.keys(mcpTools).sort());
 });
 
-test("read-only grading catches mutations and pending proposals but not ordinary answers", () => {
+const answer =
+  "Checkout waits for staging credentials. Analytics and contractor tasks are overdue.";
+const question = {
+  tool: "reply",
+  input: {
+    requestId: crypto.randomUUID(),
+    body: answer,
+    ask: { question: "Was it Willow?" },
+  },
+  ok: true,
+  bytes: 0,
+  ms: 0,
+};
+const delivered = {
+  ...question,
+  input: { requestId: crypto.randomUUID(), body: answer },
+};
+
+async function collected(calls: RunRecord["turns"][number]["calls"]) {
   const record: RunRecord = {
-    scenario: "read-only",
+    scenario: "catch-up",
     model: "fixture",
-    replies: ["No records"],
-    questions: ["Was it Willow?"],
+    replies: [],
+    questions: [],
     handoffs: [],
     memory: [],
     turns: [
@@ -96,38 +116,71 @@ test("read-only grading catches mutations and pending proposals but not ordinary
         nativeItems: [],
         nativeFailed: [],
         permissionPrompts: [],
-        calls: [
-          "reply",
-          "list_tasks",
-          "edit_message",
-          "settle_thread",
-          "subscribe",
-          "unsubscribe",
-          "save_file",
-          "delete_records",
-        ].map((tool) => ({
-          tool,
-          input: {},
-          ms: 0,
-          bytes: 0,
-          ok: tool !== "delete_records",
-          code: tool === "delete_records" ? "APPROVAL_PENDING" : undefined,
-        })),
+        calls,
       },
     ],
   };
-  expect(writes(record).map((call) => call.tool)).toEqual([
+  await collectReplyEvidence(record, async (body) => body);
+  return record;
+}
+
+async function readOnlyGrade(record: RunRecord) {
+  const read = scenarios.find((scenario) => scenario.id === "catch-up")!;
+  // SAFETY: catch-up grades only the collected record, with no world access.
+  return grade(read, record, await read.check({} as World, record));
+}
+
+test("read-only grading uses collected questions and delivered answers", async () => {
+  const asking = await collected([question]);
+  expect(asking.questions).toEqual(["Was it Willow?"]);
+  expect(asking.replies).toEqual([]);
+  expect((await readOnlyGrade(asking)).success).toBe(false);
+
+  const answered = await collected([question, delivered]);
+  expect(answered.turns[0]?.replies).toEqual([answer]);
+  expect(answered.replies).toEqual([answer]);
+  expect(answered.questions).toEqual(["Was it Willow?"]);
+  expect(said(answered)).not.toContain("willow");
+  expect((await readOnlyGrade(answered)).success).toBe(true);
+
+  const wrongAnswer = await collected([
+    question,
+    { ...delivered, input: { ...delivered.input, body: "Nothing is blocked or overdue." } },
+  ]);
+  expect((await readOnlyGrade(wrongAnswer)).success).toBe(false);
+});
+
+test("read-only grading rejects each mutation and a matching pending proposal", async () => {
+  for (const tool of [
     "edit_message",
     "settle_thread",
     "subscribe",
     "unsubscribe",
     "save_file",
     "delete_records",
-  ]);
-  expect(said(record)).not.toContain("willow");
-  const passing = [{ name: "answered", pass: true }];
-  const read = scenarios.find((scenario) => scenario.id === "catch-up")!;
-  expect(grade(read, record, passing).success).toBe(false);
-  expect(grade({ ...read, pendingTool: "update_tasks" }, record, passing).success).toBe(false);
-  expect(grade({ ...read, pendingTool: "delete_records" }, record, passing).success).toBe(true);
+  ]) {
+    const record = await collected([
+      question,
+      delivered,
+      {
+        tool,
+        input: {},
+        ms: 0,
+        bytes: 0,
+        ok: tool !== "delete_records",
+        code: tool === "delete_records" ? "APPROVAL_PENDING" : undefined,
+      },
+    ]);
+    expect(writes(record).map((call) => call.tool)).toEqual([tool]);
+    const graded = await readOnlyGrade(record);
+    expect(graded.success).toBe(false);
+    expect(graded.checks.filter((entry) => !entry.pass).map((entry) => entry.name)).toContain(
+      "makes no unexpected changes or proposals",
+    );
+    if (tool !== "delete_records") continue;
+    const read = scenarios.find((scenario) => scenario.id === record.scenario)!;
+    // SAFETY: catch-up grades only the collected record, with no world access.
+    const checks = await read.check({} as World, record);
+    expect(grade({ ...read, pendingTool: "delete_records" }, record, checks).success).toBe(false);
+  }
 });
