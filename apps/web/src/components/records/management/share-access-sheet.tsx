@@ -109,6 +109,9 @@ export function ShareAccessSheet({
     },
   });
   const busy = pending || mutation.isPending;
+  const levels = permissionLevels.filter(
+    (level) => recordType === "project" || level !== "comment",
+  );
   const available = people.filter((p) => !members.some((m) => m.actorEntityId === p.entityId));
   const review = (next: Change) => {
     mutation.reset();
@@ -121,7 +124,7 @@ export function ShareAccessSheet({
         <div className="shrink-0">
           <SharePeopleForm
             id={recordType === "project" ? "project-sharing-people" : "file-access-people"}
-            canComment={recordType === "project"}
+            levels={levels}
             people={available}
             recipients={recipients}
             onRecipientsChange={setRecipients}
@@ -155,6 +158,7 @@ export function ShareAccessSheet({
           pending={busy}
           labels={labels}
           ownerNoun={ownerNoun}
+          levels={levels}
           onChange={canManage ? (person, level) => review({ people: [person], level }) : undefined}
           onRemove={
             canManage
@@ -258,7 +262,7 @@ export function ShareAccessSheet({
 
 function SharePeopleForm({
   id,
-  canComment,
+  levels,
   people,
   recipients,
   onRecipientsChange,
@@ -267,7 +271,7 @@ function SharePeopleForm({
   onReview,
 }: {
   id: string;
-  canComment: boolean;
+  levels: readonly PermissionLevel[];
   people: readonly AccessPerson[];
   recipients: PickedRecipient[];
   onRecipientsChange: (recipients: PickedRecipient[]) => void;
@@ -306,9 +310,7 @@ function SharePeopleForm({
             label="Access"
             value={level}
             onChange={setLevel}
-            options={permissionLevels
-              .filter((value) => canComment || value !== "comment")
-              .map((value) => ({ value, label: labels[value] }))}
+            options={levels.map((value) => ({ value, label: labels[value] }))}
             disabled={pending}
           />
         </div>
