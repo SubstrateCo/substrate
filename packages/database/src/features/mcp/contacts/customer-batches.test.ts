@@ -5,7 +5,7 @@ import { RepositoryContext } from "../../../core/repository-context";
 import { idempotentRequests } from "../../../core/requests/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { entities, messageEntityReferences, messagingMessages } from "../../../schema";
-import { dmToolsFixture } from "../../../testing/agent-work/mcp";
+import { detail, dmToolsFixture } from "../../../testing/agent-work/mcp";
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
@@ -96,6 +96,9 @@ for (const { kind, create, update } of customerKinds) {
         recordId,
         changes: {
           ...(kind === "company" ? { summary: "Changed" } : { notes: "Changed" }),
+          ...(kind === "contact" && {
+            details: [{ action: "addUrl", url: "https://example.test" }],
+          }),
           extensions: {
             expectedSchemaVersion: 1,
             expectedVersion: index === 0 ? 1 : 0,
@@ -114,17 +117,21 @@ for (const { kind, create, update } of customerKinds) {
       );
     }
     const valid = {
-      ...patch,
-      updates: patch.updates.map((item) => ({
-        ...item,
-        changes: {
-          ...item.changes,
-          extensions: { ...item.changes.extensions, expectedVersion: 1 },
-        },
-      })),
+      requestId: patch.requestId,
+      recordIds: ids,
+      changes: {
+        ...patch.updates[0]!.changes,
+        extensions: { ...patch.updates[0]!.changes.extensions, expectedVersion: 1 },
+      },
     };
     const updated = await call(update, valid);
     expect(updated.records.map((record) => record.recordId)).toEqual(ids);
+    if (kind === "contact") {
+      for (const { recordId } of updated.records)
+        expect(detail("contact", await call("get_record", { recordId })).record.urls).toMatchObject(
+          [{ url: "https://example.test" }],
+        );
+    }
     expect(updated.records.map((record) => record.detail.extensions)).toEqual([
       { schemaVersion: 1, version: 2, values: { [field.id]: "Changed" } },
       { schemaVersion: 1, version: 2, values: { [field.id]: "Changed" } },

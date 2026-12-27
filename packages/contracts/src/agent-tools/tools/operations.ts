@@ -23,9 +23,9 @@ const commands = {
     list: "list_contacts",
     create: "create_contacts",
     update: "update_contacts",
-    detail: "change_contact_detail",
-    affiliate: "set_contact_affiliation",
-    disaffiliate: "remove_contact_affiliation",
+    detail: "update_contacts",
+    affiliate: "update_contacts",
+    disaffiliate: "update_contacts",
   },
   table: {
     list: "list_custom_tables",

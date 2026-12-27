@@ -209,6 +209,13 @@ export function externalServerTools(enabledApps: readonly AppId[]): McpToolName[
 }
 
 function toolEnabled(name: McpToolName, enabledApps: readonly AppId[]): boolean {
+  // Offer one contact editor. Stored proposals still resolve against the full registry.
+  if (
+    name === "change_contact_detail" ||
+    name === "set_contact_affiliation" ||
+    name === "remove_contact_affiliation"
+  )
+    return false;
   if (!toolApps(name).every((app) => appEnabled(enabledApps, app))) return false;
   return (
     !Object.hasOwn(objectConfigurationTools, name) ||
