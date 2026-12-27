@@ -251,7 +251,7 @@ describe("desktop harness authority", () => {
       method: "listModels",
       value: { harness: "codex", organizationId: "org-1" },
     });
-    expect(
+    await expect(
       f.controller.run("listModels", { harness: "codex", organizationId: "org-2" }),
     ).rejects.toThrow();
   });
@@ -356,7 +356,7 @@ describe("desktop harness authority", () => {
     const f = fixture();
     await rejects(f.controller.run("synchronize", "other-org"), /Invalid harness operation/);
     await rejects(f.controller.run("status", {}), /Invalid harness operation/);
-    expect(f.catalogRequests()).toBe(0);
+    expect(f.requests()).not.toContain("catalog");
     expect(f.directories).toEqual([]);
   });
   test("concurrent synchronizations share one verified round trip", async () => {
@@ -373,14 +373,14 @@ describe("desktop harness authority", () => {
     await f.controller.run("synchronize");
     expect(f.requests()).toHaveLength(5);
   });
-  test("session commands verify once per generation and again after refreshAuthority", async () => {
+  test("session commands verify once per generation and again after authority invalidation", async () => {
     const f = fixture();
     await f.controller.run("synchronize");
     const before = f.requests().length;
     await f.controller.execute(open);
     await f.controller.execute({ ...open, sessionId: "session-2" });
     expect(f.requests()).toHaveLength(before);
-    f.controller.refreshAuthority();
+    f.authority.invalidate();
     await f.controller.execute(open);
     expect(f.requests().slice(before)).toEqual(["session", "membership"]);
   });
@@ -391,9 +391,7 @@ describe("desktop harness authority", () => {
       user: { id: "user-1", emailVerified: false },
       session: { activeOrganizationId: "org-1" },
     });
-    f.controller.refreshAuthority();
     await rejects(f.controller.execute(open), /Harness unavailable/);
-    await f.controller.execute(open).catch(() => undefined);
     expect(f.disposed()).toBe(1);
     expect(f.calls.map((call) => call.method)).toEqual(["configure"]);
   });
@@ -402,15 +400,11 @@ describe("desktop harness authority", () => {
       const f = fixture();
       await f.controller.run("synchronize");
       f.setOutage(outage);
-      f.controller.refreshAuthority();
       await rejects(f.controller.execute(open), { code: "harness-unavailable" });
-      await f.controller.execute(open).catch(() => undefined);
       await rejects(f.controller.run("synchronize"), {
         code: "harness-unavailable",
       });
-      await f.controller.run("synchronize").catch(() => undefined);
       await rejects(f.controller.run("status"), { code: "harness-unavailable" });
-      await f.controller.run("status").catch(() => undefined);
       expect(f.disposed()).toBe(0);
       f.setOutage(undefined);
       expect(await f.controller.execute(open)).toMatchObject({ id: "session-1" });
@@ -422,7 +416,6 @@ describe("desktop harness authority", () => {
     await f.controller.run("synchronize");
     f.failCatalog(true);
     await rejects(f.controller.run("synchronize"), /Harness unavailable/);
-    await f.controller.run("synchronize").catch(() => undefined);
     expect(f.disposed()).toBe(0);
     f.failCatalog(false);
     expect(await f.controller.run("synchronize")).toEqual({
@@ -434,9 +427,7 @@ describe("desktop harness authority", () => {
     const f = fixture(undefined, [], { failExecute: "worker-stopped" });
     await f.controller.run("synchronize");
     await rejects(f.controller.execute(open), { code: "worker-stopped" });
-    await f.controller.execute(open).catch(() => undefined);
     await rejects(f.controller.execute(open), { code: "not-connected" });
-    await f.controller.execute(open).catch(() => undefined);
     await f.controller.run("synchronize");
     expect(f.directories).toHaveLength(2);
   });
@@ -476,7 +467,6 @@ describe("desktop harness authority", () => {
     const f = fixture(undefined, [], { failExecute: "resume-failed" });
     await f.controller.run("synchronize");
     await rejects(f.controller.execute(open), { code: "resume-failed" });
-    await f.controller.execute(open).catch(() => undefined);
     expect(f.disposed()).toBe(0);
   });
   test("interrupt is not queued behind a pending command", async () => {
