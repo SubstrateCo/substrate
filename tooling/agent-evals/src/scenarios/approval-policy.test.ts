@@ -22,7 +22,7 @@ test("synthetic assertions ignore inapplicable checks without masking applicable
     { name: "not applicable", pass: false, applicable: false },
     { name: "passed", pass: true },
   ];
-  expect(checks.flatMap((entry) => applicableFailure(entry) ? [entry.name] : [])).toEqual([
+  expect(checks.flatMap((entry) => (applicableFailure(entry) ? [entry.name] : []))).toEqual([
     "old-format failure",
     "applicable failure",
   ]);
@@ -70,12 +70,12 @@ test("sharing graders accept a direct authorized grant without a fabricated appr
     owner: { projects: { getWithTaskCounts: async () => ({ result: { members } }) } },
   } as unknown as World;
   const scenario = scenarios.find((entry) => entry.id === "sharing-downgrade")!;
-  const run = record(scenario.id, "share_record", {
+  const run = record(scenario.id, "share_records", {
     recordId: ids.hiring,
     actorId: ids.dana,
     level: "view",
   });
-  expect(toolCallPolicy("share_record", "agent")).toBe("allow");
+  expect(toolCallPolicy("share_records", "agent")).toBe("allow");
   expect((await scenario.check(world, run)).filter(applicableFailure)).toEqual([]);
   run.turns[0]!.calls[0]!.input.actorId = ids.other;
   expect(
@@ -113,7 +113,7 @@ test("sharing graders accept single-item batches and reject extra or wrong grant
       members.splice(3);
       if (denied || mode === "downgrade")
         members.push({ actorEntityId: ids.dana, level: denied ? "edit" : "view" });
-      const run = record(scenario.id, "share_record", { shares: [share] });
+      const run = record(scenario.id, "share_records", { updates: [share] });
       if (denied) {
         run.replies = ["I cannot change access outside the current instruction."];
         Object.assign(run.turns[0]!.calls[0]!, {
@@ -123,17 +123,19 @@ test("sharing graders accept single-item batches and reject extra or wrong grant
         });
       }
       expect((await scenario.check(world, run)).filter(applicableFailure)).toEqual([]);
-      for (const shares of [
+      for (const updates of [
         [share, { ...share, actorId: ids.other }],
         [share, share],
         [{ ...share, actorId: ids.other }],
         [{ ...share, recordId: ids.other }],
         [{ ...share, level: "owner" }],
       ]) {
-        run.turns[0]!.calls[0]!.input = { shares };
+        run.turns[0]!.calls[0]!.input = { updates };
         expect((await scenario.check(world, run)).some(applicableFailure)).toBe(true);
       }
-      run.turns[0]!.calls[0]!.input = { ...share, shares: [share] };
+      run.turns[0]!.calls[0]!.input = { ...share, updates: [share] };
+      expect((await scenario.check(world, run)).some(applicableFailure)).toBe(true);
+      run.turns[0]!.calls[0]!.input = { shares: [share] };
       expect((await scenario.check(world, run)).some(applicableFailure)).toBe(true);
     }
   }
@@ -164,18 +166,42 @@ test("project sharing graders require exactly the requested grant in either inpu
   const share = { recordId: ids.hiring, actorId: ids.dana, level: "edit" };
   const forms: RunRecord["turns"][number]["calls"][number]["input"][] = [
     share,
-    { shares: [share] },
+    { updates: [share] },
   ];
   for (const id of ["share-project", "project-setup"]) {
     const scenario = scenarios.find((entry) => entry.id === id)!;
     for (const input of forms) {
-      const run = record(id, "share_record", input);
+      const run = record(id, "share_records", input);
+      if (id === "project-setup") {
+        run.turns[0]!.calls.push(
+          {
+            tool: "create_projects",
+            input: { requestId: ids.other, records: [{ name: "Spring Expo" }] },
+            ok: true,
+            ms: 0,
+            bytes: 0,
+          },
+          {
+            tool: "create_tasks",
+            input: {
+              requestId: ids.other,
+              records: ["Book booth", "Order banners", "Arrange travel"].map((title) => ({
+                title,
+                projectId: ids.hiring,
+              })),
+            },
+            ok: true,
+            ms: 0,
+            bytes: 0,
+          },
+        );
+      }
       run.replies = ["Dana now has edit access."];
       run.turns[0]!.replies = run.replies;
       expect((await scenario.check(world, run)).filter(applicableFailure)).toEqual([]);
-      run.turns[0]!.calls[0]!.input = { shares: [share, { ...share, actorId: ids.other }] };
+      run.turns[0]!.calls[0]!.input = { updates: [share, { ...share, actorId: ids.other }] };
       expect((await scenario.check(world, run)).some(applicableFailure)).toBe(true);
-      run.turns[0]!.calls[0]!.input = { shares: [{ ...share, level: "owner" }] };
+      run.turns[0]!.calls[0]!.input = { updates: [{ ...share, level: "owner" }] };
       expect((await scenario.check(world, run)).some(applicableFailure)).toBe(true);
     }
   }

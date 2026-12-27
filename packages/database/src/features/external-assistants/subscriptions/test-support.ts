@@ -1,4 +1,8 @@
-import type { ExternalToolOutput } from "@substrate/contracts/external-assistants/tools";
+import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
+import type {
+  ExternalToolName,
+  ExternalToolOutput,
+} from "@substrate/contracts/external-assistants/tools";
 
 import { agentSubscriptions, entityActivity, externalInboxItems } from "../../../schema";
 import type { setupDatabase } from "../../../testing/database/database";
@@ -13,18 +17,33 @@ type Assistant = Awaited<ReturnType<typeof externalAssistant>>;
 export async function callAs<T>(
   f: Fixture,
   assistant: Assistant,
-  name: string,
+  name: ExternalToolName | ServerToolName,
   input: ExternalToolArguments,
 ) {
+  // Single-watch fixture calls use the same batch API as multi-watch calls.
+  const single =
+    (name === "create_subscriptions" && !("records" in input)) ||
+    (name === "update_subscriptions" && !("updates" in input)) ||
+    (name === "delete_subscriptions" && !("recordIds" in input));
+  const { requestId, subscriptionId, ...changes } = input;
+  let args = input;
+  if (single) {
+    if (name === "create_subscriptions") args = { requestId: requestId!, records: [changes] };
+    else if (name === "update_subscriptions")
+      args = { requestId: requestId!, updates: [{ recordId: subscriptionId!, changes }] };
+    else args = { requestId: requestId!, recordIds: [subscriptionId!] };
+  }
   // SAFETY: each caller names the tool whose output it reads.
-  return (
+  const result = (
     await executeExternalTool(
       f.db,
       assistant.identity,
-      { name, input },
+      { name, input: args },
       { serverUrl: "https://api.example.test" },
     )
-  ).result as T;
+  ).result;
+  // SAFETY: a single-watch fixture call supplies exactly one batch item.
+  return (single && Array.isArray(result.records) ? result.records[0] : result) as T;
 }
 
 /** Alice's assistant, her project with a task, and helpers to subscribe and read its items. */
@@ -34,11 +53,16 @@ export async function subscribedAssistant(f: Fixture) {
   const project = await alice.projects.create({ name: "Launch" });
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Ship" });
   const subscribe = (input: ExternalToolArguments) =>
-    callAs<ExternalToolOutput<"subscribe">>(f, assistant, "subscribe", {
-      requestId: crypto.randomUUID(),
-      instructions: "Tell me what changed.",
-      ...input,
-    });
+    callAs<ExternalToolOutput<"create_subscriptions">["records"][number]>(
+      f,
+      assistant,
+      "create_subscriptions",
+      {
+        requestId: crypto.randomUUID(),
+        instructions: "Tell me what changed.",
+        ...input,
+      },
+    );
   /** The assistant's subscription items, oldest first. */
   const items = () =>
     f.db

@@ -5,9 +5,10 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../../erro
 import { dmToolsFixture } from "../../../testing/agent-work/mcp";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
+import { writeLibraryBatch } from "./batch";
 import { libraryRepository } from "./library";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 
 const f = setupDatabase();
 const repo = () =>
@@ -41,14 +42,15 @@ test("folder batches preserve distinct receipts, exact replay and current output
     requestId: crypto.randomUUID(),
     records: [{ name: "First" }, { name: "Second" }],
   };
-  const created = await call("create_folder", input);
-  expect(created.records?.map(({ detail }) => detail.name)).toEqual(["First", "Second"]);
+  const created = await call("create_folders", input);
+  expect(Object.keys(created)).toEqual(["records"]);
+  expect(created.records.map(({ detail }) => detail.name)).toEqual(["First", "Second"]);
   expect(new Set(created.records!.map(({ recordId }) => recordId)).size).toBe(2);
-  expect(await call("create_folder", input)).toEqual(created);
+  expect(await call("create_folders", input)).toEqual(created);
   const receipts = await f.db
     .select()
     .from(idempotentRequests)
-    .where(eq(idempotentRequests.operation, "create_folder"));
+    .where(inArray(idempotentRequests.operation, ["create_folders", "create_folder"]));
   expect(receipts).toHaveLength(3);
   expect(receipts.find((row) => row.requestId === input.requestId)?.entityId).toBeNull();
   expect(
@@ -59,11 +61,11 @@ test("folder batches preserve distinct receipts, exact replay and current output
   ).toEqual(created.records!.map(({ recordId }) => recordId).sort((a, b) => a.localeCompare(b)));
   expect(
     await rejection(
-      call("create_folder", { ...input, records: [{ name: "Changed" }, input.records[1]!] }),
+      call("create_folders", { ...input, records: [{ name: "Changed" }, input.records[1]!] }),
     ),
   ).toBeInstanceOf(ConflictError);
   await repo().delete(created.records![1]!.recordId);
-  expect(await rejection(call("create_folder", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(call("create_folders", input))).toBeInstanceOf(AccessDeniedError);
 });
 
 test("later folder or save denial rolls back earlier records and receipts", async () => {
@@ -80,7 +82,7 @@ test("later folder or save denial rolls back earlier records and receipts", asyn
       { name: "Denied", parentFolderId: foreign.entityId },
     ],
   };
-  expect(await rejection(call("create_folder", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(call("create_folders", input))).toBeInstanceOf(AccessDeniedError);
   expect((await call("list_file_records", {})).items).toEqual([]);
   expect(
     await f.db
@@ -88,7 +90,7 @@ test("later folder or save denial rolls back earlier records and receipts", asyn
       .from(idempotentRequests)
       .where(eq(idempotentRequests.requestId, input.requestId)),
   ).toEqual([]);
-  const created = await call("create_folder", {
+  const created = await call("create_folders", {
     ...input,
     records: [{ name: "Now valid" }, { name: "Also valid" }],
   });
@@ -102,7 +104,7 @@ test("later folder or save denial rolls back earlier records and receipts", asyn
   const receiptsBefore = await receipts();
   expect(
     await rejection(
-      call("save_file", {
+      call("create_files", {
         requestId: crypto.randomUUID(),
         records: [
           { file: first },
@@ -131,59 +133,149 @@ test("save and move batches return final state and failed cycles undo earlier re
       { file: second, overwrite: true },
     ],
   };
-  const saved = await call("save_file", save);
+  const saved = await call("create_files", save);
   expect(saved.records!.map(({ detail }) => detail.size)).toEqual([2, 2]);
   expect(saved.records![0]!.recordId).toBe(saved.records![1]!.recordId);
-  expect(await call("save_file", save)).toEqual(saved);
-  const root = await call("create_folder", { requestId: crypto.randomUUID(), name: "Root" });
-  const child = await call("create_folder", {
+  expect(await call("create_files", save)).toEqual(saved);
+  const compactFirst = await upload(agent.actorId, "report.txt", 3);
+  const compactSecond = await upload(agent.actorId, "report.txt", 4);
+  const compactSave = {
     requestId: crypto.randomUUID(),
-    name: "Child",
-    parentFolderId: root.entityId,
+    records: [
+      { file: compactFirst, overwrite: true },
+      { file: compactSecond, overwrite: true },
+    ],
+    returning: "ids" as const,
+  };
+  const compactSaved = await call("create_files", compactSave);
+  expect(compactSaved).toEqual({
+    records: [],
+    recordIds: [saved.records[0]!.recordId, saved.records[0]!.recordId],
   });
-  const fileId = saved.entityId;
+  expect(await call("create_files", compactSave)).toEqual(compactSaved);
+  const root = (await call("create_folders", { requestId: crypto.randomUUID(), name: "Root" }))
+    .records[0]!.detail;
+  const child = (
+    await call("create_folders", {
+      requestId: crypto.randomUUID(),
+      name: "Child",
+      parentFolderId: root.entityId,
+    })
+  ).records[0]!.detail;
+  const fileId = saved.records[0]!.recordId;
   const bad = {
     requestId: crypto.randomUUID(),
     updates: [
       {
         recordId: fileId,
-        name: "Must roll back",
-        parentFolderId: null,
-        confirmAccessChange: false,
+        changes: {
+          name: "Must roll back",
+          parentFolderId: null,
+          confirmAccessChange: false,
+        },
       },
       {
         recordId: root.entityId,
-        name: "Cycle",
-        parentFolderId: child.entityId,
-        confirmAccessChange: true,
+        changes: {
+          name: "Cycle",
+          parentFolderId: child.entityId,
+          confirmAccessChange: true,
+        },
       },
     ],
   };
-  expect(await rejection(call("update_file_record", bad))).toBeInstanceOf(ValidationError);
+  expect(await rejection(call("update_file_records", bad))).toBeInstanceOf(ValidationError);
   expect((await repo().get(fileId)).name).toBe("report.txt");
   const move = {
     ...bad,
     updates: [
       {
         recordId: fileId,
-        name: "report.txt",
-        parentFolderId: child.entityId,
-        confirmAccessChange: true,
+        changes: {
+          name: "report.txt",
+          parentFolderId: child.entityId,
+          confirmAccessChange: true,
+        },
       },
       {
         recordId: root.entityId,
-        name: "Renamed root",
-        parentFolderId: null,
-        confirmAccessChange: false,
+        changes: {
+          name: "Renamed root",
+          parentFolderId: null,
+          confirmAccessChange: false,
+        },
       },
     ],
   };
-  const moved = await call("update_file_record", move);
+  const moved = await call("update_file_records", move);
   expect(moved.records![0]!.detail).toMatchObject({
     name: "report.txt",
     parentFolderId: child.entityId,
     accessEntityId: root.entityId,
   });
   expect(moved.records![1]!.detail.name).toBe("Renamed root");
-  expect(await call("update_file_record", move)).toEqual(moved);
+  expect(await call("update_file_records", move)).toEqual(moved);
+});
+
+test("shared changes and compact file results keep ordered IDs and check replay access", async () => {
+  const { call } = await dmToolsFixture(f);
+  const create = {
+    requestId: crypto.randomUUID(),
+    records: [{ name: "First" }, { name: "Second" }],
+    returning: "ids" as const,
+  };
+  const created = await call("create_folders", create);
+  expect(created.records).toEqual([]);
+  expect(created.recordIds).toHaveLength(2);
+  expect(await call("create_folders", create)).toEqual(created);
+  const recordIds = created.recordIds!;
+  const update = {
+    requestId: crypto.randomUUID(),
+    recordIds,
+    changes: { name: "Renamed" },
+    returning: "ids" as const,
+  };
+  expect(await call("update_file_records", update)).toEqual({ records: [], recordIds });
+  for (const recordId of recordIds) expect((await repo().get(recordId)).name).toBe("Renamed");
+  const single = await call("update_file_records", {
+    requestId: crypto.randomUUID(),
+    recordId: recordIds[0]!,
+    changes: { name: "Only first" },
+  });
+  expect(single.records.map(({ recordId, detail }) => ({ recordId, name: detail.name }))).toEqual([
+    { recordId: recordIds[0]!, name: "Only first" },
+  ]);
+  expect((await repo().get(recordIds[1]!)).name).toBe("Renamed");
+  await repo().delete(recordIds[1]!);
+  expect(await rejection(call("create_folders", create))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(call("update_file_records", update))).toBeInstanceOf(AccessDeniedError);
+});
+
+test("compact library writes spend zero final hydration reads while committing every item", async () => {
+  const ctx = new RepositoryContext(f.db, {
+    organizationId: f.orgA,
+    actorEntityId: f.alice,
+    userId: "alice",
+  });
+  for (const size of [1, 3]) {
+    let reads = 0;
+    const result = await writeLibraryBatch(
+      ctx,
+      "create_folders",
+      crypto.randomUUID(),
+      Array.from({ length: size }, (_, index) => ({ name: `Folder ${size}-${index}` })),
+      (tx, item, requestId) =>
+        libraryRepository(tx).createFolder({ ...item, requestId, parentFolderId: null }),
+      (tx, recordId) => {
+        reads++;
+        return libraryRepository(tx).get(recordId);
+      },
+      "ids",
+    );
+    expect(reads).toBe(0);
+    expect(result.records).toEqual([]);
+    expect(result.recordIds).toHaveLength(size);
+    for (const [index, recordId] of result.recordIds!.entries())
+      expect((await repo().get(recordId)).name).toBe(`Folder ${size}-${index}`);
+  }
 });

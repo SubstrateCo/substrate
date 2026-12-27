@@ -42,7 +42,7 @@ for (const multiple of [false, true]) {
     const read = async () =>
       (
         await fixture.call(
-          "get_record",
+          "get_records",
           { recordId: key.entityId, includeMetadata: true },
           dmTurn(fixture.dm.id),
         )
@@ -112,10 +112,10 @@ test("metadata is optional and project reads include task definitions and projec
     expectedSchemaVersion: 0,
     fields: [field],
   });
-  const plain = await fixture.call("get_record", { recordId: project.entityId }, turn);
+  const plain = await fixture.call("get_records", { recordId: project.entityId }, turn);
   expect(Object.hasOwn(plain, "metadata")).toBe(false);
   const read = await fixture.call(
-    "get_record",
+    "get_records",
     { recordId: project.entityId, includeMetadata: true },
     turn,
   );
@@ -178,7 +178,7 @@ test("task metadata keeps reference definitions outside the writable scalar sche
     fields: [{ ...text, name: "Region" }, reference],
   });
   const read = await fixture.call(
-    "get_record",
+    "get_records",
     { recordId: task.entityId, includeMetadata: true },
     turn,
   );
@@ -197,7 +197,7 @@ test("metadata inherits owner access without granting write access", async () =>
   const project = await recordFixtures.project(context(f.bob, "bob"));
   expect(
     await rejection(
-      fixture.call("get_record", { recordId: project.entityId, includeMetadata: true }, turn),
+      fixture.call("get_records", { recordId: project.entityId, includeMetadata: true }, turn),
     ),
   ).toBeInstanceOf(AccessDeniedError);
   await f.db.insert(entityGrants).values({
@@ -207,7 +207,7 @@ test("metadata inherits owner access without granting write access", async () =>
     level: "view",
   });
   const read = await fixture.call(
-    "get_record",
+    "get_records",
     { recordId: project.entityId, includeMetadata: true },
     turn,
   );
@@ -233,7 +233,7 @@ test("metadata does not expose another organization's records", async () => {
   expect(
     await rejection(
       fixture.call(
-        "get_record",
+        "get_records",
         { recordId: project.entityId, includeMetadata: true },
         dmTurn(fixture.dm.id),
       ),
@@ -251,7 +251,7 @@ test("metadata reads do not bypass disabled apps", async () => {
   expect(
     await rejection(
       fixture.call(
-        "get_record",
+        "get_records",
         { recordId: project.entityId, includeMetadata: true },
         dmTurn(fixture.dm.id),
       ),

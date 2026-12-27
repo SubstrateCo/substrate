@@ -16,9 +16,10 @@ import { expect, test } from "bun:test";
 
 const f = setupDatabase();
 
-type GroupUpdate = Omit<McpInput<"update_sidebar_section">, "requestId" | "delete"> & {
-  delete?: boolean;
-};
+type GroupUpdate = Exclude<
+  McpInput<"update_sidebar_sections">["updates"][number],
+  { action: "move" }
+>;
 
 const placement = async (
   service: Awaited<ReturnType<typeof mcpFixture>>["alice"],
@@ -36,13 +37,24 @@ test("an agent groups its owner's conversations by name, creating the group only
     f.db,
     x.owner,
     { ...x.agentIdentity, installationId: x.agent.identity.installationId },
-    "move_to_sidebar_section",
-    { requestId: crypto.randomUUID(), conversationIds: [acme.id, globex.id], section: " Clients " },
+    "update_sidebar_sections",
+    {
+      requestId: crypto.randomUUID(),
+      updates: [{ action: "move", conversationIds: [acme.id, globex.id], section: " Clients " }],
+    },
     await x.turn(turn),
     unexpectedFileReader,
   );
   expect(first.result).toMatchObject({
-    output: { section: { name: "Clients", created: true }, conversationIds: [acme.id, globex.id] },
+    output: {
+      records: [
+        {
+          action: "move",
+          section: { name: "Clients", created: true },
+          conversationIds: [acme.id, globex.id],
+        },
+      ],
+    },
   });
   // The owner's devices refresh their sidebar.
   expect(first.hints).toContainEqual({
@@ -51,14 +63,19 @@ test("an agent groups its owner's conversations by name, creating the group only
     scope: "sidebar",
   });
   const again = await x.call(
-    "move_to_sidebar_section",
-    { requestId: crypto.randomUUID(), conversationIds: [dm.id], section: "clients" },
+    "update_sidebar_sections",
+    {
+      requestId: crypto.randomUUID(),
+      updates: [{ action: "move", conversationIds: [dm.id], section: "clients" }],
+    },
     turn,
   );
-  expect(again.section).toMatchObject({ name: "Clients", created: false });
+  const moved = again.records[0]!;
+  if (moved.action !== "move") throw new Error("Expected move result");
+  expect(moved.section).toMatchObject({ name: "Clients", created: false });
   expect(await f.db.select().from(messagingSidebarSections)).toHaveLength(1);
 
-  const sectionId = again.section!.id;
+  const sectionId = moved.section!.id;
   for (const id of [acme.id, globex.id, dm.id])
     expect(await placement(x.alice, id)).toBe(sectionId);
   // Only the owner's sidebar changes.
@@ -84,8 +101,11 @@ test("an agent groups its owner's conversations by name, creating the group only
   expect(listed.items.find((item) => item.id === x.dm.id)?.sidebarSection).toBeNull();
 
   await x.call(
-    "move_to_sidebar_section",
-    { requestId: crypto.randomUUID(), conversationIds: [acme.id], section: null },
+    "update_sidebar_sections",
+    {
+      requestId: crypto.randomUUID(),
+      updates: [{ action: "move", conversationIds: [acme.id], section: null }],
+    },
     turn,
   );
   expect(await placement(x.alice, acme.id)).toBeNull();
@@ -100,23 +120,29 @@ test("an agent renames, reorders and deletes its owner's groups by name", async 
     acme.id,
     (await x.alice.listSidebarSections()).find((section) => section.name === "Clients")!.id,
   );
-  const update = (input: GroupUpdate) =>
-    x.call("update_sidebar_section", { requestId: crypto.randomUUID(), ...input }, turn);
+  const update = async (input: GroupUpdate) => {
+    const result = await x.call(
+      "update_sidebar_sections",
+      { requestId: crypto.randomUUID(), updates: [input] },
+      turn,
+    );
+    const record = result.records[0]!;
+    if (record.action === "move") throw new Error("Expected group update");
+    return record;
+  };
   const names = (result: { sections: { name: string }[] }) =>
     result.sections.map((section) => section.name);
 
-  expect(names(await update({ section: "hiring", name: "Recruiting", position: 1 }))).toEqual([
-    "Recruiting",
-    "Clients",
-    "Launch",
-  ]);
+  expect(
+    names(await update({ action: "rename", section: "hiring", name: "Recruiting", position: 1 })),
+  ).toEqual(["Recruiting", "Clients", "Launch"]);
   // A position past the end moves the group last.
-  expect(names(await update({ section: "Recruiting", position: 9 }))).toEqual([
+  expect(names(await update({ action: "reorder", section: "Recruiting", position: 9 }))).toEqual([
     "Clients",
     "Launch",
     "Recruiting",
   ]);
-  const deleted = await update({ section: "CLIENTS", delete: true });
+  const deleted = await update({ action: "delete", section: "CLIENTS" });
   expect(deleted).toMatchObject({ deleted: true });
   expect(names(deleted)).toEqual(["Launch", "Recruiting"]);
   // Its conversation goes back to the built-in sections.
@@ -133,19 +159,19 @@ test("group updates explain what to fix and change nothing", async () => {
   await x.alice.createSidebarSection({ name: "Launch" });
   await x.alice.createSidebarSection({ name: "Clients" });
   const update = (input: GroupUpdate) =>
-    rejection(x.call("update_sidebar_section", { requestId: crypto.randomUUID(), ...input }, turn));
+    rejection(
+      x.call("update_sidebar_sections", { requestId: crypto.randomUUID(), updates: [input] }, turn),
+    );
 
-  const unknown = await update({ section: "Sales", name: "Leads" });
+  const unknown = await update({ action: "rename", section: "Sales", name: "Leads" });
   expect(unknown).toBeInstanceOf(ValidationError);
   expect(unknown.message).toContain("Launch, Clients");
-  expect(await update({ section: "Launch", name: "Other", delete: true })).toBeInstanceOf(
-    ValidationError,
+  expect(await update({ action: "rename", section: "Launch", name: "clients" })).toBeInstanceOf(
+    ConflictError,
   );
-  expect(await update({ section: "Launch" })).toBeInstanceOf(ValidationError);
-  expect(await update({ section: "Launch", name: "clients" })).toBeInstanceOf(ConflictError);
   // Another person's groups are out of reach.
   await x.bob.createSidebarSection({ name: "Bobs" });
-  expect(await update({ section: "Bobs", delete: true })).toBeInstanceOf(ValidationError);
+  expect(await update({ action: "delete", section: "Bobs" })).toBeInstanceOf(ValidationError);
   expect((await x.alice.listSidebarSections()).map((section) => section.name)).toEqual([
     "Launch",
     "Clients",
@@ -168,8 +194,11 @@ test("nothing moves when the owner is not in a conversation, or the agent cannot
   const move = (conversationIds: string[]) =>
     rejection(
       x.call(
-        "move_to_sidebar_section",
-        { requestId: crypto.randomUUID(), conversationIds, section: "New group" },
+        "update_sidebar_sections",
+        {
+          requestId: crypto.randomUUID(),
+          updates: [{ action: "move", conversationIds, section: "New group" }],
+        },
         turn,
       ),
     );

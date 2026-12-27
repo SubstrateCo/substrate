@@ -1,3 +1,4 @@
+import { batchScenarios } from "./batch-suite.ts";
 import { batchArgOptions, loadRuns, resolveBatchOptions, runBatch } from "./batch.ts";
 import { coreScenarios } from "./core.ts";
 import { frontierScenarios } from "./frontier.ts";
@@ -27,6 +28,7 @@ const { values } = parseArgs({
 
 const options = resolveBatchOptions(values);
 const suites = new Map([
+  ["batch", batchScenarios],
   ["priority", priorityScenarios],
   ["stress", stressScenarios],
   ["frontier", frontierScenarios],
