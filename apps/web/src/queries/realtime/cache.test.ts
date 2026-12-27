@@ -24,6 +24,28 @@ function change(
   return { version: 1, type: "change", id: crypto.randomUUID(), organizationId, domain } as const;
 }
 
+for (const domain of ["agents", "presence-preferences"] as const) {
+  test(`replayed ${domain} does not invalidate fresh data again on live delivery`, async () => {
+    const client = new QueryClient();
+    const key = domain === "agents" ? queryKeys.agents("user") : queryKeys.presencePreferences("org");
+    const cache = testRealtimeCache(client, { now: () => 100 });
+    const event = change(domain, null);
+    try {
+      client.setQueryData(key, ["old"]);
+      await cache.receive(coveredReady({ changes: [{ ...event, ageMs: 0 }] }));
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+      client.setQueryData(key, ["fresh"]);
+      await cache.receive(event);
+      expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+      await cache.receive(change(domain, null));
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    } finally {
+      cache.dispose();
+      client.clear();
+    }
+  });
+}
+
 for (const delivery of ["live", "replay"] as const) {
   for (const source of ["account agents", "other workspace agents", "account tasks"] as const) {
     test(`${delivery} ${source} hints refresh only the owner's account agent catalog when applicable`, async () => {

@@ -141,7 +141,7 @@ test("another user's change after an own settle whose echo never came refreshes 
       mutationKey: messageChangeKey("org", "conversation", "settles", "root"),
       mutationFn: async () => ({ id: "root" }),
     }).mutate();
-    vi.advanceTimersByTime(60_000);
+    vi.advanceTimersByTime(1_000);
     await view.receive({ scope: "settles", messageId: "root", threadId: null });
     expect(view.read()).toEqual(["replyPreview", "thread", "timeline", "unread"].toSorted());
   } finally {

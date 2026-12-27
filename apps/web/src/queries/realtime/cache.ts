@@ -158,7 +158,7 @@ function refreshedBySender(client: QueryClient, event: Change): QueryKey[] {
   ];
 }
 
-/** How long after it started an own edit, deletion or settlement still waits for its echo. */
+/** How long a mutation still waits for its echo. */
 const echoWindowMs = 30_000;
 
 function claimRecentEcho(
@@ -182,7 +182,7 @@ function claimRecentEcho(
 }
 
 /**
- * Whether a change is the echo of this client's own edit, deletion or settlement, which refreshed
+ * Whether a change is the echo of this client's own edit or deletion, which refreshed
  * what the change touches once it succeeded. Each such mutation takes at most one echo: the first
  * change of its message and kind that arrives within `echoWindowMs` after it started. An echo
  * that arrives before the mutation succeeded refreshes as usual, and so does any later change of
@@ -191,7 +191,8 @@ function claimRecentEcho(
  */
 function ownMessageChange(client: QueryClient, echoed: WeakSet<Mutation>, event: Change) {
   const { organizationId, conversationId, messageId, scope } = event;
-  if (event.domain !== "messaging" || (scope !== "edits" && scope !== "settles")) return false;
+  // Settlements from another device carry no mutation identity. Always refresh them.
+  if (event.domain !== "messaging" || scope !== "edits") return false;
   if (!organizationId || !conversationId || !messageId) return false;
   const mutation = claimRecentEcho(client, echoed, {
     mutationKey: messageChangeKey(organizationId, conversationId, scope, messageId),
@@ -699,7 +700,7 @@ export function createRealtimeCache({
     const policy = changePolicy(event);
     const lane = policy.lane(event, userId);
     if (lane.kind === "immediate") {
-      await queryClient.invalidateQueries(lane.filter);
+      if (firstChange(event.id)) await queryClient.invalidateQueries(lane.filter);
       return;
     }
     if (event.organizationId !== organizationId || !firstChange(event.id)) return;
