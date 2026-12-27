@@ -12,9 +12,8 @@ export function updateTask(
     const tasks = taskRepository(ctx);
     const { projectId, parentTaskId, labelIds, ...fields } = changes;
     const probe = await requireTaskWrite(ctx, taskId);
-    let task = probe.task;
     const moving = projectId !== undefined || parentTaskId !== undefined;
-    task = await updateTaskFields(ctx, probe, moving ? fields : { ...fields, labelIds });
+    let task = await updateTaskFields(ctx, probe, moving ? fields : { ...fields, labelIds });
     if (!moving) return task;
     const destination = projectId ?? task.projectEntityId;
     let parent = parentTaskId;

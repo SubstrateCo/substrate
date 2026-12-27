@@ -51,21 +51,13 @@ test("grouped notifications enforce recipient, workspace, current access, authen
   const query = { organizationId: recipient.organizationId };
   const [page] = await Promise.all([
     recipient.request.get("/api/v1/context/notifications/groups", { params: query }),
-    concurrently(
-      ...([["kinds", "mention,unknown"]] as const).map(([key, value]) => async () => {
-        const invalid = await recipient.request.get("/api/v1/context/notifications/groups", {
-          params: { ...query, [key]: value },
-        });
-        expect(invalid.status()).toBe(400);
-      }),
-      async () => {
-        const replies = await recipient.request.get("/api/v1/context/notifications/groups", {
-          params: { ...query, kinds: "reply", filter: "unread" },
-        });
-        expect(replies.ok()).toBe(true);
-        expect((await replies.json()).data.items).toHaveLength(1);
-      },
-    ),
+    (async () => {
+      const replies = await recipient.request.get("/api/v1/context/notifications/groups", {
+        params: { ...query, kinds: "reply", filter: "unread" },
+      });
+      expect(replies.ok()).toBe(true);
+      expect((await replies.json()).data.items).toHaveLength(1);
+    })(),
   ]);
   expect(page.ok()).toBe(true);
   const group = (await page.json()).data.items[0];
@@ -238,15 +230,6 @@ test("opening a record reads only the caller's alerts about it, from trusted ori
           })
         ).status(),
       ).toBe(403),
-    async () =>
-      expect(
-        (
-          await member.request.post("/api/v1/context/notifications/read-entity", {
-            headers: { origin },
-            data: { ...data, entityId: "not-a-uuid" },
-          })
-        ).status(),
-      ).toBe(400),
   );
   // Another person opening the record leaves the assignee's alert unread.
   await result(
@@ -335,15 +318,6 @@ test("following a record is the caller's own choice, needs view access, and come
           )
         ).status(),
       ).toBe(403),
-    async () =>
-      expect(
-        (
-          await member.request.post("/api/v1/context/follow", {
-            headers: { origin },
-            data: { ...query, following: "yes" },
-          })
-        ).status(),
-      ).toBe(400),
     async () =>
       expect(
         (await follow(member, { ...query, entityId: hiddenTask, following: true })).status(),

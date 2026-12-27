@@ -6,6 +6,7 @@ import { createSharingService } from "../../features/messaging/sharing/service";
 import { createRepositories } from "../../repositories";
 import { member, messagingConnections, organization, user } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
+import { raceCommit } from "../../testing/locks";
 import { rejection } from "../../testing/rejection";
 import { connectedOrganizations, organizationPair } from "./access";
 import { acceptConnectionInvitation } from "./invitations";
@@ -22,6 +23,30 @@ const sharing = (userId = "alice", organizationId = f.orgA) =>
   createSharingService(f.db, scope(userId, organizationId));
 const messages = (userId = "alice", organizationId = f.orgA) =>
   createMessagingService(f.db, scope(userId, organizationId));
+
+test.each([0, 99])("concurrent invitations with %i existing addresses", async (count) => {
+  if (count)
+    await f.db.insert(connectionInvitations).values(
+      Array.from({ length: count }, (_, i) => ({
+        organizationId: f.orgA,
+        inviterId: "alice",
+        email: `${i}@example.com`,
+        expiresAt: new Date(Date.now() + 60_000),
+      })),
+    );
+  const second = raceCommit(
+    (tx) => connectionRepository(tx, scope()).invite("Partner@example.com"),
+    () => connections().invite(count ? "other@example.com" : "partner@example.com"),
+  );
+  if (count) expect(await rejection(second)).toBeInstanceOf(ValidationError);
+  else await second;
+  const pending = await f.db
+    .select()
+    .from(connectionInvitations)
+    .where(eq(connectionInvitations.status, "pending"));
+  expect(pending).toHaveLength(count + 1);
+  expect(pending.filter((row) => row.email === "partner@example.com")).toHaveLength(1);
+});
 
 async function connect() {
   const invite = await connections().invite("outside@example.com");
@@ -53,6 +78,16 @@ test("only human admins establish organization connections; connecting shares no
   expect((await connections("outsider", f.orgB).list()).connections).toMatchObject([
     { partnerOrganizationId: f.orgA, approval: "active" },
   ]);
+});
+
+test("retrying an accepted invitation requires an active connection", async () => {
+  const invite = await connections().invite("outside@example.com");
+  const accept = () => acceptConnectionInvitation(f.db, scope("outsider", f.orgB), invite.id);
+  await accept();
+  expect(await accept()).toMatchObject({ status: "accepted", organizationId: f.orgB });
+  const [connection] = (await connections().list()).connections;
+  await connections().disconnect(connection!.id);
+  expect(await rejection(accept())).toBeInstanceOf(ValidationError);
 });
 
 test("email recipients can request approval but cannot approve their organization", async () => {
@@ -111,7 +146,6 @@ test("a channel is shared only with a connected partner, takes effect at once, a
   ]);
 });
 
-/** Shares a private channel with organization B and adds the outsider. */
 async function shareWithOutsider(name: string) {
   const channel = await messages().createConversation({ kind: "channel", name, private: true });
   await sharing().shareWithOrganization(channel.id, f.orgB);

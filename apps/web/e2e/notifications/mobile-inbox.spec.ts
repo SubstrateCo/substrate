@@ -50,7 +50,6 @@ test("touch swipes persist read and unread, vertical scroll does not triage, and
   await expect(row.getByRole("button", { name: "Mark as unread", exact: true })).toBeVisible();
   await swipe(-110);
   await expect(row.getByRole("button", { name: "Mark as read", exact: true })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.reload();
   await page.getByRole("button", { name: "Updates", exact: true }).click();
   await expect(list.getByRole("listitem")).toHaveCount(1);

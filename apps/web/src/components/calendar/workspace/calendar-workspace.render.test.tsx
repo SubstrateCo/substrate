@@ -102,11 +102,13 @@ test("unknown settings show loading rather than an empty calendar, then remove p
   const f = mount();
   try {
     await act(settle);
+    expect(f.ui.getByRole("status", { name: "Loading events" })).toBeDefined();
     expect(f.ui.queryByText("No calendars connected")).toBeNull();
     expect(f.ui.queryByRole("region", { name: "Month events" })).toBeNull();
     pending.resolve({ providers: ["google"], accounts: [], detachedCalendars: [] });
     await act(settle);
     expect(f.ui.getByText("No calendars connected")).toBeDefined();
+    expect(f.ui.queryByRole("status", { name: "Loading events" })).toBeNull();
     expect(f.ui.queryByRole("button", { name: "Next month" })).toBeNull();
     expect(f.ui.queryByRole("region", { name: "Month events" })).toBeNull();
   } finally {

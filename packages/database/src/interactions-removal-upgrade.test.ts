@@ -1,77 +1,23 @@
 import { workspaceSchemaName } from "./core/objects/storage/names";
 import { withMigrationUpgrade } from "./testing/database/migration-upgrade";
-import { rejection } from "./testing/rejection";
+import { checkRoutineRemoval, checkDependentField } from "./testing/database/removal-upgrade";
 import { expect, test } from "bun:test";
 
-test("Interactions removal deletes only the two approved routines and cancels their work", async () => {
-  await withMigrationUpgrade(async (sql, upgrade) => {
-    const org = "interactions-routine-removal";
-    const owner = crypto.randomUUID();
-    const actor = crypto.randomUUID();
-    const agent = crypto.randomUUID();
-    const conversation = crypto.randomUUID();
-    const routines = [
-      "01a2244b-eed2-7388-a3d7-c0b5fdfadff8",
-      "01a2244b-eed3-739b-99d4-90986f151984",
-      crypto.randomUUID(),
-    ];
-    let preserved: object[] = [];
-    await upgrade({
-      after: "0111_subscription_root_messages_only",
-      run: async () => {
-        await sql`INSERT INTO organization (id, name, slug) VALUES (${org}, ${org}, ${org})`;
-        await sql`INSERT INTO "user" (id, name, email) VALUES (${org}, 'Owner', ${`${org}@example.test`})`;
-        await sql`INSERT INTO member (id, user_id, organization_id, role) VALUES (${org}, ${org}, ${org}, 'owner')`;
-        for (const id of [owner, actor])
-          await sql`INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id)
-            VALUES (${id}, ${org}, 'actor', ${id})`;
-        await sql`INSERT INTO user_agents (id, user_id, organization_id, name, instructions, harness, avatar_code)
-          VALUES (${agent}, ${org}, ${org}, 'Agent', 'Keep instructions', 'claude', '100000')`;
-        await sql`INSERT INTO actors (entity_id, organization_id, type, user_id, user_agent_id)
-          VALUES (${owner}, ${org}, 'human', ${org}, NULL), (${actor}, ${org}, 'agent', NULL, ${agent})`;
-        await sql`INSERT INTO messaging_conversations (id, organization_id, kind, name, created_by)
-          VALUES (${conversation}, ${org}, 'group', 'Keep messages', ${org})`;
-        for (const [index, id] of routines.entries()) {
-          const session = crypto.randomUUID();
-          await sql`INSERT INTO agent_routines (id, organization_id, user_agent_id, agent_actor_entity_id,
-            owner_user_id, name, prompt, cron, timezone, approved_revision, destination_conversation_id)
-            VALUES (${id}, ${org}, ${agent}, ${actor}, ${org}, 'Routine',
-              ${index === 2 ? "Daily platform usage review" : "Daily interaction check-in"},
-              '0 21 * * *', 'UTC', 1, ${conversation})`;
-          await sql`INSERT INTO agent_sessions (id, organization_id, user_agent_id, agent_actor_entity_id,
-            owner_user_id, key, kind, status, destination_conversation_id)
-            VALUES (${session}, ${org}, ${agent}, ${actor}, ${org}, ${`routine:${id}`},
-              'routine', 'working', ${conversation})`;
-          await sql`INSERT INTO agent_turns (organization_id, user_agent_id, agent_actor_entity_id,
-            owner_user_id, session_id, folder_key, execution_slot, kind, status)
-            VALUES (${org}, ${agent}, ${actor}, ${org}, ${session}, ${`routine:${id}`},
-              ${index}, 'main', 'running')`;
-          await sql`INSERT INTO agent_work_items (organization_id, user_agent_id, agent_actor_entity_id,
-            owner_user_id, session_id, source, source_ref, lane, dedupe_key, available_at, deadline_at)
-            VALUES (${org}, ${agent}, ${actor}, ${org}, ${session}, 'routine',
-              ${sql.json({ source: "routine", routineId: id, revision: 1 })},
-              'background', ${id}, now(), now() + interval '1 day')`;
-        }
-        preserved = [
-          ...(await sql`SELECT to_jsonb(r) AS data FROM agent_routines r WHERE id=${routines[2]!}`),
-        ];
-      },
-    });
-    expect([...(await sql`SELECT to_jsonb(r) AS data FROM agent_routines r`)]).toEqual(preserved);
-    expect(
-      await sql`SELECT 1 FROM agent_turns WHERE status='cancelled' AND NOT auto_continue AND finished_at IS NOT NULL`,
-    ).toHaveLength(2);
-    expect(await sql`SELECT 1 FROM agent_turns WHERE status='running'`).toHaveLength(1);
-    expect(await sql`SELECT 1 FROM agent_sessions WHERE status='closed'`).toHaveLength(2);
-    expect(await sql`SELECT 1 FROM agent_work_items WHERE status='dropped'`).toHaveLength(2);
-    expect(
-      (
-        await sql`SELECT source_ref->>'routineId' AS id FROM agent_work_items WHERE status='pending'`
-      )[0]!.id,
-    ).toBe(routines[2]);
-    expect(await sql`SELECT 1 FROM realtime_outbox`).toHaveLength(0);
-  });
-}, 60_000);
+const after = "0111_subscription_root_messages_only";
+
+test(
+  "Interactions removal deletes only the two approved routines and cancels their work",
+  () =>
+    checkRoutineRemoval({
+      after,
+      org: "interactions-routine-removal",
+      removed: ["01a2244b-eed2-7388-a3d7-c0b5fdfadff8", "01a2244b-eed3-739b-99d4-90986f151984"],
+      prompt: "Daily interaction check-in",
+      keptPrompt: "Daily platform usage review",
+      cron: "0 21 * * *",
+    }),
+  60_000,
+);
 
 test("Interactions removal preserves contacts, calendars and messages and drops workspace interaction tables", async () => {
   await withMigrationUpgrade(async (sql, upgrade) => {
@@ -97,7 +43,7 @@ test("Interactions removal preserves contacts, calendars and messages and drops 
     let companiesBefore: { data: unknown }[] = [];
     let eventsBefore: object[] = [];
     await upgrade({
-      after: "0111_subscription_root_messages_only",
+      after,
       run: async () => {
         await sql`INSERT INTO organization (id, name, slug) VALUES (${org}, ${org}, ${org})`;
         await sql`INSERT INTO "user" (id, name, email) VALUES (${org}, 'Owner', ${`${org}@example.test`})`;
@@ -255,34 +201,15 @@ test("Interactions removal preserves contacts, calendars and messages and drops 
   });
 }, 60_000);
 
-test("Interactions removal refuses fields on other domains that depend on interactions without changing them", async () => {
-  await withMigrationUpgrade(async (sql, upgrade) => {
-    const org = "interactions-task-field";
-    const field = crypto.randomUUID();
-    const definition = {
-      id: field,
+test(
+  "Interactions removal refuses fields on other domains that depend on interactions without changing them",
+  () =>
+    checkDependentField({
+      after,
+      org: "interactions-task-field",
       name: "Linked interaction",
-      type: "record",
-      types: ["contact_interaction"],
-      multiple: false,
-    };
-    const error = await rejection(
-      upgrade({
-        after: "0111_subscription_root_messages_only",
-        run: async () => {
-          await sql`INSERT INTO organization (id, name, slug) VALUES (${org}, ${org}, ${org})`;
-          await sql`INSERT INTO object_extension_schemas (organization_id, object_key) VALUES (${org}, 'task')`;
-          await sql`INSERT INTO object_extension_fields (organization_id, object_key, field_id, owner, definition)
-          VALUES (${org}, 'task', ${field}, 'organization', ${sql.json(definition)})`;
-        },
-      }),
-    );
-    expect(error).toMatchObject({
-      cause: { message: "Cannot remove Interactions: change dependent extension fields first" },
-    });
-    expect(
-      (await sql`SELECT definition FROM object_extension_fields WHERE field_id=${field}`)[0]!
-        .definition,
-    ).toEqual(definition);
-  });
-}, 60_000);
+      type: "contact_interaction",
+      domain: "Interactions",
+    }),
+  60_000,
+);

@@ -13,16 +13,16 @@ export function PanelList<T>({
 }: {
   rows: T[];
   expanded: boolean;
-  onExpandedChange?: (expanded: boolean) => void;
+  onExpandedChange: (expanded: boolean) => void;
   children: (rows: T[]) => ReactNode;
   more: ReactNode;
 }) {
   const hidden = rows.length - collapsedCount;
-  const collapsed = !!onExpandedChange && !expanded && hidden > 0;
+  const collapsed = !expanded && hidden > 0;
   return (
     <>
       {children(collapsed ? rows.slice(0, collapsedCount) : rows)}
-      {onExpandedChange && hidden > 0 && (
+      {hidden > 0 && (
         <div className="mt-1 -ml-2 flex justify-self-start">
           <Button
             type="button"

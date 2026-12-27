@@ -1,5 +1,6 @@
 import type { DesktopScheme } from "@substrate/contracts/desktop/identity";
 
+import { sessionTokenCookie } from "./session-token.ts";
 import {
   electronClient,
   handleDeepLink,
@@ -9,15 +10,6 @@ import { storage } from "@better-auth/electron/storage";
 import { createAuthClient } from "better-auth/client";
 import type { BrowserWindow } from "electron";
 import { createHash } from "node:crypto";
-
-export function sessionTokenCookie(cookie: string) {
-  return (
-    cookie
-      .split(";")
-      .map((value) => value.trim())
-      .find((value) => value.split("=", 1)[0]?.endsWith(".session_token")) ?? ""
-  );
-}
 
 export function createDesktopAuthClient(
   backend: string,

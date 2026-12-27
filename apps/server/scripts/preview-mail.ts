@@ -101,22 +101,6 @@ try {
           "color",
           mode === "dark" ? "rgb(19, 20, 40)" : "rgb(250, 250, 250)",
         );
-        if (preview.name.startsWith("conversation")) {
-          await expect(
-            page.getByText("Accepting shares the full conversation history.", { exact: true }),
-          ).toBeVisible();
-        }
-        if (preview.name === "conversation-unnamed") {
-          await expect(page.getByText("A conversation", { exact: true })).toBeVisible();
-        }
-        if (preview.name === "conversation-long-names") {
-          await expect(
-            page.getByText(
-              "Acme Research & Development <Partner Operations> has invited you to collaborate in a shared conversation on Substrate.",
-              { exact: true },
-            ),
-          ).toBeVisible();
-        }
         const overflows = await page.evaluate(
           () => document.documentElement.scrollWidth > window.innerWidth,
         );

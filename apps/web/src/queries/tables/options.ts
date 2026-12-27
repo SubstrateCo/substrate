@@ -9,7 +9,13 @@ import { queryOptions, skipToken } from "@tanstack/react-query";
 import { cachedQuery, startsInAnyOrganization } from "../cached-data";
 import { queryKeys } from "../keys";
 import { recordKeys } from "../records/keys";
-import { lookupDependencies, lookupReferences, type WithLookupDependencies } from "./dependencies";
+import {
+  lookupDependencies,
+  lookupDependenciesFromReferences,
+  lookupReferences,
+  type WithLookupDependencies,
+} from "./dependencies";
+import { projectRow } from "./projection";
 import {
   getTable,
   getTablePeople,
@@ -102,14 +108,9 @@ export const tableRowsQueryOptions = (organizationId: string, input: QueryRows) 
       });
       const result: WithLookupDependencies<typeof page> = {
         ...page,
-        lookupDependencies: lookupDependencies(table.columns, page.rows, input.columnIds),
+        lookupDependencies: lookupDependenciesFromReferences(references, page.rows),
         rows: input.columnIds
-          ? page.rows.map((row) => ({
-              ...row,
-              values: Object.fromEntries(
-                Object.entries(row.values).filter(([id]) => input.columnIds!.includes(id)),
-              ),
-            }))
+          ? page.rows.map((row) => projectRow(row, input.columnIds))
           : page.rows,
       };
       return result;

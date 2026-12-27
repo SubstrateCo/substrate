@@ -91,8 +91,7 @@ test("expired entries stop applying and are pruned on the next write", () => {
   expect(store.isDismissed("meeting:a")).toBe(false);
   expect(store.snoozedUntil("meeting:b")).toBeNull();
   store.dismiss("meeting:c", 9_000);
-  expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({
-    dismissed: { "meeting:c": 9_000 },
-    snoozed: {},
-  });
+  const saved = JSON.parse(readFileSync(path, "utf8"));
+  expect(saved.dismissed).toEqual({ "meeting:c": 9_000 });
+  expect(saved.snoozed).toEqual({});
 });

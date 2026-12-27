@@ -113,7 +113,6 @@ test("fresh global approval and channel consent cannot revive an endpoint revoke
     private: true,
   });
   const conversationId = channel.result.id;
-  await host.meetings.enable(conversationId);
   await shareChannel(host, conversationId);
   const old = await joinedPublisher(host, partner, conversationId, fixture.orgB);
 
@@ -133,7 +132,6 @@ test("removing and readding a channel member cannot revive their old meeting end
     emails: ["bob@example.com"],
   });
   const conversationId = channel.result.id;
-  await host.meetings.enable(conversationId);
   const old = await joinedPublisher(host, bob, conversationId, fixture.orgA);
 
   await host.messaging.removeMember(conversationId, fixture.bob);
@@ -151,7 +149,6 @@ test("composed channel removal serializes with a competing heartbeat and commits
     emails: ["bob@example.com"],
   });
   const conversationId = channel.result.id;
-  await host.meetings.enable(conversationId);
   const publisher = await joinedPublisher(host, bob, conversationId, fixture.orgA);
   const snapshot = await host.meetings.snapshot(conversationId);
   const hostEndpoint = snapshot.call!.participants.find(

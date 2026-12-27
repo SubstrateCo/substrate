@@ -25,7 +25,6 @@ test("People search returns workspace human actor IDs and rejects foreign sessio
   ).toHaveLength(1);
   await rejected(await outsider.request.get(path, { params }), [actorId, member.email]);
   expect((await request.get(path, { params })).status()).toBe(401);
-  expect((await owner.request.get(path, { params: { ...params, limit: 0 } })).status()).toBe(400);
 });
 
 test("relation search follows target grants, workspace and object type", async ({

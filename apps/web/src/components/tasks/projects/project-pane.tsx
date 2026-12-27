@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 
 import { archivedByName, useProjectRestore } from "../archive/archive-actions";
 import { ArchivedNotice, ArchivedTaskList } from "../archive/archived-task-list";
-import { TaskDetail, TaskSheet } from "../detail/task-detail";
+import { TaskDetailContent, TaskSheet } from "../detail/task-detail";
 import { OpenedTaskState } from "../detail/task-record-sheet";
 import { projectName } from "../display-names";
 import { TaskCreateForm } from "../editor/task-form";
@@ -289,7 +289,9 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
         onClose={() => dismiss({ taskId: undefined })}
       >
         {selected ? (
-          <TaskDetail
+          <TaskDetailContent
+            detail={detail}
+            task={selected}
             visible
             key={selected.entityId}
             projectEntityId={projectEntityId}

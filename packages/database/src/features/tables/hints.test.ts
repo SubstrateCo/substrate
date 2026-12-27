@@ -123,6 +123,7 @@ test.each([realtimeTaskLimit, realtimeTaskLimit + 1])(
     if (size <= realtimeTaskLimit)
       expect(hints[0]).toMatchObject({ rowIds: created.rows.map((row) => row.entityId) });
     else expect(hints[0]).not.toHaveProperty("rowIds");
+    expect(updated.result.rows).toHaveLength(size);
     expect(updated.result.rows.every((row) => row.values[notes.id] === "Changed")).toBe(true);
   },
 );

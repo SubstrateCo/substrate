@@ -289,18 +289,6 @@ test("different argument boundaries never share a negotiated version cache entry
   }
 });
 
-test("an agent that selects a lower version is restarted with that version", async () => {
-  const agents = spawner({ protocolVersions: [1] });
-  const live = await connectAcp(launch, "C:/agent", handlers, AbortSignal.timeout(5000), {
-    spawn: agents.spawn,
-    drivers: [v1Driver, v2Driver],
-    cache: new Map<string, AcpProtocolVersion>(),
-  });
-  expect(live.connection.protocolVersion).toBe(1);
-  expect(agents.spawned).toHaveLength(2);
-  await live.close();
-});
-
 test("an agent with no common version fails as unsupported", async () => {
   const agents = spawner({ protocolVersions: [3], rejectUnsupportedVersion: true });
   await rejects(

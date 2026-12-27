@@ -7,6 +7,7 @@ import { applicationServerKey } from "../lib/push/support";
 import { shareDrafts } from "../lib/sharing/browser-store";
 import { createWorkerCompatibility } from "./compatibility";
 import { createPushNotifications, readPush } from "./push-notifications";
+import { replacePushSubscription } from "./push-subscription";
 import { rotateBuilds } from "./rotate-builds";
 import { receiveShare, shareTargetPath } from "./share-target";
 import { cacheNames, setCacheNameDetails } from "workbox-core";
@@ -144,15 +145,6 @@ self.addEventListener("notificationclick", (event) => {
   );
 });
 
-const subscriptionPath = "/api/v1/notifications/push/subscription";
-const send = (method: "PUT" | "DELETE", body: { endpoint: string } | PushSubscriptionJSON) =>
-  apiFetch(subscriptionPath, {
-    method,
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-
 const pushConfig = z.object({
   success: z.literal(true),
   data: z.object({ publicKey: z.string().nullable() }),
@@ -168,12 +160,7 @@ self.addEventListener("pushsubscriptionchange", (event: Event) => {
   };
   change.waitUntil(
     (async () => {
-      const old = change.oldSubscription;
       if (compatibility.isBlocked()) return;
-      if (old) {
-        await send("DELETE", { endpoint: old.endpoint }).catch(() => {});
-        if (compatibility.isBlocked()) return;
-      }
       const response = await apiFetch("/api/v1/notifications/push/config", {
         credentials: "same-origin",
       });
@@ -187,7 +174,7 @@ self.addEventListener("pushsubscriptionchange", (event: Event) => {
           userVisibleOnly: true,
           applicationServerKey: applicationServerKey(publicKey),
         }));
-      await send("PUT", next.toJSON());
+      await replacePushSubscription(apiFetch, change.oldSubscription?.endpoint, next);
     })(),
   );
 });

@@ -179,8 +179,17 @@ test("a shared public channel opens to the partner workspace at once, and stoppi
         ).status(),
       ).toBe(404),
   );
-  // Read after the rejected write, so a write that slipped through would show here.
+  // The host can still read history, including any write that slipped through.
   await concurrently(
+    async () => {
+      const history = await host.request.get("/api/v1/messaging/messages", {
+        params: { organizationId: host.organizationId, conversationId: channel.id },
+      });
+      expect(history.ok()).toBe(true);
+      expect((await history.json()).data.map((message: { body: string }) => message.body)).toEqual([
+        body,
+      ]);
+    },
     async () => expect((await (await search()).json()).data).toEqual([]),
     async () => {
       const conversations = await partner.request.get("/api/v1/messaging/conversations", {
@@ -245,7 +254,7 @@ test("partner admins see a shared channel they cannot open without its name or p
 }) => {
   const [partnerAdmin, partnerMember] = await workspace(recipient, outsider);
   const channel = await createChannel(host);
-  await host.request.post("/api/v1/messaging/members", {
+  const added = await host.request.post("/api/v1/messaging/members", {
     headers: { origin },
     data: {
       organizationId: host.organizationId,
@@ -253,6 +262,7 @@ test("partner admins see a shared channel they cannot open without its name or p
       emails: [member.email],
     },
   });
+  expect(added.ok(), await added.text()).toBe(true);
   await connectOrganizations(host, partnerAdmin);
   await sharePartnerChannel(host, partnerMember, channel.id);
   const hidden = (await sharedConversations(partnerAdmin)).get(channel.id);

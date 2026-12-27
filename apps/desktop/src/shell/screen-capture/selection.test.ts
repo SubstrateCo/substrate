@@ -60,14 +60,6 @@ describe("screen source selection", () => {
     expect(f.result).toEqual([{ id: "screen:1" }]);
   });
 
-  test("invalid and cancelled selections never fall back to the first source", () => {
-    for (const source of ["screen:unlisted", null]) {
-      const f = fixture();
-      f.selection.select(f.frame, f.id, source);
-      expect(f.result).toEqual([undefined]);
-    }
-  });
-
   test("invalidated documents cannot grant a source", () => {
     const f = fixture();
     f.invalidate();
@@ -79,9 +71,11 @@ describe("screen source selection", () => {
   test("user cancellation stays distinct from an invalid source", () => {
     const cancelled = fixture();
     expect(cancelled.selection.select(cancelled.frame, cancelled.id, null)).toBe(true);
+    expect(cancelled.result).toEqual([undefined]);
     expect(cancelled.failures).toEqual(["cancelled"]);
     const invalid = fixture();
     expect(invalid.selection.select(invalid.frame, invalid.id, "unlisted")).toBe(false);
+    expect(invalid.result).toEqual([undefined]);
     expect(invalid.failures).toEqual(["invalid-source"]);
   });
 

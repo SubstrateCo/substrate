@@ -12,7 +12,7 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNo
 import { AgentHeaderStatus } from "../agent-header-status";
 import { QuotaLimit } from "../quota/quota-usage";
 import { RequestCard } from "../requests/request-card";
-import { InboxReceipt, TurnStatus } from "../turns/turn-work";
+import { InboxReceipt, TurnActions, TurnStatus } from "../turns/turn-work";
 import { WorkspaceActivityContext } from "../workspace-activity-context";
 import {
   AgentWorkContext,
@@ -41,11 +41,7 @@ import {
 } from "@/lib/agent-work/status";
 import { workspacePresenceLocation } from "@/lib/agent-work/workspace-location";
 import type { Conversation } from "@/lib/messaging/conversations";
-import {
-  agentStatusOptions,
-  conversationRequestsOptions,
-  conversationWorkOptions,
-} from "@/queries/agent-work/server";
+import { agentStatusOptions, conversationWorkOptions } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useConversationMembers } from "@/queries/messaging/conversations/conversations";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
@@ -153,9 +149,6 @@ export function ConversationAgentWork({
   const conversationsQuery = useQuery(conversationsQueryOptions(organizationId));
   const realtimeLive = useRealtimeLive(organizationId);
   const { data: work } = useQuery(conversationWorkOptions(userId, organizationId, conversation.id));
-  const { data: requests } = useQuery(
-    conversationRequestsOptions(userId, organizationId, conversation.id),
-  );
   // Deleted agents retain conversation turns and requests, but have no live status.
   const hasHarnessAgent = catalog?.agents.some((agent) => agent.kind === "harness") ?? false;
   const statusQuery = useQuery({
@@ -175,6 +168,7 @@ export function ConversationAgentWork({
   for (const status of statuses ?? [])
     if (!statusByAgent.has(status.userAgentId)) statusByAgent.set(status.userAgentId, status);
   const turns = work?.turns ?? [];
+  const requests = work?.requests ?? [];
   const items = work?.items ?? [];
   const receipts = itemPlacements(items, turns, conversation.id);
   const interruptible = new Set(turns.filter(interruptibleTurn).map((turn) => turn.sessionId));
@@ -183,8 +177,8 @@ export function ConversationAgentWork({
   const channel = conversation.kind === "channel";
   const limits = Map.groupBy(work?.executionLimits ?? [], (entry) => entry.anchorMessageId);
   const openRequests = new Map<string, AgentRequestView>();
-  const cards = assistantRequestPlacements(requests ?? [], conversation.id);
-  for (const request of requests ?? [])
+  const cards = assistantRequestPlacements(requests, conversation.id);
+  for (const request of requests)
     if (request.turnId && isOpenRequest(request) && !openRequests.has(request.turnId))
       openRequests.set(request.turnId, request);
   const openRequest = (turnId: string) => openRequests.get(turnId);
@@ -278,16 +272,30 @@ export function ConversationAgentWork({
           ?.filter(
             (turn) =>
               !isWorkingTurn(turn, openRequest(turn.id)) &&
-              (!channel || turn.status === "failed" || turn.status === "needs_attention"),
+              (!channel ||
+                turn.status === "failed" ||
+                turn.status === "needs_attention" ||
+                (turn.status === "completed" && replyTurn(messageId) === turn)),
           )
-          .map((turn) => (
-            <TurnStatus
-              key={turn.id}
-              turn={turn}
-              openRequest={openRequest(turn.id)}
-              onTranscript={onTranscript}
-            />
-          )),
+          .map((turn) =>
+            channel && turn.status === "completed" ? (
+              <TurnActions
+                key={turn.id}
+                userId={userId}
+                organizationId={organizationId}
+                turn={turn}
+                onTranscript={onTranscript}
+                size="icon-xs"
+              />
+            ) : (
+              <TurnStatus
+                key={turn.id}
+                turn={turn}
+                openRequest={openRequest(turn.id)}
+                onTranscript={onTranscript}
+              />
+            ),
+          ),
       pendingKey: [...limits.keys(), ...cards.keys(), ...receipts.keys()].sort().join("\n"),
       view: (messageId) => {
         const placed = placements.get(messageId) ?? [];

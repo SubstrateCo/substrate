@@ -11,14 +11,10 @@ export function createBrowserPresenceActivity({
   onChange,
   document: page = document,
   now = Date.now,
-  schedule = (callback, delay) => setTimeout(callback, delay),
-  cancel = clearTimeout,
 }: {
   onChange: (activity: PresenceActivity) => void;
   document?: BrowserPresenceDocument;
   now?: () => number;
-  schedule?: (callback: () => void, delay: number) => ReturnType<typeof setTimeout>;
-  cancel?: (timer: ReturnType<typeof setTimeout>) => void;
 }) {
   const idleAfter = 600_000;
   let lastInteraction = now();
@@ -27,14 +23,14 @@ export function createBrowserPresenceActivity({
   let stopped = false;
   function sample() {
     if (stopped) return;
-    if (timer !== undefined) cancel(timer);
+    if (timer !== undefined) clearTimeout(timer);
     const remaining = lastInteraction + idleAfter - now();
     const activity = page.visibilityState === "visible" && remaining > 0 ? "active" : "away";
     if (activity !== previous) {
       previous = activity;
       onChange(activity);
     }
-    if (activity === "active") timer = schedule(sample, remaining);
+    if (activity === "active") timer = setTimeout(sample, remaining);
   }
   function interaction() {
     if (page.visibilityState !== "visible") return;
@@ -56,7 +52,7 @@ export function createBrowserPresenceActivity({
   return {
     stop() {
       stopped = true;
-      if (timer !== undefined) cancel(timer);
+      if (timer !== undefined) clearTimeout(timer);
       for (const event of events) page.removeEventListener(event, interaction, event === "scroll");
       page.removeEventListener("visibilitychange", visibility);
     },

@@ -1,4 +1,5 @@
 import type { Machine, MachineEvent } from "../../state-machine.ts";
+import { collaborationMachine } from "./collaboration.ts";
 import { inboxItemMachine } from "./inbox-item.ts";
 import { requestMachine } from "./request.ts";
 import { sessionMachine } from "./session.ts";
@@ -14,7 +15,7 @@ function describeMachine<
   // SAFETY: these machines define their event tables as own enumerable string keys.
   const events = Object.keys(machine.events) as (keyof E)[];
 
-  test(`the ${name} machine performs exactly the transitions the stores perform`, () => {
+  test(`the ${name} machine matches its expected transition matrix`, () => {
     const expected = new Map(table.map(([from, event, to]) => [`${from}:${String(event)}`, to]));
     expect(events).toEqual(expect.arrayContaining(table.map((row) => row[1])));
     for (const state of machine.states)
@@ -26,10 +27,11 @@ function describeMachine<
         ]);
   });
 
-  test(`the ${name} machine's terminal states accept no event`, () => {
-    for (const state of machine.terminal)
-      for (const event of events) expect(machine.next(state, event)).toBeNull();
-  });
+  if (machine.terminal.length > 0)
+    test(`the ${name} machine's terminal states accept no event`, () => {
+      for (const state of machine.terminal)
+        for (const event of events) expect(machine.next(state, event)).toBeNull();
+    });
 }
 
 const live = ["assigned", "running", "waiting", "stopping"] as const;
@@ -91,4 +93,9 @@ describeMachine("session", sessionMachine, [
 describeMachine("subscription", subscriptionMachine, [
   ["active", "pause", "paused"],
   ["paused", "resume", "active"],
+]);
+
+describeMachine("collaboration", collaborationMachine, [
+  ["active", "continue", "active"],
+  ["active", "stop", "stopped"],
 ]);

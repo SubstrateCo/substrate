@@ -88,7 +88,6 @@ export function SecondFactor({
               type="password"
               autoComplete="current-password"
               required
-              data-missing-message="Enter your current password."
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               disabled={enable.isPending}
@@ -178,7 +177,6 @@ export function SecondFactor({
                 inputMode={backup ? "text" : "numeric"}
                 placeholder={setup ? "Enter 6-digit code" : undefined}
                 required
-                data-missing-message="Enter your verification code."
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
                 disabled={verify.isPending}

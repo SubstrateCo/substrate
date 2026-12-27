@@ -9,7 +9,6 @@ export type IncomingCall = {
   expiresAt: number;
 };
 
-/** The ring inbox response, parsed where it arrives. */
 export const ringInbox = z.object({
   success: z.literal(true),
   data: z.object({

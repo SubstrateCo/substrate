@@ -146,6 +146,22 @@ test("falls back to Twitter metadata and then the page title", () => {
   expect(extractPageTitle("<body>No title here</body>")).toBeNull();
 });
 
+test("uses the first nonempty title metadata and does not replace a blocked first value", () => {
+  expect(
+    extractPageTitle(`<meta property="og:title" content="">
+      <meta property="og:title" content="First title">
+      <meta property="og:title" content="Later title">`),
+  ).toBe("First title");
+  expect(
+    extractPageTitle(`<meta property="og:title" content="Sign in">
+      <meta property="og:title" content="Later title">
+      <meta name="twitter:title" content="">
+      <meta name="twitter:title" content="Twitter title">
+      <meta name="twitter:title" content="Later Twitter title">
+      <title>Document title</title>`),
+  ).toBe("Twitter title");
+});
+
 test("does not replace a useful label with a sign-in, blocked, or error title", () => {
   for (const title of [
     "Sign in - Google Accounts",

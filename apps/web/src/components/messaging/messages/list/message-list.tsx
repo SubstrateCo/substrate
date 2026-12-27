@@ -138,12 +138,10 @@ export function MessageList({
   linkedMessageId,
   highlightedMessageId,
   header,
-  footer,
   previousDate,
   history,
   jumpLabel = "Back to latest",
   olderPage: olderPageProp,
-  sending: sendingProp,
   canPost = true,
   readOnly = false,
   canMoveThreads = false,
@@ -152,8 +150,6 @@ export function MessageList({
   positionReady = true,
   openingPosition = "unread",
   onLatestVisibleChange,
-  older: olderProp,
-  newer: newerProp,
   itemsLabel = "messages",
 }: {
   messages: Message[];
@@ -163,15 +159,11 @@ export function MessageList({
   linkedMessageId?: string;
   highlightedMessageId?: string;
   header?: ReactNode;
-  footer?: ReactNode;
   history?: MessageHistory;
   jumpLabel?: string;
-  older?: HistoryEdge;
-  newer?: HistoryEdge;
   itemsLabel?: "messages" | "replies";
   previousDate?: Message["createdAt"];
   olderPage?: boolean;
-  sending?: boolean;
   canPost?: boolean;
   readOnly?: boolean;
   canMoveThreads?: boolean;
@@ -181,20 +173,18 @@ export function MessageList({
   openingPosition?: ConversationOpeningPosition;
   onLatestVisibleChange?: (visible: boolean) => void;
 }) {
-  const older = olderProp ?? history?.older;
-  const newer = newerProp ?? history?.newer;
+  const older = history?.older;
+  const newer = history?.newer;
   const olderPage = olderPageProp ?? history?.hasPrevious ?? false;
-  const sending = sendingProp ?? history?.sending ?? false;
-  const jumpFooter =
-    footer ??
-    (history?.hasPrevious ? (
-      <span className="pointer-events-auto rounded-md shadow-floating">
-        <Button type="button" size="sm" variant="outline" onClick={history.onLatest}>
-          <ArrowDown aria-hidden="true" />
-          {jumpLabel}
-        </Button>
-      </span>
-    ) : null);
+  const sending = history?.sending ?? false;
+  const jumpFooter = history?.hasPrevious ? (
+    <span className="pointer-events-auto rounded-md shadow-floating">
+      <Button type="button" size="sm" variant="outline" onClick={history.onLatest}>
+        <ArrowDown aria-hidden="true" />
+        {jumpLabel}
+      </Button>
+    </span>
+  ) : null;
 
   const context = useMessageContexts({
     conversationId,
@@ -391,7 +381,7 @@ export function MessageList({
                     <MessageDivider label={dayLabel} ariaLabel={dayLabel} />
                   )}
                   {first.id === firstUnreadMessageId && (
-                    <MessageDivider label="New" ariaLabel="New messages" accent unread />
+                    <MessageDivider label="New" ariaLabel="New messages" unread />
                   )}
                   {entry.kind === "message" ? (
                     item(entry)
@@ -444,15 +434,13 @@ export function MessageList({
 function MessageDivider({
   label,
   ariaLabel,
-  accent = false,
   unread = false,
 }: {
   label: string;
   ariaLabel: string;
-  accent?: boolean;
   unread?: boolean;
 }) {
-  const line = accent ? "h-px flex-1 bg-primary" : "h-px flex-1 bg-border";
+  const line = unread ? "h-px flex-1 bg-primary" : "h-px flex-1 bg-border";
   return (
     <div
       role="separator"
@@ -464,7 +452,7 @@ function MessageDivider({
       <span
         aria-hidden="true"
         className={
-          accent ? "text-xs font-medium text-primary" : "text-xs font-medium text-muted-foreground"
+          unread ? "text-xs font-medium text-primary" : "text-xs font-medium text-muted-foreground"
         }
       >
         {label}

@@ -2,7 +2,7 @@ import { organizationId, runtimeFixture } from "./test-support.ts";
 import { assert, choice, host, test, type Choice } from "@anomaly/tear/mbt";
 
 type Action = { op: "sync" | "settings" };
-type App = { f: Awaited<ReturnType<typeof runtimeFixture>>; sessionId: string };
+type App = { f: Awaited<ReturnType<typeof runtimeFixture>>; sessionId: string; changed: boolean };
 
 const desktop = host({
   async open() {
@@ -11,20 +11,24 @@ const desktop = host({
     const { sessionId } = await f.message();
     f.apps.enabledApps = ["messages", "agents", "tasks"];
     f.control.outage.host = true;
-    return { f, sessionId };
+    return { f, sessionId, changed: false };
   },
-  async act({ f }: App, action: Action) {
-    if (action.op === "settings") f.runtime.agentsChanged();
-    else {
+  async act(app: App, action: Action) {
+    const { f } = app;
+    if (action.op === "settings") {
+      app.changed = true;
+      f.runtime.agentsChanged();
+    } else {
       f.control.outage.host = false;
       await f.runtime.sync();
     }
     await f.settle();
     return null;
   },
-  async observe({ f, sessionId }: App) {
+  async observe({ f, sessionId, changed }: App) {
     const session = await f.store.nativeSessions.get(organizationId, sessionId);
     return {
+      changed,
       online: !f.control.outage.host,
       pending: !!session?.rotation,
       submissions: f.hostCalls("submitEpoch").length,
@@ -45,8 +49,9 @@ export default test<Action, undefined, { desktop: typeof desktop }>({
     w.hosts.desktop.send(action);
   },
   check(w) {
-    const { online, pending, submissions } = w.snapshots.desktop;
+    const { changed, online, pending, submissions } = w.snapshots.desktop;
     assert(submissions <= 1, "one-handoff-per-epoch");
-    if (online && pending) assert(submissions === 1, "pending-rotation-reaches-server");
+    if (changed) assert(pending, "settings-request-rotation");
+    if (online) assert(submissions === 1, "sync-submits-handoff");
   },
 });

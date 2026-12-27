@@ -69,7 +69,7 @@ export function recordAspectKey(
   organizationId: string,
   entityType: EntityType,
   entityId: string,
-  aspect: RecordAspect,
+  aspect: Exclude<RecordAspect, "rows">,
   location?: string | null,
 ): QueryKey {
   switch (aspect) {
@@ -84,7 +84,5 @@ export function recordAspectKey(
       return queryKeys.recordDiscussion(organizationId, entityId);
     case "attachments":
       return queryKeys.recordAttachments(organizationId, entityId);
-    case "rows":
-      return [...queryKeys.tables(organizationId), "rows", { tableId: entityId }];
   }
 }

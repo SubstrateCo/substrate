@@ -25,7 +25,6 @@ const outcomes: Record<PermissionLevel, string> = {
   owner: "is now an owner",
 };
 
-/** The header button that opens who can access a project and which agents join its tasks. */
 export function ProjectSharing({ projectEntityId }: { projectEntityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const { resource, capabilities } = useLoadedProject(organizationId, projectEntityId);

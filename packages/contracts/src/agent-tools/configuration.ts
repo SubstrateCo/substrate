@@ -72,7 +72,6 @@ function harnessAgent(
   return configured;
 }
 
-/** The runtime configuration of an organization's agents. */
 export function harnessConfiguration(input: {
   organizationId: string;
   /** The workspace's name, when the host knows it. The agents' MCP server shows it. */

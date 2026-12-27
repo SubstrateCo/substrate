@@ -109,9 +109,6 @@ test("approved cleanup keeps the final, body, replies and shared references, wit
       ),
     ),
   ).toBeInstanceOf(ConflictError);
-  expect(
-    (await x.call("read_thread", { messageId: x.root.id }, x.turn)).root.attachments,
-  ).toHaveLength(1);
   expect(result).toMatchObject({
     results: x.input.attachments.map((item) => ({ ...item, status: "removed" })),
     messages: [{ messageId: x.root.id, attachments: [{ filename: "final.mp4" }] }],

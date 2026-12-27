@@ -16,7 +16,7 @@ import type { PickedRecipient } from "@substrate/contracts/people/picker";
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { RecipientField } from "../members/recipient-field";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
@@ -90,21 +90,17 @@ export function CreateConversationDialog({
     ? workspacePeople.data.filter((person) => person.id !== userId)
     : [];
   const create = useCreateConversation(organizationId, kind);
-  const created = useRef<string | null>(null);
   const submit = useMutation({
     mutationFn: async ({ name, recipients, isPrivate }: ConversationDraft) => {
-      if (!created.current) {
-        const conversation = await create.mutateAsync({
-          name: name.trim() || undefined,
-          private: isPrivate,
-          emails: recipientEmails(recipients),
-          agentIds: recipientAgentIds(recipients),
-        });
-        created.current = conversation.id;
-      }
+      const conversation = await create.mutateAsync({
+        name: name.trim() || undefined,
+        private: isPrivate,
+        emails: recipientEmails(recipients),
+        agentIds: recipientAgentIds(recipients),
+      });
       if (targetSection)
-        await move.mutateAsync({ conversationId: created.current, sectionId: targetSection.id });
-      return created.current;
+        await move.mutateAsync({ conversationId: conversation.id, sectionId: targetSection.id });
+      return conversation.id;
     },
     onSuccess: onCreated,
   });
@@ -130,6 +126,26 @@ export function CreateConversationDialog({
   if (targetSection) description = `Add a channel to ${targetSection.name}.`;
   if (section) description = "Only you see your sections.";
   const chosen = useSelector(form.store, (state) => state.values.recipients.length);
+  const placement = move.variables;
+  if (targetSection && submit.isError && placement) {
+    return (
+      <FormDialog
+        title="Channel created"
+        description={`We couldn’t confirm that ${submit.variables.name.trim()} was added to ${targetSection.name}.`}
+        saveLabel="Retry placement"
+        pending={move.isPending}
+        error={move.error}
+        errorDescription="We couldn’t confirm the channel’s placement. Try again."
+        onClose={onClose}
+        onRestoreFocus={onRestoreFocus}
+        onSubmit={() =>
+          move.mutate(placement, { onSuccess: () => onCreated(placement.conversationId) })
+        }
+      >
+        {null}
+      </FormDialog>
+    );
+  }
   const status = section ? null : recipientStatus(kind, chosen);
   let nameLabel = "Group name (optional)";
   let namePlaceholder = "For example: Launch team";

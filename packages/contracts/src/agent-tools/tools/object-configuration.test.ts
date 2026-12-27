@@ -1,6 +1,6 @@
 import { standardTaskConfiguration } from "../../tasks/configuration.ts";
 import { publishObjectConfiguration, readObjectConfiguration } from "./object-configuration.ts";
-import { externalServerTools, leaseTools, mcpTools, toolCallPolicy } from "./registry.ts";
+import { mcpTools, toolCallPolicy } from "./registry.ts";
 import { expect, test } from "bun:test";
 
 const scopeId = "11111111-1111-4111-8111-111111111111";
@@ -12,8 +12,6 @@ const nativeConfiguration = { ...taskConfiguration, expectedRevision: 0 };
 
 test("configuration tools remain available to agents and assistants", () => {
   for (const name of ["read_object_configuration", "publish_object_configuration"] as const) {
-    expect(leaseTools("main", ["tasks"])).toContain(name);
-    expect(externalServerTools(["tasks"])).toContain(name);
     expect(toolCallPolicy(name, "agent")).toBe("allow");
     expect(toolCallPolicy(name, "external")).toBe("allow");
   }

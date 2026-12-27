@@ -9,7 +9,6 @@ import { cn } from "cn";
 
 type Searchable = { name: string; email?: string | null };
 
-/** The filter above a long list of people. */
 export function PeopleFilter({
   label,
   value,

@@ -240,13 +240,15 @@ export const createMcpProxy = Effect.fn("harness.mcpProxy")(function* (
     }
     // SAFETY: a fetch body is a byte stream; the DOM and node:stream/web types name it differently.
     let stream: Readable = Readable.fromWeb(upstream.body as ReadableStream<Uint8Array>);
+    stream.on("error", () => response.destroy());
     const legacyStream =
       route.transport === "sse" &&
       request.method === "GET" &&
       headers["content-type"]?.startsWith("text/event-stream");
     if (legacyStream)
-      stream = stream.pipe(endpointRewriter((data) => rewriteEndpoint(data, route, target)));
-    stream.on("error", () => response.destroy());
+      stream = stream
+        .pipe(endpointRewriter((data) => rewriteEndpoint(data, route, target)))
+        .on("error", () => response.destroy());
     stream.pipe(response);
   }
 

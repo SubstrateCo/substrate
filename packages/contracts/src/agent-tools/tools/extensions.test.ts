@@ -49,6 +49,10 @@ test("customer write tools accept versioned scalar patches without changing nati
     expectedVersion: 0,
     set: { [crypto.randomUUID()]: "North" },
   };
+  const invalidExtensions = [
+    { ...extensions, expectedVersion: -1 },
+    { ...extensions, references: [] },
+  ];
   const cases = [
     ["create_companies", { name: "Customer" }],
     ["create_contacts", { displayName: "Customer" }],
@@ -60,18 +64,10 @@ test("customer write tools accept versioned scalar patches without changing nati
     if (!record) throw new Error(`${tool} dropped the input record`);
     expect(parsed.records[0]).toEqual({ ...record, extensions });
     expect(record).not.toHaveProperty("extensions");
-    expect(
-      mcpTools[tool].input.safeParse({
-        requestId,
-        records: [{ ...native, extensions: { ...extensions, expectedVersion: -1 } }],
-      }).success,
-    ).toBe(false);
-    expect(
-      mcpTools[tool].input.safeParse({
-        requestId,
-        records: [{ ...native, extensions: { ...extensions, references: [] } }],
-      }).success,
-    ).toBe(false);
+    for (const extensions of invalidExtensions)
+      expect(
+        mcpTools[tool].input.safeParse({ requestId, records: [{ ...native, extensions }] }).success,
+      ).toBe(false);
   }
   const updates = [
     ["update_companies", { summary: "Keep" }],
@@ -85,27 +81,12 @@ test("customer write tools accept versioned scalar patches without changing nati
     });
     expect(parsed.updates[0]!.changes).toEqual({ ...plain.updates[0]!.changes, extensions });
     expect(plain.updates[0]!.changes).not.toHaveProperty("extensions");
-    expect(
-      mcpTools[tool].input.safeParse({
-        requestId,
-        updates: [
-          {
-            recordId,
-            changes: { ...changes, extensions: { ...extensions, expectedVersion: -1 } },
-          },
-        ],
-      }).success,
-    ).toBe(false);
-    expect(
-      mcpTools[tool].input.safeParse({
-        requestId,
-        updates: [
-          {
-            recordId,
-            changes: { ...changes, extensions: { ...extensions, references: [] } },
-          },
-        ],
-      }).success,
-    ).toBe(false);
+    for (const extensions of invalidExtensions)
+      expect(
+        mcpTools[tool].input.safeParse({
+          requestId,
+          updates: [{ recordId, changes: { ...changes, extensions } }],
+        }).success,
+      ).toBe(false);
   }
 });

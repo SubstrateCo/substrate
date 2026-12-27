@@ -1,42 +1,19 @@
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
-import { AppDisabledError } from "@substrate/database";
 
 import { entityGrants } from "../../../../../packages/database/src/core/permissions/schema";
 import { createRepositories } from "../../../../../packages/database/src/repositories";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { recordQueries } from "../../../../../packages/database/src/testing/queries";
-import { sessionFixture } from "../../auth/test-support";
 import { committedMutation, createCommittedPublisher } from "../../shared/committed";
-import { createTestEndpoints, createTestScopes, scopeFixture } from "../../test-support";
+import { scopeFixture } from "../../test-support";
 import { exportProject } from "./export";
-import { createTasksRoutes } from "./routes";
 import { mutateTasks } from "./service";
+import { taskRoutes } from "./test-support";
 import { expect, mock, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 const noopMutate = committedMutation(async (committed) => committed.result);
-
-function routesFor(
-  repositories: ReturnType<typeof scopeFixture>["repositories"],
-  organizationId = f.orgA,
-  userId = "alice",
-) {
-  const base = sessionFixture({ organizationId });
-  const session = {
-    ...base,
-    user: { ...base.user, id: userId },
-    session: { ...base.session, userId },
-  };
-  const scopes = createTestScopes({
-    api: {
-      getSession: async () => session,
-      getActiveMemberRole: async () => ({ role: "owner" }),
-    },
-    repositories: { forSession: async () => repositories },
-  });
-  return createTasksRoutes(createTestEndpoints(scopes));
-}
 
 test("project creation exposes the selected audience and the reader's effective level", async () => {
   await f.verifyEmails();
@@ -56,7 +33,7 @@ test("project creation exposes the selected audience and the reader's effective 
     }),
   );
   if (!created.success) throw new Error(created.error.message);
-  const bobRoutes = routesFor(await f.forSession("bob"), f.orgA, "bob");
+  const bobRoutes = taskRoutes(await f.forSession("bob"), f.orgA, "bob");
   const response = await bobRoutes.request(
     `/project?organizationId=${f.orgA}&projectEntityId=${created.data.id}`,
   );
@@ -103,7 +80,7 @@ test("project detail hides persistence failures behind the scoped detail read", 
   const getDetail = mock(async () => {
     throw new Error("private persistence failure");
   });
-  const routes = routesFor(
+  const routes = taskRoutes(
     { ...scope.repositories, projects: { ...scope.repositories.projects, getDetail } },
     scope.organizationId,
   );
@@ -129,7 +106,7 @@ test("the task read returns the description only to readers of its project", asy
   });
   const read = async (userId: string) => {
     const identity = { userId, organizationId: f.orgA };
-    const routes = routesFor(await createRepositories(f.db).forSession(identity), f.orgA, userId);
+    const routes = taskRoutes(await createRepositories(f.db).forSession(identity), f.orgA, userId);
     const response = await routes.request(
       `/task?organizationId=${f.orgA}&taskEntityId=${task.entityId}`,
     );
@@ -189,103 +166,6 @@ test("sharing checks the project type without a project read, publishes hints, a
   expect(
     await f.db.select().from(entityGrants).where(eq(entityGrants.entityId, task.entityId)),
   ).toEqual([]);
-});
-
-test("project export fails inside serviceResult when export startup throws", async () => {
-  const scope = scopeFixture();
-  const projectEntityId = crypto.randomUUID();
-  scope.repositories = {
-    ...scope.repositories,
-    projects: {
-      ...scope.repositories.projects,
-      exportStart: async () => {
-        throw new AppDisabledError();
-      },
-    },
-  };
-  expect(
-    await exportProject(scope, {
-      organizationId: scope.organizationId,
-      projectEntityId,
-      format: "csv",
-    }),
-  ).toMatchObject({ success: false, error: { code: "APP_DISABLED" } });
-});
-
-test("project export consumes startup records and pages from the last task cursor", async () => {
-  const scope = scopeFixture();
-  const project = {
-    entityId: crypto.randomUUID(),
-    organizationId: scope.organizationId,
-    entityType: "project" as const,
-    audience: "private" as const,
-    name: "Launch",
-    description: "Plan",
-    taskLabels: [],
-    image: null,
-    archivedAt: null,
-    archivedByActorEntityId: null,
-  };
-  const updatedAt = new Date("2026-11-22T12:34:56.123Z");
-  const rows = Array.from({ length: 101 }, (_, index) => ({
-    task: {
-      entityId: crypto.randomUUID(),
-      organizationId: scope.organizationId,
-      entityType: "task" as const,
-      projectEntityId: project.entityId,
-      parentTaskEntityId: null,
-      title: `Task ${index}`,
-      description: "",
-      status: "not_started" as const,
-      priority: "none" as const,
-      assigneeActorEntityId: null,
-      dueDate: "2026-12-01",
-      labelIds: [],
-      sourceThreadDiscussion: false,
-    },
-    assignee: null,
-    labels: [],
-    projectName: project.name,
-    updatedAt,
-    cursorUpdatedAt: updatedAt.toISOString(),
-    archivedAt: null,
-  }));
-  const exportStart = mock(async () => ({ project, firstPage: rows.slice(0, 100) }));
-  const exportPage = mock(async (_projectEntityId: string, _afterEntityId?: string) =>
-    rows.slice(100),
-  );
-  scope.repositories = {
-    ...scope.repositories,
-    projects: { ...scope.repositories.projects, exportStart },
-    tasks: { ...scope.repositories.tasks, exportPage },
-  };
-  const result = await exportProject(scope, {
-    organizationId: scope.organizationId,
-    projectEntityId: project.entityId,
-    format: "csv",
-  });
-  expect(exportStart).toHaveBeenCalledWith(project.entityId);
-  expect(exportPage).not.toHaveBeenCalled();
-  if (!result.success) throw new Error("Expected export stream");
-  const records = await Array.fromAsync(result.data.records);
-  expect(records).toEqual([
-    { recordType: "project", entityId: project.entityId, name: "Launch", description: "Plan" },
-    ...rows.map(({ task, updatedAt }) => ({
-      recordType: "task",
-      entityId: task.entityId,
-      projectEntityId: project.entityId,
-      parentTaskEntityId: null,
-      title: task.title,
-      description: "",
-      status: "not_started",
-      priority: "none",
-      assigneeActorEntityId: null,
-      assigneeName: null,
-      dueDate: "2026-12-01",
-      updatedAt,
-    })),
-  ]);
-  expect(exportPage.mock.calls).toEqual([[project.entityId, rows[99]!.task.entityId]]);
 });
 
 test("project export starts and consumes a short page with one database query", async () => {

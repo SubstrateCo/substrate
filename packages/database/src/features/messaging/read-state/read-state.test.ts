@@ -294,12 +294,14 @@ test("unread counts cover only conversations the Messages list shows, not task d
   expect(await reads("alice").unreadCounts()).toEqual([unread(dm.id, 1, direct.id)]);
 });
 
-test("unchanged and older read positions publish no refresh hints", async () => {
+test("reads report position and notice changes, and unchanged or older positions publish no refresh hints", async () => {
   const alice = f.messaging("alice");
   const conversation = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const first = await alice.sendMessage(conversation.id, "first");
   const last = await alice.sendMessage(conversation.id, "last");
-  expect((await mark(conversation.id, last.id)).hints).toEqual([
+  const moved = await mark(conversation.id, last.id);
+  expect(moved.result).toEqual({ read: true, moved: true, cleared: true });
+  expect(moved.hints).toEqual([
     {
       audience: realtimeKeys.actor(f.orgA, f.bob),
       domain: "messaging",
@@ -308,24 +310,12 @@ test("unchanged and older read positions publish no refresh hints", async () => 
     },
     { audience: realtimeKeys.user("bob"), domain: "notifications" },
   ]);
-  expect((await mark(conversation.id, last.id)).hints).toEqual([]);
-  expect((await mark(conversation.id, first.id)).hints).toEqual([]);
+  for (const messageId of [last.id, first.id]) {
+    const unchanged = await mark(conversation.id, messageId);
+    expect(unchanged.result).toEqual({ read: true, moved: false, cleared: false });
+    expect(unchanged.hints).toEqual([]);
+  }
   expect(await reads().unreadCounts()).toEqual([]);
-});
-
-test("a read reports whether it moved the position and cleared notices, so readers refresh only then", async () => {
-  const alice = f.messaging("alice");
-  const conversation = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
-  const first = await alice.sendMessage(conversation.id, "first");
-  const last = await alice.sendMessage(conversation.id, "last");
-  expect((await mark(conversation.id, last.id)).result).toEqual({
-    read: true,
-    moved: true,
-    cleared: true,
-  });
-  const unchanged = { read: true, moved: false, cleared: false };
-  expect((await mark(conversation.id, last.id)).result).toEqual(unchanged);
-  expect((await mark(conversation.id, first.id)).result).toEqual(unchanged);
 });
 
 test("reading a conversation clears its message notifications through the read message only", async () => {

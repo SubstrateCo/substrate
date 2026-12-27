@@ -1,3 +1,4 @@
+import type { HarnessSignInState } from "@substrate/contracts/harness-runtime";
 import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 
 import { installHarnessDeviceFixture, clearHarnessDeviceFixture } from "@/api/device/test-support";
@@ -10,6 +11,58 @@ const { HarnessAccount } = await import("./harness-account");
 const { useHarnessReadiness } = await import("../runtime/use-harness-readiness");
 const { queryKeys } = await import("@/queries/keys");
 
+test("cancelling before native sign-in starts cancels the eventual login without reopening it", async () => {
+  const started = Promise.withResolvers<HarnessSignInState>();
+  const cancelled: string[] = [];
+  const bridge = {
+    synchronize: async () => ({ connected: true, organizationId: "org" }),
+    listModels: async () => ({
+      harness: "codex",
+      status: "sign-in",
+      models: [],
+      auth: { methods: [{ id: "login", name: "Sign in", type: "agent" }], signOut: false },
+    }),
+    signIn: () => started.promise,
+    cancelSignIn: async ({ loginId }: { loginId: string }) => {
+      cancelled.push(loginId);
+    },
+  };
+  Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
+  const { Providers, client } = await appProviders({
+    scope: { organizationId: "org", userId: "user" },
+  });
+  const view = render(
+    <Providers>
+      <HarnessAccount harness="codex">{null}</HarnessAccount>
+    </Providers>,
+  );
+  try {
+    await waitFor(() => expect(view.getByRole("button", { name: "Connect Codex" })).toBeDefined());
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Connect Codex" }));
+    });
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Cancel" }));
+    });
+    expect(view.queryByRole("dialog")).toBeNull();
+    await act(async () => {
+      started.resolve({
+        loginId: "late-login",
+        harness: "codex",
+        type: "agent",
+        status: "running",
+        output: "",
+        cursor: 0,
+      });
+    });
+    await waitFor(() => expect(cancelled).toEqual(["late-login"]));
+    expect(view.queryByRole("dialog")).toBeNull();
+  } finally {
+    view.unmount();
+    client.clear();
+  }
+});
+
 afterEach(() => {
   clearHarnessDeviceFixture();
   cleanup();
@@ -20,11 +73,9 @@ function RuntimeStep() {
   const { readiness } = useHarnessReadiness();
   return (
     <HarnessAccount harness="codex">
-      {() => (
-        <Button type="button" disabled={readiness.codex !== "ready"}>
-          Continue
-        </Button>
-      )}
+      <Button type="button" disabled={readiness.codex !== "ready"}>
+        Continue
+      </Button>
     </HarnessAccount>
   );
 }

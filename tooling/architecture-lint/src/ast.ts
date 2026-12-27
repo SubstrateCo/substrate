@@ -83,9 +83,3 @@ export function pathPattern(pattern: string) {
   }
   return new RegExp(`^${source}$`);
 }
-
-export function isImportBinding(context: Context, node: AstNode, name: string) {
-  return (
-    resolveVariable(context, node, name)?.defs.some((def) => def.type === "ImportBinding") ?? false
-  );
-}

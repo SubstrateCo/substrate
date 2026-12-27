@@ -78,7 +78,7 @@ export default defineConfig({
     // Auth cookies and signed URLs can appear in traces. Do not collect them by default.
     trace: "off",
     video: process.env.E2E_RECORD_VIDEO ? "on" : "off",
-    screenshot: "only-on-failure",
+    screenshot: "off",
   },
   // Playwright queues projects in this order. Meetings hold the longest tests, so they start
   // first instead of running alone at the end. Sharing the Chromium launch config at project

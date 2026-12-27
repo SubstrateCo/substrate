@@ -128,25 +128,6 @@ test("presence account-only opted-in sockets participate and global preference h
   ]);
 });
 
-test("presence renews healthy connections from existing pongs at thirty-second intervals only", async () => {
-  const s = await fixture();
-  const before = s.mutations;
-  const now = Date.now();
-  try {
-    setSystemTime(new Date(now + 15_000));
-    await s.manager.pong("alice");
-    expect(s.mutations).toBe(before);
-    setSystemTime(new Date(now + 30_001));
-    await Promise.all(Array.from({ length: 8 }, async () => s.manager.pong("alice")));
-    expect(s.mutations).toBe(before + 1);
-    setSystemTime(new Date(now + 60_002));
-    await s.manager.pong("alice");
-    expect(s.mutations).toBe(before + 2);
-  } finally {
-    setSystemTime();
-  }
-});
-
 test("presence interests contain only authorized watched users and owner preferences and are released on replacement or close", async () => {
   const counts = new Map<string, number>();
   const s = await fixture({
@@ -181,7 +162,7 @@ test("presence interests contain only authorized watched users and owner prefere
   expect([...counts]).toEqual([]);
 });
 
-test("presence freshness SQL is coalesced per user across devices and healthy refreshes do not disconnect", async () => {
+test("presence pongs renew each connection every thirty seconds and coalesce freshness SQL across devices", async () => {
   const s = await fixture();
   const { db, queries } = recordQueries();
   const manager = createPresenceRealtime(db, s.store);
@@ -199,13 +180,22 @@ test("presence freshness SQL is coalesced per user across devices and healthy re
       },
     );
   queries.length = 0;
+  const before = s.mutations;
   const now = Date.now();
   try {
+    setSystemTime(new Date(now + 15_000));
+    await manager.pong("one");
+    expect(s.mutations).toBe(before);
+    expect(queries).toEqual([]);
     setSystemTime(new Date(now + 30_001));
-    await Promise.all(["one", "two", "three"].map((id) => Promise.resolve(manager.pong(id))));
+    await Promise.all(Array.from({ length: 8 }, async () => manager.pong("one")));
+    expect(s.mutations).toBe(before + 1);
+    await Promise.all(["two", "three"].map((id) => Promise.resolve(manager.pong(id))));
+    expect(s.mutations).toBe(before + 3);
     expect(queries).toEqual([]);
     setSystemTime(new Date(now + 60_002));
     await Promise.all(["one", "two", "three"].map((id) => Promise.resolve(manager.pong(id))));
+    expect(s.mutations).toBe(before + 6);
     expect(queries).toEqual([]);
     setSystemTime(new Date(now + presenceCheckMs + 2));
     await Promise.all(["one", "two", "three"].map((id) => Promise.resolve(manager.pong(id))));
@@ -215,22 +205,6 @@ test("presence freshness SQL is coalesced per user across devices and healthy re
   } finally {
     setSystemTime();
     await Promise.all(["one", "two", "three"].map((id) => Promise.resolve(manager.close(id))));
-  }
-});
-
-test("presence busy actor deltas cannot postpone visibility refresh for other watched users", async () => {
-  const s = await fixture();
-  await s.manager.message("alice", { type: "presence.watch", actorIds: [f.bob, f.outsider] });
-  await writePresencePreferences(f.db, s.outsider, { partnerSharing: false });
-  const now = Date.now();
-  try {
-    setSystemTime(new Date(now + 30_000));
-    await s.manager.receive({ type: "state", userId: "bob", state: "active" });
-    setSystemTime(new Date(now + presenceCheckMs + 1_000));
-    await s.manager.receive({ type: "state", userId: "bob", state: "active" });
-    expect(s.events.at(-1)).toMatchObject({ entries: [[f.outsider, "offline"]] });
-  } finally {
-    setSystemTime();
   }
 });
 

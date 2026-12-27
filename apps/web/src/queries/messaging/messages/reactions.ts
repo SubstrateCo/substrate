@@ -49,8 +49,9 @@ export function reactionMutationOptions(
         (target) => !!target.withReactionMessage && messageHistoryCache.owns(target.queryKey),
       );
       const matched = reactionPages(client, pages);
-      const written =
-        settled(matched) && writeToggledReactions(client, messageId, matched, reactions);
+      // An overlapping summary has no revision. Discard it and reread the pages.
+      const written = !reactionReads.get(client)?.delete(messageId) && settled(matched);
+      if (written) writeReactions(client, messageId, matched, reactions);
       return invalidateTargets(
         client,
         written ? targets.filter((target) => !pages.includes(target)) : targets,
@@ -155,22 +156,6 @@ function writeReactions(
       client.setQueryData<Message[]>(query.queryKey, (rows) =>
         rows?.map((row) => (row.id === messageId ? { ...row, reactions } : row)),
       );
-}
-
-/**
- * Writes the reactions an own toggle returned. A read of the message's reactions in flight may
- * show a later or an earlier state, so the caller reads the pages instead; the toggle's realtime
- * echo reads them again either way.
- */
-function writeToggledReactions(
-  client: QueryClient,
-  messageId: string,
-  pages: Query[],
-  reactions: Message["reactions"],
-) {
-  if (reactionReads.get(client)?.has(messageId)) return false;
-  writeReactions(client, messageId, pages, reactions);
-  return true;
 }
 
 const firstPageSize = { preview: 3, list: 25 };

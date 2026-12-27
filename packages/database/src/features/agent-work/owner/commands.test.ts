@@ -13,8 +13,10 @@ import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work
 import { finishInput, hostFixture } from "../../../testing/agent-work/host";
 import { insertTurn, routineTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
+import { recordQueries, selectsFrom } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { steerTurn } from "../host/steering/steer";
+import { sendNow } from "./commands";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -208,6 +210,24 @@ test("send now makes a held item available and interrupts the turn in its slot",
   expect(Date.parse(result.item.availableAt)).toBeLessThanOrEqual(Date.now());
   expect(await x.turnRow(x.turnId)).toMatchObject({ status: "stopping", interruption: "owner" });
   expect(await rejection(x.bob.sendNow(held.id))).toBeInstanceOf(AccessDeniedError);
+});
+
+test("send now reads the session only for presence, not to recover its known ID", async () => {
+  const x = await running();
+  await x.alice.sendMessage(x.dm.id, "Urgent", x.claimed.session.origin!.threadId!);
+  const pending = (await x.items()).find((item) => item.status === "pending")!;
+  const recorded = recordQueries();
+  const now = new Date();
+  const interrupted = await sendNow(recorded.db, x.identity, pending.id, now);
+  expect(interrupted).toBe(x.turnId);
+  expect(await x.itemRow(pending.id)).toMatchObject({
+    status: "pending",
+    held: false,
+    availableAt: now,
+  });
+  expect(await x.turnRow(x.turnId)).toMatchObject({ status: "stopping", interruption: "owner" });
+  // Work budget: keep the presence lookup, but do not reselect the item's session for its ID.
+  expect(recorded.queries.filter((query) => selectsFrom(query, "agent_sessions"))).toHaveLength(1);
 });
 
 test("resend and discard settle uncertain items; the turn settles when none is left", async () => {

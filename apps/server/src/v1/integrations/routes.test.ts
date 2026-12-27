@@ -7,27 +7,21 @@ const ticket = "t".repeat(43);
 function fixture() {
   const deps = appFixture();
   const created: { userId: string; product: string; destination: string }[] = [];
+  const response = {
+    success: true as const,
+    data: {
+      ticket,
+      expiresAt: "2026-01-01T00:02:00.000Z",
+      url: "https://api.example.test/start",
+    },
+  };
   deps.services.integrations.createGoogleLinkTicket = async (scope, product) => {
     created.push({ userId: scope.userId, product, destination: "desktop" });
-    return {
-      success: true,
-      data: {
-        ticket,
-        expiresAt: "2026-01-01T00:02:00.000Z",
-        url: "https://api.example.test/start",
-      },
-    };
+    return response;
   };
   deps.services.integrations.createBrowserGoogleLinkTicket = async (scope, product) => {
     created.push({ userId: scope.userId, product, destination: "web" });
-    return {
-      success: true,
-      data: {
-        ticket,
-        expiresAt: "2026-01-01T00:02:00.000Z",
-        url: "https://api.example.test/start",
-      },
-    };
+    return response;
   };
   return { deps, created };
 }

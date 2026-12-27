@@ -30,10 +30,14 @@ export type PostWake = (request: WakeRequest) => Promise<{ status: number; body:
 export function createWakePoster(resolve?: ResolveAddresses): PostWake {
   return async (wake) => {
     if (!wake.url.startsWith("https://")) throw new TypeError("Callbacks use HTTPS.");
-    const target = await resolvePublicUrl(wake.url, resolve);
+    const signal = AbortSignal.timeout(timeoutMs);
+    const target = await resolvePublicUrl(wake.url, resolve, signal).catch(() => {
+      if (signal.aborted) throw new CallbackTimeout();
+      throw new Error("The callback could not be reached.");
+    });
+    if (signal.aborted) throw new CallbackTimeout();
     if (!target) throw new TypeError("The callback host is not public.");
     const body = Buffer.from(wake.body);
-    const signal = AbortSignal.timeout(timeoutMs);
     // A fixed error: a timeout is told apart only by its name.
     const failed = (message: string) =>
       signal.aborted ? new CallbackTimeout() : new Error(message);

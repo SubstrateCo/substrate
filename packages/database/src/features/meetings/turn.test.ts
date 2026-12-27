@@ -16,7 +16,6 @@ async function fixture() {
   });
   const alice = await f.forSession("alice");
   const bob = await f.forSession("bob");
-  await alice.meetings.enable(channel.id);
   const joined = await alice.meetings.join(channel.id, "old-username");
   await bob.meetings.join(channel.id);
   const input = {

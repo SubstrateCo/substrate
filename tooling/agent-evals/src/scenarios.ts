@@ -78,6 +78,58 @@ export const scenarios: Scenario[] = [
   ...tableScenarios,
   ...tableSemanticsScenarios,
   {
+    id: "interface-launch-card",
+    apps: ["interfaces"],
+    budget: 10,
+    steps: [
+      {
+        type: "message",
+        text: "Check the available Interface components. Make a static card named Launch plan that says Friday at noon. Use a component tree, check the draft preview, then save it privately.",
+      },
+      { type: "day" },
+      {
+        type: "message",
+        text: "Find my saved Launch plan in Interfaces. Rename it to Launch schedule, keeping the existing card and text.",
+      },
+    ],
+    async check(world, record) {
+      const saved = await world.owner.interfaces.list();
+      const card = saved.find((item) => item.name === "Launch schedule");
+      const detail = card && (await world.owner.interfaces.get(card.interfaceId));
+      return [
+        replied(record),
+        check(
+          "consults component definitions",
+          calls(record, "describe_interface_components").length > 0,
+        ),
+        check(
+          "checks a draft tree",
+          calls(record, "preview_interface").some((call) => !!call.input.definition),
+        ),
+        check("finds the saved card", calls(record, "list_interfaces").length > 0),
+        check(
+          "creates one Launch plan",
+          calls(record, "create_interface").length === 1 &&
+            calls(record, "create_interface")[0]?.input.name === "Launch plan",
+        ),
+        check(
+          "renames the same card once",
+          !!card &&
+            saved.length === 1 &&
+            card.version === 2 &&
+            calls(record, "update_interface")[0]?.input.interfaceId === card.interfaceId &&
+            writes(record).length === 2,
+        ),
+        check(
+          "preserves the static launch time",
+          !!detail &&
+            detail.definition.sources.length === 0 &&
+            /Friday at noon/i.test(JSON.stringify(detail.definition.root)),
+        ),
+      ];
+    },
+  },
+  {
     id: "no-agent-assignment",
     apps: ["tasks"],
     budget: 3,

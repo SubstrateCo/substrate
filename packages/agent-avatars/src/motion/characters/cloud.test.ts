@@ -2,6 +2,7 @@ import { bodyRadii, profileAngle } from "../../geometry/bodies.ts";
 import { AvatarController } from "../controller.ts";
 import { BODY_RADIUS } from "../frame/frame.ts";
 import { MOTIONS } from "../gestures/gestures.ts";
+import { ENV, INPUT } from "../test-support.ts";
 import { BILLOW_PERIOD, cloud } from "./cloud.ts";
 import { describeCharacterContract } from "./contract.ts";
 import { describe, expect, test } from "bun:test";
@@ -65,25 +66,14 @@ describe("cloud character", () => {
   });
 
   test("when happy it floats up and stays aloft instead of hopping and landing", () => {
-    const input = {
-      body: "cloud",
-      world: "floor",
-      mood: "happy",
-      eyes: "round",
-      ambient: "off",
-      sleepAfter: 0,
-      drowsyFor: 0,
-      speaking: false,
-      level: null,
-    } as const;
-    const env = { lastActivity: 0, look: null };
+    const input = { ...INPUT, body: "cloud", mood: "happy" } as const;
     const centreY = (frame: { transform: string }) =>
       Number(/translate\([-\d.]+ ([-\d.]+)\)/.exec(frame.transform)![1]);
-    const rest = centreY(new AvatarController(3, { ...input, mood: "waiting" }, 0).still(0, env));
+    const rest = centreY(new AvatarController(3, { ...input, mood: "waiting" }, 0).still(0, ENV));
     const avatar = new AvatarController(3, { ...input, ambient: "lively" }, 0);
     let lowest = -Infinity;
     for (let now = 0; now <= 9000; now += 16) {
-      const y = centreY(avatar.frame(now, { ...env, lastActivity: now }));
+      const y = centreY(avatar.frame(now, { ...ENV, lastActivity: now }));
       if (now >= 1500) lowest = Math.max(lowest, y);
     }
     // Screen y grows downward: the centre stays well above its resting height.

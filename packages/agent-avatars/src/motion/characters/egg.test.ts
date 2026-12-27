@@ -2,25 +2,14 @@ import type { Gesture } from "../../config/presets.ts";
 import { AvatarController, type ControllerInput } from "../controller.ts";
 import { BODY_RADIUS, type Frame } from "../frame/frame.ts";
 import { MOTIONS } from "../gestures/gestures.ts";
-import { frameMatrix } from "../test-support.ts";
+import { ENV, INPUT, frameMatrix } from "../test-support.ts";
 import { describeCharacterContract } from "./contract.ts";
 import { egg } from "./egg.ts";
 import { describe, expect, test } from "bun:test";
 
 describeCharacterContract("egg");
 
-const INPUT: ControllerInput = {
-  body: "egg",
-  world: "floor",
-  mood: "focused",
-  eyes: "round",
-  ambient: "off",
-  sleepAfter: 0,
-  drowsyFor: 0,
-  speaking: false,
-  level: null,
-};
-const ENV = { lastActivity: 0, look: null };
+const input: ControllerInput = { ...INPUT, body: "egg", mood: "focused" };
 
 /** Where a point of the body, in body units from its centre, is drawn. */
 const drawnX = (frame: Frame, x: number, y: number) => {
@@ -29,7 +18,7 @@ const drawnX = (frame: Frame, x: number, y: number) => {
 };
 
 function run(gesture: Gesture, seconds: number): Frame[] {
-  const avatar = new AvatarController(3, INPUT, 0);
+  const avatar = new AvatarController(3, input, 0);
   const frames: Frame[] = [];
   for (let now = 0; now <= 500 + seconds * 1000; now += 16) {
     if (now === 496) avatar.play(gesture, now);

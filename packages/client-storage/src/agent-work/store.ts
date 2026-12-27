@@ -13,11 +13,7 @@ import { eventRepository } from "./turns/events.ts";
 import { turnRunRepository } from "./turns/turn-runs.ts";
 import { workspaceRepository } from "./workspaces.ts";
 
-/**
- * What the agent host keeps for one account: native sessions, turn attempts, transcripts,
- * handoffs, MCP connections and their encrypted secrets, and working folders. The server owns sessions, work items and turns.
- * Every operation runs in its own transaction, one at a time.
- */
+/** Host data for one account. Operations run one at a time, each in its own transaction. */
 export class AgentWorkStore {
   readonly nativeSessions;
   readonly turnRuns;

@@ -10,6 +10,7 @@ import { runLifecycle, nativeCall } from "../native.ts";
 import { discoverAcpModels } from "./discover.ts";
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
+import { rejects } from "node:assert/strict";
 
 const launch: AcpLaunch = { harness: "claude", command: "agent", args: [], version: "1.0.0" };
 
@@ -108,13 +109,14 @@ describe("ACP model discovery", () => {
   });
 
   test("other setup failures are not reported as sign-in", async () => {
-    expect(
+    await rejects(
       discover(
         agents(async () => {
           throw new HarnessError("process-exit", "Exited.");
         }),
       ),
-    ).rejects.toThrow("Exited.");
+      /Exited\./,
+    );
   });
 
   test("an unauthenticated auth/status reports sign-in even though model options load", async () => {

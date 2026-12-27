@@ -552,24 +552,6 @@ test("moving a task needs edit access on the destination and an active destinati
 
 const requestId = () => crypto.randomUUID();
 
-test("delete_records rejects empty, duplicate, oversized, and untyped batches", async () => {
-  const { pending } = await tools();
-  const id = crypto.randomUUID();
-  const inputs: Parameters<typeof pending>[1][] = [
-    { recordType: "task", recordIds: [] },
-    { recordType: "task", recordIds: [id, id] },
-    { recordType: "task", recordIds: Array.from({ length: 101 }, () => crypto.randomUUID()) },
-    { recordIds: [id] },
-    { recordType: "contact", recordIds: [id] },
-  ];
-  for (const input of inputs) {
-    expect(
-      await rejection(pending("delete_records", { requestId: requestId(), ...input })),
-    ).toBeInstanceOf(ZodError);
-  }
-  expect(await f.db.select().from(agentRequests)).toEqual([]);
-});
-
 test("a task batch waits for one approval, handles overlapping subtasks, and runs once", async () => {
   const { pending, approve, call } = await tools();
   const repos = f.forActor(f.alice);
@@ -586,6 +568,10 @@ test("a task batch waits for one approval, handles overlapping subtasks, and run
     recordType: "task",
     recordIds: [task.entityId, subtask.entityId, other.entityId],
   };
+  expect(await rejection(pending("delete_records", { ...input, recordIds: [] }))).toBeInstanceOf(
+    ZodError,
+  );
+  expect(await f.db.select().from(agentRequests)).toEqual([]);
   const proposalId = await pending("delete_records", input);
   expect(await pending("delete_records", input)).toBe(proposalId);
   expect(await f.db.select().from(agentRequests)).toHaveLength(1);

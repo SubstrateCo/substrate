@@ -1,5 +1,5 @@
 import { environment, type ServerEnvironment } from "../environment";
-import { readBoundedStream } from "../shared/bounded-stream";
+import { joinChunks, readBoundedStream } from "../shared/bounded-stream";
 import { fileDisposition } from "../shared/content-disposition";
 import {
   ObjectNotFoundError,
@@ -192,6 +192,8 @@ export function createS3Storage(
         const page = await client.send(
           new ListObjectsV2Command({ Bucket, Prefix: prefix, ContinuationToken }),
         );
+        if (page.IsTruncated && !page.NextContinuationToken)
+          throw new Error("Storage returned a truncated listing without a continuation token.");
         const keys = (page.Contents ?? []).flatMap(({ Key }) => (Key ? [Key] : []));
         const removed = new Set(await removeMany(keys));
         if (keys.some((key) => !removed.has(key)))
@@ -208,14 +210,4 @@ export function createS3Storage(
     const requested = new Set(keys);
     return (result.Deleted ?? []).flatMap(({ Key }) => (Key && requested.has(Key) ? [Key] : []));
   }
-}
-
-function joinChunks(chunks: Uint8Array[], length: number) {
-  const bytes = new Uint8Array(length);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return bytes;
 }

@@ -6,6 +6,7 @@ import {
   ensureOrganizationBilling,
   initializeNotificationPreviews,
   type Database,
+  type Transaction,
 } from "@substrate/database/trusted";
 
 import { fastHashPassword } from "../auth/fast-test-password";
@@ -62,6 +63,36 @@ function readSessionToken(cookieHeader: string | undefined) {
   return null;
 }
 
+async function insertWorkspace(
+  tx: Transaction,
+  userId: string,
+  organizationId: string,
+  input: z.infer<typeof seedWorkspaceInput>,
+) {
+  await tx.insert(schema.organization).values({
+    id: organizationId,
+    name: input.name,
+    slug: input.slug,
+  });
+  await tx.insert(schema.member).values({
+    id: randomUUID(),
+    organizationId,
+    userId,
+    role: "owner",
+  });
+  await ensureOrganizationBilling(tx, organizationId);
+  await ensureHumanActor(tx, { organizationId, userId });
+  if (input.enableOptionalApps !== false) {
+    await tx.insert(schema.organizationApps).values(
+      optionalAppIds.map((appId) => ({
+        organizationId,
+        appId,
+        enabled: true,
+      })),
+    );
+  }
+}
+
 export function createE2eSeedService(db: Database) {
   return {
     async seedActor(input: z.infer<typeof seedActorInput>): Promise<
@@ -95,28 +126,7 @@ export function createE2eSeedService(db: Database) {
         await initializeNotificationPreviews(tx, userId);
 
         if (workspace) {
-          await tx.insert(schema.organization).values({
-            id: organizationId,
-            name: workspace.name,
-            slug: workspace.slug,
-          });
-          await tx.insert(schema.member).values({
-            id: randomUUID(),
-            organizationId,
-            userId,
-            role: "owner",
-          });
-          await ensureOrganizationBilling(tx, organizationId);
-          await ensureHumanActor(tx, { organizationId, userId });
-          if (workspace.enableOptionalApps !== false) {
-            await tx.insert(schema.organizationApps).values(
-              optionalAppIds.map((appId) => ({
-                organizationId,
-                appId,
-                enabled: true,
-              })),
-            );
-          }
+          await insertWorkspace(tx, userId, organizationId, workspace);
         } else if (joinOrganizationId) {
           await tx.insert(schema.member).values({
             id: randomUUID(),
@@ -155,32 +165,11 @@ export function createE2eSeedService(db: Database) {
       const existing = rows.at(0);
       if (!existing) return publicFailure("UNAUTHENTICATED", "Unknown session.");
 
-      const { name, slug, enableOptionalApps } = input;
+      const { name } = input;
       const organizationId = randomUUID();
       const token = randomBytes(32).toString("hex");
       await db.transaction(async (tx) => {
-        await tx.insert(schema.organization).values({
-          id: organizationId,
-          name,
-          slug,
-        });
-        await tx.insert(schema.member).values({
-          id: randomUUID(),
-          organizationId,
-          userId: existing.userId,
-          role: "owner",
-        });
-        await ensureOrganizationBilling(tx, organizationId);
-        await ensureHumanActor(tx, { organizationId, userId: existing.userId });
-        if (enableOptionalApps !== false) {
-          await tx.insert(schema.organizationApps).values(
-            optionalAppIds.map((appId) => ({
-              organizationId,
-              appId,
-              enabled: true,
-            })),
-          );
-        }
+        await insertWorkspace(tx, existing.userId, organizationId, input);
         await tx
           .update(schema.user)
           .set({ lastOrganizationId: organizationId })

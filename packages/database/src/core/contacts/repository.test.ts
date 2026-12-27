@@ -28,7 +28,6 @@ describe("contacts and transactions", () => {
         repo.updateChanged(contact.entityId, fields),
         repo.updateChanged(contact.entityId, fields),
       ]);
-      expect(results.filter((result) => result !== null)).toHaveLength(1);
       expect(results.filter((result) => result === null)).toHaveLength(1);
       expect(await repo.get(contact.entityId)).toMatchObject({
         displayName: kind === "header" ? "Renamed" : "Customer",

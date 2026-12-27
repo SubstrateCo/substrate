@@ -29,7 +29,6 @@ async function started(emails = ["bob@example.com"]) {
     emails,
   });
   const meetings = createMeetingRepository(f.db, identity);
-  await meetings.enable(channel.id);
   const joined = await meetings.join(channel.id);
   await f.db.delete(meetingRings).where(eq(meetingRings.callId, joined.snapshot.call!.id));
   return {

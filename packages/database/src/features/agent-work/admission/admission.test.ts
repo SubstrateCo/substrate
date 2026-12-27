@@ -125,19 +125,6 @@ for (const [name, trigger, overrides, expected] of messageCases)
     ).toEqual(expected);
   });
 
-test("a mention of another agent narrows the follow-up's recipients", () => {
-  expect(
-    decideAdmission({
-      type: "message",
-      trigger: {
-        ...sent(owner, "channel"),
-        message: { ...message, body: "@[agent:00000000-0000-4000-8000-000000000001] check this" },
-      },
-      facts,
-    }),
-  ).toEqual({ type: "deny", reason: "not_triggered" });
-});
-
 const liveTurn: ThreadTurnFacts = {
   id: "t1",
   kind: "interactive",

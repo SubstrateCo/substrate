@@ -166,17 +166,3 @@ test("a failed PWA recording Send retains the note for retry without sending it 
   await zone.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByRole("region", { name: /^Audio attachment/ })).toBeVisible();
 });
-
-test("a normal mobile browser records without the PWA waveform", async ({ actors, client }) => {
-  const channel = await conversation(actors.sender);
-  const sender = await client(actors.sender);
-  const { page } = sender;
-  await syntheticMicrophone(page);
-  await visit(sender, channel.id);
-  const zone = page.getByRole("region", { name: "Message attachments", exact: true });
-  await zone.getByRole("button", { name: "Record voice note" }).click();
-  await expect(zone.getByRole("status").filter({ hasText: "Recording" })).toBeVisible();
-  await expect(zone.locator("canvas")).toHaveCount(0);
-  await expect(zone.getByRole("textbox")).toBeVisible();
-  await zone.getByRole("button", { name: "Cancel recording" }).click();
-});

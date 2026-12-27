@@ -12,13 +12,14 @@ afterEach(() => fixture.cleanup());
 
 test.each([null, 0, 42])("turn attempts persist memory cursor %s", async (memoryCursor) => {
   const run = turnRun({ memoryCursor });
+  const nextMemoryCursor = memoryCursor === null ? 0 : memoryCursor + 1;
   const { store } = fixture;
   await store.turnRuns.begin("org-1", run, 1);
   await store.turnRuns.begin("org-1", { ...run, envelope: "retried start" }, 2);
-  await store.turnRuns.begin("org-1", { ...run, attempt: 2 }, 3);
+  await store.turnRuns.begin("org-1", { ...run, attempt: 2, memoryCursor: nextMemoryCursor }, 3);
   expect(
     (await store.turnRuns.forTurn("org-1", run.turnId)).map((row) => row.memoryCursor),
-  ).toEqual([memoryCursor, memoryCursor]);
+  ).toEqual([memoryCursor, nextMemoryCursor]);
   expect(await store.turnRuns.firstMemoryCursor("org-1", run.turnId)).toEqual({ memoryCursor });
   expect(await store.turnRuns.firstMemoryCursor("org-2", run.turnId)).toBeUndefined();
   expect(await store.turnRuns.forTurn("org-2", run.turnId)).toEqual([]);
@@ -233,6 +234,40 @@ describe("retention", () => {
   const exists = async (turnId: string) =>
     (await fixture.store.turnRuns.forTurn("org-1", turnId)).length > 0 ||
     (await fixture.store.events.list("org-1", turnId)).length > 0;
+  const expectRetained = async (turnId: string, attempts = 1, events = 2) => {
+    expect(await fixture.store.turnRuns.forTurn("org-1", turnId)).toHaveLength(attempts);
+    expect(await fixture.store.events.list("org-1", turnId)).toHaveLength(events);
+  };
+
+  test("pruning keeps the last append per agent across reopen and scopes exclusions by organization", async () => {
+    const { store } = fixture;
+    const first = turnRun();
+    await store.turnRuns.begin("org-1", first, 1);
+    const second = await finishedTurn(120, { userAgentId: first.userAgentId });
+    const end = {
+      kind: "turn_finished" as const,
+      data: { status: "completed" as const, outcome: null },
+    };
+    await store.events.append("org-1", first, [end], cutoff - 1);
+    await store.turnRuns.begin("org-2", first, 1);
+    await store.events.append("org-2", first, [end], 2);
+    await store.turnRuns.begin("org-2", second, 1);
+    await store.events.append("org-2", second, [end], 2);
+    const newer = { ...first, turnId: crypto.randomUUID() };
+    await store.turnRuns.begin("org-2", newer, 3);
+    await store.events.append("org-2", newer, [end], 4);
+    const before = await store.events.cursor("org-1", first.userAgentId);
+    await store.events.pruneFinished(cutoff, []);
+    const reopened = await AgentWorkStore.open(fixture.path);
+    try {
+      expect(await reopened.events.cursor("org-1", first.userAgentId)).toBe(before);
+      expect(await reopened.events.list("org-1", second.turnId)).toHaveLength(2);
+      expect(await reopened.events.list("org-2", first.turnId)).toEqual([]);
+      expect(await reopened.events.list("org-2", second.turnId)).toEqual([]);
+    } finally {
+      reopened.close();
+    }
+  });
 
   test("deletes turns that ended more than 90 days ago, never unfinished or kept ones", async () => {
     const { store } = fixture;
@@ -242,24 +277,35 @@ describe("retention", () => {
     const unfinished = await finishedTurn(150);
     await store.turnRuns.begin("org-1", { ...unfinished, attempt: 2 }, now - 150 * day);
     await finishedTurn(1);
-    const result = await store.events.pruneFinished(cutoff, [kept.turnId]);
+    const result = await store.events.pruneFinished(cutoff, [
+      { organizationId: "org-1", turnId: kept.turnId },
+    ]);
     expect(result).toEqual({ deleted: 1, nextFinishedAt: now - 89 * day });
     expect(await exists(old.turnId)).toBe(false);
-    for (const turn of [recent, kept, unfinished]) expect(await exists(turn.turnId)).toBe(true);
+    for (const turn of [recent, kept]) await expectRetained(turn.turnId);
+    await expectRetained(unfinished.turnId, 2);
   });
 
   test("deletes in bounded batches, keeps cursors, and a second run deletes nothing", async () => {
     const { store, measure } = fixture;
     for (let index = 0; index < 5; index++) await finishedTurn(100 + index);
+    const lastAppended = await finishedTurn(101);
     // Another agent's turns: each agent's newest turn stays, so positions never go back.
     const other = await finishedTurn(95, { userAgentId: "other" });
     const newest = await finishedTurn(99, { userAgentId: "agent-1" });
+    // The last append belongs to an older turn, not the newest start.
+    await store.events.append(
+      "org-1",
+      lastAppended,
+      [{ kind: "text", data: { text: "late append" } }],
+      now,
+    );
     const cursor = await store.events.cursor("org-1", "agent-1");
     const first = await measure(() => store.events.pruneFinished(cutoff, [], 2));
     expect(first.result.deleted).toBe(5);
     expect(first.statements.filter((statement) => statement === "begin")).toHaveLength(3);
-    expect(await exists(newest.turnId)).toBe(true);
-    expect(await exists(other.turnId)).toBe(true);
+    for (const turn of [newest, other]) await expectRetained(turn.turnId);
+    await expectRetained(lastAppended.turnId, 1, 3);
     expect(await store.events.cursor("org-1", "agent-1")).toBe(cursor);
     const reopened = await AgentWorkStore.open(fixture.path);
     try {
@@ -277,8 +323,8 @@ describe("retention", () => {
     expect((await store.events.list("org-1", appended.turnId)).map((event) => event.seq)).toEqual([
       1, 2,
     ]);
-    expect((await store.events.pruneFinished(cutoff, [])).deleted).toBe(1);
-    expect(await exists(newest.turnId)).toBe(false);
+    expect((await store.events.pruneFinished(cutoff, [])).deleted).toBe(2);
+    for (const turn of [newest, lastAppended]) expect(await exists(turn.turnId)).toBe(false);
   });
 });
 

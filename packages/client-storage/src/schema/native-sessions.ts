@@ -22,10 +22,7 @@ export const nativeSessions = sqliteTable(
      */
     workspace: text("workspace"),
     rotation: text("rotation").$type<EpochRotationReason | "retry">(),
-    /**
-     * When the newest thread message the current epoch has seen was created, as an ISO
-     * timestamp. A thread turn adds only newer messages. Null: the epoch has seen none.
-     */
+    /** Thread progress as an ISO timestamp or JSON with a time boundary and delivered message IDs. */
     threadCursor: text("thread_cursor"),
     memoryCursor: integer("memory_cursor"),
     resetGeneration: integer("reset_generation").notNull().default(0),

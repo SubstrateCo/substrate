@@ -20,7 +20,6 @@ import { useLoadedProject } from "@/queries/tasks/use-project";
 import { Bot, X } from "lucide-react";
 import { toast } from "sonner";
 
-/** Whose agent or external assistant it is, on its row. */
 function discussionAgentMeta(agent: { agentId: string | null; provider: ExternalProvider | null }) {
   const kind = agent.provider ? "assistant" : "agent";
   return agent.agentId ? `Your ${kind}` : `Another member’s ${kind}`;

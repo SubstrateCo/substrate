@@ -78,6 +78,11 @@ export function connectionRepository(
       return db.transaction(async (tx) => {
         await requireConnectionAdmin(tx, scope);
         const address = normalizeEmail(email);
+        // Take the capacity snapshot after earlier invitations for this organization commit.
+        await tx
+          .update(organization)
+          .set({ name: organization.name })
+          .where(eq(organization.id, scope.organizationId));
         const [totals] = await tx
           .select({ count: sql<number>`count(*)::int` })
           .from(connectionInvitations)

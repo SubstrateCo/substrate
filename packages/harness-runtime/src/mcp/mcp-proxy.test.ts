@@ -212,3 +212,26 @@ test("a legacy SSE stream keeps a character whose bytes arrive in two chunks", a
   const stream = await fetch(lease.url, { headers: { authorization: `Bearer ${lease.token}` } });
   expect(await stream.text()).toBe(message.toString("utf8"));
 });
+
+test("a legacy SSE upstream error terminates the client stream", async () => {
+  const connected = Promise.withResolvers<ServerResponse>();
+  const remote = await upstream((_request, response) => {
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    response.write("event: endpoint\ndata: /messages?session=abc\n\n");
+    connected.resolve(response);
+  });
+  const f = await proxy(() => ready("vault-token"));
+  const lease = f.proxy.issue(route(`${remote.origin}/sse`, { transport: "sse" }));
+  const stream = await fetch(lease.url, { headers: { authorization: `Bearer ${lease.token}` } });
+  const reader = stream.body!.getReader();
+  const first = await reader.read();
+  expect(new TextDecoder().decode(first.value)).toBe(
+    `event: endpoint\ndata: ${lease.url}/~/messages?session=abc\n\n`,
+  );
+  (await connected.promise).destroy();
+  const failed = await reader.read().then(
+    () => false,
+    () => true,
+  );
+  expect(failed).toBe(true);
+});

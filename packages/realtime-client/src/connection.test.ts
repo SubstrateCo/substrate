@@ -151,16 +151,6 @@ test("an ended attempt closes its transport and rejects late callbacks before re
   f.connection.disconnect();
 });
 
-test("forbidden endings release the transport even when the adapter does not close it", () => {
-  const f = fixture();
-  f.connection.connect({ organizationId: "org" });
-  f.sockets[0]!.end(true);
-  expect(f.sockets[0]!.closed).toBe(true);
-  expect(f.sockets[0]!.isCurrent()).toBe(false);
-  expect(f.retries).toHaveLength(0);
-  f.connection.disconnect();
-});
-
 test("backoff doubles up to its bound and ready resets it", () => {
   const f = fixture();
   f.connection.connect({ organizationId: "org" });
@@ -181,6 +171,8 @@ test("forbidden endings stop retrying until an explicit connect", () => {
   const f = fixture();
   f.connection.connect({ organizationId: "org" });
   f.sockets[0]!.end(true);
+  expect(f.sockets[0]!.closed).toBe(true);
+  expect(f.sockets[0]!.isCurrent()).toBe(false);
   expect(f.updates.at(-1)).toEqual({ type: "status", status: "forbidden" });
   expect(f.retries).toHaveLength(0);
   f.connection.connect({ organizationId: "org" });
@@ -616,19 +608,71 @@ test("a transport that delivers ready synchronously during open still connects a
   connection.disconnect();
 });
 
-test("listener errors on valid frames are not swallowed as malformed wire data", () => {
-  let handlers: RealtimeTransportHandlers | undefined;
-  const connection = createRealtimeConnection({
-    origin: "https://api.example.test",
-    emit: (event) => {
-      if (event.type === "ready") throw new Error("listener boom");
-    },
-    open(_url, next) {
-      handlers = next;
-      return { close() {} };
-    },
-  });
-  connection.connect({ organizationId: null });
-  expect(() => handlers!.message(ready)).toThrow("listener boom");
-  connection.disconnect();
-});
+test.each(["ready", "connected", "disconnected"])(
+  "throwing %s listener preserves recovery",
+  (phase) => {
+    jest.useFakeTimers();
+    let opens = 0;
+    let handlers: RealtimeTransportHandlers | undefined;
+    const connection = createRealtimeConnection({
+      origin: "https://api.example.test",
+      emit: (event) => {
+        if (opens === 1 && (event.type === "status" ? event.status : event.type) === phase)
+          throw new Error("listener boom");
+      },
+      open(_url, next) {
+        opens++;
+        handlers = next;
+        return { close() {} };
+      },
+    });
+    connection.connect({ organizationId: null });
+    if (phase === "disconnected") {
+      handlers!.message(ready);
+      expect(() => handlers!.end()).toThrow("listener boom");
+    } else expect(() => handlers!.message(ready)).toThrow("listener boom");
+    jest.advanceTimersByTime(realtimeSilenceMs + 5000);
+    expect(opens).toBe(2);
+    connection.disconnect();
+  },
+);
+
+test.each(["open", "ready"])(
+  "synchronous change during %s preserves delivery and resume order",
+  (during) => {
+    jest.useFakeTimers();
+    const stream = "00000000-0000-4000-8000-0000000000aa.0";
+    const cursors: (string | null)[] = [];
+    const events: string[] = [];
+    let change: () => void;
+    const connection = createRealtimeConnection({
+      origin: "https://api.example.test",
+      emit: (event) => {
+        events.push(event.type);
+        if (during === "ready" && event.type === "ready") change();
+      },
+      open(url, handlers) {
+        cursors.push(url.searchParams.get("resume"));
+        handlers.message(JSON.stringify({ ...JSON.parse(ready), cursor: `${stream}:3` }));
+        change = () =>
+          handlers.message(
+            JSON.stringify({
+              version: 1,
+              type: "change",
+              id: actorA,
+              organizationId: "org",
+              domain: "tasks",
+              cursor: `${stream}:4`,
+            }),
+          );
+        if (during === "open") change();
+        return { close() {} };
+      },
+    });
+    connection.connect({ organizationId: "org" });
+    expect(events).toEqual(["status", "ready", "status", "change"]);
+    jest.advanceTimersByTime(realtimeSilenceMs + 5000);
+    expect(cursors[1]).toBe(`${stream}:4`);
+    connection.disconnect();
+  },
+);

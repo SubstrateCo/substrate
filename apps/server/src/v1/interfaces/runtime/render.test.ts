@@ -180,9 +180,9 @@ test("infinite execution, heap exhaustion and oversized output leave subsequent 
 
 test("the process concurrency budget rejects excess work without a waiting queue", async () => {
   const running = Array.from({ length: interfaceRuntimeLimits.concurrentRuns }, () =>
-    renderInterface(definition("while(true) {}"), {}).catch((error) => error),
+    expectFailure(renderInterface(definition("while(true) {}"), {}), "failed"),
   );
   await expectFailure(renderInterface(definition("return {}"), {}), "busy");
-  expect(await Promise.all(running)).toHaveLength(interfaceRuntimeLimits.concurrentRuns);
+  await Promise.all(running);
   expect(await renderInterface(definition(`return ${JSON.stringify(text)};`), {})).toEqual(text);
 });

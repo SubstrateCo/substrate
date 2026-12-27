@@ -177,6 +177,26 @@ test("task-local inspectors show optimistic property edits and restore them on f
   expect(client.getQueryData(projectKey)).toBeUndefined();
 });
 
+test("a live commit leaves matching optimistic project and inspector versions intact", async () => {
+  const client = testQueryClient();
+  const keys = [projectKey, queryKeys.taskInspector("org", "project", "task")];
+  for (const key of keys)
+    client.setQueryData(key, { tasks: [{ entityId: "task", title: "New" }], links: [] });
+  await invalidateTasksWrite(
+    client,
+    {
+      action: "updateTask",
+      organizationId: "org",
+      projectEntityId: "project",
+      taskEntityId: "task",
+      title: "New",
+    },
+    "task",
+    true,
+  );
+  for (const key of keys) expect(client.getQueryState(key)?.dataUpdateCount).toBe(1);
+});
+
 test("a committed live task edit updates its inspector without waiting for the hint", async () => {
   const client = testQueryClient();
   const inspector = queryKeys.taskInspector("org", "project", "task");

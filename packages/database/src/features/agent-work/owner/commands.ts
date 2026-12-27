@@ -357,12 +357,9 @@ const sendNowEffect = Effect.fn("sendNow")(function* (
       .returning({ id: agentWorkItems.id }),
   );
   if (!moved) return yield* failWork(new ConflictError("This item no longer waits."));
-  const [session] = yield* step(() =>
-    db.select().from(agentSessions).where(eq(agentSessions.id, item.sessionId)),
-  );
   const [stopped] = yield* stopTurnsWorkflow(
     db,
-    and(eq(agentTurns.sessionId, session!.id), inArray(agentTurns.status, liveStatuses)),
+    and(eq(agentTurns.sessionId, item.sessionId), inArray(agentTurns.status, liveStatuses)),
     "owner",
   );
   hintAgentWork(db, identity);

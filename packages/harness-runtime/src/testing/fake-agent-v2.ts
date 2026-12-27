@@ -437,6 +437,7 @@ export function fakeAgentAppV2(
               const index = held.indexOf(prompt);
               if (index < 0) return;
               held.splice(index, 1);
+              log("$/cancel_request", { sessionId, text });
               reject(RequestError.requestCancelled());
             });
         });
