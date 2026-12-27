@@ -12,7 +12,7 @@ const f = setupDatabase();
 
 type QueryPage = Awaited<ReturnType<ReturnType<typeof tablesRepository>["query"]>>;
 
-async function measure(name: string, recorded: ReturnType<typeof recordQueries>, page: QueryPage) {
+async function measure(recorded: ReturnType<typeof recordQueries>) {
   const statement = pageStatement(recorded, "table_rows");
   // Replay the exact repository SELECT before Drizzle mapping or hydration. These
   // JSON serialization sizes measure logical results, not PostgreSQL protocol bytes.
@@ -22,52 +22,6 @@ async function measure(name: string, recorded: ReturnType<typeof recordQueries>,
   const bytes = Buffer.byteLength(JSON.stringify(raw));
   // Typed cells follow the metadata columns: entity ID, organization, type, table and version.
   const cells = raw.map((row) => rowValues.parse(row[5]));
-  type Plan = {
-    "Node Type": string;
-    "Actual Rows": number;
-    "Actual Loops": number;
-    "Actual Total Time": number;
-    "Shared Hit Blocks": number;
-    Plans?: Plan[];
-  };
-  const nodes = (node: Plan): Omit<Plan, "Plans">[] => [
-    {
-      "Node Type": node["Node Type"],
-      "Actual Rows": node["Actual Rows"],
-      "Actual Loops": node["Actual Loops"],
-      "Actual Total Time": node["Actual Total Time"],
-      "Shared Hit Blocks": node["Shared Hit Blocks"],
-    },
-    ...(node.Plans ?? []).flatMap(nodes),
-  ];
-  const executionTimes: number[] = [];
-  let planNodes: Omit<Plan, "Plans">[] = [];
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const plan = await f.db.$client.unsafe(
-      `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${statement.query}`,
-      parameters,
-    );
-    const explain = plan[0]!["QUERY PLAN"][0];
-    executionTimes.push(explain["Execution Time"]);
-    planNodes = nodes(explain.Plan).filter((node) =>
-      ["Limit", "Result", "Sort", "Aggregate", "Function Scan"].includes(node["Node Type"]),
-    );
-  }
-  console.log(
-    "table projection measurement",
-    JSON.stringify({
-      name,
-      databaseRows: raw.length,
-      serializedDatabaseBytes: bytes,
-      databaseCells: cells.reduce((count, values) => count + Object.keys(values).length, 0),
-      apiRows: page.rows.length,
-      serializedApiBytes: Buffer.byteLength(JSON.stringify(page)),
-      queries: recorded.queries.length,
-      medianExecutionMs: executionTimes.toSorted((a, b) => a - b)[2],
-      executionTimes,
-      plan: planNodes,
-    }),
-  );
   return { raw, cells, bytes, statement };
 }
 
@@ -159,17 +113,14 @@ test("requested cells stay inside the database projection while hidden cells fil
     new RepositoryContext(recorded.db, { organizationId: f.orgA, actorEntityId: f.alice }),
   );
   const page = await measured.query(input);
-  const { raw, cells, bytes } = await measure("wide subset", recorded, page);
-  for (const [name, ids] of [
-    ["wide original", undefined],
-    ["wide explicit all", table.columns.map((column) => column.id).toReversed()],
-  ] as const) {
+  const { raw, cells, bytes } = await measure(recorded);
+  for (const ids of [undefined, table.columns.map((column) => column.id).toReversed()] as const) {
     const baseline = recordQueries();
     const baselineRepo = tablesRepository(
       new RepositoryContext(baseline.db, { organizationId: f.orgA, actorEntityId: f.alice }),
     );
     const fullPage = await baselineRepo.query({ ...input, columnIds: ids });
-    const full = await measure(name, baseline, fullPage);
+    const full = await measure(baseline);
     expect(full.statement.query).not.toContain("jsonb_object_agg");
     expect(fullPage.rows).toEqual(
       fullPage.rows.map((row) => ({
@@ -247,16 +198,13 @@ test("explicit all-column queries use the original narrow-row SELECT and keep mi
   const input = queryRows.parse({ tableId: table.entityId, limit: 10 });
   const pages: QueryPage[] = [];
   const statements: string[] = [];
-  for (const [name, ids] of [
-    ["narrow original", undefined],
-    ["narrow explicit all", [number.id, title.id]],
-  ] as const) {
+  for (const ids of [undefined, [number.id, title.id]] as const) {
     const recorded = recordQueries();
     const measured = tablesRepository(
       new RepositoryContext(recorded.db, { organizationId: f.orgA, actorEntityId: f.alice }),
     );
     const page = await measured.query({ ...input, columnIds: ids ? [...ids] : undefined });
-    const result = await measure(name, recorded, page);
+    const result = await measure(recorded);
     pages.push(page);
     statements.push(result.statement.query);
     expect(result.statement.query).not.toContain("jsonb_object_agg");

@@ -30,7 +30,6 @@ async function channel(emails = ["bob@example.com"]) {
   const result = await fixture
     .messaging("alice")
     .createConversation({ kind: "channel", name: "Meeting", private: true, emails });
-  await meetings().enable(result.id);
   return result.id;
 }
 async function joinedPair() {
