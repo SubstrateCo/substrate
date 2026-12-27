@@ -9,20 +9,19 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { Button } from "@/components/ui/button";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
-import { workspaceApps } from "@/components/workspace/apps/workspace-apps";
+import { appDetails } from "@/components/workspace/apps/workspace-apps";
 import { Blocks } from "lucide-react";
 
 export function AppAvailability({ app, children }: { app: AppId; children: ReactNode }) {
   const apps = useOrganizationApps();
   if (apps.error) return <ErrorState title="Couldn’t load available apps" onRetry={apps.retry} />;
   if (!apps.ready) return <LoadingState label="Loading available apps" />;
-  const label = workspaceApps.find((item) => item.id === app)?.label ?? "This app";
   if (apps.enabled(app)) return children;
   return (
     <ContentNotice
       variant="pane"
       icon={Blocks}
-      title={`${label} is disabled`}
+      title={`${appDetails[app].label} is disabled`}
       description="This workspace app is disabled. Existing data is preserved. An owner or admin can enable it for everyone in Apps settings."
       action={
         <Button variant="outline" asChild>
