@@ -285,6 +285,36 @@ func (p *publication) selectedRID(preference *simulcast, now time.Time) string {
 	return preference.PreferredRID
 }
 
+func (p *publication) close() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return
+	}
+	p.closed = true
+	if p.track == nil {
+		close(p.ready)
+	}
+}
+
+// Caller holds s.mu, as for all session resource mutations.
+func (r *relay) releasePublications(s *session, publications []*publication) {
+	r.mu.Lock()
+	for _, pub := range publications {
+		key := s.id + "/" + pub.name
+		if r.publications[key] == pub {
+			delete(r.publications, key)
+		}
+		if item, exists := s.resources[pub.mid]; exists && item.publication == pub && item.sender == nil {
+			delete(s.resources, pub.mid)
+		}
+	}
+	r.mu.Unlock()
+	for _, pub := range publications {
+		pub.close()
+	}
+}
+
 func (r *relay) remove(s *session) {
 	r.mu.Lock()
 	if r.sessions[s.id] != s {
@@ -308,12 +338,7 @@ func (r *relay) remove(s *session) {
 	}
 	r.mu.Unlock()
 	for _, pub := range publications {
-		pub.mu.Lock()
-		pub.closed = true
-		if pub.track == nil {
-			close(pub.ready)
-		}
-		pub.mu.Unlock()
+		pub.close()
 	}
 	_ = s.pc.Close()
 }
@@ -349,43 +374,40 @@ func (r *relay) tracks(ctx context.Context, s *session, input exchange) (any, er
 		if input.SessionDescription.Type != webrtc.SDPTypeOffer {
 			return nil, errors.New("publication requires an offer")
 		}
+		r.mu.Lock()
+		if r.sessions[s.id] != s {
+			r.mu.Unlock()
+			return nil, errors.New("session is closed")
+		}
+		names, mids := make(map[string]bool), make(map[string]bool)
 		for _, requested := range input.Tracks {
 			if requested.Location != "local" || requested.TrackName == "" || requested.Mid == "" {
+				r.mu.Unlock()
 				return nil, errors.New("publication requires location, trackName and mid")
 			}
+			if names[requested.TrackName] || r.publications[s.id+"/"+requested.TrackName] != nil {
+				r.mu.Unlock()
+				return nil, errors.New("duplicate publication")
+			}
+			if _, exists := s.resources[requested.Mid]; exists || mids[requested.Mid] {
+				r.mu.Unlock()
+				return nil, errors.New("publication mid is occupied or duplicate")
+			}
+			names[requested.TrackName], mids[requested.Mid] = true, true
 		}
 		// A failed request keeps the session, so it must not keep this batch's publications.
 		added := make([]*publication, 0, len(input.Tracks))
 		release := func() {
-			r.mu.Lock()
-			for _, pub := range added {
-				delete(r.publications, s.id+"/"+pub.name)
-			}
-			r.mu.Unlock()
-			for _, pub := range added {
-				delete(s.resources, pub.mid)
-				pub.mu.Lock()
-				pub.closed = true
-				if pub.track == nil {
-					close(pub.ready)
-				}
-				pub.mu.Unlock()
-			}
+			r.releasePublications(s, added)
 		}
 		for _, requested := range input.Tracks {
 			pub := &publication{name: requested.TrackName, mid: requested.Mid, owner: s, ready: make(chan struct{})}
-			r.mu.Lock()
 			key := s.id + "/" + pub.name
-			if r.publications[key] != nil {
-				r.mu.Unlock()
-				release()
-				return nil, errors.New("duplicate publication")
-			}
 			r.publications[key] = pub
-			r.mu.Unlock()
 			s.resources[pub.mid] = resource{publication: pub}
 			added = append(added, pub)
 		}
+		r.mu.Unlock()
 		if err := s.pc.SetRemoteDescription(*input.SessionDescription); err != nil {
 			release()
 			return nil, err
@@ -647,16 +669,7 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 				item.publication.mu.Unlock()
 				_ = item.sender.ReplaceTrack(nil)
 			} else if exists {
-				pub := item.publication
-				pub.mu.Lock()
-				pub.closed = true
-				if pub.track == nil {
-					close(pub.ready)
-				}
-				pub.mu.Unlock()
-				r.mu.Lock()
-				delete(r.publications, s.id+"/"+pub.name)
-				r.mu.Unlock()
+				r.releasePublications(s, []*publication{item.publication})
 				for _, transceiver := range s.pc.GetTransceivers() {
 					if transceiver.Mid() == track.Mid {
 						_ = transceiver.Stop()
