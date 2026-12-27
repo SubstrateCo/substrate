@@ -239,6 +239,36 @@ describe("retention", () => {
     expect(await fixture.store.events.list("org-1", turnId)).toHaveLength(events);
   };
 
+  test("pruning keeps the last append per agent across reopen and scopes exclusions by organization", async () => {
+    const { store } = fixture;
+    const first = turnRun();
+    await store.turnRuns.begin("org-1", first, 1);
+    const second = await finishedTurn(120, { userAgentId: first.userAgentId });
+    const end = {
+      kind: "turn_finished" as const,
+      data: { status: "completed" as const, outcome: null },
+    };
+    await store.events.append("org-1", first, [end], cutoff - 1);
+    await store.turnRuns.begin("org-2", first, 1);
+    await store.events.append("org-2", first, [end], 2);
+    await store.turnRuns.begin("org-2", second, 1);
+    await store.events.append("org-2", second, [end], 2);
+    const newer = { ...first, turnId: crypto.randomUUID() };
+    await store.turnRuns.begin("org-2", newer, 3);
+    await store.events.append("org-2", newer, [end], 4);
+    const before = await store.events.cursor("org-1", first.userAgentId);
+    await store.events.pruneFinished(cutoff, []);
+    const reopened = await AgentWorkStore.open(fixture.path);
+    try {
+      expect(await reopened.events.cursor("org-1", first.userAgentId)).toBe(before);
+      expect(await reopened.events.list("org-1", second.turnId)).toHaveLength(2);
+      expect(await reopened.events.list("org-2", first.turnId)).toEqual([]);
+      expect(await reopened.events.list("org-2", second.turnId)).toEqual([]);
+    } finally {
+      reopened.close();
+    }
+  });
+
   test("deletes turns that ended more than 90 days ago, never unfinished or kept ones", async () => {
     const { store } = fixture;
     const old = await finishedTurn(91);
@@ -247,7 +277,9 @@ describe("retention", () => {
     const unfinished = await finishedTurn(150);
     await store.turnRuns.begin("org-1", { ...unfinished, attempt: 2 }, now - 150 * day);
     await finishedTurn(1);
-    const result = await store.events.pruneFinished(cutoff, [kept.turnId]);
+    const result = await store.events.pruneFinished(cutoff, [
+      { organizationId: "org-1", turnId: kept.turnId },
+    ]);
     expect(result).toEqual({ deleted: 1, nextFinishedAt: now - 89 * day });
     expect(await exists(old.turnId)).toBe(false);
     for (const turn of [recent, kept]) await expectRetained(turn.turnId);

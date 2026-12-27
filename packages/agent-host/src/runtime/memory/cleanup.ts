@@ -7,22 +7,17 @@ import { Effect } from "effect";
 const cleanupIntervalMs = 10 * 60_000;
 
 export function createMemoryCleanup(context: RuntimeContext) {
-  let offset = 0;
+  let checked = new Set<string>();
   let lastCheckedAt: number | null = null;
-  let hasMore = false;
   return {
     invalidate() {
       lastCheckedAt = null;
-      offset = 0;
-      hasMore = false;
-    },
-    markChecked() {
-      if (!hasMore) lastCheckedAt = context.now();
+      checked = new Set();
     },
     scopes: Effect.fnUntraced(function* () {
       const now = context.now();
-      if (lastCheckedAt !== null && !hasMore && now - lastCheckedAt < cleanupIntervalMs)
-        return undefined;
+      if (lastCheckedAt !== null && now - lastCheckedAt < cleanupIntervalMs) return undefined;
+      const pass = checked;
       const agents = yield* runtimeCall(() => context.agents.all());
       const scopes = yield* runtimeCall(() =>
         context.store.memories.scopedRefs(
@@ -31,11 +26,22 @@ export function createMemoryCleanup(context: RuntimeContext) {
           now,
         ),
       );
-      if (offset >= scopes.length) offset = 0;
-      const batch = scopes.slice(offset, offset + 1000);
-      offset += batch.length;
-      hasMore = offset < scopes.length;
-      return batch;
+      const pending = pass.size
+        ? scopes.filter((scope) => !pass.has(JSON.stringify(scope)))
+        : scopes;
+      const batch = pending.slice(0, 1000);
+      return {
+        batch,
+        markChecked() {
+          if (pass !== checked) return;
+          if (batch.length < pending.length) {
+            for (const scope of batch) pass.add(JSON.stringify(scope));
+          } else {
+            checked.clear();
+            lastCheckedAt = context.now();
+          }
+        },
+      };
     }),
     remove: Effect.fnUntraced(function* (scopes: HostReconcileResult["removedMemoryScopes"] = []) {
       for (const agentId of new Set(scopes.map((scope) => scope.userAgentId))) {

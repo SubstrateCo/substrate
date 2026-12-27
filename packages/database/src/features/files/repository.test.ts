@@ -1,7 +1,7 @@
 import type { SessionIdentity } from "../../core/session/identity";
 import { createStorageRepository } from "../../core/storage/repository";
 import { storedFiles } from "../../core/storage/schema";
-import { AccessDeniedError, ConflictError } from "../../errors";
+import { AccessDeniedError, ConflictError, isForeignKeyViolation } from "../../errors";
 import { measureDatabaseWork } from "../../measurement";
 import { createRepositories } from "../../repositories";
 import { member } from "../../schema";
@@ -16,7 +16,7 @@ import { createMessagingService } from "../messaging/service";
 import { attachmentReferences } from "./repository";
 import { entityAttachments, messageAttachments } from "./schema";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 const scope = () => ({ userId: "alice", organizationId: f.orgA });
@@ -91,6 +91,20 @@ test("task attachments inherit access, reject uploader backdoors, and block blob
   expect(
     await rejection((await files()).content(target.taskEntityId, attachment!.id)),
   ).toBeInstanceOf(AccessDeniedError);
+});
+
+test("pruning surfaces a missing reference check and rolls the batch back", async () => {
+  const chat = createAcceptedMessagingService(f.db, scope());
+  const channel = await chat.createConversation({ kind: "channel", name: "files", private: true });
+  const attached = await staged();
+  await chat.sendMessage(channel.id, "Keep", undefined, undefined, [attached.id]);
+  const unused = await staged();
+  const incomplete = createStorageRepository(f.db, sql`false`);
+  const error = await rejection(incomplete.pruneUnusedFiles(new Date(Date.now() + 1000)));
+  expect(isForeignKeyViolation(error)).toBe(true);
+  expect(await f.db.select().from(storedFiles).where(eq(storedFiles.id, unused.id))).toHaveLength(
+    1,
+  );
 });
 
 test.each(["delete", "prune"] as const)(

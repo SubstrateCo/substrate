@@ -290,11 +290,17 @@ export function createAgentWorkService(options: {
       if (Exit.isSuccess(result)) current = result.value;
       else {
         if (!accepting()) return undefined;
-        if (generation !== authority.generation) continue;
         const failure = Cause.findErrorOption(result.cause);
-        if (Option.isSome(failure) && failure.value.cause instanceof HarnessAccessDenied) {
+        const cause = Option.isSome(failure) ? failure.value.cause : undefined;
+        if (cause instanceof HarnessAccessDenied) {
+          const denied = cause.invalidatedGeneration ?? generation;
+          if (denied !== authority.generation) continue;
           if (active) yield* retire(active);
+          if (denied !== authority.generation) continue;
+          if (accepting()) transition("unavailable");
+          return undefined;
         } else {
+          if (generation !== authority.generation) continue;
           log("Could not verify the session for agent work.");
           current = active;
         }

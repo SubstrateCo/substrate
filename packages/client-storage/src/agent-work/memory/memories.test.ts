@@ -176,6 +176,16 @@ test("consolidation preserves every source and privacy and rejects mixed or stal
   );
 });
 
+test("cached scopes expire at their last memory deadline without a write", async () => {
+  const scope = { kind: "routine" as const, id: crypto.randomUUID() };
+  await add(scope, "expires", new Date(now + 60000).toISOString());
+  const refs = (at: number) => fixture.store.memories.scopedRefs("org", ["agent"], at);
+  expect(await refs(now)).toHaveLength(1);
+  expect(await refs(now + 60000)).toEqual([]);
+  await fixture.store.memories.purgeExpired(now + 60000);
+  expect(await refs(now + 60000)).toEqual([]);
+});
+
 test("cleanup scope references stay isolated and refresh after memory writes and removals", async () => {
   const refs = () => fixture.store.memories.scopedRefs("org", ["agent"], now);
   expect(await refs()).toEqual([]);
@@ -780,12 +790,19 @@ test("reflection completion stores only the covered position, scoped to organiza
   expect(await memoryReflections.get("org", "agent")).toBeUndefined();
   await memoryReflections.completed("org", "agent", "10", now);
   await memoryReflections.completed("org", "agent", "20", now + 1);
-  expect(await memoryReflections.get("org", "agent")).toEqual({
-    organizationId: "org",
-    userAgentId: "agent",
-    through: "20",
-    reflectedAt: now + 1,
-  });
+  await memoryReflections.completed("org", "agent", "9", now + 2);
+  expect((await memoryReflections.get("org", "agent"))?.through).toBe("20");
+  const reopened = await AgentWorkStore.open(fixture.path);
+  try {
+    expect(await reopened.memoryReflections.get("org", "agent")).toEqual({
+      organizationId: "org",
+      userAgentId: "agent",
+      through: "20",
+      reflectedAt: now + 1,
+    });
+  } finally {
+    reopened.close();
+  }
   expect(await memoryReflections.get("other", "agent")).toBeUndefined();
   expect(await memoryReflections.get("org", "other")).toBeUndefined();
 });

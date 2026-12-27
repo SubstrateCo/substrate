@@ -157,12 +157,12 @@ export function createAgentWorkRuntime(
       context.host.reconcile(org, {
         busySessionIds: executor.busySessionIds(),
         turns: steering.facts(),
-        ...(memoryScopes?.length && { memoryScopes }),
+        ...(memoryScopes?.batch.length && { memoryScopes: memoryScopes.batch }),
       }),
     );
     if (!active()) return;
-    if (memoryScopes) memoryCleanup.markChecked();
     yield* memoryCleanup.remove(result.removedMemoryScopes);
+    memoryScopes?.markChecked();
     wakeAt(result.nextAvailableAt);
     yield* executor.reconcile(result.turns);
     if (!active()) return;

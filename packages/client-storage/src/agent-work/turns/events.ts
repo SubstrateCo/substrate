@@ -353,11 +353,15 @@ export function eventRepository(run: RunTransaction) {
     /**
      * Deletes the events and attempts of turns whose every attempt here
      * finished before `cutoff`, `batchTurns` turns per transaction. Keeps each agent's newest turn
-     * and the turn of the newest event, so that append positions and transcript cursors never go
+     * and its last appended event, so that append positions and transcript cursors never go
      * back. A turn with an unfinished attempt (live, or lost before its end) is never deleted.
      * Returns how many turns went, and when the next turn end crosses the cutoff, or null.
      */
-    pruneFinished: async (cutoff: number, keepTurnIds: readonly string[], batchTurns = 20) => {
+    pruneFinished: async (
+      cutoff: number,
+      keepTurnIds: readonly { organizationId: string; turnId: string }[],
+      batchTurns = 20,
+    ) => {
       let deleted = 0;
       for (;;) {
         const batch = await run(async (tx) => {
@@ -375,17 +379,21 @@ export function eventRepository(run: RunTransaction) {
                 SELECT 1 FROM turn_events n
                 WHERE n.organization_id = e.organization_id AND n.turn_id = e.turn_id
                   AND n.kind = 'turn_finished' AND n.created_at >= ${cutoff})
-              AND e.turn_id NOT IN (
-                SELECT turn_id FROM (
-                  SELECT turn_id, max(created_at) FROM turn_runs
+              AND (e.organization_id, e.turn_id) NOT IN (
+                SELECT organization_id, turn_id FROM (
+                  SELECT organization_id, turn_id, max(created_at) FROM turn_runs
                   GROUP BY organization_id, user_agent_id)
                 UNION ALL
-                SELECT turn_id FROM turn_events
-                WHERE rowid = (SELECT max(rowid) FROM turn_events))
+                SELECT organization_id, turn_id FROM (
+                  SELECT r.organization_id, r.turn_id, max(t.rowid)
+                  FROM turn_runs r JOIN turn_events t USING (organization_id, turn_id, attempt)
+                  GROUP BY r.organization_id, r.user_agent_id))
               ${
                 keepTurnIds.length
-                  ? sql`AND e.turn_id NOT IN (${sql.join(
-                      keepTurnIds.map((id) => sql`${id}`),
+                  ? sql`AND (e.organization_id, e.turn_id) NOT IN (VALUES ${sql.join(
+                      keepTurnIds.map(
+                        ({ organizationId, turnId }) => sql`(${organizationId}, ${turnId})`,
+                      ),
                       sql`, `,
                     )})`
                   : sql``

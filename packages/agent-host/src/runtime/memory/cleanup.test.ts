@@ -1,6 +1,42 @@
 import { agentId, organizationId, runtimeFixture } from "../test-support.ts";
 import { expect, test } from "bun:test";
 
+test("cleanup retries failed batches and does not skip scopes when the list shrinks", async () => {
+  const f = await runtimeFixture();
+  try {
+    const refs = Array.from({ length: 1002 }, () => ({
+      userAgentId: agentId,
+      kind: "routine" as const,
+      id: crypto.randomUUID(),
+    }));
+    f.store.memories.scopedRefs = async () => refs;
+    const reconcile = f.control.api.reconcile.bind(f.control.api);
+    const batches: string[][] = [];
+    f.control.api.reconcile = async (...args) => {
+      batches.push((args[1].memoryScopes ?? []).map((s) => s.id));
+      if (batches.length === 1) throw new TypeError("offline");
+      return { ...(await reconcile(...args)), removedMemoryScopes: [refs[0]!] };
+    };
+    const list = f.store.memories.list;
+    f.store.memories.list = async () => {
+      throw new Error("cleanup failed");
+    };
+    await f.runtime.start();
+    await f.hint();
+    f.store.memories.list = list;
+    await f.hint();
+    const tail = refs.slice(1000).map((s) => s.id);
+    refs.shift();
+    await f.hint();
+    expect(batches[0]).toHaveLength(1000);
+    expect(batches[1]).toEqual(batches[0]!);
+    expect(batches[2]).toEqual(batches[0]!);
+    expect(batches[3]).toEqual(tail);
+  } finally {
+    await f.close();
+  }
+});
+
 test("sync removes deleted routine and subscription memory after reconnect without removing other scopes", async () => {
   const f = await runtimeFixture();
   try {

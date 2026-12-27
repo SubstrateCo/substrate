@@ -575,12 +575,27 @@ test("a background turn is told to wrap up as soon as owner work waits behind it
   const turn = f.control.queueTurn({ session, items: [tick] });
   await f.hint();
   f.control.waiting.push({ ...f.ownerItem().item, sessionId: session.id });
+  f.hooks.command = (command) =>
+    command.type === "steer" ? Promise.reject(new CodeError("harness-error")) : undefined;
+  await f.hint();
+  expect(f.hostCalls("progress").map(({ body }) => body)).not.toContainEqual(
+    expect.objectContaining({ wrappedUp: true }),
+  );
+  const notes = async () =>
+    (await f.store.events.list(organizationId, turn.turn.id)).filter(
+      (event) =>
+        event.kind === "note" && event.data.text === "Your owner is waiting. Wrap up and hand off.",
+    );
+  expect(await notes()).toHaveLength(0);
+  f.hooks.command = undefined;
   await f.hint();
   expect(f.commands.find((command) => command.type === "steer")).toMatchObject({
     turnId: turn.turn.id,
     text: "Your owner is waiting. Wrap up and hand off.",
   });
   expect(f.hostCalls("progress").at(-1)!.body).toMatchObject({ wrappedUp: true });
+  await f.hint();
+  expect(await notes()).toHaveLength(1);
 });
 
 test("a slow steer in one agent does not hold up another agent's owner message", async () => {

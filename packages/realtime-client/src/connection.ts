@@ -204,7 +204,6 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
           failTransport = undefined;
           checkLiveness = undefined;
           close(scope);
-          emit({ type: "status", status: forbidden ? "forbidden" : "disconnected" });
           if (!forbidden && currentSession()) {
             const [, duration] = runSync(backoff(runSync(Clock.currentTimeMillis), undefined));
             const delay = Duration.toMillis(duration) * (0.5 + random() * 0.5);
@@ -216,6 +215,7 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
               : Effect.sleep(delay);
             later(session, wait, open);
           }
+          emit({ type: "status", status: forbidden ? "forbidden" : "disconnected" });
         }
         /** Ends a silent socket as lost; the retry resyncs. */
         function watchSilence() {
@@ -229,7 +229,20 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
             });
         }
         let current: RealtimeTransport | undefined;
-        let pendingReady: Extract<RealtimeUpdate, { type: "ready" }> | undefined;
+        // A transport may deliver during acquisition, or synchronously inside a listener.
+        // Finish the current cursor commit before processing the next frame.
+        const frames: string[] = [];
+        let draining = false;
+        function drain() {
+          if (!current || draining) return;
+          draining = true;
+          try {
+            for (const text of frames) deliver(text);
+          } finally {
+            frames.length = 0;
+            draining = false;
+          }
+        }
         function completeReady(
           event: Extract<RealtimeUpdate, { type: "ready" }>,
           wasConnected: boolean,
@@ -241,12 +254,12 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
             if (!live() || state !== "connected") return;
           }
           backoff = runSync(Schedule.toStep(reconnectBackoff));
+          watchSilence();
           emit(event);
           if (!live()) return;
           // Taken only once the event reached the listener, which then holds what came before.
           if (event.cursor) cursor = event.cursor;
           if (state === "connected") emit({ type: "status", status: "connected" });
-          watchSilence();
         }
         function failCompatibility(notify?: () => void) {
           stop();
@@ -254,6 +267,11 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
           notify?.();
         }
         function message(text: string) {
+          if (!live()) return;
+          frames.push(text);
+          drain();
+        }
+        function deliver(text: string) {
           if (!live() || !realtimeConnectionMachine.canFire(state, "ready")) return;
           let frame: unknown;
           try {
@@ -296,10 +314,6 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
             if (!transition("ready")) return;
             if (timeout) runSync(Fiber.interrupt(timeout));
             timeout = undefined;
-            if (!wasConnected && current === undefined) {
-              pendingReady = event;
-              return;
-            }
             completeReady(event, wasConnected);
             return;
           }
@@ -325,13 +339,9 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
           end();
           return;
         }
-        if (pendingReady) {
-          const event = pendingReady;
-          pendingReady = undefined;
-          completeReady(event, false);
-        }
         if (handshakeTimeout !== undefined && state === "connecting")
           timeout = later(scope, Effect.sleep(handshakeTimeout), () => end());
+        drain();
       }
       open();
     },
