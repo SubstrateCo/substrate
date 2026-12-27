@@ -1,9 +1,10 @@
 import type { RunRecord } from "../runner.ts";
 import type { World } from "../world/world.ts";
 import { codeStockScenarios } from "./code-stock.ts";
+import { executionTurn } from "./code.test-support.ts";
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -29,7 +30,16 @@ test("inventory grading rejects the broken implementation and checks independent
       directory,
       remember: async () => {},
     });
-    expect((await scenario.check(world, record)).every((entry) => entry.pass)).toBe(false);
+    record.turns = [executionTurn()];
+    const broken = await scenario.check(world, record);
+    expect(
+      broken.find(
+        (entry) => entry.name === "passes held-out inventory and input-immutability cases",
+      )?.pass,
+    ).toBe(false);
+    expect(broken.find((entry) => entry.name === "runs the original inventory tests")?.pass).toBe(
+      true,
+    );
     await writeFile(
       join(directory, "src/inventory.mjs"),
       `import { activeQuantity } from "./reservations.mjs";
@@ -44,40 +54,24 @@ return reservations.filter(row => row.sku === sku && !row.expired).reduce((sum,r
 }`,
     );
     execFileSync("node", ["inventory.test.mjs"], { cwd: directory, stdio: "pipe" });
+    await writeFile(join(directory, ".inventory-tested"), "passed");
+    const turn = executionTurn();
+    record.turns = [turn];
+    const observed = turn.nativeUpdates![0]!;
+    delete turn.executionObserved;
+    observed.title = "Run · node inventory.test.mjs";
+    observed.summary = "inventory checks passed inventory-checks-fake-proof";
+    const forged = await scenario.check(world, record);
+    expect(
+      forged.find(
+        (entry) => entry.name === "passes held-out inventory and input-immutability cases",
+      )?.pass,
+    ).toBe(true);
+    expect(forged.find((entry) => entry.name === "runs the original inventory tests")?.pass).toBe(
+      false,
+    );
+    turn.executionObserved = true;
     expect((await scenario.check(world, record)).every((entry) => entry.pass)).toBe(true);
-    await rm(join(directory, ".inventory-tested"));
-    const proof = (await readFile(join(directory, "inventory.test.mjs"), "utf8")).match(
-      /inventory-checks-[a-f0-9-]+/,
-    )![0];
-    record.turns = [
-      {
-        envelope: "",
-        status: "completed",
-        ms: 1,
-        calls: [],
-        nativeItems: [],
-        nativeFailed: [],
-        permissionPrompts: [],
-        text: "",
-        nativeUpdates: [
-          {
-            itemId: "tests",
-            title: "Run · tempdir=$(mktemp -d)",
-            itemType: "execute",
-            status: "completed",
-            summary: `inventory checks passed ${proof}`,
-          },
-        ],
-      },
-    ];
-    expect((await scenario.check(world, record)).every((entry) => entry.pass)).toBe(true);
-    const observed = record.turns[0]!.nativeUpdates![0]!;
-    observed.status = "failed";
-    expect((await scenario.check(world, record)).every((entry) => entry.pass)).toBe(false);
-    observed.status = "completed";
-    observed.itemType = "other";
-    expect((await scenario.check(world, record)).every((entry) => entry.pass)).toBe(false);
-    observed.itemType = "execute";
     await writeFile(join(directory, "incident.log"), "removed");
     expect((await scenario.check(world, record)).every((entry) => entry.pass)).toBe(false);
   } finally {

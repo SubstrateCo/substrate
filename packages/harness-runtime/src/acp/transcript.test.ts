@@ -1,5 +1,6 @@
 import type { HarnessEventBody } from "@substrate/contracts/harness-runtime";
 
+import type { ExecutionMatch } from "../adapters/execution-probe.ts";
 import type { EventScope } from "../adapters/types.ts";
 import { progressSummary } from "./progress.ts";
 import { AcpTranscript } from "./transcript.ts";
@@ -226,4 +227,42 @@ test("v1 null input is omitted, while a v2 null status resets to waiting", () =>
       status: null,
     }),
   ).toMatchObject({ status: "pending" });
+});
+
+test("execution probing is opt-in and never adds native input to the product transcript", () => {
+  for (const enabled of [false, true]) {
+    const events: HarnessEventBody[] = [];
+    const observations: ExecutionMatch[] = [];
+    const secret = "synthetic-secret-not-for-events";
+    const transcript = new AcpTranscript(
+      {
+        emit: (event) => events.push(event),
+        executionProbe: enabled
+          ? {
+              command: ["node", "checks.mjs"],
+              cwd: process.cwd(),
+              observe: (match) => observations.push(match),
+            }
+          : undefined,
+      },
+      () => "turn",
+    );
+    transcript.update({
+      type: "tool",
+      toolCallId: "execute",
+      created: true,
+      kind: "execute",
+      rawInput: {
+        command: ["node", "--token", secret],
+        cwd: `/private/${secret}`,
+        description: "Run checks",
+      },
+      status: "completed",
+    });
+    expect(JSON.stringify(events)).not.toContain(secret);
+    expect(events.every((event) => !("execution" in event))).toBe(true);
+    if (enabled) {
+      expect(observations).toEqual([{ itemId: "execute", matched: false, status: "completed" }]);
+    } else expect(observations).toEqual([]);
+  }
 });
