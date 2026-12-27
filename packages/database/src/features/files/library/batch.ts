@@ -1,3 +1,4 @@
+import type { RecordBatchReturning } from "@substrate/contracts/agent-tools/tools";
 import type { LibraryRecord } from "@substrate/contracts/files/library";
 
 import type { RepositoryContext } from "../../../core/repository-context";
@@ -17,13 +18,15 @@ export function writeLibraryBatch<Input>(
   items: readonly Input[],
   write: (tx: RepositoryContext, item: Input, requestId: string) => Promise<LibraryRecord>,
   read: (tx: RepositoryContext, recordId: string) => Promise<LibraryRecord>,
+  returning?: RecordBatchReturning,
 ) {
   return ctx.transaction(async (tx) => {
     const ids: string[] = [];
     for (const [index, item] of items.entries())
       ids.push((await write(tx, item, itemRequestId(tool, requestId, index))).entityId);
+    if (returning === "ids") return { records: [], recordIds: ids };
     const records = [];
     for (const recordId of ids) records.push({ recordId, detail: await read(tx, recordId) });
-    return { ...records[0]!.detail, records };
+    return { records };
   });
 }

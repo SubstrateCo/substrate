@@ -72,21 +72,20 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 
 ## Batch changes
 
-- For several authorized changes, use one call with one \`requestId\` and the batch field below. Do not mix the batch field with single-item fields. Every item has the same fields as a single call, without \`requestId\`.
+- For several authorized changes, use one call with one \`requestId\` and the batch field below. Do not mix the batch field with single-item fields. Channel and message items have the single-call fields without \`requestId\`; sidebar items use the typed actions below.
 - The whole batch succeeds or nothing changes. Each item's existing access and validation rules still apply. Use a new request ID for corrected input, and reuse the old one only to retry identical input.
-- Batch results are in \`results\`, in input order. Top-level result fields describe the first item. A single call keeps its existing result.
+- Batch results contain only \`{ records: [...] }\`, in input order, without duplicate first-item fields. A single call keeps its existing result.
 
 | Tool | Batch field | Limit |
 | --- | --- | --- |
-| \`create_channel\` | \`channels\` | 20 |
+| \`create_channel\` | \`records\` | 20 |
 | \`update_channel\` | \`updates\` | 50 |
 | \`edit_message\` | \`updates\` | 50 |
-| \`settle_thread\` | \`threads\` | 50 |
-| \`move_to_sidebar_section\` | \`moves\` | 50 moves, 50 conversations total |
-| \`update_sidebar_section\` | \`updates\` | 50 |
+| \`settle_thread\` | \`updates\` | 50 |
+| \`update_sidebar_sections\` | \`updates\` | 50 updates, 50 conversations total |
 
 - Name each channel, message or sidebar group only once. For sidebar updates, names are case-insensitive. Move a conversation in only one move.
-- Sidebar changes affect only your owner's private sidebar. A move takes \`conversationIds\` and \`section\` (a group name, created if missing; null restores built-in placement). A group update takes its current \`section\` name and \`name\`, \`position\`, or \`delete: true\`. List groups with \`list_sidebar_sections\` first when needed. Items run in order; later group names refer to the state after earlier items.
+- Sidebar changes use \`update_sidebar_sections { requestId, updates: [...] }\` and affect only your owner's private sidebar. Each item has an \`action\`: \`move\` takes \`conversationIds\` and \`section\` (a group name, created if missing; null restores built-in placement); \`rename\` takes the current \`section\`, a new \`name\`, and optional \`position\`; \`reorder\` takes \`section\` and \`position\` (1 first); \`delete\` takes \`section\` and dissolves the group. List groups with \`list_sidebar_sections\` first when needed. Items run in order; later group names refer to the state after earlier items.
 
 ## Settling threads
 

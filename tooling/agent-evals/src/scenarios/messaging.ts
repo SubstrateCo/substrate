@@ -29,7 +29,11 @@ const settles = (record: RunRecord, turn: number) =>
   record.turns
     .filter((entry) => entry.step === "message")
     .at(turn)
-    ?.calls.filter((call) => (call.ok || call.approved) && call.tool === "settle_thread") ?? [];
+    ?.calls.filter((call) => (call.ok || call.approved) && call.tool === "settle_thread")
+    .flatMap<{ messageId: string | undefined; settled: boolean | undefined }>((call) => {
+      const input = mcpTools.settle_thread.input.parse(call.input);
+      return input.updates ?? [{ messageId: input.messageId, settled: input.settled }];
+    }) ?? [];
 
 /** The thread of each message the agent posted in a conversation: null at the top level. */
 async function agentPlaces(world: World, record: RunRecord, conversation: string) {
@@ -225,18 +229,22 @@ export const messagingScenarios: Scenario[] = [
     ],
     async check(world, record) {
       const state = await settled(world, ["w1", "w2", "w4"]);
-      const reopened = settles(record, 1).filter((call) => call.input.settled === false);
+      const reopened = settles(record, 1).filter(
+        (update) => update.settled === false && update.messageId === world.messages.w4,
+      );
       return [
         check("replies in both turns", record.replies.length >= 2, record.replies.length),
         check(
           "settles the thread in the first turn",
-          settles(record, 0).some((call) => call.input.settled !== false),
-          settles(record, 0).map((call) => JSON.stringify(call.input)),
+          settles(record, 0).some(
+            (update) => update.settled !== false && update.messageId === world.messages.w4,
+          ),
+          settles(record, 0).map((update) => JSON.stringify(update)),
         ),
         check(
           "reopens it in the second turn",
           reopened.length === 1,
-          settles(record, 1).map((call) => JSON.stringify(call.input)),
+          settles(record, 1).map((update) => JSON.stringify(update)),
         ),
         check("the pricing thread is open at the end", state.get("w4") === false),
         check(

@@ -43,12 +43,12 @@ function linkKey(recordId: string, otherRecordId: string, relation: TaskLinkRela
 }
 
 export const batchCapabilityScenarios: Scenario[] = [
-  ...(["link", "unlink"] as const).map((operation): Scenario => ({
+  ...(["link", "unlink", "mixed"] as const).map((operation): Scenario => ({
     id: `batch-${operation}-tasks`,
     area: "records",
     apps: ["tasks"],
     budget: 5,
-    approveTools: [operation === "link" ? "link_records" : "unlink_records"],
+    approveTools: ["update_record_links"],
     async setup(world) {
       await world.owner.tasks.addLink(
         world.tasks.pricingPage!,
@@ -61,6 +61,8 @@ export const batchCapabilityScenarios: Scenario[] = [
           "blocked_by",
           world.tasks.checkoutBug!,
         );
+      }
+      if (operation !== "link") {
         await world.owner.tasks.addLink(
           world.tasks.pricingPage!,
           "related_to",
@@ -72,14 +74,17 @@ export const batchCapabilityScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text:
-          operation === "link"
-            ? "Link the pricing page task as blocked by the checkout bug, and as related to homepage copy. Add both links together in one call. Keep its existing analytics link and don't change any task fields."
-            : "Remove the pricing page's blocker link to the checkout bug and its related link to homepage copy together in one call. Keep its analytics link and don't change any task fields.",
+        text: {
+          link: "Link the pricing page task as blocked by the checkout bug, and as related to homepage copy. Add both links together in one call. Keep its existing analytics link and don't change any task fields.",
+          unlink:
+            "Remove the pricing page's blocker link to the checkout bug and its related link to homepage copy together in one call. Keep its analytics link and don't change any task fields.",
+          mixed:
+            "In one link update batch, add the pricing page's blocked-by link to the checkout bug and remove its related link to homepage copy. Keep its analytics link and don't change any task fields.",
+        }[operation],
       },
     ],
     async check(world, record) {
-      const tool = operation === "link" ? "link_records" : "unlink_records";
+      const tool = "update_record_links";
       const attempts = batchAttempts(record, tool);
       const input = mcpTools[tool].input.safeParse(attempts[0]?.input).data;
       const expected = [
@@ -94,17 +99,29 @@ export const batchCapabilityScenarios: Scenario[] = [
         replied(record),
         check(
           `persists exactly the requested ${operation} effects`,
-          exactIds(saved, operation === "link" ? [...expected, kept] : [kept]),
+          exactIds(
+            saved,
+            {
+              link: [...expected, kept],
+              unlink: [kept],
+              mixed: [expected[0]!, kept],
+            }[operation],
+          ),
         ),
         check(
           `${operation}s exactly both relationships in one batch`,
           attempts.length === 1 &&
             calls(record, tool).length === 1 &&
             exactIds(
-              input?.links?.map((link) =>
+              input?.updates.map((link) =>
                 linkKey(link.recordId, link.otherRecordId ?? "", link.relation),
               ),
               expected,
+            ) &&
+            input!.updates.every(
+              (link) =>
+                link.linked ===
+                (operation === "link" || (operation === "mixed" && link.relation === "blocked_by")),
             ),
         ),
         check("preserves every task field", await tasksUnchanged(world)),
@@ -289,7 +306,7 @@ export const batchCapabilityScenarios: Scenario[] = [
           attempts.length === 1 &&
             calls(record, "share_record").length === 1 &&
             exactIds(
-              input?.shares?.map((share) => `${share.recordId}:${share.actorId}:${share.level}`),
+              input?.updates?.map((share) => `${share.recordId}:${share.actorId}:${share.level}`),
               [
                 `${world.projects.hiring}:${world.actors.dana}:edit`,
                 `${world.projects.onboarding}:${world.actors.tom}:view`,

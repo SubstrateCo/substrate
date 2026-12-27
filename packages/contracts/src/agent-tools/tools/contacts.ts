@@ -7,7 +7,13 @@ import {
 } from "./customer-results.ts";
 import { scalarExtensionResult, scalarExtensionWrite } from "./extensions.ts";
 import { creationMetadata, creationMetadataInput } from "./object-metadata.ts";
-import { batchTargets, recordBatch, recordBatchResult, recordUpdates } from "./record-batch.ts";
+import {
+  batchTargets,
+  compactRecordBatchResult,
+  recordBatch,
+  recordBatchReturning,
+  recordUpdates,
+} from "./record-batch.ts";
 import { byAction, id, page, pageInput, queryInput, requestId } from "./shared.ts";
 import { z } from "zod";
 
@@ -22,12 +28,7 @@ export const contactDetailActions = [
   "updateUrl",
   "removeUrl",
 ] as const;
-const contactResult = z.object({
-  record: contactDetail.describe("The full contact record; its ID is profile.entityId."),
-});
 const mutations = byAction([...contactWrite.options]);
-const identifier = mutations.addIdentifier.shape;
-const address = mutations.addAddress.shape;
 const detailChanges = z.discriminatedUnion("action", [
   mutations.addIdentifier.omit({ organizationId: true, contactEntityId: true }).strict(),
   mutations.updateIdentifier.omit({ organizationId: true, contactEntityId: true }).strict(),
@@ -89,7 +90,7 @@ export const contactTools = {
       { field: "companyEntityId", access: "edit", type: "company", replay: false },
       { field: "sourceMessageId", access: "message" },
     ]),
-    creates: { field: "records[].recordId", type: "contact" },
+    creates: { field: "records[].recordId", compactField: "recordIds[]", type: "contact" },
     title: "Create contacts",
     description:
       "Create 1–100 customer contacts in one atomic call, not users or messaging actors. Each record takes a stated email and phone, and a company with a job title. When a person comes from a message, set sourceMessageId to keep that message as the contact's source; everyone in the workspace can read contacts, and your owner's request in this turn to add the person is the approval. Search with list_contacts first; never invent contact details or merge on a name match. Results follow input order, with each full result in detail.",
@@ -98,6 +99,7 @@ export const contactTools = {
     input: z
       .object({
         requestId,
+        returning: recordBatchReturning,
         records: recordBatch(
           mutations.createContact
             .omit({ organizationId: true, action: true })
@@ -116,7 +118,7 @@ export const contactTools = {
         ),
       })
       .strict(),
-    output: recordBatchResult(
+    output: compactRecordBatchResult(
       z.object({ record: createdContact, extensions: scalarExtensionResult.optional() }),
     ),
   },
@@ -150,52 +152,10 @@ export const contactTools = {
           affiliations: z.array(affiliationChanges).min(1).max(100).optional(),
         })
         .strict(),
+      { returning: recordBatchReturning },
     ),
-    output: recordBatchResult(
+    output: compactRecordBatchResult(
       z.object({ record: updatedContact, extensions: scalarExtensionResult.optional() }),
     ),
-  },
-  change_contact_detail: {
-    targets: [{ field: "contactEntityId", access: "edit", type: "contact" }],
-    title: "Change contact email, phone, address or URL",
-    description:
-      "Add, update or remove one email or phone (identifier), postal address or web URL on a contact. Prefer update_contacts with changes.details for several actions or contacts in one atomic call. Update and remove take the detail's ID from get_record. An update replaces the detail's fields. A phone number needs its country: set countryCode, such as US, or write the number with its + prefix. isPrimary true makes it the primary of its kind. Record only what a person or message states. Returns the contact in record.profile, with identifiers, addresses, urls and affiliations beside it.",
-    readOnly: false,
-    idempotent: true,
-    destructive: true,
-    // One flat object: some MCP clients show no fields for a tool whose input is a union. The
-    // server checks the fields of each action with the contact form's own schema.
-    input: z
-      .object({
-        requestId,
-        action: z
-          .enum(contactDetailActions)
-          .describe(
-            "add, update or remove an Identifier (an email or phone), an Address or a Url. Use add for a new number or address; update replaces an existing one.",
-          ),
-        contactEntityId: id,
-        id: id
-          .optional()
-          .describe("The detail's ID from the contact payload. Needed to update or remove."),
-        type: identifier.type.optional().describe("Identifier: email or phone."),
-        value: identifier.value
-          .optional()
-          .describe("Identifier: the email address or phone number."),
-        extension: identifier.extension,
-        countryCode: identifier.countryCode.describe(
-          "Two letters, such as US: of a phone number without a + prefix, or of an address.",
-        ),
-        label: identifier.label.describe("Such as Work or Mobile."),
-        isPrimary: identifier.isPrimary,
-        url: mutations.addUrl.shape.url.optional().describe("Url: the address."),
-        streetAddress: address.streetAddress,
-        extendedAddress: address.extendedAddress,
-        city: address.city,
-        region: address.region,
-        postalCode: address.postalCode,
-        formattedAddress: address.formattedAddress,
-      })
-      .strict(),
-    output: contactResult,
   },
 } as const;

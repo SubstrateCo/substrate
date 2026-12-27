@@ -35,6 +35,7 @@ test("delete_records rejects empty, duplicate, oversized, and unsupported batche
 
 test("replacement hints direct stale tool calls to current tools", () => {
   for (const [tool, replacement] of Object.entries(retiredTools)) {
+    expect(Object.hasOwn(mcpTools, tool)).toBe(false);
     expect(Object.hasOwn(mcpTools, replacement.split(" ")[0]!)).toBe(true);
     expect(retiredToolHint(tool)).toContain(replacement);
   }
@@ -65,7 +66,7 @@ test("every tool input rejects unknown keys, so a model cannot supply trusted co
 });
 
 test("routine tools run on the server; the host handles handoffs and memory", () => {
-  for (const name of ["list_routines", "create_routine"])
+  for (const name of ["list_scheduled_work", "create_routine"])
     expect(mcpCall.safeParse({ ...scope, tool: name }).success).toBe(true);
   expect(
     Object.entries(mcpTools)
@@ -106,7 +107,6 @@ const externalTable = {
   allow: [
     "archive_records",
     "attach_file",
-    "change_contact_detail",
     "configure_custom_table",
     "create_channel",
     "create_companies",
@@ -120,7 +120,6 @@ const externalTable = {
     "discover_objects",
     "edit_message",
     "get_record",
-    "link_records",
     "list_activity",
     "list_agents",
     "list_assignees",
@@ -140,7 +139,6 @@ const externalTable = {
     "list_sidebar_sections",
     "list_tasks",
     "move_messages",
-    "move_to_sidebar_section",
     "mutate_custom_rows",
     "publish_object_configuration",
     "query_custom_rows",
@@ -148,15 +146,12 @@ const externalTable = {
     "read_file",
     "read_object_configuration",
     "read_thread",
-    "remove_contact_affiliation",
     "remove_message_attachments",
     "request_access",
     "save_file",
     "search",
-    "set_contact_affiliation",
     "settle_thread",
     "share_record",
-    "unlink_records",
     "update_agent",
     "update_channel",
     "update_companies",
@@ -164,7 +159,8 @@ const externalTable = {
     "update_file_record",
     "update_interface",
     "update_projects",
-    "update_sidebar_section",
+    "update_record_links",
+    "update_sidebar_sections",
     "update_tasks",
   ],
   approval: ["delete_custom_rows", "delete_records"],
@@ -177,8 +173,7 @@ const externalTable = {
     "download_file",
     "get_me",
     "list_my_work",
-    "list_routines",
-    "list_wakes",
+    "list_scheduled_work",
     "preview_interface",
     "update_routine",
     "upload_file",
@@ -279,7 +274,6 @@ test("every write with a requestId names what a replay or proposal must check", 
     "create_agent",
     "update_agent",
     "create_channel",
-    "update_sidebar_section",
     "wake_me",
     "unsubscribe",
     "upload_file",
