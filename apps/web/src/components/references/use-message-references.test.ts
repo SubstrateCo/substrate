@@ -92,7 +92,7 @@ describe("message references", () => {
 describe("one message's context from a page", () => {
   test("a placeholder page without the message is still loading", () => {
     const context = pageMessageContext(
-      { ...page, data: [row("other root")], isPlaceholderData: true },
+      { ...page, data: new Map([["other root", row("other root")]]), isPlaceholderData: true },
       "root",
     );
     expect(context).toMatchObject({ data: undefined, loading: true });
@@ -100,14 +100,17 @@ describe("one message's context from a page", () => {
 
   test("a placeholder page with the message shows its context at once", () => {
     const context = pageMessageContext(
-      { ...page, data: [row("root")], isPlaceholderData: true },
+      { ...page, data: new Map([["root", row("root")]]), isPlaceholderData: true },
       "root",
     );
     expect(context).toMatchObject({ data: row("root"), loading: false });
   });
 
   test("a loaded page without the message is not loading", () => {
-    const context = pageMessageContext({ ...page, data: [row("other")] }, "root");
+    const context = pageMessageContext(
+      { ...page, data: new Map([["other", row("other")]]) },
+      "root",
+    );
     expect(context).toMatchObject({ data: undefined, loading: false });
   });
 });
