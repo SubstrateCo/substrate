@@ -3,7 +3,6 @@ import type { BrowserContext, Page } from "@playwright/test";
 import { z } from "zod";
 
 type ProbedWindow = Window & { __meetingPeers?: RTCPeerConnection[] };
-type ScreenWindow = Window & { __meetingScreenSize?: { width: number; height: number } };
 type OutboundCounters = Pick<
   RTCOutboundRtpStreamStats,
   "id" | "kind" | "packetsSent" | "bytesSent" | "framesEncoded" | "framesSent"
@@ -303,13 +302,10 @@ export async function readMediaProbe(page: Page) {
 export async function installSyntheticScreen(page: Page) {
   isolateContext(page);
   await page.context().addInitScript(() => {
-    const screenWindow: ScreenWindow = window;
-    screenWindow.__meetingScreenSize = { width: 1280, height: 720 };
     navigator.mediaDevices.getDisplayMedia = async () => {
       const canvas = document.createElement("canvas");
-      const size = screenWindow.__meetingScreenSize ?? { width: 1280, height: 720 };
-      canvas.width = size.width;
-      canvas.height = size.height;
+      canvas.width = 1280;
+      canvas.height = 720;
       const context = canvas.getContext("2d")!;
       let frame = 0;
       const draw = () => {
@@ -333,12 +329,5 @@ export async function installSyntheticScreen(page: Page) {
       track.addEventListener("ended", () => window.clearInterval(timer), { once: true });
       return stream;
     };
-  });
-}
-
-export async function usePortraitScreen(page: Page) {
-  await page.evaluate(() => {
-    const screenWindow: ScreenWindow = window;
-    screenWindow.__meetingScreenSize = { width: 720, height: 1280 };
   });
 }
