@@ -82,6 +82,8 @@ test("a message attachment preview reuses the stored preview and still checks ac
   };
   const first = await service.messageAttachmentPreview(scope, input);
   const second = await service.messageAttachmentPreview(scope, input);
+  expect(first.success).toBe(true);
+  expect(second.success).toBe(true);
   expect(first.success && second.success && second.data.bytes).toEqual(
     first.success && first.data.bytes,
   );

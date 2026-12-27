@@ -3,14 +3,17 @@ import { ObjectNotFoundError } from "./types";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
-test("signed downloads preserve attachment filenames and serve pictures inline", async () => {
-  const storage = createS3Storage({
-    endpoint: "https://s3.test",
+const storageAt = (endpoint = "https://s3.test") =>
+  createS3Storage({
+    endpoint,
     region: "us-east-1",
     bucket: "test",
     accessKeyId: "test",
     secretAccessKey: "test",
   });
+
+test("signed downloads preserve attachment filenames and serve pictures inline", async () => {
+  const storage = storageAt();
   const attachment = new URL(
     await storage.signDownload("file", { kind: "attachment", filename: "résumé (final).txt" }),
   );
@@ -41,13 +44,7 @@ test("read enforces byte limits", async () => {
     },
   });
   try {
-    const storage = createS3Storage({
-      endpoint: server.url.href,
-      region: "us-east-1",
-      bucket: "test",
-      accessKeyId: "test",
-      secretAccessKey: "test",
-    });
+    const storage = storageAt(server.url.href);
     expect(await storage.read("empty", 0)).toEqual(new Uint8Array());
     expect(await storage.read("key", 6)).toEqual(new TextEncoder().encode("object"));
     await rejects(storage.read("key", 5), {
@@ -62,14 +59,12 @@ test("read enforces byte limits", async () => {
 
 test("a seek streams only its requested storage bytes, not the complete object", async () => {
   const ranges: (string | null)[] = [];
-  let sentBytes = 0;
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch(request) {
       ranges.push(request.headers.get("range"));
       const body = "345";
-      sentBytes += body.length;
       return new Response(body, {
         status: 206,
         headers: { "content-range": "bytes 3-5/1000000", "content-length": "3" },
@@ -77,17 +72,10 @@ test("a seek streams only its requested storage bytes, not the complete object",
     },
   });
   try {
-    const storage = createS3Storage({
-      endpoint: server.url.href,
-      region: "us-east-1",
-      bucket: "test",
-      accessKeyId: "test",
-      secretAccessKey: "test",
-    });
+    const storage = storageAt(server.url.href);
     const body = await storage.stream("video", { start: 3, end: 5 });
     expect(await new Response(body).text()).toBe("345");
     expect(ranges).toEqual(["bytes=3-5"]);
-    expect(sentBytes).toBe(3);
   } finally {
     await server.stop(true);
   }
@@ -115,13 +103,7 @@ test("readHead asks for a byte range and reports the whole object's size", async
     },
   });
   try {
-    const storage = createS3Storage({
-      endpoint: server.url.href,
-      region: "us-east-1",
-      bucket: "test",
-      accessKeyId: "test",
-      secretAccessKey: "test",
-    });
+    const storage = storageAt(server.url.href);
     expect(await storage.readHead("key", 3)).toEqual({
       bytes: new TextEncoder().encode("obj"),
       size: 6,
@@ -170,13 +152,7 @@ test("prefix removal deletes every listed page and fails when an object stays", 
     },
   });
   try {
-    const storage = createS3Storage({
-      endpoint: server.url.href,
-      region: "us-east-1",
-      bucket: "test",
-      accessKeyId: "test",
-      secretAccessKey: "test",
-    });
+    const storage = storageAt(server.url.href);
     await storage.removePrefix("org/");
     expect(listed).toEqual(["org/", "org/"]);
     expect(deleted).toEqual([["org/a", "org/b"], ["org/c"]]);
@@ -203,13 +179,7 @@ test("batch cleanup returns only requested keys whose deletion succeeded", async
     },
   });
   try {
-    const storage = createS3Storage({
-      endpoint: server.url.href,
-      region: "us-east-1",
-      bucket: "test",
-      accessKeyId: "test",
-      secretAccessKey: "test",
-    });
+    const storage = storageAt(server.url.href);
     expect(await storage.removeMany([])).toEqual([]);
     expect(requests).toBe(0);
     expect(await storage.removeMany(["one", "two"])).toEqual(["one"]);
