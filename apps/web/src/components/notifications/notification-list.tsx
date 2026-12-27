@@ -16,6 +16,7 @@ import { InboxZero } from "./inbox-zero";
 import { InboxZeroSettings } from "./inbox-zero-settings";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { FilterBar, type FilterField } from "@/components/filters";
 import { PageTabBar, PageToolbar, WorkConsoleLayout } from "@/components/layout/page-layout";
@@ -50,6 +51,14 @@ import { CheckCheck, ListFilter, Mail } from "lucide-react";
 import { toast } from "sonner";
 
 const unreadFilters: NotificationFilters = { status: { operator: "is", values: ["unread"] } };
+
+function InboxCount({ count }: { count: number }) {
+  return (
+    <CountBadge className={count ? "px-1" : "bg-muted px-1 text-muted-foreground"}>
+      {count}
+    </CountBadge>
+  );
+}
 
 const updateFields: readonly FilterField<"status" | "type">[] = [
   {
@@ -290,14 +299,10 @@ export function NotificationList({
                     back();
                   }}
                 >
-                  <span className="text-xs">
+                  <span className="inline-flex items-center gap-1.5 text-xs">
                     {label}
-                    {view === "focus" && count > 0 && (
-                      <span className="tabular-nums"> {count}</span>
-                    )}
-                    {view === "zero" && zeroPage && (
-                      <span className="tabular-nums"> {zeroPage.total}</span>
-                    )}
+                    {view === "focus" && count > 0 && <InboxCount count={count} />}
+                    {view === "zero" && zeroPage && <InboxCount count={zeroPage.total} />}
                   </span>
                   {view === "updates" && !unread.error && (unread.data?.unread ?? false) && (
                     <span
@@ -324,7 +329,7 @@ export function NotificationList({
               <PageTabBar>
                 <TabsList aria-label="Inbox views">
                   <TabsTrigger value="focus">
-                    Focus {count > 0 && <span className="tabular-nums">{count}</span>}
+                    Focus {count > 0 && <InboxCount count={count} />}
                   </TabsTrigger>
                   <TabsTrigger value="updates" aria-label="Updates">
                     Updates
@@ -337,7 +342,7 @@ export function NotificationList({
                     )}
                   </TabsTrigger>
                   <TabsTrigger value="zero">
-                    Inbox Zero {zeroPage && <span className="tabular-nums">{zeroPage.total}</span>}
+                    Inbox Zero {zeroPage && <InboxCount count={zeroPage.total} />}
                   </TabsTrigger>
                 </TabsList>
               </PageTabBar>

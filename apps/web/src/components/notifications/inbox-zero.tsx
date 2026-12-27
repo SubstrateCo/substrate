@@ -8,6 +8,7 @@ import { InboxSectionFrame } from "./inbox-shell";
 import { Pager } from "@/components/data-table/pagination/table-pagination";
 import { useInfinitePager } from "@/components/data-table/pagination/use-cursor-pages";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { IntentLink } from "@/components/links/intent-link";
@@ -86,7 +87,7 @@ export function InboxZeroPage({ page, onChanged }: { page: InboxPage; onChanged:
                 <span className="wrap-anywhere">{source.name}</span>
               </Heading>
               {count ? (
-                <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+                <CountBadge className="ml-auto bg-muted px-1 text-foreground">{count}</CountBadge>
               ) : (
                 <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
                   <CheckCheck aria-hidden="true" className="size-4" />
