@@ -17,7 +17,6 @@ export const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: r
 export function ghostOf(node: Element) {
   const ghost = node.cloneNode(true);
   if (!(ghost instanceof HTMLElement)) return null;
-  ghost.removeAttribute("data-motion-key");
   ghost.inert = true;
   ghost.setAttribute("aria-hidden", "true");
   ghost.style.position = "absolute";
