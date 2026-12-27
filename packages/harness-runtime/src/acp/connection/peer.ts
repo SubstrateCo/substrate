@@ -1,7 +1,7 @@
 import { HarnessError } from "../../errors.ts";
 import { type NativeLifecycleError } from "../../native.ts";
 import type { AcpLaunch, AcpPeer, OpenAcpPeer } from "../api.ts";
-import type { AcpDriverHandlers } from "../driver.ts";
+import type { AcpDriverHandlers, AcpSessionOpened, DriverCall } from "../driver.ts";
 import { acpProfiles } from "../profiles.ts";
 import { cancellableCall, cleanupCall, connectAcp, type AcpConnectDeps } from "./connection.ts";
 import { Effect } from "effect";
@@ -33,6 +33,23 @@ export const openAcpPeerWith = Effect.fn("harness.openPeer")(function* (
   const connection = live.connection;
   const capabilities = connection.capabilities;
   const authMethods = connection.authMethods.filter(acpProfiles[launch.harness].auth.allows);
+  const temporarySession = <A>(
+    cwd: string,
+    signal: AbortSignal,
+    read: (opened: AcpSessionOpened) => DriverCall<A>,
+  ) =>
+    Effect.acquireUseRelease(
+      connection.newSession({ cwd, mcpServers: [] }, signal),
+      read,
+      ({ sessionId }) =>
+        Effect.gen(function* () {
+          if (capabilities.close)
+            yield* cleanupCall((request) => connection.closeSession(sessionId, request));
+          if (capabilities.delete)
+            yield* cleanupCall((request) => connection.deleteSession(sessionId, request));
+        }),
+    );
+  const quota = connection.quotaStatus?.bind(connection);
   return {
     launch,
     protocolVersion: connection.protocolVersion,
@@ -42,18 +59,16 @@ export const openAcpPeerWith = Effect.fn("harness.openPeer")(function* (
     probeConfigOptions: (cwd, signal) => {
       if (capabilities.sessionOptions)
         return cancellableCall(signal, (request) => connection.sessionOptions(cwd, request));
-      return Effect.acquireUseRelease(
-        connection.newSession({ cwd, mcpServers: [] }, signal),
-        (opened) => Effect.succeed(opened.configOptions),
-        ({ sessionId }) =>
-          Effect.gen(function* () {
-            if (capabilities.close)
-              yield* cleanupCall((request) => connection.closeSession(sessionId, request));
-            if (capabilities.delete)
-              yield* cleanupCall((request) => connection.deleteSession(sessionId, request));
-          }),
-      );
+      return temporarySession(cwd, signal, (opened) => Effect.succeed(opened.configOptions));
     },
+    // claude-agent-acp/dist/quota-status.js:148 reads get_usage via a live session.
+    probeQuota:
+      capabilities.quota && quota
+        ? (cwd, signal) => {
+            const read = () => cancellableCall(signal, quota);
+            return launch.harness === "claude" ? temporarySession(cwd, signal, read) : read();
+          }
+        : undefined,
     authenticate: Effect.fnUntraced(function* (methodId: string, signal: AbortSignal) {
       const method = authMethods.find((entry) => entry.id === methodId);
       if (!method)

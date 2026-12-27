@@ -137,6 +137,9 @@ export const queryKeys = {
   // This browser's push subscription, which only this browser knows.
   pushState: userKey("push-state"),
   allHarnessModels: userKey("harness-models"),
+  allHarnessQuotas: userKey("harness-quota"),
+  harnessQuota: (userId: string, organizationId: string, harness: string) =>
+    [...queryKeys.allHarnessQuotas(userId), organizationId, harness] as const,
   harnessModels: (userId: string, organizationId: string, harness: string, agentId?: string) =>
     [...queryKeys.allHarnessModels(userId), organizationId, harness, agentId ?? ""] as const,
   allHarnessStatus: userKey("harness-status"),
@@ -368,6 +371,7 @@ export function isLinkMetadataKey(queryKey: QueryKey) {
 const harnessFamilies: ReadonlySet<unknown> = new Set([
   queryKeys.allHarnessStatus("")[2],
   queryKeys.allHarnessModels("")[2],
+  queryKeys.allHarnessQuotas("")[2],
   queryKeys.localAgentConfigurations("")[2],
   queryKeys.allMcpConnections("")[2],
   queryKeys.allMcpConnectionTests("")[2],

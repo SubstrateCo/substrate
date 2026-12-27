@@ -30,6 +30,40 @@ const status = (userAgentId: string): AgentStatusView => ({
 });
 
 describe("provider limits", () => {
+  test("a cached local sign-in and quota never replace a different desktop's report", () => {
+    const remote = status("remote");
+    const local = {
+      accounts: [{ label: "Current" }],
+      quota: { receivedAt: "2026-12-27T12:05:00Z", pools: remote.quota!.pools },
+    };
+    const agents = ["remote", "home"].map((id) => ({ id, harness: "codex" as const }));
+    const quotas = new Map([["codex" as const, local]]);
+    const home = new Set(["home"]);
+    const group = limitsGroups(agents, [remote], home, quotas)[0]!;
+    expect(group.reports.map((report) => report.status)).toEqual([
+      remote,
+      { local: true, device: null, quota: local.quota },
+    ]);
+    expect(limitsGroups(agents, [remote], new Set(), quotas)[0]!.local).toBeUndefined();
+  });
+
+  test("an empty report cannot hide another agent's current report on the same desktop", () => {
+    const device = { id: "home", name: "Laptop", online: true };
+    const reported = { ...status("one"), device };
+    const empty = {
+      ...status("two"),
+      device,
+      quota: { receivedAt: "2026-12-27T12:05:00Z", pools: [] },
+    };
+    const agents = [reported, empty].map(({ userAgentId }) => ({
+      id: userAgentId,
+      harness: "codex" as const,
+    }));
+    expect(limitsGroups(agents, [reported, empty])[0]!.reports[0]!.status).toBe(reported);
+    expect(limitsGroups(agents.toReversed(), [reported, empty])[0]!.reports[0]!.status).toBe(
+      reported,
+    );
+  });
   test("shows the latest allowance per provider and home desktop across agents", () => {
     const laptop = { id: "home", name: "Laptop", online: true };
     const older = { ...status("one"), device: laptop };
