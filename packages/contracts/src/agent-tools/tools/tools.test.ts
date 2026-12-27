@@ -18,6 +18,22 @@ import { z } from "zod";
 const turn = { turnId: crypto.randomUUID(), attempt: 1 };
 const scope = { input: {}, organizationId: "org", agentId: crypto.randomUUID(), turn };
 
+test("delete_records rejects empty, duplicate, oversized, and untyped batches", () => {
+  const schema = mcpTools.delete_records.input;
+  const requestId = crypto.randomUUID();
+  const id = crypto.randomUUID();
+  for (const input of [
+    { recordType: "task", recordIds: [] },
+    { recordType: "task", recordIds: [id, id] },
+    { recordType: "task", recordIds: Array.from({ length: 101 }, () => crypto.randomUUID()) },
+    { recordIds: [id] },
+    { recordType: "contact", recordIds: [id] },
+  ])
+    expect(schema.safeParse({ requestId, ...input }).success).toBe(false);
+  const recordIds = Array.from({ length: 100 }, () => crypto.randomUUID());
+  expect(schema.parse({ requestId, recordType: "task", recordIds }).recordIds).toEqual(recordIds);
+});
+
 test("replacement hints direct stale tool calls to current tools", () => {
   for (const [tool, replacement] of Object.entries(retiredTools)) {
     expect(Object.hasOwn(mcpTools, replacement.split(" ")[0]!)).toBe(true);

@@ -2,6 +2,15 @@ import { contextTools } from "./context.ts";
 import { messagingTools } from "./messaging.ts";
 import { expect, test } from "bun:test";
 
+test("channel rename inputs reject invalid names and trim names within the limit", () => {
+  const schema = messagingTools.update_channel.input;
+  const input = { requestId: crypto.randomUUID(), conversationId: crypto.randomUUID() };
+  for (const name of ["", "   ", "a".repeat(81)])
+    expect(schema.safeParse({ ...input, name }).success).toBe(false);
+  for (const name of ["A", "a".repeat(80)])
+    expect(schema.parse({ ...input, name: ` ${name} ` }).name).toBe(name);
+});
+
 test("message time windows reject reversed and empty ranges", () => {
   const since = "2026-01-03T00:00:00Z";
   for (const [schema, input] of [
