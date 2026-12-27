@@ -1545,7 +1545,7 @@ test("creating a record does not count as answering the owner", async () => {
       organizationId,
       agentId,
       turn: f.turns()[0]!.context,
-      tool: "create_folder",
+      tool: "create_folders",
       input: { requestId: crypto.randomUUID(), name: "Reports" },
     },
     {

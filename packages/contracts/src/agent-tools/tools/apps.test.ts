@@ -10,25 +10,25 @@ test("main leases omit disabled optional apps", () => {
   // Contacts and the generic record verbs are core, so they need no optional app.
   for (const name of [
     "list_contacts",
-    "get_record",
+    "get_records",
     "list_related",
     "create_contacts",
     "list_activity",
     "archive_records",
     "delete_records",
-    "share_record",
+    "share_records",
     "list_file_records",
-    "create_folder",
-    "save_file",
-    "update_file_record",
+    "create_folders",
+    "create_files",
+    "update_file_records",
   ] as const)
     expect(tools).toContain(name);
 });
 
 test("core tools need no app; app tools need only their own", () => {
   expect(toolApps("search")).toEqual([]);
-  expect(toolApps("share_record")).toEqual([]);
-  expect(toolApps("save_file")).toEqual([]);
+  expect(toolApps("share_records")).toEqual([]);
+  expect(toolApps("create_files")).toEqual([]);
   expect(toolApps("create_tasks")).toEqual(["tasks"]);
 });
 
@@ -49,7 +49,7 @@ for (const [catalog, toolsFor] of [
       expect(tools).not.toContain("read_object_configuration");
       expect(tools).not.toContain("publish_object_configuration");
       expect(tools).toContain("search");
-      expect(tools).toContain("get_record");
+      expect(tools).toContain("get_records");
     });
   }
 
@@ -59,7 +59,7 @@ for (const [catalog, toolsFor] of [
       expect(tools).toContain("read_object_configuration");
       expect(tools).toContain("publish_object_configuration");
       expect(tools.includes("create_tasks")).toBe(apps.some((app) => app === "tasks"));
-      expect(tools.includes("create_custom_table")).toBe(apps.some((app) => app === "tables"));
+      expect(tools.includes("create_custom_tables")).toBe(apps.some((app) => app === "tables"));
     });
   }
 }

@@ -45,7 +45,7 @@ test("a custom row deletion proposal cannot name a row from another readable tab
           requestId: crypto.randomUUID(),
           tableId: named.entityId,
           expectedSchemaVersion: 1,
-          mutations: [{ action: "delete", rowId: row.entityId, expectedVersion: row.version }],
+          updates: [{ action: "delete", rowId: row.entityId, expectedVersion: row.version }],
         },
         turn,
       ),
@@ -86,7 +86,7 @@ test("custom row deletion prechecks validate all rows in one membership read wit
           input: {
             tableId: table.entityId,
             expectedSchemaVersion: 1,
-            mutations: rows.map((row) => ({
+            updates: rows.map((row) => ({
               action: "delete",
               rowId: row.entityId,
               expectedVersion: row.version,
@@ -136,7 +136,7 @@ test("a custom row changed after proposal makes the whole deletion stale", async
       requestId: crypto.randomUUID(),
       tableId: table.entityId,
       expectedSchemaVersion: 1,
-      mutations: created.rows.map((row) => ({
+      updates: created.rows.map((row) => ({
         action: "delete",
         rowId: row.entityId,
         expectedVersion: row.version,

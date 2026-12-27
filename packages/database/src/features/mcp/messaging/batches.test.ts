@@ -1,3 +1,5 @@
+import type { McpInput } from "@substrate/contracts/agent-tools/tools";
+
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn } from "../../../testing/agent-work/turns";
@@ -11,10 +13,10 @@ test("channel batches roll back a valid first creation when a later member is in
   const x = await mcpFixture(f);
   const error = await rejection(
     x.call(
-      "create_channel",
+      "create_channels",
       {
         requestId: crypto.randomUUID(),
-        channels: [
+        records: [
           { name: "Batch first" },
           { name: "Batch second", memberActorIds: [x.agent.actorId] },
         ],
@@ -33,18 +35,20 @@ test("channel batches return ordered results and replay checks every created cha
   const turn = dmTurn(x.dm.id);
   const input = {
     requestId: crypto.randomUUID(),
-    channels: [
+    records: [
       { name: "Batch public", private: false, memberActorIds: [] },
       { name: "Batch private", private: true, memberActorIds: [f.bob] },
     ],
   };
-  const created = await x.call("create_channel", input, turn);
-  expect(created.results?.map((item) => item.name)).toEqual(["Batch public", "Batch private"]);
-  expect(await x.call("create_channel", input, turn)).toEqual(created);
-  const second = created.results![1]!;
+  const created = await x.call("create_channels", input, turn);
+  expect(Object.keys(created)).toEqual(["records"]);
+  if (!("records" in created)) throw new Error("Expected batch records");
+  expect(created.records.map((item) => item.name)).toEqual(["Batch public", "Batch private"]);
+  expect(await x.call("create_channels", input, turn)).toEqual(created);
+  const second = created.records[1]!;
   await x.alice.transferOwnership(second.conversationId, "bob");
   await x.alice.leaveConversation(second.conversationId);
-  expect(await rejection(x.call("create_channel", input, turn))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(x.call("create_channels", input, turn))).toBeInstanceOf(AccessDeniedError);
 });
 
 test("rename batches preserve all names on a denied target and recheck later ownership on replay", async () => {
@@ -60,7 +64,7 @@ test("rename batches preserve all names on a denied target and recheck later own
   expect(
     await rejection(
       x.call(
-        "update_channel",
+        "update_channels",
         {
           requestId: crypto.randomUUID(),
           updates: [
@@ -82,10 +86,12 @@ test("rename batches preserve all names on a denied target and recheck later own
       { conversationId: second.id, name: "Two" },
     ],
   };
-  const result = await x.call("update_channel", input, turn);
-  expect(result.results?.map((item) => item.name)).toEqual(["One", "Two"]);
+  const result = await x.call("update_channels", input, turn);
+  expect(Object.keys(result)).toEqual(["records"]);
+  if (!("records" in result)) throw new Error("Expected batch records");
+  expect(result.records.map((item) => item.name)).toEqual(["One", "Two"]);
   await x.alice.transferOwnership(second.id, "bob");
-  expect(await rejection(x.call("update_channel", input, turn))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(x.call("update_channels", input, turn))).toBeInstanceOf(AccessDeniedError);
 });
 
 test("message edit batches roll back earlier edits when a later message has another author", async () => {
@@ -104,7 +110,7 @@ test("message edit batches roll back earlier edits when a later message has anot
   expect(
     await rejection(
       x.call(
-        "edit_message",
+        "update_messages",
         {
           requestId: crypto.randomUUID(),
           updates: [
@@ -136,12 +142,11 @@ test("message edit batches roll back earlier edits when a later message has anot
       { messageId: other.messageId, body: "Second corrected" },
     ],
   };
-  const edited = await x.call("edit_message", input, turn);
-  expect(edited.results?.map((item) => item.messageId)).toEqual([
-    posted.messageId,
-    other.messageId,
-  ]);
-  expect(await x.call("edit_message", input, turn)).toEqual(edited);
+  const edited = await x.call("update_messages", input, turn);
+  expect(Object.keys(edited)).toEqual(["records"]);
+  if (!("records" in edited)) throw new Error("Expected batch records");
+  expect(edited.records.map((item) => item.messageId)).toEqual([posted.messageId, other.messageId]);
+  expect(await x.call("update_messages", input, turn)).toEqual(edited);
   const corrected = await x.call("read_thread", { messageId: posted.messageId }, turn);
   expect([corrected.root, ...corrected.replies.items]).toEqual(
     expect.arrayContaining([
@@ -160,24 +165,26 @@ test("thread batches settle and reopen independently and reject two aliases of o
   const second = await x.alice.sendMessage(x.dm.id, "Second topic");
   const input = {
     requestId: crypto.randomUUID(),
-    threads: [
+    updates: [
       { messageId: first.id, settled: true },
       { messageId: second.id, settled: false },
     ],
   };
-  const result = await x.call("settle_thread", input, turn);
-  expect(result.results?.map((item) => [item.messageId, !!item.settled])).toEqual([
+  const result = await x.call("update_threads", input, turn);
+  expect(Object.keys(result)).toEqual(["records"]);
+  if (!("records" in result)) throw new Error("Expected batch records");
+  expect(result.records.map((item) => [item.messageId, !!item.settled])).toEqual([
     [first.id, true],
     [second.id, false],
   ]);
-  expect(await x.call("settle_thread", input, turn)).toEqual(result);
+  expect(await x.call("update_threads", input, turn)).toEqual(result);
   expect(
     await rejection(
       x.call(
-        "settle_thread",
+        "update_threads",
         {
           requestId: crypto.randomUUID(),
-          threads: [
+          updates: [
             { messageId: first.id, settled: false },
             { messageId: reply.id, settled: true },
           ],
@@ -187,7 +194,7 @@ test("thread batches settle and reopen independently and reject two aliases of o
     ),
   ).toBeInstanceOf(ValidationError);
   expect((await x.call("read_thread", { messageId: first.id }, turn)).root.settled).toEqual(
-    result.results![0]!.settled,
+    result.records[0]!.settled,
   );
 });
 
@@ -199,12 +206,12 @@ test("sidebar move batches roll back all new groups and placements when later me
   expect(
     await rejection(
       x.call(
-        "move_to_sidebar_section",
+        "update_sidebar_sections",
         {
           requestId: crypto.randomUUID(),
-          moves: [
-            { conversationIds: [first.id], section: "Work" },
-            { conversationIds: [second.id], section: "Other" },
+          updates: [
+            { action: "move", conversationIds: [first.id], section: "Work" },
+            { action: "move", conversationIds: [second.id], section: "Other" },
           ],
         },
         turn,
@@ -217,14 +224,18 @@ test("sidebar move batches roll back all new groups and placements when later me
   ).toBeNull();
   const input = {
     requestId: crypto.randomUUID(),
-    moves: [
-      { conversationIds: [first.id], section: "Work" },
-      { conversationIds: [x.dm.id], section: "Personal" },
+    updates: [
+      { action: "move" as const, conversationIds: [first.id], section: "Work" },
+      { action: "move" as const, conversationIds: [x.dm.id], section: "Personal" },
     ],
   };
-  const moved = await x.call("move_to_sidebar_section", input, turn);
-  expect(moved.results?.map((item) => item.section?.name)).toEqual(["Work", "Personal"]);
-  expect(await x.call("move_to_sidebar_section", input, turn)).toEqual(moved);
+  const moved = await x.call("update_sidebar_sections", input, turn);
+  expect(Object.keys(moved)).toEqual(["records"]);
+  expect(moved.records.map((item) => item.action === "move" && item.section?.name)).toEqual([
+    "Work",
+    "Personal",
+  ]);
+  expect(await x.call("update_sidebar_sections", input, turn)).toEqual(moved);
 });
 
 test("sidebar update batches roll back an earlier rename and reject renamed aliases of one group", async () => {
@@ -235,12 +246,12 @@ test("sidebar update batches roll back an earlier rename and reject renamed alia
   expect(
     await rejection(
       x.call(
-        "update_sidebar_section",
+        "update_sidebar_sections",
         {
           requestId: crypto.randomUUID(),
           updates: [
-            { section: "Work", name: "Team" },
-            { section: "Missing", name: "Other" },
+            { action: "rename", section: "Work", name: "Team" },
+            { action: "rename", section: "Missing", name: "Other" },
           ],
         },
         turn,
@@ -254,12 +265,12 @@ test("sidebar update batches roll back an earlier rename and reject renamed alia
   expect(
     await rejection(
       x.call(
-        "update_sidebar_section",
+        "update_sidebar_sections",
         {
           requestId: crypto.randomUUID(),
           updates: [
-            { section: "Work", name: "Team" },
-            { section: "Team", name: "Again" },
+            { action: "rename", section: "Work", name: "Team" },
+            { action: "rename", section: "Team", name: "Again" },
           ],
         },
         turn,
@@ -267,15 +278,102 @@ test("sidebar update batches roll back an earlier rename and reject renamed alia
     ),
   ).toBeInstanceOf(ValidationError);
   const result = await x.call(
-    "update_sidebar_section",
+    "update_sidebar_sections",
     {
       requestId: crypto.randomUUID(),
       updates: [
-        { section: "Work", name: "Team" },
-        { section: "Personal", name: "Home" },
+        { action: "rename", section: "Work", name: "Team" },
+        { action: "rename", section: "Personal", name: "Home" },
       ],
     },
     turn,
   );
-  expect(result.results?.at(-1)?.sections.map((item) => item.name)).toEqual(["Team", "Home"]);
+  expect(Object.keys(result)).toEqual(["records"]);
+  expect(
+    result.records.map(
+      (item) => item.action !== "move" && item.sections.map((section) => section.name),
+    ),
+  ).toEqual([
+    ["Team", "Personal"],
+    ["Team", "Home"],
+  ]);
+});
+
+test("mixed sidebar updates stay atomic, ordered and replay-safe", async () => {
+  const x = await mcpFixture(f);
+  const turn = dmTurn(x.dm.id);
+  const channel = await x.alice.createConversation({
+    kind: "channel",
+    name: "Private",
+    private: true,
+    emails: ["bob@example.com"],
+  });
+  for (const name of ["Personal", "Other", "Trash"]) await x.alice.createSidebarSection({ name });
+  const updates: McpInput<"update_sidebar_sections">["updates"] = [
+    { action: "move", conversationIds: [channel.id], section: "Work" },
+    { action: "rename", section: "Personal", name: "Home", position: 1 },
+    { action: "reorder", section: "Other", position: 1 },
+    { action: "delete", section: "Trash" },
+  ];
+  expect(
+    await rejection(
+      x.call(
+        "update_sidebar_sections",
+        {
+          requestId: crypto.randomUUID(),
+          updates: [...updates, { action: "delete", section: "Missing" }],
+        },
+        turn,
+      ),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect((await x.alice.listSidebarSections()).map((item) => item.name)).toEqual([
+    "Personal",
+    "Other",
+    "Trash",
+  ]);
+  expect(
+    (await x.alice.listConversations()).find((item) => item.id === channel.id)?.sidebarSectionId,
+  ).toBeNull();
+  const input = { requestId: crypto.randomUUID(), updates };
+  const result = await x.call("update_sidebar_sections", input, turn);
+  expect(Object.keys(result)).toEqual(["records"]);
+  expect(result.records.map((item) => item.action)).toEqual([
+    "move",
+    "rename",
+    "reorder",
+    "delete",
+  ]);
+  expect((await x.alice.listSidebarSections()).map((item) => item.name)).toEqual([
+    "Other",
+    "Home",
+    "Work",
+  ]);
+  expect(await x.call("update_sidebar_sections", input, turn)).toEqual(result);
+  await x.alice.transferOwnership(channel.id, "bob");
+  await x.alice.leaveConversation(channel.id);
+  expect(await rejection(x.call("update_sidebar_sections", input, turn))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+});
+
+test("sidebar updates reject repeated conversations before creating groups", async () => {
+  const x = await mcpFixture(f);
+  const turn = dmTurn(x.dm.id);
+  expect(
+    await rejection(
+      x.call(
+        "update_sidebar_sections",
+        {
+          requestId: crypto.randomUUID(),
+          updates: [
+            { action: "move", conversationIds: [x.dm.id], section: "Work" },
+            { action: "move", conversationIds: [x.dm.id], section: "Personal" },
+          ],
+        },
+        turn,
+      ),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect(await x.call("list_sidebar_sections", {}, turn)).toEqual({ sections: [] });
 });

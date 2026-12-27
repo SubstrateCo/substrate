@@ -12,6 +12,10 @@ import type { RepositoryContext } from "../../core/repository-context";
 import { ValidationError } from "../../errors";
 import { interfaceRepository, requireSources } from "../interfaces/repository";
 import { tablesRepository } from "../tables/repository";
+import { jsonCursor } from "./pagination";
+import { z } from "zod";
+
+const interfaceListCursor = z.strictObject({ name: z.string(), id: z.uuid() });
 
 /** Raw source is authoring material, including static text. Check every declared dependency. */
 async function requireInterfaceSourceAccess(ctx: RepositoryContext, detail: InterfaceDetail) {
@@ -42,25 +46,34 @@ export function mcpInterfaceTools(ctx: RepositoryContext, prepare?: PreparePrevi
       await prepare(definition, tablesRepository(ctx));
       return { total: 0, counts: {}, issues: [] };
     },
-    async list({ query }: McpInput<"list_interfaces">) {
-      const needle = query?.toLowerCase();
-      const items = (await interfaces.list()).filter(
-        (item) =>
-          !needle ||
-          [item.name, item.description].some((text) => text.toLowerCase().includes(needle)),
-      );
-      return { items, nextCursor: null };
+    async list(input: McpInput<"list_interfaces">) {
+      const position = jsonCursor(ctx.scope, "list_interfaces", input, interfaceListCursor);
+      const rows = await interfaces.listPage({
+        query: input.query,
+        after: position.value,
+        limit: input.limit,
+      });
+      const items = rows.slice(0, input.limit);
+      const last = rows.length > input.limit ? items.at(-1) : undefined;
+      return {
+        items,
+        nextCursor: position.next(last && { name: last.name, id: last.interfaceId }),
+      };
     },
     async get(interfaceId: string) {
       return requireInterfaceSourceAccess(ctx, await interfaces.get(interfaceId));
     },
-    async create(input: McpInput<"create_interface">) {
+    async create(input: McpInput<"create_interfaces">) {
       if (!input.records) {
-        const { records: _, ...single } = input;
-        return requireInterfaceSourceAccess(
-          ctx,
-          await interfaces.create(createInterface.parse(single)),
-        );
+        const { records: _, returning, ...single } = input;
+        const detail = await interfaces.create(createInterface.parse(single));
+        return returning === "ids"
+          ? {
+              records: [],
+              recordIds: [detail.interfaceId],
+              versions: [{ recordId: detail.interfaceId, version: detail.version }],
+            }
+          : detail;
       }
       return ctx.transaction(async (tx) => {
         const records = [];
@@ -69,18 +82,31 @@ export function mcpInterfaceTools(ctx: RepositoryContext, prepare?: PreparePrevi
             ...item,
             requestId: input.requestId,
           });
-          records.push(await requireInterfaceSourceAccess(tx, detail));
+          records.push({ recordId: detail.interfaceId, detail });
         }
-        return { ...records[0]!, records };
+        return input.returning === "ids"
+          ? {
+              records: [],
+              recordIds: records.map((record) => record.recordId),
+              versions: records.map(({ recordId, detail }) => ({
+                recordId,
+                version: detail.version,
+              })),
+            }
+          : { records };
       });
     },
-    async update(input: McpInput<"update_interface">) {
+    async update(input: McpInput<"update_interfaces">) {
       if (!input.updates) {
-        const { updates: _, ...single } = input;
-        return requireInterfaceSourceAccess(
-          ctx,
-          await interfaces.update(updateInterface.parse(single)),
-        );
+        const { updates: _, returning, ...single } = input;
+        const detail = await interfaces.update(updateInterface.parse(single));
+        return returning === "ids"
+          ? {
+              records: [],
+              recordIds: [detail.interfaceId],
+              versions: [{ recordId: detail.interfaceId, version: detail.version }],
+            }
+          : detail;
       }
       return ctx.transaction(async (tx) => {
         const records = [];
@@ -89,9 +115,18 @@ export function mcpInterfaceTools(ctx: RepositoryContext, prepare?: PreparePrevi
             ...item,
             requestId: input.requestId,
           });
-          records.push(await requireInterfaceSourceAccess(tx, detail));
+          records.push({ recordId: detail.interfaceId, detail });
         }
-        return { ...records[0]!, records };
+        return input.returning === "ids"
+          ? {
+              records: [],
+              recordIds: records.map((record) => record.recordId),
+              versions: records.map(({ recordId, detail }) => ({
+                recordId,
+                version: detail.version,
+              })),
+            }
+          : { records };
       });
     },
   };

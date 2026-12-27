@@ -38,7 +38,7 @@ test("signed-in MCP calls read the session once and reach the tool", async () =>
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      tool: "get_record",
+      tool: "get_records",
       input: {},
       organizationId: "org",
       agentId: crypto.randomUUID(),

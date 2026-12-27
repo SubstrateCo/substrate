@@ -17,9 +17,9 @@ const { Providers } = await appProviders();
 test("a share batch shows each grant and revocation with hidden target placeholders", () => {
   const target = proposalTarget(
     {
-      tool: "share_record",
+      tool: "share_records",
       input: {
-        shares: [
+        updates: [
           { recordId: id(1), actorId: id(2), level: "edit" },
           { recordId: id(3), actorId: id(4), level: null },
         ],
@@ -43,9 +43,9 @@ test("a share batch shows each grant and revocation with hidden target placehold
 test("attachment batches explain expanded access but hide locators for inaccessible records", () => {
   const target = proposalTarget(
     {
-      tool: "attach_file",
+      tool: "attach_files",
       input: {
-        attachments: [
+        records: [
           { recordId: id(1), file: { type: "uploaded_file", fileId: id(2) } },
           {
             recordId: id(3),
