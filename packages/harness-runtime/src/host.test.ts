@@ -10,6 +10,7 @@ import type { AcpProtocolVersion } from "./acp/api.ts";
 import type { AcpDiagnosticFields } from "./acp/connection/diagnostics.ts";
 import { openAcpPeerWith } from "./acp/connection/peer.ts";
 import { createAcpAdapter } from "./acp/test-support.ts";
+import { AcpTranscript } from "./acp/transcript.ts";
 import { v1Driver } from "./acp/v1/driver.ts";
 import type { AdapterContext, NativeAdapter } from "./adapters/types.ts";
 import { prefixFileMinAgeMs, prefixFilePath } from "./agent-folder/prefix-files.ts";
@@ -122,6 +123,7 @@ async function host(
     credentials?: HarnessHostOptions["credentials"];
     log?: HarnessHostOptions["log"];
     signIn?: HarnessHostOptions["signIn"];
+    executionProbe?: HarnessHostOptions["executionProbe"];
   } = {},
 ) {
   const native = fakeNative(options.steer);
@@ -137,6 +139,7 @@ async function host(
     credentials: options.credentials,
     log: options.log,
     signIn: options.signIn,
+    executionProbe: options.executionProbe,
   });
   created.subscribe((event) => events.push(event));
   await created.configure({ organizationId: "org-a", agents: [agent()] });
@@ -217,6 +220,67 @@ const open = {
   prefix: "# Managed policy\n",
   mcpServers: [],
 };
+
+test("execution instrumentation is default off, scoped to a live turn, and never enters events", async () => {
+  for (const enabled of [false, true]) {
+    const matches: Parameters<NonNullable<HarnessHostOptions["executionProbe"]>["observe"]>[0][] =
+      [];
+    const f = await host({
+      executionProbe: enabled
+        ? { command: ["node", "checks.mjs"], cwd: root, observe: (match) => matches.push(match) }
+        : undefined,
+    });
+    try {
+      await f.host.execute(open);
+      const adapter = f.native.state.context!;
+      if (!enabled) expect(adapter.executionProbe).toBeUndefined();
+      let scope: "turn" | "session" = "turn";
+      const transcript = new AcpTranscript(adapter, () => scope);
+      const secret = "synthetic-secret-not-for-product-events";
+      const update = {
+        type: "tool" as const,
+        toolCallId: "checks",
+        created: true,
+        kind: "execute",
+        rawInput: {
+          command: ["node", "--token", secret],
+          cwd: join(root, secret),
+          description: "Run checks",
+        },
+        status: "completed" as const,
+      };
+      transcript.update(update);
+      expect(matches).toEqual([]);
+      await f.host.execute(turn);
+      scope = "session";
+      transcript.update(update);
+      expect(matches).toEqual([]);
+      scope = "turn";
+      transcript.update(update);
+      if (enabled) {
+        expect(matches).toEqual([
+          {
+            itemId: "checks",
+            matched: false,
+            status: "completed",
+            sessionId: open.sessionId,
+            turnId: turn.turnId,
+            generation: turn.generation,
+          },
+        ]);
+      } else expect(matches).toEqual([]);
+      const completed = nextEvent(f, (event) => event.type === "turn.completed");
+      f.native.state.finish!({ status: "completed" });
+      await completed;
+      transcript.update(update);
+      expect(matches).toHaveLength(enabled ? 1 : 0);
+      expect(JSON.stringify(f.events)).not.toContain(secret);
+      expect(f.events.every((event) => !("execution" in event))).toBe(true);
+    } finally {
+      await f.host.dispose();
+    }
+  }
+});
 
 test("Claude can run with a malformed native skill and an unavailable backup folder", async () => {
   const f = await host();
@@ -979,13 +1043,10 @@ test("a native ACP resume lock keeps its safe code even when resume is required"
   });
   try {
     for (const requireResume of [false, true])
-      await rejects(
-        f.host.execute({ ...open, nativeSessionId: "native-1", requireResume }),
-        {
-          code: "native-database-locked",
-          message: "The native runtime database is locked.",
-        },
-      );
+      await rejects(f.host.execute({ ...open, nativeSessionId: "native-1", requireResume }), {
+        code: "native-database-locked",
+        message: "The native runtime database is locked.",
+      });
     expect(f.events.some((event) => event.type === "turn.started")).toBe(false);
   } finally {
     await f.host.dispose();

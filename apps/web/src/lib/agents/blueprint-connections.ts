@@ -16,6 +16,10 @@ export interface BlueprintManagedConnectionsPort {
   assign(connectionId: string, agentId: string): Promise<void>;
 }
 
+export interface BlueprintConnectionCandidate extends MarketplaceConnectionCandidate {
+  probeError?: string;
+}
+
 export function blueprintManagedConnections(
   organizationId: string,
 ): BlueprintManagedConnectionsPort {
@@ -51,10 +55,7 @@ export function managedBlueprintCandidate(
   };
 }
 
-export async function desktopBlueprintCandidate(
-  view: McpConnectionView,
-  mcp: Pick<McpConnectionsController, "test">,
-): Promise<MarketplaceConnectionCandidate> {
+function desktopBlueprintIdentity(view: McpConnectionView): BlueprintConnectionCandidate {
   const connection = view.connection;
   const endpoint = connection.transport === "stdio" ? "" : connection.url;
   const secrets =
@@ -62,39 +63,46 @@ export async function desktopBlueprintCandidate(
   const authenticated =
     (connection.auth.type === "none" || view.signIn === "signed-in") &&
     secrets.every((name) => view.storedSecrets.includes(name));
-  const providerId = provider(endpoint);
-  const result = authenticated && providerId ? await mcp.test(connection.id) : undefined;
   return {
     id: connection.id,
     name: connection.name,
     tier: "desktop",
-    providerId,
+    providerId: provider(endpoint),
     endpoint,
+    tools: [],
+    ready: false,
+    assignable: authenticated,
+  };
+}
+
+export async function desktopBlueprintCandidate(
+  view: McpConnectionView,
+  mcp: Pick<McpConnectionsController, "test">,
+): Promise<BlueprintConnectionCandidate> {
+  const candidate = desktopBlueprintIdentity(view);
+  const result =
+    candidate.assignable && candidate.providerId ? await mcp.test(candidate.id) : undefined;
+  return {
+    ...candidate,
     tools: result?.status === "connected" ? result.tools.map((tool) => tool.name) : [],
     ready: result?.status === "connected",
-    assignable: authenticated,
   };
 }
 
 export async function listBlueprintConnections(
   managed: BlueprintManagedConnectionsPort,
   mcp?: Pick<McpConnectionsController, "list" | "test">,
-): Promise<MarketplaceConnectionCandidate[]> {
+): Promise<BlueprintConnectionCandidate[]> {
   const [remote, desktop] = await Promise.all([managed.list(), mcp?.list() ?? []]);
   const local = await Promise.all(
     desktop.map(async (view) => {
       try {
         return await desktopBlueprintCandidate(view, mcp!);
       } catch {
+        // Probe errors may contain credentials, headers or provider response bodies.
         return {
-          id: view.connection.id,
-          name: view.connection.name,
-          tier: "desktop" as const,
-          providerId: "",
-          endpoint: "",
-          tools: [],
-          ready: false,
-          assignable: false,
+          ...desktopBlueprintIdentity(view),
+          probeError: "Couldn’t check tools. Open Connections, check sign-in and try again.",
         };
       }
     }),

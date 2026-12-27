@@ -38,13 +38,16 @@ export function ManagedToolsDialog(props: {
   hasAssignedAgents: boolean;
   pending: boolean;
   error: Error | null;
+  discoveryError?: Error | null;
+  discovering?: boolean;
   onClose: () => void;
   onSave: (input: UpdateManagedConnectionTools) => void;
   onDiscover: () => void;
 }) {
   const { connection, tools, descriptions } = props;
   const id = useId();
-  const [selected, setSelected] = useState(connection.tools.filter((tool) => tools.includes(tool)));
+  const [choices, setSelected] = useState(connection.tools.filter((tool) => tools.includes(tool)));
+  const selected = choices.filter((tool) => tools.includes(tool));
   const [confirm, setConfirm] = useState(false);
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<FilterValue<"approval">>({});
@@ -92,7 +95,13 @@ export function ManagedToolsDialog(props: {
       }
       saveLabel="Save"
       pending={props.pending}
-      error={props.error}
+      error={
+        props.error ??
+        (props.discoveryError
+          ? "Couldn’t refresh read tools. Showing the last discovered tools. Discover again to retry."
+          : null)
+      }
+      disabled={props.discovering}
       status={`${selected.length} of ${tools.length} selected`}
       onClose={props.onClose}
       onSubmit={() => {
@@ -132,7 +141,13 @@ export function ManagedToolsDialog(props: {
         >
           Clear selection
         </Button>
-        <Button type="button" size="sm" variant="outline" onClick={props.onDiscover}>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={props.discovering}
+          onClick={props.onDiscover}
+        >
           <RefreshCw /> Discover again
         </Button>
       </div>

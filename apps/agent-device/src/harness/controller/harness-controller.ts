@@ -134,6 +134,7 @@ export function createHarnessController(options: {
   let updatesRunning = false;
   /** When each home agent's skill packages are next read for a scheduled update. */
   const nextSkillScan = new Map<string, number>();
+  let skillRevision = 0;
   let nextSkillSweep = 0;
   const localToolHandler = options.localToolHandler;
   authority.onChange(() => {
@@ -205,14 +206,22 @@ export function createHarnessController(options: {
         const input = rendererLocalSchemas[method].parse(value);
         const organizationId = await requireAgent(input.agentId);
         const changes = method !== "scanSkillPackages" && method !== "previewSkillSource";
+        const scan = capture();
+        const revision = skillRevision;
         const result = await target.request(method, { ...input, organizationId }).finally(() => {
-          if (!changes) return;
+          if (!changes || scan.current !== generation) return;
           // A change, or a failed one, leaves the state unknown: the next tick reads it again,
           // and the renderer's skill views read it again too.
+          skillRevision++;
           nextSkillScan.delete(input.agentId);
           options.onSkillsChange?.({ organizationId, agentId: input.agentId });
         });
-        if (method === "scanSkillPackages") return skillPackagesSchema.parse(result);
+        if (method === "scanSkillPackages") {
+          scan.assertCurrent(auth.identity);
+          const packages = skillPackagesSchema.parse(result);
+          if (revision === skillRevision) rememberSkillScan(input.agentId, packages);
+          return packages;
+        }
         if (method === "previewSkillSource") return skillSourcePreviewSchema.parse(result);
         return;
       }
@@ -523,29 +532,41 @@ export function createHarnessController(options: {
     }
   }
 
+  function rememberSkillScan(agentId: string, packages: z.infer<typeof skillPackagesSchema>) {
+    const now = Date.now();
+    if (nextSkillSweep <= now) nextSkillSweep = now + skillScanBackstopMs;
+    const next = packages.skills.length ? nextSkillUpdateAt(packages.updates) : null;
+    nextSkillScan.set(agentId, Math.min(next ?? Infinity, nextSkillSweep));
+    return next !== null && next <= now;
+  }
+
   /** Home agents whose skill packages are due for a scheduled update, read from local files. */
   async function dueForUpdates(target: HarnessWorker, catalog: HarnessCatalog) {
+    const session = capture();
     const now = Date.now();
     // Share one hourly wake even when individual agents were refreshed between sweeps.
     if (nextSkillSweep <= now) nextSkillSweep = now + skillScanBackstopMs;
     const due: HarnessCatalog["agents"] = [];
     for (const agent of homedAgents(catalog)) {
       if (!agent.enabled || (nextSkillScan.get(agent.id) ?? 0) > now) continue;
+      const revision = skillRevision;
       const packages = await target
         .request("scanSkillPackages", {
           organizationId: agent.organizationId,
           agentId: agent.id,
           harness: agent.harness,
+          scheduled: true,
         })
         .then((result) => skillPackagesSchema.parse(result))
         // An unreadable state leaves the decision to the update itself.
         .catch(() => undefined);
-      const next = packages?.skills.length ? nextSkillUpdateAt(packages.updates) : null;
-      if (!packages || (next !== null && next <= now)) {
+      session.assertCurrent();
+      if (revision !== skillRevision) continue;
+      if (!packages || rememberSkillScan(agent.id, packages)) {
         // Scan again on the next tick: the update changes the state, or a busy agent retries.
         nextSkillScan.delete(agent.id);
         due.push(agent);
-      } else nextSkillScan.set(agent.id, Math.min(next ?? Infinity, nextSkillSweep));
+      }
     }
     return due;
   }

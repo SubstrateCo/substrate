@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { fileIcon, fileLink } from "./file-presentation";
 import { FileVideoLink } from "./file-video-link";
@@ -32,13 +32,18 @@ export function FilesMobileList({
   actions,
 }: ComponentProps<typeof FilesGrid>) {
   const initialLoading = loading && !items.length && !error;
-  if (initialLoading) return <LoadingState label="Loading files" />;
-  if (!items.length)
-    return error ? (
-      <ErrorState title="Couldn’t load files" onRetry={onRetry} />
-    ) : (
-      <ContentNotice {...empty} />
+  if (!items.length) {
+    let notice: ReactNode;
+    if (initialLoading) notice = <LoadingState label="Loading files" />;
+    else if (error) notice = <ErrorState title="Couldn’t load files" onRetry={onRetry} />;
+    else notice = <ContentNotice {...empty} />;
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        {notice}
+        {pager && <Pager {...pager} />}
+      </div>
     );
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {error && <ErrorState variant="compact" title="Couldn’t load files" onRetry={onRetry} />}

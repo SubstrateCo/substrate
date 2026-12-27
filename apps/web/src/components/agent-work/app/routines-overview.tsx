@@ -102,7 +102,7 @@ export function RoutinesOverview({
   const { userId, organizationId } = useWorkspaceScope();
   const [filters, setFilters] = useAgentsSearch();
   const search = filters.query ?? "";
-  const agentId = filters.agentFilter ?? "all";
+  const agentId = agents.find((agent) => agent.id === filters.agentFilter)?.id ?? "all";
   const dateRange: RoutineDateRange = filters.dateRange ?? "all";
   // The date range and routine ends need minutes; only a running turn's label counts seconds.
   const minute = useNow(true, 60_000);

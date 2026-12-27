@@ -174,13 +174,15 @@ export function registerSavedDraftReset(reset: () => void) {
 export async function clearSavedDrafts() {
   for (const reset of resets) reset();
   if (!("indexedDB" in globalThis)) return;
-  markPurge(true);
-  try {
-    await write((store) => void store.clear());
-    markPurge(false);
-  } catch {
-    // Credentials and in-memory private state must still be cleared. Recovery is
-    // blocked until the pending purge can commit on the next storage access.
+  await serialized(async () => {
+    // Earlier queued work cannot consume this operation's recovery marker.
     markPurge(true);
-  }
+    try {
+      const db = await openDatabase();
+      await commit(db, (store) => void store.clear());
+      markPurge(false);
+    } catch {
+      // Sign-out still proceeds. Keep recovery pending until a later purge commits.
+    }
+  });
 }
