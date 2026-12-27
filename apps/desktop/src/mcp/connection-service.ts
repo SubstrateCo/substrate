@@ -164,16 +164,42 @@ export function createMcpConnectionService(options: {
       resetConnection,
     );
 
+  function resolve(
+    store: ConnectionStore,
+    organizationId: string,
+    id: string,
+    refresh: boolean,
+    owner: ConnectionWork,
+    revision?: number,
+    signal = owner.signal,
+  ) {
+    return owner.locked(`${organizationId}/${id}`, async () => {
+      signal.throwIfAborted();
+      const found = await store.get(organizationId, id);
+      if (!found || (revision !== undefined && found.updatedAt !== revision))
+        throw new McpConnectionError("This connection changed. Reopen the session.");
+      const credentials = await readCredentials(
+        store,
+        organizationId,
+        found.connection,
+        refresh,
+        signal,
+      );
+      signal.throwIfAborted();
+      return { ...found, credentials };
+    });
+  }
+
   /** Secret headers and environment, with a current OAuth token. */
-  async function resolve(
+  async function readCredentials(
     store: ConnectionStore,
     organizationId: string,
     connection: McpConnection,
     refresh: boolean,
-    owner: ConnectionWork,
+    signal: AbortSignal,
   ): Promise<McpCredentials> {
     const secrets = await store.secrets(organizationId, connection.id);
-    owner.signal.throwIfAborted();
+    signal.throwIfAborted();
     const open = (name: string) => {
       const value = Object.hasOwn(secrets, name) ? secrets[name] : undefined;
       return value === undefined ? undefined : options.cipher.decrypt(value);
@@ -189,25 +215,23 @@ export function createMcpConnectionService(options: {
       return { status: "ready", headers: {}, environment: pick(connection.secretEnvironment) };
     const headers = pick(connection.secretHeaders);
     if (connection.auth.type !== "oauth") return { status: "ready", headers, environment: {} };
-    return owner.locked(`${organizationId}/${connection.id}`, async () => {
-      const oauth = await oauthConnection(store, organizationId, connection);
-      const before = JSON.stringify(oauth.state);
-      try {
-        const token = await accessToken(oauth, refresh, owner.signal);
-        owner.signal.throwIfAborted();
-        return {
-          status: "ready" as const,
-          headers: { ...headers, Authorization: `Bearer ${token}` },
-          environment: {},
-        };
-      } catch (error) {
-        if (error instanceof SignInRequired) return { status: "sign-in-required" as const };
-        throw error;
-      } finally {
-        if (!owner.signal.aborted && JSON.stringify(oauth.state) !== before)
-          await saveOAuthState(store, organizationId, connection.id, oauth.state);
-      }
-    });
+    const oauth = await oauthConnection(store, organizationId, connection);
+    const before = JSON.stringify(oauth.state);
+    try {
+      const token = await accessToken(oauth, refresh, signal);
+      signal.throwIfAborted();
+      return {
+        status: "ready" as const,
+        headers: { ...headers, Authorization: `Bearer ${token}` },
+        environment: {},
+      };
+    } catch (error) {
+      if (error instanceof SignInRequired) return { status: "sign-in-required" as const };
+      throw error;
+    } finally {
+      if (!signal.aborted && JSON.stringify(oauth.state) !== before)
+        await saveOAuthState(store, organizationId, connection.id, oauth.state);
+    }
   }
 
   function view(
@@ -238,15 +262,21 @@ export function createMcpConnectionService(options: {
   async function connect(
     store: ConnectionStore,
     organizationId: string,
-    connection: McpConnection,
+    id: string,
     owner: ConnectionWork,
     signal = owner.signal,
   ): Promise<ProbeResult> {
     signal.throwIfAborted();
-    const credentials = await resolve(store, organizationId, connection, false, owner).catch(
-      () => undefined,
-    );
-    if (!credentials)
+    const resolved = await resolve(
+      store,
+      organizationId,
+      id,
+      false,
+      owner,
+      undefined,
+      signal,
+    ).catch(() => undefined);
+    if (!resolved)
       return {
         test: {
           status: "failed",
@@ -254,6 +284,7 @@ export function createMcpConnectionService(options: {
         },
         icons: [],
       };
+    const { connection, credentials } = resolved;
     if (credentials.status === "sign-in-required")
       return {
         test: { status: "sign-in-required", message: "Sign in to use this connection." },
@@ -312,12 +343,10 @@ export function createMcpConnectionService(options: {
     owner: ConnectionWork,
   ) {
     if (owner.signal.aborted) return;
-    const found = await store.get(organizationId, id);
-    if (!found) return;
     await connect(
       store,
       organizationId,
-      found.connection,
+      id,
       owner,
       AbortSignal.any([owner.signal, AbortSignal.timeout(iconWaitMs)]),
     ).catch(() => undefined);
@@ -471,8 +500,7 @@ export function createMcpConnectionService(options: {
     },
     async test({ id }: Input<"test">): Promise<McpConnectionTest> {
       const { organizationId, store, owner } = await scope();
-      const connection = await required(store, organizationId, id);
-      return (await connect(store, organizationId, connection, owner)).test;
+      return (await connect(store, organizationId, id, owner)).test;
     },
     async signIn({ id }: Input<"signIn">) {
       const { organizationId, store, owner } = await scope();
@@ -527,8 +555,15 @@ export function createMcpConnectionService(options: {
       const request = mcpCredentialRequestSchema.parse(raw);
       const owner = work;
       const store = await options.store(request.organizationId);
-      const connection = await required(store, request.organizationId, request.connectionId);
-      return resolve(store, request.organizationId, connection, request.refresh === true, owner);
+      const result = await resolve(
+        store,
+        request.organizationId,
+        request.connectionId,
+        request.refresh === true,
+        owner,
+        request.revision,
+      );
+      return result.credentials;
     },
   };
 }

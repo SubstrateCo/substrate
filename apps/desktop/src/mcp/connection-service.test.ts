@@ -103,6 +103,11 @@ function service(
   });
 }
 
+async function currentCredentials(mcp: ReturnType<typeof service>, connectionId: string) {
+  const row = await store.mcpConnections.get("org-1", connectionId);
+  return mcp.credentials({ organizationId: "org-1", connectionId, revision: row!.updatedAt });
+}
+
 const custom = {
   name: "Docs",
   transport: "http",
@@ -172,7 +177,7 @@ test("unreadable saved local credentials never start an uncredentialed connectio
     },
   });
   await rejects(
-    mcp.credentials({ organizationId: "org-1", connectionId: "docs" }),
+    currentCredentials(mcp, "docs"),
     /vault unavailable/,
   );
   expect((await mcp.test({ id: "docs" })).status).toBe("failed");
@@ -372,7 +377,7 @@ async function heldRefresh() {
     started: started.promise,
     release: release.resolve,
     tokenRequests,
-    credentials: () => mcp.credentials({ organizationId: "org-1", connectionId: "docs" }),
+    credentials: () => currentCredentials(mcp, "docs"),
   };
 }
 
@@ -424,7 +429,7 @@ for (const cancel of ["cancel", "account reset", "sign out"] as const) {
     expect(closed).toBe(1);
     expect(result).toBe("Sign-in was cancelled.");
     expect(opened).toBe(0);
-    expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toEqual({
+    expect(await currentCredentials(mcp, "docs")).toEqual({
       status: "sign-in-required",
     });
   });
@@ -550,12 +555,12 @@ test("secret values are stored sealed, listed by name only, and given only to th
     agentIds: ["agent-1"],
   });
   expect(JSON.stringify(listed)).not.toContain("ghp_example");
-  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "github" })).toEqual({
+  expect(await currentCredentials(mcp, "github")).toEqual({
     status: "ready",
     headers: { Authorization: "Bearer ghp_example" },
     environment: {},
   });
-  await rejects(mcp.credentials({ organizationId: "org-2", connectionId: "github" }));
+  await rejects(mcp.credentials({ organizationId: "org-2", connectionId: "github", revision: 5000 }));
 });
 
 test("a new connection gets a free ID from its name, and only home agents can use it", async () => {
@@ -628,7 +633,7 @@ test("a secret left out of a save is kept, and null deletes it", async () => {
   await mcp.save({ connection, secrets: { TOOLS_KEY: "first" } });
   await mcp.save({ connection: { ...connection, name: "Renamed" } });
   const environment = async () => {
-    const result = await mcp.credentials({ organizationId: "org-1", connectionId: "tools" });
+    const result = await currentCredentials(mcp, "tools");
     return result.status === "ready" ? result.environment : undefined;
   };
   expect(await environment()).toEqual({ TOOLS_KEY: "first" });
@@ -701,7 +706,7 @@ test("changing an OAuth connection's server or client ends its sign-in", async (
     1,
   );
   expect((await mcp.list())[0]?.signIn).toBe("signed-in");
-  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "linear" })).toMatchObject({
+  expect(await currentCredentials(mcp, "linear")).toMatchObject({
     headers: { Authorization: "Bearer token" },
   });
   await mcp.save({ connection: { ...connection, name: "Linear (work)" } });
@@ -711,7 +716,7 @@ test("changing an OAuth connection's server or client ends its sign-in", async (
   expect(Object.keys(await store.mcpConnections.secrets("org-1", "linear"))).toEqual([
     oauthClientSecretKey,
   ]);
-  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "linear" })).toEqual({
+  expect(await currentCredentials(mcp, "linear")).toEqual({
     status: "sign-in-required",
   });
   expect(await mcp.test({ id: "linear" })).toMatchObject({ status: "sign-in-required" });
@@ -757,7 +762,7 @@ test("changing only the OAuth client ends the old client's sign-in", async () =>
     connection: { ...connection, auth: { type: "oauth", clientId: "new-client" } },
   });
   expect((await mcp.list())[0]?.signIn).toBe("signed-out");
-  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toEqual({
+  expect(await currentCredentials(mcp, "docs")).toEqual({
     status: "sign-in-required",
   });
 });
@@ -788,7 +793,7 @@ test("signing out changes the harness revision, not just the saved token", async
   await mcp.signOut({ id: "docs" });
   const after = (await store.mcpConnections.forAgent("org-1", "agent-1"))[0]!;
   expect(after.revision).toBeGreaterThan(before.revision!);
-  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toEqual({
+  expect(await currentCredentials(mcp, "docs")).toEqual({
     status: "sign-in-required",
   });
   expect(changes).toEqual([{ organizationId: "org-1", connectionId: "docs" }]);
@@ -858,7 +863,7 @@ test("browser sign-in resets the connection revision and publishes the replaceme
   await mcp.signIn({ id: "docs" });
   expect((await store.mcpConnections.get("org-1", "docs"))!.updatedAt).toBeGreaterThan(before);
   expect(changes).toEqual([{ organizationId: "org-1", connectionId: "docs" }]);
-  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toMatchObject({
+  expect(await currentCredentials(mcp, "docs")).toMatchObject({
     headers: { Authorization: "Bearer new-grant" },
   });
 });
@@ -880,7 +885,7 @@ test("save, detach and delete invalidate live connections in their own scope", a
     connection: { ...custom, id: "docs", secretHeaders: ["Authorization"] },
     secrets: { Authorization: "Bearer replacement" },
   });
-  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toMatchObject({
+  expect(await currentCredentials(mcp, "docs")).toMatchObject({
     headers: { Authorization: "Bearer replacement" },
   });
   await mcp.setAgent({ agentId: "agent-1", connectionId: "docs", enabled: false });
@@ -913,7 +918,7 @@ test("expanding OAuth scopes does not reuse the previous grant", async () => {
   await mcp.save({
     connection: { ...connection, auth: { type: "oauth", scopes: ["read", "write"] } },
   });
-  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toEqual({
+  expect(await currentCredentials(mcp, "docs")).toEqual({
     status: "sign-in-required",
   });
 });
@@ -1003,6 +1008,23 @@ test("catalog logos are downloaded once as data URIs, and a failed one is tried 
   expect(second.linear).toBe(pngIcon);
   expect(Object.keys(second)).toHaveLength(mcpCatalog.length);
   expect(requested.slice(mcpCatalog.length)).toEqual([linearLogo]);
+});
+
+test("a credential request from the previous target cannot read replacement secrets", async () => {
+  const mcp = service();
+  const connection = { ...custom, id: "docs", secretHeaders: ["Authorization"] };
+  await mcp.save({ connection, secrets: { Authorization: "first" } });
+  const [before] = await mcp.list();
+  await mcp.save({
+    connection: { ...connection, url: "https://other.example/mcp" },
+    secrets: { Authorization: "second" },
+  });
+  const [after] = await mcp.list();
+  const request = { organizationId: "org-1", connectionId: "docs", revision: before!.updatedAt };
+  await rejects(mcp.credentials(request), /changed/);
+  expect(await mcp.credentials({ ...request, revision: after!.updatedAt })).toMatchObject({
+    headers: { Authorization: "second" },
+  });
 });
 
 test("a remote server is asked for its icon when it is saved", async () => {

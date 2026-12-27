@@ -29,6 +29,7 @@ export type McpCredentialSource = (request: McpCredentialRequest) => Promise<Mcp
 export interface McpProxyRoute {
   organizationId: string;
   connectionId: string;
+  revision: number;
   name: string;
   transport: Exclude<McpTransport, "stdio">;
   url: string;
@@ -94,6 +95,7 @@ export const createMcpProxy = Effect.fn("harness.mcpProxy")(function* (
     const request: McpCredentialRequest = {
       organizationId: route.organizationId,
       connectionId: route.connectionId,
+      revision: route.revision,
     };
     if (refresh) request.refresh = true;
     const load = nativeCall(() => credentials(request)).pipe(

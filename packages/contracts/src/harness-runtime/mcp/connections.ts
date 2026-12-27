@@ -215,6 +215,7 @@ export type HarnessMcpServer = z.infer<typeof harnessMcpServerSchema>;
 export const mcpCredentialRequestSchema = z.strictObject({
   organizationId: harnessIdSchema,
   connectionId: mcpConnectionIdSchema,
+  revision: z.number().int().min(0),
   /** The last credentials were rejected: refresh them before answering. */
   refresh: z.boolean().optional(),
 });
