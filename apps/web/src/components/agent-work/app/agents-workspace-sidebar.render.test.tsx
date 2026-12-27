@@ -55,6 +55,8 @@ test.each([
       await view.findAllByRole("navigation", { name: "Agent views" });
       const navs = view.getAllByRole("navigation", { name: "Agent views" });
       expect(navs).toHaveLength(wide ? 1 : 2);
+      expect(view.queryByRole("region", { name: "Your agents" })).toBeNull();
+      expect(!!view.queryByText("Create your first agent")).toBe(!wide);
       for (const nav of navs) {
         const links = within(nav).getAllByRole("link");
         expect(links.map((link) => link.textContent)).toEqual([

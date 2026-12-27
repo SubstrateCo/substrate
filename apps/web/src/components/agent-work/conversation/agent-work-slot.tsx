@@ -1,12 +1,7 @@
 import { useLayoutEffect, useState, type ReactNode } from "react";
 
 import { WorkIndicator } from "../work-ui";
-import {
-  AgentWorkContext,
-  useAgentWorkMood,
-  useAgentWorkRenderer,
-  useMessageWork,
-} from "./agent-work-context";
+import { AgentWorkContext, useAgentWorkRenderer, useMessageWork } from "./agent-work-context";
 import { createAgentWorkStore } from "./agent-work-store";
 import type { WorkMood } from "@/lib/agent-work/status";
 
@@ -50,7 +45,7 @@ export function AgentWorkMood({
   messageId: string;
   children: (mood: WorkMood | null) => ReactNode;
 }) {
-  return children(useAgentWorkMood(messageId));
+  return children(useMessageWork(messageId).mood);
 }
 
 export function AgentWorkBadge({ messageId }: { messageId: string }) {
