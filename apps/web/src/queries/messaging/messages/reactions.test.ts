@@ -17,11 +17,13 @@ test("a summary started before a toggle cannot undo the reconciled timeline", as
   const client = new QueryClient();
   const key = queryKeys.messages("org", "conversation");
   const fresh = [{ id: "root", reactions: toggled.reactions }];
+  const none: typeof toggled.reactions = [];
+  const readTimeline = async () => fresh;
   const unsubscribe = new QueryObserver(client, {
     queryKey: key,
-    initialData: [{ id: "root", reactions: [] as typeof toggled.reactions }],
+    initialData: [{ id: "root", reactions: none }],
     staleTime: Infinity,
-    queryFn: async () => fresh,
+    queryFn: readTimeline,
   }).subscribe(() => {});
   const pending = Promise.withResolvers<void>();
   try {
