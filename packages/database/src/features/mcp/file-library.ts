@@ -8,39 +8,49 @@ import { libraryRepository } from "../files/library/library";
 export function mcpFileLibraryTools(ctx: RepositoryContext) {
   const read = (tx: RepositoryContext, id: string) => libraryRepository(tx).get(id);
   return {
-    create(input: McpInput<"create_folder">) {
-      if (!input.records) return libraryRepository(ctx).createFolder(createFolder.parse(input));
+    create(input: McpInput<"create_folders">) {
+      const { returning, records, ...single } = input;
       return writeLibraryBatch(
         ctx,
-        "create_folder",
+        "create_folders",
         input.requestId,
-        input.records,
+        records ?? [createFolder.parse(single)],
         (tx, item, requestId) =>
           libraryRepository(tx).createFolder(createFolder.parse({ ...item, requestId })),
         read,
+        returning,
       );
     },
-    save(input: McpInput<"save_file">) {
-      if (!input.records) return libraryRepository(ctx).save(saveFile.parse(input));
+    save(input: McpInput<"create_files">) {
+      const { returning, records, ...single } = input;
       return writeLibraryBatch(
         ctx,
-        "save_file",
+        "create_files",
         input.requestId,
-        input.records,
+        records ?? [saveFile.parse(single)],
         (tx, item, requestId) => libraryRepository(tx).save(saveFile.parse({ ...item, requestId })),
         read,
+        returning,
       );
     },
-    update(input: McpInput<"update_file_record">) {
-      if (!input.updates) return libraryRepository(ctx).update(updateFileRecord.parse(input));
+    update(input: McpInput<"update_file_records">) {
+      const updates =
+        input.updates ??
+        (input.recordIds ?? [input.recordId!]).map((recordId) => ({
+          recordId,
+          changes: input.changes!,
+        }));
       return writeLibraryBatch(
         ctx,
-        "update_file_record",
+        "update_file_records",
         input.requestId,
-        input.updates,
+        updates,
         (tx, item, requestId) =>
-          libraryRepository(tx).update(updateFileRecord.parse({ ...item, requestId })),
+          libraryRepository(tx).update(
+            updateFileRecord.parse({ recordId: item.recordId, ...item.changes, requestId }),
+          ),
         read,
+        input.returning,
       );
     },
   };

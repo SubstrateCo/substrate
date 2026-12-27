@@ -1,5 +1,6 @@
 import type { McpInput } from "@substrate/contracts/agent-tools/tools";
 import type { TableAction, TableRule } from "@substrate/contracts/tables/automation";
+import { updateTable, type UpdateTable } from "@substrate/contracts/tables/input";
 
 import { requireOpenAccess } from "../../../core/entities/archive";
 import type { RepositoryContext } from "../../../core/repository-context";
@@ -17,10 +18,7 @@ function executableActions(actions: readonly TableAction[]) {
 }
 
 /** Read-only risk check. The write repeats it inside the command's transaction. */
-export async function planTableConfiguration(
-  ctx: RepositoryContext,
-  input: McpInput<"configure_custom_table">,
-) {
+async function planOneTableConfiguration(ctx: RepositoryContext, input: UpdateTable) {
   const access = await ctx.requireAccess(input.tableId, "owner", { type: "table" });
   requireOpenAccess(access);
   const current = await tablesRepository(ctx).get(input.tableId);
@@ -41,15 +39,47 @@ export async function planTableConfiguration(
   };
 }
 
+export function tableConfigurations(input: McpInput<"update_custom_tables">): UpdateTable[] {
+  if (input.updates) return input.updates.map((item) => ({ ...item, requestId: input.requestId }));
+  const { updates: _, returning: __, ...single } = input;
+  return [updateTable.parse(single)];
+}
+
+export async function planTableConfiguration(
+  ctx: RepositoryContext,
+  input: McpInput<"update_custom_tables">,
+) {
+  let destructive = false;
+  for (const item of tableConfigurations(input)) {
+    const plan = await planOneTableConfiguration(ctx, item);
+    destructive ||= plan.destructive;
+  }
+  return { destructive };
+}
+
 /** Approval is verified server context, never a field in the tool input. */
 export async function configureTable(
   ctx: RepositoryContext,
-  input: McpInput<"configure_custom_table">,
+  input: McpInput<"update_custom_tables">,
   approved: boolean,
 ) {
   return ctx.transaction(async (tx) => {
     const plan = await planTableConfiguration(tx, input);
     if (plan.destructive && !approved) throw new AccessDeniedError();
-    return tablesRepository(tx).update(input);
+    const records = [];
+    for (const item of tableConfigurations(input)) {
+      const detail = await tablesRepository(tx).update(item);
+      records.push({ recordId: detail.entityId, detail });
+    }
+    if (input.returning === "ids")
+      return {
+        records: [],
+        recordIds: records.map((record) => record.recordId),
+        versions: records.map(({ recordId, detail }) => ({
+          recordId,
+          schemaVersion: detail.schemaVersion,
+        })),
+      };
+    return input.updates ? { records } : records[0]!.detail;
   });
 }

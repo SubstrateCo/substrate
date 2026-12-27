@@ -23,6 +23,7 @@ import { toolBindingSchema, type ToolBinding } from "./tool-binding.ts";
 import { uploadFilePathInput } from "./tools/files.ts";
 import { operationCatalog } from "./tools/operations.ts";
 import { mcpTools, type LocalToolName, type McpToolName } from "./tools/registry.ts";
+import { retiredToolHint } from "./tools/retired.ts";
 import type { ToolDefinition } from "./tools/shared.ts";
 import type { TurnContext } from "./turn-context.ts";
 import { z, ZodObject } from "zod";
@@ -273,6 +274,7 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
       catalog: operationCatalog,
     },
     pagingFields: ["nextCursor"],
+    unavailableTool: retiredToolHint,
     describe(name) {
       if (isGatewayTool(name)) return gatewayDescriptor(name);
       if (!isToolName(name)) return undefined;
@@ -326,7 +328,7 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
           }),
         );
       }
-      if (!isToolName(tool)) throw new Error("Unknown tool");
+      if (!isToolName(tool)) throw new Error(retiredToolHint(tool) ?? "Unknown tool");
       const turn: TurnContext = { turnId: binding.turnId, attempt: binding.attempt };
       let result: WorkspaceApiResult;
       if (tool === "upload_file") {
