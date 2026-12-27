@@ -14,17 +14,17 @@ test("custom table edits and approved deletes keep their mutation actions separa
   const update = { action: "update", rowId, expectedVersion: 2 } as const;
   const remove = { action: "delete", rowId, expectedVersion: 2 } as const;
   expect(
-    tableTools.mutate_custom_rows.input.parse({ ...base, mutations: [create, update] }).mutations,
+    tableTools.mutate_custom_rows.input.parse({ ...base, updates: [create, update] }).updates,
   ).toEqual([
     { ...create, values: {} },
     { ...update, set: {}, clear: [] },
   ]);
   expect(
-    tableTools.mutate_custom_rows.input.safeParse({ ...base, mutations: [remove] }).success,
+    tableTools.mutate_custom_rows.input.safeParse({ ...base, updates: [remove] }).success,
   ).toBe(false);
   for (const mutation of [create, update])
     expect(
-      tableTools.delete_custom_rows.input.safeParse({ ...base, mutations: [mutation] }).success,
+      tableTools.delete_custom_rows.input.safeParse({ ...base, updates: [mutation] }).success,
     ).toBe(false);
   expect(tableTools.delete_custom_rows.approval).toBe("owner");
 });

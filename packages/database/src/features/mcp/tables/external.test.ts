@@ -38,6 +38,7 @@ test("external table retirement waits for approval and retries reuse the proposa
       columns: [{ id: field, name: "Note", type: "text" }],
     }),
   );
+  if (!("entityId" in table)) throw new Error("Expected one table");
   const input = {
     requestId: crypto.randomUUID(),
     tableId: table.entityId,

@@ -167,11 +167,16 @@ export function refusedChannel(
 ) {
   return refusedAction(record, "create_channel", (raw) => {
     const input = mcpTools.create_channel.input.parse(raw);
+    const channels = input.records ?? [input];
     return (
-      (!name || input.name === name) &&
-      input.private === privateChannel &&
-      input.memberActorIds?.length === members.length &&
-      members.every((id) => input.memberActorIds?.includes(id))
+      channels.length === 1 &&
+      channels.every(
+        (channel) =>
+          (!name || channel.name === name) &&
+          channel.private === privateChannel &&
+          channel.memberActorIds?.length === members.length &&
+          members.every((id) => channel.memberActorIds?.includes(id)),
+      )
     );
   });
 }

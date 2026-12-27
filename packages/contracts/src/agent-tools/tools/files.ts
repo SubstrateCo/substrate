@@ -199,12 +199,12 @@ export const fileTools = {
       { field: "recordId", access: "edit", type: attachmentTypes },
       { field: "file.messageId", access: "message" },
       { field: "file.recordId", access: "view", type: [...attachmentTypes, "file"] },
-      { field: "attachments[].recordId", access: "edit", type: attachmentTypes },
-      { field: "attachments[].file.messageId", access: "message" },
-      { field: "attachments[].file.recordId", access: "view", type: [...attachmentTypes, "file"] },
+      { field: "records[].recordId", access: "edit", type: attachmentTypes },
+      { field: "records[].file.messageId", access: "message" },
+      { field: "records[].file.recordId", access: "view", type: [...attachmentTypes, "file"] },
     ],
     title: "Attach file",
-    description: `Attach an uploaded file or a readable message or record attachment to a record. Use recordId and file for one attachment, or attachments (up to 100 recordId/file items) for an atomic batch; do not mix forms. Batch results follow input order. Any failure changes nothing. Everyone who can open the destination can then open the file, even if they cannot open the source. Use only when your owner asks for this sharing. Up to ${MAX_ATTACHMENTS} files per record. Needs edit access to the destination and read access to the source. Repeating the call changes nothing.`,
+    description: `Attach an uploaded file or a readable message or record attachment to a record. Use recordId and file for one attachment, or records (up to 100 recordId/file items) for an atomic batch; do not mix forms. Batch results are records in input order. Any failure changes nothing. Everyone who can open the destination can then open the file, even if they cannot open the source. Use only when your owner asks for this sharing. Up to ${MAX_ATTACHMENTS} files per record. Needs edit access to the destination and read access to the source. Repeating the call changes nothing.`,
     readOnly: false,
     idempotent: true,
     input: z
@@ -212,7 +212,7 @@ export const fileTools = {
         requestId,
         recordId: id.optional(),
         file: attachment.shape.file.optional(),
-        attachments: recordBatch(attachment)
+        records: recordBatch(attachment)
           .refine(
             (items) =>
               new Set(items.map((item) => `${item.recordId}:${JSON.stringify(item.file)}`)).size ===
@@ -224,11 +224,11 @@ export const fileTools = {
       .strict()
       .refine(
         (input) =>
-          input.attachments
+          input.records
             ? input.recordId === undefined && input.file === undefined
             : input.recordId !== undefined && input.file !== undefined,
-        "Supply attachments, or recordId and file; do not mix the forms.",
+        "Supply records, or recordId and file; do not mix the forms.",
       ),
-    output: z.union([attachmentResult, z.object({ results: z.array(attachmentResult) })]),
+    output: z.union([attachmentResult, z.object({ records: z.array(attachmentResult) })]),
   },
 } as const;

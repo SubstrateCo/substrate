@@ -19,6 +19,7 @@ test("an agent creates a channel that its owner owns, with the people named", as
     memberActorIds: [f.bob],
   };
   const created = await x.call("create_channel", input, turn);
+  if ("records" in created) throw new Error("Expected a single channel result");
   expect(created).toMatchObject({ name: "Acme launch", private: false });
   expect(created.members.map((member) => member.id).sort()).toEqual([f.alice, f.bob].sort());
   // The owner created it, so the owner owns it; the agent is not a member.
@@ -60,6 +61,7 @@ test("a private channel is open only to its members, and the agent still reads i
     turn,
   );
   expect(created).toMatchObject({ private: true });
+  if ("records" in created) throw new Error("Expected a single channel result");
   expect(created.members.map((member) => member.id)).toEqual([f.alice]);
   expect((await x.bob.listConversations()).map((row) => row.id)).not.toContain(
     created.conversationId,
@@ -92,6 +94,7 @@ test("a background turn can create a channel with its owner as the member", asyn
     { requestId: crypto.randomUUID(), name: "Nightly" },
     routineTurn({ conversationId: x.dm.id, threadId: null }),
   );
+  if ("records" in created) throw new Error("Expected a single channel result");
   expect(created.members.map((member) => member.id)).toEqual([f.alice]);
   expect((await x.alice.listConversations()).map((row) => row.name)).toContain("Nightly");
 });

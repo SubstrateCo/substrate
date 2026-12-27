@@ -90,7 +90,7 @@ test("executable table edits propose, stale approvals fail, and routine actions 
       requestId: uuid(),
       tableId: table.entityId,
       expectedSchemaVersion: 4,
-      mutations: [{ action: "create", values: { [field]: 1 } }],
+      updates: [{ action: "create", values: { [field]: 1 } }],
     },
     turn,
   );
@@ -98,13 +98,18 @@ test("executable table edits propose, stale approvals fail, and routine actions 
     requestId: uuid(),
     tableId: table.entityId,
     expectedSchemaVersion: 4,
-    mutations: [
-      { action: "apply", rowId: rows.rows[0]!.entityId, expectedVersion: 1, actionId: action.id },
+    updates: [
+      {
+        action: "apply",
+        rowId: rows.records[0]!.recordId,
+        expectedVersion: 1,
+        actionId: action.id,
+      },
     ],
   };
   const applied = await fixture.call("mutate_custom_rows", write, turn);
-  expect(applied.rows[0]!.values[field]).toBe(0);
-  expect(applied.rows[0]!.version).toBe(2);
+  expect(applied.records[0]!.detail.values[field]).toBe(0);
+  expect(applied.records[0]!.detail.version).toBe(2);
   expect(await fixture.call("mutate_custom_rows", write, turn)).toEqual(applied);
   const removal = await fixture.pending(
     "configure_custom_table",

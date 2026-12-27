@@ -23,6 +23,8 @@ export const contactsSkill: HarnessSkill = {
 
 Follow substrate-records for approvals and provenance. Put changes to one contact in one update; its nested actions run sequentially.
 
+Contact and company create/update tools return full \`records: [{ recordId, detail }]\` by default. Set \`returning: "ids"\` when you need only the ordered \`recordIds\`; \`records\` is then empty. Nested details, affiliations, source messages and scalar extensions still write atomically. Keep the same requestId and returning value for a retry.
+
 ## Capture only known facts
 
 - Use \`create_contacts { requestId, records: [{ displayName, email?, phone?, ... }] }\` only for confirmed new people. Each record takes a stated email and phone in the same call. Use \`update_contacts { requestId, updates: [{ recordId, changes: { displayName?, notes? } }] }\` for names and notes; it changes only the fields you supply, and notes replace the old notes. Use one entry for one person. To apply the same changes to several contacts, use \`update_contacts { requestId, recordIds, changes }\` instead; do not mix the two forms. Both return \`records: [{ recordId, detail }]\`.

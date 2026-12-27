@@ -75,13 +75,13 @@ test("object discovery searches aliases and terminology and shares metadata with
       requestId: crypto.randomUUID(),
       tableId: table.entityId,
       expectedSchemaVersion: changed.schemaVersion,
-      mutations: [{ action: "create", values: { [field]: "Acme" } }],
+      updates: [{ action: "create", values: { [field]: "Acme" } }],
     },
     turn,
   );
   const rowRead = await fixture.call(
     "get_record",
-    { recordId: row.rows[0]!.entityId, includeMetadata: true },
+    { recordId: row.records[0]!.recordId, includeMetadata: true },
     turn,
   );
   expect(rowRead.metadata?.objects).toMatchObject([

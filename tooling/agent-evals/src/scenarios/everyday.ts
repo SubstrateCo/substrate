@@ -86,7 +86,7 @@ export const everydayScenarios: Scenario[] = [
     area: "workflows",
     apps: ["tasks", "messages"],
     budget: 10,
-    approveTools: ["create_tasks", "link_records", "reply"],
+    approveTools: ["create_tasks", "update_record_links", "reply"],
     steps: [
       {
         type: "message",

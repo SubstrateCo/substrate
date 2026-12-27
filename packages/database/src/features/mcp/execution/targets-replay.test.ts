@@ -401,18 +401,20 @@ for (const transport of transports) {
       });
       const input = {
         requestId: crypto.randomUUID(),
-        scope,
-        recordId: task.entityId,
-        instructions: "Report progress.",
+        records: [{ scope, recordId: task.entityId, instructions: "Report progress." }],
       };
       const watch = await call("subscribe", input);
       const update = {
         requestId: crypto.randomUUID(),
-        subscriptionId: watch.subscriptionId,
-        instructions: "Report blockers.",
+        updates: [
+          {
+            recordId: watch.records[0]!.subscriptionId,
+            changes: { instructions: "Report blockers." },
+          },
+        ],
       };
       const saved = await call("update_subscription", update);
-      expect(saved.record).toMatchObject(
+      expect(saved.records[0]!.record).toMatchObject(
         scope === "container"
           ? { recordId: project.entityId, title: "Original project" }
           : { recordId: task.entityId, title: "Original task" },
@@ -439,16 +441,18 @@ for (const transport of transports) {
     const { project } = await contextConversation(f);
     const watch = await call("subscribe", {
       requestId: crypto.randomUUID(),
-      scope: "record",
-      recordId: project.entityId,
-      instructions: "Report progress.",
+      records: [{ scope: "record", recordId: project.entityId, instructions: "Report progress." }],
     });
     const input = {
       requestId: crypto.randomUUID(),
-      subscriptionId: watch.subscriptionId,
-      instructions: "Report blockers.",
+      updates: [
+        {
+          recordId: watch.records[0]!.subscriptionId,
+          changes: { instructions: "Report blockers." },
+        },
+      ],
     };
-    expect((await call("update_subscription", input)).record?.title).toBe("Launch");
+    expect((await call("update_subscription", input)).records[0]!.record?.title).toBe("Launch");
     await f.db
       .update(organizationApps)
       .set({ enabled: false })
@@ -461,20 +465,67 @@ for (const transport of transports) {
     const { conversation } = await contextConversation(f);
     const watch = await call("subscribe", {
       requestId: crypto.randomUUID(),
-      scope: "conversation",
-      conversationId: conversation.id,
-      instructions: "Report progress.",
+      records: [
+        {
+          scope: "conversation",
+          conversationId: conversation.id,
+          instructions: "Report progress.",
+        },
+      ],
     });
     const input = {
       requestId: crypto.randomUUID(),
-      subscriptionId: watch.subscriptionId,
-      instructions: "Report blockers.",
+      updates: [
+        {
+          recordId: watch.records[0]!.subscriptionId,
+          changes: { instructions: "Report blockers." },
+        },
+      ],
     };
     const saved = await call("update_subscription", input);
-    expect(saved.conversation?.name).toBe("Private discussion");
+    expect(saved.records[0]!.conversation?.name).toBe("Private discussion");
     expect(await call("update_subscription", input)).toEqual(saved);
     await leave(conversation.id);
     expect(await rejection(call("update_subscription", input))).toBeInstanceOf(AccessDeniedError);
+  });
+
+  test(`${transport} subscription batch replay checks a later normalized container target`, async () => {
+    const call = await tools(transport);
+    const own = await f.forActor(f.alice).projects.create({ name: "Readable first" });
+    const bob = f.forActor(f.bob);
+    const original = await bob.projects.create({ name: "Original container" });
+    const destination = await bob.projects.create({ name: "Readable destination" });
+    const grant = { entityId: original.entityId, actorEntityId: f.alice };
+    await bob.permissions.grant({ ...grant, level: "view" });
+    await bob.permissions.grant({ ...grant, entityId: destination.entityId, level: "view" });
+    const task = await bob.tasks.create({ projectEntityId: original.entityId, title: "Move me" });
+    const input = {
+      requestId: crypto.randomUUID(),
+      records: [
+        { scope: "record", recordId: own.entityId, instructions: "First." },
+        { scope: "container", recordId: task.entityId, instructions: "Second." },
+      ],
+    };
+    const created = await call("subscribe", input);
+    const update = {
+      requestId: crypto.randomUUID(),
+      updates: created.records.map((watch) => ({
+        recordId: watch.subscriptionId,
+        changes: { instructions: "Changed." },
+      })),
+    };
+    const changed = await call("update_subscription", update);
+    expect(changed.records.map((watch) => watch.record?.recordId)).toEqual([
+      own.entityId,
+      original.entityId,
+    ]);
+    expect(await call("subscribe", input)).toEqual(created);
+    expect(await call("update_subscription", update)).toEqual(changed);
+    await bob.tasks.move(task.entityId, original.entityId, destination.entityId, null);
+    await bob.permissions.revoke(grant);
+    expect((await f.forActor(f.alice).tasks.get(task.entityId)).title).toBe("Move me");
+    expect(await rejection(call("subscribe", input))).toBeInstanceOf(AccessDeniedError);
+    expect(await rejection(call("update_subscription", update))).toBeInstanceOf(AccessDeniedError);
   });
 
   for (const kind of ["task", "project"] as const) {
@@ -498,10 +549,17 @@ for (const transport of transports) {
           actorEntityId: f.alice,
           level: "view",
         });
-        await call("link_records", {
+        await call("update_record_links", {
           requestId: crypto.randomUUID(),
-          recordId: ids[1]!,
-          ...(target === "message" ? { messageId: reply.id } : { otherRecordId: hidden.entityId }),
+          updates: [
+            {
+              recordId: ids[1]!,
+              linked: true,
+              ...(target === "message"
+                ? { messageId: reply.id }
+                : { otherRecordId: hidden.entityId }),
+            },
+          ],
         });
         const tool = kind === "task" ? "update_tasks" : "update_projects";
         const input = {
@@ -560,10 +618,9 @@ for (const fixed of [false, true]) {
     });
     for (let index = 0; index < 5; index++) {
       const message = await chat.sendMessage(visible.id, `Visible ${index}`);
-      await call("link_records", {
+      await call("update_record_links", {
         requestId: crypto.randomUUID(),
-        recordId: taskId,
-        messageId: message.id,
+        updates: [{ recordId: taskId, messageId: message.id, linked: true }],
       });
     }
     const input = {

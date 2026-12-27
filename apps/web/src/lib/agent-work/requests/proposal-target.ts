@@ -222,7 +222,7 @@ const typedTools = {
   }),
   share_record: (input: ToolInput<"share_record">, { record }: Resolver) => ({
     entries: (
-      input.shares ?? [
+      input.updates ?? [
         {
           recordId: input.recordId!,
           actorId: input.actorId!,
@@ -237,7 +237,7 @@ const typedTools = {
   }),
   attach_file: (input: ToolInput<"attach_file">, { record }: Resolver) => ({
     entries: (
-      input.attachments ?? [
+      input.records ?? [
         {
           recordId: input.recordId!,
           file: input.file!,
@@ -335,8 +335,10 @@ function tableLabels(input: ToolInput<"configure_custom_table">, table: Proposal
 
 export function proposalTable(action: ProposalAction) {
   if (action.tool !== "configure_custom_table") return;
-  return mcpTools.configure_custom_table.input.omit({ requestId: true }).safeParse(action.input)
-    .data;
+  return mcpTools.configure_custom_table.input.safeParse({
+    ...action.input,
+    requestId: previewRequestId,
+  }).data;
 }
 
 function genericFields(input: JsonObject, lookups: ProposalLookups, names?: Map<string, string>) {
@@ -390,7 +392,7 @@ export function proposalRecordIds(action: ProposalAction): string[] {
   if (typed?.tool === "remove_message_attachments")
     return [...new Set(typed.input.attachments.map((entry) => entry.messageId))];
   if (typed?.tool === "attach_file") {
-    const attachments = typed.input.attachments ?? [
+    const records = typed.input.records ?? [
       {
         recordId: typed.input.recordId!,
         file: typed.input.file!,
@@ -398,7 +400,7 @@ export function proposalRecordIds(action: ProposalAction): string[] {
     ];
     return [
       ...new Set(
-        attachments.flatMap(({ recordId, file }) => [
+        records.flatMap(({ recordId, file }) => [
           recordId,
           ...(file.type === "uploaded_file"
             ? []
@@ -410,12 +412,14 @@ export function proposalRecordIds(action: ProposalAction): string[] {
   const table = proposalTable(action);
   if (table)
     return [
-      ...new Set([
-        table.tableId,
-        ...(table.columns ?? []).flatMap((column) =>
-          column.type === "record" && column.targetTableId ? [column.targetTableId] : [],
-        ),
-      ]),
+      ...new Set(
+        (table.updates ?? [table]).flatMap((table) => [
+          ...(table.tableId ? [table.tableId] : []),
+          ...(table.columns ?? []).flatMap((column) =>
+            column.type === "record" && column.targetTableId ? [column.targetTableId] : [],
+          ),
+        ]),
+      ),
     ];
   const ids = new Set<string>();
   const visit = (value: Json) => {
