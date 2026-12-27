@@ -10,6 +10,7 @@ import { entityLinks } from "../../core/links/schema";
 import { member } from "../../core/organizations/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
+import { agentIdentity } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { createAcceptedMessagingService } from "../../testing/messaging";
 import { recordQueries } from "../../testing/queries";
@@ -142,6 +143,41 @@ test("cancelling a message search skips excerpt reference lookups", async () => 
   const result = context.search({ query: "Find", kind: "message" }, controller.signal);
   expect(await rejection(result)).toMatchObject({ name: "AbortError" });
   expect(queries).toHaveLength(2);
+});
+
+test("mixed message search keeps people and agent labels within each conversation's visibility", async () => {
+  const chat = createAcceptedMessagingService(f.db, { userId: "alice", organizationId: f.orgA });
+  const visible = await chat.createConversation({
+    kind: "channel",
+    name: "Visible mentions",
+    private: true,
+    emails: ["bob@example.com", "outside@example.com"],
+  });
+  const hidden = await chat.createConversation({
+    kind: "channel",
+    name: "Hidden mentions",
+    private: true,
+    emails: ["bob@example.com", "outside@example.com"],
+  });
+  const { actor: agent, agentId } = await agentIdentity(f, { harness: "claude" });
+  await chat.addAgent(visible.id, agentId);
+  await chat.addAgent(hidden.id, agentId);
+  const body = `Visibility @[person:${f.outsider}] @[agent:${agent.entityId}]`;
+  const readableMention = await chat.sendMessage(visible.id, body);
+  await chat.sendMessage(hidden.id, body);
+  await f.messaging("outsider", f.orgB).leaveConversation(hidden.id);
+  await chat.removeAgent(hidden.id, agent.entityId);
+  const rows = await createContextService(f.db, { userId: "bob", organizationId: f.orgA }).search({
+    query: "Visibility",
+    kind: "message",
+  });
+  expect(rows).toHaveLength(2);
+  expect(rows.find((row) => row.id === readableMention.id)?.excerpt).toBe(
+    "Visibility @Outsider @Research",
+  );
+  expect(rows.find((row) => row.id !== readableMention.id)?.excerpt).toBe(
+    "Visibility someone an agent",
+  );
 });
 
 test("unnamed conversation results are named after the other approved members", async () => {
