@@ -1,9 +1,10 @@
+import { coreAppIds } from "@substrate/contracts/apps";
+
 import { concurrently, result } from "../test-support/api";
 import { createContactRecord, readContactRecord } from "../test-support/contacts";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
 import { provisionWorkspaceSession } from "../test-support/organizations";
-import { coreAppIds } from "@substrate/contracts/apps";
 import { expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
