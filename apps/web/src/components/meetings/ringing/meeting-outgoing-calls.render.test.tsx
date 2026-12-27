@@ -6,13 +6,54 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMeetingSoundController } from "@/components/meetings/sounds";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { queryKeys } from "@/queries/keys";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, jest, mock, test } from "bun:test";
+import { z } from "zod";
 
+const ringRequest = z.object({ targetActorId: z.string(), requestId: z.uuid() });
+const failures = new Set<string>();
+const requests: z.infer<typeof ringRequest>[] = [];
+const ringFetch = async (_input: RequestInfo | URL, init?: RequestInit) => {
+  if (init?.method === "GET") return list();
+  const request = ringRequest.parse(JSON.parse(z.string().parse(init?.body)));
+  requests.push(request);
+  if (failures.delete(request.targetActorId)) throw new TypeError("Lost response");
+  return Response.json({ success: true, data: {} });
+};
+function pendingRing(targetActorId: string, lifetime = 30_000): MeetingRing {
+  return {
+    id: `ring-${targetActorId}`,
+    conversationId: "conversation",
+    callId: "call",
+    callerActorId: "caller",
+    targetActorId,
+    callerDisplayName: "Caller",
+    state: "pending",
+    createdAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + lifetime).toISOString(),
+  };
+}
+function ringList(...rings: MeetingRing[]) {
+  return Response.json({ success: true, data: { rings, serverNow: new Date().toISOString() } });
+}
+const list = mock(async () => ringList());
+const clientModule = { ...(await import("@/api/client")) };
+await mock.module("@/api/client", () => ({
+  ...clientModule,
+  api: clientModule.createApi(
+    Object.assign(ringFetch, { preconnect: globalThis.fetch.preconnect }),
+    {
+      wrap: (fetch) => fetch,
+    },
+  ).api.v1,
+}));
 const conversations = { ...(await import("@/queries/messaging/conversations/conversations")) };
 await mock.module("@/queries/messaging/conversations/conversations", () => ({
   ...conversations,
-  useConversationMembers: () => [{ actorId: "target", name: "Alex", type: "human", image: null }],
+  useConversationMembers: () => [
+    { actorId: "target", name: "Alex", type: "human", image: null },
+    { actorId: "other", name: "Sam", type: "human", image: null },
+  ],
 }));
 const health = { ...(await import("@/queries/realtime/health")) };
 await mock.module("@/queries/realtime/health", () => ({ ...health, useRealtimeLive: () => true }));
@@ -24,26 +65,16 @@ const { MeetingOutgoingCalls, MeetingCallStatus, MeetingAbsentMembers } =
 
 afterEach(() => {
   cleanup();
+  failures.clear();
+  requests.length = 0;
+  list.mockClear();
   jest.useRealTimers();
 });
 
-test("one outgoing call observer serves both views and expires their shared state", async () => {
-  jest.useFakeTimers();
-  const now = Date.now();
-  const ring: MeetingRing = {
-    id: "ring",
-    conversationId: "conversation",
-    callId: "call",
-    callerActorId: "caller",
-    targetActorId: "target",
-    callerDisplayName: "Caller",
-    state: "pending",
-    createdAt: new Date(now).toISOString(),
-    expiresAt: new Date(now + 1000).toISOString(),
-  };
+function renderCalls(rings: MeetingRing[] = []) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   const key = queryKeys.meetingRingList("org", "conversation", "call");
-  client.setQueryData(key, { rings: [ring], serverNow: ring.createdAt });
+  client.setQueryData(key, { rings, serverNow: new Date().toISOString() });
   const sounds = createMeetingSoundController();
   // SAFETY: The member hook is mocked and the owner only reads the conversation ID.
   const conversation = { id: "conversation" } as Conversation;
@@ -61,6 +92,63 @@ test("one outgoing call observer serves both views and expires their shared stat
       </MeetingOutgoingCalls>
     </QueryClientProvider>,
   );
+  return { view, client, key, sounds };
+}
+
+test("mixed invitations name the failed member and retry only their original request", async () => {
+  failures.add("target");
+  list.mockResolvedValueOnce(ringList(pendingRing("other")));
+  const { view } = renderCalls();
+  fireEvent.click(view.getByRole("button", { name: "Call again" }));
+  await view.findByText("Calling Sam…");
+  await view.findByText("Couldn’t confirm: Alex.");
+  expect(view.getByRole("button", { name: "Stop calling" })).toBeTruthy();
+  const original = requests.find((request) => request.targetActorId === "target");
+  expect(requests.some((request) => request.targetActorId === "other")).toBe(true);
+  fireEvent.click(view.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  expect(requests).toHaveLength(3);
+  expect(requests[2]).toEqual(original);
+  await waitFor(() => expect(view.queryByText("Couldn’t confirm: Alex.")).toBeNull());
+});
+
+test("retrying one failed member leaves only the other member in the group retry", async () => {
+  failures.add("target");
+  failures.add("other");
+  const { view } = renderCalls();
+  fireEvent.click(view.getByRole("button", { name: "Call again" }));
+  await view.findByText("Couldn’t confirm: Alex, Sam.");
+  fireEvent.click(view.getByRole("button", { name: "Retry Alex" }));
+  await view.findByText("Couldn’t confirm: Sam.");
+  fireEvent.click(view.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(view.queryByRole("button", { name: "Retry" })).toBeNull());
+  expect(requests.slice(2).map((request) => request.targetActorId)).toEqual(["target", "other"]);
+});
+
+test("a refreshed ring confirms a lost response even after the ring ends", async () => {
+  failures.add("target");
+  const ring = pendingRing("target");
+  list.mockResolvedValueOnce(ringList(ring));
+  const { view, client, key } = renderCalls();
+  fireEvent.click(view.getByRole("button", { name: "Call Alex" }));
+  await view.findByText("Calling Alex…");
+  client.setQueryData(key, { rings: [{ ...ring, state: "declined" }] });
+  await view.findByText("Alex declined.");
+  expect(view.queryByRole("button", { name: "Retry" })).toBeNull();
+});
+
+test("successful invitations show both calls without a retry", async () => {
+  list.mockResolvedValueOnce(ringList(pendingRing("target"), pendingRing("other")));
+  const { view } = renderCalls();
+  fireEvent.click(view.getByRole("button", { name: "Call again" }));
+  await view.findByText("Calling 2 people…");
+  expect(view.queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(requests).toHaveLength(2);
+});
+
+test("one outgoing call observer serves both views and expires their shared state", async () => {
+  jest.useFakeTimers();
+  const { view, client, key, sounds } = renderCalls([pendingRing("target", 1000)]);
   expect(client.getQueryCache().find({ queryKey: key })?.getObserversCount()).toBe(1);
   expect(view.getByRole("button", { name: "Stop calling" })).toBeTruthy();
   expect(view.queryByRole("button", { name: "Call again Alex" })).toBeNull();

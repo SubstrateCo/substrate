@@ -2,7 +2,7 @@ import { readResult } from "@substrate/contracts/http-result";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 
-import { createContext, useContext, useId, type ReactNode } from "react";
+import { createContext, useContext, useId, useState, type ReactNode } from "react";
 
 import { api } from "@/api/client";
 import { MeetingCallBanner } from "@/components/meetings/ringing/meeting-call-banner";
@@ -53,11 +53,22 @@ function useMeetingOutgoingCalls(props: MeetingOutgoingCallsProps) {
     ? members.filter((m) => m.type === "human" && !presentActorIds.includes(m.actorId))
     : [];
   const refetch = () => void rings.refetch();
+  const [failed, setFailed] = useState(() => new Map<string, string>());
+  // A ring update or a participant joining can confirm a request whose response was lost.
+  const confirmed = [...failed.keys()].filter(
+    (id) => presentActorIds.includes(id) || outcomes.get(id) === "calling",
+  );
+  if (confirmed.length) {
+    const next = new Map(failed);
+    for (const id of confirmed) next.delete(id);
+    setFailed(next);
+  }
+  const retryIds = absent.map((m) => m.actorId).filter((id) => failed.has(id));
   const call = useMutation({
     meta: { errorMessage: "Couldn’t call them." },
-    mutationFn: async (actorIds: string[]) => {
+    mutationFn: async (requests: { targetActorId: string; requestId: string }[]) => {
       const results = await Promise.allSettled(
-        actorIds.map((targetActorId) =>
+        requests.map(async ({ targetActorId, requestId }) =>
           readResult(
             api.meetings.rings.create.$post({
               json: {
@@ -66,14 +77,23 @@ function useMeetingOutgoingCalls(props: MeetingOutgoingCallsProps) {
                 callId,
                 participantId,
                 targetActorId,
-                requestId: crypto.randomUUID(),
+                requestId,
               },
             }),
           ),
         ),
       );
-      if (results.length && results.every((r) => r.status === "rejected"))
-        throw new Error("No one could be called.");
+      return results;
+    },
+    onSuccess: (results, requests) => {
+      setFailed((previous) => {
+        const next = new Map(previous);
+        requests.forEach(({ targetActorId, requestId }, i) => {
+          if (results[i]!.status === "rejected") next.set(targetActorId, requestId);
+          else next.delete(targetActorId);
+        });
+        return next;
+      });
     },
     onSettled: refetch,
   });
@@ -90,9 +110,14 @@ function useMeetingOutgoingCalls(props: MeetingOutgoingCallsProps) {
   const nameOf = (id: string) => members.find((m) => m.actorId === id)?.name ?? "Someone";
   const ringActors = (actorIds: string[], sounds?: MeetingSoundController) => {
     void sounds?.activate();
-    call.mutate(actorIds);
+    call.mutate(
+      actorIds.map((targetActorId) => ({
+        targetActorId,
+        requestId: failed.get(targetActorId) ?? crypto.randomUUID(),
+      })),
+    );
   };
-  return { pending, outcomes, absent, call, cancel, nameOf, presentActorIds, ringActors };
+  return { pending, outcomes, absent, call, cancel, nameOf, presentActorIds, ringActors, retryIds };
 }
 
 const MeetingOutgoingCallsContext = createContext<ReturnType<
@@ -125,8 +150,8 @@ export function MeetingCallStatus({ sounds: soundsProp }: { sounds?: MeetingSoun
   const sounds = soundsProp ?? session?.sounds;
   const alone = state ? state.presentActorIds.length <= 1 : false;
   useRingSound(sounds, state && alone ? state.pending[0] : undefined, "outgoing");
-  if (!state || (!alone && !state.pending.length)) return null;
-  const { pending, outcomes, absent, call, cancel, nameOf, ringActors } = state;
+  if (!state || (!alone && !state.pending.length && !state.retryIds.length)) return null;
+  const { pending, outcomes, absent, call, cancel, nameOf, ringActors, retryIds } = state;
   const names = pending.map((r) => nameOf(r.targetActorId));
   let title = "Waiting for others to join";
   if (names.length === 1) title = `Calling ${names[0]}…`;
@@ -146,7 +171,24 @@ export function MeetingCallStatus({ sounds: soundsProp }: { sounds?: MeetingSoun
         Stop calling
       </Button>
     );
-  } else if (absent.length) {
+  }
+  if (retryIds.length) {
+    if (!pending.length) title = "Call unconfirmed";
+    detail = `Couldn’t confirm: ${retryIds.map(nameOf).join(", ")}.`;
+    actions = (
+      <div className="flex gap-2">
+        {actions}
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={call.isPending}
+          onClick={() => ringActors(retryIds, sounds)}
+        >
+          Retry
+        </Button>
+      </div>
+    );
+  } else if (!pending.length && absent.length) {
     actions = (
       <Button
         variant="outline"
@@ -193,7 +235,7 @@ export function MeetingAbsentMembers({ sounds: soundsProp }: { sounds?: MeetingS
   const sounds = soundsProp ?? session?.sounds;
   const headingId = useId();
   if (!state?.absent.length) return null;
-  const { outcomes, absent, call, ringActors } = state;
+  const { outcomes, absent, call, ringActors, retryIds } = state;
   return (
     <section aria-labelledby={headingId} className="border-t pt-3">
       <div className="px-2 pb-1">
@@ -204,6 +246,9 @@ export function MeetingAbsentMembers({ sounds: soundsProp }: { sounds?: MeetingS
       <ul aria-labelledby={headingId}>
         {absent.map((member) => {
           const outcome = outcomes.get(member.actorId);
+          const retry = retryIds.includes(member.actorId);
+          let label = outcome ? "Call again" : "Call";
+          if (retry) label = "Retry";
           return (
             <Item key={member.actorId} asChild size="xs">
               <li>
@@ -212,18 +257,22 @@ export function MeetingAbsentMembers({ sounds: soundsProp }: { sounds?: MeetingS
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>{member.name}</ItemTitle>
-                  {outcome && <ItemDescription>{outcomeLabels[outcome]}</ItemDescription>}
+                  {retry ? (
+                    <ItemDescription>Call unconfirmed</ItemDescription>
+                  ) : (
+                    outcome && <ItemDescription>{outcomeLabels[outcome]}</ItemDescription>
+                  )}
                 </ItemContent>
                 {outcome !== "calling" && (
                   <ItemActions>
                     <Button
                       variant="outline"
                       size="xs"
-                      aria-label={`${outcome ? "Call again" : "Call"} ${member.name}`}
+                      aria-label={`${label} ${member.name}`}
                       disabled={call.isPending}
                       onClick={() => ringActors([member.actorId], sounds)}
                     >
-                      {outcome ? "Call again" : "Call"}
+                      {label}
                     </Button>
                   </ItemActions>
                 )}
