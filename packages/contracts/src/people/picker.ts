@@ -29,6 +29,10 @@ export function matchPeople(
   chosen: readonly PickedRecipient[],
 ) {
   const matches = personFilter(query);
-  const taken = new Set(chosen.map((recipient) => recipient.email));
+  const taken = new Set(
+    chosen.map((recipient) =>
+      recipient.email === undefined ? undefined : normalizeRecipient(recipient.email),
+    ),
+  );
   return people.filter((person) => !taken.has(normalizeRecipient(person.email)) && matches(person));
 }

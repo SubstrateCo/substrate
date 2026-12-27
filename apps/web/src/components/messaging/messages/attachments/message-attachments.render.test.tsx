@@ -45,6 +45,30 @@ function renderAttachments() {
   );
 }
 
+test("mosaic recalculates each image on its first measurement without a parent rerender", () => {
+  const view = renderAttachments();
+  const [wide, tall] = view.getAllByRole("img");
+  const items = view.container.querySelectorAll("li");
+  expect(items[0]?.style.getPropertyValue("--mosaic-grow")).toBe("1");
+  expect(items[0]?.style.getPropertyValue("--mosaic-basis")).toBe("96px");
+  expect(items[1]?.style.getPropertyValue("--mosaic-grow")).toBe("1");
+  expect(items[1]?.style.getPropertyValue("--mosaic-basis")).toBe("96px");
+
+  Object.defineProperty(wide, "naturalWidth", { value: 800, configurable: true });
+  Object.defineProperty(wide, "naturalHeight", { value: 400, configurable: true });
+  fireEvent.load(wide!);
+  expect(items[0]?.style.getPropertyValue("--mosaic-grow")).toBe("2");
+  expect(items[0]?.style.getPropertyValue("--mosaic-basis")).toBe("192px");
+  expect(items[1]?.style.getPropertyValue("--mosaic-grow")).toBe("1");
+
+  Object.defineProperty(tall, "naturalWidth", { value: 300, configurable: true });
+  Object.defineProperty(tall, "naturalHeight", { value: 600, configurable: true });
+  fireEvent.load(tall!);
+  expect(items[1]?.style.getPropertyValue("--mosaic-grow")).toBe("0.5");
+  expect(items[1]?.style.getPropertyValue("--mosaic-basis")).toBe("48px");
+  expect(view.container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
+});
+
 test("layout budget: revisiting cached mosaic images paints immediately with exact aspect basis and zero skeletons", () => {
   const first = renderAttachments();
   const [wide, tall] = first.getAllByRole("img");

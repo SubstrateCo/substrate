@@ -134,3 +134,32 @@ test("workspace cache evicts oldest live entries when reaching its cap", async (
   await cache.resolve(alice());
   expect(queries).toHaveLength(1);
 });
+
+test("refreshing an expired workspace below capacity moves it behind older live entries", async () => {
+  const fourth = { userId: "alice", organizationId: f.orgB };
+  await f.db.insert(member).values({
+    id: "alice-b",
+    ...fourth,
+    role: "member",
+  });
+  await f.forSession(fourth.userId, fourth.organizationId);
+  const { db, queries } = recordQueries();
+  let now = 0;
+  const cache = createWorkspaceCache(db, 5000, () => now, 3);
+  const bob = { userId: "bob", organizationId: f.orgA };
+  const outsider = { userId: "outsider", organizationId: f.orgB };
+  await cache.resolve(alice());
+  now = 1000;
+  await cache.resolve(bob);
+  now = 5000;
+  const refreshed = await cache.resolve(alice());
+  await cache.resolve(outsider);
+  await cache.resolve(fourth);
+  queries.length = 0;
+  expect(await cache.resolve(alice())).toBe(refreshed);
+  await cache.resolve(outsider);
+  await cache.resolve(fourth);
+  expect(queries).toHaveLength(0);
+  await cache.resolve(bob);
+  expect(queries).toHaveLength(1);
+});

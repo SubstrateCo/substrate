@@ -239,6 +239,19 @@ describe("retention", () => {
     expect(await fixture.store.events.list("org-1", turnId)).toHaveLength(events);
   };
 
+  test.each([0, -1, 1.5, NaN, Infinity])(
+    "rejects invalid prune batch %s without deleting turns",
+    async (batchTurns) => {
+      const old = await finishedTurn(120);
+      await finishedTurn(1);
+      await rejects(fixture.store.events.pruneFinished(cutoff, [], batchTurns), {
+        name: "RangeError",
+        message: "batchTurns must be a positive safe integer.",
+      });
+      await expectRetained(old.turnId);
+    },
+  );
+
   test("pruning keeps the last append per agent across reopen and scopes exclusions by organization", async () => {
     const { store } = fixture;
     const first = turnRun();

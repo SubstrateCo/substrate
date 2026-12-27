@@ -14,6 +14,7 @@ function globBody(glob: string): string {
     else if (ch === "?") out += "[^/]";
     else if (ch === "{") {
       const end = glob.indexOf("}", i);
+      if (end < 0) throw new Error(`Unmatched opening brace in glob "${glob}"`);
       out += `(?:${glob
         .slice(i + 1, end)
         .split(",")

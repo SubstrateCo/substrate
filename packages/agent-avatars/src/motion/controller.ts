@@ -233,7 +233,7 @@ export class AvatarController {
     this.semanticDirty ||= appearanceChanged || behaviorChanged;
     if (this.pausedAt !== null && input.mood !== this.input.mood) this.reaction = null;
     if (input.body !== this.morph.to) {
-      this.morph.from = this.currentRadii(now / 1000);
+      this.morph.from = [...this.currentRadii(now / 1000)];
       this.morph.to = input.body;
       this.morph.progress.settle(0);
       this.morph.startAt = now + MORPH_DELAY_MS;

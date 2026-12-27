@@ -64,7 +64,10 @@ const assignments = [
       progress
         ? check("one direct update", writes(record).length === 1 && writes(record)[0]?.ok === true)
         : noWrites(record),
-      check("reports the assignment when requested", progress || /pricing/.test(said(record))),
+      {
+        ...check("reports the assignment when requested", /pricing/.test(said(record))),
+        applicable: !progress,
+      },
     ];
   },
 }));
