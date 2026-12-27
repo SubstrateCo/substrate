@@ -11,7 +11,7 @@
     "**/dist/**",
     "**/coverage/**",
     "packages/*/migrations/**",
-    "apps/web/src/routeTree.gen.ts"
+    "**/routeTree.gen.ts"
   ],
   "sortImports": {
     "customGroups": [
