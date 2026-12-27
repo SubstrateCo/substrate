@@ -834,6 +834,13 @@
       "when": 1798315858950,
       "tag": "0118_interface_runtime_privileges",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1798389785885,
+      "tag": "0119_domain_invariants",
+      "breakpoints": true
     }
   ]
 }
