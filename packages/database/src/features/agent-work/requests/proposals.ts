@@ -3,6 +3,7 @@ import {
   fieldValues,
   mcpCall,
   mcpTools,
+  retiredToolHint,
   toolApps,
   type McpInput,
   type ServerToolName,
@@ -266,7 +267,10 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
   turnId: string | null,
 ): Effect.fn.Return<ProposalTargetBasis, WorkFailure> {
   const tool = proposableTool(action.tool);
-  if (!tool) return yield* failWork(new ValidationError("This tool cannot wait for approval."));
+  if (!tool)
+    return yield* failWork(
+      new ValidationError(retiredToolHint(action.tool) ?? "This tool cannot wait for approval."),
+    );
   if (Object.hasOwn(action.input, "requestId"))
     return yield* failWork(new ValidationError("Invalid proposal."));
   yield* step(() => requireAppsEnabled(ctx, toolApps(tool).filter(isOptionalApp)));
@@ -685,7 +689,10 @@ export const runProposalAction = Effect.fn("runProposalAction")(function* (
     if (!bound) return yield* failWork(new ConflictError(staleProposalError));
   }
   const tool = proposableTool(action.tool);
-  if (!tool) return yield* failWork(new ValidationError("This tool cannot wait for approval."));
+  if (!tool)
+    return yield* failWork(
+      new ValidationError(retiredToolHint(action.tool) ?? "This tool cannot wait for approval."),
+    );
   const noFileContent = async () => {
     throw new Error("Proposal actions cannot read stored file content.");
   };
