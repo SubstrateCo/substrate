@@ -134,6 +134,11 @@ export function createInstalls(options: InstallOptions) {
         } If the CLI is installed, restart Substrate.`,
       };
     const version = detection.cli.version;
+    if (target && compareVersions(before, target) > 0 && compareVersions(version, target) !== 0)
+      return {
+        version,
+        error: `The update command finished, but Substrate detects ${job.harness} ${version} instead of ${target}.`,
+      };
     if (target && compareVersions(version, target) < 0)
       return {
         version,
