@@ -1,0 +1,51 @@
+import { fileLibraryTools } from "./file-library.ts";
+import { expect, test } from "bun:test";
+
+const requestId = "10000000-0000-4000-8000-000000000001";
+const recordId = "10000000-0000-4000-8000-000000000002";
+
+test("file writes reject mixed single and batch intents instead of dropping supplied fields", () => {
+  const folder = fileLibraryTools.create_folder.input;
+  expect(
+    folder.safeParse({ requestId, name: "Single", records: [{ name: "Batch" }] }).success,
+  ).toBe(false);
+  const save = fileLibraryTools.save_file.input;
+  expect(
+    save.safeParse({
+      requestId,
+      overwrite: true,
+      records: [{ file: { type: "file_record", recordId } }],
+    }).success,
+  ).toBe(false);
+  const update = fileLibraryTools.update_file_record.input;
+  expect(
+    update.safeParse({
+      requestId,
+      parentFolderId: null,
+      updates: [{ recordId, name: "Rename" }],
+    }).success,
+  ).toBe(false);
+});
+
+test("every rename or move item must supply a change, while moves to root remain explicit", () => {
+  const update = fileLibraryTools.update_file_record.input;
+  const invalid = update.safeParse({
+    requestId,
+    updates: [{ recordId, name: "First" }, { recordId }],
+  });
+  expect(invalid.success).toBe(false);
+  if (!invalid.success) {
+    expect(invalid.error.issues).toContainEqual(
+      expect.objectContaining({
+        path: ["updates", 1],
+        message: "Set name or parentFolderId on each update.",
+      }),
+    );
+  }
+  expect(
+    update.safeParse({
+      requestId,
+      updates: [{ recordId, parentFolderId: null, confirmAccessChange: true }],
+    }).success,
+  ).toBe(true);
+});
