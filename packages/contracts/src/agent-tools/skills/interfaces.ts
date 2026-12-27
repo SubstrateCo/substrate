@@ -8,9 +8,9 @@ export const interfacesGuide: AppGuide = {
     "Read substrate-interfaces before authoring. Use viewer-authorized sources. No writes or network. share_record shared false means no grant.",
   ],
   inputs: [
-    "list_interfaces { query? }; get_record { recordId: interfaceId }.",
-    "create_interface { requestId, name, definition, sourceMessageId? } or { requestId, records: [...] } (1–20). definition: sources and root or script.",
-    "update_interface { requestId, interfaceId, expectedVersion, name?, description?, definition? } or { requestId, updates: [...] } (1–20). Atomic; definition replaces all.",
+    "list_interfaces { query?, cursor?, limit? }; get_record { recordId: interfaceId }.",
+    "create_interface { requestId, records: [{ name, definition, sourceMessageId? }] }.",
+    "update_interface { requestId, updates: [{ interfaceId, expectedVersion, name?, description?, definition? }] }. Definition replaces all.",
   ],
   skill: {
     id: "substrate-interfaces",
@@ -20,6 +20,8 @@ export const interfacesGuide: AppGuide = {
     content: `# Interfaces
 
 Preserve the requested format. Choose the simplest view for the viewer's task. Avoid default dashboards. Use describe_interface_components with query "design" or "visualization" for decisions, a component name for props, or "icons" for names. Reuse an existing Interface when the request is a revision: list_interfaces, then get_record with its interfaceId as recordId. Keep the version for update_interface. A stale version rejects the write: reread and reconcile. A supplied definition replaces all sources and nodes, so preserve unchanged content and stable node IDs.
+
+list_interfaces matches part of a name or description, ignoring case, and orders by name then ID. Follow nextCursor with the same query and limit until null. Pages are not a snapshot of concurrent changes.
 
 Definitions have sources plus exactly one of root or script. Use sources: [] for static content. root is a static node. script is a JavaScript function body that returns one node; it executes on the server in an isolated runner. It receives global data keyed by each declared source key. Each source is an array of rows shaped { rowId, values }, with values keyed by column ID. For example, with source key items and an authorized text column ID, return { type: "List", children: data.items.map(row => ({ id: row.rowId, type: "Text", props: { text: String(row.values["<column-id>"] ?? "") } })) }. Use real discovered column IDs, never the example placeholder.
 
