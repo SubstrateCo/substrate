@@ -132,7 +132,7 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
                 value={target?.id}
                 onChange={(id) => {
                   setDeviceId(id);
-                  setModel(undefined);
+                  if (model) setModel(undefined);
                   setStep(0);
                 }}
               />
