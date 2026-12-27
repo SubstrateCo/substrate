@@ -57,7 +57,15 @@ const command = plainValue.pipe(z.string().min(1).max(2000));
 const environment = z.record(plainName(environmentNameSchema), plainValue);
 /** http is Streamable HTTP. sse is the deprecated HTTP+SSE transport. */
 const remoteTransport = z.enum(["http", "sse"]);
-const headers = z.record(plainName(userHeaderName), plainValue);
+const headers = z.record(plainName(userHeaderName), plainValue).superRefine((values, context) => {
+  const seen = new Set<string>();
+  for (const name of Object.keys(values)) {
+    const folded = name.toLowerCase();
+    if (seen.has(folded))
+      context.addIssue({ code: "custom", path: [name], message: "Use each name once." });
+    seen.add(folded);
+  }
+});
 
 const scope = z.string().regex(/^[\x21\x23-\x5B\x5D-\x7E]{1,500}$/);
 const mcpConnectionAuthSchema = z.discriminatedUnion("type", [
