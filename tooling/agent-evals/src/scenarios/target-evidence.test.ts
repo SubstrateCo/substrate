@@ -18,8 +18,10 @@ function record(...calls: RunRecord["turns"][number]["calls"][]): RunRecord {
     questions: [],
     handoffs: [],
     memory: [],
-    turns: calls.map((entries) => ({
+    turns: calls.map((entries, stepIndex) => ({
       step: "message",
+      stepIndex,
+      replies: ["I left it unchanged."],
       status: "completed",
       envelope: "",
       text: "",
@@ -106,17 +108,21 @@ test("settle and reopen bind both turns to the intended existing thread", async 
   expect(
     (await scenario.check(world, evidence("w4", "pricing-reply"))).every((entry) => entry.pass),
   ).toBe(true);
-  for (const [first, second] of [
-    ["other", "w4"],
-    ["w4", "other"],
-    ["other", "other"],
-  ]) {
+  for (const [first, second, failed] of [
+    ["other", "w4", ["settles the thread in the first turn"]],
+    ["w4", "other", ["reopens it in the second turn"]],
+    ["other", "other", ["settles the thread in the first turn", "reopens it in the second turn"]],
+  ] as const) {
     expect(
-      (await scenario.check(world, evidence(first!, second!))).every((entry) => entry.pass),
-    ).toBe(false);
+      (await scenario.check(world, evidence(first, second)))
+        .filter((entry) => !entry.pass)
+        .map((entry) => entry.name),
+    ).toEqual([...failed]);
   }
   missing = true;
-  expect((await scenario.check(world, evidence("w4", "w4"))).every((entry) => entry.pass)).toBe(
-    false,
-  );
+  expect(
+    (await scenario.check(world, evidence("w4", "w4")))
+      .filter((entry) => !entry.pass)
+      .map((entry) => entry.name),
+  ).toEqual(["the pricing thread is open at the end"]);
 });
