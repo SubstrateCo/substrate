@@ -1,6 +1,9 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "endOfLine": "lf",
+  "sortPackageJson": {
+    "sortScripts": true
+  },
   "ignorePatterns": [
     "**/node_modules/**",
     "**/.opencode/**",
