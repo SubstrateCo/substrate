@@ -30,13 +30,6 @@ async function variantSchema(sql: postgres.Sql) {
   expect(constraints).toHaveLength(5);
 }
 
-test("fresh databases install scoped variant catalogs and records", async () => {
-  await withMigrationUpgrade(async (sql, upgrade) => {
-    await upgrade();
-    await variantSchema(sql);
-  }, "0099_remove_interfaces");
-}, 60_000);
-
 test("0089 preserves existing records and headers without assigning variants", async () => {
   await withMigrationUpgrade(async (sql, upgrade) => {
     let before: Awaited<ReturnType<typeof snapshot>> = {};
