@@ -1,18 +1,6 @@
 import { batchArgOptions, loadRuns, resolveBatchOptions, runBatch } from "../batch.ts";
-import { changeCareers } from "./careers/changes.ts";
-import { chiefOfStaff } from "./careers/chief-of-staff.ts";
-import { fullNotebook, rollingInterest } from "./careers/long-memory.ts";
-import { meetingFollowUp } from "./careers/meeting-follow-up.ts";
+import { careers } from "./careers.ts";
 import { operationsMonth } from "./careers/operations-month.ts";
-import { outcomeLearningCareers } from "./careers/outcome-learning.ts";
-import { quietSignals } from "./careers/quiet-signals.ts";
-import { recoveryLearningCareers } from "./careers/recovery-learning.ts";
-import { returningInterest } from "./careers/returning-interest.ts";
-import { reviewCleanup } from "./careers/review-cleanup.ts";
-import { roleChange } from "./careers/role-change.ts";
-import { roleWatchCareers } from "./careers/role-watch.ts";
-import { creativeDetour, scopedLearningCareers } from "./careers/scoped-learning.ts";
-import { taskVariantWatch } from "./careers/task-variant-watch.ts";
 import {
   evolutionMarkdown,
   gradeEvolution,
@@ -22,25 +10,6 @@ import {
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-
-const careers = [
-  chiefOfStaff,
-  fullNotebook,
-  rollingInterest,
-  meetingFollowUp,
-  operationsMonth,
-  quietSignals,
-  returningInterest,
-  reviewCleanup,
-  ...roleWatchCareers,
-  roleChange,
-  ...changeCareers,
-  ...scopedLearningCareers,
-  creativeDetour,
-  ...outcomeLearningCareers,
-  ...recoveryLearningCareers,
-  taskVariantWatch,
-];
 
 const { values } = parseArgs({
   options: {
@@ -62,6 +31,7 @@ for (const id of wanted ?? [])
 const chosen = careers.filter((entry) =>
   wanted ? wanted.includes(entry.id) : entry !== operationsMonth,
 );
+if (!chosen.length) throw new Error("No career matches.");
 
 const runs = await runBatch({
   options,
@@ -86,4 +56,4 @@ const report = evolutionMarkdown(options.label, runs, previous);
 await writeFile(join(options.out, "summary.md"), report);
 console.log(`\n${report.split("\n## ").at(0)}`);
 console.log(`Report: ${join(options.out, "summary.md")}`);
-process.exit(0);
+process.exit(runs.every((run) => run.success) ? 0 : 1);

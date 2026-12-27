@@ -11,11 +11,18 @@ USER bun
 ENV HOME=/home/bun
 ENV PATH=/home/bun/.local/bin:$PATH
 ENV SHELL=/bin/bash
-# The Claude Code CLI that the claude harness adapter starts.
-RUN curl -fsSL https://claude.ai/install.sh | bash
+ARG CLAUDE_CODE_VERSION
+RUN test -n "$CLAUDE_CODE_VERSION" \
+  && curl -fsSL https://claude.ai/install.sh -o /tmp/install-claude.sh \
+  && bash /tmp/install-claude.sh "$CLAUDE_CODE_VERSION" \
+  && rm /tmp/install-claude.sh
 # The OpenCode CLI that the opencode harness starts.
 ENV PATH=/home/bun/.opencode/bin:$PATH
-RUN curl -fsSL https://opencode.ai/v2/install | bash
+ARG OPENCODE_VERSION
+RUN test -n "$OPENCODE_VERSION" \
+  && curl -fsSL https://opencode.ai/v2/install -o /tmp/install-opencode.sh \
+  && bash /tmp/install-opencode.sh --version "$OPENCODE_VERSION" \
+  && rm /tmp/install-opencode.sh
 USER root
 RUN apt-get update \
   && apt-get install -y --no-install-recommends chromium \
