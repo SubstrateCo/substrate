@@ -141,7 +141,7 @@ export function NotificationList() {
   const refreshAfterRead = () => (live ? undefined : refreshFocus());
   const mark = (id: string, read: boolean, quiet = false) => {
     const group = activeGroups.get(id);
-    if (!group || change.isPending) return;
+    if (!group || change.isPending || read === (group.unreadCount === 0)) return;
     const target = { groupKey: id, through: group.newestCursor, read };
     change.mutate(target, {
       onSuccess: () => {
@@ -181,6 +181,7 @@ export function NotificationList() {
     list = (
       <InboxUpdates
         items={present(groups)}
+        kinds={kinds}
         state={feedState.status}
         filterMode={filterMode}
         pending={change.isPending}

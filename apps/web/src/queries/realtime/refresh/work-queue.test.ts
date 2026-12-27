@@ -11,6 +11,32 @@ afterEach(() => vi.useRealTimers());
 
 const change = (domain: Parameters<typeof testChange>[0]["domain"]) => testChange({ domain });
 
+test.each(["reject", "resolve"] as const)(
+  "route work survives an overlapping read: %s",
+  async (outcome) => {
+    const client = new QueryClient();
+    const agents = slowAgents(client);
+    const revalidate = vi.fn(async () => {});
+    const cache = testRealtimeCache(client, { batchMs: 5, revalidate });
+    try {
+      agents.start();
+      await cache.receive(change("agents"));
+      await cache.receive(change("profile"));
+      await advanceTimersAsync(25);
+      expect(revalidate).not.toHaveBeenCalled();
+      if (outcome === "reject") agents.first.reject(new Error("offline"));
+      else agents.first.resolve([]);
+      await advanceTimersAsync(25);
+      expect(revalidate).toHaveBeenCalledTimes(1);
+      expect(revalidate).toHaveBeenCalledWith(true);
+    } finally {
+      cache.dispose();
+      agents.unsubscribe();
+      client.clear();
+    }
+  },
+);
+
 /** An observed account query whose first read after `start` never settles unless resolved. */
 function slowAgents(client: QueryClient) {
   const first = Promise.withResolvers<string[]>();

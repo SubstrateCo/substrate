@@ -102,7 +102,8 @@ function CalendarSettingsContent({
     });
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const reset = () => {
-    for (const mutation of [update, action, sync, connect, unlink]) mutation.reset();
+    for (const mutation of [update, action, sync, connect, unlink])
+      if (mutation.isError) mutation.reset();
   };
   const open = (next: Dialog) => {
     reset();
@@ -159,7 +160,7 @@ function CalendarSettingsContent({
   const actions: CalendarAccountActions = {
     onSync: (target) => {
       reset();
-      sync.mutate(target, { onError: showError });
+      void sync.mutateAsync(target).catch(showError);
     },
     onUpdate: (calendar, change) => {
       reset();

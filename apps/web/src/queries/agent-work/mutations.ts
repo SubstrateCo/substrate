@@ -22,7 +22,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 
-import { useSettlingMutation } from "../invalidation";
+import { runBulkMutation, useSettlingMutation } from "../invalidation";
 import { invalidateTargets } from "../targets";
 import { agentWorkInvalidations } from "./invalidation";
 import { readWorkResult } from "./server";
@@ -195,7 +195,7 @@ export function useAttentionAction(userId: string, organizationId: string) {
     userId,
     organizationId,
     ({ kind, ids }: { kind: AttentionAction; ids: readonly string[] }) => {
-      return Promise.all(
+      return runBulkMutation(
         ids.map((id) => {
           if (kind === "resend" || kind === "discard")
             return runItemCommand(organizationId, id, kind);

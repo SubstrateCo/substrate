@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import { useInvalidatingMutation, useSettlingMutation } from "../invalidation";
+import { runBulkMutation, useInvalidatingMutation, useSettlingMutation } from "../invalidation";
 import { queryKeys } from "../keys";
 import { invalidateTargets } from "../targets";
 import {
@@ -45,7 +45,7 @@ export type CalendarSyncTarget =
 export function useSyncCalendars(organizationId: string) {
   return useSettlingMutation(
     (target: CalendarSyncTarget) =>
-      Promise.all(
+      runBulkMutation(
         (target.kind === "calendar" ? [target.calendarEntityId] : target.calendarEntityIds).map(
           (calendarEntityId) =>
             runCalendarAction({ data: { organizationId, calendarEntityId, action: "sync" } }),

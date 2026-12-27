@@ -20,7 +20,7 @@ import {
 
 import { createAgentWorkService } from "../agents/service.ts";
 import { createUsagePriceCache } from "../agents/usage/price-cache.ts";
-import { sessionTokenCookie } from "../auth/auth-client.ts";
+import { sessionTokenCookie } from "../auth/session-token.ts";
 import { createHarnessController } from "../harness/controller/harness-controller.ts";
 import { createHarnessProcess, type WorkerRetention } from "../harness/worker/harness-process.ts";
 import { createMcpConnectionService } from "../mcp/connection-service.ts";
@@ -139,7 +139,7 @@ export function composeDesktop(options: {
   const alertPreferences = sharedRead(() => readAlertPreferences(options));
   const alerts = {
     readPreferences: () => alertPreferences.read(),
-    sessionKey: () => options.getCookie(),
+    sessionKey: () => sessionTokenCookie(options.getCookie()),
     show: options.showNotification ?? (() => undefined),
     open: options.openNotification ?? (() => {}),
   };
@@ -157,7 +157,7 @@ export function composeDesktop(options: {
     createMeetingReminders({
       read: (organizationId, range, signal) =>
         readCalendarFeed(options, organizationId, range, signal),
-      sessionKey: () => sessionTokenCookie(options.getCookie()),
+      sessionKey: alerts.sessionKey,
       center: screen.center,
       store: screen.store,
       openExternal: options.openExternal ?? (() => {}),

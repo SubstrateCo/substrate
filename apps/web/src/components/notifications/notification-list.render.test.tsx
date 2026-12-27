@@ -155,11 +155,15 @@ await mock.module("./inbox-focus", () => ({
       <p>{error ? "Missing Focus rows" : "Focus rows retained"}</p>
       {messages.map((message) => (
         <div key={message.id}>
+          <span>{message.unreadCount} unread</span>
           <Button type="button" onClick={() => onOpenMessage(message.id)}>
             Open source
           </Button>
           <Button type="button" onClick={() => onReadMessage(message.id, true)}>
             Read update
+          </Button>
+          <Button type="button" onClick={() => onReadMessage(message.id, false)}>
+            Unread update
           </Button>
         </div>
       ))}
@@ -241,13 +245,27 @@ for (const section of ["Focus", "Updates"] as const)
       live = realtime;
       const { client, view } = setup();
       const invalidates = spyOn(client, "invalidateQueries");
-      const through = section === "Focus" ? "original-cursor" : "updates-cursor";
+      const through = section === "Focus" ? "new-focus-cursor" : "updates-cursor";
       try {
-        if (section === "Updates") {
-          fireEvent.mouseDown(view.getByRole("tab", { name: "Updates" }), {
+        fireEvent.mouseDown(view.getByRole("tab", { name: "Updates" }), {
+          button: 0,
+          ctrlKey: false,
+        });
+        if (section === "Focus") {
+          fireEvent.mouseDown(view.getByRole("tab", { name: /^Focus/ }), {
             button: 0,
             ctrlKey: false,
           });
+          act(() => {
+            client.setQueryData(focusQuery.queryKey, {
+              ...focus,
+              updates: [{ ...notice, newestCursor: through, unreadCount: 2 }],
+            });
+          });
+          await view.findByText("2 unread");
+          fireEvent.click(view.getByRole("button", { name: "Unread update" }));
+          expect(mutate).not.toHaveBeenCalled();
+          expect(success).not.toHaveBeenCalled();
         }
         fireEvent.click(view.getByRole("button", { name: "Open source" }));
         expect(mutate.mock.calls[0]?.[0]).toEqual({

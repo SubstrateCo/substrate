@@ -81,20 +81,20 @@ function showWrittenRows(client: QueryClient, organizationId: string, written: P
     .getQueryCache()
     .findAll({ queryKey: [...queryKeys.tables(organizationId), "rows"] })) {
     const page = tableRowsCache.read(query);
-    if (!page?.rows.some((row) => rows.has(row.entityId))) continue;
+    if (!page?.rows.some((row) => (rows.get(row.entityId)?.version ?? row.version) > row.version))
+      continue;
     // SAFETY: rows page keys end with their query input.
     const { columnIds } = query.queryKey.at(-1) as Pick<QueryRows, "columnIds">;
     client.setQueryData(query.queryKey, {
       ...page,
       rows: page.rows.map((row) => {
         const next = rows.get(row.entityId);
-        return next ? projectRow(next, columnIds) : row;
+        return next && next.version > row.version ? projectRow(next, columnIds) : row;
       }),
     });
   }
   for (const row of written)
-    client.setQueryData(
-      tableRowQueryOptions(organizationId, row.entityId).queryKey,
-      (current) => current && row,
+    client.setQueryData(tableRowQueryOptions(organizationId, row.entityId).queryKey, (current) =>
+      current && row.version > current.version ? row : undefined,
     );
 }
