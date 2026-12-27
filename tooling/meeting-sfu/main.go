@@ -445,6 +445,9 @@ func (r *relay) tracks(ctx context.Context, s *session, input exchange) (any, er
 			_ = s.pc.RemoveTrack(transceivers[i].Sender())
 		}
 	}
+	// Share the media wait across the batch, leaving time for ICE and the HTTP response.
+	media, cancel := context.WithTimeout(ctx, mediaTimeout)
+	defer cancel()
 	for _, requested := range input.Tracks {
 		r.mu.Lock()
 		pub := r.publications[requested.SessionID+"/"+requested.TrackName]
@@ -458,19 +461,22 @@ func (r *relay) tracks(ctx context.Context, s *session, input exchange) (any, er
 		}
 		select {
 		case <-pub.ready:
-		case <-ctx.Done():
-			release()
-			return nil, ctx.Err()
-		case <-time.After(mediaTimeout):
-			requested.ErrorCode, requested.ErrorDescription = "empty_track_error", "Publication sent no media in time"
-			output = append(output, requested)
-			continue
+		case <-media.Done():
 		}
+		if err := ctx.Err(); err != nil {
+			release()
+			return nil, err
+		}
+		// Ready tracks still succeed when an earlier entry used the entire wait.
 		pub.mu.Lock()
 		local, closed := pub.track, pub.closed
 		if closed || local == nil {
 			pub.mu.Unlock()
-			requested.ErrorCode, requested.ErrorDescription = "not_found_track_error", "Publication not found"
+			if closed {
+				requested.ErrorCode, requested.ErrorDescription = "not_found_track_error", "Publication not found"
+			} else {
+				requested.ErrorCode, requested.ErrorDescription = "empty_track_error", "Publication sent no media in time"
+			}
 			output = append(output, requested)
 			continue
 		}
@@ -551,7 +557,9 @@ func (r *relay) tracks(ctx context.Context, s *session, input exchange) (any, er
 func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
+	if err := json.NewEncoder(w).Encode(value); err != nil {
+		log.Printf("write relay response (HTTP %d): %v", status, err)
+	}
 }
 
 func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
