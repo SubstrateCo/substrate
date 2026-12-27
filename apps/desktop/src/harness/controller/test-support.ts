@@ -69,7 +69,7 @@ export function fixture(
     accountsDirectory?: string;
     pickedWorkspace?: string | null;
     pickWorkspace?: () => Promise<string | null>;
-    skillPackages?: () => SkillPackages;
+    skillPackages?: () => SkillPackages | Promise<SkillPackages>;
   } = {},
 ) {
   let session = {
