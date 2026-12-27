@@ -8,6 +8,7 @@ import {
 import { agentWorkTools } from "./agent-work.ts";
 import { agentTools } from "./agents.ts";
 import { contextTools } from "./context.ts";
+import { inboxZeroTools } from "./inbox-zero.ts";
 import { objectConfigurationTools } from "./object-configuration.ts";
 import { objectTools } from "./objects.ts";
 import { recordTools } from "./records.ts";
@@ -59,9 +60,9 @@ const commands = {
 
 function category(name: McpToolName) {
   if (
-    Object.hasOwn(contextTools, name) ||
-    Object.hasOwn(recordTools, name) ||
-    Object.hasOwn(objectTools, name)
+    [contextTools, inboxZeroTools, recordTools, objectTools].some((tools) =>
+      Object.hasOwn(tools, name),
+    )
   )
     return "workspace";
   if (Object.hasOwn(objectConfigurationTools, name)) return "configuration";
@@ -117,6 +118,13 @@ export function operationCatalog(names: readonly string[]): DiscoveryCatalog {
       ["get", "read_thread"],
       ["update", "update_threads"],
       ["settle", "update_threads"],
+    ]),
+  );
+  register(
+    ["inbox zero", "personal queue"],
+    new Map<string, McpToolName>([
+      ["list", "list_inbox_zero"],
+      ["configure", "configure_inbox_zero"],
     ]),
   );
   register(
