@@ -12,13 +12,21 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/files/")
     // `(previous) => ...` search updates across routes.
     search: z.string().max(200).optional(),
     fileKind: listLibrary.shape.kind,
+    fileScope: z.literal("all").optional(),
   }),
   component: FilesRoute,
 });
 
 function FilesRoute() {
-  const { folderId, view, search, fileKind } = Route.useSearch();
+  const { folderId, view, search, fileKind, fileScope } = Route.useSearch();
   return (
-    <FilesWorkspace folderId={folderId} view={view ?? "all"} query={search ?? ""} kind={fileKind} />
+    <FilesWorkspace
+      key={`${view}:${folderId}`}
+      folderId={folderId}
+      view={view ?? "all"}
+      query={search ?? ""}
+      kind={fileKind}
+      allFolders={fileScope === "all"}
+    />
   );
 }

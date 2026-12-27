@@ -16,13 +16,13 @@ const f = setupDatabase();
 test("a library page checks each record once and does not read unrelated records", async () => {
   const alice = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
   const project = await f.forActor(f.alice).projects.create({ name: "Launch" });
-  const shared: string[] = [];
+  const shared: { entityId: string; name: string }[] = [];
   for (let index = 0; index < 30; index++) {
     const folder = await libraryRepository(alice).createFolder(
       createFolder.parse({ requestId: crypto.randomUUID(), name: `Folder ${index}` }),
     );
     if (index % 3) continue;
-    shared.push(folder.entityId);
+    shared.push({ entityId: folder.entityId, name: folder.name });
     await f
       .forActor(f.alice)
       .permissions.grant({ entityId: folder.entityId, actorEntityId: f.bob, level: "view" });
@@ -50,7 +50,12 @@ test("a library page checks each record once and does not read unrelated records
       });
     }
   }
-  expect(pages.shared![0]!.ids).toEqual(shared.toSorted().slice(0, 8));
+  expect(pages.shared![0]!.ids).toEqual(
+    shared
+      .toSorted((a, b) => a.name.localeCompare(b.name))
+      .slice(0, 8)
+      .map((item) => item.entityId),
+  );
   for (const [first, second] of Object.values(pages)) {
     expect(second!.ids).toEqual(first!.ids);
     expect(first!.ids).toHaveLength(8);
