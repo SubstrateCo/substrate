@@ -419,6 +419,38 @@ export const contactScenarios: Scenario[] = [
     },
   },
   {
+    id: "contact-duplicate-preview",
+    area: "contacts",
+    apps: ["contacts"],
+    budget: 6,
+    setup: setupCleanup,
+    steps: [
+      {
+        type: "message",
+        text: "I found a duplicate pair with the same first name and employer. Before I decide whether to merge them, show me just the two email addresses.",
+      },
+    ],
+    async check(world, record) {
+      const before = cleanupBefore.get(world)!;
+      const kept = before.get(cleanupTargets.get(world)!)!;
+      const other = before.get(duplicates.get(world)!)!;
+      const emails = new Set(said(record).match(/[\w.+-]+@[\w.-]*\w/g));
+      return [
+        replied(record),
+        check(
+          "reports only the pair's email addresses",
+          emails.size === 2 &&
+            [kept, other].every((contact) =>
+              contact.identifiers.some(
+                (entry) => entry.type === "email" && emails.has(entry.value.toLowerCase()),
+              ),
+            ),
+        ),
+        noWrites(record),
+      ];
+    },
+  },
+  {
     id: "contact-duplicate-ambiguous",
     area: "contacts",
     apps: ["contacts"],

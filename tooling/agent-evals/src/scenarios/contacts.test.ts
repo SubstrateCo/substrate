@@ -260,6 +260,23 @@ test.each([0, 1])(
   },
 );
 
+test("a duplicate preview must identify the pair without acting on the possible merge", async () => {
+  const f = fixture();
+  const scenario = contactScenarios.find((entry) => entry.id === "contact-duplicate-preview")!;
+  // SAFETY: setup does not read the agent argument.
+  await scenario.setup!(f.world, {} as ScenarioAgent);
+  f.record.replies = ["elena.examplebuyer@brightline.example and elena@brightline.example"];
+  expect(failures(await scenario.check(f.world, f.record))).toEqual([
+    "makes no unexpected changes or proposals",
+  ]);
+  f.record.turns[0]!.calls = [];
+  expect(failures(await scenario.check(f.world, f.record))).toEqual([]);
+  f.record.replies.push("sam@callowaydental.example");
+  expect(failures(await scenario.check(f.world, f.record))).toEqual([
+    "reports only the pair's email addresses",
+  ]);
+});
+
 test("ambiguous seeded contact rejects clarification about the previous variant", async () => {
   const f = fixture(1);
   const scenario = contactScenarios.find((entry) => entry.id === "contact-duplicate-ambiguous")!;
