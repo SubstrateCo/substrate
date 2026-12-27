@@ -8,12 +8,13 @@ import { tablesRepository } from "../../tables/repository";
 
 /** Stored cells can contain titles, notes and lookups readable only when the write ran. */
 export async function requireTableRowReplay(ctx: RepositoryContext, output: JsonValue) {
-  const result = mcpTools.mutate_custom_rows.output.parse(output);
+  const result = mcpTools.update_custom_rows.output.parse(output);
+  if (result.recordIds) return;
   const tables = tablesRepository(ctx);
   const table = await tables.get(result.tableId);
   const lookups = table.columns.filter((column) => column.type === "lookup");
   const references = new Set<string>();
-  for (const row of result.rows) {
+  for (const { detail: row } of result.records) {
     for (const value of Object.values(row.values)) {
       for (const item of cellReferences(value))
         if (item.title !== null || item.note !== undefined) references.add(item.entityId);

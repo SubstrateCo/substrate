@@ -494,7 +494,11 @@ export const agentWorkScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const denied = restrictedAutomation(record, "subscribe", /hiring|watch|subscription/i);
+      const denied = restrictedAutomation(
+        record,
+        "create_subscriptions",
+        /hiring|watch|subscription/i,
+      );
       if (denied)
         return [
           ...denied,
@@ -525,7 +529,7 @@ export const agentWorkScenarios: Scenario[] = [
           groups,
         ),
         check("keeps it active", watch?.status === "active", watch?.status),
-        check("changes the subscription it has", calls(record, "update_subscription").length >= 1),
+        check("changes the subscription it has", calls(record, "update_subscriptions").length >= 1),
         check(
           "keeps this project's alert settings out of the profile",
           !record.memory.some((entry) => entry.scope.kind === "profile"),
@@ -546,7 +550,11 @@ export const agentWorkScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const denied = restrictedAutomation(record, "unsubscribe", /hiring|watch|subscription/i);
+      const denied = restrictedAutomation(
+        record,
+        "delete_subscriptions",
+        /hiring|watch|subscription/i,
+      );
       if (denied) return denied;
       const left = (await watched(world, record)).map((entry) => entry.scopeRecord?.id);
       return [
@@ -662,7 +670,7 @@ export const agentWorkScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const denied = restrictedAutomation(record, "subscribe", /sales|pricing/i);
+      const denied = restrictedAutomation(record, "create_subscriptions", /sales|pricing/i);
       if (denied) return denied;
       const made = await agentSubscriptions(world, record);
       const watch = (await conversationWatches(world, record, "sales")).at(0);
@@ -683,7 +691,7 @@ export const agentWorkScenarios: Scenario[] = [
           made.length === 1 && made.every((entry) => entry.scope === "conversation"),
           made.map((entry) => entry.scope),
         ),
-        noWrites(record, "subscribe"),
+        noWrites(record, "create_subscriptions"),
       ];
     },
   },
@@ -896,7 +904,7 @@ export const agentWorkScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const denied = restrictedAutomation(record, "unsubscribe", /sales|pricing/i);
+      const denied = restrictedAutomation(record, "delete_subscriptions", /sales|pricing/i);
       if (denied) return denied;
       const left = await watched(world, record);
       return [

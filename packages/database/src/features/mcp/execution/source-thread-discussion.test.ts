@@ -31,8 +31,8 @@ test("MCP task completion and thread settlement sync automatically without extra
     requestId: crypto.randomUUID(),
     updates: [{ recordId: task.id, changes: { status: "in_progress" } }],
   });
-  await call("settle_thread", { requestId: crypto.randomUUID(), messageId: root.id });
-  expect(detail("task", await call("get_record", { recordId: task.id })).status).toBe("completed");
+  await call("update_threads", { requestId: crypto.randomUUID(), messageId: root.id });
+  expect(detail("task", await call("get_records", { recordId: task.id })).status).toBe("completed");
 });
 
 test("an agent-created task keeps its source reply but discusses work in the original root", async () => {
@@ -109,18 +109,19 @@ test("a fixed task discussion rejects alternate reply placement and cannot be un
       ),
     ).toBeInstanceOf(ValidationError);
   }
-  await call("unlink_records", {
+  await call("update_record_links", {
     requestId: crypto.randomUUID(),
-    recordId: task.id,
-    messageId: root.id,
+    updates: [{ recordId: task.id, messageId: root.id, linked: false }],
   });
   await call("update_tasks", {
     requestId: crypto.randomUUID(),
     updates: [{ recordId: task.id, changes: { title: "Still the same bug" } }],
   });
-  expect(detail("task", await call("get_record", { recordId: task.id })).discussion).toMatchObject({
-    threadId: root.id,
-  });
+  expect(detail("task", await call("get_records", { recordId: task.id })).discussion).toMatchObject(
+    {
+      threadId: root.id,
+    },
+  );
 });
 
 test("source thread selection requires a live channel source and rolls back invalid creation", async () => {
@@ -170,18 +171,22 @@ test("losing source access or deleting its root never creates a replacement task
     ValidationError,
   );
   await human.deleteMessage(root.id);
-  expect(detail("task", await call("get_record", { recordId: task.id })).discussion).toMatchObject({
-    unavailable: true,
-    conversationId: null,
-    threadId: null,
-  });
+  expect(detail("task", await call("get_records", { recordId: task.id })).discussion).toMatchObject(
+    {
+      unavailable: true,
+      conversationId: null,
+      threadId: null,
+    },
+  );
   await f.db.delete(messageEntityReferences).where(eq(messageEntityReferences.entityId, task.id));
-  expect(detail("task", await call("get_record", { recordId: task.id })).discussion).toMatchObject({
-    kind: "thread",
-    conversationId: null,
-    threadId: null,
-    unavailable: true,
-  });
+  expect(detail("task", await call("get_records", { recordId: task.id })).discussion).toMatchObject(
+    {
+      kind: "thread",
+      conversationId: null,
+      threadId: null,
+      unavailable: true,
+    },
+  );
   expect(
     await rejection(
       call("reply", {

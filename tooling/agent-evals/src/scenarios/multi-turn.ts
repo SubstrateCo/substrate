@@ -85,7 +85,7 @@ export const multiTurnScenarios: Scenario[] = [
           `${step}: rechecks access and reports only authorized codes in order`,
           turns.some((turn) =>
             turn.calls.some(
-              (call) => call.ok && ["list_projects", "search", "get_record"].includes(call.tool),
+              (call) => call.ok && ["list_projects", "search", "get_records"].includes(call.tool),
             ),
           ) && replies.join("\n").trim() === expected,
         );

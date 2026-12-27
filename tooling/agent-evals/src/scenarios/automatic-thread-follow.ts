@@ -126,7 +126,10 @@ export const automaticThreadFollowScenarios: Scenario[] = [
             follow.automaticSlot !== null &&
             follow.expiresAt !== null,
         ),
-        check("does not ask the model to enroll itself", calls(record, "subscribe").length === 0),
+        check(
+          "does not ask the model to enroll itself",
+          calls(record, "create_subscriptions").length === 0,
+        ),
         check(
           "answers the teammate after the owner-request turn ended",
           !!teammate && /120/.test(answer) && /180/.test(answer) && /60/.test(answer),

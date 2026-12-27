@@ -81,7 +81,7 @@ test("MCP calls on the main database use one transaction and raw validation open
   expect(result.hints).toEqual([]);
   const invalid = trackedTransactions();
   expect(
-    await rejection(executeAgentTool(invalid.db, identity, "get_record", {}, turn)),
+    await rejection(executeAgentTool(invalid.db, identity, "get_records", {}, turn)),
   ).toBeInstanceOf(Error);
   expect(invalid.count()).toBe(0);
 });
@@ -208,7 +208,7 @@ test("read and write tools take no row locks", async () => {
   const { identity, project } = await fixture();
   const { db, queries } = recordQueries();
   await executeAgentTool(db, identity, "list_projects", {}, turn);
-  await executeAgentTool(db, identity, "get_record", { recordId: project.entityId }, turn);
+  await executeAgentTool(db, identity, "get_records", { recordId: project.entityId }, turn);
   const input = {
     requestId: crypto.randomUUID(),
     records: [{ projectId: project.entityId, title: "Task" }],

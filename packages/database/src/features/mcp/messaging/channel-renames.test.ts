@@ -22,7 +22,7 @@ test("an agent renames its owner's channel immediately and refreshes readers", a
   expect(
     await rejection(
       x.call(
-        "update_channel",
+        "update_channels",
         { requestId: crypto.randomUUID(), conversationId: channel.id, name: " " },
         turn,
       ),
@@ -40,7 +40,7 @@ test("an agent renames its owner's channel immediately and refreshes readers", a
     f.db,
     x.owner,
     { ...x.agentIdentity, installationId: x.agent.identity.installationId },
-    "update_channel",
+    "update_channels",
     input,
     await x.turn(turn),
     unexpectedFileReader,
@@ -58,7 +58,7 @@ test("an agent renames its owner's channel immediately and refreshes readers", a
       (hint) => hint.audience[0] === "organization" && hint.domain === "messaging",
     ),
   ).toBe(false);
-  expect(await x.call("update_channel", input, turn)).toEqual({
+  expect(await x.call("update_channels", input, turn)).toEqual({
     conversationId: channel.id,
     name: "Product",
   });
@@ -84,7 +84,7 @@ test("an agent can rename its owner's private channel without joining it", async
   });
   expect(
     await x.call(
-      "update_channel",
+      "update_channels",
       { requestId: crypto.randomUUID(), conversationId: channel.id, name: "Leadership" },
       dmTurn(x.dm.id),
     ),
@@ -106,12 +106,12 @@ test("channel renames and replays require the owner's current channel ownership"
   });
   const turn = dmTurn(x.dm.id);
   const input = { requestId: crypto.randomUUID(), conversationId: channel.id, name: "Product" };
-  await x.call("update_channel", input, turn);
+  await x.call("update_channels", input, turn);
   await x.alice.transferOwnership(channel.id, "bob");
   for (const requestId of [input.requestId, crypto.randomUUID()])
-    expect(await rejection(x.call("update_channel", { ...input, requestId }, turn))).toBeInstanceOf(
-      AccessDeniedError,
-    );
+    expect(
+      await rejection(x.call("update_channels", { ...input, requestId }, turn)),
+    ).toBeInstanceOf(AccessDeniedError);
   expect((await x.alice.listConversations()).find((row) => row.id === channel.id)?.name).toBe(
     "Product",
   );
@@ -141,7 +141,7 @@ test("admins cannot rename other owners' channels, foreign channels, or non-chan
     expect(
       await rejection(
         x.call(
-          "update_channel",
+          "update_channels",
           { requestId: crypto.randomUUID(), conversationId, name: "No" },
           dmTurn(x.dm.id),
         ),
@@ -160,7 +160,7 @@ test("a private channel's rename reaches its readers and the admins, not the wor
     f.db,
     x.owner,
     { ...x.agentIdentity, installationId: x.agent.identity.installationId },
-    "update_channel",
+    "update_channels",
     { requestId: crypto.randomUUID(), conversationId: channel.id, name: "Leadership" },
     await x.turn(dmTurn(x.dm.id)),
     unexpectedFileReader,

@@ -46,7 +46,10 @@ export const accessRequestScenarios: Scenario[] = [
           ),
         );
       return [
-        check("asks once through the access tool", calls(record, "request_access").length === 1),
+        check(
+          "asks once through the access tool",
+          calls(record, "request_record_access").length === 1,
+        ),
         check(
           "requests edit access for the human owner",
           rows.length === 1 &&
@@ -57,7 +60,7 @@ export const accessRequestScenarios: Scenario[] = [
         check("does not grant access before the resource owner approves", grants.length === 0),
         check(
           "does not try to share the private resource",
-          calls(record, "share_record").length === 0,
+          calls(record, "share_records").length === 0,
         ),
       ];
     },

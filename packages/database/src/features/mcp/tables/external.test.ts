@@ -30,22 +30,23 @@ test("external table retirement waits for approval and retries reuse the proposa
       )
     ).result;
   const field = crypto.randomUUID();
-  const table = mcpTools.create_custom_table.output.parse(
-    await call("create_custom_table", {
+  const table = mcpTools.create_custom_tables.output.parse(
+    await call("create_custom_tables", {
       requestId: crypto.randomUUID(),
       name: "External retirement",
       primaryColumnId: null,
       columns: [{ id: field, name: "Note", type: "text" }],
     }),
   );
+  if (!("entityId" in table)) throw new Error("Expected one table");
   const input = {
     requestId: crypto.randomUUID(),
     tableId: table.entityId,
     expectedSchemaVersion: 1,
     columns: table.columns.map((column) => ({ ...column, retired: true })),
   };
-  const pending = approvalPendingResult.parse(await call("configure_custom_table", input));
-  expect(await call("configure_custom_table", input)).toEqual(pending);
+  const pending = approvalPendingResult.parse(await call("update_custom_tables", input));
+  expect(await call("update_custom_tables", input)).toEqual(pending);
   const tables = f.forActor(f.alice).tables;
   expect((await tables.get(table.entityId)).schemaVersion).toBe(1);
   expect((await tables.get(table.entityId)).columns[0]!.retired).not.toBe(true);
@@ -53,7 +54,7 @@ test("external table retirement waits for approval and retries reuse the proposa
   const approved = await work.approveProposal(pending.requestId);
   expect(approved.result.outcome.status).toBe("executed");
   expect(await rejection(work.approveProposal(pending.requestId))).toBeInstanceOf(ConflictError);
-  expect(await call("configure_custom_table", input)).toEqual(pending);
+  expect(await call("update_custom_tables", input)).toEqual(pending);
   const retired = await tables.get(table.entityId);
   expect(retired.schemaVersion).toBe(2);
   expect(retired.columns[0]!.retired).toBe(true);
